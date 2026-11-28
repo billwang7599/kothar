@@ -1,10 +1,13 @@
 import { classHighlighter, highlightTree } from '@lezer/highlight'
 import type { Parser } from '@lezer/common'
 import { parser as css } from '@lezer/css'
+import { parser as go } from '@lezer/go'
 import { parser as html } from '@lezer/html'
 import { parser as javascript } from '@lezer/javascript'
 import { parser as json } from '@lezer/json'
 import { parser as python } from '@lezer/python'
+import { parser as sass } from '@lezer/sass'
+import { parser as yaml } from '@lezer/yaml'
 
 /**
  * Syntax colours for a code view (ExtensionView 'code' with a language), offline, with Lezer's parsers: each line as
@@ -15,10 +18,13 @@ const PARSERS: Record<string, Parser> = {
   javascript,
   js: javascript,
   mjs: javascript,
+  cjs: javascript,
   jsx,
   typescript: javascript.configure({ dialect: 'ts' }),
   ts: javascript.configure({ dialect: 'ts' }),
   tsx: javascript.configure({ dialect: 'ts jsx' }),
+  mts: javascript.configure({ dialect: 'ts' }),
+  cts: javascript.configure({ dialect: 'ts' }),
   html,
   htm: html,
   svg: html,
@@ -27,6 +33,12 @@ const PARSERS: Record<string, Parser> = {
   json,
   python,
   py: python,
+  pyi: python,
+  go,
+  yaml,
+  yml: yaml,
+  scss: sass,
+  sass: sass.configure({ dialect: 'indented' }),
 }
 
 // Past this, a code view stays plain: highlighting a huge file would stall the window.
@@ -35,6 +47,12 @@ export const HIGHLIGHT_MAX_CHARS = 300_000
 export type Run = { text: string; className?: string }
 
 export const highlights = (language: string | undefined) => !!language && Object.hasOwn(PARSERS, language.toLowerCase())
+
+/** The language to colour a file in, from its name's extension; undefined when Kothar can't colour it. */
+export function languageOfPath(path: string): string | undefined {
+  const ext = path.match(/\.([^./\\]+)$/)?.[1]?.toLowerCase()
+  return ext && highlights(ext) ? ext : undefined
+}
 
 /** The text's lines as runs, coloured when the language is one Kothar knows; undefined when it isn't. */
 export function highlightLines(text: string, language: string | undefined): Run[][] | undefined {

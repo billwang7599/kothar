@@ -682,6 +682,29 @@
 .tok-operator {
   color: var(--muted);
 }
+/* Code on an added or removed diff line: each colour pulled 30% toward the text, so it keeps 4.5:1 on the line's tint
+   and on a changed word's stronger one, in every theme. */
+.diff-tinted :is(.tok-keyword, .tok-operatorKeyword, .tok-modifier, .tok-controlKeyword) {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+}
+.diff-tinted :is(.tok-string, .tok-string2, .tok-regexp, .tok-inserted) {
+  color: color-mix(in srgb, var(--green) 70%, var(--text));
+}
+.diff-tinted :is(.tok-number, .tok-bool, .tok-atom, .tok-literal, .tok-attributeName, .tok-meta) {
+  color: color-mix(in srgb, var(--amber) 70%, var(--text));
+}
+.diff-tinted :is(.tok-tagName, .tok-deleted, .tok-invalid) {
+  color: color-mix(in srgb, var(--red) 70%, var(--text));
+}
+.diff-tinted .tok-comment {
+  color: color-mix(in srgb, var(--faint) 70%, var(--text));
+}
+.diff-tinted :is(.tok-punctuation, .tok-operator) {
+  color: color-mix(in srgb, var(--muted) 70%, var(--text));
+}
+.diff-tinted {
+  color: color-mix(in srgb, currentColor 70%, var(--text));
+}
 .markdown-editor .cm-md-link[data-url] {
   cursor: pointer;
 }

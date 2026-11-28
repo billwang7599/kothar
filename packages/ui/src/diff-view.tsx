@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { ExtensionAction, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
 import { Button, Hint } from './controls.tsx'
+import { highlightLines, languageOfPath, type Run } from './highlight.ts'
+import { changedWords, type Span } from './word-diff.ts'
 
 /**
  * An extension's diff view (ExtensionView 'diff'): a unified diff, its lines numbered from the hunk headers and wrapped
@@ -95,6 +97,148 @@ function headers(lines: DiffLine[]) {
   }
   return { said, hidden }
 }
+
+/** A run of a line's code, with its syntax class and whether it's a word that changed. */
+export type Piece = { text: string; className?: string; changed?: boolean }
+/** A line's code (without its sign) as pieces; coloured when its file's language is one Kothar knows. */
+export type Painted = { pieces: Piece[]; coloured: boolean }
+
+const isBody = (line: DiffLine | undefined) =>
+  !!line && (line.kind === 'add' || line.kind === 'del' || line.kind === 'context' || (line.kind === 'meta' && line.text.startsWith('\\')))
+
+// The runs cut at each span's edges, the pieces inside a span marked changed.
+function splitAt(runs: Run[], spans: Span[]): Piece[] {
+  if (!spans.length) return runs
+  const pieces: Piece[] = []
+  let at = 0
+  for (const run of runs) {
+    const end = at + run.text.length
+    let from = at
+    for (const [start, stop] of spans) {
+      if (stop <= from || start >= end) continue
+      if (start > from) pieces.push({ ...run, text: run.text.slice(from - at, start - at) })
+      const to = Math.min(stop, end)
+      pieces.push({ ...run, text: run.text.slice(Math.max(start, from) - at, to - at), changed: true })
+      from = to
+    }
+    if (from < end) pieces.push({ ...run, text: run.text.slice(from - at) })
+    at = end
+  }
+  return pieces
+}
+
+function paintHunk(lines: DiffLine[], from: number, to: number, language: string | undefined) {
+  const body = Array.from({ length: to - from }, (_, k) => from + k).filter((i) => lines[i]!.kind !== 'meta')
+  const colours = new Map<number, Run[]>()
+  for (const side of ['del', 'add'] as const) {
+    const taken = body.filter((i) => lines[i]!.kind !== (side === 'del' ? 'add' : 'del'))
+    const runs = highlightLines(taken.map((i) => lines[i]!.text.slice(1)).join('\n'), language)
+    if (!runs) continue
+    taken.forEach((i, k) => {
+      if (lines[i]!.kind === side || (side === 'add' && lines[i]!.kind === 'context')) colours.set(i, runs[k] ?? [])
+    })
+  }
+  const marks = new Map<number, Span[]>()
+  for (let k = 0; k < body.length; ) {
+    const run = (kind: DiffLine['kind']) => {
+      const found: number[] = []
+      while (k < body.length && lines[body[k]!]!.kind === kind) found.push(body[k++]!)
+      return found
+    }
+    const removed = run('del')
+    const added = run('add')
+    if (!removed.length && !added.length) k++
+    removed.forEach((r, n) => {
+      const a = added[n]
+      const words = a === undefined ? undefined : changedWords(lines[r]!.text.slice(1), lines[a]!.text.slice(1))
+      if (!words || a === undefined) return
+      marks.set(r, words.before)
+      marks.set(a, words.after)
+    })
+  }
+  const painted = new Map<number, Painted>()
+  for (const i of body) {
+    const runs = colours.get(i)
+    const spans = marks.get(i) ?? []
+    if (runs || spans.length) painted.set(i, { pieces: splitAt(runs ?? [{ text: lines[i]!.text.slice(1) }], spans), coloured: !!runs })
+  }
+  return painted
+}
+
+/**
+ * The code of each hunk line before end: syntax colours from each hunk's old side (context and removed lines) and new
+ * side (context and added lines) read as continuous text, and the changed words of each removed line paired in order
+ * with an added line after it. cache keeps each hunk's paint, so paging in more lines paints only the new ones.
+ */
+export function paintDiff(lines: DiffLine[], end: number, cache = new Map<string, Map<number, Painted>>()) {
+  const painted = new Map<number, Painted>()
+  let language: string | undefined
+  for (let i = 0; i < end; i++) {
+    const { kind, text } = lines[i]!
+    if (kind === 'meta') {
+      if (text.startsWith('diff --git')) language = undefined
+      else if (/^(---|\+\+\+) /.test(text) && !text.endsWith(' /dev/null')) language = languageOfPath(gitPath(text.slice(4).replace(/\t.*$/, '')))
+      continue
+    }
+    if (kind !== 'hunk') continue
+    let stop = i + 1
+    while (stop < end && isBody(lines[stop])) stop++
+    const key = `${i}:${stop}`
+    let hunk = cache.get(key)
+    if (!hunk) {
+      hunk = paintHunk(lines, i + 1, stop, language)
+      cache.set(key, hunk)
+    }
+    for (const [at, paint] of hunk) painted.set(at, paint)
+    i = stop - 1
+  }
+  return painted
+}
+
+// The last few diffs' lines and hunk paints, by their text, so redrawing or paging in more lines doesn't paint again.
+const parsed = new Map<string, { lines: DiffLine[]; hunks: Map<string, Map<number, Painted>> }>()
+function parsedOf(text: string) {
+  let entry = parsed.get(text)
+  if (!entry) {
+    entry = { lines: diffLines(text), hunks: new Map() }
+    parsed.set(text, entry)
+    if (parsed.size > 8) parsed.delete(parsed.keys().next().value!)
+  }
+  return entry
+}
+const paintedOf = (text: string, end: number) => {
+  const { lines, hunks } = parsedOf(text)
+  return paintDiff(lines, end, hunks)
+}
+
+const NO_PAINT = new Map<number, Painted>()
+
+const MARK: Partial<Record<DiffLine['kind'], string>> = { add: 'bg-green/20', del: 'bg-red/20' }
+
+const LineCode = memo(function LineCode({ line, painted }: { line: DiffLine; painted?: Painted }) {
+  return (
+    <span className={`min-w-0 flex-1 pr-8 whitespace-pre-wrap break-all ${MARK[line.kind] ? 'diff-tinted' : ''}`}>
+      {painted ? (
+        <>
+          {line.text[0]}
+          <span className={painted.coloured ? 'text-text' : undefined}>
+            {painted.pieces.map((piece, k) =>
+              piece.className || piece.changed ? (
+                <span key={k} className={`${piece.className ?? ''} ${piece.changed ? MARK[line.kind] : ''}`} data-changed={piece.changed || undefined}>
+                  {piece.text}
+                </span>
+              ) : (
+                piece.text
+              ),
+            )}
+          </span>
+        </>
+      ) : (
+        line.text || ' '
+      )}
+    </span>
+  )
+})
 
 const TONE: Record<DiffLine['kind'], string> = {
   meta: 'text-faint',
@@ -207,7 +351,7 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
 const COMMENT_HINT = 'Comment on this line (C). Shift-click another, or Shift+↑/↓, to take the lines between.'
 
 export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
-  const lines = diffLines(node.text)
+  const lines = useMemo(() => parsedOf(node.text).lines, [node.text])
   const page = node.maxLines ?? MAX_DIFF_LINES
   const [limit, setLimit] = useState(page)
   const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(node.key))
@@ -230,10 +374,19 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     end = i + 1
     break
   }
-  const shown = lines.slice(0, Math.max(end, reach + 1))
+  const showing = Math.min(lines.length, Math.max(end, reach + 1))
+  const shown = lines.slice(0, showing)
   const cut = lines.length - shown.length
   const bodyOf = (some: DiffLine[]) => some.filter(commentable).length
   const { said, hidden } = headers(shown)
+  // Lines paint plain first and take their colours after that frame, so a long diff opens as fast as a plain one.
+  const [paintFor, setPaintFor] = useState<{ text: string; to: number }>()
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => startTransition(() => setPaintFor({ text: node.text, to: showing })))
+    return () => cancelAnimationFrame(frame)
+  }, [node.text, showing])
+  const paintTo = paintFor?.text === node.text ? Math.min(paintFor.to, showing) : 0
+  const painted = useMemo(() => (paintTo ? paintedOf(node.text, paintTo) : NO_PAINT), [node.text, paintTo])
   const can = (i: number) => !!node.comment && !!shown[i] && commentable(shown[i]!)
   const first = shown.findIndex((_, i) => can(i))
   const at = cursor !== undefined && can(cursor) ? cursor : first
@@ -390,7 +543,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
                 <span aria-hidden="true" className="shrink-0 px-4 text-right text-faint select-none" style={{ width: `max(${gutter + 1}ch, 24px)` }}>
                   {number ?? ''}
                 </span>
-                <span className="min-w-0 flex-1 pr-8 whitespace-pre-wrap break-all">{line.text || ' '}</span>
+                <LineCode line={line} painted={painted.get(i)} />
               </div>
               {byEnd.get(i)?.map((c) => <Comment key={c.id} comment={c} node={node} act={act} />)}
               {draft && draft.end === i && node.comment && (
