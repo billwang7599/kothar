@@ -1,6 +1,6 @@
 ---
 title: Examples
-description: How three built-in extensions - Home, Processes and Account rotation - plus Browser use the extension API.
+description: Four built-in extensions, from a one-hook extension to a relay - Home, Processes, Account rotation and Browser.
 ---
 
 # Examples

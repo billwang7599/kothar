@@ -367,10 +367,19 @@ showing how much disk your files take or deleting them all. It isn't for reading
 `memory` listed. Memory's Settings readout uses it:
 
 ```ts
-const used = host
-  .everyChatStorage()
-  .flatMap(({ storage }) => storage.list().filter((file) => file.name === 'summaries.jsonl'))
-  .reduce((sum, file) => sum + file.size, 0)
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  settingsView: {
+    render({ host }) {
+      const used = host
+        .everyChatStorage()
+        .flatMap(({ storage }) => storage.list().filter((file) => file.name === 'summaries.jsonl'))
+        .reduce((sum, file) => sum + file.size, 0)
+      return { type: 'text', text: `Summaries take ${used} bytes` }
+    },
+  },
+} satisfies Partial<Extension>
 ```
 
 ```ts
@@ -421,10 +430,11 @@ The wait stays until the extension calls `endWait(chatId)`, the turn ends, or th
 `run` or a hook that runs during the turn, or as it ends (see [Holding a chat after its turn](#holding-a-chat-after-its-turn)). The usual shape is a tool that waits on a promise the button resolves:
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 let answered: (() => void) | undefined
 
-const extension: Extension = {
-  // ...
+export default {
   tools: [
     {
       name: 'ask_user',
@@ -440,7 +450,7 @@ const extension: Extension = {
     },
   ],
   onWaitAction: () => answered?.(),
-}
+} satisfies Partial<Extension>
 ```
 
 The built-in Browser extension's `ask_user_in_browser` works this way.
@@ -473,10 +483,14 @@ otherwise it rejects with `No tool "…" is on for …`, which also tells you th
 back. The tool's own errors reject too. List `tools` in the manifest's `uses`.
 
 ```ts
-try {
-  await host.callTool(chatId, 'create_artifact', { title, type: 'markdown', content })
-} catch {
-  host.chatStorage(chatId).write('report.md', content)
+import type { ExtensionHost } from '@kothar/extension-api'
+
+async function saveReport(host: ExtensionHost, chatId: string, title: string, content: string) {
+  try {
+    await host.callTool(chatId, 'create_artifact', { title, type: 'markdown', content })
+  } catch {
+    host.chatStorage(chatId).write('report.md', content)
+  }
 }
 ```
 
@@ -503,12 +517,24 @@ else the permission card in the chat. It resolves to `{ allow, rule, message? }`
 List `permissions` in the manifest's `uses`.
 
 ```ts
-const { allow, message } = await host.requestPermission(chatId, {
-  name: 'mcp__github__create_issue',
-  summary: 'GitHub: create_issue',
-  input,
-})
-if (!allow) return { content: [{ type: 'text', text: message ?? 'The user said no' }], isError: true }
+import type { ExtensionTool } from '@kothar/extension-api'
+
+const createIssue: ExtensionTool = {
+  name: 'create_issue',
+  description: 'Creates a GitHub issue.',
+  inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
+  offered: () => true,
+  result: 'mcp',
+  async run(input, { caller, host }) {
+    const { allow, message } = await host.requestPermission(caller.id, {
+      name: 'mcp__github__create_issue',
+      summary: 'GitHub: create_issue',
+      input,
+    })
+    if (!allow) return { content: [{ type: 'text', text: message ?? 'The user said no' }], isError: true }
+    return { content: [{ type: 'text', text: 'Created' }] }
+  },
+}
 ```
 
 ## Composer modes
@@ -526,13 +552,20 @@ space, such as a server it runs, with `processes(spaceId, context)` on the exten
 object](extension.md#optional-fields)):
 
 ```ts
-processes: (spaceId) => [
-  { key: 'tunnel', label: 'Tunnel', detail: 'https://abc.example', since: startedAt, dot: 'success',
-    actions: [{ name: 'stop', label: 'Stop' }] },
-],
-onProcessAction(spaceId, key, action) {
-  if (action === 'stop') stopTunnel(spaceId)
-},
+import type { Extension } from '@kothar/extension-api'
+
+declare const startedAt: number
+declare function stopTunnel(spaceId: string): void
+
+export default {
+  processes: (spaceId) => [
+    { key: 'tunnel', label: 'Tunnel', detail: 'https://abc.example', since: startedAt, dot: 'success',
+      actions: [{ name: 'stop', label: 'Stop' }] },
+  ],
+  onProcessAction(spaceId, key, action) {
+    if (action === 'stop') stopTunnel(spaceId)
+  }
+} satisfies Partial<Extension>
 ```
 
 Kothar asks for the rows each time the tab draws. When yours change, call `host.processesChanged(spaceId)` so the tab

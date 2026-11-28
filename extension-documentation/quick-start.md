@@ -42,8 +42,10 @@ To see a finished extension before you build one, install Hello itself:
 
 1. Open **Settings → Community hub** and turn on the **Community extensions** switch. Confirm the warning.
 2. Click **Browse…** to open the Marketplace window, find **Hello** and click **Install**.
-3. Back in **Settings → Community hub**, turn on Hello's switch, confirm, and click **Restart**.
-4. Open any space. A **Hello** tab appears in the right sidebar.
+3. Back in **Settings → Community hub**, turn on Hello's switch, confirm, and click **Restart** (from source, Settings says **Restart the dev server** instead: stop `npm run dev` and start it again).
+4. Open any space, then open the right sidebar with the panel button at the top right of the window. Hello's tab is
+   the **H** in the row of icons at its top: a tab without an icon of its own shows its title's first letter. Hover an
+   icon to see its name.
 
 If Hello isn't in the Marketplace yet, clone the repo and use **Install from folder…** instead, as in step 5 below.
 
@@ -95,6 +97,8 @@ const PANEL = 'hello'
 **The counts.** `host.read` reads the chat's log, and `host.space` names its space. Those two calls are why the
 manifest lists `readChats`.
 
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
+
 ```ts
 function countsOf(host: ExtensionHost, chatId: string): Counts {
   const entries: ChatEntry[] = host.read(chatId)
@@ -112,12 +116,16 @@ const spaceName = (host: ExtensionHost, chat: ChatDetail) => host.space(chat.id)
 **The greeting.** `host.note` writes a line into the chat that agents don't see. It needs nothing listed.
 `values.greeting` is the setting below.
 
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
+
 ```ts
 const greet = (chat: ChatDetail, { values, host }: ExtensionContext) => host.note(chat.id, String(values.greeting))
 ```
 
 **The tab's view.** `panelView` returns the tab as data; Kothar draws it. The button sends a `greet` action back to
 the panel's `onAction`.
+
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
 
 ```ts
 function panelView(chat: ChatDetail, { host }: ExtensionContext): ExtensionView {
@@ -137,6 +145,8 @@ function panelView(chat: ChatDetail, { host }: ExtensionContext): ExtensionView 
 **The extension.** One object lists the setting, the tab, the command and the tool. Agents see `hello_stats` on
 Kothar's MCP server; `caller` is the chat that called it. The two turn hooks redraw the tab as turns run
 (`host.refresh` only redraws panels that are open); they're why the manifest lists `events`.
+
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
 
 ```ts
 const extension: Extension = {
@@ -180,7 +190,8 @@ export default extension
 ## 4. Make it yours
 
 1. Pick an id: lowercase letters, digits and dashes, such as `my-extension`. Put it in `manifest.json`'s `id` and in
-   `const ID` at the top of `src/index.ts`; the two must match. Change `name`, `description` and `author` too.
+   `const ID` at the top of `src/index.ts`; the two must match. Change `name`, `description` and `author` too, and the
+   panel's `title` (`'Hello'`), which names your tab.
 2. Change what the extension does. For instance, change the greeting's default, or add a row to the tab.
 3. Keep `uses` honest. If you add a call such as `host.send`, add `sendMessages`; if you drop the tool, remove `tools`.
    [The manifest and uses](reference/manifest.md) says what each field and host call needs.
@@ -203,17 +214,18 @@ build bundles any npm packages you use into it.
 3. It installs as **Local**, turned off.
 4. In **Settings → Community hub**, turn on the **Community extensions** switch if it's off, then your extension's own
    switch.
-5. Click **Restart**.
+5. Click **Restart** (from source, Settings says **Restart the dev server** instead: stop `npm run dev` and start it again).
 
 ## 6. Try it
 
-- Open a space. Your tab appears in the right sidebar; click **Say hello**.
-- In the space's **General** tab, run **Say hello**.
+- Open a space and the right sidebar, pick your tab's icon (its title's first letter), and click **Say hello**. You can
+  drag the icon to the left sidebar's row to keep it there.
+- In the right sidebar's **General** tab, run **Say hello**.
 - Change the greeting on your extension's page in Settings, under **Extensions**, and say hello again.
 - Ask the agent: "Call hello_stats and tell me what it says."
 
 To change the extension, edit `src/index.ts`, run `npm run build`, press **Reinstall** on its entry in the Marketplace
-window, and restart Kothar.
+window, and restart Kothar (from source, restart `npm run dev`).
 
 ## Next
 

@@ -13,6 +13,7 @@
     "typecheck": "tsc -p packages/core && tsc -p packages/cli && tsc -p packages/ui && tsc -p packages/desktop && tsc -p extensions && tsc -p bench && tsc -p website/worker",
     "test": "vitest run --passWithNoTests",
     "lint": "oxlint",
+    "check:doc-samples": "node scripts/check-doc-samples.mjs",
     "bench:memory": "node bench/memory/run.ts"
   },
   "devDependencies": {

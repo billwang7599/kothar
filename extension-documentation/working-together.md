@@ -92,12 +92,13 @@ them. When your extension gives agents a better way to do the same job, say so w
 capability names (`ToolCapability` in [Types](reference/types.md)), never an engine's own tool names:
 
 ```ts
-const extension: Extension = {
+import type { Extension } from '@kothar/extension-api'
+
+const extension = {
   id: 'processes',
   name: 'Processes',
-  // …
   replaces: ['background-shell'],
-}
+} satisfies Partial<Extension>
 ```
 
 While your extension is on for a chat, every engine's tools for those capabilities are off in that chat's sessions,

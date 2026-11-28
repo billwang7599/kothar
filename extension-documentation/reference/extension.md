@@ -108,11 +108,12 @@ A role whose list is empty runs on the Chat list. While the extension is off, it
 declares is refused where one is given, and a chat already on one runs on the Chat list.
 
 ```ts
-const plan: Extension = {
-  // …
+import type { Extension } from '@kothar/extension-api'
+
+const plan = {
   modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and workers started to plan.' }],
   turnOptions: (chat, { host }) => (host.toggled(chat.id, 'plan') ? { readOnly: true, role: 'planning' } : undefined),
-}
+} satisfies Partial<Extension>
 ```
 
 - An `id` is lowercase letters, digits and dashes, starting with a letter. It can't be `chat` or `workers`.

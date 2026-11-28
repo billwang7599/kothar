@@ -1,7 +1,7 @@
 ---
 title: Extension anatomy
-description: The parts of a community extension - manifest.json, main.mjs and the extension object - and how Kothar
-loads them. ---
+description: The parts of a community extension - manifest.json, main.mjs and the extension object - and how Kothar loads them.
+---
 
 # Extension anatomy
 

@@ -86,25 +86,29 @@ that aren't settings, such as where its files are, how much disk they take, and 
 the same [views](panels.md#views) as a panel, except switches and pickers.
 
 ```ts
-settingsView: {
-  render({ host }) {
-    return {
-      type: 'stack',
-      children: [
-        { type: 'text', text: host.storage.dir, mono: true, copy: true, reveal: true },
-        {
-          type: 'button',
-          label: 'Clear cache',
-          action: { name: 'clear' },
-          confirm: { text: 'Clear the cache?', body: 'It fills again as you work.', ok: 'Clear', danger: true },
-        },
-      ],
-    }
-  },
-  onAction(action, { host }) {
-    if (action.name === 'clear') host.storage.remove('cache.json')
-  },
-},
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  settingsView: {
+    render({ host }) {
+      return {
+        type: 'stack',
+        children: [
+          { type: 'text', text: host.storage.dir, mono: true, copy: true, reveal: true },
+          {
+            type: 'button',
+            label: 'Clear cache',
+            action: { name: 'clear' },
+            confirm: { text: 'Clear the cache?', body: 'It fills again as you work.', ok: 'Clear', danger: true },
+          },
+        ],
+      }
+    },
+    onAction(action, { host }) {
+      if (action.name === 'clear') host.storage.remove('cache.json')
+    },
+  }
+} satisfies Partial<Extension>
 ```
 
 - `render(context)` returns the view. It's synchronous, so keep it quick. Kothar draws it again when the page opens,
@@ -123,6 +127,8 @@ box and **Reset to default**. The [Inspector](../using-extensions.md#inspector) 
 was sent, with an **Edit** link to it.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const extension: Extension = {
   id: 'tidy',
   name: 'Tidy',
@@ -177,6 +183,8 @@ const extension: Extension = {
 - They're saved in the space's `chat.json` (`extensionValues`), so they go when the space is deleted.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const tidy: Extension = {
   id: 'tidy',
   name: 'Tidy',
@@ -223,13 +231,17 @@ When you rename a setting's key or change what its values mean, give the extensi
 `migrateSettings` function. Raise the version each time the saved shape changes again.
 
 ```ts
-settingsVersion: 2,
-migrateSettings(saved, from, { spaceId }) {
-  // from: the version the garage holds; 0 when none was saved.
-  if (spaceId) return saved // a space's spaceSettings
-  const { colour, ...rest } = saved
-  return from < 2 && colour !== undefined ? { ...rest, tint: colour } : saved
-},
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  settingsVersion: 2,
+  migrateSettings(saved, from, { spaceId }) {
+    // from: the version the garage holds; 0 when none was saved.
+    if (spaceId) return saved // a space's spaceSettings
+    const { colour, ...rest } = saved
+    return from < 2 && colour !== undefined ? { ...rest, tint: colour } : saved
+  }
+} satisfies Partial<Extension>
 ```
 
 - It runs **once, when Kothar starts**, before the extension is used, if the saved version is older than
