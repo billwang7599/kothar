@@ -17,7 +17,8 @@ Hello is small, but it shows the main parts of an extension:
   since your last message, and has a **Say hello** button.
 - **A Say hello command** in each chat's General tab. It writes a greeting into the chat, for you only.
 - **A Greeting setting**, on Hello's own page in Settings, for what Say hello writes.
-- **A `hello_stats` tool** that agents can call to learn how many messages you've sent in the chat.
+- **A `hello_stats` tool** that agents can call to learn how many messages you've sent in the chat and how many of
+  their turns have finished.
 
 Its `manifest.json` lists only what it uses:
 
@@ -65,111 +66,121 @@ What's inside:
 | `manifest.json` | The extension's id, name, version, author, description, API version and `uses`. |
 | `types/extension-api.ts` | Kothar's extension API types, copied in. `npm run update-types` fetches the latest. |
 | `scripts/check.mjs` | Checks the built extension the way Kothar will. |
-| `.github/workflows/` | Checks every push, and publishes a release when you push a version tag. |
+| `.github/workflows/` | Checks every push, publishes a release when you push a version tag, and checks weekly that the copied types are current. |
 
 The extension API isn't on npm, so the types are copied into the repo. They're types only, so none of it ends up in your
-built extension. In the template you import them from `'../types/extension-api.ts'`; these pages write
+built extension. The template imports them from `'../types/extension-api.ts'`, as below; the other pages write
 `'@kothar/extension-api'` for short.
 
 ## 3. Read the code
 
-`src/index.ts` is about a hundred lines. The parts, in order:
+`src/index.ts` is about 120 lines: a few helpers, then one `extension` object, the default export. The parts, in order:
 
-**The setting.** `values.greeting` holds what the user picked.
+**The types and the id.** `ID` is the extension's id, and must match `manifest.json`'s.
 
 ```ts
-import type { ExtensionSetting } from '@kothar/extension-api'
+import type {
+  ChatDetail,
+  ChatEntry,
+  Extension,
+  ExtensionContext,
+  ExtensionHost,
+  ExtensionView,
+} from '../types/extension-api.ts'
 
-const settings: ExtensionSetting[] = [
-  {
-    key: 'greeting',
-    label: 'Greeting',
-    description: 'What Say hello writes into the chat.',
-    type: 'text',
-    default: 'Hello from the Hello extension.',
-  },
-]
-
-export { settings }
+const ID = 'hello'
+const PANEL = 'hello'
 ```
 
-**The command.** `host.note` writes a line into the chat that agents don't see. It needs nothing listed.
+**The counts.** `host.read` reads the chat's log, and `host.space` names its space. Those two calls are why the
+manifest lists `readChats`.
 
 ```ts
-import type { ChatDetail, ExtensionCommand, ExtensionContext } from '@kothar/extension-api'
+function countsOf(host: ExtensionHost, chatId: string): Counts {
+  const entries: ChatEntry[] = host.read(chatId)
+  const yours = entries.filter((e) => e.type === 'user.message')
+  return {
+    yours: yours.length,
+    replies: entries.filter((e) => e.type === 'turn.completed' && !e.error).length,
+    ...(yours.length && { last: Date.parse(yours[yours.length - 1]!.at) }),
+  }
+}
 
+const spaceName = (host: ExtensionHost, chat: ChatDetail) => host.space(chat.id)?.name ?? chat.name
+```
+
+**The greeting.** `host.note` writes a line into the chat that agents don't see. It needs nothing listed.
+`values.greeting` is the setting below.
+
+```ts
 const greet = (chat: ChatDetail, { values, host }: ExtensionContext) => host.note(chat.id, String(values.greeting))
-
-const command: ExtensionCommand = { id: 'greet', label: 'Say hello', run: greet }
-
-export { command, greet }
 ```
 
-**The tab.** `render` returns the tab's view as data; Kothar draws it. The button sends a `greet` action back to
-`onAction`. `host.read` reads the chat's log, which is why the manifest lists `readChats`.
+**The tab's view.** `panelView` returns the tab as data; Kothar draws it. The button sends a `greet` action back to
+the panel's `onAction`.
 
 ```ts
-import type { ExtensionPanel } from '@kothar/extension-api'
-
-const panel: ExtensionPanel = {
-  id: 'hello',
-  title: 'Hello',
-  render(chat, { host }) {
-    const yours = host.read(chat.id).filter((entry) => entry.type === 'user.message').length
-    return {
-      type: 'stack',
-      children: [
-        { type: 'heading', text: `Hello, ${host.space(chat.id)?.name ?? chat.name}` },
-        { type: 'list', items: [{ key: 'yours', label: 'Your messages', detail: String(yours) }] },
-        { type: 'button', label: 'Say hello', action: { name: 'greet' }, variant: 'primary' },
-      ],
-    }
-  },
-  onAction(action, chat, { host, values }) {
-    if (action.name === 'greet') host.note(chat.id, String(values.greeting))
-  },
+function panelView(chat: ChatDetail, { host }: ExtensionContext): ExtensionView {
+  const counts = countsOf(host, chat.id)
+  return {
+    type: 'stack',
+    children: [
+      { type: 'heading', text: `Hello, ${spaceName(host, chat)}` },
+      { type: 'list', items: [{ key: 'yours', label: 'Your messages', detail: String(counts.yours) } /* … */] },
+      { type: 'row', children: [{ type: 'button', label: 'Say hello', action: { name: 'greet' }, variant: 'primary' }] },
+      // …
+    ],
+  }
 }
-
-export { panel }
 ```
 
-**The tool.** Agents see `hello_stats` on Kothar's MCP server. `caller` is the chat that called it.
+**The extension.** One object lists the setting, the tab, the command and the tool. Agents see `hello_stats` on
+Kothar's MCP server; `caller` is the chat that called it. The two turn hooks redraw the tab as turns run
+(`host.refresh` only redraws panels that are open); they're why the manifest lists `events`.
 
 ```ts
-import type { ExtensionTool } from '@kothar/extension-api'
-
-const tool: ExtensionTool = {
-  name: 'hello_stats',
-  description: 'Tells you how many messages the user has sent in this chat.',
-  inputSchema: { type: 'object', properties: {} },
-  offered: () => true,
-  run(_input, { caller, host }) {
-    const yours = host.read(caller.id).filter((entry) => entry.type === 'user.message').length
-    return `${yours} messages from the user.`
-  },
-}
-
-export { tool }
-```
-
-**The events.** The tab's counts change as turns run, so Hello redraws it when a turn starts and when it ends.
-`host.refresh` only redraws panels that are open. These hooks are why the manifest lists `events`.
-
-```ts
-import type { Extension } from '@kothar/extension-api'
-
-const hooks: Pick<Extension, 'onTurnStarted' | 'onTurnCompleted'> = {
+const extension: Extension = {
+  id: ID,
+  name: 'Hello',
+  description: 'An example community extension: a tab counting the messages in each space, a greeting command, and a tool.',
+  enabledByDefault: false,
+  settings: [
+    { key: 'greeting', label: 'Greeting', description: 'What Say hello writes into the chat.', type: 'text', default: 'Hello from the Hello extension.' },
+  ],
+  panels: [
+    {
+      id: PANEL,
+      title: 'Hello',
+      render: panelView,
+      onAction(action, chat, context) {
+        if (action.name === 'greet') greet(chat, context)
+      },
+    },
+  ],
+  commands: [{ id: 'greet', label: 'Say hello', hint: "Writes the greeting from this extension's settings into the chat. Agents don't see it.", run: greet }],
+  tools: [
+    {
+      name: 'hello_stats',
+      description: 'Tells you how many messages the user has sent in this chat and how many of your turns have finished.',
+      inputSchema: { type: 'object', properties: {} },
+      offered: () => true,
+      run(_input, { caller, host }) {
+        const { yours, replies } = countsOf(host, caller.id)
+        return `${plural(yours, 'message', 'messages')} from the user, ${plural(replies, 'finished turn', 'finished turns')}.`
+      },
+    },
+  ],
   onTurnStarted: ({ chat }, { host }) => host.refresh(chat.id),
   onTurnCompleted: ({ chat }, { host }) => host.refresh(chat.id),
 }
 
-export { hooks }
+export default extension
 ```
 
 ## 4. Make it yours
 
-1. Pick an id: lowercase letters, digits and dashes, such as `my-extension`. Put it in both `manifest.json` and
-   `src/index.ts`; the two must match. Change `name`, `description` and `author` too.
+1. Pick an id: lowercase letters, digits and dashes, such as `my-extension`. Put it in `manifest.json`'s `id` and in
+   `const ID` at the top of `src/index.ts`; the two must match. Change `name`, `description` and `author` too.
 2. Change what the extension does. For instance, change the greeting's default, or add a row to the tab.
 3. Keep `uses` honest. If you add a call such as `host.send`, add `sendMessages`; if you drop the tool, remove `tools`.
    [The manifest and uses](reference/manifest.md) says what each field and host call needs.

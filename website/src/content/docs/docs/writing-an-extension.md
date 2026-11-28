@@ -85,13 +85,12 @@ prices, so treat them as a guide. Codex reports no cost.
 
 ## Start from the template
 
-1. Make a repo from the template [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) (**Use this
-   template** on GitHub). It holds **Hello**, a small example with a panel, a command, a setting and a tool.
-2. Run `npm install`, then edit `src/index.ts` and `manifest.json`.
-3. Try it in Kothar with **Install from folder…** in the Marketplace window (**Browse…** in **Settings → Community
-   hub**).
-4. To publish, follow the
-   [author guide](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-mod).
+Follow the [Quick start](https://github.com/billwang7599/kothar/blob/main/extension-documentation/quick-start.md). In
+short: make a repo from the template [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod), run
+`npm install` and `npm run build`, pick the folder with **Install from folder…** in the Marketplace window (**Browse…**
+in **Settings → Community hub**), turn on the **Community extensions** switch and your extension's own switch, then
+click **Restart**. To publish, follow the
+[author guide](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
 The manifest lists what the extension uses, such as `panels`, `commands`, `settings`, `tools`, `events`, `readChats`,
 `run` or `sendMessages`. Kothar shows that list before install and refuses to start an extension that does more.

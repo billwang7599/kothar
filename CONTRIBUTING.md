@@ -195,7 +195,7 @@ Rules:
 Themes and community extensions live outside this repo: start from
 [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) or
 [kothar-themes](https://github.com/billwang7599/kothar-themes#make-your-own-theme), then
-[submit to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-mod).
+[submit to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
 ## Old names
 
