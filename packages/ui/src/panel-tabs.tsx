@@ -245,7 +245,8 @@ function Lifted({ drag }: { drag: Drag }) {
     <m.div
       aria-hidden="true"
       data-lifted={drag.id}
-      className={`${TAB_CLASS} pointer-events-none fixed z-50 border bg-panel text-text shadow-floating`}
+      // Not TAB_CLASS: its `relative` would beat `fixed`.
+      className="pointer-events-none fixed z-50 grid size-26 place-items-center rounded border bg-panel text-text shadow-floating"
       style={{ left: drag.x - drag.grabX, top: drag.y - drag.grabY }}
       initial={{ scale: 1, opacity: 1 }}
       animate={{ scale: 1.08, opacity: 0.92 }}
