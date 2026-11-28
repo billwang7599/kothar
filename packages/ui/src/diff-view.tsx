@@ -236,8 +236,16 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   }
   // A comment or a draft further down than a page shows its lines, rather than hiding under "Show more".
   const reach = Math.max(-1, draft?.end ?? -1, ...(node.comments ?? []).map((c) => c.end ?? -1))
-  const shown = lines.slice(0, Math.max(limit, reach + 1))
+  // A page is counted in the diff's own lines (added, removed, unchanged), not git's headers, so the numbers match the
+  // file: the page ends after the limit-th of them.
+  let end = lines.length
+  for (let i = 0, body = 0; i < lines.length; i++) if (commentable(lines[i]!) && ++body === limit) {
+    end = i + 1
+    break
+  }
+  const shown = lines.slice(0, Math.max(end, reach + 1))
   const cut = lines.length - shown.length
+  const bodyOf = (some: DiffLine[]) => some.filter(commentable).length
   const { said, hidden } = headers(shown)
   const can = (i: number) => !!node.comment && !!shown[i] && commentable(shown[i]!)
   const first = shown.findIndex((_, i) => can(i))
@@ -421,9 +429,9 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
       {cut > 0 && (
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t px-8 py-6 font-sans text-sm text-muted" data-diff-more>
           <span>
-            Showing {count(shown.length)} of {count(lines.length)} lines
+            Showing {count(bodyOf(shown))} of {count(bodyOf(lines))} lines
           </span>
-          <Button size="small" onClick={() => setLimit(shown.length + page)}>
+          <Button size="small" onClick={() => setLimit(bodyOf(shown) + page)}>
             Show more
           </Button>
         </div>
