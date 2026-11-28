@@ -627,12 +627,21 @@ describe('Research in the chat', () => {
     await t.callTool(space, 'Greek letters?')
     const runId = readRunId(t.garage, space)
     expect(panelsOf(t, space)).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'research', title: 'Research' })]))
-    // The tab is the list of runs; a finished one opens its report in one click.
+    // The tab is the list of runs, one line each; a finished one's row opens its report in a popup, never in the tab.
     await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'research' })
     await until(() => panelView(t, space, 'research').includes('Greek letters?'))
     expect(panelView(t, space, 'research')).not.toContain('Sub-questions')
+    expect(panelView(t, space, 'research')).toContain('"popup":"read"')
+    expect(panelView(t, space, 'research')).not.toContain('"type":"markdown"')
     await t.handle({ type: 'extension.panel.action', chatId: space, extension: 'deep-research', panel: 'research', action: { name: 'open', value: runId } })
+    expect(t.messages).not.toContainEqual(expect.objectContaining({ type: 'extension.panel.show', panel: 'report' }))
+    await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'read' })
+    await until(() => panelView(t, space, 'read').includes('"type":"markdown"'))
+    expect(panelView(t, space, 'read')).toContain('Greek letters?')
+    // Beside chat hands it to the dock, and the popup closes.
+    await t.handle({ type: 'extension.panel.action', chatId: space, extension: 'deep-research', panel: 'read', action: { name: 'beside', value: runId } })
     expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.show', chatId: space, panel: 'report', placement: 'dock' }))
+    expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.close', chatId: space, panel: 'read' }))
     // Evidence and Delete are in the card's menu.
     await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'report' })
     await act(t, space, runId, { name: 'evidence', value: runId })

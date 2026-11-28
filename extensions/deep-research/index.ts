@@ -38,6 +38,8 @@ const TOGGLE = 'research'
 const PANEL = 'research'
 const REPORT = 'report'
 const HISTORY = 'history'
+// The report, in a popup over the chat, opened from a run's row in the Research tab.
+const READ = 'read'
 const CARD = 'run'
 const FETCH_TIMEOUT_MS = 20_000
 const MAX_PAGE_BYTES = 3_000_000
@@ -151,6 +153,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const opened = new Map<string, string>()
   // By space: the run the report dock shows, whether it shows the evidence instead, and the popup's depth.
   const docked = new Map<string, { run: string; evidence: boolean }>()
+  // By space: the run the report popup shows, and whether it shows the evidence instead.
+  const reading = new Map<string, { run: string; evidence: boolean }>()
   // By space the popup was opened from: what its search box holds, whether it lists only that space, and whether it
   // shows the New research form instead of the list.
   const history = new Map<string, { query: string; here: boolean; composing: boolean }>()
@@ -289,6 +293,9 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       dot: active ? 'accent' : run.phase === 'done' ? (run.partial ? 'warning' : 'success') : run.phase === 'failed' ? 'error' : 'faint',
       selected,
       action: { name: 'open', value: run.id },
+      // The Research tab is a menu: a written report opens in a popup, never in the tab. A running one is followed in
+      // its card in the chat.
+      ...(store?.readReport(run.spaceId, run.id) ? { popup: READ, hint: 'Read the report' } : { hint: 'Follow it in its card in the chat' }),
       ...(active && run.phase !== 'awaiting' && { button: { label: 'Stop', action: { name: 'stop', value: run.id }, hint: 'Stop and write a partial report from what was found' } }),
     }
   }
@@ -471,6 +478,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     store!.remove(spaceId, runId)
     editing.delete(runId)
     if (opened.get(spaceId) === runId) opened.delete(spaceId)
+    if (reading.get(spaceId)?.run === runId) {
+      reading.delete(spaceId)
+      h.closePanel(chatId, READ)
+    }
     if (docked.get(spaceId)?.run === runId) {
       docked.delete(spaceId)
       h.closePanel(chatId, REPORT)
@@ -953,8 +964,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           switch (action.name) {
             case 'open': {
               opened.set(spaceId, runId)
-              // A finished run's report opens beside the chat; a running one is followed in its card.
-              if (store!.readReport(spaceId, runId)) openReport(context.host, chat.id, spaceId, runId)
+              // A finished run's report opens in the popup (its row opens it); a running one is followed in its card.
+              if (store!.readReport(spaceId, runId)) reading.set(spaceId, { run: runId, evidence: false })
               return
             }
             case 'stop':
@@ -982,6 +993,44 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           const spaceId = spaceOf(context.host, chat.id)
           if ((action.name === 'report' || action.name === 'evidence') && typeof action.value === 'string') {
             docked.set(spaceId, { run: action.value, evidence: action.name === 'evidence' })
+          }
+        },
+      },
+      {
+        id: READ,
+        title: 'Research report',
+        placement: 'popup',
+        render(chat, context) {
+          ensure(context.host)
+          const spaceId = spaceOf(context.host, chat.id)
+          const shown = reading.get(spaceId)
+          const run = shown && store!.read(spaceId, shown.run)
+          if (!run) return { type: 'empty', text: 'Pick a finished research in the Research tab to read its report.' }
+          return {
+            type: 'stack',
+            gap: 'normal',
+            children: [
+              {
+                type: 'row',
+                justify: 'between',
+                children: [
+                  { type: 'heading', text: short(run.question, 160), hint: run.question },
+                  { type: 'button', label: 'Beside chat', variant: 'ghost', action: { name: 'beside', value: run.id }, hint: 'Keep the report open beside the chat while it goes on' },
+                ],
+              },
+              reportView(run, shown.evidence),
+            ],
+          }
+        },
+        onAction(action, chat, context) {
+          const h = context.host
+          ensure(h)
+          const spaceId = spaceOf(h, chat.id)
+          if (typeof action.value !== 'string') return
+          if (action.name === 'report' || action.name === 'evidence') reading.set(spaceId, { run: action.value, evidence: action.name === 'evidence' })
+          else if (action.name === 'beside') {
+            h.closePanel(chat.id, READ)
+            openReport(h, chat.id, spaceId, action.value, reading.get(spaceId)?.evidence)
           }
         },
       },
