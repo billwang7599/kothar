@@ -726,6 +726,7 @@ function reduceAll(state: State, action: Action): State {
     case 'files.checked':
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
+    case 'context.reply':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }

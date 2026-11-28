@@ -29,6 +29,15 @@ export type ContextDeps = {
   copies: Pick<ReturnType<typeof openFolderCopies<Chat>>, 'savedCopy' | 'changesOf' | 'copyBack'>
 }
 
+/** An AGENTS.md save refused because the file changed since the edit began; current is what it says now. */
+export class AgentsChanged extends Error {
+  readonly current: string
+  constructor(current: string) {
+    super('Changed outside Kothar')
+    this.current = current
+  }
+}
+
 export function openContext(deps: ContextDeps) {
   const { garage, home, settings, saveSettings, broadcast, parentOf, chainOf, familyOf, checkActive, saveChat, updateChat, extensionsOf, copies } =
     deps
@@ -150,16 +159,21 @@ export function openContext(deps: ContextDeps) {
     broadcastContext(chat)
   }
 
-  const writeAgentsFile = (path: string, text: string) => {
+  // base: the text the edit started from; a file that no longer says it was changed elsewhere and isn't written over.
+  const writeAgentsFile = (path: string, text: string, base?: string) => {
+    if (base !== undefined) {
+      const current = readBytes(path).toString('utf8')
+      if (current !== base) throw new AgentsChanged(current)
+    }
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, text)
     broadcast({ type: 'context.file', path, text })
   }
 
-  const writeContext = (chat: Chat, text: string) => {
+  const writeContext = (chat: Chat, text: string, base?: string) => {
     checkActive(chat)
     checkOwnsContext(chat)
-    writeAgentsFile(join(chat.dir, 'AGENTS.md'), text)
+    writeAgentsFile(join(chat.dir, 'AGENTS.md'), text, base)
   }
 
   const setContextDefault = (section: ContextSection, enabled: boolean) => {
@@ -180,7 +194,7 @@ export function openContext(deps: ContextDeps) {
     broadcastContext,
     writeContext,
     setContextDefault,
-    writeInstructions: (text: string) => writeAgentsFile(globalAgentsFile, text),
+    writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
   }
 }
 

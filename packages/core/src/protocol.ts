@@ -30,6 +30,7 @@ import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { messageOf } from './util.ts'
+import { AgentsChanged } from './context.ts'
 import type { Workers } from './workers.ts'
 import type { GroupActions, Groups } from './groups.ts'
 import type { EngineTools } from './engine-tools.ts'
@@ -82,8 +83,8 @@ export type ProtocolDeps = {
   copyBack: (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => Promise<number>
   // A worker's changes, waiting on its space: Merge, Squash, Discard or Keep (worker-checkouts.ts).
   reviewWorker: (space: Chat, workerId: string, action: ReviewAction) => Promise<string>
-  writeContext: (chat: Chat, text: string) => void
-  writeInstructions: (text: string) => void
+  writeContext: (chat: Chat, text: string, base?: string) => void
+  writeInstructions: (text: string, base?: string) => void
   setContextDefault: (section: ContextSection, enabled: boolean) => void
 
   // Settings
@@ -250,7 +251,8 @@ export function openProtocol(deps: ProtocolDeps) {
       reply({ type: 'chat.context', chatId: chat.info.id, items: deps.contextItems(chat) })
       return reply(deps.extensionsOf(chat))
     },
-    'context.add': (message) => deps.addContext(chatFor(message.chatId), addable(message.section), message.path),
+    'context.add': (message, reply) =>
+      answered(message.requestId, reply, () => deps.addContext(chatFor(message.chatId), addable(message.section), message.path)),
     'context.remove': (message) => deps.removeContext(chatFor(message.chatId), addable(message.section), message.path),
     'context.set': (message) => deps.setContext(chatFor(message.chatId), message.path, message.enabled === true),
     'context.folderMode': (message) => deps.setFolderMode(chatFor(message.chatId), message.path, message.mode),
@@ -274,14 +276,16 @@ export function openProtocol(deps: ProtocolDeps) {
         },
       )
     },
-    'context.write': (message) => {
-      if (typeof message.text !== 'string') throw new Error('Context text is missing')
-      return deps.writeContext(chatFor(message.chatId), message.text)
-    },
-    'instructions.write': (message) => {
-      if (typeof message.text !== 'string') throw new Error('Instructions text is missing')
-      return deps.writeInstructions(message.text)
-    },
+    'context.write': (message, reply) =>
+      answered(message.requestId, reply, () => {
+        if (typeof message.text !== 'string') throw new Error('Context text is missing')
+        deps.writeContext(chatFor(message.chatId), message.text, optionalString(message.base))
+      }),
+    'instructions.write': (message, reply) =>
+      answered(message.requestId, reply, () => {
+        if (typeof message.text !== 'string') throw new Error('Instructions text is missing')
+        deps.writeInstructions(message.text, optionalString(message.base))
+      }),
     'context.setDefault': (message) => {
       if (!CONTEXT_SECTIONS.includes(message.section)) {
         throw new Error(`Unknown context section "${message.section}"`)
@@ -494,7 +498,19 @@ export function openProtocol(deps: ProtocolDeps) {
 }
 
 const optionalText = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+const optionalString = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
+// With a requestId, the sender hears context.reply (done, or the error) instead of a thrown global error.
+function answered(requestId: unknown, reply: Reply, run: () => void) {
+  if (typeof requestId !== 'string' || !requestId) return run()
+  try {
+    run()
+  } catch (error) {
+    const current = error instanceof AgentsChanged ? { current: error.current } : {}
+    return reply({ type: 'context.reply', requestId, error: messageOf(error), ...current })
+  }
+  reply({ type: 'context.reply', requestId })
+}
 
 const addable = (section: unknown) => {
   if (section !== 'folders' && section !== 'files') {

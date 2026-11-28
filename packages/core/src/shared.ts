@@ -856,7 +856,8 @@ export type ClientMessage =
   // One of an extension's composer toggles, turned on or off in the chat.
   | { type: 'extension.toggle'; chatId: string; extension: string; toggle: string; on: boolean }
   | { type: 'extension.wait.answer'; chatId: string; extension: string; button: string }
-  | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string }
+  // requestId: answered with context.reply.
+  | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
   | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
@@ -865,9 +866,10 @@ export type ClientMessage =
   // overwriting originals that changed since the copy was made.
   | { type: 'context.copyChanges'; chatId: string; path: string }
   | { type: 'context.copyBack'; chatId: string; path: string; files: string[]; overwrite?: boolean }
-  | { type: 'context.write'; chatId: string; text: string }
+  // requestId: answered with context.reply once written. base: the text the edit began from; refused if the file differs.
+  | { type: 'context.write'; chatId: string; text: string; requestId?: string; base?: string }
   | { type: 'context.setDefault'; section: ContextSection; enabled: boolean }
-  | { type: 'instructions.write'; text: string }
+  | { type: 'instructions.write'; text: string; requestId?: string; base?: string }
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
   | { type: 'permission.setSshHosts'; hosts: SshHost[] }
@@ -1024,6 +1026,9 @@ export type CoreMessage =
   | { type: 'extension.detail'; chatId: string; extension: string; detail: string; entry: number; view?: ExtensionView; error?: string }
   | { type: 'extension.noteView'; chatId: string; extension: string; noteView: string; key: string; view?: ExtensionView; error?: string }
   | { type: 'context.file'; path: string; text: string }
+  // The answer to a context change that carried a requestId, to its sender only.
+  // current: what the file says now, when a write was refused because it changed.
+  | { type: 'context.reply'; requestId: string; error?: string; current?: string }
   | { type: 'context.defaults'; defaults: Record<ContextSection, boolean> }
   // An extension that's new to the list (a community extension just installed) is added.
   | { type: 'extension.updated'; extension: ExtensionInfo }

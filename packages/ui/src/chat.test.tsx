@@ -5,8 +5,9 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX } from './chat.tsx'
-import { PERMISSIONS } from './context-panel.tsx'
+import { AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
+import { prunePending } from './pending-attachments.ts'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
 import { resetReveals } from './smooth.ts'
@@ -87,6 +88,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  prunePending([])
   vi.unstubAllGlobals()
   delete (navigator as unknown as Record<string, unknown>).clipboard
   for (const key of [...Object.keys(sizes), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
@@ -849,17 +851,21 @@ test('the down button points at a question waiting below', () => {
 test('the global AGENTS.md is editable in every chat, Home too, and saves as the global instructions', async () => {
   const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'OLD' }
   const box = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]') as HTMLTextAreaElement
-  for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
+  for (const [chat, typed] of [[{}, 'NEW'], [{ id: 'main', name: 'Home', extension: 'home' }, 'NEWER']] as const) {
     const sent: ClientMessage[] = []
+    localStorage.clear()
     render(chat, (m) => sent.push(m), { contextOpen: true, contextItems: [global] })
     expect(box().readOnly).toBe(false)
+    vi.useFakeTimers()
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), 'NEW')
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), typed)
       box().dispatchEvent(new Event('input', { bubbles: true }))
     })
-    act(() => box().dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
-    expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: 'NEW' })
+    act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
+    vi.useRealTimers()
+    expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: typed, base: 'OLD', requestId: expect.any(String) })
   }
+  localStorage.clear()
   const pill = [...container.querySelectorAll('aside[aria-label="Context"] span')].find((s) => s.textContent === 'Every chat')!
   expect(await hintOf(pill)).toContain('changes it everywhere')
 })

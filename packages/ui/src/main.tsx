@@ -7,6 +7,9 @@ import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { useCore } from './connection.ts'
 import { pruneDrafts } from './drafts.ts'
+import { contextReplied, dropWaiting } from './context-saves.ts'
+import { prunePending } from './pending-attachments.ts'
+import { letGo } from './chat/use-attachments.ts'
 import { Button, CHAT_NOUN, ConfirmDialog, MOTION, PanelToggle, SidePanel, Toast, TRANSITION } from './controls.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
@@ -110,6 +113,8 @@ function App() {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
+      if (action.type === 'context.reply') return contextReplied(action)
+      if (action.type === 'connection' && !action.connected) dropWaiting()
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
@@ -147,7 +152,9 @@ function App() {
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
-    if (state.loaded) pruneDrafts(state.chats.map((c) => c.id))
+    if (!state.loaded) return
+    pruneDrafts(state.chats.map((c) => c.id))
+    letGo(prunePending(state.chats.map((c) => c.id)), true)
   }, [state.loaded, state.chats])
   const [nameRequest, setNameRequest] = useState<NameRequest | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)

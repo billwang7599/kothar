@@ -2,7 +2,7 @@
 // is refused; small files are read in and ride the message as base64; bigger ones stream to the core at once
 // (uploadFile), with progress on their chip. Large ones get a warning (attachmentNotes), and a huge one (possible only
 // with the limit past it, or none) is attached only once the user confirms.
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import {
   HUGE_ATTACHMENT_BYTES,
   IMAGE_TYPES,
@@ -17,6 +17,7 @@ import { dropUpload, uploadFile, UploadRefused, type FileUpload } from '../conne
 import { confirm } from '../controls.tsx'
 import { formatBytes } from '../format.ts'
 import type { Pending } from './attachments.tsx'
+import { forgetLocal, pendingOf, setPendingOf, subscribePending, uploading } from '../pending-attachments.ts'
 
 export type AttachmentDeps = {
   upload: (file: Blob, onProgress: (fraction: number) => void) => FileUpload
@@ -61,32 +62,40 @@ const readBase64 = (file: Blob) =>
     reader.readAsDataURL(file)
   })
 
-/**
- * The files waiting to be sent. attach takes new ones in, telling the user (notify) about any it refused for size
- * (limit: the largest attachment in bytes, undefined for none) or couldn't read; unattach removes some, deleting what
- * they had uploaded; sent clears them once a message took them.
- */
-export function useAttachments(notify: (message: string) => void, limit: number | undefined, deps: AttachmentDeps = WINDOW_DEPS) {
-  const [pending, setPending] = useState<Pending[]>([])
-  const pendingRef = useRef(pending)
-  // oxlint-disable-next-line react/refs -- the latest list, for attach's inline total and the unmount cleanup
-  pendingRef.current = pending
-  // Uploads still streaming, by their file's id, so removing the file stops its upload.
-  const uploading = useRef(new Map<string, FileUpload>())
+/** Lets go of files no message will take: their previews, their uploads streaming, and (drop) what they staged. */
+export function letGo(removed: Pending[], drop: boolean, deps: Pick<AttachmentDeps, 'drop'> = WINDOW_DEPS) {
+  for (const p of removed) {
+    if (p.preview) URL.revokeObjectURL(p.preview)
+    uploading.get(p.id)?.abort()
+    uploading.delete(p.id)
+    if (drop && p.uploadId) deps.drop(p.uploadId)
+  }
+}
+
+/** The files waiting to go with chatId's next message, kept per chat; without a chatId, only while mounted. */
+export function useAttachments(
+  notify: (message: string) => void,
+  limit: number | undefined,
+  deps: AttachmentDeps = WINDOW_DEPS,
+  chatId?: string,
+) {
+  const local = `local:${useId()}`
+  const key = chatId ?? local
+  const pending = useSyncExternalStore(subscribePending, () => pendingOf(key))
+  const setPending = (change: (list: Pending[]) => Pending[]) => setPendingOf(key, change)
   const depsRef = useRef(deps)
   // oxlint-disable-next-line react/refs -- the latest deps, for the unmount cleanup
   depsRef.current = deps
-
-  const forget = (removed: Pending[], drop: boolean) => {
-    for (const p of removed) {
-      if (p.preview) URL.revokeObjectURL(p.preview)
-      uploading.current.get(p.id)?.abort()
-      uploading.current.delete(p.id)
-      if (drop && p.uploadId) depsRef.current.drop(p.uploadId)
-    }
-  }
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, on unmount: files never sent are let go
-  useEffect(() => () => forget(pendingRef.current, true), [])
+  const forget = (removed: Pending[], drop: boolean) => letGo(removed, drop, depsRef.current)
+  useEffect(
+    () => () => {
+      if (chatId !== undefined) return
+      forget(pendingOf(local), true)
+      forgetLocal(local)
+    },
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, on unmount
+    [],
+  )
 
   const update = (id: string, change: Partial<Pending>) =>
     setPending((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)))
@@ -101,7 +110,7 @@ export function useAttachments(notify: (message: string) => void, limit: number 
     setPending((list) => list.filter((p) => !ids.has(p.id)))
   }
   const attach = async (files: File[]) => {
-    let inlineBytes = pendingRef.current.reduce((sum, p) => sum + (p.base64 !== undefined ? p.size : 0), 0)
+    let inlineBytes = pendingOf(key).reduce((sum, p) => sum + (p.base64 !== undefined ? p.size : 0), 0)
     for (const file of files) {
       const name = file.name || 'attachment'
       const tooBig = tooBigReason(name, file.size, limit)
@@ -130,16 +139,16 @@ export function useAttachments(notify: (message: string) => void, limit: number 
           continue
         }
         const upload = deps.upload(file, (progress) => update(id, { progress }))
-        uploading.current.set(id, upload)
+        uploading.set(id, upload)
         setPending((list) => [...list, { ...base, progress: 0 }])
         void upload.done.then(
           ({ id: uploadId }) => {
             // Removed while it streamed: the core keeps it only until it's told.
-            if (!uploading.current.delete(id)) return deps.drop(uploadId)
+            if (!uploading.delete(id)) return deps.drop(uploadId)
             update(id, { uploadId, progress: undefined })
           },
           (error: unknown) => {
-            if (!uploading.current.delete(id)) return
+            if (!uploading.delete(id)) return
             if (preview) URL.revokeObjectURL(preview)
             setPending((list) => list.filter((p) => p.id !== id))
             // The core's own refusal (its limit changed since attach) says why; anything else, just that it failed.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import {
   ASK_FIRST_COMMANDS,
@@ -20,7 +20,8 @@ import {
   type WorkFolder,
   type Worktree,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, Hint, MOTION, PanelToggle, Select, Switch, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, PanelToggle, Select, Switch, useSettled } from './controls.tsx'
+import { ask, clearAgentsDraft, keepAgentsDraft, loadAgentsDraft, saveAgents } from './context-saves.ts'
 import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
@@ -252,18 +253,128 @@ function CardBody({ collapsed, className, children }: { collapsed: boolean; clas
   )
 }
 
-function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
-  const [text, setText] = useState(item.text)
+/** How long typing pauses before an AGENTS.md saves. */
+export const AGENTS_SAVE_MS = 600
+
+type SaveState = { saving: boolean; saved: boolean; error?: string }
+
+/** Saves an AGENTS.md as it's typed, and asks keep mine or use theirs when the file changes under unsaved typing. */
+function useAgentsAutosave({ item, writable, send }: { item: ContextItem; writable: boolean; send: (m: ClientMessage) => void }) {
+  const global = item.from === GLOBAL_CONTEXT
+  const path = item.path
+  const [start] = useState(() => {
+    const kept = writable ? loadAgentsDraft(path) : undefined
+    if (!kept || kept.text === item.text) return { text: item.text, base: item.text, theirs: undefined }
+    return { text: kept.text, base: kept.base, theirs: kept.base === item.text ? undefined : item.text }
+  })
+  const [text, setText] = useState(start.text)
+  const [base, setBase] = useState(start.base)
+  const [theirs, setTheirs] = useState<string | undefined>(start.theirs)
+  const [save, setSave] = useState<SaveState>({ saving: false, saved: false })
+  // Sent texts not yet echoed back, so a save's own echo isn't taken for an outside change.
+  const sent = useRef(new Set<string>())
   const [was, setWas] = useState(item.text)
   if (item.text !== was) {
     setWas(item.text)
-    setText(item.text)
+    if (item.text === text || sent.current.has(item.text)) {
+      sent.current.delete(item.text)
+      setBase(item.text)
+    } else if (text === base) {
+      setText(item.text)
+      setBase(item.text)
+      setTheirs(undefined)
+    } else setTheirs(item.text)
   }
+  const dirty = writable && text !== base && theirs === undefined
+  const target = global ? ({ global: true } as const) : { chatId: item.from }
+  const write = (value: string, over: string) => {
+    sent.current.add(value)
+    setSave({ saving: true, saved: false })
+    saveAgents(send, target, path, { text: value, base: over }, (error, current) => {
+      sent.current.delete(value)
+      if (current !== undefined) {
+        setTheirs(current)
+        return setSave({ saving: false, saved: false })
+      }
+      setSave(error ? { saving: false, saved: false, error } : { saving: false, saved: true })
+      if (!error) setBase(value)
+    })
+  }
+  useEffect(() => {
+    if (!dirty) return
+    const timer = setTimeout(() => write(text, base), AGENTS_SAVE_MS)
+    return () => clearTimeout(timer)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- write is a fresh closure each render
+  }, [dirty, text, base])
+  const latest = useRef({ dirty, text, base, target })
+  // oxlint-disable-next-line react/refs -- the latest values, for a flush on leaving
+  latest.current = { dirty, text, base, target }
+  useEffect(() => {
+    const flush = () => {
+      const { dirty, text, base, target } = latest.current
+      if (dirty && !sent.current.has(text)) saveAgents(send, target, path, { text, base })
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [path, send])
+  const edit = (value: string) => {
+    setText(value)
+    setSave({ saving: false, saved: false })
+    if (value === base) clearAgentsDraft(path)
+    else keepAgentsDraft(path, { text: value, base })
+  }
+  const keepMine = () => {
+    const outside = theirs ?? base
+    setBase(outside)
+    setTheirs(undefined)
+    keepAgentsDraft(path, { text, base: outside })
+    write(text, outside)
+  }
+  const useTheirs = () => {
+    const outside = theirs ?? base
+    setText(outside)
+    setBase(outside)
+    setTheirs(undefined)
+    setSave({ saving: false, saved: false })
+    clearAgentsDraft(path)
+  }
+  return { text, edit, save, theirs, keepMine, useTheirs }
+}
+
+function SaveStatus({ save, theirs, keepMine, useTheirs }: Pick<ReturnType<typeof useAgentsAutosave>, 'save' | 'theirs' | 'keepMine' | 'useTheirs'>) {
+  if (theirs !== undefined) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-4 text-xs text-amber" role="status">
+        <span className="min-w-0 flex-1">Changed outside Kothar while you were typing.</span>
+        <span className="flex gap-6">
+          <Button size="small" onClick={keepMine}>
+            Keep mine
+          </Button>
+          <Button size="small" onClick={useTheirs}>
+            Use theirs
+          </Button>
+        </span>
+      </div>
+    )
+  }
+  if (save.error) return <ErrorText>Not saved: {save.error}</ErrorText>
+  return (
+    <span className="min-h-16 text-xs text-faint" role="status" aria-live="polite">
+      {save.saving ? 'Saving…' : save.saved ? 'Saved' : ''}
+    </span>
+  )
+}
+
+function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
   const own = item.from === chatId
   const global = item.from === GLOBAL_CONTEXT
-  const writable = own || global
+  const writable = (own || global) && !readOnly
+  const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable, send })
   const dim = item.enabled ? '' : 'opacity-55'
   return (
     <div className={`mb-8 flex flex-col rounded-lg border p-10 ${item.enabled ? 'bg-bg shadow-raised' : ''}`}>
@@ -288,11 +399,11 @@ function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
           </span>
         )}
         <textarea
-          className={`resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:bg-transparent read-only:text-muted ${writable ? 'min-h-96' : 'min-h-36'} ${dim}`}
+          className={`resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:bg-transparent read-only:text-muted ${own || global ? 'min-h-96' : 'min-h-36'} ${dim}`}
           value={text}
-          rows={writable ? 6 : 2}
+          rows={own || global ? 6 : 2}
           spellCheck={false}
-          readOnly={!writable || readOnly}
+          readOnly={!writable}
           aria-label={`AGENTS.md of ${source}`}
           placeholder={
             global
@@ -301,12 +412,9 @@ function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
                 ? 'Empty. Instructions written here go to the engine.'
                 : 'Empty'
           }
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => {
-            if (text === item.text) return
-            send(global ? { type: 'instructions.write', text } : { type: 'context.write', chatId: item.from, text })
-          }}
+          onChange={(e) => edit(e.target.value)}
         />
+        {writable && <SaveStatus save={save} theirs={theirs} keepMine={keepMine} useTheirs={useTheirs} />}
       </CardBody>
     </div>
   )
@@ -480,17 +588,32 @@ function AddPath({ section, chatId, disabled, send, pickers }: {
   const [path, setPath] = useState('')
   // In the desktop app the system picker comes first and typing is the fallback; a browser tab can only type.
   const [typing, setTyping] = useState(!pickers)
+  const [error, setError] = useState<string>()
+  const [adding, setAdding] = useState<string>()
   const what = section === 'folders' ? 'folder' : 'file'
-  const add = (path: string) => send({ type: 'context.add', chatId, section, path })
+  const errorId = useId()
+  const add = (path: string, done?: () => void) => {
+    setError(undefined)
+    ask(send, { type: 'context.add', chatId, section, path }, (problem) => {
+      setAdding((current) => (current === path ? undefined : current))
+      if (problem) setError(problem)
+      else done?.()
+    })
+  }
   const closeTyping = () => {
     setPath('')
+    setError(undefined)
     if (pickers) setTyping(false)
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (disabled || !path.trim()) return
-    add(path.trim())
-    closeTyping()
+    const typed = path.trim()
+    if (disabled || !typed || adding) return
+    setAdding(typed)
+    add(typed, () => {
+      setPath((current) => (current.trim() === typed ? '' : current))
+      if (pickers) setTyping(false)
+    })
   }
   const pick = async () => {
     if (!pickers) return
@@ -502,19 +625,31 @@ function AddPath({ section, chatId, disabled, send, pickers }: {
     if (picked) add(picked)
   }
   const form = typing && (
-    <form className="flex gap-6" onSubmit={submit}>
-      <input
-        className="min-w-0 flex-1 font-mono text-sm"
-        aria-label={`Add a ${what} by path`}
-        placeholder={section === 'folders' ? '/path/to/folder' : '/path/to/file.md'}
-        value={path}
-        spellCheck={false}
-        disabled={disabled}
-        autoFocus={!!pickers}
-        onChange={(e) => setPath(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && pickers && (e.preventDefault(), closeTyping())}
-      />
-      <Button disabled={disabled || !path.trim()}>{pickers ? 'Add' : `Add ${what}`}</Button>
+    <form className="flex flex-col gap-4" onSubmit={submit}>
+      <div className="flex gap-6">
+        <input
+          className="min-w-0 flex-1 font-mono text-sm"
+          aria-label={`Add a ${what} by path`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          placeholder={section === 'folders' ? '/path/to/folder' : '/path/to/file.md'}
+          value={path}
+          spellCheck={false}
+          disabled={disabled}
+          autoFocus={!!pickers}
+          onChange={(e) => {
+            setPath(e.target.value)
+            setError(undefined)
+          }}
+          onKeyDown={(e) => e.key === 'Escape' && pickers && (e.preventDefault(), closeTyping())}
+        />
+        <Button disabled={disabled || !path.trim() || !!adding}>{pickers ? 'Add' : `Add ${what}`}</Button>
+      </div>
+      {error && (
+        <div id={errorId}>
+          <ErrorText>{error}</ErrorText>
+        </div>
+      )}
     </form>
   )
   if (!pickers) return form
@@ -539,6 +674,7 @@ function AddPath({ section, chatId, disabled, send, pickers }: {
         </Button>
       </div>
       {form}
+      {!typing && error && <ErrorText>{error}</ErrorText>}
     </div>
   )
 }
