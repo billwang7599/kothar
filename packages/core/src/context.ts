@@ -7,7 +7,7 @@ import { hasNoCommits } from './checkouts.ts'
 import type { Settings } from './chat-store.ts'
 import type { openFolderCopies } from './folder-copies.ts'
 import { blockedWhy, checkMode, modeOf } from './folder-modes.ts'
-import { GLOBAL_CONTEXT, looksBinary, type ChatInfo, type ContextItem, type ContextSection, type CoreMessage } from './shared.ts'
+import { GLOBAL_CONTEXT, looksBinary, type ChatInfo, type ContextItem, type ContextRestore, type ContextSection, type CoreMessage } from './shared.ts'
 import { readBytes } from './util.ts'
 
 export type ContextDeps = {
@@ -136,14 +136,28 @@ export function openContext(deps: ContextDeps) {
     if (chat.info.extension) throw new Error(`${chat.info.name} keeps no folders, files or AGENTS.md of its own`)
   }
 
-  const addContext = (chat: Chat, section: 'folders' | 'files', rawPath: unknown) => {
+  // restore: a removed item coming back at its place in the list, with the switch and mode it had.
+  const addContext = (chat: Chat, section: 'folders' | 'files', rawPath: unknown, restore?: ContextRestore) => {
     checkActive(chat)
     checkOwnsContext(chat)
     const path = checkPath(rawPath, section, home)
     if (contextItems(chat).some((item) => item.path === path)) {
       throw new Error(`${path} is already in this chat's context`)
     }
-    updateChat(chat, { [section]: [...chat.info[section], path] })
+    const list = [...chat.info[section]]
+    const at = typeof restore?.index === 'number' && Number.isInteger(restore.index) ? restore.index : list.length
+    list.splice(Math.max(0, Math.min(at, list.length)), 0, path)
+    const mode = section === 'folders' && restore?.mode !== undefined ? checkMode(restore.mode) : undefined
+    const nearestFirst = chainOf(chat).map((c) => c.info).reverse()
+    const ownMode = mode !== undefined && mode !== modeOf(nearestFirst.slice(1), path)
+    updateChat(chat, {
+      [section]: list,
+      ...(ownMode && { folderModes: { ...chat.info.folderModes, [path]: mode } }),
+    })
+    if (typeof restore?.enabled === 'boolean' && restore.enabled !== switchOf(chat, { section, path, from: chat.info.id })) {
+      chat.context = { ...chat.context, [path]: restore.enabled }
+      saveChat(chat)
+    }
     broadcastContext(chat)
   }
 

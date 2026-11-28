@@ -18,6 +18,7 @@ import {
   type ChatInfo,
   type ClientMessage,
   type ContextItem,
+  type ContextRestore,
   type ContextSection,
   type CopyChange,
   type CoreMessage,
@@ -75,7 +76,7 @@ export type ProtocolDeps = {
 
   // Context
   contextItems: (chat: Chat) => ContextItem[]
-  addContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
+  addContext: (chat: Chat, section: 'folders' | 'files', path: unknown, restore?: ContextRestore) => void
   removeContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
   setContext: (chat: Chat, path: unknown, enabled: boolean) => void
   setFolderMode: (chat: Chat, path: unknown, mode: unknown) => void
@@ -166,7 +167,12 @@ export function openProtocol(deps: ProtocolDeps) {
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>
       deps.moveChat(chatFor(message.chatId), message.pinned === true, message.index, message.group),
-    'group.create': (message) => void deps.groupActions.create(message.name, message.chatId),
+    'group.create': (message) =>
+      void deps.groupActions.create(message.name, message.chatId, message.restore && {
+        id: message.restore.id,
+        index: message.restore.index,
+        chatIds: Array.isArray(message.restore.chatIds) ? message.restore.chatIds : [],
+      }),
     'group.rename': (message) => deps.groups.rename(message.groupId, message.name),
     'group.move': (message) => deps.groups.move(message.groupId, message.index),
     'group.delete': (message) => deps.groupActions.remove(message.groupId),
@@ -252,7 +258,7 @@ export function openProtocol(deps: ProtocolDeps) {
       return reply(deps.extensionsOf(chat))
     },
     'context.add': (message, reply) =>
-      answered(message.requestId, reply, () => deps.addContext(chatFor(message.chatId), addable(message.section), message.path)),
+      answered(message.requestId, reply, () => deps.addContext(chatFor(message.chatId), addable(message.section), message.path, message.restore)),
     'context.remove': (message) => deps.removeContext(chatFor(message.chatId), addable(message.section), message.path),
     'context.set': (message) => deps.setContext(chatFor(message.chatId), message.path, message.enabled === true),
     'context.folderMode': (message) => deps.setFolderMode(chatFor(message.chatId), message.path, message.mode),

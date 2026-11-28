@@ -417,6 +417,9 @@ export const MAX_SETUP_INSTRUCTIONS = 20_000
 
 /** A named folder of spaces in the sidebar (`<garage>/groups.json`, in order). Purely visual. */
 export type SpaceGroup = { id: string; name: string }
+
+/** A removed folder or file brought back by Undo: its place in the chat's list, its switch and a folder's mode. */
+export type ContextRestore = { index?: number; enabled?: boolean; mode?: FolderMode }
 export const MAX_GROUP_NAME = 80
 
 /** Finished since the user last saw it; chats from before read state existed have no doneAt until their next turn. */
@@ -805,7 +808,8 @@ export type ClientMessage =
   // Unpinning without an index puts the space back where it was before it was pinned (ChatInfo.unpinTo).
   | { type: 'chat.move'; chatId: string; pinned: boolean; index?: number; group?: string | null }
   // Sidebar groups of spaces. A new group goes at the bottom of the groups; with chatId, that space moves into it.
-  | { type: 'group.create'; name: string; chatId?: string }
+  // restore brings a deleted group back: its id, its place among the groups and its spaces, in order.
+  | { type: 'group.create'; name: string; chatId?: string; restore?: { id: string; index: number; chatIds: string[] } }
   | { type: 'group.rename'; groupId: string; name: string }
   | { type: 'group.move'; groupId: string; index: number }
   // Removes a group; its spaces go back to the ungrouped spaces.
@@ -857,7 +861,7 @@ export type ClientMessage =
   | { type: 'extension.toggle'; chatId: string; extension: string; toggle: string; on: boolean }
   | { type: 'extension.wait.answer'; chatId: string; extension: string; button: string }
   // requestId: answered with context.reply.
-  | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string }
+  | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
   | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }

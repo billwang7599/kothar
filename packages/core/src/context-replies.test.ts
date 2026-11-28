@@ -35,7 +35,7 @@ describe('context.reply', () => {
     t.send({ type: 'context.add', chatId: 'c1', section: 'folders', path: '/repo', requestId: 'a1' })
     expect(t.deps.writeContext).toHaveBeenCalledWith({ info: { id: 'c1' } }, 'RULES', undefined)
     expect(t.deps.writeInstructions).toHaveBeenCalledWith('GLOBAL', undefined)
-    expect(t.deps.addContext).toHaveBeenCalledWith({ info: { id: 'c1' } }, 'folders', '/repo')
+    expect(t.deps.addContext).toHaveBeenCalledWith({ info: { id: 'c1' } }, 'folders', '/repo', undefined)
     expect(t.replies).toEqual([
       { type: 'context.reply', requestId: 'w1' },
       { type: 'context.reply', requestId: 'w2' },
