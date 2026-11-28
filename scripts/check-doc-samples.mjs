@@ -10,7 +10,7 @@ const docs = join(root, 'extension-documentation')
 const api = join(root, 'packages/extension-api/index.ts')
 const EXCERPT = /^Excerpt from \[/
 // Pages whose fragments aren't marked or made whole yet; listed in the output, so they aren't forgotten.
-const UNCHECKED = ['extension-documentation/reference/panels.md']
+const UNCHECKED = []
 
 const markdown = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

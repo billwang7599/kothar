@@ -150,7 +150,9 @@ function save(action: ExtensionAction) {
 ```
 
 ```ts
-{
+import type { ExtensionView } from '@kothar/extension-api'
+
+const newNote: ExtensionView = {
   type: 'form',
   key: 'new-note',
   fields: [
@@ -242,7 +244,11 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   follows them, so a plain click still places the cursor.
 
 ```ts
-{ type: 'editor', key: note.path, text: note.body, change: 'save', links: 'open-link', tags: 'filter-tag' }
+import type { ExtensionView } from '@kothar/extension-api'
+
+const note = { path: 'notes/deploys.md', body: '# Deploys\n\nShip on Fridays. See [[Checklist]]. #ops' }
+
+const editor: ExtensionView = { type: 'editor', key: note.path, text: note.body, change: 'save', links: 'open-link', tags: 'filter-tag' }
 ```
 
 ### HTML
@@ -264,7 +270,11 @@ Without a `height`, the frame takes the room it's given, such as the main column
 around it grow to give it that room. `label` names the frame for screen readers.
 
 ```ts
-{ type: 'html', html: page, label: 'Sales chart' }
+import type { ExtensionView } from '@kothar/extension-api'
+
+const page = '<h1>Sales</h1><canvas id="chart"></canvas>'
+
+const chart: ExtensionView = { type: 'html', html: page, label: 'Sales chart' }
 ```
 
 ### Switches and pickers
@@ -367,6 +377,8 @@ workers' reports and the agent's replies. It shows on hover or keyboard focus. A
 button in view, filled, as a mark (a pin, say), and the button then reads `activeLabel`.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const pins = new Set<number>()
 
 const pinMessages: Extension = {
@@ -417,6 +429,8 @@ open, on [`host.refresh`](host.md#refresh). It stays folded whatever the user's 
 doesn't draw them all.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const wordCount: Extension = {
   id: 'word-count',
   name: 'Word count',
@@ -455,6 +469,8 @@ plan, its progress with Stop, then a link to the report. Put one in a chat with
 shows (a run's id, say), 1 to 200 characters.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const jobs = new Map<string, { done: number; total: number }>()
 
 const batch: Extension = {
@@ -530,6 +546,8 @@ A mode can change its message in two ways, and you can use both:
   read only or run it on another model list, `instructions`, or a tool. Plan first works this way.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const shout: Extension = {
   id: 'shout',
   name: 'Shout',
