@@ -1,0 +1,151 @@
+---
+// Bare page shell for the design prototypes: no shared nav or footer, so each direction owns its whole look.
+// Loads the replay player and the Star on GitHub count (shown only at STAR_MIN stars or more).
+interface Props {
+  title: string
+  scheme?: 'light' | 'dark'
+}
+const { title, scheme = 'light' } = Astro.props
+---
+
+<!doctype html>
+<html lang="en" style={`color-scheme: ${scheme}`}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{title}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline>
+      // JS runs: hide replays until the player has reset them, so the final frame doesn't flash first. If the player
+      // never loads, show the final frame after a moment.
+      document.documentElement.classList.add('js')
+      setTimeout(() => document.querySelectorAll('[data-replay]').forEach((r) => r.classList.add('ready')), 2500)
+    </script>
+  </head>
+  <body>
+    <slot />
+    <script>
+      import './replay'
+    </script>
+    <script>
+      // Live star count, fetched in the browser and cached for an hour. Shown only from STAR_MIN stars up; below
+      // that, or on any failure, the button shows no number. The count's slot keeps its width either way.
+      const STAR_MIN = 50
+      const KEY = 'kothar-stars'
+      const slots = [...document.querySelectorAll<HTMLElement>('[data-stars]')]
+      const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n))
+      const fill = (n: number) => {
+        if (!Number.isFinite(n) || n < STAR_MIN) return
+        for (const s of slots) {
+          s.textContent = short(n)
+          s.classList.add('shown')
+        }
+      }
+      ;(async () => {
+        if (!slots.length) return
+        try {
+          const saved = JSON.parse(sessionStorage.getItem(KEY) ?? 'null')
+          if (saved && Date.now() - saved.at < 3_600_000) return fill(saved.n)
+        } catch {}
+        try {
+          const res = await fetch('https://api.github.com/repos/billwang7599/kothar')
+          if (!res.ok) return
+          const n = (await res.json()).stargazers_count
+          sessionStorage.setItem(KEY, JSON.stringify({ n, at: Date.now() }))
+          fill(n)
+        } catch {}
+      })()
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    margin: 0;
+    overflow-x: clip;
+  }
+  p,
+  h1,
+  h2,
+  h3,
+  figure {
+    margin: 0;
+  }
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* Replay states. With no state set (JS off), every step shows its final look. */
+  html.js [data-replay]:not(.ready) {
+    visibility: hidden;
+  }
+  [data-replay] .ses-in {
+    transition: opacity 0.6s ease;
+  }
+  [data-replay].fading .ses-in {
+    opacity: 0;
+  }
+  [data-step][data-state='hidden'] {
+    display: none;
+  }
+  [data-step] {
+    animation: step-in 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-step] {
+      animation: none;
+    }
+  }
+  .s-run,
+  .s-wait,
+  .ask {
+    display: none;
+  }
+  [data-state='running'] .s-run,
+  [data-state='waiting'] .s-wait,
+  [data-state='pressed'] .s-wait {
+    display: inline;
+  }
+  [data-state='running'] .s-done,
+  [data-state='waiting'] .s-done,
+  [data-state='pressed'] .s-done,
+  [data-state='running'] .out {
+    display: none;
+  }
+  [data-state='waiting'] .ask,
+  [data-state='pressed'] .ask {
+    display: flex;
+  }
+  .typing [data-stream]::after {
+    content: '';
+    display: inline-block;
+    width: 0.5em;
+    height: 1em;
+    margin-left: 1px;
+    vertical-align: -0.12em;
+    background: currentColor;
+    opacity: 0.55;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+</style>

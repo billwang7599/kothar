@@ -1,0 +1,368 @@
+---
+// Direction C: editorial. Large serif headlines, plain first-person writing, screenshots as captioned figures. The
+// hero figure is a replay of one chat. Closes with an honest list of what Kothar doesn't do yet.
+import '@fontsource-variable/newsreader'
+import '@fontsource-variable/newsreader/opsz-italic.css'
+import '@fontsource-variable/inter'
+import { Image } from 'astro:assets'
+import Shell from '../../proto/Shell.astro'
+import Session from '../../proto/Session.astro'
+import { lead } from '../../proto/sessions'
+import { latestRelease, REPO, RELEASES } from '../../lib/release'
+import approval from '../../assets/proto/approval.png'
+import worker from '../../assets/proto/worker.png'
+import marketplace from '../../assets/proto/marketplace.png'
+
+const release = latestRelease()
+---
+
+<Shell title="Kothar (prototype C: editorial)">
+  <div class="c">
+    <nav class="w nav" aria-label="Site">
+      <a href="/" class="brand">Kothar</a>
+      <span><a href="/features/">Features</a><a href="/docs/">Wiki</a><a href={REPO}>GitHub</a><a href={release.href}>Download</a></span>
+    </nav>
+
+    <header class="w hero">
+      <p class="kicker">A Mac app for coding agents · Issue no. 1</p>
+      <h1>Switch a chat from Claude Code to pi without losing the thread.</h1>
+      <p class="dek">
+        Kothar runs Claude Code, Codex, OpenCode, pi and any ACP agent on your own logins, in one window. The chat and
+        its memory belong to Kothar, so the engine underneath is your choice, message by message.
+      </p>
+      <div class="cta">
+        <a class="btn solid" href={release.href}>Download for Mac</a>
+        <a class="btn" href={REPO}>Star on GitHub<span class="count" data-stars></span></a>
+      </div>
+      <figure class="fig1">
+        <Session lines={lead.lines} />
+        <figcaption>
+          <span><b>Figure 1.</b> A chat in Kothar finding and fixing a double charge, then asking before it pushes. Replay of a demo session, scripted by hand; not a recording.</span>
+          <button type="button" data-replay-toggle aria-pressed="false">Pause</button>
+        </figcaption>
+      </figure>
+    </header>
+
+    <article class="w essay">
+      <div class="col">
+        <h2>Why I built it</h2>
+        <p class="drop">
+          I had Claude Code in one terminal, Codex in another and pi in a third, and I kept losing track of which one was
+          waiting on me. Every harness had its own extensions, and none of them worked anywhere else.
+        </p>
+        <p>
+          Kothar puts them in one place. An extension is written once and works with every engine. Agents write only
+          inside a sandboxed folder, and anything else, like a push, shows up as a card for me to approve.
+        </p>
+        <figure>
+          <Image src={approval} alt="A card asking Allow Bash? for git push -u origin fix/double-charge, with Approve and Deny" widths={[700, 1200]} sizes="(max-width: 900px) 92vw, 560px" />
+          <figcaption><b>Figure 2.</b> The approval card. Screenshot of Kothar with a scripted demo engine.</figcaption>
+        </figure>
+      </div>
+      <div class="col">
+        <h2>Handing work off</h2>
+        <p>
+          When a task can run on its own, the lead chat hands it to a worker on its own branch, and I keep talking. When
+          the worker reports back, I read the diff and choose Merge, Squash, Keep or Discard.
+        </p>
+        <figure>
+          <Image src={worker} alt="A worker report: 2 files changed +32 −0, with Merge, Squash, Keep and Discard" widths={[700, 1200]} sizes="(max-width: 900px) 92vw, 560px" />
+          <figcaption><b>Figure 3.</b> A worker’s report, waiting for review.</figcaption>
+        </figure>
+        <p>
+          Themes and community extensions install from a Marketplace inside the app. The extension API is MIT-licensed,
+          so anyone can build on it.
+        </p>
+        <figure>
+          <Image src={marketplace} alt="The Marketplace: themes like Catppuccin and Nord, and a Hello example extension" widths={[700, 1200]} sizes="(max-width: 900px) 92vw, 560px" />
+          <figcaption><b>Figure 4.</b> The Marketplace.</figcaption>
+        </figure>
+      </div>
+    </article>
+
+    <footer class="w close">
+      <h2>What it doesn’t do yet</h2>
+      <ul>
+        <li>It runs on Apple silicon Macs only, macOS 13 or later. No Windows or Linux build.</li>
+        <li>No sync between machines, and no running agents on a remote box.</li>
+        <li>It’s built by one person, so expect rough edges. Issues on GitHub get read.</li>
+      </ul>
+      <p class="sign">
+        If that’s fine by you, <a href={release.href}>download it</a>, and if you’d like it to keep going, <a href={REPO}>star it on GitHub</a>.
+      </p>
+      <p class="lic">Source-available under FSL-1.1-ALv2. Extension API MIT. <a href={RELEASES}>Releases</a> · <a href="/docs/">Wiki</a></p>
+    </footer>
+  </div>
+</Shell>
+
+<style>
+  .c {
+    --bg: #fbfaf7;
+    --ink: #17150f;
+    --dim: #5c5850;
+    --rule: #ddd8cc;
+    --blue: #2257c4;
+    --serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font: 19px/1.6 var(--serif);
+  }
+  .c a {
+    color: var(--blue);
+  }
+  .w {
+    width: min(1120px, 100% - 40px);
+    margin-inline: auto;
+  }
+  .nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 18px 0 14px;
+    border-bottom: 3px double var(--ink);
+    font: 14px 'Inter Variable', sans-serif;
+  }
+  .nav span {
+    display: flex;
+    gap: 20px;
+  }
+  .nav a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .brand {
+    font: italic 600 26px var(--serif) !important;
+  }
+  .hero {
+    padding: 56px 0 40px;
+  }
+  .kicker {
+    font: 600 12px 'Inter Variable', sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--blue);
+  }
+  h1 {
+    margin-top: 14px;
+    max-width: 18ch;
+    font-size: clamp(40px, 6.4vw, 88px);
+    line-height: 1;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  .dek {
+    margin-top: 22px;
+    max-width: 36em;
+    font-size: 21px;
+    color: var(--dim);
+  }
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 26px;
+  }
+  .btn {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    height: 42px;
+    padding: 0 18px;
+    border: 1px solid var(--ink);
+    border-radius: 999px;
+    font: 500 14px 'Inter Variable', sans-serif;
+    text-decoration: none;
+    color: var(--ink) !important;
+  }
+  .c .btn.solid {
+    background: var(--ink);
+    color: var(--bg) !important;
+  }
+  .count {
+    min-width: 3.2ch;
+    opacity: 0;
+  }
+  .count:global(.shown) {
+    opacity: 0.7;
+  }
+  .fig1 {
+    margin-top: 48px;
+  }
+  figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 10px;
+    font: 14px/1.45 'Inter Variable', sans-serif;
+    color: var(--dim);
+  }
+  figcaption button {
+    flex: none;
+    align-self: start;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    background: none;
+    padding: 2px 10px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .c :global(.ses) {
+    height: 360px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 22px 28px;
+    border-radius: 14px;
+    background: #16171a;
+    color: #e8e9ec;
+    font: 16px/1.55 'Inter Variable', sans-serif;
+  }
+  .c :global(.ses .step + .step) {
+    margin-top: 12px;
+  }
+  .c :global(.ses .u) {
+    margin-left: auto;
+    width: fit-content;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: #26282d;
+  }
+  .c :global(.ses code),
+  .c :global(.ses .tool) {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 13.5px;
+  }
+  .c :global(.ses .tool) {
+    border: 1px solid #2c2e33;
+    border-radius: 8px;
+  }
+  .c :global(.ses .row) {
+    display: flex;
+    gap: 8px;
+    padding: 7px 12px;
+  }
+  .c :global(.ses .arg) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #b8bbc2;
+  }
+  .c :global(.ses .st) {
+    color: #8d9099;
+  }
+  .c :global(.ses [data-state='waiting'] .st),
+  .c :global(.ses [data-state='pressed'] .st) {
+    color: #e3a83b;
+  }
+  .c :global(.ses .out) {
+    padding: 5px 12px;
+    border-top: 1px solid #2c2e33;
+    color: #a3a6ad;
+  }
+  .c :global(.ses .ask) {
+    flex-direction: column;
+    gap: 8px;
+    margin: 6px;
+    padding: 10px 12px;
+    border-left: 3px solid #c8901f;
+    border-radius: 8px;
+    background: #2a2316;
+    font-family: 'Inter Variable', sans-serif;
+  }
+  .c :global(.ses .btns) {
+    display: flex;
+    gap: 8px;
+  }
+  .c :global(.ses .btns span) {
+    padding: 3px 12px;
+    border-radius: 6px;
+    border: 1px solid #3a3c42;
+  }
+  .c :global(.ses .approve) {
+    background: #5b8def;
+    color: #fff;
+  }
+  .c :global(.ses [data-state='pressed'] .approve) {
+    box-shadow: 0 0 0 3px rgb(91 141 239 / 0.35);
+  }
+  .c :global(.ses .deny) {
+    color: #f07a72;
+  }
+  .essay {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 56px;
+    padding: 48px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .essay h2,
+  .close h2 {
+    font-size: clamp(28px, 3vw, 38px);
+    font-weight: 500;
+    line-height: 1.1;
+    margin-bottom: 14px;
+  }
+  .essay p + p,
+  .essay figure + p {
+    margin-top: 16px;
+  }
+  .essay figure {
+    margin: 24px 0;
+  }
+  .essay figure :global(img) {
+    border-radius: 8px;
+  }
+  .essay figcaption {
+    display: block;
+  }
+  .drop::first-letter {
+    float: left;
+    font-size: 4.2em;
+    line-height: 0.85;
+    padding: 6px 8px 0 0;
+  }
+  .close {
+    padding: 48px 0 56px;
+    border-top: 3px double var(--ink);
+  }
+  .close ul {
+    max-width: 40em;
+    padding-left: 1.1em;
+  }
+  .close li + li {
+    margin-top: 6px;
+  }
+  .sign {
+    margin-top: 22px;
+    font-style: italic;
+    font-size: 22px;
+  }
+  .lic {
+    margin-top: 32px;
+    font: 13px 'Inter Variable', sans-serif;
+    color: var(--dim);
+  }
+  @media (max-width: 860px) {
+    .essay {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+  }
+  @media (max-width: 520px) {
+    .nav span a:not(:last-child) {
+      display: none;
+    }
+    .c :global(.ses) {
+      height: 340px;
+      padding: 16px;
+      font-size: 14.5px;
+    }
+    figcaption {
+      flex-direction: column;
+    }
+  }
+</style>

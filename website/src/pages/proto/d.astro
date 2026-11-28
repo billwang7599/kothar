@@ -1,0 +1,872 @@
+---
+// Direction D: type specimen. A flat muted-blue field, a huge KOTHAR wordmark cut off by the fold, thin column
+// lines behind everything, and five engine index cards each playing a tiny scripted session.
+import '@fontsource-variable/archivo/wdth.css'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/600.css'
+import { Image } from 'astro:assets'
+import Shell from '../../proto/Shell.astro'
+import Session from '../../proto/Session.astro'
+import { sessions } from '../../proto/sessions'
+import { latestRelease, REPO, RELEASES } from '../../lib/release'
+import { starIcon } from '../../lib/icons'
+import engines from '../../assets/proto/engines.png'
+import marketplace from '../../assets/proto/marketplace.png'
+import approval from '../../assets/proto/approval.png'
+import worker from '../../assets/proto/worker.png'
+import usage from '../../assets/proto/usage.png'
+
+const release = latestRelease()
+const shotNote = 'Screenshot of Kothar running a scripted demo engine on a demo project.'
+
+const specs = [
+  {
+    id: 'engines',
+    tag: 'ENG',
+    n: '01',
+    label: 'Engines',
+    title: 'Claude Code, Codex, OpenCode and pi, each signed in with your own account.',
+    body: 'Kothar drives every engine headless through its own protocol, so your subscription or API key pays for the work, not ours. Any agent that speaks the Agent Client Protocol can be added. The chat’s history lives in Kothar, so you can pick a different engine for the next message.',
+    link: { href: '/docs/engines/', label: 'How engines work' },
+    img: engines,
+    alt: 'Settings, Engines: claude-code, pi and opencode switched on, each marked Ready with its version, and an Add ACP agent button',
+    where: 'Settings → Engines',
+  },
+  {
+    id: 'extensions',
+    tag: 'EXT',
+    n: '02',
+    label: 'Extensions',
+    title: 'Write an extension once and it works with every engine.',
+    body: 'Extensions add tools, panels and settings through one API, which is MIT-licensed. Notes, Plan, Artifacts, Browser and MCP servers ship built in. Themes and community extensions install from the Marketplace.',
+    link: { href: '/docs/extensions/', label: 'Extensions' },
+    img: marketplace,
+    alt: 'The Marketplace: a grid of themes such as Catppuccin, Nord and Tokyo Night, and a Hello example extension',
+    where: 'Marketplace',
+  },
+  {
+    id: 'approvals',
+    tag: 'APR',
+    n: '03',
+    label: 'Approvals',
+    title: 'Agents work inside a sandboxed folder. Anything outside it waits for you.',
+    body: 'A push, a write somewhere else, a network call: each one shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it.',
+    link: { href: '/docs/permissions/', label: 'Permissions' },
+    img: approval,
+    alt: 'A Bash tool row for git push -u origin fix/double-charge, waiting for approval, above a card asking Allow Bash? with Approve and Deny buttons',
+    where: 'Chat · approval card',
+  },
+  {
+    id: 'workers',
+    tag: 'WRK',
+    n: '04',
+    label: 'Workers',
+    title: 'Hand a task to a worker and keep talking to the lead.',
+    body: 'Each worker runs on its own branch while you carry on. When it reports back, its changes wait in the chat: Merge keeps its commits, Squash lands them as one, or Keep or Discard the branch.',
+    link: { href: '/docs/workers/', label: 'Workers' },
+    img: worker,
+    alt: 'A worker report: 2 files changed, +32 −0, 1 commit, with Merge, Squash, Keep and Discard buttons and the worker’s summary',
+    where: 'Chat · worker report',
+  },
+  {
+    id: 'usage',
+    tag: 'USE',
+    n: '05',
+    label: 'Usage',
+    title: 'See what each chat and its workers cost, as the engines report it.',
+    body: 'Tokens in and out, cache reads and writes, and cost per chat, with workers counted on their own line. A subscription is billed its own way, and the popover says so.',
+    link: { href: '/docs/usage/', label: 'Usage' },
+    img: usage,
+    alt: 'The usage popover: this chat $0.22, workers $0.097, input 53k tokens, output 4.2k tokens, cost $0.32 over 4 turns',
+    where: 'Chat header · usage',
+    narrow: true,
+  },
+]
+---
+
+<Shell title="Kothar (prototype D: specimen)">
+  <div class="d">
+    <!-- ───────────── Hero ───────────── -->
+    <header class="hero lines">
+      <nav class="w nav" aria-label="Site">
+        <a class="mark" href="/" aria-label="Kothar">(K)</a>
+        <span class="links">
+          <a href="/">Overview</a>
+          <a href="/features/">Features</a>
+          <a href="/docs/">Wiki</a>
+        </span>
+        <span class="end">
+          <a href={REPO}>GitHub</a>
+          <span aria-hidden="true">/</span>
+          <a href={release.href}>Download</a>
+        </span>
+      </nav>
+
+      <div class="w intro">
+        <h1>One Mac app for<br />every coding agent</h1>
+        <p class="lede">
+          Run Claude Code, Codex, OpenCode, pi and any ACP agent side by side on your own logins. Extensions work with
+          all of them, and anything risky waits for your approval.
+        </p>
+        <div class="cta">
+          <a class="btn solid" href={release.href}>Download for Mac</a>
+          <a class="btn line" href={REPO}><Fragment set:html={starIcon} />Star on GitHub<span class="count" data-stars></span></a>
+        </div>
+        <p class="fine">macOS 13+ · Apple silicon · signed and notarized · <a href={RELEASES}>all releases</a></p>
+      </div>
+
+      <div class="w bench">
+        <div class="replay-bar">
+          <span><i aria-hidden="true"></i>Replay of a demo session. Scripted by hand, not a recording.</span>
+          <button type="button" data-replay-toggle aria-pressed="false">Pause</button>
+        </div>
+        <ol class="cards">
+          {
+            sessions.map((s) => (
+              <li class="card">
+                <div class="card-h">
+                  <b>[{s.tag}]</b>
+                  <b>{s.n}</b>
+                </div>
+                <div class="card-e">{s.engine}</div>
+                <Session lines={s.lines} offset={s.offset} />
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+
+      <svg class="word" viewBox="0 0 1000 190" role="img" aria-label="Kothar">
+        <text x="0" y="200" textLength="1000" lengthAdjust="spacingAndGlyphs">KOTHAR</text>
+        <rect x="0" y="96" width="1000" height="5" class="cut"></rect>
+      </svg>
+    </header>
+
+    <!-- ───────────── Specimen sheet ───────────── -->
+    <main class="sheet lines">
+      <div class="w toc">
+        <span class="k">Contents</span>
+        {
+          specs.map((s) => (
+            <a href={`#${s.id}`}>
+              <b>[{s.n}]</b> {s.label}
+            </a>
+          ))
+        }
+      </div>
+
+      {
+        specs.map((s) => (
+          <section class="w spec" id={s.id} aria-labelledby={`${s.id}-h`}>
+            <div class="num">
+              <span class="k">[{s.tag}]</span>
+              <span class="big">{s.n}</span>
+            </div>
+            <div class="copy">
+              <span class="k">{s.label}</span>
+              <h2 id={`${s.id}-h`}>{s.title}</h2>
+              <p>{s.body}</p>
+              <a class="more" href={s.link.href}>
+                {s.link.label} →
+              </a>
+            </div>
+            <figure class="fig">
+              <div class="fig-h">
+                <b>
+                  [{s.tag}] Fig. {s.n}
+                </b>
+                <span>{s.where}</span>
+              </div>
+              <div class:list={['shot', { narrow: s.narrow }]}>
+                <Image src={s.img} alt={s.alt} widths={[600, 1000, 1300]} sizes="(max-width: 1000px) 92vw, 640px" />
+              </div>
+              <figcaption>{shotNote}</figcaption>
+            </figure>
+          </section>
+        ))
+      }
+    </main>
+
+    <!-- ───────────── Closing: who makes this ───────────── -->
+    <footer class="close lines">
+      <div class="w story">
+        <div class="num">
+          <span class="k">[06]</span>
+          <span class="big">06</span>
+        </div>
+        <div class="copy">
+          <span class="k">Who makes this</span>
+          <h2>Kothar is built by one person.</h2>
+          <p>
+            I’m Bill. I kept losing track of Claude Code, Codex and pi running in separate terminals, so on 6 November
+            2026 I started building one app to drive them all. By 27 November, 421 pull requests had been merged.
+          </p>
+          <p>
+            The name comes from Kothar-wa-Khasis, the craftsman god of Ugaritic myth, who built the gods’ tools. It
+            started as an idea for a garage workshop for agents.
+          </p>
+        </div>
+        <div class="ask-star">
+          <p>If you want to see where it goes, a star on GitHub helps more than you’d think.</p>
+          <a class="btn paper" href={REPO}><Fragment set:html={starIcon} />Star on GitHub<span class="count" data-stars></span></a>
+          <p class="fine">
+            Or <a href={release.href}>download Kothar for Mac</a>. Free, macOS 13+, Apple silicon.
+          </p>
+        </div>
+      </div>
+
+      <svg class="word ghost" viewBox="0 0 1000 190" aria-hidden="true">
+        <text x="0" y="200" textLength="1000" lengthAdjust="spacingAndGlyphs">KOTHAR</text>
+      </svg>
+
+      <div class="w foot">
+        <span>Source-available under FSL-1.1-ALv2, which becomes Apache 2.0 two years after each release. The extension API is MIT.</span>
+        <span><a href="/docs/">Wiki</a> · <a href={REPO}>GitHub</a> · <a href={RELEASES}>Releases</a> · <a href="/docs/faq/">FAQ</a></span>
+      </div>
+    </footer>
+  </div>
+</Shell>
+
+<style>
+  .d {
+    --field: #8a9dc4;
+    --ink: #0e1016;
+    --paper: #edece6;
+    --card: #f7f6f2;
+    --line: rgb(14 16 22 / 0.16);
+    --blue: #2563d9;
+    --display: 'Archivo Variable', 'Arial Black', sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    --cols: 6;
+    font: 16px/1.5 var(--display);
+    font-stretch: 100%;
+    color: var(--ink);
+    background: var(--paper);
+    -webkit-font-smoothing: antialiased;
+  }
+  .d a {
+    color: inherit;
+  }
+  .w {
+    position: relative;
+    z-index: 1;
+    width: min(1360px, 100% - 40px);
+    margin-inline: auto;
+  }
+  .k {
+    font: 600 11px/1.3 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* Thin paired column lines behind everything, the same rhythm on every section. */
+  .lines {
+    position: relative;
+    isolation: isolate;
+  }
+  .lines::before {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    inset: 0 max(20px, (100% - 1360px) / 2);
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, var(--line) 1px, transparent 1px),
+      linear-gradient(to right, var(--line) 1px, transparent 1px);
+    background-size: calc(100% / var(--cols)) 100%;
+    background-position:
+      0 0,
+      10px 0;
+    border-right: 1px solid var(--line);
+  }
+
+  /* ── Hero ── */
+  .hero {
+    background: var(--field);
+    overflow: hidden;
+  }
+  .nav {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 60px;
+    font: 600 12px/1 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .nav a {
+    text-decoration: none;
+  }
+  .nav a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .mark {
+    font: 900 22px/1 var(--display);
+    font-stretch: 125%;
+    letter-spacing: -0.02em;
+    justify-self: start;
+  }
+  .links {
+    display: flex;
+    gap: 28px;
+  }
+  .end {
+    justify-self: end;
+    display: flex;
+    gap: 8px;
+  }
+
+  .intro {
+    text-align: center;
+    padding: clamp(24px, 5vh, 64px) 0 0;
+  }
+  h1 {
+    font: 900 clamp(24px, 3.1vw, 46px)/1.02 var(--display);
+    font-stretch: 112%;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+  }
+  .lede {
+    max-width: 35em;
+    margin: 22px auto 0;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .cta {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 24px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 42px;
+    padding: 0 18px;
+    border: 1.5px solid var(--ink);
+    font: 600 13px/1 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease;
+  }
+  .btn :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+  .d .btn.solid {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .d .btn.solid:hover {
+    background: #262a35;
+  }
+  .btn.line:hover {
+    background: rgb(14 16 22 / 0.08);
+  }
+  /* The count's slot is always there, so the button never changes width when the number appears. */
+  .count {
+    min-width: 3.2ch;
+    text-align: right;
+    opacity: 0;
+  }
+  .count:global(.shown) {
+    opacity: 0.7;
+  }
+  .fine {
+    margin-top: 14px;
+    font: 400 12px/1.4 var(--mono);
+  }
+
+  .bench {
+    margin-top: clamp(24px, 4.5vh, 52px);
+    z-index: 2;
+  }
+  .replay-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    font: 400 11.5px/1.3 var(--mono);
+  }
+  .replay-bar i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--ink);
+    vertical-align: 1px;
+  }
+  .replay-bar button {
+    flex: none;
+    padding: 4px 10px;
+    border: 1px solid var(--ink);
+    background: none;
+    color: var(--ink);
+    font: 600 11px/1 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: clamp(10px, 2.4vw, 40px);
+    /* The cards sit on the wordmark's top edge. */
+    margin-bottom: calc(-1 * clamp(20px, 3.6vw, 56px));
+  }
+  .card {
+    background: var(--card);
+    padding: 10px 10px 0;
+    box-shadow: 0 1px 0 rgb(14 16 22 / 0.2);
+    min-width: 0;
+  }
+  .card-h {
+    display: flex;
+    justify-content: space-between;
+    font: 900 15px/1 var(--display);
+    font-stretch: 112%;
+  }
+  .card-e {
+    margin: 4px 0 8px;
+    font: 600 10.5px/1.2 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #4a4f5c;
+  }
+
+  /* A tiny session inside a card: newest at the bottom, older lines slide up and out of view. */
+  .d :global(.ses) {
+    height: 212px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding-bottom: 10px;
+    font: 400 11px/1.45 var(--mono);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 34px);
+    mask-image: linear-gradient(to bottom, transparent, #000 34px);
+  }
+  .d :global(.ses .step + .step) {
+    margin-top: 7px;
+  }
+  .d :global(.ses .u) {
+    margin-left: 14%;
+    padding: 6px 8px;
+    background: #e2e0d8;
+    font-family: var(--display);
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .d :global(.ses .task) {
+    padding: 6px 8px;
+    border-left: 2px solid var(--blue);
+    background: #e6eaf3;
+    font-family: var(--display);
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .d :global(.ses .txt) {
+    font-family: var(--display);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .d :global(.ses code) {
+    font: 400 10.5px var(--mono);
+    background: #e2e0d8;
+    padding: 0 2px;
+  }
+  .d :global(.ses .tool) {
+    border: 1px solid rgb(14 16 22 / 0.18);
+  }
+  .d :global(.ses .row) {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    padding: 4px 6px;
+    min-width: 0;
+  }
+  .d :global(.ses .row b) {
+    font-weight: 600;
+  }
+  .d :global(.ses .arg) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #4a4f5c;
+  }
+  .d :global(.ses .st) {
+    flex: none;
+    font-size: 10px;
+    color: #3f7a4a;
+  }
+  .d :global(.ses .st)::before {
+    content: '● ';
+  }
+  .d :global(.ses [data-state='running'] .st) {
+    color: var(--blue);
+  }
+  .d :global(.ses [data-state='waiting'] .st),
+  .d :global(.ses [data-state='pressed'] .st) {
+    color: #9a6400;
+  }
+  .d :global(.ses .out) {
+    padding: 3px 6px 4px;
+    border-top: 1px solid rgb(14 16 22 / 0.1);
+    color: #4a4f5c;
+  }
+  .d :global(.ses .ask) {
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 8px 8px;
+    border-top: 1px solid rgb(154 100 0 / 0.35);
+    border-left: 3px solid #c8860a;
+    background: #f4ead2;
+    font-family: var(--display);
+    font-size: 11.5px;
+  }
+  .d :global(.ses .btns) {
+    display: flex;
+    gap: 6px;
+    font: 600 10.5px/1 var(--mono);
+  }
+  .d :global(.ses .btns span) {
+    padding: 5px 9px;
+    border: 1px solid rgb(14 16 22 / 0.25);
+    transition:
+      transform 0.15s ease,
+      background-color 0.15s ease;
+  }
+  .d :global(.ses .approve) {
+    background: var(--blue);
+    border-color: var(--blue) !important;
+    color: #fff;
+  }
+  .d :global(.ses [data-state='pressed'] .approve) {
+    background: #174aa8;
+    transform: scale(0.94);
+    box-shadow: 0 0 0 3px rgb(37 99 217 / 0.3);
+  }
+  .d :global(.ses .deny) {
+    color: #b3261e;
+  }
+  .d :global(.ses .wk) {
+    padding: 7px 8px 8px;
+    border-left: 2px solid var(--ink);
+    background: #e9e8e2;
+  }
+  .d :global(.ses .wk-h) {
+    display: flex;
+    flex-direction: column;
+    font-family: var(--display);
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .d :global(.ses .wk-h span) {
+    font: 600 9.5px var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #4a4f5c;
+  }
+  .d :global(.ses .wk-a) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 6px;
+    font-size: 10.5px;
+  }
+  .d :global(.ses .wk-a .stat) {
+    width: 100%;
+    color: #3f7a4a;
+  }
+  .d :global(.ses .wk-a .m) {
+    outline: 1px solid var(--ink);
+    padding: 0 4px;
+  }
+
+  /* The wordmark: one SVG line stretched to the full width, so it scales with the window and can't overflow. A
+     thin band of the field colour cuts through it like a stencil bridge; the fold crops the bottom. */
+  .word {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: min(1360px, 100% - 40px);
+    margin: 0 auto calc(-1 * clamp(14px, 3vw, 46px));
+    overflow: visible;
+  }
+  .word text {
+    font-family: var(--display);
+    font-weight: 900;
+    font-stretch: 125%;
+    font-size: 252px;
+    fill: var(--ink);
+  }
+  .word .cut {
+    fill: var(--field);
+  }
+
+  /* ── Specimen sheet ── */
+  .sheet {
+    padding: 28px 0 40px;
+  }
+  .toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    padding: 0 0 24px;
+    border-bottom: 1.5px solid var(--ink);
+    font: 400 13px/1.3 var(--mono);
+  }
+  .toc .k {
+    margin-right: auto;
+  }
+  .toc a {
+    text-decoration: none;
+  }
+  .toc a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .spec {
+    display: grid;
+    grid-template-columns: 1fr 2fr 3fr;
+    align-items: start;
+    padding: 48px 0 52px;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 20px;
+  }
+  .num {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-left: 10px;
+  }
+  .big {
+    font: 900 clamp(56px, 7vw, 104px)/0.9 var(--display);
+    font-stretch: 125%;
+    letter-spacing: -0.03em;
+  }
+  .copy {
+    padding: 0 clamp(16px, 2.4vw, 36px) 0 10px;
+  }
+  .copy h2 {
+    margin: 10px 0 14px;
+    font: 800 clamp(22px, 2.1vw, 30px)/1.14 var(--display);
+    font-stretch: 104%;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .copy p {
+    max-width: 34em;
+    color: #2b2f39;
+  }
+  .copy p + p {
+    margin-top: 12px;
+  }
+  .more {
+    display: inline-block;
+    margin-top: 16px;
+    font: 600 12px/1 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-underline-offset: 3px;
+  }
+  .fig {
+    background: var(--card);
+    border: 1px solid rgb(14 16 22 / 0.25);
+    margin-right: 10px;
+  }
+  .fig-h {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    border-bottom: 1px solid rgb(14 16 22 / 0.2);
+    font: 400 11px/1.3 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .shot {
+    background: #141517;
+  }
+  .fig :global(img) {
+    width: 100%;
+  }
+  /* A small popover crop stays near its real size instead of being blown up. */
+  .shot.narrow :global(img) {
+    width: min(100%, 400px);
+    margin-inline: auto;
+  }
+  .fig figcaption {
+    padding: 8px 12px 10px;
+    border-top: 1px solid rgb(14 16 22 / 0.2);
+    font: 400 11px/1.4 var(--mono);
+    color: #4a4f5c;
+  }
+
+  /* ── Closing ── */
+  .close {
+    --line: rgb(237 236 230 / 0.1);
+    background: var(--ink);
+    color: var(--paper);
+    overflow: hidden;
+    padding-top: 72px;
+  }
+  .story {
+    display: grid;
+    grid-template-columns: 1fr 2fr 3fr;
+    align-items: start;
+  }
+  .close .copy h2 {
+    font-size: clamp(28px, 3vw, 44px);
+    color: var(--paper);
+  }
+  .close .copy p {
+    color: #c9c8c2;
+  }
+  .close .k {
+    color: var(--field);
+  }
+  .ask-star {
+    padding: 34px 10px 0 clamp(16px, 4vw, 64px);
+    max-width: 30em;
+  }
+  .ask-star > p:first-child {
+    font: 700 clamp(18px, 1.6vw, 22px)/1.35 var(--display);
+    margin-bottom: 20px;
+  }
+  .d .btn.paper {
+    border-color: var(--paper);
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .d .btn.paper:hover {
+    background: #fff;
+  }
+  .close .fine {
+    color: #a9a8a2;
+  }
+  .close .fine a {
+    color: var(--paper);
+  }
+  .ghost {
+    margin-top: 64px;
+    margin-bottom: calc(-1 * clamp(30px, 8vw, 120px));
+  }
+  .ghost text {
+    fill: none;
+    stroke: var(--field);
+    stroke-width: 1.2;
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 24px;
+    padding: 18px 0 24px;
+    border-top: 1px solid rgb(237 236 230 / 0.18);
+    background: var(--ink);
+    font: 400 11.5px/1.5 var(--mono);
+    color: #a9a8a2;
+  }
+  .foot a {
+    color: var(--paper);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+  }
+
+  /* ── Narrower windows ── */
+  @media (max-width: 1100px) {
+    .cards {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    /* Three cards fit: keep the approval (CC), Codex and the worker (PI). */
+    .card:nth-child(3),
+    .card:nth-child(5) {
+      display: none;
+    }
+  }
+  @media (max-width: 1000px) {
+    .d {
+      --cols: 4;
+    }
+    .spec,
+    .story {
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    .num {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 14px;
+    }
+    .copy {
+      padding-left: 10px;
+    }
+    .fig {
+      margin-left: 10px;
+    }
+    .ask-star {
+      padding-left: 10px;
+    }
+  }
+  @media (max-width: 640px) {
+    .d {
+      --cols: 2;
+    }
+    .links {
+      display: none;
+    }
+    .nav {
+      grid-template-columns: 1fr 1fr;
+    }
+    .lede {
+      font-size: 15px;
+    }
+    .cards {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    /* Two cards on a phone, the approval (CC) and the worker (PI), so the wordmark still shows above the fold. */
+    .card:nth-child(2) {
+      display: none;
+    }
+    .cards {
+      gap: 8px;
+      margin-bottom: -8px;
+    }
+    .word:not(.ghost) {
+      margin-bottom: -8px;
+    }
+    .card {
+      padding: 8px 8px 0;
+    }
+    .d :global(.ses) {
+      height: 200px;
+      font-size: 10.5px;
+    }
+    h1 {
+      font-size: 23px;
+    }
+    .intro {
+      padding-top: 20px;
+    }
+    .replay-bar {
+      align-items: flex-start;
+    }
+  }
+</style>

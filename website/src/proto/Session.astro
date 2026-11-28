@@ -1,0 +1,78 @@
+---
+// One scripted session rendered as plain HTML in its final state. replay.ts (when JS runs and motion is welcome)
+// resets it and plays it back step by step, in a calm loop. Without JS, or with reduced motion, this final frame is
+// what people see. Styling comes from the page through the class names below (.ses, .u, .tool, .ask, .txt, .wk).
+import type { Line } from './sessions'
+
+interface Props {
+  lines: Line[]
+  offset?: number
+  class?: string
+}
+const { lines, offset = 0, class: cls = '' } = Astro.props
+
+const parts = (s: string) => s.split('`').map((t, i) => ({ code: i % 2 === 1, t }))
+const seq = (l: Line) => {
+  if (l.k === 'tool') return `running:0 done:${l.ms ?? 1000}`
+  if (l.k === 'ask') return 'waiting:0 pressed:2600 done:450'
+  return 'on:0'
+}
+---
+
+<div class:list={['ses', cls]} data-replay data-offset={offset}>
+  <div class="ses-in">
+    {
+      lines.map((l) => (
+        <div class:list={['step', `k-${l.k}`]} data-step data-seq={seq(l)}>
+          {l.k === 'user' && <p class="u">{l.text}</p>}
+          {l.k === 'task' && <p class="task">{l.text}</p>}
+          {l.k === 'text' && (
+            <p class="txt" data-stream>
+              {parts(l.text).map((p) => (p.code ? <code>{p.t}</code> : p.t))}
+            </p>
+          )}
+          {(l.k === 'tool' || l.k === 'ask') && (
+            <div class="tool">
+              <div class="row">
+                <b>{l.name}</b>
+                <span class="arg">{l.arg}</span>
+                <span class="st">
+                  <span class="s-run">running</span>
+                  <span class="s-wait">waiting</span>
+                  <span class="s-done">{l.k === 'ask' ? 'allowed' : 'done'}</span>
+                </span>
+              </div>
+              {l.k === 'tool' && l.out && <div class="out">{l.out}</div>}
+              {l.k === 'ask' && (
+                <div class="ask">
+                  <span>
+                    Allow <b>{l.name}</b>?
+                  </span>
+                  <span class="btns">
+                    <span class="approve">Approve</span>
+                    <span class="deny">Deny</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          {l.k === 'worker' && (
+            <div class="wk">
+              <div class="wk-h">
+                <span>Worker reported</span>
+                <b>{l.title}</b>
+              </div>
+              <div class="wk-a">
+                <span class="stat">{l.stat}</span>
+                <span class="m">Merge</span>
+                <span>Squash</span>
+                <span>Keep</span>
+                <span>Discard</span>
+              </div>
+            </div>
+          )}
+        </div>
+      ))
+    }
+  </div>
+</div>

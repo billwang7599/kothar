@@ -1,0 +1,555 @@
+---
+// Direction A: workshop spec sheet. Warm paper, a fine drafting grid, part numbers, engines laid out like parts on a
+// bench. The hero is one chat replayed inside a drawn app window. The closing is a bill of materials: how it's built.
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/600.css'
+import '@fontsource-variable/inter'
+import { Image } from 'astro:assets'
+import Shell from '../../proto/Shell.astro'
+import Session from '../../proto/Session.astro'
+import { lead, type Line } from '../../proto/sessions'
+import { latestRelease, REPO, RELEASES } from '../../lib/release'
+import approval from '../../assets/proto/approval.png'
+import worker from '../../assets/proto/worker.png'
+import usage from '../../assets/proto/usage.png'
+
+const release = latestRelease()
+const lines: Line[] = [
+  ...lead.lines,
+  { k: 'user', text: 'Have a worker add a regression test.' },
+  { k: 'worker', title: 'Regression test for the double charge', stat: '2 files +32 −0 · 1 commit' },
+]
+
+const parts = [
+  ['KTH-E01', 'Claude Code', 'stream-json over stdio'],
+  ['KTH-E02', 'Codex', 'app-server, JSON-RPC'],
+  ['KTH-E03', 'OpenCode', 'Agent Client Protocol'],
+  ['KTH-E04', 'pi', 'RPC mode, JSONL'],
+  ['KTH-E05', 'Any ACP agent', 'Agent Client Protocol'],
+]
+
+const figs = [
+  { no: 'A', title: 'The approval card', body: 'Agents write only inside a sandboxed folder. Anything else, like this push, waits on a card with the exact command.', img: approval, alt: 'A card asking Allow Bash? for git push -u origin fix/double-charge with Approve and Deny' },
+  { no: 'B', title: 'The worker report', body: 'A worker works on its own branch. Its report lands in the lead chat with Merge, Squash, Keep and Discard.', img: worker, alt: 'A worker report: 2 files changed +32 −0, with Merge, Squash, Keep and Discard' },
+  { no: 'C', title: 'The usage popover', body: 'Tokens and cost per chat as the engines report them, workers on their own line.', img: usage, alt: 'Usage popover: this chat $0.22, workers $0.097, cost $0.32', narrow: true },
+]
+
+const bom = [
+  ['Shell', 'Electron, signed and notarized, macOS 13+ on Apple silicon'],
+  ['Core', 'One Node process: sessions, chats, memory, permissions'],
+  ['Interface', 'React, talking to the core over a local WebSocket'],
+  ['Storage', 'Plain Markdown, JSON and JSONL files. No hidden database'],
+  ['Extensions', 'One public API, MIT-licensed, shared by every engine'],
+  ['Licence', 'FSL-1.1-ALv2: source-available, Apache 2.0 after two years'],
+  ['Builder', 'One person'],
+]
+---
+
+<Shell title="Kothar (prototype A: workshop)">
+  <div class="a">
+    <nav class="w nav" aria-label="Site">
+      <a href="/" class="brand">KOTHAR <span>/ DWG. 001</span></a>
+      <span><a href="/features/">Features</a><a href="/docs/">Wiki</a><a href={REPO}>GitHub</a></span>
+    </nav>
+
+    <header class="w hero">
+      <div class="hero-t">
+        <p class="lbl">Sheet 1 of 3 · General arrangement</p>
+        <h1>A workbench for coding agents. Bring Claude Code, Codex, OpenCode or pi, and drive them from one Mac app.</h1>
+        <p class="sub">Each engine runs on your own login. You approve anything outside the agent’s folder, and workers hand back branches for you to review.</p>
+        <div class="cta">
+          <a class="btn solid" href={release.href}>Download for Mac</a>
+          <a class="btn" href={REPO}>☆ Star on GitHub<span class="count" data-stars></span></a>
+        </div>
+        <p class="lbl fine">macOS 13+ · Apple silicon · signed and notarized · <a href={RELEASES}>all releases</a></p>
+      </div>
+
+      <figure class="win">
+        <div class="win-h"><i></i><i></i><i></i><span>acme-app · Claude Code</span></div>
+        <Session lines={lines} />
+        <figcaption class="lbl">
+          <span>Fig. 1 · Replay of a demo session, scripted by hand. Not a recording.</span>
+          <button type="button" data-replay-toggle aria-pressed="false">Pause</button>
+        </figcaption>
+      </figure>
+    </header>
+
+    <section class="w bench">
+      <p class="lbl">Sheet 2 of 3 · Engines, as supplied</p>
+      <h2>Five engines fit the same bench. Kothar drives each one headless through the protocol it already speaks.</h2>
+      <ol class="parts">
+        {
+          parts.map(([no, name, proto]) => (
+            <li>
+              <span class="lbl">{no}</span>
+              <b>{name}</b>
+              <span class="proto">{proto}</span>
+            </li>
+          ))
+        }
+      </ol>
+    </section>
+
+    <section class="w details">
+      <p class="lbl">Sheet 3 of 3 · Details</p>
+      <div class="figs">
+        {
+          figs.map((f) => (
+            <figure class="det">
+              <div class="det-h">
+                <span class="tag">{f.no}</span>
+                <b>{f.title}</b>
+              </div>
+              <div class:list={['shot', { narrow: f.narrow }]}>
+                <Image src={f.img} alt={f.alt} widths={[600, 1000]} sizes="(max-width: 900px) 92vw, 420px" />
+              </div>
+              <figcaption>
+                {f.body} <span class="lbl">Screenshot, scripted demo engine.</span>
+              </figcaption>
+            </figure>
+          ))
+        }
+      </div>
+    </section>
+
+    <footer class="w bom">
+      <div>
+        <p class="lbl">Bill of materials</p>
+        <h2>How Kothar is built.</h2>
+        <table>
+          <tbody>
+            {
+              bom.map(([k, v], i) => (
+                <tr>
+                  <td class="lbl">{String(i + 1).padStart(2, '0')}</td>
+                  <th>{k}</th>
+                  <td>{v}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="stamp">
+        <p class="lbl">Approved for use by</p>
+        <p class="sig">you, if you star it.</p>
+        <a class="btn" href={REPO}>☆ Star on GitHub<span class="count" data-stars></span></a>
+        <p class="lbl fine">Named after Kothar-wa-Khasis, the Ugaritic god of craftsmen. <a href={release.href}>Download</a></p>
+      </div>
+    </footer>
+  </div>
+</Shell>
+
+<style>
+  .a {
+    --paper: #f4efe4;
+    --ink: #1f1c17;
+    --dim: #5f584b;
+    --rule: #cfc5b0;
+    --blue: #2257c4;
+    min-height: 100vh;
+    color: var(--ink);
+    font: 16px/1.55 'Inter Variable', system-ui, sans-serif;
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(rgb(31 28 23 / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(31 28 23 / 0.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .a a {
+    color: inherit;
+  }
+  .w {
+    width: min(1200px, 100% - 40px);
+    margin-inline: auto;
+  }
+  .lbl {
+    font: 400 11.5px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .nav {
+    display: flex;
+    justify-content: space-between;
+    padding: 16px 0;
+    border-bottom: 1.5px solid var(--ink);
+    font: 600 12px 'IBM Plex Mono', monospace;
+  }
+  .nav span {
+    display: flex;
+    gap: 20px;
+  }
+  .nav a {
+    text-decoration: none;
+  }
+  .brand {
+    white-space: nowrap;
+  }
+  .brand span {
+    color: var(--dim);
+    font-weight: 400;
+  }
+  .hero {
+    display: grid;
+    grid-template-columns: 5fr 6fr;
+    gap: 48px;
+    align-items: center;
+    padding: 56px 0 72px;
+  }
+  h1 {
+    margin-top: 12px;
+    font-size: clamp(28px, 3.2vw, 42px);
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+  }
+  .sub {
+    margin-top: 18px;
+    color: var(--dim);
+    font-size: 17px;
+    max-width: 32em;
+  }
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 26px;
+  }
+  .btn {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    height: 42px;
+    padding: 0 18px;
+    border: 1.5px solid var(--ink);
+    text-decoration: none;
+    font: 600 13px 'IBM Plex Mono', monospace;
+    background: var(--paper);
+  }
+  .a .btn.solid {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .count {
+    min-width: 3.2ch;
+    opacity: 0;
+  }
+  .count:global(.shown) {
+    opacity: 0.7;
+  }
+  .fine {
+    margin-top: 14px;
+  }
+
+  .win {
+    background: #16171a;
+    border: 1.5px solid var(--ink);
+    box-shadow: 8px 8px 0 rgb(31 28 23 / 0.12);
+    min-width: 0;
+  }
+  .win-h {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #2a2c31;
+    color: #a3a6ad;
+    font-size: 12px;
+  }
+  .win-h i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #3a3c42;
+  }
+  .win-h span {
+    margin-left: 8px;
+  }
+  .win figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--paper);
+    border-top: 1.5px solid var(--ink);
+  }
+  .win button {
+    border: 1px solid var(--ink);
+    background: none;
+    font: inherit;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .a :global(.ses) {
+    height: 400px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 14px 18px;
+    color: #e8e9ec;
+    font-size: 14px;
+    -webkit-mask-image: linear-gradient(transparent, #000 50px);
+    mask-image: linear-gradient(transparent, #000 50px);
+  }
+  .a :global(.ses .step + .step) {
+    margin-top: 10px;
+  }
+  .a :global(.ses .u) {
+    margin-left: auto;
+    max-width: 80%;
+    width: fit-content;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: #24262b;
+  }
+  .a :global(.ses code) {
+    font: 12.5px 'IBM Plex Mono', monospace;
+    background: #24262b;
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .a :global(.ses .tool) {
+    border: 1px solid #2c2e33;
+    border-radius: 8px;
+    font: 12.5px 'IBM Plex Mono', monospace;
+  }
+  .a :global(.ses .row) {
+    display: flex;
+    gap: 8px;
+    padding: 6px 10px;
+    min-width: 0;
+  }
+  .a :global(.ses .arg) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #b8bbc2;
+  }
+  .a :global(.ses .st) {
+    color: #8d9099;
+  }
+  .a :global(.ses [data-state='running'] .st) {
+    color: #7aa3f2;
+  }
+  .a :global(.ses [data-state='waiting'] .st),
+  .a :global(.ses [data-state='pressed'] .st) {
+    color: #e3a83b;
+  }
+  .a :global(.ses .out) {
+    padding: 5px 10px;
+    border-top: 1px solid #2c2e33;
+    color: #a3a6ad;
+  }
+  .a :global(.ses .ask) {
+    flex-direction: column;
+    gap: 8px;
+    margin: 6px;
+    padding: 10px 12px;
+    border: 1px solid #8a6a26;
+    border-left-width: 3px;
+    border-radius: 8px;
+    background: #2a2316;
+    font-family: 'Inter Variable', sans-serif;
+  }
+  .a :global(.ses .btns) {
+    display: flex;
+    gap: 8px;
+  }
+  .a :global(.ses .btns span) {
+    padding: 4px 12px;
+    border-radius: 6px;
+    border: 1px solid #3a3c42;
+  }
+  .a :global(.ses .approve) {
+    background: #5b8def;
+    border-color: #5b8def !important;
+    color: #fff;
+  }
+  .a :global(.ses [data-state='pressed'] .approve) {
+    box-shadow: 0 0 0 3px rgb(91 141 239 / 0.35);
+    transform: scale(0.96);
+  }
+  .a :global(.ses .deny) {
+    color: #f07a72;
+  }
+  .a :global(.ses .wk) {
+    padding: 8px 12px;
+    border-left: 2px solid #4a4d55;
+  }
+  .a :global(.ses .wk-h) {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .a :global(.ses .wk-h span) {
+    color: #8d9099;
+  }
+  .a :global(.ses .wk-a) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 6px;
+    color: #b8bbc2;
+    font-size: 13px;
+  }
+  .a :global(.ses .stat) {
+    color: #6cc28a;
+  }
+  .a :global(.ses .m) {
+    padding: 0 8px;
+    border-radius: 6px;
+    background: #2c2e33;
+    color: #fff;
+  }
+
+  .bench,
+  .details {
+    padding: 56px 0;
+    border-top: 1.5px solid var(--ink);
+  }
+  h2 {
+    margin: 10px 0 0;
+    max-width: 30em;
+    font-size: clamp(22px, 2.2vw, 28px);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
+  .parts {
+    list-style: none;
+    padding: 0;
+    margin: 32px 0 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+  }
+  .parts li {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    border: 1.5px dashed var(--ink);
+    background: rgb(255 255 255 / 0.45);
+  }
+  .parts b {
+    font-size: 19px;
+  }
+  .proto {
+    font: 12px 'IBM Plex Mono', monospace;
+    color: var(--dim);
+  }
+  .figs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    margin-top: 20px;
+  }
+  .det {
+    border: 1.5px solid var(--ink);
+    background: #fbf8f1;
+  }
+  .det-h {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border-bottom: 1.5px solid var(--ink);
+  }
+  .tag {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid var(--ink);
+    border-radius: 50%;
+    font: 600 12px 'IBM Plex Mono', monospace;
+  }
+  .shot {
+    background: #141517;
+  }
+  .shot.narrow :global(img) {
+    width: min(100%, 300px);
+    margin-inline: auto;
+  }
+  .det figcaption {
+    padding: 10px 12px 12px;
+    font-size: 14.5px;
+    color: var(--dim);
+  }
+  .det figcaption .lbl {
+    display: block;
+    margin-top: 6px;
+  }
+
+  .bom {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 48px;
+    padding: 56px 0 64px;
+    border-top: 1.5px solid var(--ink);
+  }
+  table {
+    width: 100%;
+    margin-top: 20px;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+  tr {
+    border-bottom: 1px solid var(--rule);
+  }
+  th,
+  td {
+    padding: 9px 10px 9px 0;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    width: 9em;
+  }
+  .stamp {
+    align-self: end;
+    padding: 20px;
+    border: 2px solid var(--blue);
+    color: var(--blue);
+    transform: rotate(-1.5deg);
+  }
+  .stamp .lbl {
+    color: var(--blue);
+  }
+  .sig {
+    margin: 4px 0 16px;
+    font: italic 600 22px/1.2 'Inter Variable', sans-serif;
+  }
+  .stamp .btn {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+  @media (max-width: 960px) {
+    .hero,
+    .bom {
+      grid-template-columns: 1fr;
+    }
+    .parts {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .figs {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 520px) {
+    .a :global(.ses) {
+      height: 340px;
+      font-size: 13px;
+    }
+    .brand span,
+    .nav span a:first-child {
+      display: none;
+    }
+    th {
+      width: 6em;
+    }
+  }
+</style>
