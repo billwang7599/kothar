@@ -4,8 +4,8 @@ import { extensionTabId } from './panel-tab.ts'
 
 /**
  * Which sidebar each panel's icon sits in, and in what order. Each sidebar's icon row starts with a fixed icon that
- * never moves: Spaces on the left, General on the right. Everything else can be moved to the other side or along its
- * row, by dragging its icon or from its context menu.
+ * never moves: Spaces on the left, General on the right. Everything else can be dragged along its row or onto the
+ * other side's (panel-drag.ts).
  *
  * Out of the box a panel sits where it always has: tabs (Context and extension tabs) on the right, launchers (panels
  * with `launcher: true`, such as Notes) on the left. What the user moved is kept in this window's localStorage, like
@@ -15,7 +15,6 @@ import { extensionTabId } from './panel-tab.ts'
 export type Side = 'left' | 'right'
 
 export const FIXED: Record<Side, string> = { left: 'spaces', right: 'general' }
-export const SIDE_NAME: Record<Side, string> = { left: 'left sidebar', right: 'right sidebar' }
 export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /**

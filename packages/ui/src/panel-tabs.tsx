@@ -1,9 +1,11 @@
-import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { m } from 'motion/react'
-import { ContextMenu, DropdownMenu } from 'radix-ui'
+import { DropdownMenu } from 'radix-ui'
 import { Button, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
 import { PanelIcon } from './panel-icons.tsx'
-import { otherSide, SIDE_NAME, type Side } from './panel-sides.ts'
+import { press, registerRow, SLOT, takeSwallowedClick, useDrag, type Drag } from './panel-drag.ts'
+import type { Side } from './panel-sides.ts'
 import { Keys } from './shortcuts-page.tsx'
 import type { Binding } from './shortcuts.ts'
 
@@ -13,8 +15,9 @@ import type { Binding } from './shortcuts.ts'
  * only icons and switching tabs never moves one. Tabs that don't fit the panel's width move into a "More" menu at the
  * end of the row (icons and names), and the open tab always stays in the row. Nothing scrolls sideways.
  *
- * Every icon but the row's first (Spaces, General) can move (panel-sides.ts): dragged along the row or onto the other
- * sidebar's row, or from its context menu (right-click, or Shift+F10 or the menu key on a focused icon).
+ * Every icon but the row's first (Spaces, General) can be dragged (panel-drag.ts) along the row, or onto the other
+ * sidebar's row, to move it (panel-sides.ts). The other icons slide aside to show where it will land. Rearranging is
+ * pointer-only.
  *
  * An entry with `open` is a launcher: clicking it runs `open` (a popup opens) rather than showing a tab, so it's never
  * the open tab.
@@ -56,28 +59,23 @@ type PanelTabsProps = {
   tabs: TabEntry[]
   active: string
   choose: (id: string) => void
-  // Which sidebar the row is in; with `move`, its movable icons can go along it or to the other sidebar.
+  // Which sidebar the row is in; with `move`, its movable icons can be dragged along it or to the other sidebar.
   side?: Side
-  // Moves a panel to `side`, at `index` among that side's movable icons (the end without one).
-  move?: (id: string, side: Side, index?: number) => void
+  // Moves a panel to `side`, at `index` among that side's movable icons.
+  move?: (id: string, side: Side, index: number) => void
 }
 
-// The icon being dragged, so the other sidebar's row knows what's coming (dataTransfer can't be read during a drag).
-let dragged: { id: string; side: Side } | null = null
-const setDragged = (next: typeof dragged) => {
-  dragged = next
-}
-const DRAG_TYPE = 'application/x-kothar-panel'
-
-const MENU_ITEM = 'flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised'
+// The icons sliding aside for a dragged one: short, and instant under reduced motion (MotionConfig, main.tsx).
+const SLIDE = { duration: 0.16, ease: [0.16, 1, 0.3, 1] } as const
+const NO_SLIDE = { duration: 0 } as const
 
 export function PanelTabs({ tabs, active, choose, side = 'right', move }: PanelTabsProps) {
   const row = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLDivElement>(null)
+  const fixed = useRef<HTMLButtonElement | null>(null)
   const [room, setRoom] = useState(0)
   const [widths, setWidths] = useState<number[]>([])
-  // Where a dragged icon would land: its index among the movable icons, and the x of the line that shows it.
-  const [drop, setDrop] = useState<{ index: number; x: number } | null>(null)
+  const drag = useDrag()
   const key = tabs.map((t) => `${t.id}\t${t.icon ?? ''}`).join('\n')
   // Measured before paint, from an invisible copy of every tab and the More button, so the row never shows a frame of
   // overflow.
@@ -100,98 +98,99 @@ export function PanelTabs({ tabs, active, choose, side = 'right', move }: PanelT
   const moreWidth = widths[tabs.length] ?? 0
   const shown = measured ? fitTabs(tabWidths, room, moreWidth, activeIndex) : tabs.map(() => true)
   const hidden = tabs.filter((_, i) => !shown[i])
-  const movable = tabs.filter((t) => t.movable)
-  const placeOf = (id: string) => movable.findIndex((t) => t.id === id)
+  const movable = move ? tabs.filter((t) => t.movable) : []
+  // The movable icons in the row (not in More), in order.
+  const inRow = movable.filter((t) => shown[tabs.indexOf(t)])
 
-  // Where along the row the pointer is, as an index among the movable icons: before the first icon whose middle is
-  // right of it, else after the last shown.
-  const dropAt = (e: DragEvent) => {
-    const box = row.current?.getBoundingClientRect()
-    const icons = [...(row.current?.querySelectorAll<HTMLElement>('[data-tab-index]') ?? [])]
-    for (const icon of icons) {
-      const r = icon.getBoundingClientRect()
-      if (e.clientX < r.left + r.width / 2) {
-        return { index: Math.max(0, Number(icon.dataset.tabIndex)), x: r.left - (box?.left ?? 0) - 1 }
-      }
-    }
-    const last = icons.at(-1)?.getBoundingClientRect()
-    return { index: movable.length, x: last ? last.right - (box?.left ?? 0) + 1 : 0 }
-  }
-  const dragHandlers = move && {
-    onDragOver: (e: DragEvent) => {
-      if (!dragged || !e.dataTransfer?.types.includes(DRAG_TYPE)) return
-      e.preventDefault()
-      e.dataTransfer.dropEffect = 'move'
-      const next = dropAt(e)
-      if (next.index !== drop?.index || next.x !== drop.x) setDrop(next)
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!row.current?.contains(e.relatedTarget as Node | null)) setDrop(null)
-    },
-    onDrop: (e: DragEvent) => {
-      const from = dragged
-      // The dragged icon may leave its row now, and its dragend with it.
-      setDragged(null)
-      setDrop(null)
-      if (!from) return
-      e.preventDefault()
-      let { index } = dropAt(e)
-      // Along its own row, the icon's old place closes up first.
-      const was = from.side === side ? placeOf(from.id) : -1
-      if (was >= 0 && was < index) index -= 1
-      move(from.id, side, index)
-    },
-  }
-  const openMenu = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (!((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) return
-    e.preventDefault()
-    const r = e.currentTarget.getBoundingClientRect()
-    e.currentTarget.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.bottom }),
-    )
+  // What a drag needs to know about this row, kept current every render.
+  const live = useRef({ inRow, movable })
+  useLayoutEffect(() => {
+    live.current = { inRow, movable }
+  })
+  useEffect(() => {
+    if (!move || !row.current) return
+    const el = row.current
+    return registerRow({
+      side,
+      el,
+      start: () => {
+        const r = fixed.current?.getBoundingClientRect()
+        return r ? r.right + GAP_PX : el.getBoundingClientRect().left
+      },
+      count: (id) => live.current.inRow.filter((t) => t.id !== id).length,
+      place: (index, id) => {
+        const all = live.current.movable.filter((t) => t.id !== id)
+        const there = live.current.inRow.filter((t) => t.id !== id)
+        if (index < there.length) return all.indexOf(there[index]!)
+        return there.length ? all.indexOf(there.at(-1)!) + 1 : 0
+      },
+    })
+  }, [move, side])
+
+  // Where each movable icon sits while something is dragged: the dragged one leaves a hole, the others close up around
+  // it and open a gap where it would land. The row's own layout never changes mid-drag, only these offsets, so the
+  // slots a drop is measured against stay put.
+  const fromHere = !!drag && drag.from === side && inRow.some((t) => t.id === drag.id)
+  const gap = !drag
+    ? null
+    : drag.over?.side === side
+      ? drag.over.index
+      : fromHere && !drag.over
+        ? inRow.findIndex((t) => t.id === drag.id)
+        : null
+  const offsetOf = (id: string) => {
+    if (!drag) return 0
+    const natural = inRow.findIndex((t) => t.id === id)
+    const rank = inRow.filter((t) => t.id !== drag.id).findIndex((t) => t.id === id)
+    return (rank + (gap !== null && rank >= gap ? 1 : 0) - natural) * SLOT
   }
 
   return (
     // The row takes the header's free width (and its full height, for the open tab's underline) whatever the tabs need,
     // so measuring it never feeds back. The open tab's name isn't here: it heads the panel body (PanelHeading).
-    <div
-      ref={row}
-      className="relative flex min-w-0 flex-1 items-center gap-2 self-stretch overflow-hidden"
-      data-side={side}
-      {...dragHandlers}
-    >
-      <div role="tablist" aria-label={side === 'left' ? 'Left sidebar' : 'Panel'} className="flex min-w-0 items-center gap-2 self-stretch">
+    <div ref={row} className="relative flex min-w-0 flex-1 items-center gap-2 self-stretch overflow-hidden" data-side={side}>
+      <div
+        role="tablist"
+        aria-label={side === 'left' ? 'Left sidebar' : 'Panel'}
+        className={`flex min-w-0 items-center gap-2 self-stretch ${drag ? 'pointer-events-none' : ''}`}
+      >
         {tabs.map((t, i) => {
           if (!shown[i]) return null
           const launcher = !!t.open
-          const place = placeOf(t.id)
+          const canDrag = !!(t.movable && move)
+          const lifted = drag?.id === t.id && fromHere
           const button = (
             <button
+              ref={i === 0 && !canDrag ? fixed : undefined}
               type="button"
               role={launcher ? undefined : 'tab'}
               aria-selected={launcher ? undefined : t.id === active}
               aria-haspopup={launcher ? 'dialog' : undefined}
               aria-label={t.label}
-              aria-keyshortcuts={t.movable && move ? 'Shift+F10' : undefined}
-              data-tab-index={t.movable ? place : -1}
-              draggable={!!(t.movable && move)}
-              className={`${TAB_CLASS} text-muted transition-[background-color,color] after:absolute after:inset-x-6 after:-bottom-7 after:h-2 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity hover:bg-raised hover:text-text aria-selected:text-text aria-selected:after:opacity-100`}
-              onClick={() => (t.open ? t.open() : choose(t.id))}
-              onKeyDown={t.movable && move ? openMenu : undefined}
-              onDragStart={
-                t.movable && move
+              data-movable={canDrag ? '' : undefined}
+              className={`${TAB_CLASS} text-muted transition-[background-color,color] select-none after:absolute after:inset-x-6 after:-bottom-7 after:h-2 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity hover:bg-raised hover:text-text aria-selected:text-text aria-selected:after:opacity-100 ${canDrag ? 'touch-none' : ''} ${lifted ? 'opacity-0' : ''}`}
+              onClick={() => {
+                if (takeSwallowedClick()) return
+                if (t.open) t.open()
+                else choose(t.id)
+              }}
+              onPointerDown={
+                canDrag
                   ? (e) => {
-                      setDragged({ id: t.id, side })
-                      e.dataTransfer?.setData(DRAG_TYPE, t.id)
-                      e.dataTransfer?.setData('text/plain', t.label)
-                      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+                      if (e.button !== 0) return
+                      press({
+                        id: t.id,
+                        label: t.label,
+                        icon: t.icon,
+                        from: side,
+                        x: e.clientX,
+                        y: e.clientY,
+                        box: e.currentTarget.getBoundingClientRect(),
+                        move: move!,
+                      })
                     }
                   : undefined
               }
-              onDragEnd={() => {
-                setDragged(null)
-                setDrop(null)
-              }}
             >
               <PanelIcon icon={t.icon} title={t.label} />
             </button>
@@ -212,49 +211,22 @@ export function PanelTabs({ tabs, active, choose, side = 'right', move }: PanelT
               {button}
             </Hint>
           )
-          if (!t.movable || !move) return <Fragment key={t.id}>{hint}</Fragment>
-          const there = otherSide(side)
+          if (!canDrag) return <Fragment key={t.id}>{hint}</Fragment>
           return (
-            <ContextMenu.Root key={t.id} modal={false}>
-              <ContextMenu.Trigger asChild>{hint}</ContextMenu.Trigger>
-              <ContextMenu.Portal>
-                <ContextMenu.Content asChild aria-label={`Move ${t.label}`}>
-                  <m.div
-                    className="z-30 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-                    initial={MOTION.menu.initial}
-                    animate={MOTION.menu.animate}
-                    transition={MOTION.menu.transition}
-                  >
-                    <ContextMenu.Item className={MENU_ITEM} onSelect={() => move(t.id, there)}>
-                      Move to {SIDE_NAME[there]}
-                    </ContextMenu.Item>
-                    {place > 0 && (
-                      <ContextMenu.Item className={MENU_ITEM} onSelect={() => move(t.id, side, place - 1)}>
-                        Move earlier
-                      </ContextMenu.Item>
-                    )}
-                    {place < movable.length - 1 && (
-                      <ContextMenu.Item className={MENU_ITEM} onSelect={() => move(t.id, side, place + 1)}>
-                        Move later
-                      </ContextMenu.Item>
-                    )}
-                  </m.div>
-                </ContextMenu.Content>
-              </ContextMenu.Portal>
-            </ContextMenu.Root>
+            <m.span
+              key={t.id}
+              className="flex self-stretch items-center"
+              data-slot={t.id}
+              data-offset={offsetOf(t.id)}
+              animate={{ x: offsetOf(t.id) }}
+              transition={drag ? SLIDE : NO_SLIDE}
+            >
+              {hint}
+            </m.span>
           )
         })}
       </div>
       {hidden.length > 0 && <MoreTabs tabs={hidden} choose={choose} />}
-      {/* Where a dragged icon would land. */}
-      {drop && (
-        <span
-          aria-hidden="true"
-          data-drop-line=""
-          className="pointer-events-none absolute inset-y-8 w-2 rounded-full bg-accent"
-          style={{ left: drop.x }}
-        />
-      )}
       {/* The ruler: every tab and the More button, at natural width; never seen or reached. */}
       <div ref={ruler} aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 flex w-max">
         {tabs.map((t) => (
@@ -262,7 +234,26 @@ export function PanelTabs({ tabs, active, choose, side = 'right', move }: PanelT
         ))}
         <span className="size-24 shrink-0" />
       </div>
+      {drag && drag.from === side && <Lifted drag={drag} />}
     </div>
+  )
+}
+
+/** The dragged icon, following the pointer, lifted off the row. */
+function Lifted({ drag }: { drag: Drag }) {
+  return createPortal(
+    <m.div
+      aria-hidden="true"
+      data-lifted={drag.id}
+      className={`${TAB_CLASS} pointer-events-none fixed z-50 border bg-panel text-text shadow-floating`}
+      style={{ left: drag.x - drag.grabX, top: drag.y - drag.grabY }}
+      initial={{ scale: 1, opacity: 1 }}
+      animate={{ scale: 1.08, opacity: 0.92 }}
+      transition={SLIDE}
+    >
+      <PanelIcon icon={drag.icon} title={drag.label} />
+    </m.div>,
+    document.body,
   )
 }
 

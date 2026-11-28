@@ -7,7 +7,7 @@ description: Add tabs to the right sidebar and actions to a chat's General tab.
 
 ## Panels
 
-`panels` adds tabs to the right sidebar, beside **General** and **Context**, or popups over the chat. Each sidebar has a row of icons. The first one is fixed (**Spaces** on the left, **General** on the right), and the user can drag any other icon, or move it from its right-click menu, to the other sidebar or along its row. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
+`panels` adds tabs to the right sidebar, beside **General** and **Context**, or popups over the chat. Each sidebar has a row of icons. The first one is fixed (**Spaces** on the left, **General** on the right), and the user can drag any other icon along its row or onto the other sidebar's row; the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
 in the window. It returns its UI as data, a **view**, and Kothar draws it with its own controls. So a panel looks like
 the rest of Kothar in every theme, and runs no code in the window.
 
