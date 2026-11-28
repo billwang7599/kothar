@@ -9,7 +9,7 @@ import {
   type Setup,
   type ThinkingLevel,
 } from '@kothar/core/shared'
-import { Button, confirm, ErrorText, GROUP, Hint, Select, Switch } from './controls.tsx'
+import { Button, confirm, ErrorText, GROUP, Hint, Select, Switch, useEscCancels } from './controls.tsx'
 import { engineName, fromModelKey, modelChoices, modelKey } from './state.ts'
 
 // Select values for "nothing picked": setup ids and model keys never hold a colon.
@@ -198,6 +198,18 @@ function SetupForm({ draft, taken, engines, extensions, connected, saving, refus
       ? `A setup named "${trimmed}" already exists`
       : undefined
   const ready = connected && !saving && trimmed !== '' && !error
+  const changed =
+    name !== draft.name ||
+    engine !== draft.engine ||
+    model !== draft.model ||
+    thinking !== draft.thinking ||
+    workers !== (draft.workers !== false) ||
+    instructions !== (draft.instructions ?? '') ||
+    off.join() !== (draft.extensionsOff ?? []).join()
+  const formRef = useEscCancels<HTMLFormElement>(cancel, {
+    dirty: changed,
+    ask: draft.id ? `Discard your changes to ${draft.name}?` : 'Discard this setup?',
+  })
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
@@ -216,7 +228,7 @@ function SetupForm({ draft, taken, engines, extensions, connected, saving, refus
   // chat of its own (Home) isn't listed: a setup never leaves it out of that chat.
   const listed = extensions.filter((e) => ((e.enabled && !e.loadError) || off.includes(e.id)) && !e.ownsChat)
   return (
-    <form className="flex flex-col gap-12" aria-label={draft.id ? `Edit ${draft.name}` : 'New setup'} onSubmit={submit}>
+    <form ref={formRef} className="flex flex-col gap-12" aria-label={draft.id ? `Edit ${draft.name}` : 'New setup'} onSubmit={submit}>
       <label className="flex flex-col gap-4">
         <span className="text-muted">Name</span>
         <input value={name} placeholder="e.g. Reviewer" maxLength={80} autoFocus onChange={(e) => setName(e.target.value)} />

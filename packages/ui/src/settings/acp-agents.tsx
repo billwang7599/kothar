@@ -2,7 +2,7 @@
 // then sits in the engine list like a built-in engine. The core checks and saves it (acp-agents.ts).
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { AcpAgent, ClientMessage } from '@kothar/core/shared'
-import { Button, confirm, Hint } from '../controls.tsx'
+import { Button, confirm, Hint, useEscCancels } from '../controls.tsx'
 
 export const ACP_ABOUT =
   'Any agent that speaks the Agent Client Protocol (agentclientprotocol.com) can run here, such as Gemini CLI ' +
@@ -87,6 +87,16 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
   const [env, setEnv] = useState(envText(agent?.env ?? {}))
   const [writable, setWritable] = useState((agent?.writable ?? []).join('\n'))
   const ready = connected && name.trim() !== '' && command.trim() !== ''
+  const changed =
+    name !== (agent?.name ?? '') ||
+    command !== (agent?.command ?? '') ||
+    args !== joinArgs(agent?.args ?? []) ||
+    env !== envText(agent?.env ?? {}) ||
+    writable !== (agent?.writable ?? []).join('\n')
+  const formRef = useEscCancels<HTMLFormElement>(done, {
+    dirty: changed,
+    ask: agent ? `Discard your changes to ${agent.name}?` : 'Discard this ACP agent?',
+  })
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!ready) return
@@ -106,6 +116,7 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
   }
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-8 rounded border bg-bg p-12"
       aria-label={agent ? `Edit ${agent.name}` : 'Add ACP agent'}
       onSubmit={submit}

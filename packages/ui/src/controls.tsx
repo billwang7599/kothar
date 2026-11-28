@@ -506,3 +506,57 @@ export function ConfirmDialog() {
     </AlertDialog.Root>
   )
 }
+
+type EscClaim = { node: () => HTMLElement | null; cancel: () => void; dirty: () => boolean; ask?: string }
+const escClaims = new Set<EscClaim>()
+
+/**
+ * Lets an inline form inside a dialog take Esc (Radix hears it on the document first): Esc in the ref's element cancels
+ * the form, asking first when dirty and ask is given. A dirty form also makes the dialog ask before it closes.
+ */
+export function useEscCancels<T extends HTMLElement = HTMLElement>(
+  cancel: () => void,
+  { active = true, dirty = false, ask }: { active?: boolean; dirty?: boolean; ask?: string } = {},
+) {
+  const ref = useRef<T | null>(null)
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
+  const latest = useRef({ cancel, dirty, ask })
+  // oxlint-disable-next-line react/refs -- the latest values, for a claim made once
+  latest.current = { cancel, dirty, ask }
+  useEffect(() => {
+    if (!active) return
+    const claim: EscClaim = {
+      node: () => ref.current,
+      cancel: () => {
+        latest.current.cancel()
+        setTimeout(() => opener?.isConnected && !ref.current?.contains(document.activeElement) && opener.focus(), 0)
+      },
+      dirty: () => latest.current.dirty,
+      get ask() {
+        return latest.current.ask
+      },
+    }
+    escClaims.add(claim)
+    return () => void escClaims.delete(claim)
+  }, [active, opener])
+  return ref
+}
+
+/** For a dialog's onEscapeKeyDown: true (and the event's default prevented) when a form took this Esc. */
+export function escapeClaimed(event: KeyboardEvent) {
+  const target = (event.target as Node | null) ?? document.activeElement
+  const claim = [...escClaims].find((c) => target && c.node()?.contains(target))
+  if (!claim) return false
+  event.preventDefault()
+  event.stopPropagation()
+  if (claim.dirty() && claim.ask) {
+    void confirm({ text: claim.ask, ok: 'Discard', danger: true }).then((ok) => ok && claim.cancel())
+  } else claim.cancel()
+  return true
+}
+
+/** The question to ask before a dialog closes over a form with typed work, or undefined when nothing would be lost. */
+export function unsavedChanges(within?: HTMLElement | null): string | undefined {
+  const claim = [...escClaims].find((c) => c.dirty() && (!within || within.contains(c.node())))
+  return claim && (claim.ask ?? 'Discard your changes?')
+}

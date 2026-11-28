@@ -1,7 +1,7 @@
 // The Accounts page: each engine's saved accounts, signing in, and API keys.
 import { useState, type FormEvent } from 'react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
-import { Button, confirm, ErrorText, GROUP, Select } from '../controls.tsx'
+import { Button, confirm, ErrorText, GROUP, Select, useEscCancels } from '../controls.tsx'
 import { accountLabel, listedAccounts } from '../accounts.ts'
 import { SettingRow } from './rows.tsx'
 
@@ -42,6 +42,15 @@ export function EngineAccountsSection({ accounts, connected, send }: EngineAccou
     if (!(await confirm(question))) return
     send({ type: 'account.remove', engine: id, accountId: account.id })
   }
+  const nameRef = useEscCancels<HTMLFormElement>(() => setName(''), { active: name !== '', dirty: name.trim() !== '' })
+  const codeRef = useEscCancels<HTMLFormElement>(() => setCode(''), { active: code !== '', dirty: code.trim() !== '' })
+  const keyRef = useEscCancels<HTMLFormElement>(
+    () => {
+      setKeyName('')
+      setKey('')
+    },
+    { active: keyName !== '' || key !== '', dirty: keyName.trim() !== '' || key.trim() !== '', ask: 'Discard this API key?' },
+  )
   const cancelLogin = (
     <Button disabled={!connected} onClick={() => send({ type: 'account.cancelLogin', engine: id })}>
       Cancel
@@ -83,7 +92,7 @@ export function EngineAccountsSection({ accounts, connected, send }: EngineAccou
           <ProviderAccountForm accounts={accounts} connected={connected} send={send} />
         ) : !login ? (
           <SettingRow name="Add account">
-            <form className="flex min-w-0 gap-6" onSubmit={startLogin}>
+            <form ref={nameRef} className="flex min-w-0 gap-6" onSubmit={startLogin}>
               <input
                 className="w-160"
                 value={name}
@@ -150,7 +159,7 @@ export function EngineAccountsSection({ accounts, connected, send }: EngineAccou
                   </>
                 }
               >
-                <form className="flex min-w-0 gap-6" onSubmit={submitCode}>
+                <form ref={codeRef} className="flex min-w-0 gap-6" onSubmit={submitCode}>
                   <input
                     className="w-120"
                     value={code}
@@ -169,7 +178,7 @@ export function EngineAccountsSection({ accounts, connected, send }: EngineAccou
         )}
         {accounts.apiKeys && !accounts.providers && (
           <SettingRow name="Add API key">
-            <form className="flex min-w-0 gap-6" onSubmit={addKey}>
+            <form ref={keyRef} className="flex min-w-0 gap-6" onSubmit={addKey}>
               <input
                 className="w-120"
                 value={keyName}
@@ -211,6 +220,13 @@ function ProviderAccountForm({ accounts, connected, send }: EngineAccountsProps)
     setMethodId('')
   }
   const ready = connected && name.trim() !== '' && provider !== undefined && method !== undefined
+  const formRef = useEscCancels<HTMLFormElement>(
+    () => {
+      setName('')
+      setKey('')
+    },
+    { active: name !== '' || key !== '', dirty: name.trim() !== '' || key.trim() !== '', ask: 'Discard this account?' },
+  )
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
@@ -224,7 +240,7 @@ function ProviderAccountForm({ accounts, connected, send }: EngineAccountsProps)
   }
   return (
     <SettingRow name="Add account">
-      <form className="flex min-w-0 flex-wrap gap-6" onSubmit={submit}>
+      <form ref={formRef} className="flex min-w-0 flex-wrap gap-6" onSubmit={submit}>
         <input className="w-140" value={name} placeholder="Name, e.g. Work" onChange={(e) => setName(e.target.value)} />
         <Select
           label="Provider"

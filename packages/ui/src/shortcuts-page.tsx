@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Button, GROUP, Hint } from './controls.tsx'
+import { Button, GROUP, Hint, useEscCancels } from './controls.tsx'
 import { settingAnchor } from './settings/search.ts'
 import {
   bindingOf,
@@ -31,6 +31,7 @@ export function ShortcutsPage() {
   const desktop = !!window.kothar
   const shown = shortcutActions().filter((a) => desktop || !a.desktopOnly)
   const anyCustom = shown.some((a) => isCustom(a.id))
+  const listRef = useEscCancels<HTMLDivElement>(() => setRecording(null), { active: recording !== null })
 
   const record = (id: string) => (e: KeyboardEvent) => {
     // Every key goes to the recorder, so nothing else (a shortcut, the dialog) acts on it.
@@ -58,7 +59,7 @@ export function ShortcutsPage() {
 
   return (
     <>
-      <div className={GROUP}>
+      <div ref={listRef} className={GROUP}>
         {shown.map((action) => {
           const isRecording = recording === action.id
           const problem = pending?.id === action.id ? pending : undefined
@@ -81,7 +82,7 @@ export function ShortcutsPage() {
                       setPending(null)
                       setRecording(isRecording ? null : action.id)
                     }}
-                    onKeyDown={isRecording ? record(action.id) : undefined}
+                    onKeyDownCapture={isRecording ? record(action.id) : undefined}
                     onBlur={() => isRecording && setRecording(null)}
                   >
                     {isRecording ? <span className="text-sm">Press keys…</span> : <Keys binding={keys[action.id] ?? null} />}

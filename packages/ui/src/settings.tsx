@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, Tabs } from 'radix-ui'
-import { Button, MOTION, NAV_LABEL, useReturnFocus } from './controls.tsx'
+import { Button, confirm, escapeClaimed, MOTION, NAV_LABEL, unsavedChanges, useEscCancels, useReturnFocus } from './controls.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
 import { CommunityExtensionsPage } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
@@ -118,8 +118,15 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
       open={open}
       onOpenChange={(open) => {
         if (open) return
-        setQuery('')
-        close()
+        const ask = unsavedChanges()
+        const shut = () => {
+          setQuery('')
+          close()
+        }
+        if (!ask) return shut()
+        void confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }).then(
+          (ok) => ok && shut(),
+        )
       }}
     >
       <AnimatePresence>
@@ -134,6 +141,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
               aria-describedby={undefined}
               onOpenAutoFocus={focus.remember}
               onCloseAutoFocus={focus.restore}
+              onEscapeKeyDown={(e) => void escapeClaimed(e)}
             >
               <m.div
                 className="fixed inset-0 m-auto flex h-[min(680px,calc(100vh-32px))] w-[min(900px,calc(100vw-32px))] overflow-hidden rounded-xl border bg-bg text-text shadow-overlay"
@@ -204,9 +212,11 @@ type SearchProps = { query: string; setQuery: (q: string) => void; first?: Setti
 
 // Filters every setting on every page; Enter goes to the first match, Esc clears what's typed before it closes Settings.
 function SearchBox({ query, setQuery, first, go }: SearchProps) {
+  const ref = useEscCancels<HTMLInputElement>(() => setQuery(''), { active: query !== '' })
   return (
     <div className="shrink-0 px-8 pt-12 pb-4 max-[600px]:pr-44">
       <input
+        ref={ref}
         type="search"
         aria-label="Search settings"
         placeholder="Search settings"
@@ -218,11 +228,6 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
           if (e.key === 'Enter' && first) {
             e.preventDefault()
             go(first)
-          }
-          if (e.key === 'Escape' && query) {
-            e.preventDefault()
-            e.stopPropagation()
-            setQuery('')
           }
         }}
       />
