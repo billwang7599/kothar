@@ -818,6 +818,10 @@ export type ExtensionListItem = {
   link?: { text: string; url: string }
   selected?: boolean
   action?: ExtensionAction
+  // Also opens this extension's popup panel (ExtensionPanel.placement 'popup') with this id, after the row's action is
+  // sent, as a button's popup does. For a row that stands for something long, such as a diff, a report or a log: the
+  // right sidebar is a menu, so the row opens the thing in a popup instead of unfolding it there.
+  popup?: string
   hint?: string
   // Parts of the label to highlight, such as what a search matched: [start, end) character ranges.
   marks?: [number, number][]
@@ -1065,6 +1069,10 @@ export type ExtensionPanel = {
   // focus when it opens. One dock panel shows at a time, kept per chat. Only one right-hand column shows: while a dock
   // is open the right sidebar hides, and the sidebar's toggle swaps the two. Whichever, it belongs to the chat that's
   // open, and draws for it.
+  //
+  // A tab is a menu, not a reading pane: it's narrow, beside the chat. Keep it to short things (switches, short lists,
+  // status). Anything long, such as a diff, a report, a document or a log, gets one line in the tab (an
+  // ExtensionListItem with a short detail) that opens it in a popup panel (ExtensionListItem.popup).
   placement?: 'tab' | 'popup' | 'dock'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left

@@ -389,6 +389,7 @@ export function Marked({ text, marks }: { text: string; marks?: [number, number]
 }
 
 function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; act: Act }) {
+  const extension = useContext(ExtensionIdContext)
   if (!node.items.length) return node.empty ? <p className="text-sm text-faint">{node.empty}</p> : null
   return (
     <ul className="flex flex-col" aria-label={node.label} onKeyDown={moveAlong}>
@@ -449,7 +450,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     data-row
                     className={`${row} hover:bg-hover aria-pressed:bg-hover`}
                     aria-pressed={item.selected ?? undefined}
-                    onClick={() => act(item.action!)}
+                    aria-haspopup={item.popup ? 'dialog' : undefined}
+                    onClick={() => {
+                      act(item.action!)
+                      if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
+                    }}
                   >
                     {body}
                   </button>

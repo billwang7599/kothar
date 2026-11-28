@@ -111,6 +111,54 @@ test("a popup panel isn't a tab in the right sidebar", () => {
   expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['General', 'Context', 'Changes'])
 })
 
+test("a sidebar row that stands for something long opens it in a popup, never under the row, and Esc closes it", () => {
+  const review: PanelTab = { extension: 'git', id: 'changes-review', title: 'Changes', placement: 'popup' }
+  const space = { id: 'space', name: 'Space', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items: [], draft: '', queue: [] } as ChatView
+  localStorage.setItem('kothar.panelTab', 'extension:git/changes')
+  const action = { name: 'review', value: { file: 'src/pay.ts' } }
+  const tab: ExtensionView = { type: 'list', items: [{ key: 'pay', label: 'src/pay.ts', path: true, detail: '+11 −2', action, popup: 'changes-review' }] }
+  const diff: ExtensionView = { type: 'diff', key: 'pay', text: 'diff --git a/src/pay.ts b/src/pay.ts\n@@ -1 +1 @@\n-old\n+new' }
+  const views: State['panelViews'] = { [panelKey('space', 'git', 'changes')]: { view: tab }, [panelKey('space', 'git', 'changes-review')]: { view: diff } }
+  const draw = () =>
+    act(() =>
+      root.render(
+        wrap(
+          <>
+            <ContextPanel
+              chatId="space"
+              items={[]}
+              chats={[space]}
+              workFolder={{ defaultPath: '/w', canSandbox: true }}
+              readOnly={false}
+              connected
+              send={(m) => sent.push(m)}
+              extensionUi={{ chatId: 'space', panels: [changes, review], commands: [] }}
+              extensions={[]}
+              panelViews={views}
+            />
+            <ExtensionPopup chatId="space" panels={[changes, review]} panelViews={views} connected send={(m) => sent.push(m)} />
+          </>,
+        ),
+      ),
+    )
+  draw()
+  const sidebar = host.querySelector('[role="tabpanel"]')!
+  const row = sidebar.querySelector<HTMLButtonElement>('button[data-row]')!
+  expect(row.getAttribute('aria-haspopup')).toBe('dialog')
+  expect(row.textContent).toContain('+11 −2')
+  // The diff isn't drawn in the sidebar, before or after the click.
+  expect(sidebar.textContent).not.toContain('+new')
+  act(() => row.click())
+  expect(sent).toContainEqual({ type: 'extension.panel.action', chatId: 'space', extension: 'git', panel: 'changes', action })
+  expect(currentPopup()).toBe('extension:git/changes-review')
+  expect(dialog()!.textContent).toContain('+new')
+  expect(sidebar.textContent).not.toContain('+new')
+  act(() => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(currentPopup()).toBeNull()
+})
+
 function Shortcuts({ panels, show }: { panels: PanelTab[]; show: () => void }) {
   const handlers = usePanelShortcuts(panels, show)
   const tab = usePanelTab()

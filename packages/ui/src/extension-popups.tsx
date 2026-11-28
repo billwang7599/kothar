@@ -162,7 +162,10 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
                 ref={content}
                 tabIndex={-1}
                 className={`fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay outline-none ${
-                  size.max ? 'inset-8' : 'inset-x-0 top-[6vh] mx-auto h-[88vh] w-[min(1080px,calc(100vw-32px))]'
+                  size.max
+                    ? 'inset-8'
+                    : // In a narrow window it fills nearly all of it, whatever size it was left at.
+                      'inset-x-0 top-[6vh] mx-auto h-[88vh] w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!'
                 }`}
                 style={
                   sized
