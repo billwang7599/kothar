@@ -1,0 +1,12 @@
+// The /download Worker and its test. The root `npm run typecheck` and `npm test` check them, so they don't need the
+// website's own install (its tsconfig extends Astro's).
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": []
+  },
+  "include": ["*.ts"]
+}

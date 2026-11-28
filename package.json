@@ -10,7 +10,7 @@
     "desktop": "npm run build -w @kothar/ui && electron packages/desktop",
     "package": "npm run package -w @kothar/desktop",
     "kothar": "node packages/cli/src/main.ts",
-    "typecheck": "tsc -p packages/core && tsc -p packages/cli && tsc -p packages/ui && tsc -p packages/desktop && tsc -p extensions && tsc -p bench",
+    "typecheck": "tsc -p packages/core && tsc -p packages/cli && tsc -p packages/ui && tsc -p packages/desktop && tsc -p extensions && tsc -p bench && tsc -p website/worker",
     "test": "vitest run --passWithNoTests",
     "lint": "oxlint",
     "bench:memory": "node bench/memory/run.ts"

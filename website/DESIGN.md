@@ -145,7 +145,7 @@ with two digits. The homepage's closing story continues the count (`06`).
 - **Star on GitHub:** the star fills on hover. The count slot (`.count`) is always there, so the width never
   changes. The count fades in only if GitHub's API answers with one or more stars (`Site.astro`).
 - **Download** always links to `DOWNLOAD` in `src/lib/release.ts`, which is
-  `…/releases/latest/download/Kothar-arm64.dmg`. Never hard-code a version.
+  `/download`: `worker/download.ts` redirects it to the newest release's DMG. Never hard-code a version.
 
 ### Links
 

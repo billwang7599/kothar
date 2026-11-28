@@ -1,24 +1,21 @@
 // The files a GitHub Release of Kothar holds, checked and ready to upload. Used by the release workflow and for a
 // release built on your own Mac (CONTRIBUTING.md, "Releasing"). Erasable TypeScript only: Node runs this file as is.
 //
-//   node scripts/release-files.ts prepare        check release/ and add the unversioned DMG copy
+//   node scripts/release-files.ts prepare        check release/
 //   node scripts/release-files.ts upload v0.2.0  prepare, then create the GitHub Release for that tag with every file,
 //                                                or add the files to it if it exists (gh, signed in, run locally)
 //
 // A release holds:
-//   Kothar-<v>-arm64.dmg                      what people download
-//   Kothar-arm64.dmg                          the same DMG, unversioned: …/releases/latest/download/Kothar-arm64.dmg
-//                                             (the website's Download button) always fetches the newest
+//   Kothar-<v>-arm64.dmg                      what people download (kothar.sh/download redirects to the newest)
 //   Kothar-<v>-arm64-mac.zip (+ .blockmap)    what auto-update installs (Squirrel.Mac updates from a zip)
 //   latest-mac.yml                            what auto-update reads first: the version, and the zip's name, size and
 //                                             sha512. A mismatch makes every Kothar refuse the update, so it's checked.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const UNVERSIONED_DMG = 'Kothar-arm64.dmg'
 export const dmgName = (version: string) => `Kothar-${version}-arm64.dmg`
 export const zipName = (version: string) => `Kothar-${version}-arm64-mac.zip`
 
@@ -88,16 +85,15 @@ export function checkFeed(dir: string, version: string): string[] {
 export const releaseAssets = (version: string) => {
   const dmg = dmgName(version)
   const zip = zipName(version)
-  return [dmg, UNVERSIONED_DMG, zip, `${zip}.blockmap`, 'latest-mac.yml']
+  return [dmg, zip, `${zip}.blockmap`, 'latest-mac.yml']
 }
 
-/** Checks dir and writes the unversioned DMG; throws with every problem found. Returns the paths. */
+/** Checks dir; throws with every problem found. Returns the paths of the files to upload. */
 export function prepare(dir: string, version: string): string[] {
   const dmg = join(dir, dmgName(version))
   const problems = existsSync(dmg) ? [] : [`${dmgName(version)} isn't in ${dir}. Run npm run package first.`]
   problems.push(...checkFeed(dir, version))
   if (problems.length > 0) throw new Error(`The release files aren't right:\n- ${problems.join('\n- ')}`)
-  copyFileSync(dmg, join(dir, UNVERSIONED_DMG))
   return releaseAssets(version).map((name) => join(dir, name))
 }
 

@@ -1,11 +1,14 @@
 // Cloudflare Workers Builds deploys the site with this file (root directory: website).
-// The site is static: Astro builds it into dist/, and the Worker serves those files.
+// The site is static: Astro builds it into dist/, and the Worker serves those files. Only /download runs code
+// (worker/index.ts, then worker/download.ts): it redirects to the newest release's DMG.
 {
   "name": "kothar",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/download"]
   },
   // Branches other than main run `npx wrangler preview`, which needs this block (it can be empty).
   "previews": {}
