@@ -8,7 +8,7 @@ import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, Machine, Sandbox } from '@kothar/core/shared'
 import { sandboxingMachine as localMachine } from '@kothar/core/test-machine'
 import { elapsed } from '../../packages/ui/src/elapsed.ts'
-import { addressOf, createProcessesExtension, duration, endNote, LINE_MAX_CHARS, plain, portOf } from './index.ts'
+import { addressOf, createProcessesExtension, duration, endNote, LINE_MAX_CHARS, OUTPUT, plain, portOf } from './index.ts'
 import { until as waitUntil } from '@kothar/core/test-wait'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -98,19 +98,21 @@ async function start(options: { logMaxBytes?: number } = {}) {
   const tabs = (chatId = spaceId) => {
     handle({ type: 'context.get', chatId })
     const listed = replies.findLast((m) => m.type === 'chat.extensions' && m.chatId === chatId)
-    return listed?.type === 'chat.extensions' ? listed.panels.map((p) => p.title) : []
+    return listed?.type === 'chat.extensions' ? listed.panels.filter((p) => p.placement !== 'popup').map((p) => p.title) : []
   }
-  const views = (chatId = spaceId) => messages.filter((m) => m.type === 'extension.panel' && m.chatId === chatId)
+  const views = (chatId = spaceId, id?: string) =>
+    messages.filter((m) => m.type === 'extension.panel' && m.chatId === chatId && (id === undefined || m.panel === id))
   type Action = Extract<ClientMessage, { type: 'extension.panel.action' }>['action']
-  const panel = async (action?: Action, chatId = spaceId) => {
-    const seen = views(chatId).length
-    const where = { chatId, extension: 'processes', panel: 'processes' }
+  // The tab by default; OUTPUT for the output popup.
+  const panel = async (action?: Action, chatId = spaceId, id = 'processes') => {
+    const seen = views(chatId, id).length
+    const where = { chatId, extension: 'processes', panel: id }
     handle(action ? { type: 'extension.panel.action', ...where, action } : { type: 'extension.panel.get', ...where })
-    await until(() => views(chatId).length > seen)
-    return lastView(chatId)
+    await until(() => views(chatId, id).length > seen)
+    return lastView(chatId, id)
   }
-  const lastView = (chatId = spaceId) => {
-    const shown = views(chatId).at(-1)
+  const lastView = (chatId = spaceId, id?: string) => {
+    const shown = views(chatId, id).at(-1)
     if (shown?.type !== 'extension.panel' || !shown.view) throw new Error('no view')
     return shown.view
   }
@@ -382,7 +384,8 @@ describe('polish', () => {
     await t.panel({ name: 'open', value: 'p1' })
     const stopping = await t.panel({ name: 'stop', value: 'p1' })
     expect(rows(stopping)[0]).toMatchObject({ dot: 'faint', badges: [expect.objectContaining({ text: 'stopping' })] })
-    expect(buttons(stopping)).toEqual(['Restart', 'Open in Terminal'])
+    expect(rows(stopping)[0]!.button).toBeUndefined()
+    expect(buttons(await t.panel(undefined, undefined, OUTPUT))).toEqual(['Restart', 'Open in Terminal'])
     await until(() => t.made.processes(t.spaceId)[0]?.status === 'stopped')
   })
 
@@ -407,7 +410,7 @@ describe('polish', () => {
     await t.tool('stop_process', { id: 'p1' })
     await t.tool('start_process', { command: 'exec sleep 301', name: 'web' })
     await t.panel()
-    const failed = await t.panel({ name: 'restart', value: 'p1' })
+    const failed = await t.panel({ name: 'restart', value: 'p1' }, undefined, OUTPUT)
     expect(partsOf(failed)).toContainEqual(
       expect.objectContaining({ type: 'text', tone: 'error', text: expect.stringContaining('"web" (p2) is already running') }),
     )
@@ -451,20 +454,23 @@ describe('the Processes tab', () => {
     expect(buttons(view)).toEqual(['Clear ended'])
   })
 
-  it('opens a row to show its command and live output, followed to the end', async () => {
+  it('opens a row in the output popup, with its command and live output followed to the end, never under the row', async () => {
     const t = await start()
     await t.tool('start_process', { command: 'echo first; sleep 1.5; echo second; sleep 300', name: 'web' })
-    await t.panel()
-    const open = await t.panel({ name: 'open', value: 'p1' })
-    expect(rows(open)[0]).toMatchObject({ selected: true, hint: 'Hide its output' })
+    const tab = await t.panel()
+    expect(rows(tab)[0]).toMatchObject({ popup: OUTPUT, action: { name: 'open', value: 'p1' }, hint: 'Open its output' })
+    expect(rows(tab)[0]!.button).toMatchObject({ label: 'Stop', action: { name: 'stop', value: 'p1' } })
+    const opened = await t.panel({ name: 'open', value: 'p1' })
+    expect(rows(opened)[0]).toMatchObject({ selected: true })
+    // The tab never draws the output or the command.
+    expect(code(opened)).toBeUndefined()
+    const out = await t.panel(undefined, undefined, OUTPUT)
     const command = 'echo first; sleep 1.5; echo second; sleep 300'
-    expect(partsOf(open)).toContainEqual(expect.objectContaining({ type: 'text', text: command }))
-    expect(buttons(open)).toEqual(['Stop', 'Restart', 'Open in Terminal'])
-    expect(code(open)).toMatchObject({ follow: true, text: 'first' })
-    // New output draws the open tab again by itself.
-    await until(() => (code(t.lastView()) as { text?: string } | undefined)?.text === 'first\nsecond')
-    const closed = await t.panel({ name: 'open', value: 'p1' })
-    expect(code(closed)).toBeUndefined()
+    expect(partsOf(out)).toContainEqual(expect.objectContaining({ type: 'text', text: command }))
+    expect(buttons(out)).toEqual(['Stop', 'Restart', 'Open in Terminal'])
+    expect(code(out)).toMatchObject({ follow: true, fill: true, text: 'first' })
+    // New output draws the popup again by itself.
+    await until(() => (code(t.lastView(t.spaceId, OUTPUT)) as { text?: string } | undefined)?.text === 'first\nsecond')
   })
 
   it('opens the terminal at a process’s folder, and says so inline when it can’t', async () => {
@@ -472,17 +478,17 @@ describe('the Processes tab', () => {
     await t.tool('start_process', { command: 'exec sleep 300', name: 'web' })
     await t.panel()
     await t.panel({ name: 'open', value: 'p1' })
-    const opened = await t.panel({ name: 'terminal', value: 'p1' })
+    const opened = await t.panel({ name: 'terminal', value: 'p1' }, undefined, OUTPUT)
     expect(t.terminals).toEqual([realpathSync(t.workDir)])
     expect(partsOf(opened).some((p) => p.type === 'text' && p.tone === 'error')).toBe(false)
     t.terminal.fails = 'Couldn’t open Ghostty. Is it installed?'
-    const failed = await t.panel({ name: 'terminal', value: 'p1' })
+    const failed = await t.panel({ name: 'terminal', value: 'p1' }, undefined, OUTPUT)
     expect(partsOf(failed)).toContainEqual(
       expect.objectContaining({ type: 'text', tone: 'error', text: 'Couldn’t open Ghostty. Is it installed?' }),
     )
     // Any other action clears it.
     t.terminal.fails = ''
-    const after = await t.panel({ name: 'open', value: 'p1' })
+    const after = await t.panel({ name: 'open', value: 'p1' }, undefined, OUTPUT)
     expect(partsOf(after).some((p) => p.type === 'text' && p.tone === 'error')).toBe(false)
   })
 
@@ -502,15 +508,17 @@ describe('the Processes tab', () => {
     await t.tool('start_process', { command: 'echo "run $$"; exec sleep 300', name: 'web' })
     await t.panel()
     await t.panel({ name: 'open', value: 'p1' })
-    const stopped = await t.panel({ name: 'stop', value: 'p1' })
+    // The row opened the popup, which asks for its view, as the window does.
+    await t.panel(undefined, undefined, OUTPUT)
+    const stopped = await t.panel({ name: 'stop', value: 'p1' }, undefined, OUTPUT)
     await until(() => t.made.processes(t.spaceId)[0]?.status === 'stopped')
     expect(buttons(stopped)).toContain('Restart')
-    await t.panel({ name: 'restart', value: 'p1' })
-    await until(() => (code(t.lastView()) as { text?: string } | undefined)?.text?.split('run ').length === 3)
+    await t.panel({ name: 'restart', value: 'p1' }, undefined, OUTPUT)
+    await until(() => (code(t.lastView(t.spaceId, OUTPUT)) as { text?: string } | undefined)?.text?.split('run ').length === 3)
     const [proc] = t.made.processes(t.spaceId)
     expect(proc).toMatchObject({ id: 'p1', status: 'running' })
-    expect((code(t.lastView()) as { text: string }).text).toMatch(/^run \d+\n--- restarted ---\nrun \d+$/)
-    expect(buttons(t.lastView())).toEqual(['Stop', 'Restart', 'Open in Terminal'])
+    expect((code(t.lastView(t.spaceId, OUTPUT)) as { text: string }).text).toMatch(/^run \d+\n--- restarted ---\nrun \d+$/)
+    expect(buttons(t.lastView(t.spaceId, OUTPUT))).toEqual(['Stop', 'Restart', 'Open in Terminal'])
     // Restarting a running one stops it first.
     const pid = Number(/run (\d+)$/.exec(proc!.lines.join('\n'))?.[1])
     await t.panel({ name: 'restart', value: 'p1' })

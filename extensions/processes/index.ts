@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import type { ChatSummary, Extension, ExtensionHost, ExtensionListItem, ExtensionProcess, ExtensionTone, ExtensionView, SpaceDetail } from '@kothar/extension-api'
+import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionProcess, ExtensionTone, ExtensionView, SpaceDetail } from '@kothar/extension-api'
 
 // Long-running commands (dev servers, watchers) that a space's agents start with start_process. An engine's own
 // background shell dies with its session, which ends with every turn; these belong to the space instead, so they keep
@@ -24,6 +24,8 @@ const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: str
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
 export const PANEL = 'processes'
+// A process's output, in a popup over the chat, opened from its row in the tab.
+export const OUTPUT = 'output'
 // A tab that's open is drawn again at most this often while output streams in; starts and ends draw it at once.
 export const REFRESH_MS = 500
 // How many lines of output the tab shows.
@@ -473,8 +475,11 @@ export function createProcessesExtension(
       ...(end && { badges: [end] }),
       ...(proc.url && { link: { text: `localhost:${proc.port}`, url: proc.url } }),
       selected: open,
+      // The tab is a menu: the output opens in a popup, never under the row.
       action: { name: 'open', value: proc.id },
-      hint: open ? 'Hide its output' : 'Show its output',
+      popup: OUTPUT,
+      hint: 'Open its output',
+      ...(proc.status === 'running' && !proc.stopping && { button: { label: 'Stop', action: { name: 'stop', value: proc.id }, hint: 'Stop it and everything it started' } }),
     }
   }
 
@@ -517,7 +522,7 @@ export function createProcessesExtension(
         { type: 'row', children: buttons },
         ...(failed?.proc === proc.id ? [{ type: 'text', text: failed.error, tone: 'error', small: true } as const] : []),
         output.trim()
-          ? { type: 'code', text: output, maxLines: PANEL_LINES, follow: true }
+          ? { type: 'code', text: output, maxLines: PANEL_LINES, follow: true, fill: true }
           : { type: 'empty', text: 'No output yet' },
       ],
     }
@@ -580,11 +585,49 @@ export function createProcessesExtension(
       }
       children.push({ type: 'row', justify: 'end', children: [clearButton] })
     }
-    for (const proc of list) {
-      children.push({ type: 'list', label: proc.name, items: [rowOf(proc, proc.id === open)] })
-      if (proc.id === open) children.push(detailOf(proc, chatId))
-    }
+    for (const proc of list) children.push({ type: 'list', label: proc.name, items: [rowOf(proc, proc.id === open)] })
     return { type: 'stack', gap: 'normal', children }
+  }
+
+  // The output popup: the process its row opened, with its command, buttons and log.
+  const outputView = (spaceId: string, chatId: string): ExtensionView => {
+    const proc = listOf(spaceId).find((p) => p.id === selected.get(chatId))
+    if (!proc) return { type: 'empty', text: 'Pick a process in the Processes tab to see its output.' }
+    return { type: 'stack', gap: 'normal', children: [{ type: 'heading', text: proc.name }, detailOf(proc, chatId)] }
+  }
+
+  // What the tab and the output popup do: the same buttons in both.
+  const onPanelAction = async (action: ExtensionAction, chat: ChatDetail, { host }: ExtensionContext) => {
+    const spaceId = spaceIdOf(host, chat.id)
+    if (spaceId === undefined) return
+    actionErrors.delete(chat.id)
+    if (action.name === 'extension') {
+      const { extension, key, action: name } = (action.value ?? {}) as Record<string, string>
+      return host.processAction(spaceId, String(extension), String(key), String(name)).catch((error: unknown) => {
+        actionErrors.set(chat.id, { proc: `${extension}:${key}`, error: messageOf(error) })
+      })
+    }
+    if (action.name === 'clear') {
+      clear(spaceId)
+      return changed(host, spaceId)
+    }
+    const proc = listOf(spaceId).find((p) => p.id === action.value)
+    if (!proc) return
+    if (action.name === 'terminal') {
+      await host.openTerminal(proc.cwd).catch((error: unknown) => {
+        actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
+      })
+    } else if (action.name === 'open') {
+      // Its row: the output popup opens on it.
+      selected.set(chat.id, proc.id)
+    } else if (action.name === 'stop') {
+      stop(proc)
+    } else if (action.name === 'restart') {
+      selected.set(chat.id, proc.id)
+      await restart(host, proc).catch((error: unknown) => {
+        actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
+      })
+    }
   }
 
   const extension: Extension = {
@@ -711,38 +754,17 @@ export function createProcessesExtension(
           const spaceId = spaceIdOf(host, chat.id)
           return spaceId === undefined ? { type: 'empty', text: 'No processes' } : panelView(spaceId, chat.id, host)
         },
-        async onAction(action, chat, { host }) {
+        onAction: (action, chat, context) => onPanelAction(action, chat, context),
+      },
+      {
+        id: OUTPUT,
+        title: 'Process output',
+        placement: 'popup',
+        render(chat, { host }) {
           const spaceId = spaceIdOf(host, chat.id)
-          if (spaceId === undefined) return
-          actionErrors.delete(chat.id)
-          if (action.name === 'extension') {
-            const { extension, key, action: name } = (action.value ?? {}) as Record<string, string>
-            return host.processAction(spaceId, String(extension), String(key), String(name)).catch((error: unknown) => {
-              actionErrors.set(chat.id, { proc: `${extension}:${key}`, error: messageOf(error) })
-            })
-          }
-          if (action.name === 'clear') {
-            clear(spaceId)
-            return changed(host, spaceId)
-          }
-          const proc = listOf(spaceId).find((p) => p.id === action.value)
-          if (!proc) return
-          if (action.name === 'terminal') {
-            await host.openTerminal(proc.cwd).catch((error: unknown) => {
-              actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
-            })
-          } else if (action.name === 'open') {
-            if (selected.get(chat.id) === proc.id) selected.delete(chat.id)
-            else selected.set(chat.id, proc.id)
-          } else if (action.name === 'stop') {
-            stop(proc)
-          } else if (action.name === 'restart') {
-            selected.set(chat.id, proc.id)
-            await restart(host, proc).catch((error: unknown) => {
-              actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
-            })
-          }
+          return spaceId === undefined ? { type: 'empty', text: 'No processes' } : outputView(spaceId, chat.id)
         },
+        onAction: (action, chat, context) => onPanelAction(action, chat, context),
       },
     ],
     // The rows another extension lists here changed; the tab may need to appear too.
