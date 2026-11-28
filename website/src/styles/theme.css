@@ -19,6 +19,15 @@
   --sl-color-gray-6: #181b22;
   --sl-color-black: #0e1016;
   --kothar-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* One flat page, like Overview and Features: the sidebar sits on the page colour instead of a tinted panel, and
+     every hairline (header, sidebar edge, the sidebar's rail, the mobile contents bar) is the same gray-5 line.
+     Starlight's own defaults make the sidebar's edge the page colour, so it vanished in dark. */
+  --sl-color-bg-sidebar: var(--sl-color-black);
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-hairline-light: var(--sl-color-gray-5);
+  --sl-color-hairline: var(--sl-color-gray-5);
+  --sl-color-hairline-shade: var(--sl-color-gray-5);
 }
 
 :root[data-theme='light'] {
@@ -83,6 +92,73 @@ mobile-starlight-toc .toggle {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sl-color-gray-3);
+}
+
+/* Sidebar. Calm like the nav: no filled pill for the current page. The current page is in ink (paper in dark), a
+   little heavier, with its stretch of the rail drawn 2 px thick; hovering a page darkens its stretch of the rail.
+   The box-shadow thickens the rail outward, so nothing shifts. */
+.sidebar-content .top-level > li + li {
+  margin-top: 0.875rem;
+}
+.sidebar-content ul ul li {
+  transition:
+    border-color 200ms var(--kothar-ease),
+    box-shadow 200ms var(--kothar-ease);
+}
+.sidebar-content ul ul li:has(> a:hover) {
+  border-inline-start-color: var(--sl-color-gray-3);
+}
+.sidebar-content ul ul li:has(> a[aria-current='page']) {
+  border-inline-start-color: var(--sl-color-white);
+  box-shadow: -1px 0 0 var(--sl-color-white);
+}
+.sidebar-content a {
+  border-radius: 0;
+}
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  background-color: transparent;
+  color: var(--sl-color-white);
+  font-weight: 600;
+}
+/* The group carets: small and muted, so the labels lead. */
+.sidebar-content summary .caret {
+  width: 14px;
+  height: 14px;
+  color: var(--sl-color-gray-4);
+  transition:
+    transform 200ms var(--kothar-ease),
+    color 200ms var(--kothar-ease);
+}
+.sidebar-content summary:hover .caret {
+  color: var(--sl-color-white);
+}
+
+/* The narrow-screen menu button: a flat square in the header, not a floating disc with a shadow. */
+button.sl-menu-button,
+:root[data-theme='light'] button.sl-menu-button {
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--sl-color-white);
+  box-shadow: none;
+  transition: background-color 200ms var(--kothar-ease);
+}
+button.sl-menu-button:hover,
+button.sl-menu-button:has(~ :popover-open),
+:root[data-theme='light'] button.sl-menu-button:has(~ :popover-open) {
+  background-color: var(--sl-color-gray-6);
+}
+/* The narrow-screen "On this page" bar: square, on the page colour. */
+mobile-starlight-toc .toggle {
+  border-radius: 0;
+}
+/* The GitHub icon in the mobile menu footer: muted, like the nav's GitHub tab, not accent blue. */
+.mobile-preferences .social-icons a {
+  color: var(--sl-color-gray-3);
+}
+.mobile-preferences .social-icons a:hover {
+  color: var(--sl-color-white);
 }
 
 /* Links and controls ease into their hover state. */

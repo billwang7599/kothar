@@ -9,21 +9,44 @@ const release = await latestRelease()
 <nav class="site" aria-label="Site">
   <a href="/">Overview</a>
   <a href="/features/">Features</a>
-  <a href={release.href} data-download>Download for Mac</a>
+  <a class="dl" href={release.href} data-download>Download for Mac</a>
 </nav>
 <Default />
 
 <style>
+  /* The same mono capital tabs and ink Download button as the header (StarlightHeader.astro). */
   .site {
     display: flex;
     flex-wrap: wrap;
-    gap: 1.25rem;
+    align-items: center;
+    gap: 12px 24px;
     padding: 1rem 0;
-    border-top: 1px solid var(--sl-color-gray-6);
-    font-size: var(--sl-text-sm);
+    border-top: 1px solid var(--sl-color-gray-5);
   }
   .site a {
-    color: var(--sl-color-white);
+    color: var(--sl-color-gray-3);
+    font: 600 12px/1 var(--sl-font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     text-decoration: none;
+    transition: color 200ms var(--kothar-ease);
+  }
+  .site a:hover {
+    color: var(--sl-color-white);
+  }
+  .site .dl {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 12px;
+    margin-inline-start: auto;
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+  }
+  .site .dl:hover {
+    color: var(--sl-color-black);
+  }
+  .site + :global(.mobile-preferences) {
+    border-top-color: var(--sl-color-gray-5);
   }
 </style>

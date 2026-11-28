@@ -61,6 +61,17 @@ The Wiki's palette is in `src/styles/theme.css` and uses Starlight's variables:
 | `--sl-color-accent-low` | `#d3dbec` | `#1d2a45` |
 | `--sl-color-accent-high` | `#163d87` | `#d3dbec` |
 
+The Wiki is one flat page, like Overview and Features. The header, the sidebar and the mobile "On this page" bar
+all sit on `--sl-color-black` (no tinted panels), and every Starlight hairline is `--sl-color-gray-5`.
+
+**Wiki sidebar** (theme.css):
+- The current page has no filled pill. It's in `--sl-color-white` at weight 600, and its stretch of the rail is drawn
+  2 px thick.
+- Hovering a page darkens its stretch of the rail.
+- Group labels are mono capitals (like `.k`) with small, muted carets.
+- On narrow screens the menu button is a flat square, not a floating disc. The menu's footer
+  (`StarlightMobileMenuFooter.astro`) uses the nav's mono capital tabs and the ink Download button.
+
 ## Type
 
 | Role | Font | Variable | Licence | Where it comes from |
