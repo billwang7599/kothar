@@ -6,11 +6,6 @@ import { Button, Hint } from './controls.tsx'
  * An extension's diff view (ExtensionView 'diff'): a unified diff, its lines numbered from the hunk headers and wrapped
  * so it never scrolls sideways, with comments the user writes on a line or a range of lines. The extension keeps the
  * comments; this keeps only the one being written.
- *
- * From the keyboard the diff is one tab stop: ↑ and ↓ move between lines, Shift+↑/↓ takes a range, and C or Enter
- * starts a comment on it. Esc drops the range, or the comment being written, before it closes a popup. With a mouse,
- * a line's gutter + (or the line itself) starts one, and Shift-click takes the lines between. A long diff shows its
- * first maxLines and pages in the rest. git's header lines fold into one plain line per file.
  */
 type DiffNode = Extract<ExtensionView, { type: 'diff' }>
 type Act = (action: ExtensionAction) => void
@@ -50,10 +45,7 @@ export function diffLines(text: string): DiffLine[] {
 // A path in git's header, without its a/ or b/ and quotes.
 const gitPath = (path: string) => path.replace(/^"(.*)"$/, '$1').replace(/^[ab]\//, '')
 
-/**
- * git's header lines for one file (diff --git, index, ---, +++, new file mode…), said in plain words, or undefined when
- * there's nothing to say (a plain edit). named: say which file, for a diff of more than one.
- */
+/** One file's git header lines in plain words, or undefined for a plain edit. named: start with the file's path. */
 export function headerText(lines: string[], named = false): string | undefined {
   const parts: string[] = []
   let path: string | undefined
@@ -78,8 +70,7 @@ export function headerText(lines: string[], named = false): string | undefined {
   return parts.length ? parts.join(' · ') : undefined
 }
 
-// Each file's run of header lines: the index of its first line with what to say there (or undefined), and every index
-// it hides. A "\ No newline at end of file" inside a hunk isn't a header and stays.
+// Each file's run of header lines: what to say at its first line, and the lines it hides.
 function headers(lines: DiffLine[]) {
   const runs: { start: number; end: number }[] = []
   let i = 0
@@ -220,9 +211,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const page = node.maxLines ?? MAX_DIFF_LINES
   const [limit, setLimit] = useState(page)
   const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(node.key))
-  // Shift-click's other end.
   const [anchor, setAnchor] = useState<number>()
-  // The keyboard's line (the diff's one tab stop), and the other end of a Shift+↑/↓ range.
   const [cursor, setCursor] = useState<number>()
   const [range, setRange] = useState<number>()
   const [keyed, setKeyed] = useState(node.key)
@@ -234,10 +223,8 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     setRange(undefined)
     setLimit(page)
   }
-  // A comment or a draft further down than a page shows its lines, rather than hiding under "Show more".
   const reach = Math.max(-1, draft?.end ?? -1, ...(node.comments ?? []).map((c) => c.end ?? -1))
-  // A page is counted in the diff's own lines (added, removed, unchanged), not git's headers, so the numbers match the
-  // file: the page ends after the limit-th of them.
+  // A page counts the file's own lines, not git's headers.
   let end = lines.length
   for (let i = 0, body = 0; i < lines.length; i++) if (commentable(lines[i]!) && ++body === limit) {
     end = i + 1
@@ -253,7 +240,6 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
 
   const rows = useRef(new Map<number, HTMLDivElement>())
   const box = useRef<HTMLDivElement>(null)
-  // The line to focus once it's drawn (after a move, or after a comment box closes).
   const focusing = useRef<number>(undefined)
   useEffect(() => {
     if (focusing.current === undefined) return
@@ -264,8 +250,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     focusing.current = i
     rows.current.get(i)?.focus()
   }
-  // Esc in a comment box, or with a range taken, cancels that and keeps the popup open: Radix's dialog listens on the
-  // document in the capture phase, so this marks the key first, from the window.
+  // Radix's dialog takes Esc on the document in the capture phase, so the window marks it first.
   const ranging = range !== undefined
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -301,7 +286,6 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     setCursor(line)
     setFocusing(line)
   }
-  // The next line that takes a comment, from i in this direction, or i itself at either end.
   const step = (i: number, by: 1 | -1) => {
     for (let next = i + by; next >= 0 && next < shown.length; next += by) if (can(next)) return next
     return i
