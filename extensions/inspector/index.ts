@@ -427,6 +427,7 @@ export function createInspectorExtension(): Extension {
       {
         id: 'activity',
         title: 'Activity',
+        icon: 'pulse',
         render(chat: ChatDetail, { host }) {
           watching.add(chat.id)
           const { scope, kind } = filters.get(chat.id) ?? { scope: 'chat', kind: 'all' }

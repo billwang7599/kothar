@@ -45,14 +45,15 @@ const space: ChatView = {
 const extensionUi: State['extensionUi'] = {
   chatId: 'space',
   panels: [
-    { extension: 'git', id: 'changes', title: 'Changes' },
+    { extension: 'git', id: 'changes', title: 'Changes', icon: 'diff' },
+    // No icon: the tab shows a letter.
     { extension: 'processes', id: 'processes', title: 'Processes' },
   ],
   commands: [],
 }
 
-// Each tab is 7px a letter plus 16px padding (General 65, Context 65, Changes 65, Processes 79; 280 with gaps); the
-// More button 24.
+// Measured widths: an empty box (each icon tab, as the ruler holds it, and the More button) is 24px; text is 7px a
+// letter plus 16px (the open tab's name: Context 65). Four tabs are 102px with their gaps.
 let room: number
 let resize: () => void
 let root: Root
@@ -111,9 +112,18 @@ function render() {
   )
 }
 
-const tabs = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)
-const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name) as HTMLElement
+const tabs = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))
+const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.getAttribute('aria-label') === name) as HTMLElement
+// The open tab's name after the icons, when it fits.
+const shownName = () => host.querySelector('header [aria-hidden="true"].label-k')?.textContent ?? null
 const more = () => host.querySelector<HTMLElement>('[aria-label^="More tabs"]')
+
+// A menu item's name as a screen reader gets it: its text without the aria-hidden icon or letter.
+function nameOf(el: HTMLElement) {
+  const copy = el.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((e) => e.remove())
+  return copy.textContent
+}
 
 function openMore() {
   act(() => void more()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
@@ -128,26 +138,26 @@ test('the tabs sit in one row with no More menu when they fit', () => {
 })
 
 test("tabs that don't fit go into the More menu, in order", () => {
-  room = 200
+  room = 80
   render()
-  // More 24 + Context 67 + General 67 = 158; Changes would need 67 more.
+  // More 24 + Context 26 + General 26 = 76; Changes would need 26 more.
   expect(tabs()).toEqual(['General', 'Context'])
   expect(more()!.getAttribute('aria-label')).toBe('More tabs: Changes, Processes')
-  expect(openMore().map((i) => i.textContent)).toEqual(['Changes', 'Processes'])
+  expect(openMore().map(nameOf)).toEqual(['Changes', 'Processes'])
 })
 
 test('the open tab stays in the row even when later tabs fold away', () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
-  room = 200
+  room = 80
   render()
   expect(tabs()).toEqual(['General', 'Changes'])
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
 })
 
 test('choosing a tab from More opens it and brings it into the row', () => {
-  room = 200
+  room = 80
   render()
-  const processes = openMore().find((i) => i.textContent === 'Processes')!
+  const processes = openMore().find((i) => nameOf(i) === 'Processes')!
   act(() => processes.click())
   expect(tab('Processes').getAttribute('aria-selected')).toBe('true')
   expect(tabs()).toEqual(['General', 'Processes'])
@@ -155,13 +165,64 @@ test('choosing a tab from More opens it and brings it into the row', () => {
 })
 
 test('widening the panel brings folded tabs back', () => {
-  room = 200
+  room = 80
   render()
   expect(more()).not.toBeNull()
-  room = 320
+  room = 120
   resize()
   expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
   expect(more()).toBeNull()
+})
+
+test('every tab is an icon (or a letter) named for its panel', () => {
+  render()
+  for (const t of host.querySelectorAll<HTMLElement>('[role="tab"]')) {
+    expect(t.getAttribute('aria-label')).toBeTruthy()
+    // What the eye sees is hidden from screen readers; the name comes from aria-label alone.
+    expect(t.querySelector('svg, span')!.getAttribute('aria-hidden')).toBe('true')
+  }
+  expect(tab('General').querySelector('svg')).not.toBeNull()
+  expect(tab('Changes').querySelector('svg')).not.toBeNull()
+  // Processes declares no icon, so it wears its first letter.
+  expect(tab('Processes').querySelector('svg')).toBeNull()
+  expect(tab('Processes').textContent).toBe('P')
+})
+
+test("a tab's name shows in a tooltip on keyboard focus", async () => {
+  render()
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
+  act(() => tab('Changes').focus())
+  await act(async () => {})
+  const tooltip = document.querySelector('[role="tooltip"]')
+  expect(tooltip?.textContent).toBe('Changes')
+})
+
+test("a tab's name shows in a tooltip on hover", async () => {
+  render()
+  const changes = tab('Changes')
+  act(() => {
+    changes.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+  })
+  await act(async () => new Promise((r) => setTimeout(r, 10)))
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Changes')
+})
+
+test("the open tab's name shows after the icons only when it fits, and the icons never move", () => {
+  render()
+  expect(shownName()).toBe('Context')
+  // 102 for the icons + 8 + 65 for the name = 175.
+  room = 170
+  resize()
+  expect(shownName()).toBeNull()
+  expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+})
+
+test('the More menu lists each folded tab with its icon and name', () => {
+  room = 80
+  render()
+  const items = openMore()
+  expect(items.map(nameOf)).toEqual(['Changes', 'Processes'])
+  expect(items[0]!.querySelector('svg')).not.toBeNull()
 })
 
 describe('switching to a chat whose panels are on their way', () => {

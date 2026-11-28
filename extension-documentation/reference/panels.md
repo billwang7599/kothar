@@ -59,7 +59,8 @@ A `ExtensionPanel` has:
 | Field | What it is |
 |---|---|
 | `id` | The panel's id, unique within the extension. |
-| `title` | The tab's label. |
+| `title` | The tab's name: its tooltip and accessible name, and shown beside the icons while the tab is open and there's room. |
+| `icon` | Optional. The tab's icon in the right sidebar, whose tabs are icons: one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'` or `'gauge'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel shows the error. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. |

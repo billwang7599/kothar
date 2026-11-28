@@ -221,6 +221,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
       {
         id: 'servers',
         title: 'MCP',
+        icon: 'plug',
         shown: (chat) => !!store && serversInSpace(chat).length > 0,
         render: (chat) => chatTab(chat),
         onAction(action, chat, context) {

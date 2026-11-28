@@ -511,6 +511,7 @@ export function createPlanExtension(): Extension {
       {
         id: TAB,
         title: 'Plan',
+        icon: 'checklist',
         shown: (chat) => chat.keepsContext,
         render: view,
         onAction(action, chat, { host, values }) {

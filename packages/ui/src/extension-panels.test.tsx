@@ -99,13 +99,13 @@ function render(
   )
 }
 
-const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name) as HTMLElement
+const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.getAttribute('aria-label') === name) as HTMLElement
 const button = (name: string) =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name)) as HTMLButtonElement
 
 test("an extension's panel is a tab beside Kothar's own, and asks the core for its view when opened", () => {
   render()
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual([
     'General',
     'Context',
     'Changes',
@@ -157,7 +157,7 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
     commands: [],
   }).extensionUi
   render({}, leftOut)
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['General', 'Context'])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
   expect(tab('Context').getAttribute('aria-selected')).toBe('true')
   act(() => tab('General').click())
   expect(button('Refresh')).toBeUndefined()

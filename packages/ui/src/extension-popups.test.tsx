@@ -108,7 +108,7 @@ test("a popup panel isn't a tab in the right sidebar", () => {
       ),
     ),
   )
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['General', 'Context', 'Changes'])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context', 'Changes'])
 })
 
 test("a sidebar row that stands for something long opens it in a popup, never under the row, and Esc closes it", () => {

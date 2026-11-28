@@ -869,9 +869,9 @@ export function ContextPanel(props: ContextPanelProps) {
     pickers,
   )
   const tabs: TabEntry[] = [
-    ...(chat ? [{ id: 'general', label: TAB_LABEL.general! }] : []),
-    { id: 'context', label: TAB_LABEL.context! },
-    ...extensionTabs.map((p) => ({ id: extensionTabId(p.extension, p.id), label: p.title })),
+    ...(chat ? [{ id: 'general', label: TAB_LABEL.general!, icon: 'sliders' }] : []),
+    { id: 'context', label: TAB_LABEL.context!, icon: 'book' },
+    ...extensionTabs.map((p) => ({ id: extensionTabId(p.extension, p.id), label: p.title, icon: p.icon })),
   ]
   return (
     <aside

@@ -236,6 +236,7 @@ it('opens as a popup with a sidebar entry and keys, not a tab, in every chat', a
     extension: 'notes',
     id: 'notes',
     title: 'Notes',
+    icon: 'note',
     placement: 'popup',
     shortcut: 'Mod+Shift+N',
     launcher: true,

@@ -1059,10 +1059,36 @@ export type ExtensionDiffComment = { id: string; text: string; start?: number; e
 // - tailwind: Tailwind CSS's browser build styles the page's utility classes.
 export type HtmlLibrary = 'react' | 'mermaid' | 'tailwind'
 
+// The icons a panel can wear (ExtensionPanel.icon), drawn by Kothar in its own style.
+export type PanelIcon =
+  | 'sliders'
+  | 'book'
+  | 'pulse'
+  | 'checklist'
+  | 'diff'
+  | 'layers'
+  | 'search'
+  | 'terminal'
+  | 'plug'
+  | 'pin'
+  | 'note'
+  | 'globe'
+  | 'sparkle'
+  | 'bolt'
+  | 'folder'
+  | 'file'
+  | 'chat'
+  | 'clock'
+  | 'star'
+  | 'gauge'
+
 // A tab beside General and Context in the right sidebar, or a popup over the chat.
 export type ExtensionPanel = {
   id: string
   title: string
+  // The tab's icon in the right sidebar, whose tabs are icons with their title on hover. Without one (or with a name
+  // Kothar doesn't know), the tab shows the title's first letter.
+  icon?: PanelIcon
   // 'tab' (the default): a tab in the right sidebar. 'popup': a large window over the chat, for work that wants room,
   // such as notes; Esc closes it. 'dock': a column beside the chat, for something to look at while the chat goes on,
   // such as an artifact: the user resizes it by its edge, widens it to fill the chat pane, and closes it; it takes no

@@ -1,0 +1,48 @@
+import type { PanelTab } from '@kothar/core/shared'
+
+export type PanelIconName = NonNullable<PanelTab['icon']>
+
+/**
+ * The right sidebar's tab icons (ExtensionPanel.icon, plus General and Context), drawn as 16px outlines in the same
+ * hand as the composer's mode icons and the message actions.
+ */
+const PATHS: Record<PanelIconName, string> = {
+  sliders: 'M3 4.5h10M3 8h10M3 11.5h10M6 3v3M10.5 6.5v3M5 10v3',
+  book: 'M3 3.5h3.5A1.5 1.5 0 0 1 8 5v8a1.5 1.5 0 0 0-1.5-1.5H3zM13 3.5H9.5A1.5 1.5 0 0 0 8 5v8a1.5 1.5 0 0 1 1.5-1.5H13z',
+  pulse: 'M1.5 8.5h3l1.5-4 3 7.5 1.5-3.5h4',
+  checklist: 'M2.5 4.5l1.2 1.2 2-2.2M2.5 10l1.2 1.2 2-2.2M8 4.8h5.5M8 10.3h5.5',
+  diff: 'M8 2.5v6M5 5.5h6M5 12.5h6',
+  layers: 'M8 2.5l5.5 3-5.5 3-5.5-3zM2.5 8.5l5.5 3 5.5-3M2.5 11l5.5 3 5.5-3',
+  search: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2',
+  terminal: 'M3.5 3h9a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM5 6.5l2 1.5-2 1.5M8.5 10.5h2.5',
+  plug: 'M6 2.5v3M10 2.5v3M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0zM8 11v2.5',
+  pin: 'M6 2.5h4M6.5 2.5v4L4.5 9h7l-2-2.5v-4M8 9v4.5',
+  note: 'M3 3.5h6M3 6.5h6M3 9.5h3.5M11.5 4.5l2 2-5 5h-2v-2z',
+  globe:
+    'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM2.5 8h11M8 2.5c1.6 1.7 2.3 3.5 2.3 5.5S9.6 11.8 8 13.5M8 2.5C6.4 4.2 5.7 6 5.7 8s.7 3.8 2.3 5.5',
+  sparkle: 'M8 2.5l1.3 3.7 3.7 1.3-3.7 1.3L8 12.5l-1.3-3.7L3 7.5l3.7-1.3z',
+  bolt: 'M9 2.5L4 9h4l-1 4.5L12 7H8z',
+  folder: 'M2.5 4.5a1 1 0 0 1 1-1h2.8l1.5 1.5h4.7a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z',
+  file: 'M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8.5h4M6 11h4',
+  chat: 'M3.5 3h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5l-3 2.5V11h-1a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
+  clock: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8 5v3.2l2 1.3',
+  star: 'M8 2.2l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11l-3.5 1.9.8-3.9-2.9-2.7 3.9-.5z',
+  gauge: 'M2.5 11.5a5.5 5.5 0 1 1 11 0M8 11.5l2.5-3.5',
+}
+
+/** A panel's icon, or the first letter of its title when it has none (or one this build doesn't draw). */
+export function PanelIcon({ icon, title }: { icon?: string; title: string }) {
+  const path = icon && Object.hasOwn(PATHS, icon) ? PATHS[icon as PanelIconName] : undefined
+  if (!path) {
+    return (
+      <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center font-mono text-[12px] leading-none font-semibold uppercase">
+        {[...title.trim()][0] ?? '?'}
+      </span>
+    )
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true" className="shrink-0">
+      <path d={path} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}

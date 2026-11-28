@@ -15,6 +15,7 @@ import type {
   ExtensionValues,
   ExtensionView,
   ExtensionWait,
+  PanelIcon,
   Usage,
   UsageTotals,
 } from '@kothar/extension-api'
@@ -35,7 +36,35 @@ export type {
   UsageRecord,
   UsageTotals,
   ChatUsage,
+  PanelIcon,
 } from '@kothar/extension-api'
+
+// Every icon a panel can wear (ExtensionPanel.icon); the UI draws each one.
+export const PANEL_ICONS = [
+  'sliders',
+  'book',
+  'pulse',
+  'checklist',
+  'diff',
+  'layers',
+  'search',
+  'terminal',
+  'plug',
+  'pin',
+  'note',
+  'globe',
+  'sparkle',
+  'bolt',
+  'folder',
+  'file',
+  'chat',
+  'clock',
+  'star',
+  'gauge',
+] as const satisfies readonly PanelIcon[]
+// And the list misses none of them.
+const _everyPanelIcon: readonly (typeof PANEL_ICONS)[number][] = [] as PanelIcon[]
+void _everyPanelIcon
 
 export interface EngineProcess {
   // The process group the machine started it in (its leader's pid), where the machine knows one (the local machine).
@@ -698,6 +727,8 @@ export type PanelTab = {
   extension: string
   id: string
   title: string
+  // One of PANEL_ICONS; without it the tab shows the title's first letter.
+  icon?: PanelIcon
   placement?: 'tab' | 'popup' | 'dock'
   shortcut?: string
   launcher?: boolean

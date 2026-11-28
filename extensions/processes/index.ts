@@ -743,6 +743,7 @@ export function createProcessesExtension(
       {
         id: PANEL,
         title: 'Processes',
+        icon: 'terminal',
         // Only once the space has run something: the panel is crowded enough.
         shown(chat, { host }) {
           const spaceId = spaceIdOf(host, chat.id)
@@ -759,6 +760,7 @@ export function createProcessesExtension(
       {
         id: OUTPUT,
         title: 'Process output',
+        icon: 'terminal',
         placement: 'popup',
         render(chat, { host }) {
           const spaceId = spaceIdOf(host, chat.id)

@@ -529,7 +529,7 @@ test('thinking and tool calls show unfolded by default from Settings, and each c
   expect(open()).toEqual(['true', 'false'])
 
   expect(container.querySelector('aside button[aria-label="Thinking and tool calls"]')).toBeNull()
-  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'General')!
+  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => general.click())
   const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Thinking and tool calls"]')!
   expect(select().textContent).toBe('Unfolded')
@@ -871,11 +871,12 @@ test("each panel tab folds its explanations under How this works, not in tooltip
   expect(about().open).toBe(false)
   expect(about().querySelector('summary')!.textContent).toBe('How this works')
   expect(about().textContent).toContain('Folders:')
-  const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'General')!
+  const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => tab.click())
   const permissions = container.querySelector('aside section[aria-label="Permissions"] details')!
   expect(permissions.textContent).toContain(`${PERMISSIONS.editAnywhere.label}:`)
-  expect(container.querySelectorAll('aside [data-hint]').length).toBe(0)
+  // Explanations stay out of tooltips; only the icon tabs' names are hints.
+  expect(container.querySelectorAll('aside [role="tabpanel"] [data-hint]').length).toBe(0)
   localStorage.clear()
 })
 
@@ -909,10 +910,10 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
 test('the right panel has two tabs, General with the permissions and Context, remembering the last one', () => {
   localStorage.clear()
   const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
-  const tab = (name: string) => tabs().find((t) => t.textContent === name)!
+  const tab = (name: string) => tabs().find((t) => t.getAttribute('aria-label') === name)!
   const permission = () => container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)
   render({}, () => {}, { contextOpen: true })
-  expect(tabs().map((t) => t.textContent)).toEqual(['General', 'Context'])
+  expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
   expect(tab('Context').getAttribute('aria-selected')).toBe('true')
   expect(permission()).toBeNull()
   expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
@@ -931,7 +932,7 @@ test('a panel saved on the old Permissions tab opens General, where the switches
   localStorage.setItem('kothar.panelTab', 'permissions')
   render({}, () => {}, { contextOpen: true })
   const selected = container.querySelector('aside [role="tab"][aria-selected="true"]')!
-  expect(selected.textContent).toBe('General')
+  expect(selected.getAttribute('aria-label')).toBe('General')
   expect(container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)).not.toBeNull()
   localStorage.clear()
 })
@@ -1284,7 +1285,7 @@ test('worker reports fold by default from Settings, and each chat overrides that
   act(() => showReportsByDefault(false))
   expect(expanded()).toBe('false')
 
-  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'General')!
+  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => general.click())
   const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Worker reports"]')!
   expect(select().textContent).toBe('Folded')

@@ -943,6 +943,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       {
         id: PANEL,
         title: 'Research',
+        icon: 'search',
         // Only once the space has a run: each run's card is in the chat, and this lists them all.
         shown(chat, context) {
           ensure(context.host)
@@ -977,6 +978,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       {
         id: REPORT,
         title: 'Research report',
+        icon: 'file',
         placement: 'dock',
         // Opened from a run's card or the Research tab, not a tab of its own.
         tab: false,
@@ -999,6 +1001,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       {
         id: READ,
         title: 'Research report',
+        icon: 'file',
         placement: 'popup',
         render(chat, context) {
           ensure(context.host)
@@ -1037,6 +1040,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       {
         id: HISTORY,
         title: 'Research',
+        icon: 'clock',
         placement: 'popup',
         launcher: true,
         shortcut: 'Mod+Shift+D',

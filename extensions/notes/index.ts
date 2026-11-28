@@ -690,6 +690,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       {
         id: 'notes',
         title: 'Notes',
+        icon: 'note',
         placement: 'popup',
         shortcut: 'Mod+Shift+N',
         launcher: true,
