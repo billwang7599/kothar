@@ -139,7 +139,8 @@ test('the view is drawn with Kothar controls, and its actions go back to the ext
 test("a render error shows in the panel; a tab the chat doesn't have falls back to Context", () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
   render({ [panelKey('space', 'git', 'changes')]: { error: 'git is missing' } })
-  expect(host.querySelector('[role="tabpanel"]')!.textContent).toBe('git is missing')
+  // Under the panel's heading (its name), the error alone.
+  expect(host.querySelector('[role="tabpanel"]')!.textContent).toBe('Changesgit is missing')
   localStorage.setItem('kothar.panelTab', 'extension:gone/panel')
   render()
   expect(tab('Context').getAttribute('aria-selected')).toBe('true')

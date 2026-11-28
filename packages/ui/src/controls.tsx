@@ -220,7 +220,9 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
 
 export const GROUP = 'flex flex-col rounded-lg border bg-panel px-14 shadow-raised'
 
-export const NAV_LABEL = 'mx-8 mt-14 mb-4 flex items-center gap-6 label-k text-faint'
+// A section label's look, as the sidebar's (Pinned, groups) and Settings' nav draw it; NAV_LABEL adds their spacing.
+export const SECTION_LABEL = 'flex items-center gap-6 label-k text-faint'
+export const NAV_LABEL = `mx-8 mt-14 mb-4 ${SECTION_LABEL}`
 
 const PRESSABLE = 'enabled:shadow-raised enabled:active:shadow-sunken disabled:text-faint'
 const BUTTON_VARIANTS = {

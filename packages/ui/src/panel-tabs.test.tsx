@@ -5,7 +5,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatView, State } from './state.ts'
-import { ContextPanel } from './context-panel.tsx'
+import { ContextPanel, opensWith } from './context-panel.tsx'
+import { NAV_LABEL, SECTION_LABEL } from './controls.tsx'
 import { fitTabs } from './panel-tabs.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -52,8 +53,8 @@ const extensionUi: State['extensionUi'] = {
   commands: [],
 }
 
-// Measured widths: an empty box (each icon tab, as the ruler holds it, and the More button) is 24px; text is 7px a
-// letter plus 16px (the open tab's name: Context 65). Four tabs are 102px with their gaps.
+// Measured widths: an empty box (each icon tab, as the ruler holds it, and the More button) is 24px. Four tabs are
+// 102px with their gaps.
 let room: number
 let resize: () => void
 let root: Root
@@ -114,8 +115,10 @@ function render() {
 
 const tabs = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))
 const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.getAttribute('aria-label') === name) as HTMLElement
-// The open tab's name after the icons, when it fits.
-const shownName = () => host.querySelector('header [aria-hidden="true"].label-k')?.textContent ?? null
+// The panel heading: the open tab's name, the first line of the panel body.
+const heading = () => host.querySelector<HTMLElement>('[role="tabpanel"] > h2')
+// Each tab's spot in the row, by name, as an order of what's there.
+const rowOrder = () => tabs().join(',')
 const more = () => host.querySelector<HTMLElement>('[aria-label^="More tabs"]')
 
 // A menu item's name as a screen reader gets it: its text without the aria-hidden icon or letter.
@@ -207,14 +210,54 @@ test("a tab's name shows in a tooltip on hover", async () => {
   expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Changes')
 })
 
-test("the open tab's name shows after the icons only when it fits, and the icons never move", () => {
+test("the panel body opens with the open tab's name as its heading", () => {
   render()
-  expect(shownName()).toBe('Context')
-  // 102 for the icons + 8 + 65 for the name = 175.
-  room = 170
-  resize()
-  expect(shownName()).toBeNull()
+  expect(heading()!.textContent).toBe('Context')
+  act(() => tab('Processes').click())
+  expect(heading()!.textContent).toBe('Processes')
+})
+
+test("the heading is the panel body's first line, in the left sidebar's section-label style, not in the tab row", () => {
+  render()
+  const h = heading()!
+  expect(host.querySelector('[role="tabpanel"]')!.firstElementChild).toBe(h)
+  expect(host.querySelector('header')!.contains(h)).toBe(false)
+  // The same look as the sidebar's Pinned and group labels (NAV_LABEL is SECTION_LABEL plus their spacing).
+  expect(NAV_LABEL).toContain(SECTION_LABEL)
+  for (const c of SECTION_LABEL.split(' ')) expect(h.className.split(' ')).toContain(c)
+  // It truncates rather than wrapping on an extremely narrow panel.
+  expect(h.querySelector('.truncate')!.textContent).toBe('Context')
+})
+
+test('the tab row holds only icons: no name slot, and a narrow panel folds no icon for a heading', () => {
+  // 102 for the icons: exactly room for all four and nothing else.
+  room = 102
+  render()
   expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+  expect(more()).toBeNull()
+  expect(host.querySelector('header .label-k')).toBeNull()
+  expect(heading()!.textContent).toBe('Context')
+})
+
+test("a panel that already opens with a heading of its own name doesn't show it twice", () => {
+  expect(opensWith({ type: 'heading', text: 'Changes' }, 'Changes')).toBe(true)
+  expect(opensWith({ type: 'stack', children: [{ type: 'section', title: 'changes', children: [] }] }, 'Changes')).toBe(true)
+  expect(opensWith({ type: 'stack', children: [{ type: 'heading', text: 'This space' }] }, 'Artifacts')).toBe(false)
+  expect(opensWith(undefined, 'Context')).toBe(false)
+})
+
+test('switching tabs changes only the heading text; no icon moves', () => {
+  render()
+  const before = rowOrder()
+  const nodes = [...host.querySelectorAll('[role="tab"]')]
+  act(() => tab('Changes').click())
+  expect(rowOrder()).toBe(before)
+  // The same buttons, in the same places.
+  expect([...host.querySelectorAll('[role="tab"]')]).toEqual(nodes)
+  expect(heading()!.textContent).toBe('Changes')
+  act(() => tab('General').click())
+  expect(rowOrder()).toBe(before)
+  expect(heading()!.textContent).toBe('General')
 })
 
 test('the More menu lists each folded tab with its icon and name', () => {

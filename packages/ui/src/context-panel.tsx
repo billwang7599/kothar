@@ -21,11 +21,12 @@ import {
   type Worktree,
 } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Chevron, Hint, MOTION, PanelToggle, Select, Switch, useSettled } from './controls.tsx'
+import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
 import { showReportsIn, showStepsIn, useReportsShown, useStepsShown } from './steps.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
-import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
+import { PanelHeading, PanelTabs, type TabEntry } from './panel-tabs.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { SETUP_HINT } from './setups-page.tsx'
@@ -795,6 +796,14 @@ function SetupScriptRow({ chatId, script, disabled, send }: {
 }
 
 /** A tab's how-it-works notes, folded under one quiet line until asked for. */
+/** Whether a panel's view already opens with a heading of this name, so the body doesn't show it twice. */
+export function opensWith(view: ExtensionView | undefined, title: string): boolean {
+  let first: ExtensionView | undefined = view
+  while (first && (first.type === 'stack' || first.type === 'row')) first = first.children[0]
+  const text = first?.type === 'heading' ? first.text : first?.type === 'section' ? first.title : undefined
+  return text !== undefined && text.trim().toLowerCase() === title.trim().toLowerCase()
+}
+
 function About({ intro, notes }: { intro: string; notes: readonly { label: string; about: string }[] }) {
   return (
     <details className="text-sm text-muted">
@@ -856,6 +865,7 @@ export function ContextPanel(props: ContextPanelProps) {
   const known = tab === 'general' || extensionTab
   const shown: PanelTabId = chat && known ? tab : 'context'
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
+  const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
   // By the tab's names, not the tab object, which is new on every render.
   const tabExtension = extensionTab?.extension
   const tabPanel = extensionTab?.id
@@ -899,9 +909,10 @@ export function ContextPanel(props: ContextPanelProps) {
       <div
         className="flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 pl-12"
         role="tabpanel"
-        aria-label={extensionTab?.title ?? TAB_LABEL[shown]}
+        aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
       >
+        {!opensWith(extensionTab ? panelView?.view : undefined, panelTitle) && <PanelHeading title={panelTitle} />}
         {shown === 'context' && (
           <About intro={`${intro} Edits apply from the next message.`} notes={sections.map((s) => SECTIONS[s])} />
         )}
