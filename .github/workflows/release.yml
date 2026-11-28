@@ -162,8 +162,7 @@ jobs:
           check spctl -a -vvv "$unzipped/Kothar.app"
           rm -rf "$unzipped"
 
-      # Checks latest-mac.yml against the zip (version, name, size, sha512), then writes the checksums and the
-      # unversioned Kothar-arm64.dmg.
+      # Checks the DMG is there and latest-mac.yml matches the zip (version, name, size, sha512).
       - name: Prepare the release files
         working-directory: packages/desktop
         run: node scripts/release-files.ts prepare
@@ -173,9 +172,6 @@ jobs:
           name: kothar-release
           path: |
             packages/desktop/release/Kothar-${{ steps.version.outputs.version }}-arm64.dmg
-            packages/desktop/release/Kothar-${{ steps.version.outputs.version }}-arm64.dmg.sha256
-            packages/desktop/release/Kothar-arm64.dmg
-            packages/desktop/release/Kothar-arm64.dmg.sha256
             packages/desktop/release/Kothar-${{ steps.version.outputs.version }}-arm64-mac.zip
             packages/desktop/release/Kothar-${{ steps.version.outputs.version }}-arm64-mac.zip.blockmap
             packages/desktop/release/latest-mac.yml
@@ -199,14 +195,14 @@ jobs:
         with:
           name: kothar-release
           path: dist
-      # dist/ holds the DMG, its unversioned copy Kothar-arm64.dmg (so .../releases/latest/download/Kothar-arm64.dmg,
-      # the website's Download button, always fetches the newest), the update zip with its blockmap, latest-mac.yml and
-      # the checksums. A release without latest-mac.yml would leave every installed Kothar unable to update, so check.
+      # dist/ holds the DMG (kothar.sh/download, the website's Download button, redirects to the newest one), the update
+      # zip with its blockmap and latest-mac.yml.
+      # A release without latest-mac.yml would leave every installed Kothar unable to update, so check.
       - name: Check the files
         working-directory: dist
         run: |
           ls -l
-          test -f latest-mac.yml && test -f Kothar-arm64.dmg && ls Kothar-*-arm64-mac.zip Kothar-*-arm64-mac.zip.blockmap
+          test -f latest-mac.yml && ls Kothar-*-arm64.dmg Kothar-*-arm64-mac.zip Kothar-*-arm64-mac.zip.blockmap
       # A tag with a hyphen (v0.2.0-beta.1) makes a pre-release.
       - name: Publish the release
         env:

@@ -1,12 +1,16 @@
 # Kothar website
 
 The landing page (`/`) and the user docs (`/docs/`), built with [Astro](https://astro.build) and
-[Starlight](https://starlight.astro.build) as plain static files. No server code, analytics or trackers, and the Archivo
+[Starlight](https://starlight.astro.build) as plain static files. No analytics or trackers, and the Archivo
 and IBM Plex Mono fonts are bundled. The only request to another site is the browser asking GitHub's public API for
 the star count on the Star on GitHub buttons; if it fails, the buttons just show no count.
 
-This folder is its own npm project. It isn't one of the repo's workspaces, so the root `npm ci`, typecheck, lint and
-tests don't touch it.
+The one piece of server code is `worker/download.ts`: `/download` (the Download buttons) asks GitHub's public API for
+the newest release and redirects to its DMG, falling back to the releases page. `run_worker_first` in
+`wrangler.jsonc` sends only that path to it; every other path is a static file. `npm run dev` doesn't run it.
+
+This folder is its own npm project. It isn't one of the repo's workspaces, so the root `npm ci` and lint don't touch
+it. The root typecheck and `npm test` do check `worker/` (it has its own `tsconfig.json`).
 
 Contributor docs stay in the repo's `docs/` and `CONTRIBUTING.md`; the extension guide stays in
 `extension-documentation/`. These pages are for people using Kothar.

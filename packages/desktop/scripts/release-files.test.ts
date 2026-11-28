@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -75,19 +75,17 @@ it('catches a wrong version, hash or size, and a missing zip or blockmap', () =>
   expect(checkFeed(empty, '0.2.0')[0]).toMatch(/no latest-mac.yml/)
 })
 
-it('prepare writes the checksums and the unversioned DMG, and lists every file to upload', () => {
+it('prepare lists every file to upload, with one DMG', () => {
   const dir = releaseDir()
   const files = prepare(dir, '0.2.0')
   expect(files.map((f) => f.slice(dir.length + 1))).toEqual(releaseAssets('0.2.0'))
   for (const file of files) expect(existsSync(file)).toBe(true)
-  expect(readFileSync(join(dir, 'Kothar-arm64.dmg'), 'utf8')).toBe('dmg bytes')
-  expect(readFileSync(join(dir, 'Kothar-arm64.dmg.sha256'), 'utf8')).toMatch(/^[0-9a-f]{64} {2}Kothar-arm64\.dmg\n$/)
+  expect(files.filter((f) => f.endsWith('.dmg'))).toEqual([join(dir, 'Kothar-0.2.0-arm64.dmg')])
 })
 
-it('prepare stops on a bad feed before writing anything', () => {
+it('prepare stops on a missing DMG or a bad feed', () => {
   const dir = releaseDir()
   expect(() => prepare(dir, '0.3.0')).toThrow(/Kothar-0.3.0-arm64.dmg isn't in/)
-  expect(existsSync(join(dir, 'Kothar-arm64.dmg'))).toBe(false)
 })
 
 it('creates the release, as a pre-release for a hyphenated tag, or adds to one that exists', () => {
