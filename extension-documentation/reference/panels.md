@@ -109,6 +109,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?` | Code or output. See below. |
+| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?` | A unified diff (git diff's text) the user can review and comment on. See below. |
 | `divider` | none | A line. |
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
@@ -213,6 +214,18 @@ the user's theme.
 **Code:** `language: 'diff'` colours added and removed lines; other languages are shown plain. For output that grows,
 such as a log, set `follow: true`. Then `maxLines` keeps the last lines instead of the first, and the view stays
 scrolled to the end as lines arrive, unless the user scrolls up.
+
+### Diffs
+
+A `diff` draws git diff's text with its lines coloured and numbered from the hunk headers, wrapping instead of
+scrolling sideways. With `comment`, the user can comment on a line or a range: saving sends
+`{ name: comment, value: { start, end, text } }` (line indexes from 0, as `text.split('\n')` counts them), or
+`{ id, text }` for an edit, and `remove` gets the id of one deleted. `comments` are drawn under their end line; a new
+`key` drops a half-written one.
+
+From the keyboard the diff is one Tab stop: ↑ and ↓ move between lines, Shift+↑ or Shift+↓ takes a range, C or Enter
+starts a comment, ⌘Enter saves it, and Esc backs out one step. A diff longer than 800 lines (or `maxLines`) shows the
+first part with **Showing 800 of N lines · Show more**.
 
 ### Editor
 

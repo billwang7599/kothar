@@ -21,7 +21,7 @@ export function PathLabel({ path, className = '' }: { path: string; className?: 
           {LRM + dir + LRM}
         </span>
       )}
-      <span className="min-w-0 truncate" data-path-name>
+      <span className="min-w-0 max-w-full shrink-0 truncate" data-path-name>
         {name}
       </span>
     </span>
