@@ -1,8 +1,8 @@
 // Allowed SSH hosts: the servers ssh, scp, sftp and rsync may reach without asking, each with the one key it may use.
 // The same list editor sits in a chat's Permissions section and in Settings → Work folder.
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SshHost } from '@kothar/core/shared'
-import { Button } from './controls.tsx'
+import { Button, showToast } from './controls.tsx'
 
 export const SSH_HOSTS_LABEL = 'Allowed SSH hosts'
 export const SSH_HOSTS_ABOUT =
@@ -37,6 +37,24 @@ function HostText({ entry }: { entry: SshHost }) {
 export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], about }: SshHostsProps) {
   const [host, setHost] = useState('')
   const [key, setKey] = useState('')
+  const latest = useRef({ hosts, onChange })
+  useEffect(() => {
+    latest.current = { hosts, onChange }
+  })
+  const remove = (i: number) => {
+    const entry = hosts[i]!
+    onChange(hosts.filter((_, j) => j !== i))
+    showToast({
+      message: `Removed ${entry.host}`,
+      action: {
+        label: 'Undo',
+        run: () => {
+          const { hosts: now, onChange: change } = latest.current
+          if (!now.some((h) => sameHost(h, entry))) change([...now.slice(0, i), entry, ...now.slice(i)])
+        },
+      },
+    })
+  }
   const add = (event: FormEvent) => {
     event.preventDefault()
     const entry = { host: host.trim(), ...(key.trim() && { key: key.trim() }) }
@@ -71,7 +89,7 @@ export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], abou
                 variant="ghost"
                 aria-label={`Remove ${entry.host}`}
                 disabled={disabled}
-                onClick={() => onChange(hosts.filter((_, j) => j !== i))}
+                onClick={() => remove(i)}
               >
                 ×
               </Button>

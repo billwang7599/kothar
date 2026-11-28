@@ -20,7 +20,7 @@ import {
   type WorkFolder,
   type Worktree,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, PanelToggle, Select, Switch, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, PanelToggle, Select, showToast, Switch, useSettled } from './controls.tsx'
 import { ask, clearAgentsDraft, keepAgentsDraft, loadAgentsDraft, saveAgents } from './context-saves.ts'
 import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
@@ -420,6 +420,17 @@ function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
   )
 }
 
+/** Removes a folder or file of the chat's own, with an Undo that puts it back with its place, switch and mode. */
+function removeItem(send: (m: ClientMessage) => void, chatId: string, item: ContextItem, index: number) {
+  const section = item.section === 'folders' ? 'folders' : 'files'
+  send({ type: 'context.remove', chatId, section, path: item.path })
+  const restore = { index, enabled: item.enabled, ...(item.mode && !item.git && { mode: item.mode }) }
+  showToast({
+    message: `Removed ${folderName(item.path)}`,
+    action: { label: 'Undo', run: () => send({ type: 'context.add', chatId, section, path: item.path, restore }) },
+  })
+}
+
 function PathCard({
   item,
   chatId,
@@ -429,10 +440,10 @@ function PathCard({
   worktree,
   terminalErrors,
   connected,
-}: ItemProps & { worktree?: Worktree; terminalErrors?: TerminalErrors; connected: boolean }) {
+  place,
+}: ItemProps & { worktree?: Worktree; terminalErrors?: TerminalErrors; connected: boolean; place: number }) {
   const folder = item.section === 'folders'
   const own = item.from === chatId
-  const section = item.section === 'folders' ? 'folders' : 'files'
   const preview = item.section === 'folders' ? 'AGENTS.md' : 'Contents'
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
@@ -456,7 +467,7 @@ function PathCard({
               size="icon"
               aria-label={`Remove ${item.path}`}
               disabled={readOnly}
-              onClick={() => send({ type: 'context.remove', chatId, section, path: item.path })}
+              onClick={() => removeItem(send, chatId, item, place)}
             >
               ×
             </Button>
@@ -1114,6 +1125,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; dropOutside?
                           worktree={chats.find((c) => c.id === item.from)?.worktrees?.[item.path]}
                           terminalErrors={props.terminalErrors}
                           connected={connected}
+                          place={listed.filter((i) => i.from === chatId).indexOf(item)}
                         />
                       )}
                     </m.div>

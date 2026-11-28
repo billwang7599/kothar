@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { useState } from 'react'
-import { PanelToggle } from './controls.tsx'
+import { ConfirmDialog, PanelToggle } from './controls.tsx'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { nthSpace, spaceOrder, stepSpace } from './nav.ts'
 import { ShortcutsPage } from './shortcuts-page.tsx'
@@ -224,13 +224,14 @@ describe('in the window', () => {
     expect(ran).toEqual(['settings'])
   })
 
-  test('Settings records new keys, refuses bare letters, warns on a conflict and resets', () => {
+  test('Settings records new keys, refuses bare letters, warns on a conflict and resets', async () => {
     const ran: string[] = []
     act(() =>
       root.render(
         <Tooltip.Provider>
           <Harness ran={ran} />
           <ShortcutsPage />
+          <ConfirmDialog />
         </Tooltip.Provider>,
       ),
     )
@@ -259,7 +260,10 @@ describe('in the window', () => {
     press(keysButton('jump2'), { key: 'Escape', code: 'Escape' })
     expect(keysButton('jump2').getAttribute('aria-pressed')).toBe('false')
 
-    act(() => ([...container.querySelectorAll('button')].find((b) => b.textContent === 'Reset all')!).click())
+    await act(async () => ([...container.querySelectorAll('button')].find((b) => b.textContent === 'Reset all')!).click())
+    const dialog = document.querySelector('[role="alertdialog"]')!
+    expect(dialog.textContent).toContain('Reset 1 shortcut?')
+    await act(async () => ([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Reset all')!).click())
     expect(bindings().newSpace).toBe('Mod+N')
   })
 

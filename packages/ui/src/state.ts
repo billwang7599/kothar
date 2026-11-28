@@ -1,3 +1,4 @@
+import type { ToastItem, ToastRequest } from './controls.tsx'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView } from '@kothar/extension-api'
 import { bySpaceOrder, CORE_MODEL_ROLES, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
@@ -176,7 +177,7 @@ export type State = {
   detailViews: Record<string, PanelView>
   // Why Open in Terminal last failed, by terminalKey; a later success clears it.
   terminalErrors: Record<string, string>
-  toasts: { id: number; message: string }[]
+  toasts: ToastItem[]
   nextToastId: number
 }
 
@@ -197,6 +198,7 @@ export type Action =
   | CoreMessage
   | { type: 'connection'; connected: boolean; rejected?: boolean }
   | { type: 'select'; chatId: string }
+  | { type: 'toast'; toast: ToastRequest }
   | { type: 'toast.dismiss'; id: number }
 
 export const initialState: State = {
@@ -225,6 +227,12 @@ export const initialState: State = {
   toasts: [],
   nextToastId: 1,
 }
+
+const withToast = (state: State, toast: ToastRequest): State => ({
+  ...state,
+  toasts: [...state.toasts, { kind: 'error', ...toast, id: state.nextToastId }],
+  nextToastId: state.nextToastId + 1,
+})
 
 const cancel = <P extends { outcome: string }>(p: P): P => (p.outcome === 'pending' ? { ...p, outcome: 'cancelled' } : p)
 
@@ -731,11 +739,9 @@ function reduceAll(state: State, action: Action): State {
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }
     case 'error':
-      return {
-        ...state,
-        toasts: [...state.toasts, { id: state.nextToastId, message: action.message }],
-        nextToastId: state.nextToastId + 1,
-      }
+      return withToast(state, { message: action.message, kind: 'error' })
+    case 'toast':
+      return withToast(state, action.toast)
     case 'connection':
       return { ...state, connected: action.connected, rejected: action.rejected ?? false }
     case 'select':

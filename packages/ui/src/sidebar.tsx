@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
-import type { ChatStatus, ClientMessage, SpaceGroup } from '@kothar/core/shared'
+import { bySpaceOrder, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
-import { Button, CHAT_NOUN, Chevron, confirm, Hint, MOTION, NAV_LABEL, useReturnFocus, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, confirm, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, familyOf, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -427,11 +427,23 @@ export function ChatNav({
     const family = familyOf(chats, chat.id)
     const disabledReason = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
     const remove = async () => {
-      const below = family.length > 1 ? ' and everything below it' : ''
-      const work = chat.workDir ? ` Its work folder goes too (${chat.workDir}); its git branches stay.` : ''
-      const text =
-        `Delete “${chat.name}”${below}? Messages are deleted from Kothar; your folders and files stay on disk.` + work
-      if (await confirm(text)) send({ type: 'chat.delete', chatId: chat.id })
+      const workers = family.length - 1
+      const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'worker' : 'workers'},` : 'Its messages and memory'
+      const body = [
+        `${whose} are deleted from Kothar. This can't be undone.`,
+        ...(chat.workDir ? [`Its work folder goes too (${chat.workDir}); its git branches stay.`] : []),
+        'Your folders and files stay on disk.',
+      ].join('\n')
+      const ok = await confirm({ text: `Delete “${chat.name}”?`, body, ok: 'Delete', danger: true })
+      if (ok) send({ type: 'chat.delete', chatId: chat.id })
+    }
+    const archive = () => {
+      send({ type: 'chat.archive', chatId: chat.id, archived: !chat.archived })
+      if (chat.archived) return
+      showToast({
+        message: `Archived “${chat.name}”`,
+        action: { label: 'Undo', run: () => send({ type: 'chat.archive', chatId: chat.id, archived: false }) },
+      })
     }
     const place = spacesIn(placeOf(chat))
     const index = place.findIndex((c) => c.id === chat.id)
@@ -477,7 +489,7 @@ export function ChatNav({
       {
         label: chat.archived ? 'Unarchive' : 'Archive',
         disabledReason,
-        run: () => send({ type: 'chat.archive', chatId: chat.id, archived: !chat.archived }),
+        run: archive,
       },
       { label: 'Delete…', danger: true, disabledReason, run: remove },
     ]
@@ -516,6 +528,21 @@ export function ChatNav({
     else send({ type: 'group.rename', groupId: naming.groupId, name })
     setNaming(null)
   }
+  // Its spaces go back to the ungrouped ones, so Undo is enough: it brings the group back where it was, with them.
+  const deleteGroup = (group: SpaceGroup, index: number) => {
+    const chatIds = chats
+      .filter((c) => c.group === group.id && !c.parentId && !c.extension)
+      .sort(bySpaceOrder)
+      .map((c) => c.id)
+    send({ type: 'group.delete', groupId: group.id })
+    showToast({
+      message: `Deleted group “${group.name}”`,
+      action: {
+        label: 'Undo',
+        run: () => send({ type: 'group.create', name: group.name, restore: { id: group.id, index, chatIds } }),
+      },
+    })
+  }
   const groupBlock = (group: SpaceGroup, index: number) => {
     const rows = rowsIn(group.id)
     const isCollapsed = collapsed.has(group.id)
@@ -533,13 +560,7 @@ export function ChatNav({
       ...(index < groups.length - 1
         ? [{ label: 'Move down', disabledReason: offline, run: () => stepGroup(group, 1) }]
         : []),
-      // Nothing is lost: its spaces go back to the ungrouped ones.
-      {
-        label: 'Delete group',
-        danger: true,
-        disabledReason: offline,
-        run: () => send({ type: 'group.delete', groupId: group.id }),
-      },
+      { label: 'Delete group', danger: true, disabledReason: offline, run: () => deleteGroup(group, index) },
     ]
     const renaming = naming?.kind === 'rename' && naming.groupId === group.id
     // What the folded group's popup lists: its spaces, each showing the busiest status among it and its workers.

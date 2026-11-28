@@ -100,6 +100,16 @@ const outdated = (row: Row) =>
   row.installed !== undefined && row.installed.source !== 'local' && row.latest !== undefined && row.latest !== row.installed.version
 
 // Beside Update: GitHub's compare view from the installed release to the latest, with the latest's notes on hover.
+/** What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. */
+export function uninstallQuestion({ kind, name, local, inUse }: { kind: MarketKind; name: string; local?: boolean; inUse?: boolean }) {
+  const again = local ? 'Reinstalling copies it from its folder again.' : 'Installing it again downloads it afresh.'
+  const body =
+    kind === 'extension'
+      ? `It's turned off, and its panels, tools and commands go. Its files are deleted; its settings and saved data stay. ${again}`
+      : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Its files are deleted. ${again}`
+  return { text: `Uninstall ${name}?`, body, ok: 'Uninstall', danger: true }
+}
+
 function SeeChanges({ row }: { row: Row }) {
   const href = row.installed && row.repo && row.latestTag && changesUrl(row.installed, row.repo, row.latestTag)
   if (!href) return null
@@ -812,7 +822,9 @@ function Detail({ row, busy, market, connected, send, install }: DetailProps) {
           <Button
             variant="ghost"
             disabled={!connected || busy}
-            onClick={() => send({ type: 'market.uninstall', kind: row.kind, id: row.id })}
+            onClick={async () => {
+              if (await confirm(uninstallQuestion({ ...row, local: row.installed?.source === 'local', inUse: inUse === row.id }))) send({ type: 'market.uninstall', kind: row.kind, id: row.id })
+            }}
           >
             Uninstall
           </Button>

@@ -12,6 +12,8 @@ import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tool
 import { formatBinding, useBindings } from './shortcuts.ts'
 
 const TOAST_MS = 6_000
+const LONG_TOAST_MS = 10_000
+const TOAST_GRACE_MS = 2_000
 export const COPIED_MS = 1_500
 // The website's ease-out (--ease in styles.css): fast to arrive, slow to settle.
 const EASE_OUT = [0.16, 1, 0.3, 1] as const
@@ -386,23 +388,120 @@ export function ErrorText({ children }: { children: ReactNode }) {
   )
 }
 
-export function Toast({ id, message, dismiss }: { id: number; message: string; dismiss: (id: number) => void }) {
+export type ToastKind = 'error' | 'info'
+/** A toast's one button. run is a UI function, such as an undo; the toast closes once it's pressed. */
+export type ToastAction = { label: string; run: () => void }
+export type ToastRequest = { message: string; kind?: ToastKind; action?: ToastAction }
+export type ToastItem = ToastRequest & { id: number }
+
+let toastSink: ((toast: ToastRequest) => void) | undefined
+
+/** Where showToast's toasts go: the app hands its reducer here. */
+export function setToastSink(sink?: (toast: ToastRequest) => void) {
+  toastSink = sink
+}
+
+/** Shows a toast from anywhere in the UI: info unless kind says otherwise. */
+export function showToast(toast: ToastRequest) {
+  toastSink?.({ kind: 'info', ...toast })
+}
+
+/** A toast's time on screen: longer for errors and for one with a button. Paused while hovered or focused. */
+const toastMs = ({ kind = 'error', action }: ToastRequest) => (action || kind === 'error' ? LONG_TOAST_MS : TOAST_MS)
+
+export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
+  const { id, message, kind = 'error', action } = toast
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const left = useRef(toastMs(toast))
   useEffect(() => {
-    const timer = setTimeout(() => dismiss(id), TOAST_MS)
-    return () => clearTimeout(timer)
-  }, [id, dismiss])
+    if (hovered || focused) return
+    const started = Date.now()
+    const timer = setTimeout(() => dismiss(id), Math.max(left.current, TOAST_GRACE_MS))
+    return () => {
+      clearTimeout(timer)
+      left.current -= Date.now() - started
+    }
+  }, [hovered, focused, id, dismiss])
   return (
     <m.div {...MOTION.collapse}>
       <div
-        className="mb-8 flex items-start gap-8 rounded-lg border border-l-3 border-l-red bg-panel py-8 pr-6 pl-12 shadow-floating"
-        role="status"
+        className={`mb-8 flex items-start gap-8 rounded-lg border bg-panel py-8 pr-6 shadow-floating ${kind === 'error' ? 'border-l-3 border-l-red pl-12' : 'pl-14'}`}
+        data-kind={kind}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || setFocused(false)}
       >
         <span className="flex-1 pt-3 [word-break:break-word]">{message}</span>
-        <Button variant="ghost" size="none" className="size-22" aria-label="Dismiss" onClick={() => dismiss(id)}>
+        {action && (
+          <Button
+            size="small"
+            className="shrink-0"
+            onClick={() => {
+              action.run()
+              dismiss(id)
+            }}
+          >
+            {action.label}
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label="Dismiss" onClick={() => dismiss(id)}>
           ×
         </Button>
       </div>
     </m.div>
+  )
+}
+
+/** Where the toasts sit: just above the open chat's composer, ending at its right edge; else the window's corner. */
+function useAboveComposer(active: boolean) {
+  const [place, setPlace] = useState({ bottom: 16, right: 16 })
+  useEffect(() => {
+    if (!active || typeof ResizeObserver === 'undefined') return
+    let watched: Element | null = null
+    const measure = () => {
+      const composer = document.querySelector('[data-composer]')
+      if (composer !== watched) {
+        if (watched) observer.unobserve(watched)
+        if (composer) observer.observe(composer)
+        watched = composer
+      }
+      const box = composer?.isConnected ? composer.getBoundingClientRect() : undefined
+      setPlace(
+        box && box.width
+          ? { bottom: Math.max(16, window.innerHeight - box.top + 8), right: Math.max(16, window.innerWidth - box.right) }
+          : { bottom: 16, right: 16 },
+      )
+    }
+    const observer = new ResizeObserver(measure)
+    measure()
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [active])
+  return place
+}
+
+/** The toasts, stacked at the window's right above the composer, in a live region so each is announced. */
+export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id: number) => void }) {
+  const place = useAboveComposer(toasts.length > 0)
+  return (
+    <div
+      className="fixed z-30 flex w-[min(360px,calc(100vw-32px))] flex-col"
+      style={place}
+      role="status"
+      aria-live="polite"
+      aria-label="Notifications"
+    >
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <Toast key={t.id} toast={t} dismiss={dismiss} />
+        ))}
+      </AnimatePresence>
+    </div>
   )
 }
 
@@ -420,7 +519,8 @@ export function useReturnFocus() {
   }
 }
 
-// text: the question, as the dialog's title; body: what follows it, such as risks; ok: the confirming button's label.
+// text: the question, as the dialog's title; body: what follows it, such as what goes; ok: the confirming button's label.
+// danger: a red confirming button, with focus starting on Cancel.
 export type ConfirmRequest = { text: string; body?: string; ok?: string; danger?: boolean }
 type PendingConfirm = ConfirmRequest & { resolve: (ok: boolean) => void }
 let pendingConfirm: PendingConfirm | null = null
@@ -452,6 +552,7 @@ export function ConfirmDialog() {
   }
   const { text, body, ok, danger } = shown
   const okRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const focus = useReturnFocus()
   return (
     <AlertDialog.Root open={!!pending} onOpenChange={(open) => open || settleConfirm(false)}>
@@ -468,7 +569,8 @@ export function ConfirmDialog() {
               onOpenAutoFocus={(e) => {
                 focus.remember()
                 e.preventDefault()
-                okRef.current?.focus()
+                const first = pending.danger ? cancelRef : okRef
+                first.current?.focus()
               }}
               onCloseAutoFocus={focus.restore}
             >
@@ -490,7 +592,7 @@ export function ConfirmDialog() {
                 </div>
                 <div className="flex justify-end gap-8">
                   <AlertDialog.Cancel asChild>
-                    <Button>Cancel</Button>
+                    <Button ref={cancelRef}>Cancel</Button>
                   </AlertDialog.Cancel>
                   <AlertDialog.Action asChild onClick={() => settleConfirm(true)}>
                     <Button ref={okRef} variant={danger ? 'danger' : 'primary'}>

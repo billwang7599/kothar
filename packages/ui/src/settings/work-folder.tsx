@@ -16,7 +16,7 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import { FOLDED_SWITCHES, MORE_SWITCHES, PERMISSIONS, switchesShown } from '../context-panel.tsx'
-import { Button, CHAT_NOUN, ErrorText, GROUP, Hint, MOTION, Select, Switch, useReturnFocus } from '../controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, GROUP, Hint, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
@@ -209,7 +209,7 @@ type WorkFolderDialogProps = {
   workFolder: WorkFolder
   connected: boolean
   send: (m: ClientMessage) => void
-  toasts: { id: number; message: string }[]
+  toasts: ToastItem[]
   pickFolder?: (title: string) => Promise<string | null>
   close?: () => void
 }
@@ -224,7 +224,7 @@ export function WorkFolderDialog({ open, workFolder, connected, send, toasts, pi
     setSentAfter(undefined)
   }
   // The core refuses a folder with an error toast, which the dialog would hide, so it shows here.
-  const error = sentAfter === undefined ? undefined : toasts.findLast((t) => t.id > sentAfter)?.message
+  const error = sentAfter === undefined ? undefined : toasts.findLast((t) => t.id > sentAfter && t.kind === 'error')?.message
   const focus = useReturnFocus()
   const choose = (chosen: string) => {
     setSentAfter(toasts.at(-1)?.id ?? 0)

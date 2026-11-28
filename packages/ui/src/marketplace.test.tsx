@@ -204,7 +204,7 @@ test("links each entry to its author's repo", () => {
   expect(link.getAttribute('href')).toBe(`https://github.com/${REPO}`)
 })
 
-test('installs a theme, shows its progress, then offers Use and Uninstall', () => {
+test('installs a theme, shows its progress, then offers Use and Uninstall', async () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
   act(() => button(row('Nord'), 'Install')!.click())
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
@@ -223,7 +223,12 @@ test('installs a theme, shows its progress, then offers Use and Uninstall', () =
   expect(document.documentElement.style.getPropertyValue('--bg')).toBe(nord.dark.bg)
   expect(button(row('Nord'), 'In use')!.disabled).toBe(true)
 
-  act(() => button(row('Nord'), 'Uninstall')!.click())
+  await act(async () => button(row('Nord'), 'Uninstall')!.click())
+  const dialog = document.querySelector('[role="alertdialog"]')!
+  expect(dialog.textContent).toContain('Uninstall Nord?')
+  expect(dialog.textContent).toContain('the window goes back to Default')
+  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
+  await act(async () => button(dialog, 'Uninstall')!.click())
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'theme', id: 'nord' })
 })
 

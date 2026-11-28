@@ -15,6 +15,7 @@ import type {
   WorkFolder,
 } from '@kothar/core/shared'
 import type { Market } from '../marketplace.tsx'
+import type { ChatView } from '../state.ts'
 
 export type PageProps = {
   engines: EngineInfo[]
@@ -46,6 +47,8 @@ export type PageProps = {
   marketplace?: boolean
   restart?: RestartState
   running?: number
+  // Every chat, for what turning an engine off would affect.
+  chats?: ChatView[]
   // Opens the Marketplace window over Settings, showing one kind first.
   openMarketplace?: () => void
 }

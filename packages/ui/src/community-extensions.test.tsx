@@ -256,7 +256,11 @@ test('turning an extension off, uninstalling it, and an extension that failed to
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Couldn't load: boom")
   await act(async () => extensionSwitch().click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: false }])
-  act(() => buttons('Uninstall')[0]!.click())
+  await act(async () => buttons('Uninstall')[0]!.click())
+  expect(confirmText()).toContain('Uninstall Counter?')
+  expect(confirmText()).toContain('its settings and saved data stay')
+  expect(sent.at(-1)).toEqual({ type: 'extension.setEnabled', extensionId: 'counter', enabled: false })
+  await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'extension', id: 'counter' })
 })
 

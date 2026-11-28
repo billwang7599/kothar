@@ -1,7 +1,7 @@
 // The Community hub page: the Marketplace's switch, the master switch for community extensions and each installed one.
 import { EXTENSION_USES, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { Button, confirm, ErrorText, GROUP, Hint, Switch } from '../controls.tsx'
-import { changesSinceApproved, EXTENSION_WARNING, extensionStatus, UsesList } from '../marketplace.tsx'
+import { changesSinceApproved, EXTENSION_WARNING, extensionStatus, uninstallQuestion, UsesList } from '../marketplace.tsx'
 import { RestartNotice } from '../restart.tsx'
 import { SettingRow } from './rows.tsx'
 import { NO_RESTART, type PageProps } from './types.ts'
@@ -22,7 +22,7 @@ async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage)
 }
 
 export function CommunityExtensionsPage(props: PageProps) {
-  const { extensions, connected, send, communityExtensions = false, marketplace = true, restart = NO_RESTART, running = 0, openMarketplace } = props
+  const { extensions, connected, send, communityExtensions = false, marketplace = true, restart = NO_RESTART, running = 0, openMarketplace, market } = props
   const community = extensions.filter((m) => m.community)
   const turn = async (m: ExtensionInfo, enabled: boolean) => {
     if (enabled) {
@@ -135,7 +135,12 @@ export function CommunityExtensionsPage(props: PageProps) {
                 <Button
                   variant="ghost"
                   disabled={!connected}
-                  onClick={() => send({ type: 'market.uninstall', kind: 'extension', id: m.id })}
+                  onClick={async () => {
+                    const local = market?.installed?.some((i) => i.id === m.id && i.kind === 'extension' && i.source === 'local')
+                    if (await confirm(uninstallQuestion({ kind: 'extension', name: m.name, local }))) {
+                      send({ type: 'market.uninstall', kind: 'extension', id: m.id })
+                    }
+                  }}
                 >
                   Uninstall
                 </Button>

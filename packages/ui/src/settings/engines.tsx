@@ -2,9 +2,9 @@
 // Add ACP agent), the accounts of the engines that are on, the model lists, then (under Advanced) each engine's
 // built-in tools.
 import { useState } from 'react'
-import type { EngineInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, GROUP, Switch } from '../controls.tsx'
-import { engineProblem } from '../state.ts'
+import type { EngineInfo, ModelRow } from '@kothar/core/shared'
+import { Button, CHAT_NOUN, confirm, GROUP, Switch } from '../controls.tsx'
+import { engineName, engineProblem, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF, EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
@@ -23,7 +23,7 @@ const MODELS_HINT =
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, connected, send, openGetStarted }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, chats = [], connected, send, openGetStarted }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
   const anyOn = engines.some((e) => e.enabled)
@@ -48,6 +48,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
               send={send}
               editing={editing === engine.id}
               setEditing={(on) => setEditing(on ? engine.id : undefined)}
+              turnOff={() => turnOff(engine, { engines, chats, chatList: modelLists.chat })}
             />
           ))}
         </div>
@@ -87,9 +88,49 @@ type RowProps = {
   send: PageProps['send']
   editing: boolean
   setEditing: (on: boolean) => void
+  // Resolves true when the engine may go off: at once, or once the user confirms.
+  turnOff: () => Promise<boolean>
 }
 
-function EngineRow({ engine, connected, send, editing, setEditing }: RowProps) {
+type InUse = { engines: EngineInfo[]; chats: ChatView[]; chatList: ModelRow[] }
+
+const offers = (engines: EngineInfo[], row: ModelRow, without?: string) =>
+  row.engine !== without && !!engines.find((e) => e.id === row.engine && e.enabled && e.models?.some((m) => m.id === row.model))
+
+/** The first model the Chat list runs once `without` is off: its label, or undefined when none is left. */
+function nextModel({ engines, chatList }: InUse, without: string) {
+  const row = chatList.find((r) => offers(engines, r, without))
+  if (!row) return undefined
+  const engine = engines.find((e) => e.id === row.engine)
+  const model = engine?.models?.find((m) => m.id === row.model)
+  return `${model?.label ?? row.model} on ${engineName(engine)}`
+}
+
+const listed = (names: string[]) =>
+  names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+
+/**
+ * Turning off an engine asks first only when it's in use: chats are running on it, or it runs the Chat list's first
+ * model. Running turns finish; after that, chats following their list move to its next model.
+ */
+async function turnOff(engine: EngineInfo, use: InUse) {
+  const running = use.chats.filter((c) => c.engine === engine.id && c.status !== 'idle')
+  const leads = use.chatList.find((r) => offers(use.engines, r))?.engine === engine.id
+  if (!running.length && !leads) return true
+  const name = engineName(engine)
+  const next = nextModel(use, engine.id)
+  const body = [
+    ...(running.length
+      ? [`${listed(running.map((c) => `“${c.name}”`))} ${running.length === 1 ? 'is' : 'are'} running on it. Their turns finish first.`]
+      : []),
+    next
+      ? `Chats that follow the Chat model list use ${next} next. A chat set to a ${name} model of its own can't send until you pick another.`
+      : `No other model in the Chat list is on, so chats can't send until you turn an engine on or add a model.`,
+  ].join('\n')
+  return confirm({ text: `Turn off ${name}?`, body, ok: 'Turn off', danger: true })
+}
+
+function EngineRow({ engine, connected, send, editing, setEditing, turnOff }: RowProps) {
   const problem = engineProblem(engine)
   const { acp } = engine
   return (
@@ -117,7 +158,9 @@ function EngineRow({ engine, connected, send, editing, setEditing }: RowProps) {
         label={`${engine.id} on`}
         checked={engine.enabled}
         disabled={!connected}
-        onChange={(enabled) => send({ type: 'engine.setEnabled', engine: engine.id, enabled })}
+        onChange={async (enabled) => {
+          if (enabled || (await turnOff())) send({ type: 'engine.setEnabled', engine: engine.id, enabled })
+        }}
       />
     </SettingRow>
   )

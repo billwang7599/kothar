@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Button, GROUP, Hint, useEscCancels } from './controls.tsx'
+import { Button, confirm, GROUP, Hint, showToast, useEscCancels } from './controls.tsx'
 import { settingAnchor } from './settings/search.ts'
 import {
   bindingOf,
@@ -95,7 +95,12 @@ export function ShortcutsPage() {
                   aria-label={`Reset ${action.label}`}
                   onClick={() => {
                     setPending(null)
+                    const was = keys[action.id] ?? null
                     resetBinding(action.id)
+                    showToast({
+                      message: `${action.label}: back to ${action.defaultKeys ? formatBinding(action.defaultKeys) : 'no keys'}`,
+                      action: { label: 'Undo', run: () => setBinding(action.id, was) },
+                    })
                   }}
                 >
                   Reset
@@ -127,9 +132,16 @@ export function ShortcutsPage() {
       <div className="flex justify-end pt-12">
         <Button
           disabled={!anyCustom}
-          onClick={() => {
+          onClick={async () => {
             setPending(null)
-            resetAllBindings()
+            const count = shortcutActions().filter((a) => isCustom(a.id)).length
+            const ok = await confirm({
+              text: `Reset ${count} ${count === 1 ? 'shortcut' : 'shortcuts'}?`,
+              body: 'Every action goes back to its default keys.',
+              ok: 'Reset all',
+              danger: true,
+            })
+            if (ok) resetAllBindings()
           }}
         >
           Reset all

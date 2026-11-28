@@ -74,7 +74,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
   { page: 'engines', anchor: ANCHORS.accounts, section: 'Accounts', label: 'Accounts', text: 'sign in log in api key active account login' },
   { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', text: 'model list thinking level order' },
-  { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off', advanced: true },
+  { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore', advanced: true },
   // Agents
   { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Workers', label: 'Let agents start workers', text: 'spawn_worker subagents' },
   { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Workers', label: 'Own worktree per worker', text: 'branch checkout git' },
@@ -105,7 +105,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('launchers'), section: 'Display', label: 'Extension launchers', text: 'sidebar buttons notes artifacts top bottom hidden' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', text: 'steps fold' },
   { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Worker reports unfolded', text: 'fold report' },
-  { page: 'appearance', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', text: 'keyboard keys bindings hotkeys', advanced: true },
+  { page: 'appearance', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', text: 'keyboard keys bindings hotkeys reset all restore defaults', advanced: true },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the Context panel', text: 'file paths', advanced: true },
   // Extensions
@@ -119,7 +119,7 @@ const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section =
   anchor,
   section,
   label: prompt.label,
-  text: `prompt ${prompt.description ?? ''}`,
+  text: `prompt reset to default restore ${prompt.description ?? ''}`,
   advanced: true,
 })
 
@@ -165,7 +165,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
     if (!hasPageOf(extension)) continue
     entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
     for (const setting of extension.settings) {
-      entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}` })
+      entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}` })
     }
     for (const prompt of extension.prompts ?? []) {
       entries.push(promptEntry(page, `prompt-${extension.id}-${prompt.id.replace(/[^a-z0-9-]/gi, '-')}`, prompt, extension.name))

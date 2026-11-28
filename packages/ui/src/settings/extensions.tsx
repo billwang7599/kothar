@@ -4,7 +4,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { AlertDialog } from 'radix-ui'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, ErrorText, GROUP, MOTION, Select, Switch, useReturnFocus } from '../controls.tsx'
+import { Button, ErrorText, GROUP, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, SettingRow } from './rows.tsx'
@@ -303,10 +303,17 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
     setWas(prompt.text)
     setDraft(prompt.text)
   }
+  const reset = (yours: string) => {
+    setDraft(prompt.default)
+    save()
+    if (yours.trim() && yours !== prompt.default) {
+      showToast({ message: `${prompt.label}: back to the default`, action: { label: 'Undo', run: () => save(yours) } })
+    }
+  }
   const commit = () => {
     if (!draft.trim()) {
-      setDraft(prompt.default)
-      if (prompt.edited) save()
+      if (prompt.edited) reset(prompt.text)
+      else setDraft(prompt.default)
     } else if (draft !== prompt.text) save(draft)
   }
   return (
@@ -324,10 +331,7 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
           <Button
             size="small"
             disabled={disabled}
-            onClick={() => {
-              setDraft(prompt.default)
-              save()
-            }}
+            onClick={() => reset(draft.trim() ? draft : prompt.text)}
           >
             Reset to default
           </Button>
@@ -344,6 +348,7 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
       />
+      {!draft.trim() && <span className="text-sm text-muted">Empty: the default is used once you leave the box.</span>}
     </div>
   )
 }
@@ -405,8 +410,12 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
   }
   if (setting.type === 'text') {
     const reset = () => {
+      const yours = draft.trim() ? draft : typeof value === 'string' ? value : ''
       setDraft(setting.default)
       save('')
+      if (yours.trim() && yours !== setting.default) {
+        showToast({ message: `${setting.label}: back to the default`, action: { label: 'Undo', run: () => save(yours) } })
+      }
     }
     const commit = () => {
       if (!draft.trim()) reset()

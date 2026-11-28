@@ -10,7 +10,7 @@ import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, CHAT_NOUN, ConfirmDialog, MOTION, PanelToggle, SidePanel, Toast, TRANSITION } from './controls.tsx'
+import { Button, CHAT_NOUN, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION } from './controls.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog } from './marketplace.tsx'
@@ -109,7 +109,7 @@ function App() {
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
     (action: Action) => {
-      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss') {
+      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast') {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
@@ -148,6 +148,10 @@ function App() {
   )
   const send = useCore(receive)
   const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [])
+  useEffect(() => {
+    setToastSink((toast) => dispatch({ type: 'toast', toast }))
+    return () => setToastSink()
+  }, [])
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
@@ -468,6 +472,7 @@ function App() {
               marketplace={marketplaceOn}
               restart={state.restart}
               running={running}
+              chats={state.chats}
               openMarketplace={openMarketplace}
               pickFolder={window.kothar?.pickFolder}
               connected={connected}
@@ -538,13 +543,7 @@ function App() {
               </>
             )}
           </div>
-          <div className="fixed right-16 bottom-120 z-30 flex max-w-360 flex-col">
-            <AnimatePresence initial={false}>
-              {state.toasts.map((t) => (
-                <Toast key={t.id} id={t.id} message={t.message} dismiss={dismissToast} />
-              ))}
-            </AnimatePresence>
-          </div>
+          <Toasts toasts={state.toasts} dismiss={dismissToast} />
           <GetStartedDialog
             open={getStarted && !firstRun}
             close={closeGetStarted}

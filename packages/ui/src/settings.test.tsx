@@ -87,12 +87,12 @@ test('on first run it offers the default, shown, or a typed folder, and has no w
 })
 
 test('shows a refusal that arrives after choosing, and picks with the desktop picker when there is one', async () => {
-  const toasts = [{ id: 1, message: 'an old error' }]
+  const toasts = [{ id: 1, message: 'an old error', kind: 'error' as const }]
   const pickFolder = vi.fn(async () => '/picked')
   const sent = render({ toasts, pickFolder })
   act(() => button('Use default')!.click())
   expect(dialog().textContent).not.toContain('an old error')
-  render({ toasts: [...toasts, { id: 2, message: "/ can't be the work folder" }], pickFolder }, sent)
+  render({ toasts: [...toasts, { id: 2, message: "/ can't be the work folder", kind: 'error' as const }], pickFolder }, sent)
   expect(dialog().textContent).toContain("/ can't be the work folder")
 
   await act(async () => button('Choose…')!.click())
