@@ -10,7 +10,7 @@ import { Advanced, Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
 const LAUNCHER_HINT =
-  'Buttons that open extensions such as Notes and Artifacts. Top puts them under Home, Bottom above Settings. Hidden or not, each still opens from its tab in the right panel and its shortcut.'
+  'Buttons that open extensions such as Notes and Artifacts. Top makes them icons in the sidebar\'s top row (right-click one to move it to the right sidebar), Bottom rows above Settings. Hidden or not, each still opens from its shortcut.'
 
 function Display() {
   const place = useLauncherPlace()

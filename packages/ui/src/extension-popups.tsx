@@ -9,6 +9,8 @@ import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, op
 import { clampPopup, type PopupSize, POPUP_DEFAULT_WIDTH, POPUP_MIN, POPUP_MARGIN, POPUP_STEP, POPUP_TOP, resetPopupSize, setPopupSize, usePopupSize } from './popup-size.ts'
 import { conflictsOf, normalize, parseBinding, refusal, registerShortcut, shortcutActions, type ShortcutHandlers } from './shortcuts.ts'
 import type { Launcher } from './sidebar.tsx'
+import type { TabEntry } from './panel-tabs.tsx'
+import type { Side, SideItem } from './panel-sides.ts'
 import { panelKey, type State } from './state.ts'
 
 /**
@@ -19,7 +21,7 @@ import { panelKey, type State } from './state.ts'
 export const isPopup = (panel: PanelTab) => panel.placement === 'popup'
 
 /** What opening a panel does, by where it shows: a popup opens, a dock slides in beside the chat, a tab shows. */
-function opener(panel: PanelTab, showTab: () => void, toggle: boolean) {
+function opener(panel: PanelTab, showTab: (side: Side) => void, toggle: boolean) {
   const id = extensionTabId(panel.extension, panel.id)
   if (panel.placement === 'popup') return () => openPopup(toggle && currentPopup() === id ? null : id)
   if (panel.placement === 'dock') {
@@ -31,10 +33,8 @@ function opener(panel: PanelTab, showTab: () => void, toggle: boolean) {
       if (toggle) openDock(null)
     }
   }
-  return () => {
-    choosePanelTab(id)
-    showTab()
-  }
+  // A tab shows in whichever sidebar the user keeps it (panel-sides.ts), and that sidebar opens.
+  return () => showTab(choosePanelTab(id))
 }
 
 /** A panel's keys out of the box: the ones it asks for, unless they're not a shortcut or another action has them. */
@@ -51,7 +51,7 @@ export function panelDefaultKeys(id: string, asked: string | undefined): string 
  * Shortcuts), and returns the handlers that run them: a popup or a dock opens or closes, a tab shows in the right
  * sidebar.
  */
-export function usePanelShortcuts(panels: PanelTab[], showTab: () => void): ShortcutHandlers {
+export function usePanelShortcuts(panels: PanelTab[], showTab: (side: Side) => void): ShortcutHandlers {
   const wanted = panels.filter((p) => p.shortcut)
   const signature = wanted.map((p) => `${extensionTabId(p.extension, p.id)}\n${p.title}\n${p.shortcut}`).join('\n\n')
   useEffect(() => {
@@ -73,7 +73,7 @@ export function usePanelShortcuts(panels: PanelTab[], showTab: () => void): Shor
 }
 
 /** The left sidebar's launchers for the open chat's panels that ask for one. */
-export function launcherEntries(panels: PanelTab[], keys: Record<string, string | null>, showTab: () => void): Launcher[] {
+export function launcherEntries(panels: PanelTab[], keys: Record<string, string | null>, showTab: (side: Side) => void): Launcher[] {
   return panels
     .filter((p) => p.launcher)
     .map((panel) => {
@@ -85,6 +85,24 @@ export function launcherEntries(panels: PanelTab[], keys: Record<string, string 
         open: opener(panel, showTab, false),
       }
     })
+}
+
+/**
+ * A sidebar's movable icons as its tab row draws them: a tab shows its panel; a launcher opens its panel (a popup), with
+ * its keys on hover, as its row in the sidebar did.
+ */
+export function sideEntries(items: SideItem[], panels: PanelTab[], keys: Record<string, string | null>): TabEntry[] {
+  return items.map((item) => {
+    const panel = item.kind === 'launcher' ? panels.find((p) => extensionTabId(p.extension, p.id) === item.id) : undefined
+    return {
+      id: item.id,
+      label: item.label,
+      ...(item.icon && { icon: item.icon }),
+      movable: true,
+      // A launcher opens a popup or a dock, never a tab, so no sidebar needs showing.
+      ...(panel && { open: opener(panel, () => {}, false), keys: keys[item.id] ?? null }),
+    }
+  })
 }
 
 type PopupProps = {

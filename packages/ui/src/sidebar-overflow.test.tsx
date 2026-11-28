@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { reloadCollapsed } from './collapsed-groups.ts'
-import { ChatNav, engineMark } from './sidebar.tsx'
+import { SidebarFooter, ChatNav, engineMark } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -67,7 +67,6 @@ function render() {
               select={() => {}}
               askName={() => {}}
               groups={[{ id: 'g1', name: `${LONG} group` }]}
-              launchers={[{ key: 'notes', label: 'A launcher with a long label', open: () => {} }]}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -164,8 +163,14 @@ test('deep workers stop indenting after three levels', () => {
 })
 
 test('launcher labels truncate too', () => {
-  render()
-  const launcher = [...container.querySelectorAll('nav button')].find((b) => b.textContent === 'A launcher with a long label')!
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <SidebarFooter openSettings={() => {}} launchers={[{ key: 'notes', label: 'A launcher with a long label', open: () => {} }]} />
+      </Tooltip.Provider>,
+    ),
+  )
+  const launcher = [...container.querySelectorAll('button')].find((b) => b.textContent === 'A launcher with a long label')!
   expect(classes(launcher.querySelector('span:last-child'))).toContain('truncate')
 })
 

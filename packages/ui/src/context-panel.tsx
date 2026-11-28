@@ -31,7 +31,11 @@ import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { SETUP_HINT } from './setups-page.tsx'
 import { SSH_HOSTS_ABOUT, SSH_HOSTS_LABEL, SshHostsEditor } from './ssh-hosts.tsx'
-import { choosePanelTab, extensionTabId, usePanelTab } from './panel-tab.ts'
+import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
+import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
+import { useLauncherPlace } from './launchers.ts'
+import { sideEntries } from './extension-popups.tsx'
+import { useBindings } from './shortcuts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
 
 export const SECTIONS: Record<ContextSection, { label: string; about: string; inherited: string }> = {
@@ -820,7 +824,7 @@ function About({ intro, notes }: { intro: string; notes: readonly { label: strin
   )
 }
 
-type ContextPanelProps = {
+export type ContextPanelProps = {
   chatId: string
   items?: ContextItem[]
   // The items are the last chat's, shown until this chat's arrive (state.ts follow).
@@ -844,7 +848,76 @@ type ContextPanelProps = {
 }
 
 export function ContextPanel(props: ContextPanelProps) {
-  const { chatId, items, chats, workFolder, readOnly, connected, send, hide, pickers } = props
+  const { chatId, chats, hide } = props
+  const chat = chats.find((c) => c.id === chatId)
+  const tab = usePanelTab()
+  const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
+  const panels = extensionUi?.panels ?? []
+  // The icons that sit on this side (panel-sides.ts): General first and fixed, then the rest as the user arranged them.
+  const items = sideItems(panels, useLauncherPlace() === 'top', !!chat)
+  const arranged = arrange(items, useSides())
+  const keys = useBindings()
+  const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)
+  const known = tab === 'general' || here.includes(tab)
+  // A tab moved to the left sidebar (or gone) leaves this one on its first tab.
+  const shown: PanelTabId = known && chat ? tab : chat ? (here.includes('context') ? 'context' : 'general') : 'context'
+  const width = usePanelWidth('context')
+  const drop = usePanelDrop(props, shown)
+  const tabs: TabEntry[] = [
+    ...(chat ? [{ id: 'general', label: TAB_LABEL.general!, icon: 'sliders' }] : []),
+    ...sideEntries(arranged.right, panels, keys),
+  ]
+  return (
+    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Context" {...drop.handlers}>
+      <ResizeHandle panel="context" />
+      {drop.overlay}
+      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b px-12">
+        <PanelTabs
+          tabs={tabs}
+          active={shown}
+          choose={(id) => chooseSideTab('right', id)}
+          side="right"
+          move={(id, side, index) => movePanel(items, id, side, index)}
+        />
+        {hide && <PanelToggle side="right" label="Context panel" noun="context" open toggle={hide} action="toggleContextPanel" />}
+      </header>
+      <PanelBody {...props} tab={shown} dropOutside />
+    </aside>
+  )
+}
+
+/**
+ * Folders and files dropped on a sidebar showing Context are added to it: `handlers` go on the drop area, and `overlay`
+ * (the dashed "Drop to add" box) inside it, which must be positioned.
+ */
+function usePanelDrop(props: ContextPanelProps, shown: string) {
+  const { chatId, chats, readOnly, connected, send, pickers } = props
+  const chat = chats.find((c) => c.id === chatId)
+  const canAdd = shown === 'context' && !readOnly && connected && !chat?.extension
+  const drop = useDropPaths(canAdd ? (section, path) => send({ type: 'context.add', chatId, section, path }) : undefined, pickers)
+  const overlay = (
+    <AnimatePresence>
+      {drop.over && (
+        <m.div
+          key="drop"
+          className="pointer-events-none absolute inset-8 z-10 grid place-items-center rounded-lg border-2 border-dashed border-accent bg-bg/85 px-12 text-center text-body text-muted"
+          {...MOTION.fade}
+        >
+          Drop to add folders and files
+        </m.div>
+      )}
+    </AnimatePresence>
+  )
+  return { handlers: drop.handlers, overlay }
+}
+
+/**
+ * A sidebar tab's body: General's switches, Context's items, or an extension's panel, headed by the tab's name. The
+ * right sidebar shows one, and so does the left when the user moved a tab there (panel-sides.ts). Folders and files
+ * dropped on Context's body are added.
+ */
+export function PanelBody(props: ContextPanelProps & { tab: string; dropOutside?: boolean }) {
+  const { chatId, items, chats, workFolder, readOnly, connected, send, hide, pickers, tab: shown } = props
   const settled = useSettled(items !== undefined)
   const locked = readOnly || !connected
   const sourceOf = (item: ContextItem) =>
@@ -856,14 +929,11 @@ export function ContextPanel(props: ContextPanelProps) {
   const workDir = chat && !chat.extension ? (above.at(-1) ?? chat).workDir : undefined
   const sections: readonly ContextSection[] = chat?.extension ? ['agents'] : CONTEXT_SECTIONS
   const intro = chat?.extension ? `${chat.name} keeps no folders, files or AGENTS.md of its own.` : CHAT_INTRO
-  const tab = usePanelTab()
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx).
   const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.tab !== false) : []
   const extensionNames = useMemo(() => new Map((props.extensions ?? []).map((e) => [e.id, e.name])), [props.extensions])
-  const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === tab)
-  const known = tab === 'general' || extensionTab
-  const shown: PanelTabId = chat && known ? tab : 'context'
+  const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
   const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
   // By the tab's names, not the tab object, which is new on every render.
@@ -872,40 +942,11 @@ export function ContextPanel(props: ContextPanelProps) {
   useEffect(() => {
     if (connected && tabExtension && tabPanel) send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
   }, [chatId, connected, tabExtension, tabPanel, send])
-  const width = usePanelWidth('context')
-  const canAdd = shown === 'context' && !locked && sections.includes('folders')
-  const drop = useDropPaths(
-    canAdd ? (section, path) => send({ type: 'context.add', chatId, section, path }) : undefined,
-    pickers,
-  )
-  const tabs: TabEntry[] = [
-    ...(chat ? [{ id: 'general', label: TAB_LABEL.general!, icon: 'sliders' }] : []),
-    { id: 'context', label: TAB_LABEL.context!, icon: 'book' },
-    ...extensionTabs.map((p) => ({ id: extensionTabId(p.extension, p.id), label: p.title, icon: p.icon })),
-  ]
+  // The right sidebar takes drops on all of it (dropOutside); the left, on the tab's body.
+  const drop = usePanelDrop(props, props.dropOutside ? '' : shown)
   return (
-    <aside
-      className="relative flex shrink-0 flex-col border-l bg-panel"
-      style={{ width }}
-      aria-label="Context"
-      {...drop.handlers}
-    >
-      <ResizeHandle panel="context" />
-      <AnimatePresence>
-        {drop.over && (
-          <m.div
-            key="drop"
-            className="pointer-events-none absolute inset-8 z-10 grid place-items-center rounded-lg border-2 border-dashed border-accent bg-bg/85 px-12 text-center text-body text-muted"
-            {...MOTION.fade}
-          >
-            Drop to add folders and files
-          </m.div>
-        )}
-      </AnimatePresence>
-      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b px-12">
-        <PanelTabs tabs={tabs} active={shown} choose={choosePanelTab} />
-        {hide && <PanelToggle side="right" label="Context panel" noun="context" open toggle={hide} action="toggleContextPanel" />}
-      </header>
+    <div className="relative flex min-h-0 flex-1 flex-col" {...drop.handlers}>
+      {drop.overlay}
       <div
         className="flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 pl-12"
         role="tabpanel"
@@ -992,6 +1033,7 @@ export function ContextPanel(props: ContextPanelProps) {
           />
         )}
       </div>
-    </aside>
+    </div>
   )
 }
+

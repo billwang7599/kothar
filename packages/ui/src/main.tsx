@@ -14,6 +14,8 @@ import { MarketplaceDialog } from './marketplace.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
+import { LeftSidebar } from './left-sidebar.tsx'
+import type { Side } from './panel-sides.ts'
 import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
@@ -99,7 +101,7 @@ function App() {
   })
   const openRef = useRef((_chatId: string) => {})
   // Shows the right sidebar, for an extension that opens one of its tabs (host.showPanel).
-  const showTabRef = useRef(() => {})
+  const showTabRef = useRef((_side: Side) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
@@ -115,8 +117,7 @@ function App() {
         const id = extensionTabId(action.extension, action.panel)
         if (action.placement === 'dock') openDock(id, selectedId)
         else {
-          choosePanelTab(id)
-          showTabRef.current()
+          showTabRef.current(choosePanelTab(id))
         }
         return
       }
@@ -292,10 +293,19 @@ function App() {
     else if (swaps) panelOverDock(true, selectedId)
     else setContextOpen(true)
   }, [contextDocks, swaps, selectedId])
+  // A tab the user moved to the left sidebar shows there, so that sidebar opens instead.
+  const showTab = useCallback(
+    (side: Side) => {
+      if (side === 'right') return showContext()
+      if (sidebarDocks) setSidebarOpen(true)
+      else setOverlay('sidebar')
+    },
+    [showContext, sidebarDocks],
+  )
   useLayoutEffect(() => {
-    showTabRef.current = showContext
+    showTabRef.current = showTab
   })
-  const panelKeys = usePanelShortcuts(panels, showContext)
+  const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {
     previousSpace: () => goTo(stepSpace(state.chats, state.selectedId, -1, navGroups())),
     nextSpace: () => goTo(stepSpace(state.chats, state.selectedId, 1, navGroups())),
@@ -314,7 +324,9 @@ function App() {
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
-  const launchers = placedLaunchers(useLauncherPlace(), launcherEntries(panels, keys, showContext))
+  // Launchers at the top are icons in the sidebars' rows (LeftSidebar, panel-sides.ts); at the bottom, rows above
+  // Settings.
+  const launchers = placedLaunchers(useLauncherPlace(), launcherEntries(panels, keys, showTab))
   const [quitting, setQuitting] = useState(false)
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
@@ -343,22 +355,48 @@ function App() {
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }}>
                   <ResizeHandle panel="sidebar" />
-                  <ChatNav
-                    chats={state.chats}
-                    selectedId={state.selectedId}
-                    looking={looking}
-                    connected={connected}
-                    send={send}
-                    select={select}
-                    askName={setNameRequest}
-                    newSpaceKeys={keys.newSpace}
-                    launchers={launchers.top}
-                    groups={state.groups}
-                  />
-                  <SidebarFooter
-                    settingsKeys={keys.settings}
-                    openSettings={() => openSettings()}
-                    launchers={launchers.bottom}
+                  <LeftSidebar
+                    panels={panels}
+                    nav={
+                      <ChatNav
+                        chats={state.chats}
+                        selectedId={state.selectedId}
+                        looking={looking}
+                        connected={connected}
+                        send={send}
+                        select={select}
+                        askName={setNameRequest}
+                        newSpaceKeys={keys.newSpace}
+                        groups={state.groups}
+                      />
+                    }
+                    footer={
+                      <SidebarFooter
+                        settingsKeys={keys.settings}
+                        openSettings={() => openSettings()}
+                        launchers={launchers.bottom}
+                      />
+                    }
+                    body={
+                      selected && {
+                        chatId: selected.id,
+                        items: state.context?.chatId === selected.id ? state.context.items : undefined,
+                        itemsStale: state.context?.stale,
+                        chats: state.chats,
+                        workFolder: state.workFolder,
+                        readOnly: selected.archived,
+                        connected,
+                        send,
+                        hide: sidebarDocks ? undefined : () => setOverlay(null),
+                        extensionUi: state.extensionUi,
+                        extensions: state.extensions,
+                        panelViews: state.panelViews,
+                        terminalErrors: state.terminalErrors,
+                        pickers: window.kothar,
+                        setups: state.setups,
+                        openSetups: () => openSettings('setups'),
+                      }
+                    }
                   />
                 </aside>
               </SidePanel>
