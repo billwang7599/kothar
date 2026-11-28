@@ -60,7 +60,7 @@ Code (`claude`) or Codex (`codex`), and sign in to it once in a terminal. **Sett
 status. Or add an account in **Settings → Engines → Accounts**. **Get started**, at the top of **Settings → Engines**,
 walks you through both.
 
-### A message fails with `Engine "…" is off. Turn it on in Settings.`
+### "Engine … is off. Turn it on in Settings."
 
 Every engine starts off. Turn the chat's engine on in **Settings → Engines**, or pick another engine in the message box.
 
