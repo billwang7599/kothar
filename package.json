@@ -14,6 +14,7 @@
     "test": "vitest run --passWithNoTests",
     "lint": "oxlint",
     "check:doc-samples": "node scripts/check-doc-samples.mjs",
+    "check:settings-names": "node scripts/check-settings-names.mjs",
     "bench:memory": "node bench/memory/run.ts"
   },
   "devDependencies": {

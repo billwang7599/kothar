@@ -23,7 +23,7 @@ release by hand once.) You can also [run it from source](#run-from-source).
 On first run, Kothar asks for a **work folder**. Agents work there: each space gets its own folder inside it, and git
 folders are checked out there as worktrees. Your own folders stay as they are unless you let agents edit them.
 
-You can change it later in **Settings → Work folder**. A change applies to new spaces only.
+You can change it later in **Settings → General → Work folder**. A change applies to new spaces only.
 
 ## Turn on an engine
 

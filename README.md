@@ -119,9 +119,9 @@ you'd have clicked Approve on all of them anyway. Ctrl+C leaves the turn running
 
 ## Status
 
-Kothar is in early development. [v0.1.0](https://github.com/billwang7599/kothar/releases/tag/v0.1.0) is the first
-release: a signed and notarized DMG for Macs with Apple silicon. v0.1.0 has no updater, so download the next
-release by hand once; from then on Kothar tells you about new releases. It also runs from source, in a browser tab or as the
+Kothar is in early development. [The newest release](https://github.com/billwang7599/kothar/releases/latest) is a
+signed and notarized DMG for Macs with Apple silicon, and Kothar tells you when a new one is out. v0.1.0 had no
+updater, so if you have it, download the newest release by hand once. It also runs from source, in a browser tab or as the
 desktop app; see [Running from source](CONTRIBUTING.md#running-from-source).
 
 Not built yet: Intel Mac and Windows/Linux builds, sandboxing outside macOS, remote machines, and sync.

@@ -14,7 +14,7 @@ full, and older ones as short summaries. A short chat goes in whole.
 Summaries are written in the background by a cheap model, through your own engine login, so no extra API key is
 needed.
 
-**Settings → Built-in extensions → Memory → Older messages** picks how older messages are kept:
+**Settings → Extensions → Memory → Older messages** picks how older messages are kept:
 
 | Mode | What it does |
 |---|---|

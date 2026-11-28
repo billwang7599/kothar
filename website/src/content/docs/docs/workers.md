@@ -13,12 +13,14 @@ while the work runs. Extensions start workers for their own work too, such as De
 - When the worker finishes, its report joins the lead's queue and wakes it. Nothing polls.
 - Workers get the same tools as their lead.
 
-**Settings → Workers** sets:
+**Settings → Agents → Workers** sets:
 
 - **Let agents start workers**.
 - **Max running per chat**: every worker counts, an extension's too. More wait for a slot.
 - **Own worktree per worker** (see below).
-- **Prompts**: what agents are told about workers. **Reset** puts back the default.
+
+What agents are told about workers is under **Settings → Agents → Advanced → Prompts**. **Reset** puts back the
+default.
 
 ## A worktree for each worker
 
@@ -28,7 +30,7 @@ from the space's checkout. Workers running side by side never edit the same file
 - A space's **Worker setup script** (its **General** tab) runs in each new worktree first, such as `npm ci`. If it
   fails, the worker stops and its lead is told.
 - An agent can start a worker with a shared checkout for a task that only reads.
-- **Own worktree per worker** in Settings → Workers turns this off for every new worker.
+- **Own worktree per worker** in Settings → Agents → Workers turns this off for every new worker.
 
 ## Review a worker's changes
 

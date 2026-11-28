@@ -31,9 +31,9 @@ aren't loaded. Add MCP servers in Kothar instead (see [Extensions](/docs/extensi
 
 You can keep more than one account per engine.
 
-1. Open **Settings → Accounts**.
-2. Under **Add account**, pick the provider and sign-in method: **Sign in…** opens the engine's sign-in, or **API
-   key** saves a key.
+1. Open **Settings → Engines → Accounts**. It lists the engines that are on.
+2. Under **Add account**, pick the provider and sign-in method: **Sign in…** opens the engine's sign-in; with
+   **API key**, paste the key and click **Add**.
 3. Pick which account is active for each engine.
 
 Saved accounts stay in Kothar's garage. The **Account rotation** extension (off by default) switches to the next saved
@@ -41,13 +41,13 @@ account when one hits its usage limit, and carries on the turn.
 
 ## Models
 
-**Settings → Models** lists your preferred models per engine, in order, for each role: chatting, workers, and roles
+**Settings → Engines → Models** lists your preferred models per engine, in order, for each role: chatting, workers, and roles
 extensions add, such as Planning (Plan) and Searching (Deep Research). A chat runs its own pick, or else the first
 listed model the engine offers.
 
 ## Engine tools
 
-**Settings → Engines** also lists each engine's built-in tools, with a switch for each. Tools in the **Replaced by
+**Settings → Engines → Advanced** lists each engine's built-in tools, with a switch for each. Tools in the **Replaced by
 Kothar** group, which Kothar has its own version of (subagents, background shells, skills, plan modes), and tools in
 **Outside Kothar**, which act out of its sight (schedules, notifications, publishing), start off. Commands, edits, reads and searches stay on.
 

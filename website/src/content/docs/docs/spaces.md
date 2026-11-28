@@ -41,7 +41,7 @@ Each chat's right panel has a **Context** tab. Every message gets the items that
 You can turn any item off for one chat. Changes apply from the next message.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
-be up to 200 MB; change that in **Settings → Work folder → Largest attachment**, up to no limit at all. Each file shows
+be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows
 its size, and the composer warns when a file is over 20 MB or the files are over 75 MB together, since big files are
 slow to send and use a lot of context if an agent reads them. With the limit above 500 MB, a file over 500 MB asks
 before it's attached. Pictures over 20 MB reach the agent as a file path rather than as a picture.
@@ -49,7 +49,7 @@ before it's attached. Pictures over 20 MB reach the agent as a file path rather 
 ## Setups
 
 A **setup** is a saved choice for a kind of job: an engine and model with its thinking level, extensions to leave out,
-and extra instructions. Make setups in **Settings → Setups** and pick one for a space in its **General** tab. Workers
+and extra instructions. Make setups in **Settings → Agents → Setups** and pick one for a space in its **General** tab. Workers
 use their space's setup.
 
 ## Home
@@ -65,7 +65,7 @@ Its role prompt is editable in **Settings → Home**.
 
 ## In the chat
 
-- A path to a file in the chat's folders is a link. Click opens it in your editor (**Settings → Work folder → Open
+- A path to a file in the chat's folders is a link. Click opens it in your editor (**Settings → General → Open
   files with**); right-click shows more.
 - Images an agent writes as `![caption](path)` show inline.
 - Replies render math with KaTeX, bundled so nothing loads from the web.

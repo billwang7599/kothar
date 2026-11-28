@@ -219,7 +219,7 @@ installed copies skip. **Actions → Release → Run workflow** is a dry run tha
 
 ### Secrets (one time)
 
-Under Settings → Secrets and variables → Actions. The job names any that are missing. The repo has them all (the
+Under the repo's Settings → Secrets and variables → Actions. The job names any that are missing. The repo has them all (the
 certificate, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`), and a dry run on `main` passed, so a pushed
 tag does the whole release.
 

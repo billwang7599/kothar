@@ -13,7 +13,8 @@ checkouts there, and in folders you set to **Edit in place**. It can read elsewh
 
 Nothing an agent runs can put up a macOS authorization or keychain dialog. Keychain logins keep working.
 
-Sandboxing is macOS only. On other systems, every command asks.
+Sandboxing is macOS only. On other systems, an engine runs only once you turn on **Allow edits outside the work
+folder, asking first**, and then commands ask before they run.
 
 ## Folder modes
 
@@ -30,8 +31,8 @@ read only.
 
 ## Switches
 
-Each chat's **Permissions** tab has these switches. Their defaults live in **Settings → Work folder**; a pick in a
-chat's tab is for that chat only.
+Each chat has these switches in its **General** tab, under **Permissions**. Their defaults live in
+**Settings → Permissions**; a pick in a chat is for that chat only.
 
 | Switch | On means |
 |---|---|
@@ -40,8 +41,8 @@ chat's tab is for that chat only.
 | **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
 | **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
-| **Let commands use .env files without asking** | Under **More**. Sandboxed commands may read and edit a project's `.env` files. |
-| **Fetch web pages without asking** | Under **More**. Agents read web pages and search without asking. |
+| **Let commands use .env files without asking** | Under **More** in a chat, **Advanced** in Settings. Sandboxed commands may read and edit a project's `.env` files. |
+| **Fetch web pages without asking** | Under **More** in a chat, **Advanced** in Settings. Agents read web pages and search without asking. |
 
 While **Allow all** is on, the other switches are folded away and kept for when you turn it off. It shows an amber
 chip in the chat header. Switch changes apply from the chat's next message.
@@ -55,8 +56,8 @@ every engine, by the sandbox and by Kothar's answers, until you approve the plan
 
 **Allowed SSH hosts** let `ssh`, `scp` and `rsync` to servers you trust (with the key you name) run without asking.
 
-- Set them in **Settings → Work folder** for all spaces, or in a space's **Permissions** tab for that space. A space trusts both
-  lists together.
+- Set them in **Settings → Permissions → Advanced** for all spaces, or in a space's **General** tab, under
+  **Permissions**, for that space. A space trusts both lists together.
 - A card for a command that reaches an SSH server offers **Always allow &lt;host&gt;**, for this space or for all
   spaces. It approves the command and adds the server to that list.
 

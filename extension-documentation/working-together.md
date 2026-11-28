@@ -25,7 +25,7 @@ task needs more than one, combine them on your own, without being asked. […]
 
 It's made from your extension's `name`, the first sentence of its `description` and the names of the tools it offers
 the chat, so a community extension is listed exactly like a built-in one. Only extensions with a tool for the chat are
-listed. The user can change the intro in **Settings → Prompts**, and the Inspector shows the whole section under
+listed. The user can change the intro in **Settings → Agents → Advanced → Prompts**, and the Inspector shows the whole section under
 "What was sent".
 
 ## Workers get your tools too
@@ -103,7 +103,7 @@ const extension = {
 
 While your extension is on for a chat, every engine's tools for those capabilities are off in that chat's sessions,
 on every engine Kothar can switch tools for (Claude Code's `Monitor` and `TaskStop` here). The user still decides: a
-tool they turned back on in Settings → Engines → Tools stays on, and Settings shows "<your extension> instead" next to
+tool they turned back on in Settings → Engines → Advanced stays on, and Settings shows "<your extension> instead" next to
 the tools you replace.
 
 The built-in extensions use it this way:

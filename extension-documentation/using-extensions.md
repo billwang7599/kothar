@@ -65,7 +65,7 @@ a copy button and **Show in Finder**, and how much disk each mode's summaries ta
 ### Notes
 
 Notes are yours, as in Obsidian: Markdown files you write and keep, global or per space. They open in a popup over the
-chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → Shortcuts**) or **Notes** in the sidebar. Esc
+chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → Appearance → Advanced → Shortcuts**) or **Notes** in the sidebar. Esc
 closes it.
 
 - **The popup** lists the notes on the left, this space's and global ones, with a search box that searches names,
@@ -104,7 +104,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   the chat opens it again. The panel is also the **Artifacts** tab in the right sidebar. It shows only this space's
   artifacts (a worker's are its space's); **‹** goes to their list, searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
-  Shortcuts**), opens every space's artifacts in a popup over the chat, from any chat, Home too. **⋯** beside the
+  Appearance → Advanced → Shortcuts**), opens every space's artifacts in a popup over the chat, from any chat, Home too. **⋯** beside the
   heading picks one space; search finds one by title, description or type. Click one to see it there, and its **⋯ →
   Open beside chat** moves it into the panel beside the chat you're in.
 - **One artifact:** **Preview** draws it, **Code** shows its source, **Changes** what its latest version changed.
@@ -154,7 +154,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   extension names all of its hidden text as prompts, including what it sends models outside your turn (Memory's
   summarizer, Deep Research's planner, workers and writer), so its page lists all of it.
 - **Where it's kept:** in each chat's folder, so it goes when the chat is deleted. Each chat keeps its latest 30 turns
-  (Settings → Inspector → Turns to keep), and text that repeats from turn to turn, such as the instructions, is stored
+  (Settings → Extensions → Inspector → Turns to keep), and text that repeats from turn to turn, such as the instructions, is stored
   once.
 - **Activity:** the **Activity** tab lists what Kothar and its extensions did on their own, outside the agent's tool
   calls, newest first, each labelled with who did it and when:
@@ -190,7 +190,7 @@ Deep Research answers a question from many web sources and writes a report with 
   (change the sub-questions in the **Research** tab) or **Cancel**. Nothing is searched until you start. Turn off **Ask
   before starting research** in **Settings → Extensions → Deep Research** to skip this.
 - **The research:** each sub-question goes to a worker, listed under the space while it runs, on your **Searching**
-  models (Settings → Models, a list Deep Research adds) unless you pick another list. Planning models are used only
+  models (Settings → Engines → Models, a list Deep Research adds) unless you pick another list. Planning models are used only
   while Plan is on, since that list is Plan's. Workers use web search and fetch first, and a browser only
   when a page needs one. Each returns findings: a claim, the exact quote that supports it, and the page. Kothar then
   fetches each page itself and keeps a finding only if the quote is on it. A review step then looks for gaps and
@@ -329,7 +329,7 @@ You can still browse and install extensions while the switch is off. They just w
 The **Marketplace** opens in its own window. To open it:
 
 - Click **Browse…** in **Settings → Community hub** or **Settings → Appearance**. It always opens on **All**.
-- Or give it a shortcut in **Settings → Shortcuts**. It has none by default.
+- Or give it a shortcut in **Settings → Appearance → Advanced → Shortcuts**. It has none by default.
 
 The window has a search box and filters at the top: **All**, **Themes** or **Extensions**, and **Everything**,
 **Installed** or **Updates available**. Pick an entry in the list to see its details on the right: its versions, its

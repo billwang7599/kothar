@@ -130,7 +130,7 @@ Kothar, so this needs no other extension:
 - It works in its space's work folder, so it takes no `folders` or `files` of its own. In a space with git folders,
   `checkout: 'own'` gives it a worktree of each on a branch of its own, made from the space's checkout, and its changes
   wait in its report for review (merge, squash, discard or keep); `checkout: 'shared'` has it work in the space's
-  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Workers → Own worktree per
+  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Workers → Own worktree per
   worker** (on by default).
 - It sees its parent's memory as it was at launch.
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares
@@ -148,7 +148,7 @@ Kothar, so this needs no other extension:
 - Its parent must not be archived. An extension may start a worker below a worker (one level, no deeper), so a worker
   that runs your tool can hand parts of it out; the agent's own `spawn_worker` is never offered to workers.
 
-Every running child counts toward **Settings → Workers → Max running per chat**, the same limit `spawn_worker` keeps,
+Every running child counts toward **Settings → Agents → Workers → Max running per chat**, the same limit `spawn_worker` keeps,
 whether it's quiet or not and whichever extension started it. A child started while its parent is at the limit isn't
 refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's workers is done (the
 parent's Activity says so). So start as many as your work needs; don't keep your own count. The user's **Let agents
@@ -271,7 +271,7 @@ background work, where there's no hook to throw from. It needs nothing listed.
 from Kothar: a wait gave up, a browser needs you to log in. It needs nothing listed. Title and body are plain text; a
 title past 120 characters or a body past 400 is cut.
 
-Kothar shows it as it shows its own (**Settings → Appearance → Notifications**): not at all if you turned notifications
+Kothar shows it as it shows its own (**Settings → General → Notifications**): not at all if you turned notifications
 off, and not while you're looking at the chat it names (or that chat's space). Several arriving within a second show as
 one. With `chatId`, clicking it brings Kothar to the front and opens that chat, or the space of a worker. An unknown
 `chatId` throws.
@@ -291,7 +291,7 @@ Don't notify for every step: a note in the chat is for the record, a notificatio
 ## Model calls
 
 `complete({ system, prompt, schema?, timeoutMs })` makes one call to the model picked for summaries in **Settings →
-Models**, on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
+Engines → Models**, on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
 that shape where the engine supports it. It rejects when no engine that's on can make the call.
 
 ```ts
