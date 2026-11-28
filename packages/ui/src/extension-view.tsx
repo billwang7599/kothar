@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
@@ -9,6 +9,7 @@ import { HtmlFrame } from './html-frame.tsx'
 import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
 import { windowExtensionFileUrl } from './connection.ts'
+import { Dots } from './chat/parts.tsx'
 import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
@@ -320,14 +321,29 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
   )
 }
 
+// Why a picking button or menu entry is disabled in a browser tab.
+export const NEEDS_DESKTOP = 'Needs the desktop app'
+
 // A button: asks first or picks a path where it says to, then sends its action, then opens a popup where it says to.
-function ViewButton({ node, act }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act }) {
+// variant: overrides the node's own.
+function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
   const extension = useContext(ExtensionIdContext)
   const pick = node.pick && pickerFor(node.pick.kind)
-  if (node.pick && !pick) return null
+  // A disabled button gets no pointer events, so a span takes the hover.
+  if (node.pick && !pick) {
+    return (
+      <Hint text={NEEDS_DESKTOP}>
+        <span className="inline-flex w-fit" tabIndex={0} data-needs-desktop>
+          <Button variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')} size="small" disabled>
+            {node.label}
+          </Button>
+        </span>
+      </Hint>
+    )
+  }
   const button = (
     <Button
-      variant={node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default'}
+      variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')}
       size="small"
       disabled={node.disabled}
       onClick={async () => {
@@ -392,7 +408,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
   const extension = useContext(ExtensionIdContext)
   if (!node.items.length) return node.empty ? <p className="text-sm text-faint">{node.empty}</p> : null
   return (
-    <ul className="flex flex-col" aria-label={node.label} onKeyDown={moveAlong}>
+    <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong}>
       {node.items.map((item) => {
         // Label and badges share the first line (the badges wrap under it when the row is narrow); the excerpt and the
         // description sit below. Nothing in a row keeps its width, so a long text is cut or wrapped, never pushed past
@@ -401,12 +417,16 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           <>
             {item.dot && <span className={`size-7 shrink-0 self-start mt-7 rounded-full ${DOTS[item.dot]}`} data-tone={item.dot} />}
             <span className="flex min-w-0 flex-1 flex-col gap-2">
-              {/* A path's row stays one line: its folders give way before the badges wrap under it. */}
-              <span className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.path ? '' : 'flex-wrap'}`} data-row-head>
+              {/* A path's row stays one line, its folders giving way, unless the list is narrow: then its badges wrap under it. */}
+              <span className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'}`} data-row-head>
                 {item.path ? (
                   <PathLabel path={item.label} className="max-w-full" />
                 ) : (
-                  <span className={`min-w-0 max-w-full truncate ${item.mono ? 'font-mono text-xs' : ''}`}>
+                  <span
+                    className={`min-w-0 max-w-full ${item.wrap ? '[overflow-wrap:anywhere]' : 'truncate'} ${item.mono ? 'font-mono text-xs' : ''}`}
+                    title={item.wrap || item.hint ? undefined : item.label}
+                    data-row-label
+                  >
                     <Marked text={item.label} marks={item.marks} />
                   </span>
                 )}
@@ -416,6 +436,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   </span>
                 ) : null}
               </span>
+              {item.detail && item.since === undefined && (
+                <span className="hidden min-w-0 truncate text-xs text-muted @max-[360px]:block" title={item.detail} data-detail-under>
+                  {item.detail}
+                </span>
+              )}
               {item.excerpt && (
                 <span className="min-w-0 truncate text-xs text-muted" data-excerpt>
                   <Marked text={item.excerpt.text} marks={item.excerpt.marks} />
@@ -431,7 +456,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
               <Elapsed since={item.since} className="shrink-0 self-start mt-2 font-mono text-xs text-faint" />
             ) : (
               item.detail && (
-                <span className="min-w-0 max-w-[45%] shrink self-start mt-2 truncate font-mono text-xs text-faint" title={item.detail} data-detail>
+                <span
+                  className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate font-mono text-xs text-faint @max-[360px]:hidden"
+                  title={item.detail}
+                  data-detail
+                >
                   {item.detail}
                 </span>
               )
@@ -498,22 +527,35 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   const start = JSON.stringify([node.key, startOf(node)])
   const [typed, setTyped] = useState<{ start: string; values: Record<string, string> }>({ start, values: startOf(node) })
   const values = typed.start === start ? typed.values : startOf(node)
-  const set = (name: string, text: string) => setTyped({ start, values: { ...values, [name]: text } })
+  // A field's error hides once it's typed in, until a new set of errors comes.
+  const errors = JSON.stringify([node.error, node.fields.map((f) => f.error)])
+  const [edited, setEdited] = useState<{ errors: string; names: string[] }>({ errors, names: [] })
+  const editedNames = edited.errors === errors ? edited.names : []
+  const set = (name: string, text: string) => {
+    setTyped({ start, values: { ...values, [name]: text } })
+    if (!editedNames.includes(name)) setEdited({ errors, names: [...editedNames, name] })
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     act({ name: node.submit.action, value: values })
   }
+  const id = useId()
   return (
-    <form className="flex min-w-0 flex-col gap-8" onSubmit={submit}>
+    <form className="flex min-w-0 flex-col gap-8" onSubmit={submit} noValidate>
       {node.fields.map((field) => {
+        const error = editedNames.includes(field.name) ? undefined : field.error
+        const errorId = `${id}-${field.name}-error`
         const shared = {
           'aria-label': field.label,
+          'aria-invalid': error ? true : undefined,
+          'aria-describedby': error ? errorId : undefined,
           value: values[field.name] ?? '',
           placeholder: field.placeholder,
           spellCheck: false,
           onChange: (e: { target: { value: string } }) => set(field.name, e.target.value),
         }
         const mono = field.mono ? 'font-mono' : ''
+        const invalid = error ? 'border-red focus:border-red' : ''
         return (
           <label key={field.name} className="flex min-w-0 flex-col gap-4">
             <Hinted hint={field.hint}>
@@ -521,16 +563,26 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
             </Hinted>
             {(field.rows ?? 1) > 1 ? (
               <textarea
-                className={`min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent ${mono}`}
+                className={`min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent ${mono} ${invalid}`}
                 rows={field.rows}
                 {...shared}
               />
             ) : (
-              <input className={`min-w-0 text-sm ${mono}`} {...shared} />
+              <input className={`min-w-0 text-sm ${mono} ${invalid}`} {...shared} />
+            )}
+            {error && (
+              <span id={errorId} role="alert" className="text-sm text-red" data-field-error>
+                {error}
+              </span>
             )}
           </label>
         )
       })}
+      {node.error && (
+        <p role="alert" className="text-sm text-red [overflow-wrap:anywhere]" data-form-error>
+          {node.error}
+        </p>
+      )}
       <div className="flex items-center gap-8">
         <Button size="small" variant="primary">
           {node.submit.label}
@@ -599,10 +651,95 @@ function Search({ node, act }: { node: SearchNode; act: Act }) {
   )
 }
 
+type SplitNode = Extract<ExtensionView, { type: 'split' }>
+
+// Side by side once there's room; when narrow, one pane at a time if open is set, else the side above main.
+function Split({ node, act }: { node: SplitNode; act: Act }) {
+  // Back shows the side while the item stays open, until a row is picked or open changes.
+  const [list, setList] = useState({ open: node.open, shown: false })
+  const listShown = list.open === node.open && list.shown
+  const pane = node.open === undefined ? undefined : node.open && !listShown ? 'main' : 'side'
+  const narrowHidden = '@max-[559px]:hidden'
+  return (
+    <div className="@container flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split data-pane={pane}>
+        <div
+          data-split-side
+          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-12 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
+          onClickCapture={(e) => {
+            if ((e.target as Element).closest?.('button[data-row]')) setList({ open: node.open, shown: false })
+          }}
+        >
+          <Node node={node.side} act={act} />
+        </div>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
+          {pane === 'main' && (
+            <Button
+              type="button"
+              size="small"
+              variant="ghost"
+              className="w-fit shrink-0 @min-[560px]:hidden"
+              aria-label="Back"
+              data-split-back
+              onClick={() => {
+                setList({ open: node.open, shown: true })
+                if (node.back) act(node.back)
+              }}
+            >
+              ‹ Back
+            </Button>
+          )}
+          <Node node={node.main} act={act} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type SegmentedNode = Extract<ExtensionView, { type: 'segmented' }>
+
+// One option chosen of a few, for switching or filtering a view; drawn like Settings' segmented control.
+function Segmented({ node, act }: { node: SegmentedNode; act: Act }) {
+  return (
+    <div
+      role="group"
+      aria-label={node.label}
+      className="flex w-fit max-w-full min-w-0 flex-wrap gap-2 rounded border bg-bg p-2 shadow-sunken"
+      data-segmented
+    >
+      {node.options.map((option) => {
+        const pressed = option.value === node.value
+        const button = (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={pressed}
+            disabled={option.disabled}
+            className="h-24 min-w-0 truncate rounded-sm px-10 text-sm text-muted transition-[background-color,color] enabled:hover:text-text disabled:text-faint aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+            onClick={() => {
+              if (!pressed) act({ name: node.action, value: option.value })
+            }}
+          >
+            {option.label}
+          </button>
+        )
+        return option.hint ? (
+          <Hint key={option.value} text={option.hint}>
+            {button}
+          </Hint>
+        ) : (
+          button
+        )
+      })}
+    </div>
+  )
+}
+
 // A ⋯ button and its menu: each entry acts as a button does, asking first or picking a path where it says to.
 function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }>; act: Act }) {
-  // An entry that picks a path where there's no picker (a browser tab) isn't drawn, as such a button isn't.
-  const items = node.items.filter((item) => 'type' in item || !item.pick || pickerFor(item.pick.kind))
+  const items = node.items.map((item) =>
+    'type' in item || !item.pick || pickerFor(item.pick.kind) ? item : { ...item, disabled: true, hint: NEEDS_DESKTOP },
+  )
   // No divider at either end or twice in a row, once entries are gone.
   const shown = items.filter(
     (item, i) => !('type' in item) || (i > 0 && i < items.length - 1 && !('type' in items[i - 1]!)),
@@ -787,7 +924,20 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     case 'divider':
       return <hr className="border-border" />
     case 'empty':
-      return <p className="text-sm text-faint">{node.text}</p>
+      if (!node.title && !node.action) return <p className="text-sm text-faint">{node.text}</p>
+      return (
+        <div className="flex min-w-0 flex-col items-start gap-4" data-empty>
+          {node.title && <p className="text-sm font-medium text-muted">{node.title}</p>}
+          <p className="text-sm text-faint">{node.text}</p>
+          {node.action && (
+            <div className="-ml-8 pt-4">
+              <ViewButton node={node.action} act={act} variant="ghost" />
+            </div>
+          )}
+        </div>
+      )
+    case 'segmented':
+      return <Segmented node={node} act={act} />
     case 'form':
       return <Form node={node} act={act} />
     case 'switch':
@@ -795,19 +945,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     case 'picker':
       return <SettingPicker node={node} />
     case 'split':
-      return (
-        // Side by side once there's room; in a narrow panel the side sits above.
-        <div className="@container flex min-h-0 min-w-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split>
-            <div data-split-side className="flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-12">
-              <Node node={node.side} act={act} />
-            </div>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto">
-              <Node node={node.main} act={act} />
-            </div>
-          </div>
-        </div>
-      )
+      return <Split node={node} act={act} />
     case 'search':
       return <Search node={node} act={act} />
     case 'editor':
@@ -939,6 +1077,7 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
 
 // extension: whose view it is, for pictures read from its folders (an editor's files); without it they stay text.
 // showMessage: scrolls the chat the panel belongs to, for a quoted message; without it, a quote doesn't jump.
+// name: the panel's, for "Couldn't show <name>." retry: asks the core to draw it again.
 type ViewerProps = {
   view?: ExtensionView
   error?: string
@@ -947,6 +1086,49 @@ type ViewerProps = {
   reveal?: Reveal
   extension?: string
   showMessage?: ShowMessage
+  name?: string
+  retry?: () => void
+}
+
+// How long a panel may take to draw before it shows it's loading, so a quick one never flashes.
+export const LOADING_DELAY_MS = 150
+
+// Nothing for a moment, then the quiet dots where the view will draw.
+function Loading() {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), LOADING_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div className="flex min-h-24 items-start py-4" aria-busy="true" data-loading>
+      <span className="sr-only">Loading…</span>
+      {late && (
+        <span aria-hidden="true" data-loading-dots>
+          <Dots label="Loading" className="text-faint" />
+        </span>
+      )}
+    </div>
+  )
+}
+
+function Failed({ name, error, retry }: { name?: string; error: string; retry?: () => void }) {
+  return (
+    <div role="alert" className="flex min-w-0 flex-col items-start gap-6" data-panel-failed>
+      <p className="text-sm text-red">Couldn’t show {name ?? 'this panel'}.</p>
+      <details className="min-w-0 max-w-full text-sm">
+        <summary className="w-fit cursor-pointer text-muted hover:text-text">Details</summary>
+        <pre className="mt-4 max-h-240 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+          {error}
+        </pre>
+      </details>
+      {retry && (
+        <Button size="small" variant="ghost" onClick={retry}>
+          Retry
+        </Button>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -955,9 +1137,9 @@ type ViewerProps = {
  */
 export const whileStale = (stale: boolean | undefined) => (stale ? { inert: true, 'aria-busy': true } : {})
 
-export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage }: ViewerProps) {
-  if (error) return <p className="text-sm text-red">{error}</p>
-  if (!view) return <p className="text-sm text-faint">Loading…</p>
+export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry }: ViewerProps) {
+  if (error) return <Failed name={name} error={error} retry={retry} />
+  if (!view) return <Loading />
   return (
     <SetValueContext.Provider value={set}>
       <RevealContext.Provider value={reveal}>

@@ -505,13 +505,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           type: 'row',
           children: [
             { type: 'text', text: 'Depth', small: true, tone: 'muted' },
-            ...DEPTHS.map((d): ExtensionView => ({
-              type: 'button',
-              label: d[0]!.toUpperCase() + d.slice(1),
-              variant: d === depth ? 'primary' : 'ghost',
-              action: { name: 'depth', value: d },
-              hint: depthHint(d, settings.caps),
-            })),
+            {
+              type: 'segmented',
+              label: 'Depth',
+              value: depth,
+              action: 'depth',
+              options: DEPTHS.map((d) => ({ value: d, label: d[0]!.toUpperCase() + d.slice(1), hint: depthHint(d, settings.caps) })),
+            },
           ],
         },
         {
@@ -610,13 +610,22 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           justify: 'between',
           children: [
             {
-              type: 'row',
-              children: [
-                { type: 'button', label: 'All', variant: state.here ? 'ghost' : 'primary', action: { name: 'here', value: false }, hint: 'Research in every space and Home' },
-                { type: 'button', label: short(here, 32), variant: state.here ? 'primary' : 'ghost', action: { name: 'here', value: true }, hint: 'Only research in this space' },
+              type: 'segmented',
+              label: 'Show research from',
+              value: state.here ? 'here' : 'all',
+              action: 'here',
+              options: [
+                { value: 'all', label: 'All', hint: 'Research in every space and Home' },
+                { value: 'here', label: short(here, 32), hint: 'Only research in this space' },
               ],
             },
-            { type: 'button', label: 'New research', action: { name: 'compose' }, hint: 'Research a question in depth, with a cited report' },
+            {
+              type: 'button',
+              label: 'New research',
+              variant: 'primary',
+              action: { name: 'compose' },
+              hint: 'Research a question in depth, with a cited report',
+            },
           ],
         },
         { type: 'search', key: 'research-history', value: state.query, placeholder: 'Search research', label: 'Search research', action: 'search', autofocus: true },
@@ -1057,7 +1066,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             case 'search':
               return void setHistory(spaceId, { query: typeof action.value === 'string' ? action.value : '' })
             case 'here':
-              return void setHistory(spaceId, { here: action.value === true })
+              return void setHistory(spaceId, { here: action.value === 'here' })
             case 'compose':
               return void setHistory(spaceId, { composing: true })
             case 'back':

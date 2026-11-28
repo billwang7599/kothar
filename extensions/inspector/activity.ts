@@ -160,28 +160,20 @@ export function activityView(
     children: [
       { type: 'heading', text: 'Activity', hint: 'What Kothar and its extensions did on their own, outside the agent’s tool calls' },
       {
-        type: 'row',
-        children: SCOPES.map(({ scope: s, label, hint }) => ({
-          type: 'button',
-          label,
-          hint,
-          variant: s === scope ? 'primary' : 'ghost',
-          action: { name: 'scope', value: s },
-        })),
+        type: 'segmented',
+        label: 'Whose activity',
+        value: scope,
+        action: 'scope',
+        options: SCOPES.map(({ scope: s, label, hint }) => ({ value: s, label, hint })),
       },
       ...(kinds.length > 1
         ? [
             {
-              type: 'row' as const,
-              children: [
-                { type: 'button' as const, label: 'All', variant: kind === 'all' ? ('primary' as const) : ('ghost' as const), action: { name: 'kind', value: 'all' } },
-                ...kinds.map((k) => ({
-                  type: 'button' as const,
-                  label: KIND_LABELS[k] ?? k,
-                  variant: k === kind ? ('primary' as const) : ('ghost' as const),
-                  action: { name: 'kind', value: k },
-                })),
-              ],
+              type: 'segmented' as const,
+              label: 'Kind of activity',
+              value: kind,
+              action: 'kind',
+              options: [{ value: 'all', label: 'All' }, ...kinds.map((k) => ({ value: k, label: KIND_LABELS[k] ?? k }))],
             },
           ]
         : []),

@@ -62,8 +62,8 @@ A `ExtensionPanel` has:
 | `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
 | `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'` or `'gauge'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
-| `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel shows the error. |
-| `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. |
+| `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
+| `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
 | `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
@@ -105,16 +105,17 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
-| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?` | A button. With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button isn't drawn, so offer another way too, such as a form for a typed path. |
+| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?` | A button. With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?` | Code or output. See below. |
 | `divider` | none | A line. |
-| `form` | `fields`, `submit`, `cancel?`, `key?` | Text fields the user fills in. See below. |
-| `empty` | `text` | A quiet placeholder, such as "No processes". |
+| `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
+| `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
+| `segmented` | `label`, `value`, `action`, `options` | A segmented control: one of a few options chosen, for switching what a view shows or filtering it. See below. |
 | `switch` | `setting`, `label?`, `hint?`, `disabled?` | A switch for one of the extension's boolean `spaceSettings`. See below. |
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
-| `split` | `side`, `main` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. In a narrow panel `side` sits above `main`. |
+| `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
 | `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
 | `html` | `html`, `label`, `web?`, `height?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
@@ -133,6 +134,20 @@ multi-line box. Kothar keeps what's typed in the window until the user submits, 
 as any button does. A form whose `key` or starting values change starts over, so give an edit form the key of what it
 edits.
 
+**Errors** show by the form, not in a notice in the corner. If your `onAction` throws for a form's submit, Kothar
+draws the panel again with the error's message above the form's buttons. Give the thrown error a `field` property
+naming one of the fields, and the message shows under that field instead. What the user typed is kept, and a field's
+error hides once they type in it. You can also set `error` on the form, or on a field, yourself.
+
+```ts
+import type { ExtensionAction } from '@kothar/extension-api'
+
+function save(action: ExtensionAction) {
+  const { name } = (action.value ?? {}) as { name?: string }
+  if (!name?.trim()) throw Object.assign(new Error('A note needs a name.'), { field: 'name' })
+}
+```
+
 ```ts
 {
   type: 'form',
@@ -145,6 +160,52 @@ edits.
   cancel: { label: 'Cancel', action: { name: 'cancel' } },
 }
 ```
+
+### Empty states
+
+An `empty` view is one quiet sentence. Give it a short `title` and the one thing to do about it as `action`, a
+`button` view (drawn as a quiet button, whatever its `variant`):
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const noPlan: ExtensionView = {
+  type: 'empty',
+  title: 'No plan yet',
+  text: 'Ask for a change with Plan first on, and the agent proposes a plan for you to approve.',
+  action: { type: 'button', label: 'Use Plan first', action: { name: 'planFirst' } },
+}
+```
+
+### Segmented controls
+
+Use a `segmented` view for choices that switch or filter a view, such as **Preview / Code / Changes** or **All / This
+space**, and keep `primary` buttons for the view's one real action. The chosen option is drawn pressed, and screen
+readers hear each as a pressed or unpressed button. Picking another sends `{ name: action, value: option.value }`.
+Each option is `{ value, label, hint?, disabled? }`; `label` names the group for screen readers.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const show: ExtensionView = {
+  type: 'segmented',
+  label: 'Show',
+  value: 'preview',
+  action: 'tab',
+  options: [
+    { value: 'preview', label: 'Preview' },
+    { value: 'code', label: 'Code' },
+  ],
+}
+```
+
+### Splits in a narrow window
+
+A `split` is side by side when there's room. When it's narrow (under about 560 px, a popup in a small window), set
+`open` and it shows one pane at a time: with `open: true` (something is picked), `main` with a **Back** button above
+it; with `open: false`, only `side`. Back shows `side` again and sends `back`, if you give one, such as an action that
+closes the open item. Picking a row in `side` shows `main` again. Without `open`, a narrow split shows `side` above
+`main`.
 
 **Tones** colour text, badges and dots: `normal`, `muted`, `faint`, `accent`, `success`, `warning`, `error`. They follow
 the user's theme.
@@ -211,8 +272,9 @@ Each item in a `list` has:
 | Field | What it is |
 |---|---|
 | `key` | Unique within the list. |
-| `label` | The row's main text. |
-| `detail` | A second, quieter line or column. |
+| `label` | The row's main text. It's cut to one line when the row is short of room, whole on hover. |
+| `wrap` | The label wraps onto as many lines as it needs instead, for rows that are prose, such as a plan's steps. |
+| `detail` | A second, quieter column, for something short such as a count. The label wins: the detail takes at most about a third of the row, and in a row under about 360 px it goes under the label instead. |
 | `since` | A live time since this moment (epoch ms), shown in place of `detail`, such as `5s`, `2m 5s` or `1h 2m`. |
 | `mono` | Show the label in a monospace font. |
 | `badges` | `{ text, tone?, hint? }[]` |

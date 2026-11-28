@@ -319,7 +319,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             {
               type: 'button',
               label: 'New note',
-              variant: 'primary',
+              variant: offerNew ? 'normal' : 'primary',
               action: { name: 'new', value: scopeFor },
               ...(spaceNotes && { hint: 'In this space. A global note, for every space, is in ⋯' }),
             },
@@ -342,7 +342,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               {
                 type: 'button' as const,
                 label: `New note “${query}”`,
-                variant: (matched.length ? 'ghost' : 'primary') as 'ghost' | 'primary',
+                variant: 'primary' as const,
                 action: { name: 'create', value: { name: query, scope: scopeFor } },
               },
             ]
@@ -363,16 +363,14 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         ...(tags.length
           ? [
               {
-                type: 'row' as const,
-                children: tags.map(
-                  (tag): ExtensionView => ({
-                    type: 'button',
-                    label: `#${tag}`,
-                    variant: tag === state.tag ? 'primary' : 'ghost',
-                    action: { name: 'tag', value: tag === state.tag ? '' : tag },
-                    hint: `${counts.get(tag)} ${counts.get(tag) === 1 ? 'note' : 'notes'}`,
-                  }),
-                ),
+                type: 'segmented' as const,
+                label: 'Show notes tagged',
+                value: state.tag ?? '',
+                action: 'tag',
+                options: [
+                  { value: '', label: 'All' },
+                  ...tags.map((tag) => ({ value: tag, label: `#${tag}`, hint: `${counts.get(tag)} ${counts.get(tag) === 1 ? 'note' : 'notes'}` })),
+                ],
               },
             ]
           : []),
@@ -714,7 +712,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             delete state.renaming
             delete state.auto
           }
-          return { type: 'split', side: side(chat, host, notes, state), main: main(host, chat, open, state, notes) }
+          return {
+            type: 'split',
+            side: side(chat, host, notes, state),
+            main: main(host, chat, open, state, notes),
+            // A note the popup reopened by itself (quiet) leaves the list first when narrow.
+            open: !!open && !state.quiet,
+          }
         },
         async onAction(action: ExtensionAction, chat, { host }) {
           const notes = notesFor(host, chat.id)

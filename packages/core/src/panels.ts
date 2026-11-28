@@ -27,6 +27,43 @@ import type {
 } from './shared.ts'
 import { messageOf } from './util.ts'
 
+type Failed = { action: string; message: string; field?: string }
+
+// Puts a failed action's message into the form whose submit sent it, under the field the error names if any.
+// placed: whether some form sends that action.
+export function withFormError(view: ExtensionView, failed: Failed): { view: ExtensionView; placed: boolean } {
+  let placed = false
+  const walk = (node: ExtensionView): ExtensionView => {
+    if (placed) return node
+    switch (node.type) {
+      case 'form': {
+        if (node.submit.action !== failed.action) return node
+        placed = true
+        if (failed.field && node.fields.some((f) => f.name === failed.field)) {
+          return { ...node, fields: node.fields.map((f) => (f.name === failed.field ? { ...f, error: failed.message } : f)) }
+        }
+        return { ...node, error: failed.message }
+      }
+      case 'stack':
+      case 'row':
+      case 'card':
+      case 'section':
+        return { ...node, children: node.children.map(walk) }
+      case 'split':
+        return { ...node, side: walk(node.side), main: walk(node.main) }
+      default:
+        return node
+    }
+  }
+  const result = walk(view)
+  return { view: result, placed }
+}
+
+const fieldOf = (error: unknown) => {
+  const field = (error as { field?: unknown } | null)?.field
+  return typeof field === 'string' ? field : undefined
+}
+
 export type PanelDeps = {
   extensions: readonly Extension[]
   extensionFor: (id: string) => Extension
@@ -169,15 +206,23 @@ export function openPanels(deps: PanelDeps) {
     const options = setting.type === 'select' ? setting.options : []
     return { ...view, label, value: value as string | number, options }
   }
-  const renderPanel = async (chat: Chat, extension: Extension, panel: ExtensionPanel) => {
+  // failed: an action that just threw, shown in the form that sent it, or else as a notice.
+  const renderPanel = async (chat: Chat, extension: Extension, panel: ExtensionPanel, failed?: Failed & { error: unknown }) => {
     const key = `${chat.info.id}\n${extension.id}\n${panel.id}`
     const turn = (renders.get(key) ?? 0) + 1
     renders.set(key, turn)
     const base = { type: 'extension.panel' as const, chatId: chat.info.id, extension: extension.id, panel: panel.id }
     let shownView: Extract<CoreMessage, { type: 'extension.panel' }>
     try {
-      shownView = { ...base, view: withControls(extension, chat, await panel.render(detailOf(chat), contextOf(extension))) }
+      let view = withControls(extension, chat, await panel.render(detailOf(chat), contextOf(extension)))
+      if (failed) {
+        const shown = withFormError(view, failed)
+        if (shown.placed) view = shown.view
+        else extensionError(extension, failed.error)
+      }
+      shownView = { ...base, view }
     } catch (error) {
+      if (failed) extensionError(extension, failed.error)
       shownView = { ...base, error: messageOf(error) }
     }
     // An older render that finishes late doesn't replace a newer one.
@@ -205,12 +250,14 @@ export function openPanels(deps: PanelDeps) {
   const panelAction = async (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => {
     const { extension, panel } = panelOf(chat, extensionId, panelId)
     if (typeof action?.name !== 'string') throw new Error('A panel action needs a name')
+    let failed: (Failed & { error: unknown }) | undefined
     try {
       await panel.onAction?.(action, detailOf(chat), contextOf(extension))
     } catch (error) {
-      extensionError(extension, error)
+      failed = { action: action.name, message: messageOf(error), field: fieldOf(error), error }
     }
-    if (chats.has(chat.info.id)) await renderPanel(chat, extension, panel)
+    if (chats.has(chat.info.id)) await renderPanel(chat, extension, panel, failed)
+    else if (failed) extensionError(extension, failed.error)
   }
   const answerWait = (chat: Chat, extensionId: string, answer: ExtensionWaitAnswer) => {
     const wait = chat.waits.get(extensionId)

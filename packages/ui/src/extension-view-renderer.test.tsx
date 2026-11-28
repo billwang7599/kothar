@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
+import { Tooltip } from 'radix-ui'
+import { ExtensionViewer, LOADING_DELAY_MS } from './extension-view.tsx'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let host: HTMLElement
+const sent: ExtensionAction[] = []
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  sent.length = 0
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+})
+
+const show = (props: { view?: ExtensionView; error?: string; name?: string; retry?: () => void }) =>
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ExtensionViewer {...props} act={(action) => sent.push(action)} />
+      </Tooltip.Provider>,
+    ),
+  )
+const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === label)!
+const type = (input: HTMLInputElement | HTMLTextAreaElement, text: string) => {
+  const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  act(() => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+test('a segmented control presses the chosen option and sends the others when picked', () => {
+  show({
+    view: {
+      type: 'segmented',
+      label: 'Show',
+      value: 'preview',
+      action: 'tab',
+      options: [
+        { value: 'preview', label: 'Preview' },
+        { value: 'code', label: 'Code' },
+      ],
+    },
+  })
+  const group = host.querySelector('[role="group"]')!
+  expect(group.getAttribute('aria-label')).toBe('Show')
+  expect([...group.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+  act(() => button('Preview').click())
+  expect(sent).toEqual([])
+  act(() => button('Code').click())
+  expect(sent).toEqual([{ name: 'tab', value: 'code' }])
+})
+
+test('a row’s label is whole on hover, its detail takes at most 30% and has a copy for narrow rows', () => {
+  show({
+    view: {
+      type: 'list',
+      items: [
+        { key: 'a', label: 'Add the refunds endpoint', detail: 'Endpoint in src/refunds.ts' },
+        { key: 'b', label: 'Write tests for the endpoint and the button', wrap: true },
+      ],
+    },
+  })
+  const labels = host.querySelectorAll('[data-row-label]')
+  expect(labels[0]!.getAttribute('title')).toBe('Add the refunds endpoint')
+  expect(labels[0]!.className).toContain('truncate')
+  expect(labels[1]!.hasAttribute('title')).toBe(false)
+  expect(labels[1]!.className).not.toContain('truncate')
+  expect(host.querySelector('[data-detail]')!.className).toContain('max-w-[30%]')
+  expect(host.querySelector('[data-detail-under]')!.textContent).toBe('Endpoint in src/refunds.ts')
+  expect(host.querySelector('ul')!.className).toContain('@container')
+})
+
+const form: ExtensionView = {
+  type: 'form',
+  key: 'plan',
+  fields: [
+    { name: 'goal', label: 'Goal', error: 'A plan needs a goal.' },
+    { name: 'tests', label: 'Tests' },
+  ],
+  submit: { label: 'Save', action: 'save' },
+  error: 'Couldn’t save.',
+}
+
+test('a form shows its own error and a field’s under that field, which hides once typed in', () => {
+  show({ view: form })
+  const goal = host.querySelector<HTMLInputElement>('input[aria-label="Goal"]')!
+  expect(goal.getAttribute('aria-invalid')).toBe('true')
+  const fieldError = host.querySelector('[data-field-error]')!
+  expect(fieldError.textContent).toBe('A plan needs a goal.')
+  expect(goal.getAttribute('aria-describedby')).toBe(fieldError.id)
+  expect(host.querySelector('[data-form-error]')!.textContent).toBe('Couldn’t save.')
+  type(goal, 'Refunds')
+  expect(host.querySelector('[data-field-error]')).toBeNull()
+  expect(goal.value).toBe('Refunds')
+  // A new set of errors shows again, and what's typed stays.
+  show({ view: { ...form, fields: [{ name: 'goal', label: 'Goal', error: 'Too long.' }, form.fields[1]!] } })
+  expect(host.querySelector('[data-field-error]')!.textContent).toBe('Too long.')
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Goal"]')!.value).toBe('Refunds')
+})
+
+test('an empty state can carry a title and one quiet button', () => {
+  show({ view: { type: 'empty', text: 'No processes' } })
+  expect(host.innerHTML).toBe('<p class="text-sm text-faint">No processes</p>')
+  show({
+    view: {
+      type: 'empty',
+      title: 'No plan yet',
+      text: 'Ask for a change with Plan first on.',
+      action: { type: 'button', label: 'Use Plan first', variant: 'primary', action: { name: 'planFirst' } },
+    },
+  })
+  expect(host.querySelector('[data-empty]')!.textContent).toContain('No plan yet')
+  const use = button('Use Plan first')
+  expect(use.className).not.toContain('bg-accent')
+  act(() => use.click())
+  expect(sent).toEqual([{ name: 'planFirst' }])
+})
+
+test('a panel that fails to draw names itself, folds the error under Details, and retries', () => {
+  const retry = vi.fn()
+  show({ error: 'TypeError: x is undefined', name: 'Plan', retry })
+  expect(host.querySelector('[role="alert"] p')!.textContent).toBe('Couldn’t show Plan.')
+  expect(host.querySelector('details summary')!.textContent).toBe('Details')
+  expect(host.querySelector('details pre')!.textContent).toBe('TypeError: x is undefined')
+  act(() => button('Retry').click())
+  expect(retry).toHaveBeenCalledOnce()
+  show({ error: 'boom' })
+  expect(host.textContent).toContain('Couldn’t show this panel.')
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Retry')).toBe(false)
+})
+
+test('loading shows nothing for a moment, then quiet dots', () => {
+  vi.useFakeTimers()
+  show({})
+  expect(host.querySelector('[data-loading]')!.textContent).toBe('Loading…')
+  expect(host.querySelector('[data-loading-dots]')).toBeNull()
+  act(() => vi.advanceTimersByTime(LOADING_DELAY_MS))
+  expect(host.querySelector('[data-loading-dots]')).not.toBeNull()
+})
+
+const split = (open: boolean | undefined): ExtensionView => ({
+  type: 'split',
+  open,
+  back: { name: 'close' },
+  side: { type: 'list', items: [{ key: 'a', label: 'A note', action: { name: 'open', value: 'a' } }] },
+  main: { type: 'text', text: 'The note' },
+})
+
+test('a split marks which pane a narrow window shows, and Back returns to the list', () => {
+  show({ view: split(undefined) })
+  expect(host.querySelector('[data-split]')!.hasAttribute('data-pane')).toBe(false)
+  show({ view: split(false) })
+  expect(host.querySelector('[data-split]')!.getAttribute('data-pane')).toBe('side')
+  expect(host.querySelector('[data-split-main]')!.className).toContain('@max-[559px]:hidden')
+  show({ view: split(true) })
+  expect(host.querySelector('[data-split]')!.getAttribute('data-pane')).toBe('main')
+  expect(host.querySelector('[data-split-side]')!.className).toContain('@max-[559px]:hidden')
+  act(() => host.querySelector<HTMLButtonElement>('[data-split-back]')!.click())
+  expect(sent).toEqual([{ name: 'close' }])
+  expect(host.querySelector('[data-split]')!.getAttribute('data-pane')).toBe('side')
+  act(() => button('A note').click())
+  expect(host.querySelector('[data-split]')!.getAttribute('data-pane')).toBe('main')
+})

@@ -161,6 +161,8 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
           extension={panel.extension}
           view={shown?.view}
           error={shown?.error}
+          name={title}
+          retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
           act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
           set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
           reveal={(path) => send({ type: 'reveal', path })}

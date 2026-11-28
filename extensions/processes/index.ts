@@ -585,7 +585,7 @@ export function createProcessesExtension(
       }
       children.push({ type: 'row', justify: 'end', children: [clearButton] })
     }
-    for (const proc of list) children.push({ type: 'list', label: proc.name, items: [rowOf(proc, proc.id === open)] })
+    if (list.length) children.push({ type: 'list', label: 'Processes', items: list.map((proc) => rowOf(proc, proc.id === open)) })
     return { type: 'stack', gap: 'normal', children }
   }
 

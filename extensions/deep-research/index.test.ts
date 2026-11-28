@@ -726,9 +726,9 @@ describe('the Research popup', () => {
     expect(Object.keys(index).sort()).toEqual([`${a}/r1`, `${a}/r4`, `${b}/r2`, `${main}/r3`].sort())
     expect(JSON.stringify(index)).not.toContain('findings')
     // This space only, and search.
-    await act(t, a, { name: 'here', value: true })
+    await act(t, a, { name: 'here', value: 'here' })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Oldest question', 'Stopped question'])
-    await act(t, a, { name: 'here', value: false })
+    await act(t, a, { name: 'here', value: 'all' })
     await act(t, a, { name: 'search', value: 'beta' })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Waiting question'])
     await act(t, a, { name: 'search', value: 'nothing like it' })

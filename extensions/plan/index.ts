@@ -141,14 +141,17 @@ export function parsePlan(text: string | undefined): Plan | undefined {
 export function planFrom(
   input: Record<string, unknown>,
   options: { requireTests: boolean; now: Date; before?: Plan },
-): Plan | { error: string } {
+): Plan | { error: string; field: 'goal' | 'steps' | 'tests' } {
   const goal = isText(input.goal) ? input.goal.trim() : ''
-  if (!goal) return { error: 'A plan needs a goal: one or two sentences on what the change is for.' }
+  if (!goal) return { error: 'A plan needs a goal: one or two sentences on what the change is for.', field: 'goal' }
   const texts = lines(input.steps)
-  if (!texts.length) return { error: 'A plan needs at least one step.' }
+  if (!texts.length) return { error: 'A plan needs at least one step.', field: 'steps' }
   const tests = isText(input.tests) ? input.tests.trim() : lines(input.tests).join('\n')
   if (options.requireTests && !tests) {
-    return { error: 'A plan needs a tests step: say how the change will be tested (which tests to add or run, and what to check by hand).' }
+    return {
+      error: 'A plan needs a tests step: say how the change will be tested (which tests to add or run, and what to check by hand).',
+      field: 'tests',
+    }
   }
   const kept = new Map(options.before?.steps.map((step) => [step.text, step]))
   const steps = texts.map((text): PlanStep => {
@@ -261,12 +264,15 @@ export function createPlanExtension(): Extension {
     const owner = ownerOf(chat)
     const plan = store(host, owner).read()
     if (!plan) {
-      return {
-        type: 'empty',
-        text: chat.worker
-          ? 'Your lead has no plan.'
-          : 'No plan yet. Pick Plan first in the message box’s mode menu, then ask for a change: the agent reads the code and proposes a plan for you to approve.',
-      }
+      if (chat.worker) return { type: 'empty', text: 'Your lead has no plan.' }
+      return host.toggled(chat.id, TOGGLE)
+        ? { type: 'empty', title: 'No plan yet', text: 'Plan first is on: ask for a change, and the agent proposes a plan for you to approve.' }
+        : {
+            type: 'empty',
+            title: 'No plan yet',
+            text: 'Ask for a change with Plan first on, and the agent proposes a plan for you to approve.',
+            action: { type: 'button', label: 'Use Plan first', action: { name: 'planFirst' }, hint: 'Turns on Plan first in the message box' },
+          }
     }
     if (editing.has(owner) && !chat.worker) {
       const proposed = plan.status === 'proposed'
@@ -333,6 +339,7 @@ export function createPlanExtension(): Extension {
       items: plan.steps.map((step, i) => ({
         key: `${i}`,
         label: `${i + 1}. ${step.text}`,
+        wrap: true,
         dot: step.status === 'done' ? 'success' : step.status === 'skipped' ? 'muted' : 'faint',
         ...(step.status === 'skipped' && { badges: [{ text: 'Skipped', tone: 'muted' as const }] }),
         ...(step.note && { detail: step.note }),
@@ -517,6 +524,10 @@ export function createPlanExtension(): Extension {
         onAction(action, chat, { host, values }) {
           if (chat.worker) return
           const owner = chat.id
+          if (action.name === 'planFirst') {
+            host.setToggle(chat.id, TOGGLE, true)
+            return host.refresh(chat.id)
+          }
           if (action.name === 'approve') return approve(host, owner)
           if (action.name === 'cancel') return cancel(host, owner)
           if (action.name === 'edit') {
@@ -539,7 +550,7 @@ export function createPlanExtension(): Extension {
             if (!before) return
             const value = (action.value ?? {}) as Record<string, unknown>
             const next = planFrom(value, { requireTests: values.requireTests !== false, now: host.now(), before })
-            if ('error' in next) return host.error(next.error)
+            if ('error' in next) throw Object.assign(new Error(next.error), { field: next.field })
             plans.write(next)
             editing.delete(owner)
             // A waiting plan's form submits as Approve and start.

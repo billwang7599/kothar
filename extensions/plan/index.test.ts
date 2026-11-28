@@ -298,6 +298,46 @@ describe('Plan', () => {
     expect(JSON.stringify(await t.panel(id))).not.toContain('"type":"form"')
   })
 
+  it('saving the form with an empty goal shows the error under Goal, keeping the form, with no notice', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    t.answer(id, 'edit')
+    await t.settled(id)
+    const seen: CoreMessage[] = []
+    t.core.onMessage((m) => seen.push(m))
+    await t.panelAction(id, { name: 'save', value: { goal: '  ', steps: 'One', files: '', risks: '', tests: 'A test' } })
+    await until(() => seen.some((m) => m.type === 'extension.panel' && m.chatId === id))
+    const drawn = seen.findLast((m) => m.type === 'extension.panel' && m.chatId === id)
+    const form = JSON.stringify(drawn?.type === 'extension.panel' ? drawn.view : undefined)
+    expect(form).toContain('"name":"goal","label":"Goal"')
+    expect(form).toMatch(/"name":"goal"[^}]*"error":"A plan needs a goal/)
+    expect(seen.some((m) => m.type === 'error')).toBe(false)
+    expect(t.stored(id)?.status).toBe('proposed')
+  })
+
+  it('with no plan, the tab offers Use Plan first, which turns the mode on', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    expect(await t.panel(id)).toMatchObject({ type: 'empty', title: 'No plan yet', action: { label: 'Use Plan first', action: { name: 'planFirst' } } })
+    await t.panelAction(id, { name: 'planFirst' })
+    expect(t.isOn(id)).toBe(true)
+    expect(await t.panel(id)).toMatchObject({ type: 'empty', title: 'No plan yet' })
+    expect(await t.panel(id)).not.toHaveProperty('action')
+  })
+
+  it('a plan’s steps wrap instead of being cut', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    const list = JSON.stringify(await t.panel(id))
+    expect(list).toMatch(/"label":"1\. [^"]*","wrap":true/)
+  })
+
   it('after Edit closed the bar, the Plan tab offers Approve, Edit and Cancel', async () => {
     const t = await start()
     const id = t.create('Space')
@@ -414,8 +454,8 @@ describe('Plan', () => {
 describe('planFrom', () => {
   const now = new Date('2026-11-12T10:00:00Z')
   it('needs a goal and steps, and cleans list marks off lines', () => {
-    expect(planFrom({ steps: ['a'], tests: 'x' }, { requireTests: true, now })).toEqual({ error: expect.stringContaining('goal') })
-    expect(planFrom({ goal: 'g', steps: [], tests: 'x' }, { requireTests: true, now })).toEqual({ error: expect.stringContaining('step') })
+    expect(planFrom({ steps: ['a'], tests: 'x' }, { requireTests: true, now })).toEqual({ error: expect.stringContaining('goal'), field: 'goal' })
+    expect(planFrom({ goal: 'g', steps: [], tests: 'x' }, { requireTests: true, now })).toEqual({ error: expect.stringContaining('step'), field: 'steps' })
     const made = planFrom({ goal: 'g', steps: '1. one\n- two\n\n[ ] three', tests: 'x' }, { requireTests: true, now })
     expect('error' in made ? [] : made.steps.map((s) => s.text)).toEqual(['one', 'two', 'three'])
   })

@@ -228,6 +228,8 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
                     extension={panel.extension}
                     view={view}
                     error={shown?.error}
+                    name={panel.title}
+                    retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
                     act={(action) =>
                       send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })
                     }

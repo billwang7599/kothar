@@ -798,9 +798,13 @@ export type ExtensionJson = string | number | boolean | null | ExtensionJson[] |
 
 export type ExtensionListItem = {
   key: string
+  // Cut to one line when the row is short of room, whole on hover; with wrap, it wraps instead.
   label: string
-  // A second, quieter column at the end of the row, for something short such as a count or a status. Long text is cut
-  // (whole on hover); use description for a sentence.
+  // The label wraps onto as many lines as it needs instead of being cut, for rows that are prose, such as a plan's steps.
+  wrap?: boolean
+  // A second, quieter column at the end of the row, for something short such as a count or a status. The label wins:
+  // the detail takes at most about a third of the row, and in a narrow row (under about 360 px) it goes under the label
+  // instead. Long text is cut (whole on hover); use description for a sentence.
   detail?: string
   // A sentence or two under the label, such as what a catalog entry does. Wraps to two lines, whole on hover.
   description?: string
@@ -832,7 +836,7 @@ export type ExtensionListItem = {
 }
 
 // An entry of a menu view: acts as a button does (confirm and pick too; an entry whose pick has no picker, in a
-// browser tab, isn't drawn). checked: a tick before it, such as the order a list is in. danger colours it red.
+// browser tab, is disabled, with "Needs the desktop app" on hover). checked: a tick before it, such as the order a list is in. danger colours it red.
 // { type: 'divider' } draws a line between groups.
 export type ExtensionMenuItem =
   | {
@@ -878,7 +882,8 @@ export type ExtensionView =
       confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
       // Opens the system's picker first, for a folder or a file, with title as its heading. The action is sent with
       // value: the picked path; nothing is sent if the user cancels. The picker exists only in the desktop app: in a
-      // browser tab the button isn't drawn, so offer another way too, such as a form for a typed path.
+      // browser tab the button is drawn disabled, with "Needs the desktop app" on hover, so offer another way too, such
+      // as a form for a typed path.
       pick?: { kind: 'folder' | 'file'; title?: string }
       // Also opens this extension's popup panel (ExtensionPanel.placement 'popup') with this id, after the action is
       // sent, so the popup can draw what the action picked (such as a pop-out of a tab).
@@ -941,17 +946,48 @@ export type ExtensionView =
   // action named submit.action with value { [field name]: text }; cancel sends its action as a button does. value is a
   // field's starting text; rows above 1 make it a multi-line box. A form with a new key (or new starting values) starts
   // over.
+  // error: a sentence in red above the buttons, and a field's error under that field, such as why the last submit
+  // failed. The user's typing is kept. You rarely set them yourself: when the panel's onAction throws for a form's
+  // submit, Kothar draws the panel again with the error's message in that form's error (or, if the thrown error has a
+  // field property naming one of its fields, under that field) instead of a notice in the corner. A field's error
+  // hides once the user types in it.
   | {
       type: 'form'
       key?: string
-      fields: { name: string; label: string; value?: string; placeholder?: string; rows?: number; mono?: boolean; hint?: string }[]
+      fields: {
+        name: string
+        label: string
+        value?: string
+        placeholder?: string
+        rows?: number
+        mono?: boolean
+        hint?: string
+        error?: string
+      }[]
       submit: { label: string; action: string }
       cancel?: { label: string; action: ExtensionAction }
+      error?: string
     }
-  | { type: 'empty'; text: string }
+  // What a panel or list shows when it has nothing: one sentence, quiet. title: a short line above it ("No plan yet").
+  // action: the one thing to do about it, drawn as a quiet button under the sentence (any button view: confirm, pick
+  // and popup work as on a button).
+  | { type: 'empty'; text: string; title?: string; action?: Extract<ExtensionView, { type: 'button' }> }
   // Two columns, for a popup (ExtensionPanel.placement): side is a narrow column on the left, such as a list, and main
-  // takes the rest, such as an editor. Each scrolls on its own. In a narrow panel side sits above main.
-  | { type: 'split'; side: ExtensionView; main: ExtensionView }
+  // takes the rest, such as an editor. Each scrolls on its own. When the split is narrow (under about 560 px, a popup
+  // in a small window) it shows one at a time: with open true (something is picked), main with a Back button above it;
+  // with open false, only the side. Back shows the side again and sends back, if given, such as an action that closes
+  // the open note; picking a row in the side shows main again. Without open, a narrow split shows side above main.
+  | { type: 'split'; side: ExtensionView; main: ExtensionView; open?: boolean; back?: ExtensionAction }
+  // A row of options where one is chosen, for switching what a view shows or filtering it (Preview / Code / Changes,
+  // All / This space), never for actions: drawn as a segmented control, the chosen one pressed. Picking another sends
+  // the action named action with value: its value. label names the group for screen readers.
+  | {
+      type: 'segmented'
+      label: string
+      value: string
+      action: string
+      options: { value: string; label: string; hint?: string; disabled?: boolean }[]
+    }
   // A search box. As the user types it sends the action named action with value: the text (after a short pause), so the
   // panel can draw what matches. key: a new key starts over at value; otherwise what's typed stays as the panel draws
   // again. submit: Enter sends this action with value: the text, at once (such as opening the best match). ArrowDown
