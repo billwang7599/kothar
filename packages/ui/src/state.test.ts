@@ -160,7 +160,7 @@ describe('reduce', () => {
       { kind: 'user', text: 'hi', entry: 0 },
       { kind: 'text', text: 'hello', entry: 2 },
       { kind: 'tool', toolId: 't1', name: 'Bash', summary: 'ls', input: { command: 'ls' }, state: 'done', output: 'README.md' },
-      { kind: 'error', text: 'boom' },
+      { kind: 'error', text: 'boom', entry: 5 },
     ])
   })
 
@@ -180,7 +180,7 @@ describe('reduce', () => {
       ]),
     )
     expect(items(state).slice(-3)).toEqual([
-      { kind: 'error', text: 'Out of usage' },
+      { kind: 'error', text: 'Out of usage', entry: 5 },
       { kind: 'note', text: 'Switched to Spare' },
       { kind: 'user', text: 'hi', entry: 7 },
     ])

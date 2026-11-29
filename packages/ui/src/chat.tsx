@@ -6,6 +6,7 @@ import { draftOf, saveDraft } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
+  failedTurn,
   levelsOf,
   type ThinkingLevel,
   type ClientMessage,
@@ -46,15 +47,48 @@ import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { Composer } from './chat/composer.tsx'
 import { Dots, Row } from './chat/parts.tsx'
-import { ItemView, StreamingText } from './chat/transcript-items.tsx'
+import { ItemView, StreamingText, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { QuoteSelection } from './chat/quote.tsx'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
+import { errorReason } from './chat/error-words.ts'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
 const SLIDER =
   'h-12 w-96 appearance-none border-0 bg-transparent p-0 opacity-35 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-4 [&::-webkit-slider-thumb]:size-10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text'
+/**
+ * The chat's latest failed turn, and what its error offers: Try again while canRetry (one click: it hides until the
+ * turn has run again), Switch account when the engine has more than one.
+ */
+function useFailedTurn(
+  chat: ChatView,
+  accounts: EngineAccounts | undefined,
+  canRetry: boolean,
+  send: (m: ClientMessage) => void,
+  openSettings: (page?: SettingsPage) => void,
+): FailedTurnActions | undefined {
+  const [sentFor, setSentFor] = useState<number>()
+  const turn = useMemo(() => {
+    const logged = (chat.entries ?? []).filter((e) => e.type !== 'thinking.shown')
+    return failedTurn(logged, chat.from ?? 0)
+  }, [chat.entries, chat.from])
+  if (!turn) return undefined
+  const { end, resetsAt } = turn
+  const several = accounts?.engine === chat.engine && accounts.accounts.length > 1
+  const limited = chat.items.some((i) => i.kind === 'error' && i.entry === end && errorReason(i.text, i.errorKind) === 'rate_limit')
+  const retry = () => {
+    setSentFor(end)
+    send({ type: 'chat.retry', chatId: chat.id, entry: end })
+  }
+  return {
+    entry: end,
+    ...(resetsAt && { resetsAt }),
+    ...(canRetry && sentFor !== end && { retry }),
+    ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
+  }
+}
+
 export const JUMP_BELOW_PX = 240
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
@@ -276,7 +310,7 @@ export function Chat(props: ChatProps) {
   const busy = chat.status !== 'idle'
   const asking = chat.status === 'waiting' || requests.length > 0
   const questionWaits = asking && chat.items.some((i) => i.kind === 'question' && i.outcome === 'pending')
-  const steers = offers?.steering === true && (chat.status === 'running' || chat.status === 'waiting')
+  const steers = chat.steers === true
   const canQueue = connected && busy && !archived
   const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly
   const last = chat.items.at(-1)
@@ -325,8 +359,10 @@ export function Chat(props: ChatProps) {
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
+  const failed = useFailedTurn(chat, accounts, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
   const itemProps = {
     chat,
+    ...(failed && { failed }),
     ...(!reduceMotion && { revealOf }),
     contextItems: props.contextStale ? undefined : props.contextItems,
     connected,

@@ -55,7 +55,14 @@ function MessageDetail({ detail, chatId, entry, connected, send, view }: DetailP
         {open && (
           <m.div {...MOTION.collapse}>
             <div className="mt-4 mb-2 rounded border bg-panel p-12 text-left text-text shadow-raised">
-              <ExtensionViewer view={view?.view} error={view?.error} act={NO_ACT} extension={extension} />
+              <ExtensionViewer
+                view={view?.view}
+                error={view?.error}
+                act={NO_ACT}
+                extension={extension}
+                name={detail.label}
+                retry={() => send({ type: 'extension.detail.get', chatId, extension, detail: id, entry })}
+              />
             </div>
           </m.div>
         )}

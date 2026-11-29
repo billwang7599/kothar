@@ -40,7 +40,13 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
   const act = (action: ExtensionAction) => send({ type: 'extension.noteView.action', chatId, extension, noteView: id, key, action })
   return (
     <div className={BOX} data-note-view={`${extension}:${id}`}>
-      <ExtensionViewer view={shown?.view} error={shown?.error} act={act} extension={extension} />
+      <ExtensionViewer
+        view={shown?.view}
+        error={shown?.error}
+        act={act}
+        extension={extension}
+        retry={() => send({ type: 'extension.noteView.get', chatId, extension, noteView: id, key })}
+      />
     </div>
   )
 }

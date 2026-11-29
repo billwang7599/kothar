@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { TurnErrorKind } from '@kothar/extension-api'
 import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -17,8 +18,10 @@ import {
   GLOBAL_CONTEXT,
   PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
+  type ChatEntry,
   type ClientMessage,
   type ComposerToggleInfo,
+  type EngineAccounts,
   type ContextItem,
   type EngineInfo,
   type ModelLists,
@@ -106,6 +109,9 @@ type RenderOptions = {
   modelLists?: ModelLists
   extensionUi?: ComponentProps<typeof Chat>['extensionUi']
   detailViews?: ComponentProps<typeof Chat>['detailViews']
+  accounts?: EngineAccounts
+  openSettings?: (page?: string) => void
+  connected?: boolean
 }
 
 const viewOf = (chat: Partial<ChatView>): ChatView => ({
@@ -143,9 +149,10 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               modelLists={options.modelLists}
               extensionUi={options.extensionUi}
               detailViews={options.detailViews}
-              connected
+              connected={options.connected ?? true}
               send={send}
-              openSettings={() => {}}
+              accounts={options.accounts}
+              openSettings={options.openSettings ?? (() => {})}
               sidebarOpen
               toggleSidebar={() => {}}
               contextOpen={options.contextOpen ?? false}
@@ -1379,7 +1386,7 @@ test('a draft is saved once typing pauses, and a message queued during a turn cl
 test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; otherwise Enter queues', () => {
   const sent: ClientMessage[] = []
   const shimmer = () => container.querySelector('.shimmer')?.textContent
-  render({ status: 'running', items: [USER] }, (m) => sent.push(m), { steering: true })
+  render({ status: 'running', steers: true, items: [USER] }, (m) => sent.push(m), { steering: true })
   expect(shimmer()).toBe('Working… Enter steers it in at the next step')
   type('use y')
   type('then z', { altKey: true })
@@ -1814,4 +1821,78 @@ test('a forget card asks in its own words, lists what goes, and answers with For
   const yes = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Forget')!
   act(() => yes.click())
   expect(sent.at(-1)).toEqual({ type: 'permission.respond', chatId: 'c1', requestId: 'f1', allow: true })
+})
+
+describe('Try again', () => {
+  const at = '2026-11-28T10:00:00.000Z'
+  const failedChat = (error: string, change: { errorKind?: TurnErrorKind; resetsAt?: string } = {}): Partial<ChatView> => {
+    const entries: ChatEntry[] = [
+      { at, type: 'user.message', text: 'Fix it' },
+      { at, type: 'turn.started' },
+      ...(change.resetsAt ? [{ at, type: 'limit.reached' as const, message: error, resetsAt: change.resetsAt }] : []),
+      { at, type: 'turn.completed', error, ...(change.errorKind && { errorKind: change.errorKind }) },
+    ]
+    const end = entries.length - 1
+    return {
+      entries,
+      items: [
+        { kind: 'user', text: 'Fix it', entry: 0 },
+        { kind: 'error', text: error, entry: end, ...(change.errorKind && { errorKind: change.errorKind }) },
+      ],
+    }
+  }
+  const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)
+
+  test('one click sends the latest failed turn again, once, then the button goes', () => {
+    const sent: ClientMessage[] = []
+    render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), (m) => sent.push(m))
+    expect(container.textContent).toContain('overloaded right now')
+    act(() => button('Try again')!.click())
+    expect(button('Try again')).toBeUndefined()
+    act(() => button('Try again')?.click())
+    expect(sent.filter((m) => m.type === 'chat.retry')).toEqual([{ type: 'chat.retry', chatId: 'c1', entry: 2 }])
+  })
+
+  test('says Send again after a Stop', () => {
+    render(failedChat('Interrupted', { errorKind: 'interrupted' }))
+    expect(button('Send again')).toBeDefined()
+    expect(button('Try again')).toBeUndefined()
+  })
+
+  test('shows only where it can work: not while busy, queued, disconnected or with the engine off, nor on an older error', () => {
+    const chat = failedChat('fetch failed')
+    render({ ...chat, status: 'running' })
+    expect(button('Try again')).toBeUndefined()
+    render({ ...chat, queue: [{ id: 'q', text: 'later' }] })
+    expect(button('Try again')).toBeUndefined()
+    render(chat, () => {}, { connected: false })
+    expect(button('Try again')).toBeUndefined()
+    render(chat, () => {}, { engines: [{ id: 'fake', enabled: false, installed: true, signedIn: true }] })
+    expect(button('Try again')).toBeUndefined()
+    const later: NonNullable<ChatView['entries']> = [...chat.entries!, { at, type: 'user.message', text: 'Next' }, { at, type: 'turn.completed' }]
+    render({ entries: later, items: [...chat.items!, { kind: 'user', text: 'Next', entry: 3 }] })
+    expect(button('Try again')).toBeUndefined()
+    render(chat)
+    expect(button('Try again')).toBeDefined()
+  })
+
+  test('a usage limit names when it resets, and offers Switch account when the engine has another', () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const opened: (string | undefined)[] = []
+    const account = (id: string) => ({ id, name: id }) as EngineAccounts['accounts'][number]
+    const accounts: EngineAccounts = { engine: 'fake', active: 'a', apiKeys: false, accounts: [account('a'), account('b')] }
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { accounts, openSettings: (p) => opened.push(p) })
+    expect(container.textContent).toMatch(/usage limit is reached\. It resets (at|tomorrow at) /)
+    act(() => button('Switch account')!.click())
+    expect(opened).toEqual(['engines#accounts-fake'])
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { accounts: { ...accounts, accounts: [account('a')] } })
+    expect(button('Switch account')).toBeUndefined()
+  })
+
+  test('the box says Queue while a held chat waits, even on an engine that steers', () => {
+    render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')
+    render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter steers it')
+  })
 })

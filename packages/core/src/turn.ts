@@ -35,6 +35,7 @@ import { isLive, modeKey, pickedModes, withToggle } from './composer-toggles.ts'
 import {
   allowsAll,
   editsAnywhere,
+  failedTurn,
   IMAGE_TYPES,
   LARGE_ATTACHMENT_BYTES,
   tooBigReason,
@@ -309,6 +310,9 @@ export function openTurns(deps: TurnDeps) {
     if (finish && !isQuitting()) finishTurn(chat, held.error)
   }
 
+  const broadcastStatus = (chat: Chat) =>
+    broadcast({ type: 'chat.status', chatId: chat.info.id, status: chat.status, ...(canSteer(chat) && { steers: true as const }) })
+
   const setStatus = (chat: Chat, status: ChatStatus) => {
     if (chat.status === status || (chat.status === 'stopping' && status !== 'idle')) return
     chat.status = status
@@ -316,7 +320,7 @@ export function openTurns(deps: TurnDeps) {
       chat.waits.clear()
       broadcast({ type: 'chat.waits', chatId: chat.info.id, waits: [] })
     }
-    broadcast({ type: 'chat.status', chatId: chat.info.id, status })
+    broadcastStatus(chat)
     callExtensions('onStatusChanged', (extension, context) => extension.onStatusChanged!(detailOf(chat), status, context))
   }
 
@@ -324,7 +328,9 @@ export function openTurns(deps: TurnDeps) {
     clearTimeout(chat.stopTimer)
     chat.stopTimer = undefined
     const session = chat.session
+    const steered = canSteer(chat)
     chat.session = undefined
+    if (steered) broadcastStatus(chat)
     if (chat.mcpToken) revokeMcp(chat.mcpToken)
     chat.mcpToken = undefined
     session?.close()
@@ -337,11 +343,10 @@ export function openTurns(deps: TurnDeps) {
     // The modes the turn was sent with end with it.
     chat.modes = undefined
     chat.limit = undefined
-    // Why it failed goes to extensions, not the log. A turn the core stopped for its limit shows the limit, not
-    // "Interrupted".
+    // A turn the core stopped for its limit shows the limit, not "Interrupted".
     const { errorKind: engineKind, ...entry } = ended
-    const end = limit && entry.error ? { ...entry, error: limit.message } : entry
     const errorKind = limit && entry.error ? 'rate_limit' : engineKind
+    const end = { ...entry, ...(limit && entry.error && { error: limit.message }), ...(entry.error && errorKind && { errorKind }) }
     if (chat.unsavedText) completeText(chat, end.at, chat.unsavedText)
     chat.unsavedText = ''
     append(chat, end)
@@ -497,6 +502,13 @@ export function openTurns(deps: TurnDeps) {
     setQueue(chat, [...again, ...chat.queue])
     release(chat, false)
     if (chat.status === 'idle') sendQueue(chat)
+  }
+
+  // The user's Try again: the failed turn that ended at entry runs again, only while nothing has run or waits since.
+  const retryFailed = (chat: Chat, entry: number) => {
+    if (chat.status !== 'idle' || chat.held || chat.queue.length || chat.waits.size) return
+    if (failedTurn(chat.entries)?.end !== entry) return
+    retry(chat)
   }
 
   // Carries on a turn that stopped part way, as a turn of its own; queued messages wait for it.
@@ -877,6 +889,7 @@ export function openTurns(deps: TurnDeps) {
       events.ref.session = session
       if (chat.status === 'idle') return session.close()
       chat.session = session
+      if (canSteer(chat)) broadcastStatus(chat)
       session.prompt(prompt, images)
     } catch (error) {
       if (chat.status === 'idle') return
@@ -1308,6 +1321,7 @@ export function openTurns(deps: TurnDeps) {
     respond,
     answer,
     retry,
+    retryFailed,
     continueTurn,
     setStatus,
     setWait,

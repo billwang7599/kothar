@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
-import { Chevron, CopyBlock, CopyButton, ErrorText, MOTION } from '../controls.tsx'
+import { Button, Chevron, CopyBlock, CopyButton, ErrorText, MOTION } from '../controls.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
@@ -41,16 +41,52 @@ const TOOL_STATES: Record<string, string> = {
 const thinkingNow = (chat: ChatView, item: Item) => chat.items.at(-1) === item && chat.status === 'running'
 
 /**
- * A turn's error: a plain sentence, with the engine's own words folded under it. live: it just arrived in this view,
- * so screen readers announce it; one loaded from history isn't.
+ * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
+ * switchAccount: opens Settings at the engine's accounts, for a usage limit.
  */
-function TurnError({ item, live }: { item: Extract<Item, { kind: 'error' }>; live: boolean }) {
+export type FailedTurnActions = { entry: number; resetsAt?: string; retry?: () => void; switchAccount?: () => void }
+
+/** Try again (Send again after a Stop), and Switch account beside it for a usage limit. */
+function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
+  const { retry, switchAccount } = actions
+  if (!retry) return null
+  return (
+    <div className="flex flex-wrap items-center gap-6" data-retry>
+      <Button size="small" onClick={retry}>
+        {stopped ? 'Send again' : 'Try again'}
+      </Button>
+      {switchAccount && (
+        <Button size="small" variant="ghost" onClick={switchAccount}>
+          Switch account
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A turn's error: a plain sentence, with the engine's own words folded under it. live: it just arrived in this view,
+ * so screen readers announce it; one loaded from history isn't. failed: set on the chat's latest failed turn only.
+ */
+function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions }) {
   const [announce] = useState(live)
-  const { sentence, details } = errorWords(item.text, item.errorKind)
-  if (sentence === INTERRUPTED) return <div className="text-sm text-muted">{sentence}</div>
+  const { sentence, details } = errorWords(item.text, item.errorKind, failed?.resetsAt)
+  if (sentence === INTERRUPTED) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-8 text-sm text-muted">
+        {sentence}
+        {failed && <RetryButtons stopped actions={failed} />}
+      </div>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
       <ErrorText>{sentence}</ErrorText>
+      {failed?.retry && (
+        <div className="ml-15">
+          <RetryButtons stopped={false} actions={failed} />
+        </div>
+      )}
       {details && (
         <details className="group ml-15 min-w-0">
           <summary className="flex min-h-24 w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
@@ -102,6 +138,7 @@ type ItemProps = {
   detailViews?: Record<string, PanelView>
   // Extensions' live cards the chat can draw now (ExtensionNoteView); their views are in detailViews.
   noteViews?: readonly NoteViewInfo[]
+  failed?: FailedTurnActions
 }
 
 /** An extension's note drawn as a card, such as an artifact an agent made: click to open it in the extension's panel. */
@@ -262,7 +299,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, de
 }
 
 export function ItemView(props: ItemProps) {
-  const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel } = props
+  const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel, failed } = props
   const promptProps = { chat, connected, send, space, select }
   const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string) =>
     props.messageActions?.length ? (
@@ -341,7 +378,13 @@ export function ItemView(props: ItemProps) {
         </div>
       )
     case 'error':
-      return <TurnError item={item} live={chat.items.at(-1) === item && chat.status !== 'idle'} />
+      return (
+        <TurnError
+          item={item}
+          live={chat.items.at(-1) === item && chat.status !== 'idle'}
+          {...(failed && item.entry === failed.entry && { failed })}
+        />
+      )
     case 'note': {
       const { extension, panel, card } = item
       if (extension && item.view) {

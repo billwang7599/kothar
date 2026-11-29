@@ -452,6 +452,7 @@ function assembleCore(options: {
     return {
       ...withRun(chat),
       status: chat.status,
+      ...(canSteer(chat) && { steers: true as const }),
       entries: chat.entries,
       draft: chat.unsavedText,
       queue: chat.queue,
@@ -789,6 +790,7 @@ function assembleCore(options: {
     sshHostAsked,
     answer,
     retry,
+    retryFailed,
     continueTurn,
     setWait,
     waitsOf,
@@ -1369,6 +1371,7 @@ function assembleCore(options: {
     checkActive,
     setModel,
     sendMessage,
+    retryFailed,
     deleteMessage,
     editMessage,
     undoMessage,

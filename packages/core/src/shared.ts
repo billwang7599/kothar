@@ -731,6 +731,27 @@ export type QueuedMessage = {
   modes?: string[]
 }
 
+// A chat's latest turn that ended with an error, with nothing run since: end and input are where it ended and the
+// message (or worker report) that started it are in the log, resetsAt when the engine said its usage limit lifts.
+export type FailedTurn = { end: number; input: number; resetsAt?: string }
+
+const endsTurn = (entry: ChatEntry) => entry.type === 'turn.completed' || entry.type === 'session.ended'
+
+/** The turn chat.retry sends again, if any. entries: the log, or its latest page, which starts at index from. */
+export function failedTurn(entries: readonly ChatEntry[], from = 0): FailedTurn | undefined {
+  const end = entries.findLastIndex((e) => endsTurn(e) || e.type === 'user.message' || e.type === 'turn.started' || (e.type === 'worker.report' && !e.quiet))
+  const ended = entries[end]
+  if (!ended || !endsTurn(ended) || !('error' in ended) || !ended.error) return undefined
+  let resetsAt: string | undefined
+  for (let i = end - 1; i >= 0; i--) {
+    const entry = entries[i]!
+    if (endsTurn(entry)) return undefined
+    if (entry.type === 'limit.reached' && entry.resetsAt) resetsAt ??= entry.resetsAt
+    if ((entry.type === 'user.message' && !entry.midTurn) || (entry.type === 'worker.report' && !entry.quiet)) return { end: from + end, input: from + i, ...(resetsAt && { resetsAt }) }
+  }
+  return undefined
+}
+
 // An extension's tab in the right sidebar, and an extension's action in the General tab, for one chat.
 // placement, shortcut and launcher as the panel declares them (ExtensionPanel).
 export type PanelTab = {
@@ -784,6 +805,8 @@ export type ComposerToggleInfo = {
 export type ChatState = ChatInfo & {
   run?: Run
   status: ChatStatus
+  // A message sent with steer now goes into the running turn; otherwise it waits for the turn to end.
+  steers?: true
   entries: ChatEntry[]
   // Where entries starts in the chat's log: the UI gets the latest page, and asks for older ones (chat.history).
   // Absent: from the start.
@@ -848,6 +871,9 @@ export type ClientMessage =
   // Removes the user's message at entry and everything after it; replies with chat.undone, for the composer.
   | { type: 'chat.undoMessage'; chatId: string; entry: number }
   | { type: 'chat.interrupt'; chatId: string; force?: boolean }
+  // Sends the failed turn that ended at entry again (failedTurn), while the chat is idle with nothing queued; otherwise,
+  // or once anything has run since, it does nothing, so a second click never sends it twice.
+  | { type: 'chat.retry'; chatId: string; entry: number }
   // trustHost: also add the SSH server the card offered (the entry's sshHost) to the space's Allowed SSH hosts, or
   // Settings' (global). Only with allow.
   | { type: 'permission.respond'; chatId: string; requestId: string; allow: boolean; trustHost?: 'space' | 'global' }
@@ -1012,7 +1038,8 @@ export type CoreMessage =
   | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[] }
   | { type: 'chat.delta'; chatId: string; text: string }
   | { type: 'chat.thinking'; chatId: string; text: string }
-  | { type: 'chat.status'; chatId: string; status: ChatStatus }
+  // steers: see ChatState. Sent again when the turn's session opens or closes.
+  | { type: 'chat.status'; chatId: string; status: ChatStatus; steers?: true }
   | { type: 'chat.queue'; chatId: string; queue: QueuedMessage[] }
   // The chat's usage totals changed: a turn or a one-shot call it asked for reported usage, or (workers) a worker of its
   // was removed and its usage carried up to it.

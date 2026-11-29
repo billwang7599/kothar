@@ -1249,6 +1249,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
             extension={extensionTab.extension}
             view={panelView?.view}
             error={panelView?.error}
+            name={panelTitle}
+            retry={() => send({ type: 'extension.panel.get', chatId, extension: extensionTab.extension, panel: extensionTab.id })}
             act={(action) => send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })}
             set={(key, value) => send({ type: 'extension.space.set', chatId, extension: extensionTab.extension, key, value })}
             reveal={(path) => send({ type: 'reveal', path })}

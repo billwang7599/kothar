@@ -86,7 +86,7 @@ export type Item =
       answers?: Answers
     }
   // errorKind: why it failed, when the entry says (error-words.ts reads the text otherwise).
-  | { kind: 'error'; text: string; errorKind?: TurnErrorKind }
+  | { kind: 'error'; text: string; errorKind?: TurnErrorKind; entry?: number }
   // extension and panel: clicking the note opens that extension's panel, then sends it action. card: drawn as a card,
   // kept in view when the turn's steps fold.
   // view: a live card the extension draws (ExtensionNoteView).
@@ -107,6 +107,7 @@ export type ChatView = ChatInfo & {
   // What the chat runs now, as the core picked it; absent when nothing can run.
   run?: Run
   status: ChatStatus
+  steers?: true
   items: Item[]
   // The part of the log loaded so far (the latest page, and older ones as the view scrolls up), where it starts in
   // the log, and how many items older pages have added in front, so the items shown before keep their place.
@@ -353,7 +354,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
             : i,
       )
       if (!entry.error) return settled
-      return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }) }]
+      return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }), ...at }]
     }
     case 'extension.note': {
       const { text, extension, panel, action, card, view } = entry
@@ -612,7 +613,7 @@ function reduceAll(state: State, action: Action): State {
         ...(c.entries && { entries: withThinking(c.entries, action.text) }),
       }))
     case 'chat.status':
-      return updateChat(state, action.chatId, (c) => ({ ...c, status: action.status }))
+      return updateChat(state, action.chatId, ({ steers: _, ...c }) => ({ ...c, status: action.status, ...(action.steers && { steers: true }) }))
     case 'chat.queue':
       return updateChat(state, action.chatId, (c) => ({ ...c, queue: action.queue }))
     case 'chat.usage': {

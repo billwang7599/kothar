@@ -67,6 +67,7 @@ export type ProtocolDeps = {
 
   // Turns
   sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean) => void
+  retryFailed: (chat: Chat, entry: number) => void
   deleteMessage: (chat: Chat, entry: unknown) => void
   editMessage: (chat: Chat, entry: unknown, text: unknown) => void
   undoMessage: (chat: Chat, entry: unknown) => CoreMessage
@@ -252,6 +253,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'chat.editMessage': (message) => deps.editMessage(chatFor(message.chatId), message.entry, message.text),
     'chat.undoMessage': (message, reply) => reply(deps.undoMessage(chatFor(message.chatId), message.entry)),
     'chat.interrupt': (message) => deps.interrupt(chatFor(message.chatId), message.force === true),
+    'chat.retry': (message) => deps.retryFailed(chatFor(message.chatId), Number(message.entry)),
     'permission.respond': (message) =>
       deps.respond(chatFor(message.chatId), message.requestId, message.allow === true, message.trustHost),
     'question.respond': (message) => deps.answer(chatFor(message.chatId), message.requestId, message.answers),
