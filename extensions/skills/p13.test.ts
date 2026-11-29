@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import type { ExtensionContext, ExtensionView } from '@kothar/extension-api'
+import type { ExtensionContext, ExtensionStorage, ExtensionView } from '@kothar/extension-api'
 import { createSkillsExtension } from './index.ts'
 import { createLibrary } from './library.ts'
 
@@ -83,6 +83,6 @@ it("says what each engine's skills folder holds, offers Copy only with something
 
 it('scans a folder for skills new and had', () => {
   const dir = temp()
-  const library = createLibrary({ dir, read: () => undefined, write: (name, text) => write(join(dir, name), text) })
+  const library = createLibrary({ dir, read: () => undefined, write: (name: string, text: string) => write(join(dir, name), text) } as unknown as ExtensionStorage)
   expect(library.scan(join(dir, 'missing'))).toEqual({ exists: false, fresh: [], have: 0 })
 })
