@@ -59,6 +59,26 @@ export function withFormError(view: ExtensionView, failed: Failed): { view: Exte
   return { view: result, placed }
 }
 
+type Annotation = NonNullable<Extract<ExtensionView, { type: 'diff' }>['annotations']>[number]
+const SEVERITIES = new Set(['error', 'warning', 'info'])
+export const MAX_ANNOTATIONS = 2000
+
+// A diff's annotations with the malformed ones left out: a line that isn't a whole number from 1, an unknown severity,
+// or a message or source that isn't text. At most MAX_ANNOTATIONS.
+export function checkedAnnotations(annotations: unknown): Annotation[] {
+  if (!Array.isArray(annotations)) return []
+  const whole = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1
+  const text = (t: unknown) => typeof t === 'string' && t.length > 0
+  return annotations
+    .filter((a: Partial<Annotation> | null) => {
+      if (!a || typeof a !== 'object' || !whole(a.line) || !SEVERITIES.has(a.severity as string)) return false
+      if (!text(a.message) || !text(a.source)) return false
+      if (a.column !== undefined && !whole(a.column)) return false
+      return (a.rule === undefined || typeof a.rule === 'string') && (a.id === undefined || typeof a.id === 'string')
+    })
+    .slice(0, MAX_ANNOTATIONS)
+}
+
 const fieldOf = (error: unknown) => {
   const field = (error as { field?: unknown } | null)?.field
   return typeof field === 'string' ? field : undefined
@@ -196,6 +216,7 @@ export function openPanels(deps: PanelDeps) {
     if (view.type === 'split') {
       return { ...view, side: withControls(extension, chat, view.side), main: withControls(extension, chat, view.main) }
     }
+    if (view.type === 'diff' && view.annotations !== undefined) return { ...view, annotations: checkedAnnotations(view.annotations) }
     if (view.type !== 'switch' && view.type !== 'picker') return view
     const setting = extension.spaceSettings?.find((s) => s.key === view.setting)
     const kind = view.type === 'switch' ? 'boolean' : 'select'

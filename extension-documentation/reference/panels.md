@@ -109,7 +109,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?` | Code or output. See below. |
-| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?` | A unified diff (git diff's text) the user can review and comment on. See below. |
+| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?`, `annotations?`, `annotationButton?`, `jump?` | A unified diff (git diff's text) the user can review and comment on. See below. |
 | `divider` | none | A line. |
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
@@ -261,7 +261,8 @@ scrolling sideways. Each file's code gets syntax colours by its name's extension
 the words that changed are marked. With `comment`, the user can comment on a line or a range: saving sends
 `{ name: comment, value: { start, end, text } }` (line indexes from 0, as `text.split('\n')` counts them), or
 `{ id, text }` for an edit, and `remove` gets the id of one deleted. `comments` are drawn under their end line; a new
-`key` drops a half-written one.
+`key` drops a half-written one. Deleting a comment shows a toast with **Undo**, which sends `comment` with `{ id, text }`
+of the deleted one: put it back where it was.
 
 A long run of unchanged lines folds to one row, such as **⋯ 42 unchanged lines**, keeping three lines
 beside each change; clicking the row, or Enter on it, opens it. A run with a comment in it stays open. So you can get
@@ -298,8 +299,53 @@ const extension: Extension = {
 export default extension
 ```
 
+`annotations` are problems a checker found in the file, for a diff of one file. Each has a `line` (and an optional
+`column`) in the new file, counted from 1, a `severity` (`'error'`, `'warning'` or `'info'`), a `message`, its
+`source` (the tool, such as ESLint), and an optional `rule` and `id`. One is drawn under the line it names, its severity
+shown as an icon and a word as well as a colour, with the tool and rule. One inside a folded run is counted on the fold's
+row (**⋯ 22 unchanged lines · 1 problem**), and one on a line the diff doesn't show is listed under the diff, by its
+line number, which opens it in the editor when the diff has `open`. Kothar leaves out malformed ones. With
+`annotationButton` (`{ label, action, hint? }`), each annotation that has an `id` gets a small button sending
+`{ name: action, value: id }`, such as to make it a review comment. **N** moves to the next annotation and **Shift+N** to
+the one before, opening folds on the way; past the last (or before the first) it sends `{ name: jump, value: { by } }`,
+`by` being 1 or -1, so you can open the next file with problems, whose diff then starts on its first (or last) one.
+
+Annotations go with the text they were found in: once the file changed, line numbers may have moved, so leave them out
+rather than draw them under lines they may no longer belong to.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const DIFF = 'diff --git a/src/cart.ts b/src/cart.ts\n--- a/src/cart.ts\n+++ b/src/cart.ts\n@@ -1 +1 @@\n-old\n+new\n'
+
+const extension: Extension = {
+  id: 'lint-review',
+  name: 'Lint review',
+  description: 'One diff with the linter’s problems under their lines.',
+  enabledByDefault: false,
+  panels: [
+    {
+      id: 'diff',
+      title: 'Diff',
+      render: () => ({
+        type: 'diff',
+        key: 'cart',
+        text: DIFF,
+        annotations: [{ line: 1, column: 1, severity: 'error', message: 'Missing semicolon', source: 'ESLint', rule: 'semi', id: 'p1' }],
+        annotationButton: { label: 'Comment', action: 'note-problem' },
+      }),
+      onAction(action, chat, { host }) {
+        if (action.name === 'note-problem') host.note(chat.id, `Problem ${String(action.value)} noted`)
+      },
+    },
+  ],
+}
+
+export default extension
+```
+
 From the keyboard the diff is one Tab stop: ↑ and ↓ move between lines and folds, Shift+↑ or Shift+↓ takes a range, C
-or Enter starts a comment (Enter on a fold opens it), O opens the line in the editor, ⌘Enter saves a comment, and Esc
+or Enter starts a comment (Enter on a fold opens it), O opens the line in the editor, N and Shift+N move between annotations, ⌘Enter saves a comment, and Esc
 backs out one step. A diff longer than 800 lines (or `maxLines`) shows the
 first part with **Showing 800 of N lines · Show more**.
 

@@ -58,6 +58,30 @@ diff in a large view:
   again.
 - **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
   open the file at that line.
+- **Deleting a comment** you haven't sent shows **Undo** for a few seconds.
+
+**Run checks** runs the repo's own linters and type checkers in its checkout and shows what they find on the diff:
+
+- It runs ESLint, Biome and `tsc` for JavaScript and TypeScript, Ruff, mypy and Pyright for Python, `cargo clippy` for
+  Rust and `go vet` for Go, each only when the repo is set up for it (its config file, or its entry in `package.json`
+  or `pyproject.toml`) and the tool is installed, in the repo's `node_modules` or virtualenv or on your `PATH`. Kothar
+  never installs anything; a tool the repo uses but you haven't installed is listed as not run. Add your own commands,
+  such as `npm run lint`, under **Settings → Extensions → Git → Custom check commands**: any `path:line:col` in what
+  they print becomes a problem.
+- Checks run only when you click, unless you turn on **Run checks after each turn** there. **Stop checks** ends a run;
+  what it found so far is kept. Each tool has a time limit, and one that fails shows its own error, with its output
+  under **Details**, while the others' results still show.
+- A problem on a line of the diff shows under that line, with the tool and its rule. One inside a folded run is counted
+  on the fold's row, and one elsewhere in a changed file is listed under its diff. File rows count them ("2 errors,
+  1 warning"), and so does the repo's heading. Press N in a diff to go to the next problem, or Shift+N to the previous
+  one, across files.
+- Problems in files the change didn't touch are listed after the files, under **In files this change didn't touch**.
+  Kothar doesn't run the checks on the base too, so it can't tell whether the change caused them. Click one to open it
+  in your editor at its line.
+- **Comment** on a problem, **Comment on all** of a file's, or **Add all as comments** makes them review comments on
+  their lines. **Send** then sends them with your other comments; nothing is sent by itself.
+- Once files change after a run, its results stay but say **From before the latest change**, with **Run again**. Lines
+  may have moved, so the problems are listed, not shown under lines.
 
 ## After a restart
 

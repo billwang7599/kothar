@@ -938,7 +938,14 @@ export type ExtensionView =
   // it's given (a popup's main column). Long runs of unchanged lines fold to one row the user can open, so a diff with
   // plenty of context (git diff -U25) still reads short. open: each line's number opens it in the user's editor,
   // sending the action named open with value { line }: its line number in the new file (a removed line's, where it
-  // was); call host.openInEditor from it.
+  // was); call host.openInEditor from it. Deleting a comment offers Undo, which sends comment with { id, text } of the
+  // deleted one: put it back where it was.
+  // annotations: problems a checker found in the file (a diff of one file), each drawn under the line its line number
+  // names in the new file, its severity as an icon and a word. One inside a folded run is counted on the fold's row;
+  // one on a line the diff doesn't show is listed under the diff. N moves to the next one (Shift+N the previous),
+  // opening folds on the way; past the last (or before the first) it sends the action named jump with value { by: 1 }
+  // (or -1), such as to open the next file with problems. annotationButton: a small button on each annotation that has
+  // an id, sending its action with value: that id, such as to make it a comment.
   | {
       type: 'diff'
       key: string
@@ -949,6 +956,9 @@ export type ExtensionView =
       maxLines?: number
       fill?: boolean
       open?: string
+      annotations?: ExtensionDiffAnnotation[]
+      annotationButton?: { label: string; action: string; hint?: string }
+      jump?: string
     }
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
@@ -1095,6 +1105,18 @@ export type ExtensionView =
 // A comment on lines of a diff view. start and end index the diff's lines (from 0); without start, the lines it was on
 // aren't in the diff any more, and label says where it was ("a.txt, line 4").
 export type ExtensionDiffComment = { id: string; text: string; start?: number; end?: number; label?: string }
+
+// A problem on a line of a diff's file: line (and column) in the new file, from 1; source: the tool that found it, such
+// as ESLint; rule: its rule or code.
+export type ExtensionDiffAnnotation = {
+  line: number
+  column?: number
+  severity: 'error' | 'warning' | 'info'
+  message: string
+  source: string
+  rule?: string
+  id?: string
+}
 
 // Libraries an html view's page can load from Kothar, offline:
 // - react: React 19 and ReactDOM. The page puts its component in <script type="text/jsx"> (JSX and TypeScript work;

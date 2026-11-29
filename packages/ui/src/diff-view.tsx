@@ -1,6 +1,6 @@
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import type { ExtensionAction, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
-import { Button, Hint } from './controls.tsx'
+import type { ExtensionAction, ExtensionDiffAnnotation, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
+import { Button, Hint, showToast } from './controls.tsx'
 import { highlightLines, languageOfPath, type Run } from './highlight.ts'
 import { changedWords, type Span } from './word-diff.ts'
 
@@ -376,7 +376,7 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
             </Button>
           )}
           {node.remove && (
-            <Button size="small" variant="ghost" onClick={() => act({ name: node.remove!, value: comment.id })}>
+            <Button size="small" variant="ghost" onClick={() => removeComment(comment, node, act)}>
               Delete
             </Button>
           )}
@@ -385,6 +385,61 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
     </div>
   )
 }
+
+/** Deletes a comment, with an Undo that sends it back as an edit of its id, which the extension puts back in place. */
+function removeComment(comment: ExtensionDiffComment, node: DiffNode, act: Act) {
+  act({ name: node.remove!, value: comment.id })
+  if (!node.comment) return
+  showToast({ message: 'Comment deleted', action: { label: 'Undo', run: () => act({ name: node.comment!, value: { id: comment.id, text: comment.text } }) } })
+}
+
+const SEVERITY: Record<ExtensionDiffAnnotation['severity'], { icon: string; word: string; tone: string; box: string }> = {
+  error: { icon: '⊗', word: 'Error', tone: 'text-red', box: 'border-red/30 bg-red/5' },
+  warning: { icon: '⚠', word: 'Warning', tone: 'text-amber', box: 'border-amber/30 bg-amber/5' },
+  info: { icon: 'ⓘ', word: 'Info', tone: 'text-accent', box: 'border-accent/30 bg-accent/5' },
+}
+
+const problemName = (a: ExtensionDiffAnnotation) => `${SEVERITY[a.severity].word}: ${a.message} (${a.source}${a.rule ? ` ${a.rule}` : ''})`
+
+/** One annotation: its severity as an icon and a word, its message, and the tool and rule. at: a button naming its line. */
+function Problem({ a, k, node, act, at }: { a: ExtensionDiffAnnotation; k: number; node: DiffNode; act: Act; at?: number }) {
+  const s = SEVERITY[a.severity]
+  return (
+    <div
+      tabIndex={-1}
+      data-problem={k}
+      aria-label={problemName(a)}
+      className={`flex min-w-0 flex-wrap items-center gap-x-8 gap-y-2 border-y px-8 py-4 font-sans text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${s.box}`}
+    >
+      {at !== undefined &&
+        (node.open ? (
+          <Button size="small" variant="ghost" onClick={() => act({ name: node.open!, value: { line: at } })} aria-label={openHint(at)}>
+            Line {at}
+          </Button>
+        ) : (
+          <span className="shrink-0 text-xs text-faint">Line {at}</span>
+        ))}
+      <span className={`shrink-0 font-medium ${s.tone}`}>
+        <span aria-hidden="true">{s.icon}</span> {s.word}
+      </span>
+      <span className="min-w-0 flex-1 wrap-anywhere text-text">{a.message}</span>
+      <span className="min-w-0 text-xs wrap-anywhere text-faint">
+        {a.source}
+        {a.rule ? ` · ${a.rule}` : ''}
+      </span>
+      {node.annotationButton && a.id && (
+        <Hint text={node.annotationButton.hint}>
+          <Button size="small" variant="ghost" onClick={() => act({ name: node.annotationButton!.action, value: a.id })}>
+            {node.annotationButton.label}
+          </Button>
+        </Hint>
+      )}
+    </div>
+  )
+}
+
+// The way N last left a diff, so the next file's diff starts on its first problem (or Shift+N's on its last).
+let jumping: { by: 1 | -1; until: number } | undefined
 
 const COMMENT_HINT = 'Comment on this line (C). Shift-click another, or Shift+↑/↓, to take the lines between.'
 const openHint = (line: number) => `Open line ${line} in your editor (O)`
@@ -435,6 +490,25 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const inFold = new Set<number>()
   for (const [from, to] of folds) for (let k = from + 1; k <= to; k++) inFold.add(k)
   const isFold = (i: number) => folds.has(i)
+  const lineIndex = useMemo(() => {
+    const at = new Map<number, number>()
+    lines.forEach((l, i) => l.kind !== 'del' && l.new !== undefined && !at.has(l.new) && at.set(l.new, i))
+    return at
+  }, [lines])
+  const inline = new Map<number, number[]>()
+  const elsewhere: number[] = []
+  ;(node.annotations ?? []).forEach((a, k) => {
+    const i = lineIndex.get(a.line)
+    if (i !== undefined && i < showing) inline.set(i, [...(inline.get(i) ?? []), k])
+    else elsewhere.push(k)
+  })
+  elsewhere.sort((x, y) => node.annotations![x]!.line - node.annotations![y]!.line)
+  const order = [...[...inline.entries()].sort(([x], [y]) => x - y).flatMap(([i, ks]) => ks.map((k) => ({ k, i }))), ...elsewhere.map((k) => ({ k, i: Infinity }))]
+  const foldProblems = (from: number, to: number) => {
+    let n = 0
+    for (const [i, ks] of inline) if (i >= from && i <= to) n += ks.length
+    return n
+  }
   const can = (i: number) => !!node.comment && !!shown[i] && commentable(shown[i]!) && !isFold(i) && !inFold.has(i)
   const stop = (i: number) => can(i) || isFold(i)
   const first = shown.findIndex((_, i) => stop(i))
@@ -459,6 +533,49 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     rows.current.get(focusing.current)?.focus()
     focusing.current = undefined
   })
+  const problemFocus = useRef<number>(undefined)
+  useEffect(() => {
+    if (problemFocus.current === undefined) return
+    box.current?.querySelector<HTMLElement>(`[data-problem="${problemFocus.current}"]`)?.focus()
+    problemFocus.current = undefined
+  })
+  const focusProblem = (k: number) => {
+    const i = order.find((o) => o.k === k)?.i
+    const fold = i === undefined ? undefined : [...folds].find(([from, to]) => i >= from && i <= to)
+    if (fold) setOpened(new Set([...opened, foldId(shown[fold[0]]!)]))
+    problemFocus.current = k
+    box.current?.querySelector<HTMLElement>(`[data-problem="${k}"]`)?.focus()
+  }
+  useEffect(() => {
+    if (!jumping || jumping.until < Date.now() || !order.length) return
+    const by = jumping.by
+    jumping = undefined
+    focusProblem((by === 1 ? order[0] : order.at(-1))!.k)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once a new diff arrives, not on every draw
+  }, [node.key, order.length])
+  const jump = (by: 1 | -1, from: Element) => {
+    const problem = from.closest('[data-problem]')?.getAttribute('data-problem')
+    const line = from.closest('[data-line], [data-fold]')
+    const at = line ? Number(line.getAttribute('data-line') ?? line.getAttribute('data-fold')) : by === 1 ? -1 : Infinity
+    let next: number
+    if (problem !== null && problem !== undefined) next = order.findIndex((o) => o.k === Number(problem)) + by
+    else if (by === 1) next = order.findIndex((o) => o.i > at)
+    else next = order.findLastIndex((o) => o.i <= at)
+    if (next < 0 || next >= order.length) {
+      if (!node.jump) return
+      jumping = { by, until: Date.now() + 5000 }
+      act({ name: node.jump, value: { by } })
+      return
+    }
+    focusProblem(order[next]!.k)
+  }
+  const boxKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.key !== 'n' && e.key !== 'N') || e.metaKey || e.ctrlKey || e.altKey) return
+    if (!(e.target instanceof Element) || e.target.closest('textarea, input, [contenteditable="true"]')) return
+    if (!order.length && !node.jump) return
+    e.preventDefault()
+    jump(e.shiftKey ? -1 : 1, e.target)
+  }
   const setFocusing = (i: number) => {
     focusing.current = i
     rows.current.get(i)?.focus()
@@ -555,6 +672,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
       ref={box}
       className={`scroll-inset scroll-inset-tight flex min-w-0 flex-col overflow-x-hidden overflow-y-auto rounded border bg-bg font-mono text-xs leading-[1.5] ${node.fill ? 'min-h-0 flex-1' : 'max-h-480'}`}
       data-diff={node.key}
+      onKeyDown={boxKeys}
     >
       {loose.length > 0 && (
         <div className="flex flex-col gap-2 py-4">
@@ -575,6 +693,8 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
             const to = folds.get(i)!
             const n = to - i + 1
             const where = shown[i]!.new !== undefined ? `, lines ${shown[i]!.new}–${shown[to]!.new}` : ''
+            const inside = foldProblems(i, to)
+            const problems = inside ? ` · ${inside} ${inside === 1 ? 'problem' : 'problems'}` : ''
             return (
               <div key={i} role="listitem" className="min-w-0">
                 <button
@@ -582,14 +702,17 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
                   type="button"
                   data-fold={i}
                   tabIndex={node.comment ? (i === at ? 0 : -1) : 0}
-                  aria-label={`Show ${n} unchanged lines${where}`}
+                  aria-label={`Show ${n} unchanged lines${where}${problems}`}
                   className="flex min-h-24 w-full min-w-0 items-center gap-8 bg-raised/60 px-8 text-left font-sans text-xs text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                   onClick={() => openFold(i)}
                   onKeyDown={(e) => keys(i, e)}
                   onFocus={() => i !== at && setCursor(i)}
                 >
                   <span aria-hidden="true" className="shrink-0 text-faint">⋯</span>
-                  <span className="min-w-0 truncate">{n.toLocaleString('en-US')} unchanged lines</span>
+                  <span className="min-w-0 truncate">
+                    {n.toLocaleString('en-US')} unchanged lines
+                    {problems && <span className="text-amber">{problems}</span>}
+                  </span>
                 </button>
               </div>
             )
@@ -666,6 +789,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
                 )}
                 <LineCode line={line} painted={painted.get(i)} />
               </div>
+              {inline.get(i)?.map((k) => <Problem key={`p${k}`} a={node.annotations![k]!} k={k} node={node} act={act} />)}
               {byEnd.get(i)?.map((c) => <Comment key={c.id} comment={c} node={node} act={act} />)}
               {draft && draft.end === i && node.comment && (
                 <CommentBox
@@ -684,6 +808,14 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
           )
         })}
       </div>
+      {elsewhere.length > 0 && (
+        <div className="flex flex-col gap-2 border-t py-4" data-problems-elsewhere>
+          <span className="px-8 font-sans text-xs text-faint">On other lines of this file</span>
+          {elsewhere.map((k) => (
+            <Problem key={`p${k}`} a={node.annotations![k]!} k={k} node={node} act={act} at={node.annotations![k]!.line} />
+          ))}
+        </div>
+      )}
       {cut > 0 && (
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t px-8 py-6 font-sans text-sm text-muted" data-diff-more>
           <span>
