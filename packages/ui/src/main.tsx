@@ -298,16 +298,16 @@ function App() {
     setGetStartedSelf(false)
     spaceMadeInGetStarted.current = false
   }, [getStartedSelf])
-  // The chats there were, so a space that's just been made (and selected) gets the message box's focus.
+  // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
     if (!state.loaded) return
     const known = knownChats.current
     knownChats.current = new Set(state.chats.map((c) => c.id))
     if (!known || !state.selectedId || known.has(state.selectedId)) return
-    wantComposerFocus(state.selectedId)
+    select(state.selectedId)
     if (getStarted) spaceMadeInGetStarted.current = true
-  }, [state.loaded, state.chats, state.selectedId, getStarted])
+  }, [state.loaded, state.chats, state.selectedId, getStarted, select])
   // The New space flow: the folder picker in the desktop app, else the name dialog.
   const newSpace = useCallback(() => {
     if (window.kothar) void newChatFromFolder()

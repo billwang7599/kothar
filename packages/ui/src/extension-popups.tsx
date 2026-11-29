@@ -273,7 +273,7 @@ function PopupResizer({ id, title, box, saved }: { id: string; title: string; bo
       tabIndex={0}
       aria-label={`Resize ${title}`}
       data-dragging={dragging || undefined}
-      className="absolute right-0 bottom-0 z-10 size-16 cursor-nwse-resize rounded-br-xl text-faint transition-colors hover:text-accent focus-visible:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-dragging:text-accent"
+      className="absolute right-0 bottom-0 z-10 size-16 cursor-nwse-resize rounded-br-xl text-faint transition-[color] hover:text-accent focus-visible:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-dragging:text-accent"
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.preventDefault()
