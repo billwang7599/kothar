@@ -162,6 +162,8 @@ type PopupState = {
   jump?: { key: string; line: number }
   // Every tag shows, not just the most used.
   allTags?: boolean
+  // How many times the popup was opened from its launcher or keys, so each opening's search box starts empty.
+  opens?: number
 }
 
 const listedNote = (note: Note) => ({ name: note.name, description: note.description, scope: note.scope, path: note.path })
@@ -357,7 +359,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         },
         {
           type: 'search',
-          key: chat.id,
+          key: `${chat.id}:${state.opens ?? 0}`,
           value: state.query,
           placeholder: 'Search or make a note',
           action: 'search',
@@ -765,6 +767,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         onOpen(chat) {
           const state = stateOf(chat.id)
           state.query = ''
+          state.opens = (state.opens ?? 0) + 1
           delete state.deleted
           delete state.notice
           delete state.renaming

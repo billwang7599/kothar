@@ -80,6 +80,7 @@ it('opens from its launcher with an empty search and the last note quiet, so the
   const reopened = await panel({ opened: true })
   const search = searchIn(reopened)
   expect(search?.type === 'search' && [search.value, !!search.autofocus]).toEqual(['', true])
+  expect(search?.type === 'search' && typing?.type === 'search' && search.key !== typing.key).toBe(true)
   expect(reopened.type === 'split' && reopened.open).toBe(false)
 })
 
