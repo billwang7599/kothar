@@ -573,29 +573,31 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   }
   const dirty = JSON.stringify(values) !== JSON.stringify(startOf(node))
   const cancel = node.cancel
-  const escaped = useRef(false)
-  const ref = useEscCancels<HTMLFormElement>(
-    () => {
-      if (!cancel) return
-      escaped.current = true
-      act(cancel.action)
-    },
-    { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?' },
-  )
+  // How the form was cancelled: from inside it (its focus is the form's to hand back), or from a confirm.
+  const cancelled = useRef<'inside' | 'outside'>(undefined)
+  const formNode = useRef<HTMLFormElement | null>(null)
+  const leave = () => {
+    if (!cancel) return
+    cancelled.current = formNode.current?.contains(document.activeElement) ? 'inside' : 'outside'
+    act(cancel.action)
+  }
+  const ref = useEscCancels<HTMLFormElement>(leave, { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?' })
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
   useEffect(() => {
+    formNode.current = ref.current
     const panel = ref.current?.closest<HTMLElement>(PANEL)
     return () => {
-      if (!escaped.current || !panel) return
+      const how = cancelled.current
+      if (!how || !panel) return
       const lost = () => !document.activeElement || document.activeElement === document.body
-      const restore = () => {
-        if (!lost()) return
-        if (opener && opener !== document.body && opener.isConnected) opener.focus()
-        if (lost() && panel.isConnected) focusPanel(panel)
+      const restore = (always: boolean) => {
+        if (!always && !lost()) return
+        if (opener && opener !== document.body && opener.isConnected && !opener.closest('[inert]')) opener.focus()
+        if ((document.activeElement !== opener || lost()) && panel.isConnected) focusPanel(panel)
       }
       // Again once a confirm that asked first has closed and handed focus back to the field that's gone.
-      setTimeout(restore, 0)
-      setTimeout(restore, 250)
+      setTimeout(() => restore(how === 'inside'), 0)
+      setTimeout(() => restore(false), 250)
     }
   }, [opener, ref])
   // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, before the dock's own Esc.
@@ -609,7 +611,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   const back = async () => {
     if (!cancel) return
     if (dirty && cancel.confirm && !(await confirm(cancel.confirm))) return
-    act(cancel.action)
+    leave()
   }
   const id = useId()
   return (

@@ -211,3 +211,41 @@ describe('Esc in a form outside a dialog', () => {
     expect(narrowed).toEqual(['dock'])
   })
 })
+
+describe('Back on a form', () => {
+  const rename: ExtensionView = {
+    type: 'form',
+    key: 'rename',
+    fields: [{ name: 'title', label: 'Title', value: 'Release notes' }],
+    submit: { label: 'Rename', action: 'rename' },
+    cancel: { label: 'Cancel', action: { name: 'renaming', value: false } },
+  }
+
+  // A panel whose ⋯ button opens the form, as a note's Rename… does.
+  function Panel() {
+    const [renaming, setRenaming] = useState(false)
+    return (
+      <div role="dialog" aria-label="Notes">
+        <input aria-label="Search notes" />
+        <button type="button" aria-label="More for Release notes" onClick={() => setRenaming(true)}>
+          ⋯
+        </button>
+        {renaming && <ExtensionViewer view={rename} act={(action) => action.name === 'renaming' && setRenaming(false)} />}
+      </div>
+    )
+  }
+
+  test('Cancel on an untouched form gives focus back to what opened it', async () => {
+    show(<Panel />)
+    const more = container.querySelector<HTMLButtonElement>('[aria-label="More for Release notes"]')!
+    more.focus()
+    act(() => more.click())
+    const cancel = button(container, 'Cancel')
+    cancel.focus()
+    act(() => cancel.click())
+    await settle()
+    await act(() => new Promise((r) => setTimeout(r, 300)))
+    expect(container.querySelector('form')).toBeNull()
+    expect(document.activeElement).toBe(more)
+  })
+})
