@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, Hint, MOTION, Select, Switch, useEscCancels } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -543,6 +543,15 @@ function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['but
 
 type FormNode = Extract<ExtensionView, { type: 'form' }>
 
+// What holds a view: a dock, a tab, a popup or a Settings page.
+const PANEL = '[data-dock], [role=tabpanel], [role=dialog], aside'
+
+// Moves focus to the panel itself, for when what opened a cancelled form is gone; it takes focus without a Tab stop.
+function focusPanel(panel: HTMLElement) {
+  if (!panel.hasAttribute('tabindex')) panel.tabIndex = -1
+  panel.focus({ preventScroll: true })
+}
+
 const startOf = (node: FormNode) => Object.fromEntries(node.fields.map((f) => [f.name, f.value ?? '']))
 
 // Fields keep what's typed until submit; a form with a new key or new starting values starts over.
@@ -564,11 +573,36 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   }
   const dirty = JSON.stringify(values) !== JSON.stringify(startOf(node))
   const cancel = node.cancel
-  const ref = useEscCancels<HTMLFormElement>(() => cancel && act(cancel.action), {
-    active: !!cancel,
-    dirty,
-    ask: cancel?.confirm ?? 'Discard what you typed?',
-  })
+  const ref = useEscCancels<HTMLFormElement>(
+    () => {
+      if (!cancel) return
+      escaped.current = document.activeElement?.closest<HTMLElement>(PANEL) ?? null
+      act(cancel.action)
+    },
+    { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?' },
+  )
+  const escaped = useRef<HTMLElement | null>(null)
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
+  useEffect(
+    () => () => {
+      const panel = escaped.current
+      if (!panel) return
+      setTimeout(() => {
+        if (document.activeElement && document.activeElement !== document.body) return
+        if (opener && opener !== document.body && opener.isConnected) opener.focus()
+        else if (panel.isConnected) focusPanel(panel)
+      }, 0)
+    },
+    [opener],
+  )
+  // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, before the dock's own Esc.
+  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Escape' || !cancel || e.defaultPrevented || e.nativeEvent.isComposing) return
+    if (escapeClaimed(e.nativeEvent)) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
   const back = async () => {
     if (!cancel) return
     if (dirty && cancel.confirm && !(await confirm(cancel.confirm))) return
@@ -576,7 +610,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   }
   const id = useId()
   return (
-    <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} noValidate>
+    <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} onKeyDown={onKeyDown} noValidate>
       {node.fields.map((field) => {
         const error = editedNames.includes(field.name) ? undefined : field.error
         const errorId = `${id}-${field.name}-error`

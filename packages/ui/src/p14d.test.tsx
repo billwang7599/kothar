@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import type { ExtensionSetting, ExtensionView } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionSetting, ExtensionView } from '@kothar/extension-api'
 import { ConfirmDialog } from './controls.tsx'
 import { ExtensionViewer, SettingsLinkContext } from './extension-view.tsx'
 import { ExtensionSettingRow } from './settings/extensions.tsx'
@@ -37,6 +37,8 @@ function show(node: ReactNode) {
   )
 }
 
+const settle = () => act(async () => {})
+const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
 const button = (scope: ParentNode, name: string) => [...scope.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement
 
 function typeInto(box: HTMLInputElement | HTMLTextAreaElement, text: string) {
@@ -130,4 +132,80 @@ test('a Settings link in a view is a 24 px target', () => {
     </SettingsLinkContext.Provider>,
   )
   expect(button(container, 'Add servers and keys in Settings').className).toContain('min-h-24')
+})
+
+describe('Esc in a form outside a dialog', () => {
+  const form: ExtensionView = {
+    type: 'form',
+    key: 'plan',
+    fields: [{ name: 'goal', label: 'Goal', value: 'Add dark mode', rows: 2 }],
+    submit: { label: 'Save', action: 'save' },
+    cancel: { label: 'Back', action: { name: 'stopEditing' }, confirm: { text: 'Discard your changes?', ok: 'Discard', danger: true } },
+  }
+  const plan: ExtensionView = { type: 'stack', children: [{ type: 'text', text: 'Add dark mode' }, { type: 'button', label: 'Edit', action: { name: 'edit' } }] }
+
+  // A dock whose view goes back to the plan once the form is cancelled, and which narrows on Esc as the real one does.
+  function Dock({ acted, narrowed }: { acted: ExtensionAction[]; narrowed: string[] }) {
+    const [editing, setEditing] = useState(true)
+    return (
+      <aside data-dock="plan" onKeyDown={(e) => !e.defaultPrevented && e.key === 'Escape' && narrowed.push('dock')}>
+        <ExtensionViewer
+          view={editing ? form : plan}
+          act={(action) => {
+            acted.push(action)
+            if (action.name === 'stopEditing') setEditing(false)
+          }}
+        />
+      </aside>
+    )
+  }
+
+  test('cancels a clean form at once, and the dock keeps its width', async () => {
+    const acted: ExtensionAction[] = []
+    const narrowed: string[] = []
+    show(<Dock acted={acted} narrowed={narrowed} />)
+    const box = container.querySelector('textarea')!
+    box.focus()
+    const event = key(box, 'Escape')
+    await settle()
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    expect(acted).toEqual([{ name: 'stopEditing' }])
+    expect(event.defaultPrevented).toBe(true)
+    expect(narrowed).toEqual([])
+    expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(container.querySelector('aside'))
+  })
+
+  test('asks first when something was typed, and Cancel keeps the typing', async () => {
+    const acted: ExtensionAction[] = []
+    show(<Dock acted={acted} narrowed={[]} />)
+    const box = container.querySelector('textarea')!
+    typeInto(box, 'Add dark mode and a toggle')
+    box.focus()
+    key(box, 'Escape')
+    expect(dialog()!.textContent).toContain('Discard your changes?')
+    act(() => button(dialog()!, 'Cancel').click())
+    await settle()
+    expect(acted).toEqual([])
+    expect(box.value).toBe('Add dark mode and a toggle')
+    box.focus()
+    key(box, 'Escape')
+    act(() => button(dialog()!, 'Discard').click())
+    await settle()
+    expect(acted).toEqual([{ name: 'stopEditing' }])
+  })
+
+  test('does nothing in a form without cancel', () => {
+    const acted: ExtensionAction[] = []
+    const narrowed: string[] = []
+    show(
+      <aside onKeyDown={(e) => !e.defaultPrevented && e.key === 'Escape' && narrowed.push('dock')}>
+        <ExtensionViewer view={{ ...form, cancel: undefined }} act={(action) => acted.push(action)} />
+      </aside>,
+    )
+    const event = key(container.querySelector('textarea')!, 'Escape')
+    expect(acted).toEqual([])
+    expect(event.defaultPrevented).toBe(false)
+    expect(narrowed).toEqual(['dock'])
+  })
 })
