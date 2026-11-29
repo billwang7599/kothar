@@ -51,6 +51,18 @@ const looksBinary = (data: Buffer) => data.subarray(0, 8000).includes(0)
 // home: the user's home folder, where engines keep their skills; host.home unless a test passes its own.
 export type SkillsOptions = { home?: string; env?: Record<string, string | undefined>; fetch?: Fetch }
 
+/** A path under the home folder as ~/…, so a card shows where it is without the user's name. */
+export const homePath = (path: string, home: string) => (path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
+
+/** A folder's path, shortened, with the full one on hover and Show in Finder by the full one. */
+const folderRow = (dir: string, home: string, tone?: 'faint'): ExtensionView => ({
+  type: 'row',
+  children: [
+    { type: 'text', text: homePath(dir, home), mono: true, small: true, hint: dir, ...(tone && { tone }) },
+    { type: 'button', label: 'Show in Finder', variant: 'ghost', action: { name: 'reveal', value: dir } },
+  ],
+})
+
 export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   const homeOf = (host: ExtensionHost) => options.home ?? host.home
   const env = options.env ?? process.env
@@ -87,7 +99,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     throw new Error(`No skill named ${name || '(none)'} is on. Skills that are: ${on.join(', ') || 'none'}`)
   }
 
-  const skillCard = (skill: Skill): ExtensionView => ({
+  const skillCard = (skill: Skill, home: string): ExtensionView => ({
     type: 'card',
     title: skill.id,
     open: false,
@@ -98,7 +110,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     children: [
       { type: 'text', text: skill.description },
       { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
-      { type: 'text', text: skill.dir, mono: true, small: true, reveal: true },
+      folderRow(skill.dir, home),
       {
         type: 'row',
         children: [
@@ -122,14 +134,14 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   })
 
   // A library folder agents can't use, open so its error shows, with a way to remove it.
-  const invalidCard = (skill: InvalidSkill): ExtensionView => ({
+  const invalidCard = (skill: InvalidSkill, home: string): ExtensionView => ({
     type: 'card',
     title: skill.id,
     open: true,
     badges: [{ text: 'Invalid', tone: 'error', hint: "Agents don't see it until its SKILL.md is fixed" }],
     children: [
       { type: 'text', text: `Agents don't see it: ${skill.error}. Fix its SKILL.md, or delete it.`, tone: 'warning' },
-      { type: 'text', text: skill.dir, mono: true, small: true, reveal: true },
+      folderRow(skill.dir, home),
       {
         type: 'row',
         children: [
@@ -147,7 +159,6 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
 
   // One row per engine skills folder: what copying it would bring, or why there's nothing to copy.
   const sourceRows = (library: Library, home: string): ExtensionView => {
-    const short = (dir: string) => (dir.startsWith(`${home}/`) ? `~${dir.slice(home.length)}` : dir)
     return {
       type: 'list',
       label: "Copy from an engine's skills folder",
@@ -155,7 +166,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const scan = library.scan(source.dir)
         const kept = scan.have ? `${scan.have} already in Kothar` : ''
         const description = !scan.exists
-          ? `No skills folder at ${short(source.dir)}`
+          ? `No skills folder at ${homePath(source.dir, home)}`
           : scan.fresh.length
             ? [`${scan.fresh.length} new`, kept].filter(Boolean).join(', ')
             : kept
@@ -304,9 +315,9 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                   text: `Your skills (${count})`,
                   hint: 'Agents see the name and description of each one that is on, and read the rest when a task fits it.',
                 },
-                { type: 'text', text: library.root, mono: true, small: true, tone: 'faint', reveal: true },
+                folderRow(library.root, homeOf(host), 'faint'),
                 ...(skills.length || broken.length
-                  ? [...skills.map(skillCard), ...broken.map(invalidCard)]
+                  ? [...skills.map((s) => skillCard(s, homeOf(host))), ...broken.map((s) => invalidCard(s, homeOf(host)))]
                   : [{ type: 'empty' as const, text: 'No skills yet. Import some below, or ask an agent to make one.' }]),
               ],
             },
@@ -351,6 +362,13 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             return library.setOn(String(value), action.name === 'on')
           case 'delete':
             return library.remove(String(value))
+          case 'reveal': {
+            const dir = String(value)
+            if (dir !== library.root && !library.list().some((s) => s.dir === dir) && !library.invalid().some((s) => s.dir === dir)) {
+              throw new Error(`${homePath(dir, homeOf(context.host))} isn't in your skills`)
+            }
+            return context.host.reveal(dir)
+          }
           case 'import': {
             const from = typeof value === 'string' ? value : value && typeof value === 'object' && !Array.isArray(value) ? String(value.from ?? '') : ''
             return runImport(context, from.trim() || 'nothing', () => importAny(library, fetcher, homeOf(context.host), from))
