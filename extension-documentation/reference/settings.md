@@ -40,14 +40,16 @@ const reminders: Extension = {
 export default reminders
 ```
 
-Every setting has a `key`, a `label` and an optional `description`, plus one of these types:
+Every setting has a `key`, a `label` and an optional `description`, plus one of these types. Settings shows the
+description's first sentence under the label and the whole of it on hover, so lead with what the setting does; a
+description with a link (`https://…`) shows whole.
 
 | `type` | Extra fields | Value |
 |---|---|---|
 | `boolean` | `default: boolean` | A switch. |
 | `number` | `default: number`, optional `min`, `max`, `integer`, `empty` | A number field. |
 | `select` | `options: { value, label }[]`, `default` | A picker. Values are strings or numbers. |
-| `text` | `default: string`, optional `rows` | A text field; `rows` is how many lines it shows. |
+| `text` | `default: string`, optional `rows` | A text box `rows` lines tall (4 if left out). `rows: 1` draws a one-line field, saved on Enter as well as when you leave it. |
 
 Any setting can also take `requires: '<extension id>'`: while that extension is off, Settings greys the setting out with
 "Needs the … extension" and the extension reads its default. See

@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import type { ExtensionSetting, ExtensionView } from '@kothar/extension-api'
+import { ConfirmDialog } from './controls.tsx'
+import { ExtensionViewer, SettingsLinkContext } from './extension-view.tsx'
+import { ExtensionSettingRow } from './settings/extensions.tsx'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+beforeEach(() => {
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+function show(node: ReactNode) {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            {node}
+            <ConfirmDialog />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+}
+
+const button = (scope: ParentNode, name: string) => [...scope.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement
+
+function typeInto(box: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  const proto = box instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype
+  act(() => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(box, text)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+const key = (target: Element, name: string) => {
+  const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+  act(() => void target.dispatchEvent(event))
+  return event
+}
+
+describe('an extension setting row', () => {
+  const row = (setting: ExtensionSetting, value: string | boolean = '', saved: unknown[] = []) =>
+    show(<ExtensionSettingRow setting={setting} value={value} disabled={false} save={(v) => saved.push(v)} />)
+
+  test('shows its description’s first sentence, and the whole of it on hover', () => {
+    row({
+      key: 'cleanup',
+      label: 'Remove merged checkouts',
+      type: 'boolean',
+      default: true,
+      description: 'Deletes a space’s checkout and its local branch once merged; never one with uncommitted changes. Checks every hour.',
+    })
+    const text = container.textContent!
+    expect(text).toContain('Deletes a space’s checkout and its local branch once merged; never one with uncommitted changes.')
+    expect(text).not.toContain('Checks every hour.')
+    expect(container.querySelector('[data-hint]')?.textContent).toBe('Remove merged checkouts')
+  })
+
+  test('a one-sentence description has no hover', () => {
+    row({ key: 'k', label: 'Only in spaces', type: 'boolean', default: true, description: 'Skip Home and workers.' })
+    expect(container.textContent).toContain('Skip Home and workers.')
+    expect(container.querySelector('[data-hint]')).toBeNull()
+  })
+
+  test('a description with a link shows whole, link and all', () => {
+    row({ key: 'k', label: 'Key', type: 'text', default: '', rows: 1, description: 'Paste your key. Get one at https://example.com/keys today.' })
+    expect(container.textContent).toContain('Paste your key. Get one at')
+    expect(container.querySelector('a[href="https://example.com/keys"]')).toBeTruthy()
+    expect(container.querySelector('[data-hint]')).toBeNull()
+  })
+
+  describe('a text setting with rows: 1', () => {
+    const setting: ExtensionSetting = { key: 'catalog', label: 'Catalog address', type: 'text', default: 'https://registry.example/v0', rows: 1 }
+
+    test('is a one-line field, not a text box', () => {
+      row(setting, 'https://registry.example/v0')
+      expect(container.querySelector('textarea')).toBeNull()
+      expect(container.querySelector('input[type="text"]')?.getAttribute('aria-label')).toBe('Catalog address')
+    })
+
+    test('saves on Enter', () => {
+      const saved: unknown[] = []
+      row(setting, 'https://registry.example/v0', saved)
+      const box = container.querySelector<HTMLInputElement>('input[type="text"]')!
+      typeInto(box, 'https://mcp.internal/v0')
+      key(box, 'Enter')
+      expect(saved).toEqual(['https://mcp.internal/v0'])
+    })
+
+    test('saves on leaving it, and an emptied field goes back to the default', () => {
+      const saved: unknown[] = []
+      row(setting, 'https://mcp.internal/v0', saved)
+      const box = container.querySelector<HTMLInputElement>('input[type="text"]')!
+      typeInto(box, 'https://mcp.other/v0')
+      act(() => box.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+      expect(saved).toEqual(['https://mcp.other/v0'])
+      typeInto(box, '')
+      act(() => box.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+      expect(saved.at(-1)).toBe('')
+      expect(box.value).toBe('https://registry.example/v0')
+    })
+
+    test('other rows keep the text box', () => {
+      row({ ...setting, rows: 3 })
+      expect(container.querySelector('textarea')?.getAttribute('rows')).toBe('3')
+    })
+  })
+})
+
+test('a Settings link in a view is a 24 px target', () => {
+  const view: ExtensionView = { type: 'link', text: 'Add servers and keys in Settings', url: 'kothar:settings/extension:mcp' }
+  show(
+    <SettingsLinkContext.Provider value={() => {}}>
+      <ExtensionViewer view={view} act={() => {}} />
+    </SettingsLinkContext.Provider>,
+  )
+  expect(button(container, 'Add servers and keys in Settings').className).toContain('min-h-24')
+})

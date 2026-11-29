@@ -397,6 +397,8 @@ function BlockedLine({ text }: { text: string }) {
 const shown = (setting: ExtensionSetting, value: ExtensionSettingProps['value']) =>
   setting.type === 'number' && setting.empty && value === setting.empty.value ? '' : String(value)
 
+// One extension setting. Its description's first sentence shows in the row and the whole of it on hover; one with a
+// link shows whole, so the link can be clicked.
 export function ExtensionSettingRow({ id, setting, value, disabled, blocked, save }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
@@ -404,16 +406,18 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
     setWas(value)
     setDraft(shown(setting, value))
   }
+  const text = setting.description?.trim()
+  const withLink = !!text && HAS_LINK.test(text)
+  const short = text && !withLink ? firstSentence(text) : undefined
   const row = (control: ReactNode, below?: ReactNode) => (
     <SettingRow
       id={id}
       name={setting.label}
-      // An explanation shows on hover; one with a link stays in the row, so the link can be clicked.
-      hint={setting.description && !HAS_LINK.test(setting.description) ? setting.description : undefined}
+      hint={short && short !== text ? text : undefined}
       description={
-        ((setting.description && HAS_LINK.test(setting.description)) || blocked) && (
+        (text || blocked) && (
           <>
-            {setting.description && HAS_LINK.test(setting.description) && linked(setting.description)}
+            {withLink ? linked(text) : short}
             {blocked && <BlockedLine text={blocked} />}
           </>
         )
@@ -445,16 +449,30 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
           Reset to default
         </Button>
       ),
-      <textarea
-        className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
-        aria-label={setting.label}
-        rows={setting.rows ?? 4}
-        spellCheck={false}
-        value={draft}
-        disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-      />,
+      setting.rows === 1 ? (
+        <input
+          className="block w-full px-8 py-6 font-mono text-sm focus:border-accent disabled:text-muted"
+          aria-label={setting.label}
+          type="text"
+          spellCheck={false}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && commit()}
+        />
+      ) : (
+        <textarea
+          className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
+          aria-label={setting.label}
+          rows={setting.rows ?? 4}
+          spellCheck={false}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+        />
+      ),
     )
   }
   if (setting.type === 'select') {

@@ -2,13 +2,16 @@
 // installed), Settings greys the setting out and says why ("Needs the Browser extension"), Kothar refuses to change it,
 // and the extension reads its default instead of the saved value (context.values), so a run that had it on carries on
 // as if it were off. The saved value comes back when the other extension does.
+// description: Settings shows its first sentence under the label and the whole of it on hover, so lead with what the
+// setting does. One with a link (https://…) shows whole.
 export type ExtensionSetting = { key: string; label: string; description?: string; requires?: string } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
   | { type: 'number'; default: number; min?: number; max?: number; integer?: boolean; empty?: { value: number; placeholder: string } }
   | { type: 'boolean'; default: boolean }
-  // A blank value means the default.
+  // A blank value means the default. rows: the box's height in lines (4 if left out); 1 draws a one-line field,
+  // saved on Enter as well as on leaving it.
   | { type: 'text'; default: string; rows?: number }
 )
 
