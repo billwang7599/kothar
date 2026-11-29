@@ -193,6 +193,8 @@ describe('Esc in a form outside a dialog', () => {
     act(() => button(dialog()!, 'Discard').click())
     await settle()
     expect(acted).toEqual([{ name: 'stopEditing' }])
+    await act(() => new Promise((r) => setTimeout(r, 300)))
+    expect(document.activeElement).toBe(container.querySelector('aside'))
   })
 
   test('does nothing in a form without cancel', () => {

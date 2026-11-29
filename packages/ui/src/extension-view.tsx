@@ -573,28 +573,31 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   }
   const dirty = JSON.stringify(values) !== JSON.stringify(startOf(node))
   const cancel = node.cancel
+  const escaped = useRef(false)
   const ref = useEscCancels<HTMLFormElement>(
     () => {
       if (!cancel) return
-      escaped.current = document.activeElement?.closest<HTMLElement>(PANEL) ?? null
+      escaped.current = true
       act(cancel.action)
     },
     { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?' },
   )
-  const escaped = useRef<HTMLElement | null>(null)
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
-  useEffect(
-    () => () => {
-      const panel = escaped.current
-      if (!panel) return
-      setTimeout(() => {
-        if (document.activeElement && document.activeElement !== document.body) return
+  useEffect(() => {
+    const panel = ref.current?.closest<HTMLElement>(PANEL)
+    return () => {
+      if (!escaped.current || !panel) return
+      const lost = () => !document.activeElement || document.activeElement === document.body
+      const restore = () => {
+        if (!lost()) return
         if (opener && opener !== document.body && opener.isConnected) opener.focus()
-        else if (panel.isConnected) focusPanel(panel)
-      }, 0)
-    },
-    [opener],
-  )
+        if (lost() && panel.isConnected) focusPanel(panel)
+      }
+      // Again once a confirm that asked first has closed and handed focus back to the field that's gone.
+      setTimeout(restore, 0)
+      setTimeout(restore, 250)
+    }
+  }, [opener, ref])
   // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, before the dock's own Esc.
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Escape' || !cancel || e.defaultPrevented || e.nativeEvent.isComposing) return
