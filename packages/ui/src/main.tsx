@@ -27,7 +27,7 @@ import { inboxEntries, openNotice, toggleInbox } from './inbox.ts'
 import { waitingCardKeys } from './chat/waiting-card.ts'
 import { InboxPopup } from './inbox-popup.tsx'
 import { placedLaunchers, useLauncherPlace } from './launchers.ts'
-import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, showsFor, useDock } from './panel-tab.ts'
+import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, setSideOpener, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
@@ -97,8 +97,6 @@ function App() {
     seenRef.current = { chats: state.chats, selectedId: state.selectedId }
   })
   const openRef = useRef((_chatId: string) => {})
-  // Shows the right sidebar, for an extension that opens one of its tabs (host.showPanel).
-  const showTabRef = useRef((_side: Side) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
@@ -115,9 +113,7 @@ function App() {
         if (!showsFor(chats, selectedId, action.chatId)) return
         const id = extensionTabId(action.extension, action.panel)
         if (action.placement === 'dock') openDock(id, selectedId)
-        else {
-          showTabRef.current(choosePanelTab(id))
-        }
+        else showPanelTab(id)
         return
       }
       // An extension's panel row clicked (host.openChat): its chat opens, scrolled to the entry, with the dock beside it.
@@ -331,7 +327,7 @@ function App() {
     [showContext, sidebarDocks],
   )
   useLayoutEffect(() => {
-    showTabRef.current = showTab
+    setSideOpener(showTab)
   })
   const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {

@@ -788,6 +788,21 @@ const NEEDING: Record<ChatStatus, string> = { waiting: 'waiting', stopping: 'sto
 /** What a folded group's count says: "2 waiting", "3 unread". */
 export const needingLabel = (count: number, status: ChatStatus) => `${count} ${NEEDING[status]}`
 
+/**
+ * False once the component has unmounted. Radix's hover card can leave an open timer behind when it's opened twice
+ * within its delay, so its callbacks check this before setting state.
+ */
+function useAlive() {
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  return alive
+}
+
 /** A group's row: its chevron and name; collapsed, how many spaces it holds and a dot when one is busy or unread. */
 function GroupRow(props: GroupRowProps) {
   const { group, animate, collapsed, count, status, unread, toggle, menu, renaming, dragging, into, drop, drag, peek } =
@@ -797,6 +812,7 @@ function GroupRow(props: GroupRowProps) {
   const dotLabel = props.needing > 1 ? needingLabel(props.needing, status) : statusWords(status, true)
   const [peeking, setPeeking] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const alive = useAlive()
   // The whole row (⋯ included) is what's hovered, so the pointer can cross the ⋯ on its way to the popup; the popup
   // opens just past the sidebar's edge rather than over it.
   const [gap, setGap] = useState(6)
@@ -818,6 +834,7 @@ function GroupRow(props: GroupRowProps) {
     <HoverCard.Root
       open={peeking && canPeek}
       onOpenChange={(open) => {
+        if (!alive.current) return
         if (open) measure()
         setPeeking(open && canPeek)
       }}

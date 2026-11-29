@@ -5,7 +5,7 @@ import { Hint, PanelToggle, Select } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView } from '../state.ts'
-import { choosePanelTab, showPermission } from '../panel-tab.ts'
+import { showPanelTab, showPermission } from '../panel-tab.ts'
 import { accountLabel, listedAccounts } from '../accounts.ts'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
@@ -52,8 +52,7 @@ export function ChatHeader(props: ChatHeaderProps) {
   const paths = usePathsShown()
   const listed = accounts && listedAccounts(accounts)
   const openPermission = (name: 'allowAll' | 'editAnywhere') => {
-    choosePanelTab('general')
-    if (!contextOpen) toggleContext()
+    showPanelTab('general')
     showPermission(name)
   }
   return (

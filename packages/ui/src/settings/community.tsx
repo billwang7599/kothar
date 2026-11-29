@@ -123,6 +123,9 @@ export function CommunitySection(props: PageProps) {
                       </a>
                     )}
                     {status && <span className="text-faint">{status}</span>}
+                    {!communityExtensions && !m.enabled && (
+                      <span className="text-muted">Turn on Community extensions above to use its switch.</span>
+                    )}
                   </span>
                 }
                 below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}

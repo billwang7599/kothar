@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
-import { COPY_REVEAL, CopyBlock, Hint, useEdgeFade } from './controls.tsx'
+import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
@@ -156,12 +156,15 @@ function FadingMath(props: ComponentProps<'span'>) {
   return <span {...props} ref={ref} className={`${props.className} edge-fade`} />
 }
 
-/** A fenced code block: scrolls sideways with an edge fade, and offers Wrap lines while a line is too long to fit. */
+/**
+ * A fenced code block: scrolls sideways with an edge fade, and offers Wrap lines while a line is too long to fit.
+ * Wrap lines comes before Copy code in the DOM, so Tab reaches them in the order they sit, left to right.
+ */
 function CodeBlock({ text, ...props }: ComponentProps<'pre'> & { text: string }) {
   const [ref, overflows] = useEdgeFade<HTMLPreElement>()
   const [wrap, setWrap] = useState(false)
   return (
-    <CopyBlock className="code-block" label="Copy code" text={text}>
+    <div className="code-block relative">
       {(overflows || wrap) && (
         <Hint text="Wrap lines">
           <button
@@ -176,8 +179,9 @@ function CodeBlock({ text, ...props }: ComponentProps<'pre'> & { text: string })
           </button>
         </Hint>
       )}
+      {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-panel shadow-floating" />}
       <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined} />
-    </CopyBlock>
+    </div>
   )
 }
 

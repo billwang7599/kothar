@@ -18,6 +18,18 @@ export function choosePanelTab(id: string): Side {
   return side
 }
 
+let openSide: (side: Side) => void = () => {}
+
+/** Who opens a sidebar (or its sheet) for showPanelTab: the app registers its own at startup. */
+export function setSideOpener(open: (side: Side) => void) {
+  openSide = open
+}
+
+/** Shows a tab and opens the sidebar it sits in, wherever the user moved it: Change…, the header chips, host.showPanel. */
+export function showPanelTab(id: string) {
+  openSide(choosePanelTab(id))
+}
+
 export function chooseSideTab(side: Side, id: string) {
   localStorage.setItem(KEYS[side], id)
   for (const listener of listeners) listener()

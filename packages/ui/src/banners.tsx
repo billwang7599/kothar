@@ -22,7 +22,7 @@ export function Banner({ tone, children, action, urgent }: BannerProps) {
       className={`flex min-h-32 items-center gap-8 border-b py-4 pr-12 pl-16 text-sm before:size-7 before:shrink-0 before:rounded-full before:bg-current ${BANNER_TONES[tone]}`}
     >
       <span className="flex-1 text-text">{children}</span>
-      {action}
+      {action && <span className="shrink-0 text-text">{action}</span>}
     </div>
   )
 }

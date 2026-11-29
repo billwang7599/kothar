@@ -35,7 +35,7 @@ import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { SETUP_HINT } from './setups-page.tsx'
 import { SSH_HOSTS_ABOUT, SSH_HOSTS_LABEL, SshHostsEditor } from './ssh-hosts.tsx'
-import { chooseSideTab, extensionTabId, showPermission, usePanelTab, usePermissionShown } from './panel-tab.ts'
+import { chooseSideTab, extensionTabId, showPanelTab, showPermission, usePanelTab, usePermissionShown } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { useLauncherPlace } from './launchers.ts'
 import { sideEntries } from './extension-popups.tsx'
@@ -155,6 +155,7 @@ const EMPTY_SECTION: Record<ContextSection, string> = {
 export const AGENTS_EMPTY = {
   global: 'Empty. Instructions here go to every agent, in every space.',
   own: 'Empty. Instructions here go to every agent in this space.',
+  worker: 'Empty. Instructions here go to this worker only.',
 }
 const GLOBAL_SOURCE = 'Global'
 const THIS_CHAT = 'This chat'
@@ -217,7 +218,7 @@ function TerminalButton({ chatId, path, what, disabled, send }: {
       <Button
         variant="ghost"
         size="icon"
-        className="relative grid place-items-center"
+        className="relative grid shrink-0 place-items-center"
         aria-label={`Open ${what} in Terminal`}
         disabled={disabled}
         onClick={() => send({ type: 'terminal.open', chatId, path })}
@@ -399,7 +400,7 @@ function SaveStatus({ save, theirs, keepMine, useTheirs }: Pick<ReturnType<typeo
   )
 }
 
-function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
+function AgentsCard({ item, chatId, source, readOnly, send, worker }: ItemProps & { worker?: boolean }) {
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
   const own = item.from === chatId
@@ -441,7 +442,7 @@ function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
             global
               ? AGENTS_EMPTY.global
               : own
-                ? AGENTS_EMPTY.own
+                ? AGENTS_EMPTY[worker ? 'worker' : 'own']
                 : 'Empty'
           }
           onChange={(e) => edit(e.target.value)}
@@ -815,7 +816,6 @@ function SetupPicker({ chat, setups, disabled, send, openSetups }: {
   const current = setups.find((s) => s.id === chat.setup)
   return (
     <section className="flex flex-col gap-6" aria-label="Setup">
-      <About intro={SETUP_HINT} notes={[]} />
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8">
         <span className="min-w-0 flex-1">Setup</span>
         <Select
@@ -833,6 +833,7 @@ function SetupPicker({ chat, setups, disabled, send, openSetups }: {
           {setups.length ? 'Edit setups…' : 'Make a setup…'}
         </Button>
       )}
+      <About intro={SETUP_HINT} notes={[]} title="How setups work" />
     </section>
   )
 }
@@ -1235,7 +1236,7 @@ export function ContextPanel(props: ContextPanelProps) {
           side="right"
           move={(id, side, index) => movePanel(items, id, side, index)}
         />
-        {hide && <PanelToggle side="right" label="Context panel" noun="context" open toggle={hide} action="toggleContextPanel" />}
+        {hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
       </header>
       <PanelBody {...props} tab={shown} outsideDrop={drop} />
     </aside>
@@ -1355,7 +1356,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           <AccessSummary
             summary={accessSummary([chat, ...above], workFolder, items)}
             change={() => {
-              chooseSideTab('right', 'general')
+              showPanelTab('general')
               showPermission('first')
             }}
           />
@@ -1376,7 +1377,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                   {listed.map((item) => (
                     <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
                       {section === 'agents' ? (
-                        <AgentsCard item={item} chatId={chatId} source={sourceOf(item)} readOnly={locked} send={send} />
+                        <AgentsCard item={item} chatId={chatId} source={sourceOf(item)} readOnly={locked} send={send} worker={chat?.worker} />
                       ) : (
                         <PathCard
                           item={item}

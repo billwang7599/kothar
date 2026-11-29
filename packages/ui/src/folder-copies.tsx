@@ -30,6 +30,10 @@ const COPY_HINT =
   'Agents write only in this copy, in the work folder. Copy changes back shows what they changed and copies your ' +
   'pick into the folder.'
 
+/** A change's checkbox name: its path first, then what happened to it. */
+const changeName = (change: CopyChange) =>
+  `${change.path}, ${KIND_LABELS[change.kind].toLowerCase()}${change.conflict ? ', original changed' : ''}`
+
 type Props = { chatId: string; path: string; copy?: string; disabled: boolean; send: (m: ClientMessage) => void }
 
 /** Where a folder's copy is, and the button that reviews and copies its changes back. */
@@ -119,6 +123,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
                             type="checkbox"
                             checked={picked.includes(change.path)}
                             onChange={() => toggle(change.path)}
+                            aria-label={changeName(change)}
                           />
                           <span className="w-60 shrink-0 text-xs text-muted">{KIND_LABELS[change.kind]}</span>
                           <span className="min-w-0 flex-1 font-mono text-xs wrap-anywhere">{change.path}</span>

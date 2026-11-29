@@ -8,6 +8,7 @@ import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared
 import { ChatHeader } from './chat/header.tsx'
 import { setToastSink, type ToastRequest } from './controls.tsx'
 import { accessSummary, ContextPanel, PERMISSIONS } from './context-panel.tsx'
+import { setSideOpener } from './panel-tab.ts'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -192,6 +193,8 @@ test.each([
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', ...switches }
   localStorage.setItem('kothar.panelTab', 'context')
   const toggleContext = vi.fn()
+  const openSide = vi.fn()
+  setSideOpener(openSide)
   render(
     <>
       <ChatHeader
@@ -213,7 +216,9 @@ test.each([
   const chip = host.querySelector<HTMLButtonElement>(`header button[aria-label="${chipName}"]`)!
   expect(chip.getAttribute('class')).toContain('min-h-24')
   act(() => chip.click())
-  expect(toggleContext).toHaveBeenCalledOnce()
+  expect(openSide).toHaveBeenCalledExactlyOnceWith('right')
+  expect(toggleContext).not.toHaveBeenCalled()
+  setSideOpener(() => {})
   expect(localStorage.getItem('kothar.panelTab')).toBe('general')
   expect(document.activeElement).toBe(select(name))
   expect(row(name).dataset.lit).toBeDefined()

@@ -172,11 +172,11 @@ test("a folder holding Kothar's data folder points to a folder inside it instead
   )
 })
 
-test('each tab folds its notes under a chevron, and the General tab names its second fold About permissions', () => {
+test('each tab folds its notes under a chevron, and the General tab names its folds for their sections', () => {
   showPanel([docs], 'general')
   const folds = [...host.querySelectorAll('details')].filter((d) => d.querySelector(':scope > summary'))
   const titles = folds.map((d) => d.querySelector(':scope > summary')!.textContent)
-  expect(titles).toContain('How this works')
+  expect(titles).toContain('How setups work')
   expect(titles).toContain('About permissions')
   for (const fold of folds) {
     const summary = fold.querySelector(':scope > summary')!
