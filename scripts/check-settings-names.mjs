@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const ui = join(root, 'packages/ui/src')
 // Pages another worker is rewriting; listed in the output, so they aren't forgotten.
-const UNCHECKED = ['extension-documentation/reference/panels.md']
+const UNCHECKED = []
 
 const read = (path) => readFileSync(path, 'utf8')
 

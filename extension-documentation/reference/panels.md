@@ -66,8 +66,8 @@ A `ExtensionPanel` has:
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
 | `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
-| `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
-| `launcher` | Optional. `true` gives a popup or a tab-less dock an icon in the left sidebar's row, after **Spaces**, that opens it. (A tab already has an icon.) The user can keep launchers as rows at the bottom, above Settings, or hide them, in **Settings → Appearance**. |
+| `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Appearance → Advanced → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
+| `launcher` | Optional. `true` gives a popup or a tab-less dock an icon in the left sidebar's row, after **Spaces**, that opens it. (A tab already has an icon.) The user can keep launchers as rows at the bottom, above Settings, or hide them, in **Settings → Appearance → Extension launchers**. |
 
 When the panel redraws:
 
@@ -129,13 +129,13 @@ A view is one of these, nested with `stack`, `row` and `card`:
 ### Forms
 
 A `form` takes text from the user, such as a note to save. Each field is
-`{ name, label, value?, placeholder?, rows?, mono?, hint? }`: `value` is its starting text, and `rows` above 1 makes it a
-multi-line box. Kothar keeps what's typed in the window until the user submits, then sends your `onAction` the action
+`{ name, label, value?, placeholder?, rows?, mono?, hint?, error? }`: `value` is its starting text, and `rows` above 1
+makes it a multi-line box. Kothar keeps what's typed in the window until the user submits, then sends your `onAction` the action
 `{ name: submit.action, value: { [field name]: text } }`. `cancel: { label, action }` adds a button that sends its action
 as any button does. A form whose `key` or starting values change starts over, so give an edit form the key of what it
 edits.
 
-**Errors** show by the form, not in a notice in the corner. If your `onAction` throws for a form's submit, Kothar
+**Errors** show by the form, not in a notice above the message box. If your `onAction` throws for a form's submit, Kothar
 draws the panel again with the error's message above the form's buttons. Give the thrown error a `field` property
 naming one of the fields, and the message shows under that field instead. What the user typed is kept, and a field's
 error hides once they type in it. You can also set `error` on the form, or on a field, yourself.
@@ -161,6 +161,20 @@ const newNote: ExtensionView = {
   ],
   submit: { label: 'Save', action: 'save' },
   cancel: { label: 'Cancel', action: { name: 'cancel' } },
+}
+```
+
+A form can also come with its errors set, such as when a check runs before the form is drawn:
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const rename: ExtensionView = {
+  type: 'form',
+  key: 'rename-deploys',
+  fields: [{ name: 'name', label: 'Name', value: 'deploys', error: 'A note called deploys already exists.' }],
+  submit: { label: 'Rename', action: 'rename' },
+  error: 'Nothing was renamed.',
 }
 ```
 
@@ -210,17 +224,41 @@ it; with `open: false`, only `side`. Back shows `side` again and sends `back`, i
 closes the open item. Picking a row in `side` shows `main` again. Without `open`, a narrow split shows `side` above
 `main`.
 
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const openNote: string | undefined = 'deploys'
+
+const notes: ExtensionView = {
+  type: 'split',
+  open: openNote !== undefined,
+  back: { name: 'close' },
+  side: {
+    type: 'list',
+    items: [
+      { key: 'deploys', label: 'Deploys', selected: openNote === 'deploys', action: { name: 'open', value: 'deploys' } },
+    ],
+  },
+  main: openNote ? { type: 'text', text: `# ${openNote}` } : { type: 'empty', text: 'Pick a note' },
+}
+```
+
 **Tones** colour text, badges and dots: `normal`, `muted`, `faint`, `accent`, `success`, `warning`, `error`. They follow
 the user's theme.
 
-**Code:** `language: 'diff'` colours added and removed lines; other languages are shown plain. For output that grows,
+**Code:** `language: 'diff'` colours added and removed lines. These languages get syntax colours, by name or file
+extension: `javascript` (`js`, `mjs`, `cjs`), `jsx`, `typescript` (`ts`, `mts`, `cts`), `tsx`, `html` (`htm`, `svg`,
+`xml`), `css`, `scss`, `sass`, `json`, `python` (`py`, `pyi`), `go` and `yaml` (`yml`). Others are shown plain, and so
+is any text over 300,000 characters. For output that grows,
 such as a log, set `follow: true`. Then `maxLines` keeps the last lines instead of the first, and the view stays
 scrolled to the end as lines arrive, unless the user scrolls up.
 
 ### Diffs
 
 A `diff` draws git diff's text with its lines coloured and numbered from the hunk headers, wrapping instead of
-scrolling sideways. With `comment`, the user can comment on a line or a range: saving sends
+scrolling sideways. Each file's code gets syntax colours by its name's extension, from the same languages as a
+[code view](#views), and where a removed line and the added line that replaced it still share at least half their text,
+the words that changed are marked. With `comment`, the user can comment on a line or a range: saving sends
 `{ name: comment, value: { start, end, text } }` (line indexes from 0, as `text.split('\n')` counts them), or
 `{ id, text }` for an edit, and `remove` gets the id of one deleted. `comments` are drawn under their end line; a new
 `key` drops a half-written one.
@@ -329,6 +367,12 @@ const processes: ExtensionView = {
     },
   ],
 }
+
+const steps: ExtensionView = {
+  type: 'list',
+  label: 'Steps',
+  items: [{ key: '1', label: 'Move the settings page into its own file, and keep its tests passing', wrap: true }],
+}
 ```
 
 ## Commands
@@ -405,7 +449,7 @@ const pinMessages: Extension = {
 |---|---|
 | `id` | Unique within the extension. |
 | `label`, `activeLabel?` | The button's name, and its name on a marked message (defaults to `label`). |
-| `icon` | `pin`, `bookmark` or `star`. |
+| `icon` | `pin`, `bookmark`, `star` or `eye`. |
 | `hint?`, `activeHint?` | Shown on hover, unmarked and marked. |
 | `kinds?` | Which messages get it: `user`, `work` (a worker's report), `talk` (a reply). All three without it. |
 | `shown(chat, context)` | Optional. Whether this chat gets the action. |

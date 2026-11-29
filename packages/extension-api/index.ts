@@ -891,8 +891,9 @@ export type ExtensionView =
     }
   | { type: 'link'; text: string; url: string }
   | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string }
-  // language 'diff' colours added and removed lines; javascript (js, mjs), jsx, typescript (ts), tsx, html (htm, svg,
-  // xml), css, json and python (py) get syntax colours in the theme's; others are shown plain. follow: for output that
+  // language 'diff' colours added and removed lines; javascript (js, mjs, cjs), jsx, typescript (ts, mts, cts), tsx,
+  // html (htm, svg, xml), css, scss, sass, json, python (py, pyi), go and yaml (yml) get syntax colours in the theme's;
+  // others are shown plain. follow: for output that
   // grows, such as a log: shows the last maxLines lines instead of the first, scrolled to the end, and stays at the end
   // as lines arrive unless the user scrolls up. lineNumbers: numbers each line in a gutter. fill: takes the room it's
   // given (a popup's or a dock's main column) instead of at most 480 px.
@@ -925,9 +926,10 @@ export type ExtensionView =
       children: ExtensionView[]
     }
   // A unified diff (git diff's text), its lines coloured and numbered from its hunk headers, wrapping instead of
-  // scrolling sideways. comment: the user can click a line, or Shift-click a second to take a range, and write a
-  // comment; saving sends the action named comment with value { start, end, text } (indexes of the first and last line
-  // of text, from 0, as text.split('\n') counts them), or { id, text } for an edit. remove: deleting one sends this
+  // scrolling sideways. Each file's code gets syntax colours by its name, as a code view's language does, and words a
+  // replacing line changed are marked. comment: the user can click a line, or Shift-click a second to take a range, and
+  // write a comment; saving sends the action named comment with value { start, end, text } (indexes of the first and
+  // last line of text, from 0, as text.split('\n') counts them), or { id, text } for an edit. remove: deleting one sends this
   // action with value: its id. comments are drawn under their end line, by their indexes; one with no start (its lines
   // left the diff) is listed above the diff instead. key: a new key drops a half-written comment. fill: takes the room
   // it's given (a popup's main column).
@@ -949,7 +951,7 @@ export type ExtensionView =
   // error: a sentence in red above the buttons, and a field's error under that field, such as why the last submit
   // failed. The user's typing is kept. You rarely set them yourself: when the panel's onAction throws for a form's
   // submit, Kothar draws the panel again with the error's message in that form's error (or, if the thrown error has a
-  // field property naming one of its fields, under that field) instead of a notice in the corner. A field's error
+  // field property naming one of its fields, under that field) instead of a notice. A field's error
   // hides once the user types in it.
   | {
       type: 'form'
