@@ -47,8 +47,8 @@ import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { Composer } from './chat/composer.tsx'
 import { EmptyChat } from './chat/empty-chat.tsx'
-import { Dots, Row } from './chat/parts.tsx'
-import { ItemView, StreamingText, type FailedTurnActions } from './chat/transcript-items.tsx'
+import { Dots, InSteps } from './chat/parts.tsx'
+import { ItemView, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { QuoteSelection } from './chat/quote.tsx'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
@@ -470,7 +470,7 @@ export function Chat(props: ChatProps) {
                     <Dots label="Loading earlier messages" />
                   </div>
                 )}
-                {foldSteps(chat.items, stepsShown).map((row) => {
+                {foldSteps(chat.items, stepsShown, busy).map((row) => {
                   const kind = 'item' in row ? row.item.kind : 'steps'
                   // Keyed from the first item loaded, so a page added in front leaves the rows already shown alone.
                   const at = row.at - shift
@@ -487,15 +487,11 @@ export function Chat(props: ChatProps) {
                       animate={MOTION.rise.animate}
                     >
                       {'steps' in row ? (
-                        <Row quiet summary={`${row.steps.length} steps`}>
-                          <div className="mt-4 mb-2 ml-13 flex flex-col gap-10 border-l-2 pl-12 text-text">
-                            {row.steps.map((item, i) => (
-                              <ItemView key={i} item={item} {...itemProps} />
-                            ))}
-                          </div>
-                        </Row>
+                        <TurnSteps steps={row.steps} {...itemProps} />
                       ) : (
-                        <ItemView item={row.item} at={row.at} {...itemProps} />
+                        <InSteps.Provider value={!!row.step}>
+                          <ItemView item={row.item} at={row.at} {...itemProps} />
+                        </InSteps.Provider>
                       )}
                     </m.div>
                   )

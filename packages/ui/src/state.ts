@@ -412,7 +412,8 @@ function withOlder(chat: ChatView, page: Extract<CoreMessage, { type: 'chat.hist
   return { ...chat, entries, items, from: page.from, shift: (chat.shift ?? 0) + items.length - chat.items.length }
 }
 
-type ShownItem = { at: number; item: Item }
+// step: one of several steps of a turn shown unfolded, drawn as a quiet one-line row.
+type ShownItem = { at: number; item: Item; step?: true }
 type TranscriptRow = ShownItem | { at: number; steps: Item[] }
 
 const waiting = (item: Item) =>
@@ -421,24 +422,33 @@ const waiting = (item: Item) =>
 
 const asking = (item: Item) => item.kind === 'question' && item.outcome === 'pending'
 
-// The last turn folds too unless `unfoldLast`; it never folds while a permission request in it waits. A question
-// waiting for an answer is never folded away: it shows after the folded steps, like the reply. Answered ones fold.
+// A question or permission request the user was shown, answered or not.
+const askedUser = (item: Item) =>
+  item.kind === 'question' ||
+  (item.kind === 'permission' && !item.auto) ||
+  (item.kind === 'tool' && !!item.permission && !item.permission.auto)
+
 const carded = (item: Item) => item.kind === 'note' && (item.card !== undefined || item.view !== undefined)
+
+/** Whether a step failed: a tool call that ended in an error. */
+export const failedStep = (item: Item) => item.kind === 'tool' && item.state === 'error'
 
 /** The key a live transcript card's view is kept under in state.detailViews (beside message details'). */
 export const noteViewKey = (chatId: string, extension: string, view: string, key: string) => `${chatId}/note/${extension}/${view}/${key}`
 
-export function foldSteps(items: Item[], unfoldLast: boolean): TranscriptRow[] {
+// Folds each turn's steps into one row. The last turn stays unfolded with `unfoldLast`, while a request in it waits,
+// and while it's `live` once it has asked the user anything; waiting questions and extensions' cards stay in view.
+export function foldSteps(items: Item[], unfoldLast: boolean, live = false): TranscriptRow[] {
   const rows: TranscriptRow[] = []
   let turn: ShownItem[] = []
-  const endTurn = (live: boolean) => {
+  const endTurn = (open: boolean) => {
     let end = turn.length
     while (turn[end - 1]?.item.kind === 'error' || turn[end - 1]?.item.kind === 'note') end--
     if (turn[end - 1]?.item.kind === 'text') end--
     const steps = turn.slice(0, end).filter((s) => !asking(s.item) && !carded(s.item))
-    if (live || steps.length < 2) rows.push(...turn)
+    if (steps.length < 2) rows.push(...turn)
+    else if (open) rows.push(...turn.map((s, i) => (i < end && steps.includes(s) ? { ...s, step: true as const } : s)))
     else {
-      // Questions, and an extension's card (such as an artifact made), stay in view.
       const kept = turn.slice(0, end).filter((s) => asking(s.item) || carded(s.item))
       rows.push({ at: steps[0]!.at, steps: steps.map((s) => s.item) }, ...kept, ...turn.slice(end))
     }
@@ -451,7 +461,11 @@ export function foldSteps(items: Item[], unfoldLast: boolean): TranscriptRow[] {
       rows.push({ at, item })
     }
   })
-  endTurn(unfoldLast || turn.some((s) => waiting(s.item)))
+  endTurn(
+    unfoldLast ||
+      turn.some((s) => waiting(s.item) || asking(s.item)) ||
+      (live && turn.some((s) => askedUser(s.item))),
+  )
   return rows
 }
 

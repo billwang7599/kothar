@@ -637,8 +637,7 @@ test('messages, replies, their code, tool output and permission input each copy 
     tool('running', '', { toolId: 't2' }),
   ]
   render({ status: 'running', items, draft: 'Streaming' })
-  act(() => foldButton()!.click())
-  act(() => rowButtons().filter((b) => b !== foldButton()).forEach((b) => b.click()))
+  act(() => rowButtons().forEach((b) => b.click()))
   const copies: [string | null, string][] = []
   for (const button of list().querySelectorAll<HTMLButtonElement>('button[aria-label^="Copy"]')) {
     const label = button.getAttribute('aria-label')
@@ -813,12 +812,12 @@ test('one question shows no tabs, and keys typed elsewhere never pick an option'
   expect(choices().every((c) => c.disabled)).toBe(true)
 })
 
-test('an answered question shrinks to a row of its answers that folds with the steps', () => {
+test('an answered question shrinks to a row of its answers, which folds with the steps once the turn ends', () => {
   const answers = { [FORMAT]: ['Detailed'], [SECTIONS]: ['Introduction', 'Body'] }
   const items: Item[] = [USER, tool('done'), question({ outcome: 'answered', answers }), REPLY]
   render({ status: 'running', items })
   expect(card()).toBeNull()
-  act(() => foldButton()!.click())
+  expect(foldButton()).toBeUndefined()
   const row = rowButtons().find((b) => b.textContent?.includes('Format'))!
   expect(row.textContent).toContain('Format → Detailed')
   expect(row.textContent).toContain('Sections → Introduction, Body')
@@ -830,15 +829,14 @@ test('an answered question shrinks to a row of its answers that folds with the s
   expect(rowButtons()[0]!.querySelector('[data-verdict]')?.textContent).toBe('Skipped')
 })
 
-test('with steps folded, a question waiting for an answer shows below the fold, not inside it', () => {
+test('with steps folded, a question waiting for an answer keeps its turn unfolded, the card after the steps', () => {
   const steps: Item[] = [tool('done'), { kind: 'thinking', text: 'Which format?' }, tool('done', '', { toolId: 't2' })]
   render({ status: 'waiting', items: [USER, ...steps, question()] })
-  const fold = foldButton()!
-  expect(fold.textContent).toBe('3 steps')
-  expect(fold.getAttribute('aria-expanded')).toBe('false')
-  expect(container.textContent).not.toContain('Which format?')
+  expect(foldButton()).toBeUndefined()
+  const [first] = rowButtons()
+  expect(first!.textContent).toContain('Bash')
   expect(card()).not.toBeNull()
-  expect(before(fold, card()!)).toBe(true)
+  expect(before(first!, card()!)).toBe(true)
   const composer = container.querySelector('textarea')!
   expect(composer.placeholder || composer.getAttribute('aria-placeholder')).toBe(
     'Waiting for your answer… Enter queues it for after this turn',

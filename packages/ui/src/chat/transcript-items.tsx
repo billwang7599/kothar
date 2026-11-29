@@ -16,12 +16,12 @@ import { rawArguments, toolLabel } from '../tool-labels.ts'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
-import type { ChatView, Item, PanelView } from '../state.ts'
+import { failedStep, type ChatView, type Item, type PanelView } from '../state.ts'
 import { SentAttachment } from './attachments.tsx'
 import { MessageActions } from './message-actions.tsx'
 import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, type MessageMenuItem } from './message-menu.tsx'
 import { detailsFor, MessageDetails } from './message-details.tsx'
-import { ASSISTANT, BODY, Dots, Row } from './parts.tsx'
+import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { errorWords } from './error-words.ts'
@@ -33,11 +33,20 @@ const TOOL_INPUT = 'min-w-0 flex-1 truncate font-mono text-sm leading-[normal] t
 // A known Kothar tool: a plain label, what it was about, and its real name kept in view beside them.
 const TOOL_LABEL = 'shrink-0 text-sm leading-[normal] font-semibold'
 const TOOL_DETAIL = 'min-w-0 flex-1 truncate text-sm leading-[normal] text-muted'
-const TOOL_REAL_NAME = 'min-w-0 max-w-[45%] shrink truncate font-mono text-xs leading-[normal] text-faint'
-const TOOL_STATE_WORDS = { running: 'Running', waiting: 'Waiting for approval', done: 'Done', error: 'Error', stopped: 'Stopped' }
+const TOOL_REAL_NAME = `${BODY} border-t pl-26 font-mono text-xs text-faint`
+const TOOL_STATE_WORDS = { waiting: 'Waiting for approval', error: 'Failed', stopped: 'Stopped' }
 const TOOL_STATES: Record<string, string> = {
   waiting: 'text-amber',
   error: 'text-red',
+}
+const STATE_MARK = 'flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current'
+
+const MCP_TOOL = /^mcp__.+?__(.+)$/
+
+/** A readable name for a tool an MCP server offers (mcp__github__get_pull_request: "Get pull request"). */
+export function mcpToolTitle(name: string): string | undefined {
+  const bare = MCP_TOOL.exec(name)?.[1]?.replace(/[_-]+/g, ' ').trim()
+  return bare ? bare[0]!.toUpperCase() + bare.slice(1) : undefined
 }
 
 /** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
@@ -332,6 +341,58 @@ function NewestMessageKey() {
   return <span ref={mark} hidden data-newest-message />
 }
 
+const STEP_LIST = 'mt-2 mb-2 ml-13 flex flex-col gap-2 border-l-2 pl-12 text-text'
+
+/** "8 steps · 2 failed": the failures in red and in words, read as "8 steps, 2 failed". */
+function StepCounts({ total, failed }: { total: number; failed: number }) {
+  return (
+    <span className="flex min-w-0 items-center gap-6">
+      <span>{total} steps</span>
+      {failed > 0 && (
+        <>
+          <span aria-hidden="true" className="text-faint">
+            ·
+          </span>
+          <span className="sr-only">, </span>
+          <span className={`${STATE_MARK} text-red`} data-failed-count>
+            {failed} failed
+          </span>
+        </>
+      )}
+    </span>
+  )
+}
+
+/** A turn's steps folded into one row with their counts; failed steps stay in view under it while it's folded. */
+export function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
+  const failed = steps.flatMap((item, i) => (failedStep(item) ? [{ item, i }] : []))
+  return (
+    <Row
+      quiet
+      summary={<StepCounts total={steps.length} failed={failed.length} />}
+      closed={
+        failed.length > 0 && (
+          <InSteps.Provider value>
+            <div className={STEP_LIST} data-failed-steps>
+              {failed.map(({ item, i }) => (
+                <ItemView key={i} item={item} {...props} />
+              ))}
+            </div>
+          </InSteps.Provider>
+        )
+      }
+    >
+      <InSteps.Provider value>
+        <div className={STEP_LIST}>
+          {steps.map((item, i) => (
+            <ItemView key={i} item={item} {...props} />
+          ))}
+        </div>
+      </InSteps.Provider>
+    </Row>
+  )
+}
+
 export function ItemView(props: ItemProps) {
   const newest = MESSAGE_KINDS.includes(props.item.kind) && props.chat.items.findLast((i) => MESSAGE_KINDS.includes(i.kind)) === props.item
   return (
@@ -468,7 +529,8 @@ function ItemBody(props: ItemProps) {
         </Row>
       )
     case 'tool': {
-      const label = toolLabel(item.name, item.input, chatName)
+      const mcpTitle = mcpToolTitle(item.name)
+      const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
       const row = (
         <Row
           summary={
@@ -477,9 +539,6 @@ function ItemBody(props: ItemProps) {
                 <>
                   <span className={TOOL_LABEL}>{label.label}</span>
                   <span className={TOOL_DETAIL}>{label.detail}</span>
-                  <span className={TOOL_REAL_NAME} title={item.name} data-testid="tool-real-name">
-                    {item.name}
-                  </span>
                 </>
               ) : (
                 <>
@@ -493,15 +552,18 @@ function ItemBody(props: ItemProps) {
               {item.state === 'running' ? (
                 <Dots label="running" className="text-sm text-green" />
               ) : (
-                <span
-                  className={`flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current ${TOOL_STATES[item.state] ?? 'text-faint'}`}
-                >
-                  {TOOL_STATE_WORDS[item.state]}
-                </span>
+                item.state !== 'done' && (
+                  <span className={`${STATE_MARK} ${TOOL_STATES[item.state] ?? 'text-faint'}`}>{TOOL_STATE_WORDS[item.state]}</span>
+                )
               )}
             </>
           }
         >
+          {label && (
+            <div className={TOOL_REAL_NAME} data-testid="tool-real-name">
+              {item.name}
+            </div>
+          )}
           {!label && namesPath(item.summary) && (
             <pre className={`${BODY} border-t pl-26 whitespace-pre-wrap wrap-anywhere`} data-testid="tool-summary">
               <LinkedText text={item.summary} />

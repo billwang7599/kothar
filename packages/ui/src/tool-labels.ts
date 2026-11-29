@@ -1,5 +1,5 @@
-// Friendly labels for Kothar's own tools in a chat's tool rows. The row still shows the tool's real name and, when
-// open, its full arguments and output: a label only adds words, it never hides what was called.
+// Friendly labels for Kothar's own tools in a chat's tool rows. The open row shows the tool's real name, its full
+// arguments and output: a label only adds words, it never hides what was called.
 
 /** A short label for the row, and an optional detail drawn from the call's arguments. */
 export type ToolLabel = { label: string; detail?: string }
