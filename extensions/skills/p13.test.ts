@@ -1,0 +1,88 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import type { ExtensionContext, ExtensionView } from '@kothar/extension-api'
+import { createSkillsExtension } from './index.ts'
+import { createLibrary } from './library.ts'
+
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup()
+})
+
+const temp = () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-p13-skills-')))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+const write = (path: string, text: string) => {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, text)
+}
+const skillMd = (name: string, description?: string) => `---\nname: ${name}\n${description ? `description: ${description}\n` : ''}---\n\nBody\n`
+
+function page() {
+  const home = temp()
+  const dir = temp()
+  const storage = {
+    dir,
+    read: (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : undefined),
+    write: (name: string, text: string) => write(join(dir, name), text),
+  }
+  const context = { host: { storage, home, refresh() {} } } as unknown as ExtensionContext
+  const skills = createSkillsExtension({ home, env: {} }).settingsView!
+  return {
+    home,
+    root: join(dir, 'skills'),
+    render: () => skills.render(context),
+    act: (name: string, value?: string) => skills.onAction!({ name, value }, context),
+  }
+}
+
+const viewsIn = (view: ExtensionView): ExtensionView[] => [view, ...('children' in view ? view.children.flatMap(viewsIn) : [])]
+
+it('lists an invalid skill with its error and an Invalid badge, counts it apart, and deletes it', async () => {
+  const p = page()
+  write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
+  write(join(p.root, 'changelog-style', 'SKILL.md'), skillMd('changelog-style'))
+  write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
+  const views = viewsIn(p.render())
+  expect(views.find((v) => v.type === 'heading')).toMatchObject({ text: 'Your skills (1 skill, 2 invalid)' })
+  const cards = views.filter((v) => v.type === 'card')
+  expect(cards.map((c) => c.type === 'card' && [c.title, c.badges?.map((b) => b.text)])).toEqual([
+    ['release-notes', ['By hand']],
+    ['changelog-style', ['Invalid']],
+    ['pdf-forms', ['Invalid']],
+  ])
+  const texts = views.flatMap((v) => (v.type === 'text' ? [v.text] : []))
+  expect(texts).toContain("Agents don't see it: its SKILL.md has no description. Fix its SKILL.md, or delete it.")
+  expect(texts).toContain("Agents don't see it: it has no SKILL.md. Fix its SKILL.md, or delete it.")
+
+  await p.act('delete', 'pdf-forms')
+  expect(existsSync(join(p.root, 'pdf-forms'))).toBe(false)
+  await expect(p.act('delete', '..')).rejects.toThrow('There is no skill named ..')
+})
+
+it("says what each engine's skills folder holds, offers Copy only with something new, and says why otherwise", () => {
+  const p = page()
+  write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
+  write(join(p.home, '.claude', 'skills', 'api-docs', 'SKILL.md'), skillMd('api-docs', 'Drafts API pages'))
+  write(join(p.home, '.claude', 'skills', 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
+  write(join(p.home, '.codex', 'skills', 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
+  mkdirSync(join(p.home, '.agents', 'skills'), { recursive: true })
+  const list = viewsIn(p.render()).find((v) => v.type === 'list' && v.label === "Copy from an engine's skills folder")
+  const rows = list?.type === 'list' ? list.items.map((i) => [i.label, i.description, i.button?.label]) : []
+  expect(rows).toEqual([
+    ['Claude Code', '1 new, 1 already in Kothar', 'Copy 1'],
+    ['Codex', 'Nothing new: 1 already in Kothar', undefined],
+    ['Shared agents', 'Nothing to copy: its folder has no skills', undefined],
+    ['pi', 'No skills folder at ~/.pi/agent/skills', undefined],
+  ])
+})
+
+it('scans a folder for skills new and had', () => {
+  const dir = temp()
+  const library = createLibrary({ dir, read: () => undefined, write: (name, text) => write(join(dir, name), text) })
+  expect(library.scan(join(dir, 'missing'))).toEqual({ exists: false, fresh: [], have: 0 })
+})
