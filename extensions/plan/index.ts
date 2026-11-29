@@ -174,6 +174,18 @@ export function planFrom(
 export const doneCount = (plan: Plan) => plan.steps.filter((step) => step.status !== 'todo').length
 export const progressOf = (plan: Plan) => `${doneCount(plan)} of ${plan.steps.length}`
 
+/** The Plan tab's count, such as "2 done, 1 skipped, 3 to go": skipped steps never count as done. */
+export function progressText(plan: Plan): string {
+  const count = (status: StepStatus) => plan.steps.filter((step) => step.status === status).length
+  const [done, skipped, todo] = [count('done'), count('skipped'), count('todo')]
+  if (plan.status === 'proposed' || (!done && !skipped)) return `${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}`
+  return [`${done} done`, ...(skipped ? [`${skipped} skipped`] : []), ...(todo ? [`${todo} to go`] : [])].join(', ')
+}
+
+const GLYPHS: Record<StepStatus, string> = { todo: '○', done: '✓', skipped: '–' }
+const WORDS: Record<StepStatus, string> = { todo: 'To do', done: 'Done', skipped: 'Skipped' }
+const TONES: Record<StepStatus, 'success' | 'muted'> = { todo: 'muted', done: 'success', skipped: 'muted' }
+
 const MARKS: Record<StepStatus, string> = { todo: '[ ]', done: '[x]', skipped: '[~]' }
 
 /** The plan as Markdown, for the agent's instructions, read_plan and Copy. */
@@ -220,19 +232,22 @@ const waitText = (plan: Plan) =>
 export function createPlanExtension(): Extension {
   // Chats whose turn handed in a plan, so its end shows the bar.
   const handedIn = new Set<string>()
-  // Chats whose Plan tab shows the edit form. As in Deep Research, Edit closes the bar: the plan then waits in the tab
-  // (Approve / Edit / Cancel), and the form's submit approves it.
+  // Chats whose Plan tab shows the edit form. A waiting plan's bar stays up meanwhile, so the agent keeps waiting.
   const editing = new Set<string>()
+  // Chats held after their turn by the plan's bar, so a saved edit can redraw the bar.
+  const held = new Set<string>()
 
-  const showWait = (host: ExtensionHost, chatId: string, plan: Plan) =>
+  const showWait = (host: ExtensionHost, chatId: string, plan: Plan) => {
+    held.add(chatId)
     host.wait(chatId, {
       text: waitText(plan),
       buttons: [
         { id: 'approve', label: 'Approve', primary: true, closes: true, hint: 'Start the work with this plan' },
-        { id: 'edit', label: 'Edit', closes: true, hint: 'Change the plan in the Plan tab, then approve it' },
-        { id: 'cancel', label: 'Cancel', closes: true, hint: 'Drop this plan' },
+        { id: 'edit', label: 'Edit', hint: 'Change the plan in the Plan tab. It keeps waiting until you approve it' },
+        { id: 'cancel', label: 'Cancel', closes: true, hint: 'Drop this plan. The agent isn’t told' },
       ],
     })
+  }
 
   const approve = (host: ExtensionHost, chatId: string) => {
     const plans = store(host, chatId)
@@ -275,11 +290,13 @@ export function createPlanExtension(): Extension {
           }
     }
     if (editing.has(owner) && !chat.worker) {
-      const proposed = plan.status === 'proposed'
       return {
         type: 'stack',
         children: [
           { type: 'heading', text: 'Edit plan' },
+          ...(plan.status === 'proposed'
+            ? [{ type: 'text' as const, text: 'Saving keeps the plan waiting for you to approve it.', tone: 'muted' as const, small: true }]
+            : []),
           {
             type: 'form',
             key: `plan-${plan.createdAt}`,
@@ -296,9 +313,8 @@ export function createPlanExtension(): Extension {
                 ...(values.requireTests !== false && { hint: 'Required' }),
               },
             ],
-            // A plan waiting for the user: the form's submit approves it, as Deep Research's starts it. Cancel drops it.
-            submit: proposed ? { label: 'Approve and start', action: 'save' } : { label: 'Save', action: 'save' },
-            cancel: proposed ? { label: 'Cancel plan', action: { name: 'cancel' } } : { label: 'Back', action: { name: 'stopEditing' } },
+            submit: { label: 'Save', action: 'save' },
+            cancel: { label: 'Back', action: { name: 'stopEditing' } },
           },
         ],
       }
@@ -313,7 +329,7 @@ export function createPlanExtension(): Extension {
       justify: 'between',
       children: [
         { type: 'badge', ...statusBadge[plan.status] },
-        { type: 'text', text: `${progressOf(plan)} done`, tone: 'muted', small: true },
+        { type: 'text', text: progressText(plan), tone: 'muted', small: true },
         ...(chat.worker
           ? []
           : [
@@ -321,7 +337,23 @@ export function createPlanExtension(): Extension {
                 type: 'menu' as const,
                 label: 'More for this plan',
                 items: [
-                  ...(plan.status === 'proposed' ? [] : [{ label: 'Edit plan', action: { name: 'edit' } }]),
+                  ...(plan.status === 'proposed'
+                    ? [
+                        {
+                          label: 'Cancel plan',
+                          action: { name: 'cancel' },
+                          danger: true,
+                          confirm: {
+                            text: 'Cancel this plan?',
+                            body:
+                              'The chat stops waiting, and the agent isn’t told. The plan stays here as Cancelled. ' +
+                              'Messages you queued, and your next one, run with your usual permissions.',
+                            ok: 'Cancel plan',
+                            danger: true,
+                          },
+                        },
+                      ]
+                    : [{ label: 'Edit plan', action: { name: 'edit' } }]),
                   {
                     label: 'Clear plan',
                     action: { name: 'clear' },
@@ -333,17 +365,17 @@ export function createPlanExtension(): Extension {
             ]),
       ],
     }
+    const started = plan.status === 'approved'
+    const next = started ? plan.steps.findIndex((step) => step.status === 'todo') : -1
     const steps: ExtensionView = {
       type: 'list',
       label: 'Steps',
       items: plan.steps.map((step, i) => ({
         key: `${i}`,
-        label: `${i + 1}. ${step.text}`,
+        label: `${GLYPHS[step.status]} ${i + 1}. ${step.text}`,
         wrap: true,
-        dot: step.status === 'done' ? 'success' : step.status === 'skipped' ? 'muted' : 'faint',
-        ...(step.status === 'skipped' && { badges: [{ text: 'Skipped', tone: 'muted' as const }] }),
+        ...(started && { badges: [i === next ? { text: 'Next', tone: 'accent' as const } : { text: WORDS[step.status], tone: TONES[step.status] }] }),
         ...(step.note && { detail: step.note }),
-        hint: step.status === 'todo' ? 'Not done yet' : step.status === 'done' ? 'Done' : 'Skipped',
       })),
     }
     const details: ExtensionView[] = [
@@ -351,7 +383,7 @@ export function createPlanExtension(): Extension {
       ...(plan.risks.length ? [{ type: 'card' as const, title: `Risks (${plan.risks.length})`, children: [{ type: 'markdown' as const, text: plan.risks.map((r) => `- ${r}`).join('\n') }] }] : []),
       ...(plan.tests ? [{ type: 'card' as const, title: 'Tests', children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
     ]
-    // The same three choices as the bar (and as Deep Research's plan), for when the bar was closed with Edit.
+    // The bar's choices, with Cancel plan in the ⋯ menu.
     const approveButton: ExtensionView[] =
       plan.status === 'proposed' && !chat.worker
         ? [
@@ -359,8 +391,7 @@ export function createPlanExtension(): Extension {
               type: 'row',
               children: [
                 { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' }, hint: 'Start the work with this plan' },
-                { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'Change the plan, then approve it' },
-                { type: 'button', label: 'Cancel', variant: 'ghost', action: { name: 'cancel' }, hint: 'Drop this plan' },
+                { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'Change the plan. It keeps waiting until you approve it' },
               ],
             },
           ]
@@ -553,8 +584,7 @@ export function createPlanExtension(): Extension {
             if ('error' in next) throw Object.assign(new Error(next.error), { field: next.field })
             plans.write(next)
             editing.delete(owner)
-            // A waiting plan's form submits as Approve and start.
-            if (next.status === 'proposed') return approve(host, owner)
+            if (next.status === 'proposed' && held.has(owner)) showWait(host, owner, next)
             return host.refresh(owner)
           }
         },
@@ -585,15 +615,21 @@ export function createPlanExtension(): Extension {
       }
     },
 
+    onStatusChanged(chat, status) {
+      if (status === 'idle') held.delete(chat.id)
+    },
+
     onChatRemoved(chat) {
       // Its chat storage (plan.json) went with the chat's folder; only memory is left to forget.
       handedIn.delete(chat.id)
       editing.delete(chat.id)
+      held.delete(chat.id)
     },
 
     onStop() {
       handedIn.clear()
       editing.clear()
+      held.clear()
     },
   }
   return extension

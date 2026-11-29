@@ -1,135 +1,11 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { Extension, ExtensionHost, ExtensionView } from '@kothar/extension-api'
-import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
-import { startCore } from '@kothar/core/main'
-import type { ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
-import { sandboxingMachine } from '@kothar/core/test-machine'
+import { describe, expect, it } from 'vitest'
+import type { Extension } from '@kothar/extension-api'
+import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
-import plan, { APPROVED_PROMPT, PLAN_FILE, createPlanExtension, parsePlan, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
-
-const cleanups: (() => void | Promise<void>)[] = []
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
-})
-
-const ask = (toolId: string, kind: 'edit' | 'shell', detail: { path?: string; command?: string }): FakeStep[] => {
-  const call = { toolId, name: kind === 'edit' ? 'Edit' : 'Bash', kind, summary: detail.path ?? detail.command ?? '', input: detail }
-  return [{ type: 'tool.started', ...call }, { type: 'permission', ...call, ...detail, output: 'ok' }]
-}
-// A turn that edits a file in the work folder, runs a command that writes, and one that only reads.
-const TRIES: FakeStep[] = [
-  ...ask('e1', 'edit', { path: 'src/app.ts' }),
-  ...ask('s1', 'shell', { command: 'npm install left-pad' }),
-  ...ask('s2', 'shell', { command: 'git log --oneline' }),
-  { type: 'text.completed', text: 'Done' },
-]
-const REPLY: FakeStep[] = [{ type: 'text.completed', text: 'Done' }]
-
-const PLAN = {
-  goal: 'Add a dark mode switch to Settings',
-  files: ['src/settings.tsx', 'src/theme.ts'],
-  steps: ['Add a theme setting', 'Draw the switch', 'Apply the theme on load'],
-  risks: ['Flash of the light theme on start'],
-  tests: 'Add a settings test; check by hand in both themes.',
-}
-
-type Agent = (chatId: string, host: ExtensionHost) => Promise<unknown> | void
-
-// Kothar on two fake engines (alpha; beta for the Planning list) with the Plan extension. Each session first runs
-// `agent` (standing in for the agent's tool calls), then plays `steps`. Every session's options and prompt are kept.
-async function start(options: { extensions?: Extension[]; steps?: FakeStep[] } = {}) {
-  let host: ExtensionHost | undefined
-  const helper: Extension = { id: 'helper', name: 'Helper', description: '', enabledByDefault: true }
-  helper.onChatCreated = (_chat, context) => void (host = context.host)
-  helper.onStart = (context) => void (host = context.host)
-  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-plan-')))
-  const env = { KOTHAR_ENGINE: 'alpha', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
-  const sessions: { engine: string; chatId: string; options: SessionOptions; prompt: string }[] = []
-  const agents: Agent[] = []
-  let steps = options.steps ?? REPLY
-  const engine = (id: string) => {
-    const base = { ...createFakeAdapter(() => steps, 0), id }
-    const adapter: typeof base = {
-      ...base,
-      start(machine, sessionOptions, emit) {
-        const session = base.start(machine, sessionOptions, emit)
-        // The chat a session belongs to: the one whose work folder it runs in, else the only running one.
-        return {
-          ...session,
-          prompt: (text, images) => {
-            const running = core.chats().filter((c) => c.status === 'running')
-            const chatId = running.at(-1)?.id ?? ''
-            sessions.push({ engine: id, chatId, options: sessionOptions, prompt: text })
-            const agent = agents.shift()
-            void Promise.resolve(agent?.(chatId, host!)).finally(() => session.prompt(text, images))
-          },
-        }
-      },
-    }
-    return adapter
-  }
-  const extension = createPlanExtension()
-  const kothar = await startCore({
-    env,
-    adapters: [engine('alpha'), engine('beta')],
-    extensions: [extension, helper, ...(options.extensions ?? [])],
-    machine: sandboxingMachine,
-  })
-  cleanups.push(async () => {
-    await kothar.close(true)
-    rmSync(garage, { recursive: true, force: true })
-  })
-  const { core } = kothar
-  const replies: CoreMessage[] = []
-  const handle = (message: ClientMessage) => core.handle(message, (r) => replies.push(r))
-  core.onMessage((m) => replies.push(m))
-  handle({ type: 'engine.setEnabled', engine: 'beta', enabled: true })
-  const create = (name: string) => {
-    handle({ type: 'chat.create', name })
-    return core.chats().findLast((c) => c.name === name)!.id
-  }
-  const chatOf = (id: string) => core.chats().find((c) => c.id === id)!
-  const settled = (id: string) => until(() => chatOf(id)?.status === 'idle' && !chatOf(id)!.queue.length)
-  const waiting = (id: string) => until(() => chatOf(id)?.status === 'waiting' && (chatOf(id)!.waits?.length ?? 0) > 0)
-  const send = (id: string, text = 'Add dark mode', agent?: Agent) => {
-    if (agent) agents.push(agent)
-    handle({ type: 'chat.send', chatId: id, text })
-  }
-  const flip = (id: string, on: boolean) => handle({ type: 'extension.toggle', chatId: id, extension: 'plan', toggle: 'plan', on })
-  const toggles = (id: string) => {
-    handle({ type: 'context.get', chatId: id })
-    const found = replies.findLast((m) => m.type === 'chat.extensions' && m.chatId === id)
-    return found?.type === 'chat.extensions' ? (found.toggles ?? []) : undefined
-  }
-  const isOn = (id: string) => toggles(id)?.find((t) => t.extension === 'plan')?.on
-  const answer = (id: string, button: string) => handle({ type: 'extension.wait.answer', chatId: id, extension: 'plan', button } as ClientMessage)
-  const panel = async (id: string): Promise<ExtensionView | undefined> => {
-    const before = replies.length
-    await handle({ type: 'extension.panel.get', chatId: id, extension: 'plan', panel: 'plan' })
-    await until(() => replies.slice(before).some((m) => m.type === 'extension.panel' && m.chatId === id))
-    const found = replies.slice(before).findLast((m) => m.type === 'extension.panel' && m.chatId === id)
-    return found?.type === 'extension.panel' ? found.view : undefined
-  }
-  const panelAction = (id: string, action: { name: string; value?: unknown }) =>
-    handle({ type: 'extension.panel.action', chatId: id, extension: 'plan', panel: 'plan', action } as ClientMessage)
-  const resolved = (id: string) => chatOf(id).entries.flatMap((e) => (e.type === 'permission.resolved' ? [e.allow] : []))
-  const stored = (id: string) => parsePlan(host!.chatStorage(id).read(PLAN_FILE))
-  const submit = (input: Record<string, unknown> = PLAN): Agent => (chatId, h) => h.callTool(chatId, 'submit_plan', input)
-  return {
-    core, garage, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, panel, panelAction,
-    resolved, stored, submit, sessions, extension, host: () => host!,
-    // An agent for the next session the test doesn't send itself (an approval's continuation, a worker's turn).
-    queueAgent: (agent: Agent) => void agents.push(agent),
-    setSteps: (next: FakeStep[]) => void (steps = next),
-  }
-}
-
-// Every piece of text in a view, in order, for checking what a panel shows.
-const textOf = (view: unknown): string =>
-  typeof view === 'string' ? view : Array.isArray(view) ? view.map(textOf).join(' ') : view && typeof view === 'object' ? Object.values(view).map(textOf).join(' ') : ''
+import plan, { APPROVED_PROMPT, PLAN_FILE, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
+import { type Agent, PLAN, TRIES, start, textOf } from './plan-test-kit.ts'
 
 describe('Plan', () => {
   it('is on by default, with its two settings', () => {
@@ -198,7 +74,7 @@ describe('Plan', () => {
     await t.waiting(id)
     const [wait] = t.chatOf(id).waits!
     expect(wait!.text).toContain('Add a dark mode switch to Settings')
-    expect(wait!.buttons.map((b) => [b.label, !!b.closes])).toEqual([['Approve', true], ['Edit', true], ['Cancel', true]])
+    expect(wait!.buttons.map((b) => [b.label, !!b.closes])).toEqual([['Approve', true], ['Edit', false], ['Cancel', true]])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
   })
 
@@ -273,31 +149,6 @@ describe('Plan', () => {
     expect(t.sessions.at(-1)!.options.readOnly).toBeUndefined()
   })
 
-  it('Edit closes the bar and opens the form in the Plan tab; its submit saves the plan and approves it', async () => {
-    const t = await start()
-    const id = t.create('Space')
-    t.flip(id, true)
-    t.send(id, 'Add dark mode', t.submit())
-    await t.waiting(id)
-    t.answer(id, 'edit')
-    await t.settled(id)
-    expect(t.chatOf(id).waits ?? []).toEqual([])
-    expect(t.stored(id)?.status).toBe('proposed')
-    const form = JSON.stringify(await t.panel(id))
-    expect(form).toContain('"type":"form"')
-    expect(form).toContain('Approve and start')
-    expect(form).toContain('Cancel plan')
-    const before = t.sessions.length
-    const value = { goal: 'Dark mode, toggled in Settings', steps: 'Add a theme setting\nDraw the switch', files: 'src/settings.tsx', risks: '', tests: 'A settings test' }
-    await t.panelAction(id, { name: 'save', value })
-    await until(() => t.sessions.length > before)
-    await t.settled(id)
-    expect(t.stored(id)).toMatchObject({ status: 'approved', goal: value.goal, steps: [{ text: 'Add a theme setting' }, { text: 'Draw the switch' }], files: ['src/settings.tsx'], risks: [] })
-    expect(t.isOn(id)).toBe(false)
-    expect(t.sessions.at(-1)!.options.instructions).toContain('Dark mode, toggled in Settings')
-    expect(JSON.stringify(await t.panel(id))).not.toContain('"type":"form"')
-  })
-
   it('saving the form with an empty goal shows the error under Goal, keeping the form, with no notice', async () => {
     const t = await start()
     const id = t.create('Space')
@@ -305,7 +156,6 @@ describe('Plan', () => {
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
     t.answer(id, 'edit')
-    await t.settled(id)
     const seen: CoreMessage[] = []
     t.core.onMessage((m) => seen.push(m))
     await t.panelAction(id, { name: 'save', value: { goal: '  ', steps: 'One', files: '', risks: '', tests: 'A test' } })
@@ -335,23 +185,7 @@ describe('Plan', () => {
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
     const list = JSON.stringify(await t.panel(id))
-    expect(list).toMatch(/"label":"1\. [^"]*","wrap":true/)
-  })
-
-  it('after Edit closed the bar, the Plan tab offers Approve, Edit and Cancel', async () => {
-    const t = await start()
-    const id = t.create('Space')
-    t.flip(id, true)
-    t.send(id, 'Add dark mode', t.submit())
-    await t.waiting(id)
-    t.answer(id, 'edit')
-    await t.settled(id)
-    await t.panelAction(id, { name: 'stopEditing' })
-    const tab = JSON.stringify(await t.panel(id))
-    for (const label of ['"Approve"', '"Edit"', '"Cancel"']) expect(tab).toContain(label)
-    await t.panelAction(id, { name: 'cancel' })
-    await until(() => t.stored(id)?.status === 'cancelled')
-    expect(t.isOn(id)).toBe(false)
+    expect(list).toMatch(/"label":"○ 1\. [^"]*","wrap":true/)
   })
 
   it('turns away a plan without a tests step, unless that setting is off', async () => {
@@ -388,7 +222,7 @@ describe('Plan', () => {
     await t.settled(id)
     expect(t.stored(id)!.steps.map((s) => s.status)).toEqual(['done', 'todo', 'skipped'])
     const shown = textOf(await t.panel(id))
-    expect(shown).toContain('2 of 3 done')
+    expect(shown).toContain('1 done, 1 skipped, 1 to go')
     expect(shown).toContain('Added theme to settings.json')
     expect(shown).toContain('Skipped')
   })
