@@ -87,7 +87,7 @@ export function seedRun(garage: string, run: { id: string; spaceId: string; chat
 }
 
 export function nodes(view: ExtensionView): ExtensionView[] {
-  const children = view.type === 'stack' || view.type === 'row' || view.type === 'card' ? view.children : view.type === 'split' ? [view.side, view.main] : []
+  const children = view.type === 'stack' || view.type === 'row' || view.type === 'card' || view.type === 'section' ? view.children : view.type === 'split' ? [view.side, view.main] : []
   return [view, ...children.flatMap(nodes)]
 }
 export const nodeOf = <T extends ExtensionView['type']>(view: ExtensionView, type: T) =>

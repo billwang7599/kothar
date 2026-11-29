@@ -1,6 +1,7 @@
 import type {
   CompletionRequest,
   Extension,
+  ExtensionAction,
   ExtensionContext,
   ExtensionHost,
   ExtensionListItem,
@@ -63,6 +64,31 @@ export function phaseText(run: Run): string {
 }
 
 const sourceCount = (run: Run) => Object.keys(run.sources).length
+
+const SETTINGS_PAGES = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions', 'Community extensions']
+const SETTINGS_SECTIONS = ['Models', 'Accounts', 'Workers', 'Setups', 'Prompts', 'Context', 'Shortcuts', 'Tools']
+const slug = (name: string) => name.toLowerCase().replace(/\s+/g, '-')
+
+/** A link to the place in Settings an error names ("… in Settings → Engines → Models."), if it names one. */
+export function settingsLinkOf(error: string): ExtensionView | undefined {
+  const at = error.indexOf('Settings → ')
+  if (at < 0) return undefined
+  const steps: string[] = []
+  let rest = error.slice(at + 'Settings'.length)
+  for (;;) {
+    if (!rest.startsWith(' → ')) break
+    rest = rest.slice(3)
+    const name = [...SETTINGS_PAGES, ...SETTINGS_SECTIONS].sort((x, y) => y.length - x.length).find((n) => rest.startsWith(n))
+    if (!name) break
+    steps.push(name)
+    rest = rest.slice(name.length)
+  }
+  if (!steps[0] || !SETTINGS_PAGES.includes(steps[0])) return undefined
+  // A section that has a page link of its own (models: Engines, Models) lands on it; else the page.
+  const section = steps.slice(1).find((s) => SETTINGS_SECTIONS.includes(s) && s !== 'Tools')
+  const page = section ? slug(section) : slug(steps[0])
+  return { type: 'link', text: `Open ${steps.join(' → ')}`, url: `kothar:settings/${page}` }
+}
 
 type Caps = { workers: number; sources: number }
 // A run being read, by its space and id: its report, or its evidence instead.
@@ -369,6 +395,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const badge: ExtensionView = report
       ? { type: 'badge', text: run.partial ? 'Partial report' : 'Report', tone: run.partial ? 'warning' : 'success' }
       : { type: 'badge', text: PHASE_LABELS[run.phase], tone: run.phase === 'failed' ? 'error' : 'muted' }
+    const link = run.error ? settingsLinkOf(run.error) : undefined
     return {
       type: 'stack',
       gap: 'tight',
@@ -383,6 +410,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               justify: 'end',
               children: [
                 ...(report ? [{ type: 'button' as const, label: 'Open report', variant: 'primary' as const, action: { name: 'report' } }] : []),
+                ...(endedEarly(run) ? [againButton(run, { name: 'again' }, report ? 'normal' : 'primary')] : []),
                 runMenu(run),
               ],
             },
@@ -390,8 +418,34 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         },
         question,
         ...(run.error ? [{ type: 'text' as const, text: run.error, tone: 'error' as const, small: true }] : []),
+        ...(link ? [link] : []),
       ],
     }
+  }
+
+  // A run that failed, was stopped or whose plan was cancelled: it can run again, the same question at the same depth.
+  const endedEarly = (run: Pick<Run, 'phase'>) => run.phase === 'failed' || run.phase === 'stopped' || run.phase === 'cancelled'
+  const againButton = (run: Pick<Run, 'depth'>, action: ExtensionAction, variant: 'normal' | 'primary' | 'ghost'): ExtensionView => ({
+    type: 'button',
+    label: 'Run again',
+    variant,
+    action,
+    hint: `Research the same question again, ${run.depth}`,
+  })
+
+  // Starts a run again from the one before: in the chat that asked, else (that chat gone) its space.
+  const runAgain = (h: ExtensionHost, context: { values: ExtensionValues }, ref: { space: string; run: string }) => {
+    const run = store!.read(ref.space, ref.run)
+    if (!run) throw new Error('This research was deleted')
+    const live = (id: string) => {
+      const chat = h.chat(id)
+      return chat !== undefined && !chat.archived
+    }
+    const chatId = live(run.chatId) ? run.chatId : live(run.spaceId) ? run.spaceId : undefined
+    if (!chatId) throw new Error('The chat this research is in is gone')
+    const next = begin(h, context, { chatId, question: run.question, depth: run.depth })
+    void next.outcome.catch((error) => h.error(error instanceof Error ? error.message : String(error)))
+    return { space: next.run.spaceId, run: next.run.id }
   }
 
   // The rarer things to do with a finished run.
@@ -411,14 +465,16 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   })
 
   // The report, or the run's evidence: each finding with its quote and why it was kept or dropped.
-  const reportView = (run: Run, evidence: boolean): ExtensionView => {
+  // meta: a quiet line before it all, such as where and when it ran.
+  const reportView = (run: Run, evidence: boolean, meta?: ExtensionView): ExtensionView => {
     const report = store?.readReport(run.spaceId, run.id)
     const where = placeText(run)
+    const badge = evidence || run.partial ? [{ type: 'badge' as const, text: evidence ? 'Evidence' : 'Partial report', tone: evidence ? ('muted' as const) : ('warning' as const) }] : []
     const top: ExtensionView = {
       type: 'row',
       justify: 'between',
       children: [
-        { type: 'badge', text: evidence ? 'Evidence' : run.partial ? 'Partial report' : 'Report', tone: run.partial ? 'warning' : 'muted' },
+        { type: 'row', children: [...badge, ...(meta ? [meta] : [])] },
         {
           type: 'row',
           justify: 'end',
@@ -472,13 +528,21 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     h.refresh(chatId)
   }
 
-  const newView = (spaceId: string, settings: Settings): ExtensionView => {
+  const newView = (h: ExtensionHost, spaceId: string, settings: Settings): ExtensionView => {
     const depth = popupDepth.get(spaceId) ?? settings.depth
+    const name = h.chat(spaceId)?.name
     return {
       type: 'stack',
       gap: 'loose',
       children: [
-        { type: 'text', text: 'Workers search and read the web; the report cites only quotes found on their pages.', tone: 'muted', small: true },
+        {
+          type: 'stack',
+          gap: 'tight',
+          children: [
+            { type: 'text', text: `It runs in ${name ? `“${name}”` : 'this chat'}, and its card shows progress there.`, small: true },
+            { type: 'text', text: 'Workers search and read the web; the report cites only quotes found on their pages.', tone: 'muted', small: true },
+          ],
+        },
         {
           type: 'row',
           children: [
@@ -490,6 +554,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               action: 'depth',
               options: DEPTHS.map((d) => ({ value: d, label: d[0]!.toUpperCase() + d.slice(1), hint: depthHint(d, settings.caps) })),
             },
+            { type: 'link', text: 'Default in Settings', url: 'kothar:settings/extension:deep-research' },
           ],
         },
         {
@@ -504,7 +569,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   }
 
   // Where a run lives, as its row says it: its space (or Home), or the worker in its space.
-  const whereOf = (h: ExtensionHost, run: RunSummary) => {
+  const whereOf = (h: ExtensionHost, run: Pick<RunSummary, 'spaceId' | 'chatId'>) => {
     const space = h.chat(run.spaceId)?.name ?? 'A deleted chat'
     if (run.chatId === run.spaceId) return space
     const chat = h.chat(run.chatId)
@@ -555,13 +620,18 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         ? { action: { name: 'read', value: ref }, hint: 'Read its report' }
         : { action: { name: 'open', value: ref }, hint: active ? 'Follow it in its card in the chat' : 'Open its card in the chat' }),
       ...(active && run.phase !== 'awaiting' && { button: { label: 'Stop', action: { name: 'stop', value: ref }, hint: 'Stop and write a partial report from what was found' } }),
+      ...(endedEarly(run) && { button: { label: 'Run again', action: { name: 'again', value: ref }, hint: `Research the same question again, ${run.depth}, and open its card` } }),
     }
   }
 
   // The report pane: where and when the run ran, Beside chat, then the report (which starts with the question) or its
   // evidence.
-  const readerView = (h: ExtensionHost, run: Run, summary: RunSummary, evidence: boolean): ExtensionView => {
+  const metaOf = (h: ExtensionHost, run: Run): ExtensionView => {
     const sources = sourceCount(run)
+    return { type: 'text', text: [whereOf(h, run), `${sources} source${sources === 1 ? '' : 's'}`, whenOf(h, run.startedAt)].join(' · '), small: true, tone: 'muted' }
+  }
+
+  const readerView = (h: ExtensionHost, run: Run, evidence: boolean): ExtensionView => {
     return {
       type: 'stack',
       gap: 'normal',
@@ -570,7 +640,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'text', text: [whereOf(h, summary), `${sources} source${sources === 1 ? '' : 's'}`, whenOf(h, run.startedAt)].join(' · '), small: true, tone: 'muted' },
+            metaOf(h, run),
             {
               type: 'button',
               label: 'Beside chat',
@@ -609,7 +679,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'heading', text: shelf.here ? spaceName : 'All spaces' },
+            { type: 'heading', text: shelf.here ? spaceName : 'All research' },
             { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'Research a question in depth, with a cited report' },
           ],
         },
@@ -644,11 +714,11 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       const main: ExtensionView = {
         type: 'stack',
         gap: 'loose',
-        children: [{ type: 'heading', text: 'New research', hint: `It runs in ${h.chat(spaceId)?.name ?? 'this chat'}, where its card shows` }, newView(spaceId, settings)],
+        children: [{ type: 'heading', text: 'New research' }, newView(h, spaceId, settings)],
       }
       return { type: 'split', side, main, open: true, back: { name: 'back' } }
     }
-    if (run && shown) return { type: 'split', side, main: readerView(h, run, shown, evidence), open: shelf.picked, back: { name: 'back' } }
+    if (run && shown) return { type: 'split', side, main: readerView(h, run, evidence), open: shelf.picked, back: { name: 'back' } }
     if (!none) {
       const text = q ? 'Pick a research to read its report.' : 'Nothing here has a report yet. A running research shows its progress in its card in the chat.'
       return { type: 'split', side, main: { type: 'empty', text }, open: false }
@@ -963,6 +1033,12 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             case 'delete':
               deleteRun(h, chat.id, spaceId, run.id)
               return
+            case 'again': {
+              const next = runAgain(h, context, { space: run.spaceId, run: run.id })
+              const entry = cardEntry(h, chat.id, next.run)
+              if (entry !== undefined) h.openChat(chat.id, { entry })
+              return
+            }
           }
         },
       },
@@ -980,7 +1056,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           const shown = docked.get(spaceOf(context.host, chat.id))
           const run = shown && store!.read(shown.space, shown.run)
           if (!run) return { type: 'empty', text: 'Open a finished research from its card in the chat or from Research to read its report.' }
-          return reportView(run, shown.evidence)
+          return reportView(run, shown.evidence, metaOf(context.host, run))
         },
         onAction(action, chat, context) {
           ensure(context.host)
@@ -1015,6 +1091,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               shelf.here = action.value === 'here' && isSpace(h, spaceId)
               return
             case 'compose':
+              // Each new research starts at Settings' depth, as the message box's chip and the agent's tool do.
+              popupDepth.delete(spaceId)
               shelf.composing = true
               return
             case 'back':
@@ -1047,6 +1125,11 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             case 'stop':
               if (at) research!.stop(at.run)
               return
+            case 'again': {
+              if (!at) return
+              const next = runAgain(h, context, at)
+              return openRun(h, chat.id, next)
+            }
             case 'depth':
               if (DEPTHS.includes(action.value as Depth)) popupDepth.set(spaceId, action.value as Depth)
               return
@@ -1057,6 +1140,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               // In the background: the run's card in the space's chat shows the plan, if asked for, then its progress.
               void start(h, context, { chatId: spaceId, question, depth }).catch((error) => h.error(error instanceof Error ? error.message : String(error)))
               shelf.composing = false
+              popupDepth.delete(spaceId)
               h.closePanel(chat.id, HISTORY)
               return
             }

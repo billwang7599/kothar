@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
@@ -157,13 +157,35 @@ function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   )
 }
 
+/**
+ * A row's hint on hover or focus, led by whatever of the row is cut short (its label, its detail), whole: a row with a
+ * hint has no title of its own, so the hint is where a cut title reads in full.
+ */
 function RowHint({ hint, children }: { hint?: string; children: ReactElement }) {
-  return hint ? (
-    <Hint text={hint} align="start">
+  const [cut, setCut] = useState<string[]>([])
+  if (!hint) return children
+  const measure = (e: { currentTarget: Element }) => {
+    const parts = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row-label], [data-detail], [data-detail-under]')]
+      .filter((el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth)
+      .map((el) => el.textContent ?? '')
+    if (parts.join('\n') !== cut.join('\n')) setCut(parts)
+  }
+  const text = cut.length ? (
+    <span className="flex flex-col gap-2">
+      {cut.map((part, i) => (
+        <span key={i} className={i === 0 ? 'font-medium' : ''}>
+          {part}
+        </span>
+      ))}
+      <span className="text-muted">{hint}</span>
+    </span>
+  ) : (
+    hint
+  )
+  return (
+    <Hint text={text} align="start" onPointerEnter={measure} onFocus={measure}>
       {children}
     </Hint>
-  ) : (
-    children
   )
 }
 
@@ -341,11 +363,14 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       </Hint>
     )
   }
+  // A label of symbols only (‹, ›) says nothing to a screen reader: its hint names it, and it gets a square target.
+  const glyph = !/[\p{L}\p{N}]/u.test(node.label)
   const button = (
     <Button
       variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')}
       size="small"
       disabled={node.disabled}
+      {...(glyph && { className: 'min-w-24', ...(node.hint && { 'aria-label': node.hint }) })}
       onClick={async () => {
         if (node.confirm && !(await confirm(node.confirm))) return
         if (!pick) act(node.action)
@@ -437,7 +462,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 ) : null}
               </span>
               {item.detail && item.since === undefined && (
-                <span className="hidden min-w-0 truncate text-xs text-muted @max-[360px]:block" title={item.detail} data-detail-under>
+                <span className="hidden min-w-0 truncate text-xs text-faint @max-[360px]:block" title={item.hint ? undefined : item.detail} data-detail-under>
                   {item.detail}
                 </span>
               )}
@@ -457,8 +482,8 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             ) : (
               item.detail && (
                 <span
-                  className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate font-mono text-xs text-faint @max-[360px]:hidden"
-                  title={item.detail}
+                  className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden"
+                  title={item.hint ? undefined : item.detail}
                   data-detail
                 >
                   {item.detail}
@@ -672,6 +697,9 @@ function Split({ node, act }: { node: SplitNode; act: Act }) {
   const listShown = list.open === node.open && list.shown
   const pane = node.open === undefined ? undefined : node.open && !listShown ? 'main' : 'side'
   const narrowHidden = '@max-[559px]:hidden'
+  const backTo = headingOf(node.side)
+  const main = useRef<HTMLDivElement>(null)
+  useKeptScroll(main, useContext(ExtensionIdContext), node.main, pane !== 'side')
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split data-pane={pane}>
@@ -684,21 +712,21 @@ function Split({ node, act }: { node: SplitNode; act: Act }) {
         >
           <Node node={node.side} act={act} />
         </div>
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
+        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
           {pane === 'main' && (
             <Button
               type="button"
               size="small"
               variant="ghost"
               className="w-fit shrink-0 @min-[560px]:hidden"
-              aria-label="Back"
+              aria-label={backTo ? `Back to ${backTo}` : 'Back'}
               data-split-back
               onClick={() => {
                 setList({ open: node.open, shown: true })
                 if (node.back) act(node.back)
               }}
             >
-              ‹ Back
+              ‹ {backTo ?? 'Back'}
             </Button>
           )}
           <Node node={node.main} act={act} />
@@ -706,6 +734,54 @@ function Split({ node, act }: { node: SplitNode; act: Act }) {
       </div>
     </div>
   )
+}
+
+// The side's first heading, if short, to name Back after: "‹ All research".
+function headingOf(view: ExtensionView): string | undefined {
+  if (view.type === 'heading') return view.text.length <= 24 ? view.text : undefined
+  if (view.type !== 'stack' && view.type !== 'row') return undefined
+  for (const child of view.children) {
+    const found = headingOf(child)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+// Where each split's main column was left, by its extension and what it shows: a report opened again (the popup
+// reopened, or Report after Evidence) comes back where it was read to.
+const keptScroll = new Map<string, number>()
+const KEPT_MAX = 50
+
+function hashOf(text: string) {
+  let hash = 5381
+  for (let i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) | 0
+  return hash.toString(36)
+}
+
+// What scrolls el: itself in a wide split, else the popup or panel around it.
+function scrollerOf(el: HTMLElement): HTMLElement | undefined {
+  for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+    if (['auto', 'scroll'].includes(getComputedStyle(at).overflowY)) return at
+  }
+  return undefined
+}
+
+/** Keeps el's scroller where it was left whenever what's shown in it comes back; only while it shows main. */
+function useKeptScroll(el: { current: HTMLElement | null }, extension: string | undefined, view: ExtensionView, showing: boolean) {
+  const key = useMemo(() => `${extension ?? ''}:${hashOf(JSON.stringify(view))}`, [extension, view])
+  useLayoutEffect(() => {
+    const scroller = el.current && showing ? scrollerOf(el.current) : undefined
+    if (!scroller) return
+    const kept = keptScroll.get(key)
+    if (kept !== undefined) scroller.scrollTop = kept
+    const save = () => {
+      keptScroll.delete(key)
+      keptScroll.set(key, scroller.scrollTop)
+      if (keptScroll.size > KEPT_MAX) keptScroll.delete(keptScroll.keys().next().value!)
+    }
+    scroller.addEventListener('scroll', save, { passive: true })
+    return () => scroller.removeEventListener('scroll', save)
+  }, [el, key, showing])
 }
 
 type SegmentedNode = Extract<ExtensionView, { type: 'segmented' }>

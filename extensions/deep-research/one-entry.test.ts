@@ -42,7 +42,7 @@ it('opens on this space’s runs, its newest report beside the list, and offers 
   expect(selected(view)).toBe('Cheapest host?')
   expect(button(view, 'New research')).toMatchObject({ variant: 'primary' })
   const all = await popup(site, { name: 'here', value: 'all' })
-  expect(heading(all)).toBe('All spaces')
+  expect(heading(all)).toBe('All research')
   expect(listed(all)).toEqual(['Cheapest host?', 'Variable fonts?', 'Cookie banners?', 'Web vitals?', 'Heat pumps?', 'Interrail pass?'])
   expect(nodeOf(all, 'list')!.items.at(-1)!.detail).toMatch(/^Done · Trip · /)
 })
@@ -50,10 +50,10 @@ it('opens on this space’s runs, its newest report beside the list, and offers 
 it('shows every space’s runs in Home, with no This space choice', async () => {
   const { main, popup } = await twoSpaces()
   const view = await popup(main)
-  expect(heading(view)).toBe('All spaces')
+  expect(heading(view)).toBe('All research')
   expect(scope(view)).toBeUndefined()
   expect(listed(view)).toHaveLength(6)
-  expect(await popup(main, { name: 'here', value: 'here' }).then(heading)).toBe('All spaces')
+  expect(await popup(main, { name: 'here', value: 'here' }).then(heading)).toBe('All research')
 })
 
 it('reads a finished run’s report in the popup with one click', async () => {
