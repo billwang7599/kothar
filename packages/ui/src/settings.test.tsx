@@ -193,7 +193,7 @@ test('Settings → Permissions sets the default of each permission every chat fo
   expect(PERMISSION_DEFAULTS.autoNetworkCommands).toBe(false)
   expect(PERMISSIONS.autoEnvCommands.label).toBe('Let commands use .env files without asking')
   expect(PERMISSION_DEFAULTS.autoEnvCommands).toBe(false)
-  for (const name of PERMISSION_SWITCHES) {
+  for (const name of PERMISSION_SWITCHES.filter((name) => name !== 'allowAll')) {
     const toggle = () =>
       dialog().querySelector(`[aria-label="${PERMISSIONS[name].label}"]`) as HTMLButtonElement
     const sent = renderSettings({ ...workFolder, path: '/garage/work' }, [], { page: 'permissions' })

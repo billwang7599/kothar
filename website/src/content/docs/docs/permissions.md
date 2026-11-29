@@ -22,7 +22,7 @@ Each attached folder that isn't a git repo has a mode, picked in the **Context**
 
 | Mode | What agents can do |
 |---|---|
-| **Edit in place** (default) | Write in the folder itself. Logins, keys and `.env` files in it still ask. |
+| **Edit in place** (default) | Write in the folder itself. Logins, keys and `.env` files in it still ask. With no git history, an edit can't be undone, and an amber line under the mode says so. |
 | **Work on a copy** | Work on a copy in the work folder. **Copy changes back** shows what changed and copies your pick back. |
 | **Read only** | Read the folder, never write in it. |
 
@@ -36,16 +36,16 @@ Each chat has these switches in its **General** tab, under **Permissions**. Thei
 
 | Switch | On means |
 |---|---|
-| **Allow all** | No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
 | **Allow edits outside the work folder, asking first** | No sandbox. Edits outside the work folder ask you first, instead of being denied. |
 | **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
 | **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
 | **Let commands use .env files without asking** | Under **More** in a chat, **Advanced** in Settings. Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Under **More** in a chat, **Advanced** in Settings. Agents read web pages and search without asking. |
+| **Allow all** | In its own group, **Skip every check**, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
 
-While **Allow all** is on, the other switches are folded away and kept for when you turn it off. It shows an amber
-chip in the chat header. Switch changes apply from the chat's next message.
+Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches are folded away and
+kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
 
 ## Read-only turns
 

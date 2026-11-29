@@ -106,7 +106,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
               <Button variant="primary" disabled={!connected} onClick={() => respond(true)}>
                 Approve
               </Button>
-              <Button variant="danger" disabled={!connected} onClick={() => respond(false)}>
+              <Button disabled={!connected} onClick={() => respond(false)}>
                 Deny
               </Button>
             </>

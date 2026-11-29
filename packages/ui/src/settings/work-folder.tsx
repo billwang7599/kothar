@@ -15,7 +15,15 @@ import {
   type PermissionSwitch,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { FOLDED_SWITCHES, MORE_SWITCHES, PERMISSIONS, switchesShown } from '../context-panel.tsx'
+import {
+  ALLOW_ALL_GROUP,
+  ALLOW_ALL_ON,
+  FOLDED_SWITCHES,
+  MORE_SWITCHES,
+  PERMISSIONS,
+  setAllowAll,
+  switchesShown,
+} from '../context-panel.tsx'
 import { Button, CHAT_NOUN, ErrorText, GROUP, Hint, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
@@ -84,25 +92,29 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
   )
 }
 
-// Settings → Permissions: the switches most people set, then the rest (and the SSH hosts) under Advanced, which says
-// how many of them are on so none is on unseen.
+// Settings → Permissions: the switches most people set, Allow all in its own group below them, then the rest (and the
+// SSH hosts) under Advanced, which says how many of them are on so none is on unseen.
 export function PermissionsPage({ workFolder, connected, send }: PageProps) {
   const allowAll = switchedOn('allowAll', workFolder)
   const row = (name: PermissionSwitch) => {
     const { label, about, amberWhileOn } = PERMISSIONS[name]
     const on = switchedOn(name, workFolder)
+    const apply = (enabled: boolean) => send({ type: 'permission.setDefault', name, enabled })
     return (
       <SettingRow
         key={name}
         id={settingAnchor('permission', name)}
         name={<span className={amberWhileOn && on ? 'text-amber' : ''}>{label}</span>}
         hint={about}
+        description={name === 'allowAll' && on && <span className="text-amber">{ALLOW_ALL_ON}</span>}
       >
         <Switch
           label={label}
           checked={on}
           disabled={!connected}
-          onChange={(enabled) => send({ type: 'permission.setDefault', name, enabled })}
+          onChange={(enabled) =>
+            name === 'allowAll' ? void setAllowAll(enabled, `for every ${CHAT_NOUN.one} and worker`, apply) : apply(enabled)
+          }
         />
       </SettingRow>
     )
@@ -110,12 +122,18 @@ export function PermissionsPage({ workFolder, connected, send }: PageProps) {
   const moreOn = MORE_SWITCHES.filter((name) => switchedOn(name, workFolder)).length
   return (
     <>
-      <div id={ANCHORS.permissions} className={`${GROUP} scroll-mt-12`}>
-        {switchesShown(allowAll).map(row)}
+      <div id={ANCHORS.permissions} className="scroll-mt-12">
+        {allowAll ? (
+          <p className="text-sm text-muted">{FOLDED_SWITCHES}</p>
+        ) : (
+          <div className={GROUP}>{switchesShown(allowAll).map(row)}</div>
+        )}
       </div>
-      {allowAll ? (
-        <p className="pt-12 text-sm text-muted">{FOLDED_SWITCHES}</p>
-      ) : (
+      <section aria-label={ALLOW_ALL_GROUP} className="flex flex-col pt-24">
+        <h3 className="pb-8 label-k text-muted">{ALLOW_ALL_GROUP}</h3>
+        <div className={`${GROUP} ${allowAll ? 'border-l-3 border-l-amber' : ''}`}>{row('allowAll')}</div>
+      </section>
+      {!allowAll && (
         <Advanced page="permissions" note={moreOn > 0 ? `${moreOn} on` : undefined}>
           <div className={GROUP}>
             {MORE_SWITCHES.map(row)}

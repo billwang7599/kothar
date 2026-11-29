@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX } from './chat.tsx'
-import { AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
+import { AGENTS_SAVE_MS, FOLDED_SWITCHES, PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
@@ -406,10 +406,9 @@ test('while Allow all is on, the Permissions section folds the other switches aw
   const section = () => container.querySelector('aside section[aria-label="Permissions"]')!.textContent
   render({}, () => {}, { contextOpen: true })
   expect(shown()).toEqual(PERMISSION_SWITCHES)
-  expect(PERMISSION_SWITCHES[0]).toBe('allowAll')
   render({ allowAll: true, autoNetworkCommands: true }, () => {}, { contextOpen: true })
   expect(shown()).toEqual(['allowAll'])
-  expect(section()).toContain(`${PERMISSION_SWITCHES.length - 1} more switches and the allowed SSH hosts, not used while Allow all is on`)
+  expect(section()).toContain(FOLDED_SWITCHES)
   expect(container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]')).toBeNull()
   render({ allowAll: false, autoNetworkCommands: true }, () => {}, { contextOpen: true })
   expect(shown()).toEqual(PERMISSION_SWITCHES)
@@ -967,7 +966,7 @@ test('every chat, Home too, overrides each permission default in its Context pan
     const item = [...document.querySelectorAll('[role="option"]')].find((o) => option(o.textContent ?? ''))!
     act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   }
-  for (const name of PERMISSION_SWITCHES) {
+  for (const name of PERMISSION_SWITCHES.filter((name) => name !== 'allowAll')) {
     const select = () =>
       container.querySelector<HTMLButtonElement>(`aside button[aria-label="${PERMISSIONS[name].label}"]`)!
     const [fallback, flipped] = PERMISSION_DEFAULTS[name] ? ['On', 'Off'] : ['Off', 'On']

@@ -20,7 +20,7 @@ import {
   type WorkFolder,
   type Worktree,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, PanelToggle, Select, showToast, Switch, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, PanelToggle, Select, showToast, Switch, useSettled } from './controls.tsx'
 import { ask, clearAgentsDraft, keepAgentsDraft, loadAgentsDraft, saveAgents } from './context-saves.ts'
 import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
@@ -109,9 +109,22 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
 }
 // Switches few people change, folded under More until opened.
 export const MORE_SWITCHES: readonly PermissionSwitch[] = ['autoEnvCommands', 'autoFetch']
-// The switches shown unfolded. While Allow all is on, the others are folded away: kept, but not used.
+// The everyday switches, shown unfolded above Allow all. While Allow all is on they're folded away: kept, but not used.
 export const switchesShown = (allowAll: boolean) =>
-  allowAll ? (['allowAll'] as PermissionSwitch[]) : PERMISSION_SWITCHES.filter((name) => !MORE_SWITCHES.includes(name))
+  allowAll ? [] : PERMISSION_SWITCHES.filter((name) => name !== 'allowAll' && !MORE_SWITCHES.includes(name))
+// The heading of Allow all's own group, below the everyday switches.
+export const ALLOW_ALL_GROUP = 'Skip every check'
+// What Allow all does, shown under it while it's on.
+export const ALLOW_ALL_ON = 'No sandbox, and every request is approved without asking, logins and keys included.'
+
+/** Turns Allow all on only once the user says yes in a danger confirm; turning it off never asks. */
+export async function setAllowAll(enabled: boolean, scope: string, apply: (enabled: boolean) => void) {
+  const body =
+    'Agents run without the sandbox, and every request is approved without asking: logins and keys, merging or ' +
+    'discarding a worker’s changes, and forget. Only folders set to Read only stay read only.'
+  if (enabled && !(await confirm({ text: `Allow everything ${scope}?`, body, ok: 'Allow all', danger: true }))) return
+  apply(enabled)
+}
 
 /** The switches in MORE_SWITCHES, folded under "More" (saying how many are on, so none is on unseen). */
 export function MoreSwitches({ on, children }: { on: number; children: ReactNode }) {
@@ -125,7 +138,7 @@ export function MoreSwitches({ on, children }: { on: number; children: ReactNode
     </details>
   )
 }
-export const FOLDED_SWITCHES = `${PERMISSION_SWITCHES.length - 1} more switches and the allowed SSH hosts, not used while Allow all is on`
+export const FOLDED_SWITCHES = `The other ${PERMISSION_SWITCHES.length - 1} switches and the allowed SSH hosts are kept, but not used while Allow all is on.`
 const PERMISSIONS_HINT =
   'Each shows Settings → Permissions until you pick, or for a worker, its space. A pick is for this chat only.'
 const EMPTY_SECTION: Record<ContextSection, string> = {
@@ -155,7 +168,8 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
   },
   readOnly: { label: 'Read only', about: 'Agents read this folder but never write in it.' },
 }
-const FOLDER_MODE_HINT = 'A pick here is for this chat and the workers it starts. From the chat’s next message.'
+export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
+const FOLDER_MODE_HINT ='A pick here is for this chat and the workers it starts. From the chat’s next message.'
 const COLLAPSED_KEY = 'kothar.contextCollapsed'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
 
@@ -539,7 +553,7 @@ function PathCard({
 }
 
 /** How agents may write in a folder that isn't a git repo: its mode, or why Kothar keeps it read only. */
-function FolderModeRow({ item, mode, chatId, disabled, send }: {
+export function FolderModeRow({ item, mode, chatId, disabled, send }: {
   item: ContextItem
   mode: FolderMode
   chatId: string
@@ -547,7 +561,7 @@ function FolderModeRow({ item, mode, chatId, disabled, send }: {
   send: (m: ClientMessage) => void
 }) {
   return (
-    <div className={`flex items-center gap-8 pt-6 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
+    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
       {/* The label never shrinks, so a long reason wraps beside it instead of drawing over it. */}
       <span className={`shrink-0 text-muted ${item.blocked ? '' : 'flex-1'}`}>Mode</span>
       {item.blocked ? (
@@ -563,6 +577,7 @@ function FolderModeRow({ item, mode, chatId, disabled, send }: {
           onChange={(value) => send({ type: 'context.folderMode', chatId, path: item.path, mode: value as FolderMode })}
         />
       )}
+      {!item.blocked && mode === 'edit' && <p className="basis-full text-xs text-amber">{EDIT_IN_PLACE_WARNING}</p>}
     </div>
   )
 }
@@ -785,7 +800,7 @@ function ViewPickers({ chatId }: { chatId: string }) {
 }
 
 /** The chat's permission switches, in the General tab below the view options. */
-function Permissions({ chat, above, workFolder, disabled, send }: {
+export function Permissions({ chat, above, workFolder, disabled, send }: {
   chat: ChatView
   above: ChatView[]
   workFolder: WorkFolder
@@ -794,14 +809,18 @@ function Permissions({ chat, above, workFolder, disabled, send }: {
 }) {
   const isOn = (name: PermissionSwitch) => switchedOn(name, chat, ...above, workFolder)
   const allowAll = isOn('allowAll')
+  const apply = (name: PermissionSwitch) => (enabled: boolean) =>
+    send({ type: 'chat.setPermission', chatId: chat.id, name, enabled })
   const row = (name: PermissionSwitch) => {
     const { label, amberWhileOn } = PERMISSIONS[name]
     const on = isOn(name)
     const amber = amberWhileOn && on
+    const choose = (value: string) =>
+      name === 'allowAll' ? void setAllowAll(value === 'on', `in ${chat.name}`, apply(name)) : apply(name)(value === 'on')
     return (
       <div
         key={name}
-        className="flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8"
+        className={`flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8 ${name === 'allowAll' && on ? 'border-l-3 border-l-amber' : ''}`}
       >
         <span className={`min-w-0 flex-1 ${amber ? 'text-amber' : ''}`}>{label}</span>
         <Select
@@ -812,10 +831,9 @@ function Permissions({ chat, above, workFolder, disabled, send }: {
             { value: 'on', label: 'On' },
             { value: 'off', label: 'Off' },
           ]}
-          onChange={(value) =>
-            send({ type: 'chat.setPermission', chatId: chat.id, name, enabled: value === 'on' })
-          }
+          onChange={choose}
         />
+        {name === 'allowAll' && on && <p className="basis-full text-sm text-amber">{ALLOW_ALL_ON}</p>}
       </div>
     )
   }
@@ -841,6 +859,10 @@ function Permissions({ chat, above, workFolder, disabled, send }: {
           ]}
         />
       )}
+      <div className="flex flex-col gap-6 pt-8" role="group" aria-label={ALLOW_ALL_GROUP}>
+        <span className="label-k text-muted">{ALLOW_ALL_GROUP}</span>
+        {row('allowAll')}
+      </div>
     </section>
   )
 }
