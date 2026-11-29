@@ -5,23 +5,26 @@ import { Hint, PanelToggle, Select } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView } from '../state.ts'
+import { choosePanelTab, showPermission } from '../panel-tab.ts'
 import { accountLabel, listedAccounts } from '../accounts.ts'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
 const MANAGE_ACCOUNTS = '__manage'
-const WARNING_CHIP = 'shrink-0 cursor-help rounded-full bg-warning-bg px-8 py-2 text-xs text-amber'
+const WARNING_CHIP =
+  'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber hover:brightness-95'
 export const EDITS_ANYWHERE_HINT =
-  'This chat runs without the work folder’s sandbox: its agents may edit files anywhere, asking you first. Turn ' +
-  'it off under Permissions in the chat’s General tab.'
+  'This chat runs without the work folder’s sandbox: its agents may edit files anywhere, asking you first. Click to ' +
+  'change it under Permissions in the chat’s General tab.'
 export const EDITS_ANYWHERE_ALL_HINT =
-  'Every chat runs without the work folder’s sandbox: agents may edit files anywhere, asking you first. Turn it ' +
-  'off in Settings → Permissions.'
+  'Every chat runs without the work folder’s sandbox: agents may edit files anywhere, asking you first. Click to ' +
+  'change it under Permissions in the chat’s General tab, or for every chat in Settings → Permissions.'
 export const ALLOW_ALL_HINT =
   'Allow all is on: this chat runs without the sandbox, and every request is approved without asking, logins and ' +
-  'keys included. Turn it off under Permissions in the chat’s General tab, or for every chat in Settings → Permissions.'
+  'keys included. Click to change it under Permissions in the chat’s General tab, or for every chat in Settings → ' +
+  'Permissions.'
 export const NOT_SANDBOXED_HINT =
   'Kothar can’t sandbox engines on this system yet, so a chat runs only with Allow edits outside the work folder, asking ' +
-  'first, on (under Permissions in its General tab, or for every chat in Settings → Permissions), and its agents can write anywhere.'
+  'first, on, and its agents can write anywhere. Click to see it under Permissions in the chat’s General tab.'
 
 type ChatHeaderProps = {
   chat: ChatView
@@ -48,6 +51,11 @@ export function ChatHeader(props: ChatHeaderProps) {
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   const paths = usePathsShown()
   const listed = accounts && listedAccounts(accounts)
+  const openPermission = (name: 'allowAll' | 'editAnywhere') => {
+    choosePanelTab('general')
+    if (!contextOpen) toggleContext()
+    showPermission(name)
+  }
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle
@@ -79,7 +87,9 @@ export function ChatHeader(props: ChatHeaderProps) {
       </div>
       {allowsAll(...line, workFolder) ? (
         <Hint text={ALLOW_ALL_HINT}>
-          <span className={WARNING_CHIP}>Allow all</span>
+          <button className={WARNING_CHIP} aria-label="Allow all is on: show the setting" onClick={() => openPermission('allowAll')}>
+            Allow all
+          </button>
         </Hint>
       ) : (editsAnywhere(...line, workFolder) || !workFolder.canSandbox) && (
         <Hint
@@ -91,7 +101,13 @@ export function ChatHeader(props: ChatHeaderProps) {
                 : EDITS_ANYWHERE_HINT
           }
         >
-          <span className={WARNING_CHIP}>{workFolder.canSandbox ? 'Edits anywhere' : 'Not sandboxed'}</span>
+          <button
+            className={WARNING_CHIP}
+            aria-label={`${workFolder.canSandbox ? 'Edits anywhere' : 'Not sandboxed'}: show the setting`}
+            onClick={() => openPermission('editAnywhere')}
+          >
+            {workFolder.canSandbox ? 'Edits anywhere' : 'Not sandboxed'}
+          </button>
         </Hint>
       )}
       <UsageTotal usage={props.usage} />

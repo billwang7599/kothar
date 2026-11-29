@@ -870,7 +870,7 @@ test('the global AGENTS.md is editable in every chat, Home too, and saves as the
     expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: typed, base: 'OLD', requestId: expect.any(String) })
   }
   localStorage.clear()
-  const pill = [...container.querySelectorAll('aside[aria-label="Context"] span')].find((s) => s.textContent === 'Every chat')!
+  const pill = [...container.querySelectorAll('aside[aria-label="Context"] button span')].find((s) => s.textContent === 'Global')!
   expect(await hintOf(pill)).toContain('changes it everywhere')
 })
 
@@ -978,18 +978,19 @@ test('every chat, Home too, overrides each permission default in its Context pan
     for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
       const sent: ClientMessage[] = []
       render(chat, (m) => sent.push(m), { contextOpen: true })
-      expect(select().textContent).toBe(fallback)
+      expect(select().textContent).toBe(`Default (${fallback})`)
       choose(select(), (text) => text.startsWith(flipped))
       const chatId = 'id' in chat ? chat.id : 'c1'
       expect(sent.at(-1)).toEqual({ type: 'chat.setPermission', chatId, name, enabled: !PERMISSION_DEFAULTS[name] })
     }
 
     render({}, () => {}, { contextOpen: true, workFolder: { [name]: !PERMISSION_DEFAULTS[name] } })
-    expect(select().textContent).toBe(flipped)
+    expect(select().textContent).toBe(`Default (${flipped})`)
     render({ [name]: true }, () => {}, { contextOpen: true, workFolder: { [name]: false } })
     expect(select().textContent).toBe('On')
     act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual([
+      'Default (Off)',
       'On',
       'Off',
     ])
@@ -1004,7 +1005,7 @@ test('a chat turns edits anywhere off while Settings turns it on by default, its
   const amber = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === label)!.className
   localStorage.setItem('kothar.panelTab', 'general')
   render({}, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(select().textContent).toBe('On')
+  expect(select().textContent).toBe('Default (On)')
   expect(amber()).toContain('text-amber')
   render({ editAnywhere: false }, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
   expect(select().textContent).toBe('Off')

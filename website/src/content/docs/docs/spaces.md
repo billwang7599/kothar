@@ -64,14 +64,19 @@ messages are saved and sent when Kothar starts again.
 
 ## Context
 
-Each chat's right panel has a **Context** tab. Every message gets the items that are on:
+Each chat's right panel has a **Context** tab. Its first line says what agents here may do, such as "Sandboxed ·
+writes in work folder + 2 folders · network asks"; **Change…** opens the switches in the **General** tab, where
+**Permissions** comes first and the work folder and worker setup script sit under **Advanced**. Every message gets the
+items that are on:
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
 2. The space's own `AGENTS.md`.
 3. Its **folders**. Each folder's own `AGENTS.md` is read in.
 4. Its **files**. Text files are pasted in full; other files go by path.
 
-You can turn any item off for one chat. Changes apply from the next message.
+Each card's header says where its item comes from: **This chat**, **From** the space above it, or **Global**, even
+while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can
+turn any item off for one chat. Changes apply from the next message.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows

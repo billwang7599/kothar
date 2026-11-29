@@ -144,11 +144,12 @@ test('the Context panel titles twin folders with their parents', () => {
   expect(host.textContent).toContain('api/src')
 })
 
-test("an inherited item's pill row wraps instead of overflowing a worker's card", () => {
+test("an inherited item's pill row wraps, and its source pill truncates instead of overflowing a worker's card", () => {
   panel('sub', [folder('/code/web/src', { mode: 'edit' })])
-  const row = host.querySelector('[data-pill-row]')!
-  expect(row.className).toContain('flex-wrap')
-  expect(row.textContent).toContain('From Space')
+  expect(host.querySelector('[data-pill-row]')!.className).toContain('flex-wrap')
+  const source = host.querySelector('[data-source-pill]')!
+  expect(source.textContent).toBe('From Space')
+  expect(source.className).toContain('truncate')
 })
 
 test("Copy changes back keeps its buttons outside the list, so only the list scrolls", () => {

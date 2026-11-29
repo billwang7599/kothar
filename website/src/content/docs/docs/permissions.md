@@ -40,8 +40,15 @@ project out to let agents write."
 
 ## Switches
 
-Each chat has these switches in its **General** tab, under **Permissions**. Their defaults live in
-**Settings → Permissions**; a pick in a chat is for that chat only.
+Each chat has these switches at the top of its **General** tab, under **Permissions**. The top of its **Context** tab
+sums them up in one line, such as "Sandboxed · writes in work folder + 2 folders · network asks"; **Change…** opens
+them.
+
+Each switch reads **Default (On)** or **Default (Off)**, **On** or **Off**. **Default** follows **Settings →
+Permissions**, or for a worker, its space; a worker's row says **From** its space when the space sets it. **On** and
+**Off** are for that chat only, and the row says **Set here**. **Use Settings for all** (for a worker, **Use** its
+space's **for all**) puts every row set here back to Default, with an **Undo**. The **More** fold says how many of
+its switches are on or set here.
 
 | Switch | On means |
 |---|---|
@@ -55,6 +62,9 @@ Each chat has these switches in its **General** tab, under **Permissions**. Thei
 
 Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches are folded away and
 kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
+
+The header's amber chips, **Allow all** and **Edits anywhere** (or **Not sandboxed**), are buttons: each opens the
+**General** tab with its switch's row highlighted and focused.
 
 ## Read-only turns
 

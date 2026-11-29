@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import {
+  allowsAll,
   ASK_FIRST_COMMANDS,
+  editsAnywhere,
   CONTEXT_SECTIONS,
   FOLDER_MODES,
   GLOBAL_CONTEXT,
@@ -16,6 +18,7 @@ import {
   type FolderMode,
   type PanelTab as ExtensionTab,
   type PermissionSwitch,
+  type PermissionSwitches,
   type Setup,
   type WorkFolder,
   type Worktree,
@@ -32,7 +35,7 @@ import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { SETUP_HINT } from './setups-page.tsx'
 import { SSH_HOSTS_ABOUT, SSH_HOSTS_LABEL, SshHostsEditor } from './ssh-hosts.tsx'
-import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
+import { chooseSideTab, extensionTabId, showPermission, usePanelTab, usePermissionShown } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { useLauncherPlace } from './launchers.ts'
 import { sideEntries } from './extension-popups.tsx'
@@ -126,13 +129,14 @@ export async function setAllowAll(enabled: boolean, scope: string, apply: (enabl
   apply(enabled)
 }
 
-/** The switches in MORE_SWITCHES, folded under "More" (saying how many are on, so none is on unseen). */
-export function MoreSwitches({ on, children }: { on: number; children: ReactNode }) {
+/** The switches in MORE_SWITCHES, folded under "More" (saying how many are on or set here, so none hides unseen). */
+export function MoreSwitches({ on, setHere = 0, children }: { on: number; setHere?: number; children: ReactNode }) {
+  const counts = [...(on > 0 ? [`${on} on`] : []), ...(setHere > 0 ? [`${setHere} set here`] : [])]
   return (
     <details className="group">
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text">
+      <summary className="flex min-h-24 w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text">
         <Chevron />
-        More{on > 0 && ` (${on} on)`}
+        More{counts.length > 0 && ` (${counts.join(' · ')})`}
       </summary>
       <div className="mt-8 flex flex-col gap-8">{children}</div>
     </details>
@@ -140,7 +144,8 @@ export function MoreSwitches({ on, children }: { on: number; children: ReactNode
 }
 export const FOLDED_SWITCHES = `The other ${PERMISSION_SWITCHES.length - 1} switches and the allowed SSH hosts are kept, but not used while Allow all is on.`
 const PERMISSIONS_HINT =
-  'Each shows Settings → Permissions until you pick, or for a worker, its space. A pick is for this chat only.'
+  'Default follows Settings → Permissions, or for a worker, its space. On and Off are for this chat only, and say Set ' +
+  'here.'
 const EMPTY_SECTION: Record<ContextSection, string> = {
   agents: '',
   folders: 'No folders.',
@@ -152,6 +157,7 @@ export const AGENTS_EMPTY = {
   own: 'Empty. Instructions here go to every agent in this space.',
 }
 const GLOBAL_SOURCE = 'Global'
+const THIS_CHAT = 'This chat'
 const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
 const CHAT_INTRO = 'Each message gets the items that are on, the global AGENTS.md first.'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
@@ -211,7 +217,7 @@ function TerminalButton({ chatId, path, what, disabled, send }: {
       <Button
         variant="ghost"
         size="icon"
-        className="grid place-items-center"
+        className="relative grid place-items-center"
         aria-label={`Open ${what} in Terminal`}
         disabled={disabled}
         onClick={() => send({ type: 'terminal.open', chatId, path })}
@@ -246,10 +252,15 @@ function useCollapsed(item: ContextItem) {
   return { collapsed, toggle }
 }
 
+/** Where a card's item comes from, in the words every card uses. */
+const sourceWords = (item: ContextItem, chatId: string, source: string) =>
+  item.from === chatId ? THIS_CHAT : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
+
+/** A card's name and fold button; its click area stretches over the whole header row, under the row's own controls. */
 function CardToggle({ name, collapsed, toggle }: { name: string; collapsed: boolean; toggle: () => void }) {
   return (
     <button
-      className="group flex min-w-0 items-center gap-6 text-left font-semibold"
+      className="group flex min-h-24 min-w-0 items-center gap-6 text-left font-semibold after:absolute after:inset-0"
       aria-expanded={!collapsed}
       aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${name}`}
       data-open={!collapsed || undefined}
@@ -397,12 +408,13 @@ function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
   const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable, send })
   const dim = item.enabled ? '' : 'opacity-55'
   return (
-    <div className={`mb-8 flex flex-col rounded-lg border p-10 ${item.enabled ? 'bg-bg shadow-raised' : ''}`}>
-      <div className="flex items-center justify-between gap-8">
+    <div className={`mb-8 flex flex-col rounded-lg border p-10 ${item.enabled && (own || global) ? 'bg-bg shadow-raised' : ''}`}>
+      <div className="relative flex min-h-28 items-center justify-between gap-8">
         <span className={`flex min-w-0 items-center gap-6 ${dim}`}>
-          <CardToggle name={source} collapsed={collapsed} toggle={toggle} />
-          <Hint text={global && GLOBAL_HINT}>
-            <span className={PILL}>{own ? 'Own' : global ? 'Every chat' : 'Read-only here'}</span>
+          <Hint text={global && GLOBAL_HINT} align="start">
+            <span className="flex min-w-0">
+              <CardToggle name={sourceWords(item, chatId, source)} collapsed={collapsed} toggle={toggle} />
+            </span>
           </Hint>
         </span>
         <Switch
@@ -493,17 +505,20 @@ function PathCard({
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
   return (
-    <div className={`mb-8 flex flex-col rounded-lg border px-10 py-8 ${item.enabled ? 'bg-bg shadow-raised' : ''}`}>
-      <div className="flex items-center gap-8">
-        <span className={`flex min-w-0 flex-1 ${item.enabled ? '' : 'opacity-55'}`}>
+    <div className={`mb-8 flex flex-col rounded-lg border px-10 py-8 ${item.enabled && own ? 'bg-bg shadow-raised' : ''}`}>
+      <div className="relative flex min-h-28 items-center gap-8">
+        <span className={`flex min-w-0 flex-1 items-center gap-6 ${item.enabled ? '' : 'opacity-55'}`}>
           <Hint text={!paths.context && item.path} align="start">
             <span className="flex min-w-0">
               <CardToggle name={name} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
+          <span className={`${PILL} max-w-[50%] truncate`} title={sourceWords(item, chatId, source)} data-source-pill>
+            {sourceWords(item, chatId, source)}
+          </span>
           {item.missing && (
             <Hint text="Kothar can't find this path. Agents don't get it until it's back.">
-              <span className={NOT_FOUND}>Not found</span>
+              <span className={`relative ${NOT_FOUND}`}>Not found</span>
             </Hint>
           )}
         </span>
@@ -515,6 +530,7 @@ function PathCard({
             <Button
               variant="ghost"
               size="icon"
+              className="relative"
               aria-label={`Remove ${item.path}`}
               disabled={readOnly}
               onClick={() => removeItem(send, chatId, item, place)}
@@ -565,9 +581,6 @@ function PathCard({
         )}
         {worktree && <TerminalError chatId={chatId} path={worktree.path} errors={terminalErrors} />}
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
-          <span className={`${PILL} max-w-full truncate`} title={own ? undefined : `From ${source}`}>
-            {own ? 'Own' : `From ${source}`}
-          </span>
           {item.section === 'files' && !item.missing && (
             <Hint text={item.binary && 'Not text, so the engine gets its path and opens it'}>
               <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
@@ -835,7 +848,99 @@ function ViewPickers({ chatId }: { chatId: string }) {
   )
 }
 
-/** The chat's permission switches, in the General tab below the view options. */
+type PermissionPick = 'default' | 'on' | 'off'
+
+/** Where a chat's switch comes from while it sets none: the nearest chat above it that sets one, else Settings. */
+export const defaultSource = (name: PermissionSwitch, above: ChatView[]) =>
+  above.find((c) => c[name] !== undefined)?.name ?? 'Settings'
+
+/** What agents in a chat may do, in one line, from what its switches and enabled folders resolve to. */
+export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFolder, items: ContextItem[] = []) {
+  const on = (name: PermissionSwitch) => switchedOn(name, ...layers, workFolder)
+  if (allowsAll(...layers, workFolder)) return { parts: ['Allow all', 'no sandbox', 'nothing asks'], warn: true }
+  const inPlace = items.filter((i) => i.section === 'folders' && i.enabled && i.mode === 'edit' && !i.git && !i.blocked && !i.missing).length
+  const writes = `writes in work folder${inPlace ? ` + ${inPlace} folder${inPlace === 1 ? '' : 's'}` : ''}`
+  const asks = [...(on('autoRead') ? [] : ['reads outside ask']), ...(on('autoFetch') ? [] : ['web pages ask'])]
+  if (editsAnywhere(...layers, workFolder)) return { parts: ['Not sandboxed', `${writes}, elsewhere asks`, 'commands ask', ...asks], warn: true }
+  if (!workFolder.canSandbox) return { parts: ['Not sandboxed', 'runs only with edits outside allowed'], warn: true }
+  const commands = !on('autoRunCommands') ? 'commands ask' : on('autoNetworkCommands') ? 'commands run' : 'network asks'
+  return { parts: ['Sandboxed', writes, commands, ...asks], warn: false }
+}
+
+/** The access summary at the top of Context, with Change… opening General at Permissions. */
+function AccessSummary({ summary, change }: { summary: ReturnType<typeof accessSummary>; change: () => void }) {
+  return (
+    <section
+      className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-lg border px-10 py-6 text-sm"
+      aria-label="What agents here may do"
+    >
+      <span className={`min-w-0 flex-1 ${summary.warn ? 'text-amber' : 'text-muted'}`}>{summary.parts.join(' · ')}</span>
+      <Button variant="ghost" size="small" aria-label="Change permissions" onClick={change}>
+        Change…
+      </Button>
+    </section>
+  )
+}
+
+/** One permission's row: its label, Default/On/Off, and a brief highlight when a chip or Change… brings it into view. */
+function PermissionRow({ name, value, on, inheritedOn, from, disabled, reveal, choose }: {
+  name: PermissionSwitch
+  value: PermissionPick
+  on: boolean
+  inheritedOn: boolean
+  from: string
+  disabled: boolean
+  reveal: boolean
+  choose: (pick: PermissionPick) => void
+}) {
+  const { label, amberWhileOn } = PERMISSIONS[name]
+  const ref = useRef<HTMLDivElement>(null)
+  const [lit, setLit] = useState(false)
+  if (reveal && !lit) setLit(true)
+  useEffect(() => {
+    if (!reveal) return
+    showPermission(null)
+    ref.current?.scrollIntoView?.({ block: 'center' })
+    ref.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+  }, [reveal])
+  useEffect(() => {
+    if (!lit) return
+    const timer = setTimeout(() => setLit(false), 1600)
+    return () => clearTimeout(timer)
+  }, [lit])
+  const defaultLabel = `Default (${inheritedOn ? 'On' : 'Off'})`
+  return (
+    <div
+      ref={ref}
+      data-permission={name}
+      data-lit={lit || undefined}
+      className={`flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8 transition-[background-color,border-color] duration-500 motion-reduce:transition-none data-lit:border-accent data-lit:bg-accent/10 ${name === 'allowAll' && on ? 'border-l-3 border-l-amber' : ''}`}
+    >
+      <span className={`flex min-w-0 flex-1 flex-col gap-2 ${amberWhileOn && on ? 'text-amber' : ''}`}>
+        <span>{label}</span>
+        {value !== 'default' ? (
+          <span className={`${PILL} w-fit`}>Set here</span>
+        ) : (
+          from !== 'Settings' && <span className="text-xs text-muted">From {from}</span>
+        )}
+      </span>
+      <Select
+        label={label}
+        value={value}
+        disabled={disabled}
+        options={[
+          { value: 'default', label: defaultLabel },
+          { value: 'on', label: 'On' },
+          { value: 'off', label: 'Off' },
+        ]}
+        onChange={(picked) => choose(picked as PermissionPick)}
+      />
+      {name === 'allowAll' && on && <p className="basis-full text-sm text-amber">{ALLOW_ALL_ON}</p>}
+    </div>
+  )
+}
+
+/** The chat's permission switches, first in the General tab: Default, On or Off each, and a way back to every Default. */
 export function Permissions({ chat, above, workFolder, disabled, send }: {
   chat: ChatView
   above: ChatView[]
@@ -843,46 +948,67 @@ export function Permissions({ chat, above, workFolder, disabled, send }: {
   disabled: boolean
   send: (m: ClientMessage) => void
 }) {
+  const revealing = usePermissionShown()
+  const inherited = (name: PermissionSwitch) => switchedOn(name, ...above, workFolder)
   const isOn = (name: PermissionSwitch) => switchedOn(name, chat, ...above, workFolder)
   const allowAll = isOn('allowAll')
-  const apply = (name: PermissionSwitch) => (enabled: boolean) =>
-    send({ type: 'chat.setPermission', chatId: chat.id, name, enabled })
+  const space = chat.worker ? above.at(-1)?.name : undefined
+  const set = (name: PermissionSwitch, enabled?: boolean) =>
+    send({ type: 'chat.setPermission', chatId: chat.id, name, ...(enabled !== undefined && { enabled }) })
+  const setHere = PERMISSION_SWITCHES.filter((name) => chat[name] !== undefined)
+  const useDefaults = () => {
+    const was = setHere.map((name) => [name, chat[name]!] as const)
+    for (const [name] of was) set(name)
+    showToast({
+      message: `${was.length} permission${was.length === 1 ? '' : 's'} follow ${space ?? 'Settings'} again`,
+      action: { label: 'Undo', run: () => was.forEach(([name, enabled]) => set(name, enabled)) },
+    })
+  }
+  const first = switchesShown(allowAll)[0] ?? 'allowAll'
   const row = (name: PermissionSwitch) => {
-    const { label, amberWhileOn } = PERMISSIONS[name]
     const on = isOn(name)
-    const amber = amberWhileOn && on
-    const choose = (value: string) =>
-      name === 'allowAll' ? void setAllowAll(value === 'on', `in ${chat.name}`, apply(name)) : apply(name)(value === 'on')
+    const choose = (pick: PermissionPick) => {
+      const enabled = pick === 'default' ? undefined : pick === 'on'
+      if (name === 'allowAll' && !on && (enabled ?? inherited(name))) {
+        return void setAllowAll(true, `in ${chat.name}`, () => set(name, enabled))
+      }
+      set(name, enabled)
+    }
     return (
-      <div
+      <PermissionRow
         key={name}
-        className={`flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8 ${name === 'allowAll' && on ? 'border-l-3 border-l-amber' : ''}`}
-      >
-        <span className={`min-w-0 flex-1 ${amber ? 'text-amber' : ''}`}>{label}</span>
-        <Select
-          label={label}
-          value={on ? 'on' : 'off'}
-          disabled={disabled}
-          options={[
-            { value: 'on', label: 'On' },
-            { value: 'off', label: 'Off' },
-          ]}
-          onChange={choose}
-        />
-        {name === 'allowAll' && on && <p className="basis-full text-sm text-amber">{ALLOW_ALL_ON}</p>}
-      </div>
+        name={name}
+        value={chat[name] === undefined ? 'default' : on ? 'on' : 'off'}
+        on={on}
+        inheritedOn={inherited(name)}
+        from={defaultSource(name, above)}
+        disabled={disabled}
+        reveal={revealing === name || (revealing === 'first' && name === first)}
+        choose={choose}
+      />
     )
   }
   return (
     <section className="flex flex-col gap-8" aria-label="Permissions">
-      <h3 className="font-semibold">Permissions</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <h3 className="font-semibold">Permissions</h3>
+        {setHere.length > 0 && (
+          <Button variant="ghost" size="small" disabled={disabled} onClick={useDefaults}>
+            {space ? `Use ${space}’s for all` : 'Use Settings for all'}
+          </Button>
+        )}
+      </div>
       <About
         title="About permissions"
         intro={PERMISSIONS_HINT}
         notes={[...PERMISSION_SWITCHES.map((name) => PERMISSIONS[name]), { label: SSH_HOSTS_LABEL, about: SSH_HOSTS_ABOUT }]}
       />
       {switchesShown(allowAll).map(row)}
-      {!allowAll && <MoreSwitches on={MORE_SWITCHES.filter(isOn).length}>{MORE_SWITCHES.map(row)}</MoreSwitches>}
+      {!allowAll && (
+        <MoreSwitches on={MORE_SWITCHES.filter(isOn).length} setHere={MORE_SWITCHES.filter((n) => setHere.includes(n)).length}>
+          {MORE_SWITCHES.map(row)}
+        </MoreSwitches>
+      )}
       {allowAll ? (
         <p className="text-sm text-muted">{FOLDED_SWITCHES}</p>
       ) : (
@@ -901,6 +1027,19 @@ export function Permissions({ chat, above, workFolder, disabled, send }: {
         {row('allowAll')}
       </div>
     </section>
+  )
+}
+
+/** General's rarely changed parts, folded until opened. */
+function Advanced({ children }: { children: ReactNode }) {
+  return (
+    <details className="group flex flex-col">
+      <summary className="flex min-h-24 w-fit cursor-pointer list-none items-center gap-6 font-semibold">
+        <Chevron />
+        Advanced
+      </summary>
+      <div className="mt-8 flex flex-col gap-18">{children}</div>
+    </details>
   )
 }
 
@@ -1211,6 +1350,15 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
       >
         {!opensWith(extensionTab ? panelView?.view : undefined, panelTitle) && <PanelHeading title={panelTitle} />}
+        {shown === 'context' && chat && (
+          <AccessSummary
+            summary={accessSummary([chat, ...above], workFolder, items)}
+            change={() => {
+              chooseSideTab('right', 'general')
+              showPermission('first')
+            }}
+          />
+        )}
         {shown === 'context' && (
           <About intro={`${intro} Edits apply from the next message.`} notes={sections.map((s) => SECTIONS[s])} />
         )}
@@ -1252,24 +1400,22 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
               </section>
             )
           })}
+        {shown === 'general' && chat && (
+          <Permissions chat={chat} above={above} workFolder={workFolder} disabled={locked} send={send} />
+        )}
         {shown === 'general' && chat && !chat.worker && (
           <SetupPicker chat={chat} setups={props.setups ?? []} disabled={locked} send={send} openSetups={props.openSetups} />
         )}
         {shown === 'general' && chat && <ViewPickers chatId={chatId} />}
-        {shown === 'general' && chat && workDir && (
-          <WorkFolderRow
-            chatId={chatId}
-            path={workDir}
-            disabled={!connected}
-            send={send}
-            errors={props.terminalErrors}
-          />
-        )}
-        {shown === 'general' && chat && !chat.parentId && !chat.extension && (
-          <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />
-        )}
-        {shown === 'general' && chat && (
-          <Permissions chat={chat} above={above} workFolder={workFolder} disabled={locked} send={send} />
+        {shown === 'general' && chat && (workDir || (!chat.parentId && !chat.extension)) && (
+          <Advanced>
+            {workDir && (
+              <WorkFolderRow chatId={chatId} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />
+            )}
+            {!chat.parentId && !chat.extension && (
+              <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />
+            )}
+          </Advanced>
         )}
         {shown === 'general' && chat && (
           <ExtensionCommands
