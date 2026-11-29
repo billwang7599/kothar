@@ -130,6 +130,8 @@ const buttonIn = (within: Element, label: string) =>
   [...within.querySelectorAll('button')].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)
 const engineRow = (id: string) => document.getElementById(`setting-engine-${id}`)!
 const getStartedLine = (name: string) => document.querySelector(`li[aria-label="${name}"]`)!
+const unfoldEngines = () =>
+  act(() => document.querySelector<HTMLElement>('li[aria-label^="Set up an engine"] button[aria-expanded="false"]')!.click())
 
 test('an engine is ready, installed but off, not installed or not signed in, by its active account', () => {
   const states = ENGINES.map((e) => readiness(e, ACCOUNTS.find((a) => a.engine === e.id)))
@@ -144,6 +146,7 @@ test('Settings → Engines and Get started show each engine in the same words', 
   for (const [id, text] of Object.entries(words)) expect(engineRow(id).textContent).toContain(text)
   act(() => root.render(<></>))
   getStarted()
+  unfoldEngines()
   for (const e of ENGINES) expect(getStartedLine(e.name!).textContent).toContain(words[e.id as keyof typeof words])
 })
 
@@ -172,6 +175,7 @@ test('a missing engine shows its install command and Check again, which detects 
 
 test('Get started says what each step is for inline, where to reopen it, and no ACP jargon', () => {
   getStarted()
+  unfoldEngines()
   const text = dialog().textContent!
   expect(text).toContain('Install and sign in to one coding agent.')
   expect(text).toContain('A project folder with its own agent, context and history.')

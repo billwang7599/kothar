@@ -90,9 +90,11 @@ const button = (text: string, within: ParentNode = document) =>
   [...within.querySelectorAll('button')].find((b) => b.textContent === text)!
 const step = (title: string) => document.querySelector(`li[aria-label^="${title}"]`)!
 const click = (b: HTMLElement) => act(() => b.click())
+const unfold = (title: string) => click(step(title).querySelector<HTMLElement>('button[aria-expanded="false"]')!)
 
 test('shows each engine as not installed, not signed in, turned off or ready, with what to do next', () => {
   const t = show({ engines: [missing, signedOut, off, ready] })
+  unfold('Set up an engine')
   expect(line('Alpha').textContent).toContain('Not installed')
   expect(line('Alpha').querySelector('code')?.textContent).toBe('npm install -g alpha')
   expect(line('Alpha').querySelector('button[aria-label="Copy the command that installs Alpha"]')).not.toBeNull()
@@ -141,6 +143,7 @@ test('opens the New space flow, the Marketplace and Add ACP agent', () => {
   expect(t.newSpace).toHaveBeenCalled()
   click(button('Open the Marketplace…'))
   expect(t.openMarketplace).toHaveBeenCalled()
+  unfold('Set up an engine')
   click(button('Add another agent…'))
   expect(t.openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
   click(button('Close'))

@@ -66,9 +66,11 @@ export function useCheckAgain(engines: EngineInfo[], send: (m: ClientMessage) =>
   return { checking, checkAgain }
 }
 
-export function CheckAgainButton({ check, connected }: { check: ReturnType<typeof useCheckAgain>; connected: boolean }) {
+type CheckAgainProps = { check: ReturnType<typeof useCheckAgain>; connected: boolean; primary?: boolean }
+
+export function CheckAgainButton({ check, connected, primary = false }: CheckAgainProps) {
   return (
-    <Button size="small" disabled={!connected || check.checking} onClick={check.checkAgain}>
+    <Button size="small" variant={primary ? 'primary' : 'default'} disabled={!connected || check.checking} onClick={check.checkAgain}>
       {check.checking ? 'Checking…' : 'Check again'}
     </Button>
   )
