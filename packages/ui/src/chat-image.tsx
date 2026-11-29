@@ -1,7 +1,7 @@
 // Pictures in a chat's replies: `![caption](path)` shows the file inline when it's in the chat's places (the core
 // serves it, GET /chats/<id>/image, and refuses anything else), and a click opens it full size. A picture on the web
 // never loads by itself, since loading it tells the site the user read the reply; a click loads it.
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage } from '@kothar/core/shared'
@@ -194,7 +194,7 @@ function ToolThumbnail({ path }: { path: string }) {
 
 /**
  * A picture full size over the window. With path (a file in the chat's places), buttons open it or show it in Finder;
- * actions go in the header beside them.
+ * actions go in the header beside them. Closing it gives focus back to what had it when it opened.
  */
 export function ImageLightbox(props: {
   open: boolean
@@ -205,6 +205,10 @@ export function ImageLightbox(props: {
   actions?: ReactNode
 }) {
   const { open, onOpenChange, url, title } = props
+  const opener = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (open) opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+  }, [open])
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
@@ -213,7 +217,18 @@ export function ImageLightbox(props: {
             <Dialog.Overlay forceMount asChild>
               <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
             </Dialog.Overlay>
-            <Dialog.Content forceMount asChild aria-describedby={undefined}>
+            <Dialog.Content
+              forceMount
+              asChild
+              aria-describedby={undefined}
+              onCloseAutoFocus={(e) => {
+                const back = opener.current
+                opener.current = null
+                if (!back?.isConnected) return
+                e.preventDefault()
+                back.focus()
+              }}
+            >
               <m.div
                 className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-panel shadow-overlay"
                 {...MOTION.pop}

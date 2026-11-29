@@ -54,6 +54,9 @@ const actions: ShortcutAction[] = [
   { id: 'toggleContextPanel', label: 'Show or hide the context panel', defaultKeys: 'Mod+]', menu: true },
   // Off macOS, Ctrl+Shift+I opens the developer tools.
   { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Alt+Shift+I' },
+  // Apple Mail's key for quoting.
+  { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'" },
+  { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L' },
   { id: 'marketplace', label: 'Marketplace', defaultKeys: null },
   { id: 'getStarted', label: 'Get started', defaultKeys: null },
 ]

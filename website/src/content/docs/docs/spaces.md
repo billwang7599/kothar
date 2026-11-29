@@ -52,6 +52,14 @@ messages are saved and sent when Kothar starts again.
   the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).
 - **Stop** asks the engine to stop.
 
+## Reading the chat
+
+- Select text in the chat and press **⌘'** (**Ctrl+'** on Windows and Linux), or click **Quote**, to quote it in the
+  message box.
+- **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
+- Click a tool call's row to unfold it. The paths inside it open in your editor.
+- Change any of these keys in **Settings → Appearance → Advanced → Shortcuts**.
+
 ## Context
 
 Each chat's right panel has a **Context** tab. Every message gets the items that are on:

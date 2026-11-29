@@ -1,12 +1,15 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard } from '@kothar/extension-api'
-import { Fragment, useContext, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
 import { Button, Chevron, CopyBlock, CopyButton, ErrorText, MOTION } from '../controls.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
+import { splitByRefs } from '../file-refs.ts'
+import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
+import { useShortcuts } from '../shortcuts.ts'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { rawArguments, toolLabel } from '../tool-labels.ts'
@@ -36,6 +39,9 @@ const TOOL_STATES: Record<string, string> = {
   waiting: 'text-amber',
   error: 'text-red',
 }
+
+/** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
+const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
 
 /** Whether this thinking is still arriving: the newest item of a running turn. */
 const thinkingNow = (chat: ChatView, item: Item) => chat.items.at(-1) === item && chat.status === 'running'
@@ -141,15 +147,23 @@ type ItemProps = {
   failed?: FailedTurnActions
 }
 
-/** An extension's note drawn as a card, such as an artifact an agent made: click to open it in the extension's panel. */
-function NoteCard({ card, text, open }: { card: ExtensionNoteCard; text: string; open?: () => void }) {
+/**
+ * An extension's note drawn as a card, such as an artifact an agent made, wearing the extension's icon: click to open it
+ * in the extension's panel.
+ */
+function NoteCard({ card, text, extension, open }: { card: ExtensionNoteCard; text: string; extension?: string; open?: () => void }) {
+  const icon = useExtensionIcon(extension)
   const body = (
     <>
-      <span aria-hidden="true" className="grid size-32 shrink-0 place-items-center rounded bg-raised text-muted">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-          <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
-          <path d="M5 6h6M5 8.5h6M5 11h3.5" />
-        </svg>
+      <span aria-hidden="true" className="grid size-32 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
+        {icon ? (
+          <PanelIcon icon={icon} title={card.title} />
+        ) : (
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+            <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
+            <path d="M5 6h6M5 8.5h6M5 11h3.5" />
+          </svg>
+        )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex min-w-0 items-center gap-6">
@@ -298,7 +312,37 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, de
   )
 }
 
+const MESSAGE_KINDS: readonly Item['kind'][] = ['user', 'text', 'report']
+
+/**
+ * Takes the newest message's place in the transcript for the "Go to the newest message" shortcut, which focuses that
+ * message's row and brings it into view.
+ */
+function NewestMessageKey() {
+  const mark = useRef<HTMLSpanElement>(null)
+  useShortcuts({
+    newestMessage: () => {
+      const row = mark.current?.closest<HTMLElement>('[data-item-kind]')
+      if (!row) return
+      if (!row.hasAttribute('tabindex')) row.tabIndex = -1
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'nearest' })
+    },
+  })
+  return <span ref={mark} hidden data-newest-message />
+}
+
 export function ItemView(props: ItemProps) {
+  const newest = MESSAGE_KINDS.includes(props.item.kind) && props.chat.items.findLast((i) => MESSAGE_KINDS.includes(i.kind)) === props.item
+  return (
+    <>
+      {newest && <NewestMessageKey />}
+      <ItemBody {...props} />
+    </>
+  )
+}
+
+function ItemBody(props: ItemProps) {
   const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel, failed } = props
   const promptProps = { chat, connected, send, space, select }
   const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string) =>
@@ -402,7 +446,7 @@ export function ItemView(props: ItemProps) {
         )
       }
       const open = extension && panel && openPanel ? () => openPanel(extension, panel, item.action) : undefined
-      if (card) return <NoteCard card={card} text={item.text} open={open} />
+      if (card) return <NoteCard card={card} text={item.text} extension={extension} open={open} />
       if (!open) return <div className="text-sm text-muted">{item.text}</div>
       return (
         <button
@@ -432,7 +476,7 @@ export function ItemView(props: ItemProps) {
               {label ? (
                 <>
                   <span className={TOOL_LABEL}>{label.label}</span>
-                  <span className={TOOL_DETAIL}>{label.detail && <LinkedText text={label.detail} inButton />}</span>
+                  <span className={TOOL_DETAIL}>{label.detail}</span>
                   <span className={TOOL_REAL_NAME} title={item.name} data-testid="tool-real-name">
                     {item.name}
                   </span>
@@ -441,7 +485,7 @@ export function ItemView(props: ItemProps) {
                 <>
                   <span className={TOOL_NAME}>{item.name}</span>
                   <span className={TOOL_INPUT}>
-                    <LinkedText text={item.summary} inButton />
+                    {item.summary}
                   </span>
                 </>
               )}
@@ -458,6 +502,11 @@ export function ItemView(props: ItemProps) {
             </>
           }
         >
+          {!label && namesPath(item.summary) && (
+            <pre className={`${BODY} border-t pl-26 whitespace-pre-wrap wrap-anywhere`} data-testid="tool-summary">
+              <LinkedText text={item.summary} />
+            </pre>
+          )}
           {label && (
             <CopyBlock label="Copy arguments" text={rawArguments(item.input, item.summary)}>
               <pre className={`${BODY} border-t pl-26 text-muted`} data-testid="tool-arguments">
@@ -549,14 +598,16 @@ export function ItemView(props: ItemProps) {
             <>
               <span className={TOOL_NAME}>{item.name}</span>
               <span className={TOOL_INPUT}>
-                <LinkedText text={item.summary} inButton />
+                {item.summary}
               </span>
               <Verdict permission={item} />
             </>
           }
         >
           <CopyBlock label="Copy input" text={JSON.stringify(item.input, null, 2)}>
-            <pre className={`${BODY} border-t pl-26`}>{JSON.stringify(item.input, null, 2)}</pre>
+            <pre className={`${BODY} border-t pl-26`}>
+              <LinkedText text={JSON.stringify(item.input, null, 2)} />
+            </pre>
           </CopyBlock>
         </Row>
       )

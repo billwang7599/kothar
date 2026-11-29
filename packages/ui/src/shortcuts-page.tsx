@@ -21,6 +21,12 @@ export function Keys({ binding, className = '' }: { binding: Binding | null; cla
   return <kbd className={`font-sans text-sm tracking-[0.06em] text-muted ${className}`}>{formatBinding(binding)}</kbd>
 }
 
+/** Keys a view handles itself, listed so they can be found. */
+const FIXED_KEYS: { label: string; keys: Binding }[] = [
+  { label: 'Next problem', keys: 'N' },
+  { label: 'Previous problem', keys: 'Shift+N' },
+]
+
 type Pending = { id: string; keys: Binding; problem: string; conflict?: string[] }
 
 /** Settings → Appearance → Shortcuts: every action with its keys. Click a row's keys and press new ones to change them. */
@@ -149,6 +155,22 @@ export function ShortcutsPage() {
         >
           Reset all
         </Button>
+      </div>
+      <p className="pt-16 pb-8 text-sm text-muted">In a diff, while it has the focus. These keys can't be changed.</p>
+      <div className={GROUP} data-fixed-keys>
+        {FIXED_KEYS.map(({ label, keys }) => (
+          <div key={label} className="flex items-center gap-12 py-10 not-first:border-t">
+            <span className="min-w-0 flex-1">{label}</span>
+            <span className="flex h-26 min-w-90 items-center justify-center px-8">
+              <Keys binding={keys} />
+            </span>
+            <span className="invisible" aria-hidden="true">
+              <Button variant="ghost" size="small" tabIndex={-1}>
+                Reset
+              </Button>
+            </span>
+          </div>
+        ))}
       </div>
     </>
   )

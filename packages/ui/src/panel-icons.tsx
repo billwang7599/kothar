@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { PanelTab } from '@kothar/core/shared'
 
 export type PanelIconName = NonNullable<PanelTab['icon']>
@@ -51,3 +52,31 @@ export function PanelIcon({ icon, title }: { icon?: string; title: string }) {
     </svg>
   )
 }
+
+const extensionIcons = new Map<string, string>()
+const iconListeners = new Set<() => void>()
+const onIcons = (listener: () => void) => {
+  iconListeners.add(listener)
+  return () => void iconListeners.delete(listener)
+}
+
+/** Keeps each extension's icon, its first panel's that has one, for what it draws outside its panels. */
+export function rememberExtensionIcons(panels: readonly Pick<PanelTab, 'extension' | 'icon'>[]) {
+  let changed = false
+  for (const { extension, icon } of panels) {
+    if (!icon || extensionIcons.has(extension)) continue
+    extensionIcons.set(extension, icon)
+    changed = true
+  }
+  if (changed) iconListeners.forEach((listener) => listener())
+}
+
+/** Forgets the extensions' icons (tests). */
+export function forgetExtensionIcons() {
+  extensionIcons.clear()
+  iconListeners.forEach((listener) => listener())
+}
+
+/** An extension's icon, once one of its panels has been seen. */
+export const useExtensionIcon = (extension: string | undefined) =>
+  useSyncExternalStore(onIcons, () => (extension ? extensionIcons.get(extension) : undefined))

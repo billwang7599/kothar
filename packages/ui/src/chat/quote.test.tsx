@@ -164,7 +164,7 @@ test('selecting text in a reply shows Quote; clicking puts it in the box as a bl
   expect(quoteButton()).toBeNull()
   const node = textNode('It reads the file.')
   select(node, 3, 18)
-  expect(quoteButton()?.textContent).toBe('Quote')
+  expect(quoteButton()?.textContent).toMatch(/^Quote/)
   act(() => quoteButton()!.click())
   expect(box().value).toBe('> reads the file.\n\n')
   expect(document.activeElement).toBe(box())
