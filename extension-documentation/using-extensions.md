@@ -101,22 +101,24 @@ component, an SVG, a Mermaid diagram, a Markdown document or a code file. Ask fo
 up the settings page") and the agent makes it with a tool instead of pasting it into its reply.
 
 - **Beside the chat:** when an agent makes or updates an artifact, it opens in a panel beside the chat, and a card in
-  the chat opens it again. The panel is also the **Artifacts** tab in the right sidebar. It shows only this space's
-  artifacts (a worker's are its space's); **‹** goes to their list, searchable.
+  the chat opens it again. It shows only this space's artifacts (a worker's are its space's); **‹** goes to their list,
+  searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
-  Appearance → Advanced → Shortcuts**), opens every space's artifacts in a popup over the chat, from any chat, Home too. **⋯** beside the
-  heading picks one space; search finds one by title, description or type. Click one to see it there, and its **⋯ →
-  Open beside chat** moves it into the panel beside the chat you're in.
+  Appearance → Advanced → Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
+  which keeps none, it opens on all spaces. The heading says which. **⋯** beside it picks **All spaces** or any one
+  space; search finds one by title, description or type. Each chat keeps its own choice and reopens where you left it.
+  Click one to see it there, and **Open beside chat** moves it into the panel beside the chat you're in.
 - **One artifact:** **Preview** draws it, **Code** shows its source, **Changes** what its latest version changed.
   **Copy** and **Download** take it out. Its **⋯** has **Open in browser**, **Rename** and **Delete** (every version,
   after asking).
 - **Versions:** an agent changing an artifact saves a new version and keeps the old ones. **‹ ›** step through them;
   hover the version for what changed and when. **Restore this version** saves an old one as the newest.
 - **Sandboxed:** an artifact's scripts run, but in a frame of its own. It can't reach Kothar, your token or your
-  files, and it can't load anything from the internet. **Load files from the internet**, under this space's list, lets
-  this space's artifacts load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from
-  a CDN. They still can't fetch data or open WebSockets, but each site they load from sees the request, and a page's
-  script could put data in the addresses it loads.
+  files, and it can't load anything from the internet. **Load files from the internet** lets this space's artifacts
+  load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from a CDN. It's under the
+  library's heading while the library shows this space, and under this space's list beside the chat. Artifacts still
+  can't fetch data or open WebSockets, but each site they load from sees the request, and a page's script could put
+  data in the addresses it loads.
 - **Open in browser** opens the file in your default browser, outside Kothar's sandbox, where it can reach the web as any
   local page can.
 - **Files:** a space's artifacts are in `<data folder>/chats/<space id>/artifacts/<name>/`: `v1.html`, `v2.html`…

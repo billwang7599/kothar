@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 /**
  * Where the left sidebar shows extension launchers (panels with `launcher: true`, such as Notes and Artifacts): at the
  * top under Home (the default), at the bottom above Settings, or not at all. Set in Settings → Appearance; it lives in
- * this window, not the garage. Hidden launchers' panels still open from the right panel's tabs and their shortcuts.
+ * this window, not the garage. Hidden launchers' panels still open with their shortcuts.
  */
 export type LauncherPlace = 'top' | 'bottom' | 'hidden'
 
