@@ -67,7 +67,7 @@ function Link({ text, url }: { text: string; url: string }) {
   if (settings) {
     if (!open) return <span className="w-fit text-muted">{text}</span>
     return (
-      <button type="button" className="w-fit text-left text-accent hover:underline" onClick={() => open(settings[1]!, settings[2])}>
+      <button type="button" className="min-h-24 w-fit text-left text-accent hover:underline" onClick={() => open(settings[1]!, settings[2])}>
         {text}
       </button>
     )
@@ -272,7 +272,7 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
       {/* Wraps instead of cutting the title short: in a narrow panel the badges go to the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-4">
         <button
-          className="group flex min-w-0 items-center gap-6 text-left font-semibold"
+          className="group flex min-h-24 min-w-0 items-center gap-6 text-left font-semibold"
           aria-expanded={open}
           data-open={open || undefined}
           onClick={() => setOpen(!open)}
@@ -298,7 +298,7 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
   const [open, setOpen] = useState(node.open ?? true)
   const title = (
     <button
-      className="group flex min-w-0 flex-1 items-center gap-6 text-left font-semibold"
+      className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold"
       aria-expanded={open}
       data-open={open || undefined}
       onClick={() => setOpen(!open)}

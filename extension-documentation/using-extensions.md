@@ -97,8 +97,8 @@ component, an SVG, a Mermaid diagram, a Markdown document or a code file. Ask fo
 up the settings page") and the agent makes it with a tool instead of pasting it into its reply.
 
 - **Beside the chat:** when an agent makes or updates an artifact, it opens in a panel beside the chat, and a card in
-  the chat opens it again. It shows only this space's artifacts (a worker's are its space's); **‹** goes to their list,
-  searchable.
+  the chat opens it again. It shows only this space's artifacts (a worker's are its space's); **← This space** goes to
+  their list, searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
   General → Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
   which keeps none, it opens on all spaces. The heading says which. **⋯** beside it picks **All spaces** or any one
@@ -109,6 +109,8 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   after asking).
 - **Versions:** an agent changing an artifact saves a new version and keeps the old ones. **‹ ›** step through them;
   hover the version for what changed and when. **Restore this version** saves an old one as the newest.
+- **Errors:** when a page's script fails, a card above it says so in one line, with the stack trace folded under
+  **Details**. **Fix** sends the error to the agent that made that version; **Dismiss** hides it.
 - **Sandboxed:** an artifact's scripts run, but in a frame of its own. It can't reach Kothar, your token or your
   files, and it can't load anything from the internet. **Load files from the internet** lets this space's artifacts
   load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from a CDN. It's under the
@@ -202,12 +204,16 @@ Deep Research answers a question from many web sources and writes a report with 
   research, newest first, with each one's status and date; **All spaces** lists every space's and Home's, and Home
   always shows them all. Click a finished one to read its report beside the list, and **Beside chat** keeps it open
   next to the chat while you go on. A running, failed or stopped one opens its chat at its card. Each space keeps where
-  you left it: the report you were reading, the list it was in and the search. In a narrow window the popup shows the
-  list, then the report with **Back**.
+  you left it: the report you were reading, the list it was in and the search, and a report you open again is where
+  you read to. Hover a row for its whole question. In a narrow window the popup shows the list, then the report with
+  **‹** and the list's name (**‹ All research**) above it to go back.
+- **New research** says which chat it runs in, where its card shows. Each one starts at the depth set in its settings
+  (**Default in Settings**), as the chip and the agent's tool do; pick another for this one beside it.
 - **Its card** in the chat follows a run: the plan, then its phase ("Researching 2 of 5"), sources read and time so far.
   **Stop** ends one early, and you still get a report from what was found, marked partial. A finished one's **Open
   report** opens it beside the chat; **⋯** shows the evidence (every finding, kept or dropped, with its quote) or
-  deletes it.
+  deletes it. A failed or stopped one has **Run again**, which researches the same question at the same depth with a
+  card of its own (its row in Research has it too); when the error names a place in Settings, a link opens it.
 - **Limits:** depth sets how far it goes: Quick (about 3 sub-questions, up to 4 workers and 12 sources), Standard (4 to 6,
   10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Workers per research** and **Sources per
   research** in its settings lower those limits for every depth (left empty, each depth keeps its own; a number above a

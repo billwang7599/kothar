@@ -25,7 +25,7 @@ On and off apply from the next message.
 | **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. |
 | **Account rotation** | Off | When a turn hits its account's usage limit, switches to the next saved account and carries on. |
 | **Browser** | Off | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. |
-| **Deep Research** | Off | Turns a question into a cited report: a plan you approve, workers that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) lists this space's research or every space's, and reads a finished report in place. |
+| **Deep Research** | Off | Turns a question into a cited report: a plan you approve, workers that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) lists this space's research or every space's, and reads a finished report in place. A failed or stopped run has **Run again**. |
 | **Git** | Off | A **Changes** tab for spaces with git folders: each checkout's branch, the files changed with their diffs, and its pull request if `gh` is signed in. Read only. |
 | **Pins** | Off | Pin messages and find them again in the **Pinned** tab. Agents don't see your pins. |
 
