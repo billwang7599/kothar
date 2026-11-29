@@ -355,8 +355,9 @@ export function openTurns(deps: TurnDeps) {
     chat.pendingRequests.clear()
     dropAsks(chat, 'The turn ended before it was answered')
     setStatus(chat, 'idle')
-    // Only spaces and Home show unread; a worker is removed once it reports, so it keeps no read state.
-    if (!chat.info.worker) updateChat(chat, { doneAt: end.at })
+    // Only spaces and Home show unread; a worker is removed once it reports, so it keeps no read state. A turn cut off
+    // by quitting didn't finish, so it isn't unread after the restart.
+    if (!chat.info.worker && !isQuitting()) updateChat(chat, { doneAt: end.at })
     if (allStopped()) allStoppedWaiters.splice(0).forEach((resolve) => resolve())
     if (isQuitting()) return
     const turn = chat.turn ?? { text: '', tools: [] }
