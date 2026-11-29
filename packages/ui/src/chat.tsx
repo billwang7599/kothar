@@ -391,6 +391,19 @@ export function Chat(props: ChatProps) {
     },
   }
 
+  const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0
+  // The desktop app's folder picker, else the Context tab, where a path can be typed.
+  const addFolder = async () => {
+    if (window.kothar) {
+      const picked = await window.kothar.pickFolder('Add a folder')
+      if (picked && connected) send({ type: 'context.add', chatId: chat.id, section: 'folders', path: picked })
+      return
+    }
+    if (choosePanelTab('context') === 'left') {
+      if (!props.sidebarOpen) props.toggleSidebar()
+    } else if (!props.contextOpen) props.toggleContext()
+  }
+
   return (
     <div className="flex min-h-0 flex-1" style={{ '--column': `${props.columnPx}px` } as CSSProperties}>
       <div className="relative flex min-h-0 min-w-0 flex-1">
@@ -449,6 +462,7 @@ export function Chat(props: ChatProps) {
                     folder={folder}
                     canAttach={canAttach}
                     connected={connected}
+                    addFolder={canAddFolder ? () => void addFolder() : undefined}
                   />
                 )}
                 {loadingOlder && (

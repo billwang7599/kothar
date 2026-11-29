@@ -281,13 +281,14 @@ function App() {
   }
   const openGetStarted = useCallback(() => setGetStarted(true), [])
   const selectedIdRef = useRef(state.selectedId)
-  useEffect(() => {
+  // A layout effect, so it's current before Get started's own effect closes it in the same update.
+  useLayoutEffect(() => {
     selectedIdRef.current = state.selectedId
   }, [state.selectedId])
-  const closeGetStarted = useCallback(() => {
+  const closeGetStarted = useCallback((finished?: boolean) => {
     dismissGetStarted()
     setGetStarted(false)
-    if (getStartedSelf || spaceMadeInGetStarted.current) wantComposerFocus(selectedIdRef.current)
+    if (finished || getStartedSelf || spaceMadeInGetStarted.current) wantComposerFocus(selectedIdRef.current)
     setGetStartedSelf(false)
     spaceMadeInGetStarted.current = false
   }, [getStartedSelf])
@@ -301,11 +302,7 @@ function App() {
     select(state.selectedId)
     if (getStarted) spaceMadeInGetStarted.current = true
   }, [state.loaded, state.chats, state.selectedId, getStarted, select])
-  // The New space flow: the folder picker in the desktop app, else the name dialog.
-  const newSpace = useCallback(() => {
-    if (window.kothar) void newChatFromFolder()
-    else setNameRequest({ kind: 'new' })
-  }, [newChatFromFolder])
+  const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).
   const recentRef = useRef<string[]>([])
@@ -340,7 +337,7 @@ function App() {
     ...Object.fromEntries(
       Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => goTo(nthSpace(state.chats, i + 1, navGroups()))]),
     ),
-    newSpace: () => connected && setNameRequest({ kind: 'new' }),
+    newSpace: () => connected && newSpace(),
     settings: () => openSettings(),
     search: () => setSearching((open) => !open),
     marketplace: () => (marketplace ? setMarketplace(false) : openMarketplace()),
@@ -551,7 +548,7 @@ function App() {
                         : 'Connecting to the core…'}
                   </strong>
                   {state.loaded && (
-                    <Button variant="primary" disabled={!connected} onClick={() => setNameRequest({ kind: 'new' })}>
+                    <Button variant="primary" disabled={!connected} onClick={newSpace}>
                       New {CHAT_NOUN.one}…
                     </Button>
                   )}
@@ -604,6 +601,9 @@ function App() {
           />
           <NameDialog
             request={nameRequest}
+            chats={state.chats}
+            toasts={state.toasts}
+            pickFolder={window.kothar?.pickFolder}
             connected={connected}
             send={send}
             close={() => setNameRequest(null)}

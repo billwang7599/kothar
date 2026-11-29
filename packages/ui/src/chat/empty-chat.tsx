@@ -11,10 +11,12 @@ type EmptyChatProps = {
   folder?: string
   canAttach: boolean
   connected: boolean
+  /** Offered in a space with no folder: adds one to its context. */
+  addFolder?: () => void
 }
 
 /** What a chat with no messages yet says: one sentence on where messages go, and one thing to do. */
-export function EmptyChat({ name, home, engine, folder, canAttach, connected }: EmptyChatProps) {
+export function EmptyChat({ name, home, engine, folder, canAttach, connected, addFolder }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
     <div className="m-auto flex max-w-420 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
@@ -39,6 +41,11 @@ export function EmptyChat({ name, home, engine, folder, canAttach, connected }: 
             .
           </span>
           {canAttach && <span>Drop files here to attach them.</span>}
+          {addFolder && !folder && (
+            <Button size="small" className="mt-8" disabled={!connected} onClick={addFolder}>
+              Add a folder…
+            </Button>
+          )}
         </>
       )}
     </div>

@@ -182,7 +182,7 @@ test('creating a space leaves focus for its message box, not the New space butto
   const button = document.body.appendChild(document.createElement('button'))
   button.focus()
   renderName({ kind: 'new' })
-  const name = document.querySelector<HTMLInputElement>('[role="dialog"] input')!
+  const name = [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].at(-1)!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Docs site')
     name.dispatchEvent(new Event('input', { bubbles: true }))

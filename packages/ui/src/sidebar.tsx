@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
-import { bySpaceOrder, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
+import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
-import { Button, CHAT_NOUN, Chevron, confirm, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
-import { chatTree, familyOf, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
+import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
 import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
@@ -985,27 +985,70 @@ function FolderPlusIcon() {
 
 type NameDialogProps = {
   request: NameRequest | null
+  /** Every chat, so a new space can say its name is taken and see when it has been made. */
+  chats?: Pick<ChatInfo, 'id' | 'name' | 'parentId' | 'extension'>[]
+  toasts?: ToastItem[]
+  /** The desktop app's folder picker; a browser types the path. */
+  pickFolder?: (title?: string) => Promise<string | null>
   connected: boolean
   send: (m: ClientMessage) => void
   close: () => void
 }
 
-export function NameDialog({ request, connected, send, close }: NameDialogProps) {
+/** Whether another space already has this name, ignoring case and spaces around it. */
+export const nameTaken = (chats: NonNullable<NameDialogProps['chats']>, name: string) => {
+  const wanted = name.trim().toLowerCase()
+  return !!wanted && chats.some((c) => !c.parentId && !c.extension && c.name.trim().toLowerCase() === wanted)
+}
+
+/** New space (an optional folder, then its name) and Rename (the name alone). */
+export function NameDialog({ request, chats = [], toasts = [], pickFolder, connected, send, close }: NameDialogProps) {
   const [shown, setShown] = useState<NameRequest | null>(null)
   const [name, setName] = useState('')
+  const [folder, setFolder] = useState('')
+  const [named, setNamed] = useState(false)
+  // A space made with a folder waits for the core: it may refuse the folder, and the dialog stays open to say why.
+  const [sent, setSent] = useState<{ after: number; known: Set<string> } | null>(null)
   if (request && request !== shown) {
     setShown(request)
     setName(request.kind === 'rename' ? request.name : '')
+    setFolder('')
+    setNamed(false)
+    setSent(null)
   }
   const focus = useReturnFocus()
   // A space just made takes focus in its message box, unless another dialog is still open under this one.
   const created = useRef(false)
   const isNew = shown?.kind === 'new'
+  const takenId = useId()
+  const errorId = useId()
+  const taken = isNew && nameTaken(chats, name)
+  const error = sent ? toasts.findLast((t) => t.id > sent.after && t.kind === 'error')?.message : undefined
+  const made = !!sent && !error && chats.some((c) => !sent.known.has(c.id))
+  const waiting = !!sent && !error && !made
+  useEffect(() => {
+    if (!made) return
+    created.current = true
+    close()
+  }, [made, close])
+  const chooseFolder = (path: string) => {
+    setFolder(path)
+    setSent(null)
+    if (!named) setName(path.trim() ? folderName(path.trim()) : '')
+  }
+  const pick = async () => {
+    const picked = await pickFolder?.(`Choose a folder for the new ${CHAT_NOUN.one}`)
+    if (picked) chooseFolder(picked)
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!request || !connected || !name.trim()) return
+    if (!request || !connected || !name.trim() || waiting) return
     if (request.kind === 'rename') send({ type: 'chat.rename', chatId: request.chatId, name })
-    else send({ type: 'chat.create', name })
+    else if (folder.trim()) {
+      setSent({ after: toasts.at(-1)?.id ?? 0, known: new Set(chats.map((c) => c.id)) })
+      send({ type: 'chat.create', name, folders: [folder.trim()] })
+      return
+    } else send({ type: 'chat.create', name })
     created.current = request.kind === 'new'
     close()
   }
@@ -1038,20 +1081,62 @@ export function NameDialog({ request, connected, send, close }: NameDialogProps)
                 <Dialog.Title className="display text-[16px] leading-[1.2]">
                   {isNew ? `New ${CHAT_NOUN.one}` : `Rename ${CHAT_NOUN.one}`}
                 </Dialog.Title>
-                <label className="flex flex-col gap-4">
-                  <span className="text-muted">Name</span>
-                  <input
-                    value={name}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </label>
+                {isNew && (
+                  <div className="flex flex-col gap-4">
+                    <label className="flex flex-col gap-4">
+                      <span className="flex items-baseline gap-8">
+                        <span className="text-muted">Folder</span>
+                        <span className="text-sm text-faint">Optional</span>
+                      </span>
+                      <span className="flex gap-6">
+                        <input
+                          className="min-w-0 flex-1 font-mono text-sm"
+                          value={folder}
+                          placeholder="~/code/project"
+                          spellCheck={false}
+                          aria-invalid={error ? true : undefined}
+                          aria-describedby={error ? errorId : undefined}
+                          onChange={(e) => chooseFolder(e.target.value)}
+                        />
+                        {pickFolder && (
+                          <Button type="button" disabled={!connected} onClick={() => void pick()}>
+                            Choose…
+                          </Button>
+                        )}
+                      </span>
+                    </label>
+                    {error && (
+                      <div id={errorId}>
+                        <ErrorText>{error}</ErrorText>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="flex flex-col gap-4">
+                  <label className="flex flex-col gap-4">
+                    <span className="text-muted">Name</span>
+                    <input
+                      value={name}
+                      aria-describedby={taken ? takenId : undefined}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        setName(e.target.value)
+                        setNamed(true)
+                      }}
+                    />
+                  </label>
+                  {taken && (
+                    <p id={takenId} className="text-sm text-muted">
+                      A {CHAT_NOUN.one} with this name exists.
+                    </p>
+                  )}
+                </div>
                 <div className="flex justify-end gap-8">
                   <Dialog.Close asChild>
                     <Button type="button">Cancel</Button>
                   </Dialog.Close>
-                  <Button variant="primary" disabled={!connected || !name.trim()}>
-                    {isNew ? 'Create' : 'Rename'}
+                  <Button variant="primary" disabled={!connected || !name.trim() || waiting}>
+                    {isNew ? (waiting ? 'Creating…' : 'Create') : 'Rename'}
                   </Button>
                 </div>
               </m.form>
