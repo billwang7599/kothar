@@ -1,8 +1,3 @@
----
-title: Publishing
-description: Publish an extension from your own GitHub repo, list it in the Marketplace, and ship updates.
----
-
 # Publishing
 
 You own your extension. It lives in your own GitHub repo, and Kothar installs it from your latest GitHub release. The

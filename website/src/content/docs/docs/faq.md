@@ -97,7 +97,7 @@ check that `npm run dev` is still running.
 
 ### A community extension won't load or does nothing
 
-See the extension [FAQ and troubleshooting](https://github.com/billwang7599/kothar/blob/main/extension-documentation/faq.md),
+See the extension [FAQ and troubleshooting](/docs/build/faq/),
 which covers the **Couldn't load** errors and what each one means.
 
 ## What's the licence?

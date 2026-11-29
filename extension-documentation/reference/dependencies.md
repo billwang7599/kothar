@@ -1,8 +1,3 @@
----
-title: Depending on other extensions
-description: optionalDependencies, requires, a setting's requires, host.extensionEnabled, onDependencyChanged, and sharing an API with provides, host.provide and host.use.
----
-
 # Depending on other extensions
 
 An extension can work with another one: turn a feature on while the other extension is there, grey out a setting while

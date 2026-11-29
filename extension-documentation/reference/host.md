@@ -1,8 +1,3 @@
----
-title: The host
-description: Every call an extension can make through host - chats, messages, accounts, programs, storage and more.
----
-
 # The host
 
 `host` is how an extension acts on Kothar. Every hook gets it in its context, `{ values, host }`, and a tool gets it in

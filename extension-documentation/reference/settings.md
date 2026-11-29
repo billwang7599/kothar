@@ -1,8 +1,3 @@
----
-title: Settings and setup
-description: Give an extension settings the user can change, and a setup step that installs what it needs.
----
-
 # Settings and setup
 
 ## Settings

@@ -1,8 +1,3 @@
----
-title: FAQ and troubleshooting
-description: Answers to common questions, and what to do when an extension won't load or behave.
----
-
 # FAQ and troubleshooting
 
 ## My extension is on, but nothing happens

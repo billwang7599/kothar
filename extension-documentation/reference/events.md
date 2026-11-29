@@ -1,8 +1,3 @@
----
-title: Events and hooks
-description: React to chats and turns, answer permission requests, and rewrite messages and replies.
----
-
 # Events and hooks
 
 Hooks let an extension react as chats run. They all run in Kothar's core. Each gets the extension's

@@ -1,8 +1,3 @@
----
-title: Themes
-description: The Kothar theme format, and how to make and publish a theme.
----
-
 # Themes
 
 A theme is a small JSON file of colours. It runs no code. Kothar checks every theme file before it installs it, so a

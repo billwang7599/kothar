@@ -1,8 +1,3 @@
----
-title: Panels and commands
-description: Add tabs to the right sidebar and actions to a chat's General tab.
----
-
 # Panels and commands
 
 ## Panels

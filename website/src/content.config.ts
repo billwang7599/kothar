@@ -1,12 +1,22 @@
 import { readFile } from 'node:fs/promises'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { defineCollection } from 'astro:content'
 import { glob, type Loader, type LoaderContext } from 'astro/loaders'
 import { docsLoader } from '@astrojs/starlight/loaders'
 import { docsSchema } from '@astrojs/starlight/schema'
-import { CONTRIBUTE, CONTRIBUTING, EXTENSION_DOCS, OVERVIEW, firstHeading, siteIdOf } from './lib/build-docs.mjs'
+import {
+  CONTRIBUTE,
+  CONTRIBUTING,
+  DESCRIPTIONS,
+  EXTENSION_DOCS,
+  OVERVIEW,
+  firstHeading,
+  hostSearchWords,
+  siteIdOf,
+} from './lib/build-docs.mjs'
 
 const EDIT = 'https://github.com/billwang7599/kothar/edit/main/'
+const HOST = siteIdOf(join(EXTENSION_DOCS, 'reference/host.md'))
 
 /** A view of the store holding only the ids `owns` accepts, so one loader's clean-up can't delete another's pages. */
 function scoped(context: LoaderContext, owns: (id: string) => boolean): LoaderContext {
@@ -18,8 +28,9 @@ function scoped(context: LoaderContext, owns: (id: string) => boolean): LoaderCo
 }
 
 /**
- * Repo Markdown published in place: its id comes from its path, its title from its first heading when it has no front
- * matter, and its edit link points at the file in the repo.
+ * Repo Markdown published in place: its id comes from its path, its title from its first heading and its description
+ * from DESCRIPTIONS, and its edit link points at the file in the repo. The host also gets its calls as search-only
+ * words.
  */
 function repoPages(base: string, pattern: string[]): Loader {
   const files = glob({
@@ -36,7 +47,13 @@ function repoPages(base: string, pattern: string[]): Loader {
           const path = entry.filePath!
           const repoPath = relative(dirname(CONTRIBUTING), path)
           const data = { ...entry.data, editUrl: entry.data.editUrl ?? `${EDIT}${repoPath}` }
-          data.title ??= firstHeading(await readFile(path, 'utf8'))
+          const fields: Record<string, unknown> = data
+          fields.title ??= firstHeading(await readFile(path, 'utf8'))
+          fields.description ??= DESCRIPTIONS[relative(EXTENSION_DOCS, path).split(sep).join('/')]
+          if (siteIdOf(path) === HOST) {
+            const meta = { 'data-pagefind-meta': 'api[content]', content: hostSearchWords() }
+            fields.head = [...((fields.head as unknown[]) ?? []), { tag: 'meta', attrs: meta }]
+          }
           return context.parseData({ ...entry, data })
         },
       }),

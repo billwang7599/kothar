@@ -1,8 +1,3 @@
----
-title: Types
-description: The data types extensions receive - chats, spaces, log entries and engine events.
----
-
 # Types
 
 All of these come from the extension API's types. The full source is

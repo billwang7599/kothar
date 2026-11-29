@@ -1,8 +1,3 @@
----
-title: The extension object
-description: Every field of the Extension type, with links to the page that covers it.
----
-
 # The extension object
 
 An extension is an object of type `Extension`, the default export of its module. This page lists every field. The pages

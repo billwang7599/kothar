@@ -1,8 +1,3 @@
----
-title: Tools, MCP servers, instructions and memory
-description: Give agents tools to call, MCP servers to start, text for their instructions, and a view of the chat's history.
----
-
 # Tools, MCP servers, instructions and memory
 
 These fields give agents something to do. They work the same on every engine: Kothar hands them to each session as it

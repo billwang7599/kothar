@@ -1,8 +1,3 @@
----
-title: Examples
-description: Four built-in extensions, from a one-hook extension to a relay - Home, Processes, Account rotation and Browser.
----
-
 # Examples
 
 Kothar's built-in extensions use only the public extension API, the same one community extensions use. So they're good

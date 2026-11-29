@@ -1,8 +1,3 @@
----
-title: The manifest and uses
-description: The fields of manifest.json, and what each extension field and host call needs listed in uses.
----
-
 # The manifest and `uses`
 
 Every community extension ships a `manifest.json` beside its `main.mjs`. Kothar reads it before installing, so it can

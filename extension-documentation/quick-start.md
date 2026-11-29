@@ -1,8 +1,3 @@
----
-title: Quick start
-description: Build your first Kothar extension from the Hello example, install it from a folder and try it.
----
-
 # Quick start
 
 This page takes you from nothing to your own extension running in Kothar. It starts from **Hello**, the example

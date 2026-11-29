@@ -1,8 +1,3 @@
----
-title: Introduction
-description: What a Kothar extension is, what it can and can't do, and the words these pages use.
----
-
 # Introduction
 
 ## What an extension is

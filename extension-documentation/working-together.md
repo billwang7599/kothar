@@ -1,8 +1,3 @@
----
-title: Working with other extensions
-description: How the agent combines your extension's tools with Kothar's and other extensions', and how to write tools it can combine.
----
-
 # Working with other extensions
 
 Most of the time, your extension never needs to know about another one. **The agent combines them.** Every tool an

@@ -1,8 +1,3 @@
----
-title: Kothar extension documentation
-description: How to use, build and publish extensions and themes for Kothar.
----
-
 # Kothar extension documentation
 
 Kothar is a desktop app for running coding agents. You bring the engines (Claude Code, pi and others), and Kothar
