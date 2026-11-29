@@ -8,7 +8,9 @@ description: How spaces, chats and Home work, and how to give a space its contex
 A **space** is a named chat with its own folders, files and `AGENTS.md`. Give each project or long-running task its
 own space.
 
-- **New space** in the sidebar (⌘N) makes one. **File → New space from folder…** (⌘⇧O) makes one on a folder.
+- **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
+  one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
+  folder…** (⌘⇧O) goes straight to picking a folder.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
   [workers](/docs/workers/).
 - Each space works in its own folder inside your work folder. Git folders are checked out there as worktrees, on a
@@ -61,6 +63,8 @@ messages are saved and sent when Kothar starts again.
 - **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
 - From a message, **↑** and **↓** move to the one before or after it, and **Home** and **End** go to the first and the
   last. The message box and other text fields keep their arrow keys.
+- When a turn ends, its steps fold into one row that counts them, such as **8 steps · 2 failed**. Failed steps stay in
+  view under the folded row; click the row to see every step.
 - Click a tool call's row to unfold it. The paths inside it open in your editor.
 - Change any of these keys in **Settings → General → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
@@ -111,3 +115,9 @@ Its role prompt is editable in **Settings → Home**.
 - Replies render math with KaTeX, bundled so nothing loads from the web.
 - A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
   more to see. A code block with a line too long to fit has **Wrap lines** next to **Copy code**.
+
+## Narrow windows
+
+In a narrow window a sidebar opens over the chat. **⌘[** and **⌘]** (**Ctrl+[** and **Ctrl+]** on Windows and Linux)
+open the left and right sidebars. **Esc** or the sidebar's close button closes it, and the focus goes back to where
+you were.

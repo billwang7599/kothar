@@ -68,14 +68,17 @@ reply streams in under it: a folded **Thought**, the reply's text, and a row for
 ## 7. Approve the first card
 
 When the agent wants to do something that needs your OK, such as running a command, its row reads **Waiting for
-approval** and a card shows what it wants to run. The space's dot in the sidebar turns amber, and the Inbox icon at the
-top left counts it.
+approval** and a card shows under it. The card's first line says what the agent wants to do and where, such as "Run
+`ls -R` in storefront", and the line under it says why it asks. The space's dot in the sidebar turns amber, and the
+Inbox icon at the top left counts it.
 
-Click **Approve** to let it run once, or **Deny** to refuse. To let some things run without asking, see
+Click **Approve** to let it run, or **Deny** to refuse. As **Only this once** under the buttons says, **Approve**
+allows just this request. From the keyboard, **⌘⇧↩** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card and
+focuses **Approve** without approving it; press **Enter** to approve. To let some things run without asking, see
 [Permissions](/docs/permissions/).
 
-![A chat waiting for approval: the agent's Bash row reads Waiting for approval, and the card under it asks Allow Bash? for ls -R, with Approve and Deny.](../../../assets/docs/getting-started/5-approve-light.webp)
-![A chat waiting for approval: the agent's Bash row reads Waiting for approval, and the card under it asks Allow Bash? for ls -R, with Approve and Deny.](../../../assets/docs/getting-started/5-approve-dark.webp)
+![The agent's Bash row reads Waiting for approval. The card under it reads Run ls -R in storefront, then Commands like this ask first in this space, with Approve and Deny and Only this once under them.](../../../assets/docs/getting-started/5-approve-light.webp)
+![The agent's Bash row reads Waiting for approval. The card under it reads Run ls -R in storefront, then Commands like this ask first in this space, with Approve and Deny and Only this once under them.](../../../assets/docs/getting-started/5-approve-dark.webp)
 
 ## 8. Read the reply
 
