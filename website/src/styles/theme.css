@@ -180,6 +180,11 @@ starlight-toc a,
 .sl-markdown-content :is(pre, .expressive-code .frame, aside, img) {
   border-radius: 0;
 }
+/* Screenshots come in pairs, named *-light and *-dark: each theme shows its own. */
+:root[data-theme='light'] .sl-markdown-content img[src*='-dark.'],
+:root:not([data-theme='light']) .sl-markdown-content img[src*='-light.'] {
+  display: none;
+}
 :focus-visible {
   outline: 2px solid var(--sl-color-accent);
   outline-offset: 3px;

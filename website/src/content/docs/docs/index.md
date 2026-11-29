@@ -9,6 +9,9 @@ OpenCode and pi, or any agent that speaks the Agent Client Protocol (ACP). Kotha
 Kothar keeps a small core and does the rest with **extensions**. An extension is written once and works with every
 engine.
 
+**New to Kothar?** [Getting started](/docs/getting-started/) takes you from the download to a first reply in nine
+steps, each with a screenshot of what you'll see.
+
 ## Words used in these docs
 
 | Word | Meaning |
@@ -27,7 +30,7 @@ engine.
 
 ## Where to go next
 
-- [Getting started](/docs/getting-started/): install Kothar and make your first space.
+- [Getting started](/docs/getting-started/): from the download to a first reply.
 - [Engines](/docs/engines/): turn on an engine and sign in.
 - [Permissions](/docs/permissions/): decide what agents may do without asking.
 - [Writing an extension](/docs/writing-an-extension/): build your own, with the full API reference.
