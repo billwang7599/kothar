@@ -66,6 +66,14 @@ const SORT_LABELS: Record<NoteSort, string> = { edited: 'Edited', created: 'Crea
 // A new note's name while it has none of its own; its first line names it as the user types.
 const UNTITLED = 'Untitled'
 const MAX_TITLE = 60
+// How many tags show above the list before the rest fold behind "+N more".
+const MAX_TAGS = 6
+// Actions that work on the open note: once the user takes one, the note is no longer one the popup opened by itself.
+const NOTE_ACTIONS = ['write', 'keep', 'jump', 'picture', 'link-mention', 'rename', 'cancel', 'renamed', 'pin', 'move', 'context', 'reveal']
+// Actions the editor sends by itself, such as a save as it closes, which aren't the user moving on.
+const EDITOR_SENT = ['write', 'keep', 'picture']
+// Actions that only change what the list shows, which leave the Undo line and the notice in place.
+const LOOKING = ['search', 'tag', 'tags', 'sort']
 // A note with this many headings gets an outline to jump by.
 const OUTLINE_MIN_HEADINGS = 3
 // A pasted picture's bytes, base64 (the editor sends at most 10 MB).
@@ -143,8 +151,8 @@ type PopupState = {
   renaming?: { error?: string }
   // The open note was made here and is still named Untitled: its first line names it.
   auto?: string
-  // The last note deleted here, to bring back.
-  deleted?: { name: string; scope: NoteScope; spaceId?: string; file: string; text: string }
+  // The last note deleted here, to bring back, and the notes still linking to it.
+  deleted?: { name: string; scope: NoteScope; spaceId?: string; file: string; text: string; linkedFrom: string[] }
   // A line about the last thing done that's worth saying (an import, a conflict, an undo), with its tone.
   notice?: { text: string; tone: 'muted' | 'warning' | 'error' }
   importing?: boolean
@@ -152,11 +160,30 @@ type PopupState = {
   quiet?: boolean
   // A heading picked in the outline, for the editor to jump to: a new key per pick.
   jump?: { key: string; line: number }
+  // Every tag shows, not just the most used.
+  allTags?: boolean
 }
 
 const listedNote = (note: Note) => ({ name: note.name, description: note.description, scope: note.scope, path: note.path })
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+// The Undo line's text: the note deleted, and up to two notes whose [[links]] to it now lead nowhere.
+export function deletedLine(name: string, linkedFrom: string[]) {
+  const quoted = linkedFrom.map((n) => `“${n}”`)
+  if (!quoted.length) return `Deleted “${name}”`
+  const who = quoted.length <= 2 ? quoted.join(' and ') : `${quoted.slice(0, 2).join(', ')} and ${quoted.length - 2} more`
+  return `Deleted “${name}”. ${who} still ${quoted.length === 1 ? 'links' : 'link'} to it`
+}
+
+// The tags shown above the list: all of them when there are few, else the most used (and the one picked), A to Z.
+export function shownTags(counts: Map<string, number>, picked: string | undefined, all: boolean): string[] {
+  const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b))
+  if (all || tags.length <= MAX_TAGS + 1) return tags
+  const top = [...tags].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b)).slice(0, MAX_TAGS)
+  if (picked && counts.has(picked) && !top.includes(picked)) top.push(picked)
+  return top.sort((a, b) => a.localeCompare(b))
+}
 
 // A note's title from its first line, as Apple Notes and Bear name a note: its text without Markdown marks.
 export function titleFrom(body: string): string {
@@ -261,6 +288,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b))
     // A tag no note has any more stops filtering.
     if (state.tag && !counts.has(state.tag)) delete state.tag
+    const visibleTags = shownTags(counts, state.tag, !!state.allTags)
+    const folded = tags.length - visibleTags.length
     const searching = !!state.query.trim()
     const matched = searchNotes(notes, state.query, (note) => bodies.get(note.key)!, true).filter(
       (note) => !state.tag || tagged.get(note.key)!.includes(state.tag),
@@ -353,8 +382,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 type: 'row' as const,
                 justify: 'between' as const,
                 children: [
-                  { type: 'text' as const, text: `Deleted “${state.deleted.name}”`, tone: 'muted' as const, small: true },
-                  { type: 'button' as const, label: 'Undo', variant: 'ghost' as const, action: { name: 'undo' } },
+                  { type: 'text' as const, text: deletedLine(state.deleted.name, state.deleted.linkedFrom), tone: 'muted' as const, small: true },
+                  { type: 'button' as const, label: 'Undo', variant: 'ghost' as const, action: { name: 'undo' }, hint: `Brings “${state.deleted.name}” back` },
                 ],
               },
             ]
@@ -369,9 +398,21 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 action: 'tag',
                 options: [
                   { value: '', label: 'All' },
-                  ...tags.map((tag) => ({ value: tag, label: `#${tag}`, hint: `${counts.get(tag)} ${counts.get(tag) === 1 ? 'note' : 'notes'}` })),
+                  ...visibleTags.map((tag) => ({ value: tag, label: `#${tag}`, hint: `${counts.get(tag)} ${counts.get(tag) === 1 ? 'note' : 'notes'}` })),
                 ],
               },
+              ...(folded || state.allTags
+                ? [
+                    {
+                      type: 'row' as const,
+                      children: [
+                        state.allTags
+                          ? { type: 'button' as const, label: 'Fewer tags', variant: 'ghost' as const, action: { name: 'tags', value: false }, hint: 'Show only the most used tags' }
+                          : { type: 'button' as const, label: `+${folded} more`, variant: 'ghost' as const, action: { name: 'tags', value: true }, hint: `Show all ${tags.length} tags` },
+                      ],
+                    },
+                  ]
+                : []),
             ]
           : []),
         ...(pinned.length
@@ -455,7 +496,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                   },
                 ]),
             { label: note.pinned ? 'Unpin' : 'Pin', action: { name: 'pin', value: note.key } },
-            { label: 'Rename', action: { name: 'rename' } },
+            { label: 'Rename…', action: { name: 'rename' } },
             ...(spaceNotes
               ? [
                   {
@@ -482,7 +523,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               { name: 'name', label: 'Name', value: note.name },
               { name: 'description', label: 'Description', value: note.description, placeholder: 'One line, optional' },
             ],
-            submit: { label: 'Save', action: 'renamed' },
+            submit: { label: 'Rename', action: 'renamed' },
             cancel: { label: 'Cancel', action: { name: 'cancel' } },
           },
         ]
@@ -720,6 +761,17 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             open: !!open && !state.quiet,
           }
         },
+        // Opened from its launcher or keys: the search starts empty and the last note shows quietly, as on a first look.
+        onOpen(chat) {
+          const state = stateOf(chat.id)
+          state.query = ''
+          delete state.deleted
+          delete state.notice
+          delete state.renaming
+          delete state.importing
+          delete state.allTags
+          if (state.open) state.quiet = true
+        },
         async onAction(action: ExtensionAction, chat, { host }) {
           const notes = notesFor(host, chat.id)
           const state = stateOf(chat.id)
@@ -731,8 +783,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           const spaceNotes = hasSpaceNotes(chainOf(host, chat.id)[0])
           // An action before the first look picks what's open itself.
           delete state.fresh
-          // Most actions leave the notice from before behind.
-          if (!['write', 'search', 'tag', 'sort'].includes(action.name)) delete state.notice
+          // Most actions leave the notice and the Undo line from before behind.
+          if (!['write', ...LOOKING].includes(action.name)) delete state.notice
+          if (![...LOOKING, ...EDITOR_SENT, 'undo'].includes(action.name)) delete state.deleted
+          if (NOTE_ACTIONS.includes(action.name)) delete state.quiet
           switch (action.name) {
             case 'search':
               state.query = String(action.value ?? '')
@@ -893,6 +947,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               if (action.value) state.tag = String(action.value).replace(/^#/, '')
               else delete state.tag
               return
+            case 'tags':
+              if (action.value) state.allTags = true
+              else delete state.allTags
+              return
             case 'sort': {
               const sort = SORTS.includes(action.value as NoteSort) ? action.value : 'edited'
               host.storage.write(PREFS, JSON.stringify({ sort }))
@@ -941,7 +999,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             }
             case 'delete': {
               const note = noteOf(action.value)
-              state.deleted = { name: note.name, scope: note.scope, spaceId: note.spaceId, file: note.file, text: readFileSync(note.path, 'utf8') }
+              const linkedFrom = backlinksOf(notes, note, safeBody).map((n) => n.name)
+              state.deleted = { name: note.name, scope: note.scope, spaceId: note.spaceId, file: note.file, text: readFileSync(note.path, 'utf8'), linkedFrom }
               removeNote(host, note)
               if (state.open === action.value) {
                 delete state.open

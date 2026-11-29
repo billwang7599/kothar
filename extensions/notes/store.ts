@@ -66,12 +66,20 @@ export type ParsedNote = {
   tight?: true
 }
 
+// The name of a note whose front matter gives none: its first heading when the file is named like a slug
+// (meeting-notes.md), else the file's name as it is (Meeting notes.md), as Obsidian shows it.
+export function nameFromFile(file: string, body: string): string {
+  const base = baseOf(file)
+  if (!/^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/.test(base)) return base
+  const heading = oneLine(headingsIn(body)[0]?.text)
+  return heading && heading.length <= MAX_NAME && slugOf(heading) ? heading : base
+}
+
 // The front matter's name, description and pin, the lines it has besides, and the body after it (and after the blank
-// line noteText puts there). A file without front matter, or without a name in it, is named by its file.
+// line noteText puts there). A file without front matter, or without a name in it, is named by nameFromFile.
 export function parseNote(text: string, file: string): ParsedNote {
-  const fallback = baseOf(file)
   const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
-  if (!match) return { name: fallback, description: '', body: text, frontMatter: false }
+  if (!match) return { name: nameFromFile(file, text), description: '', body: text, frontMatter: false }
   const fields: Record<string, string> = {}
   const extra: string[] = []
   // A line that starts with a space or "- " continues the key above it (a YAML list or block); it goes where its key
@@ -90,10 +98,11 @@ export function parseNote(text: string, file: string): ParsedNote {
   }
   const rest = text.slice(match[0].length)
   const gap = /^\r?\n/.exec(rest)
+  const body = gap ? rest.slice(gap[0].length) : rest
   return {
-    name: fields.name || fallback,
+    name: fields.name || nameFromFile(file, body),
     description: fields.description ?? '',
-    body: gap ? rest.slice(gap[0].length) : rest,
+    body,
     ...(extra.length && { extra }),
     ...(fields.pinned === 'true' && { pinned: true }),
     ...(fields.name === undefined && { noName: true }),
@@ -282,8 +291,8 @@ export function saveNote(
   const shape: NoteShape = {
     ...before,
     pinned: input.pinned ?? target?.pinned ?? false,
-    // The name line stays left out only while the file still names the note.
-    noName: !!before?.noName && baseOf(file) === name,
+    // The name line stays left out only while the file (or its heading) still names the note.
+    noName: !!before?.noName && (baseOf(file) === name || (keepsFile && target!.name === name)),
   }
   const text = noteText(name, description, String(input.body ?? ''), exact, shape)
   const storage = scope === 'global' ? host.storage : host.chatStorage(space.id)

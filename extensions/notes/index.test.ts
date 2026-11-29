@@ -939,7 +939,7 @@ it('keeps the popup quiet: one New note button and a ⋯ menu for the rest, a no
   expect(noteMenu?.type === 'menu' && noteMenu.items.map((i) => ('label' in i ? i.label : '—'))).toEqual([
     'Add to context',
     'Pin',
-    'Rename',
+    'Rename…',
     'Move to global',
     'Show in Finder',
     '—',
