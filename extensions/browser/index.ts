@@ -316,16 +316,6 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       },
     },
 
-    setup: {
-      description: 'Agents use your own Chrome through the Kothar extension: load it into Chrome and pair it below.',
-      // Always ready, so the tools are offered and say what's wrong while the extension isn't connected.
-      async check() {
-        return { ready: true, message: relay?.connected ? 'Your Chrome is connected' : 'Your Chrome isn’t connected yet: see the steps below' }
-      },
-      // Nothing Kothar installs: the extension goes into the user's Chrome by hand (Settings shows how).
-      async install() {},
-    },
-
     // Sessions that take MCP servers get the browser, so they get this too.
     instructions: ({ tools }, { host: h }) => {
       if (!tools) return undefined

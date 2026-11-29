@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
 import { Button, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
@@ -389,6 +390,21 @@ export function PanelHeading({ title }: { title: string }) {
       <span className="min-w-0 truncate">{title}</span>
     </h2>
   )
+}
+
+/**
+ * A tab's extension view without the heading it opens with when that heading is the tab's own name, since the chrome
+ * draws the name (PanelHeading) for every tab in one style.
+ */
+export function withoutTabHeading(view: ExtensionView | undefined, title: string): ExtensionView | undefined {
+  if (!view) return view
+  const same = (node: ExtensionView) => node.type === 'heading' && node.text.trim().toLowerCase() === title.trim().toLowerCase()
+  if (same(view)) return { type: 'stack', children: [] }
+  if ((view.type !== 'stack' && view.type !== 'row') || !view.children.length) return view
+  const [first, ...rest] = view.children
+  if (same(first!)) return { ...view, children: rest }
+  const inner = withoutTabHeading(first, title)
+  return inner === first ? view : { ...view, children: [inner!, ...rest] }
 }
 
 function MoreTabs({ tabs, choose, focusable }: { tabs: TabEntry[]; choose: (id: string) => void; focusable: boolean }) {

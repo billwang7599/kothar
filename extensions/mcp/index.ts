@@ -18,6 +18,13 @@ export const EXTENSION_ID = 'mcp'
 export const CHAT_OFF_FILE = 'servers-off.json'
 // What a permission request for a relayed tool is called, as the card shows it: MCP <server id>/<tool>.
 const REQUEST = /^MCP ([a-z0-9][a-z0-9_-]*)\/(.+)$/
+const SETTINGS_LINK = `kothar:settings/extension:${EXTENSION_ID}`
+
+// What went wrong with a server, in words, for the row under its name.
+const problemOf = (status: { state: string; error?: string }) => {
+  const why = status.error?.replace(/\s+/g, ' ').trim()
+  return `${status.state === 'needs-sign-in' ? 'Needs sign-in' : 'Failed'}${why ? `: ${why}` : ''}`
+}
 
 export type McpOptions = {
   shell?: string
@@ -138,12 +145,16 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
           items: serversInSpace(chat).map((server) => {
             const isOff = off.includes(server.id)
             const status = clients!.status(server.id)
+            const broken = !isOff && (status.state === 'failed' || status.state === 'needs-sign-in')
             return {
               key: server.id,
               label: server.name,
               dot: isOff ? ('faint' as const) : status.state === 'failed' ? ('error' as const) : status.state === 'needs-sign-in' ? ('warning' as const) : ('success' as const),
-              detail: isOff ? 'Off for this chat' : `${clients!.tools(server.id).length} tools${status.state === 'needs-sign-in' ? ' · needs sign-in' : status.state === 'failed' ? ' · failed' : ''}`,
-              button: isOff ? { label: 'Turn on here', action: { name: 'on', value: server.id } } : { label: 'Turn off here', action: { name: 'off', value: server.id } },
+              detail: isOff ? 'Off for this chat' : `${clients!.tools(server.id).length} tools`,
+              ...(broken && { description: problemOf(status) }),
+              ...(broken
+                ? { link: { text: 'Fix in Settings', url: SETTINGS_LINK } }
+                : { button: isOff ? { label: 'Turn on here', action: { name: 'on', value: server.id } } : { label: 'Turn off here', action: { name: 'off', value: server.id } } }),
             }
           }),
         },
@@ -151,8 +162,9 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
           type: 'text',
           small: true,
           tone: 'muted',
-          text: 'Counts from your next message; a tool switched off is refused at once. Add servers and keys in Settings → Extensions → MCP servers.',
+          text: 'Counts from your next message; a tool switched off is refused at once.',
         },
+        { type: 'link', text: 'Add servers and keys in Settings', url: SETTINGS_LINK },
       ],
     }
   }
@@ -204,6 +216,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         description: 'An https address of a catalog in the same JSON format as the built-in one, added to it. Leave blank for the built-in catalog only.',
         type: 'text',
         default: '',
+        rows: 1,
       },
     ],
     settingsView: {

@@ -30,7 +30,7 @@ import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
 import { showReportsIn, showStepsIn, useReportsShown, useStepsShown } from './steps.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
-import { PanelHeading, PanelTabs, type TabEntry } from './panel-tabs.tsx'
+import { PanelHeading, PanelTabs, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { SETUP_HINT } from './setups-page.tsx'
@@ -1331,6 +1331,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
   const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
+  const tabView = useMemo(() => withoutTabHeading(panelView?.view, panelTitle), [panelView?.view, panelTitle])
   // By the tab's names, not the tab object, which is new on every render.
   const tabExtension = extensionTab?.extension
   const tabPanel = extensionTab?.id
@@ -1349,7 +1350,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
       >
-        {!opensWith(extensionTab ? panelView?.view : undefined, panelTitle) && <PanelHeading title={panelTitle} />}
+        {!opensWith(extensionTab ? tabView : undefined, panelTitle) && <PanelHeading title={panelTitle} />}
         {shown === 'context' && chat && (
           <AccessSummary
             summary={accessSummary([chat, ...above], workFolder, items)}
@@ -1429,7 +1430,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {extensionTab && (
           <ExtensionViewer
             extension={extensionTab.extension}
-            view={panelView?.view}
+            view={tabView}
             error={panelView?.error}
             name={panelTitle}
             retry={() => send({ type: 'extension.panel.get', chatId, extension: extensionTab.extension, panel: extensionTab.id })}

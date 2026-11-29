@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatView, State } from './state.ts'
 import { ContextPanel, opensWith } from './context-panel.tsx'
 import { NAV_LABEL, SECTION_LABEL } from './controls.tsx'
-import { fitTabs, moveKeys } from './panel-tabs.tsx'
+import { fitTabs, moveKeys, withoutTabHeading } from './panel-tabs.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -244,6 +244,20 @@ test("a panel that already opens with a heading of its own name doesn't show it 
   expect(opensWith({ type: 'stack', children: [{ type: 'section', title: 'changes', children: [] }] }, 'Changes')).toBe(true)
   expect(opensWith({ type: 'stack', children: [{ type: 'heading', text: 'This space' }] }, 'Artifacts')).toBe(false)
   expect(opensWith(undefined, 'Context')).toBe(false)
+})
+
+test("an extension's own heading of the tab's name gives way to the chrome's, so every tab's heading looks the same", () => {
+  const activity = { type: 'stack' as const, children: [{ type: 'heading' as const, text: 'Activity' }, { type: 'text' as const, text: 'Events' }] }
+  const stripped = withoutTabHeading(activity, 'Activity')
+  expect(stripped).toEqual({ type: 'stack', children: [{ type: 'text', text: 'Events' }] })
+  // So the chrome draws PanelHeading: one heading, in one style.
+  expect(opensWith(stripped, 'Activity')).toBe(false)
+  expect(withoutTabHeading({ type: 'heading', text: 'mcp' }, 'MCP')).toEqual({ type: 'stack', children: [] })
+  const nested = { type: 'stack' as const, children: [{ type: 'row' as const, children: [{ type: 'heading' as const, text: 'Git' }, { type: 'text' as const, text: 'x' }] }] }
+  expect(withoutTabHeading(nested, 'Git')).toEqual({ type: 'stack', children: [{ type: 'row', children: [{ type: 'text', text: 'x' }] }] })
+  // Any other heading stays, and the view is the same object, so nothing draws again.
+  const other = { type: 'stack' as const, children: [{ type: 'heading' as const, text: 'This space' }] }
+  expect(withoutTabHeading(other, 'Artifacts')).toBe(other)
 })
 
 test('switching tabs changes only the heading text; no icon moves', () => {

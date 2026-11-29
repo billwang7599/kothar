@@ -148,16 +148,17 @@ it('offers the browser tools in a space and its workers, and while not connected
 })
 
 it('Settings walks through installing and pairing the extension, and pairing turns it Connected', async () => {
-  const { view, pair, extension, values } = await started()
+  const { view, pair, extension } = await started()
+  // No setup step: it said Ready while nothing was connected, and "Installs software" though nothing is installed.
+  expect(extension.setup).toBeUndefined()
   expect(view()).toContain('Not connected')
   expect(view()).toContain('Load unpacked')
   expect(view()).toContain('chrome://extensions')
   expect(view()).toContain(EXTENSION_DIR.replaceAll('\\', '\\\\'))
   expect(view()).toContain('fail and say so')
-  expect(await extension.setup!.check(async () => ({ code: 0, stdout: '', stderr: '' }), values)).toMatchObject({ ready: true })
   await pair()
   expect(view()).not.toContain('Load unpacked')
-  expect(await extension.setup!.check(async () => ({ code: 0, stdout: '', stderr: '' }), values)).toEqual({ ready: true, message: 'Your Chrome is connected' })
+  expect(view()).toContain('"Connected"')
 })
 
 it("the browser tools get the space's endpoint on the relay, and the tab opens in the user's window in the background", async () => {

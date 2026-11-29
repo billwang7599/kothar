@@ -95,7 +95,7 @@ it('holds a dropped turn as waiting, checks the network, and continues once it i
   t.send('Build it')
   await until(() => t.chat().status === 'waiting')
   expect(t.chat().waits).toEqual([
-    expect.objectContaining({ extension: 'reconnect', text: 'Offline: will continue when the connection is back' }),
+    expect.objectContaining({ extension: 'reconnect', text: expect.stringMatching(/^Offline\. Checking again in \d+ s \(gives up at .+\)$/) }),
   ])
   await until(() => t.net.probes >= 3)
   // Still offline: nothing more has run.

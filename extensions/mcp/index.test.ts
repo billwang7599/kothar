@@ -384,3 +384,19 @@ describe('remote servers', () => {
     expect(JSON.stringify(events)).not.toContain('right-token-123')
   })
 })
+
+describe('the MCP tab', () => {
+  it('says on a second line what failed, with Fix in Settings in place of the switch', async () => {
+    const broken = fakeServer({ id: 'broken', name: 'Broken', args: ['-e', 'console.error("missing API key"); process.exit(1)'] })
+    const t = await kotharWith([fakeServer(), broken])
+    await t.mcp.state().clients!.test(fakeServer())
+    await expect(t.mcp.state().clients!.test(broken)).rejects.toThrow()
+    const view = t.mcp.panels![0]!.render(t.chat() as never, {} as never) as { children: { type: string; items?: Record<string, unknown>[] }[] }
+    const items = view.children.find((c) => c.type === 'list')!.items!
+    const failing = items.find((i) => i.key === 'broken')!
+    expect(failing).toMatchObject({ dot: 'error', description: expect.stringMatching(/^Failed: .*missing API key/), link: { text: 'Fix in Settings', url: 'kothar:settings/extension:mcp' } })
+    expect(failing).not.toHaveProperty('button')
+    expect(items.find((i) => i.key === 'fake')).toMatchObject({ button: { label: 'Turn off here' } })
+    expect(items.find((i) => i.key === 'fake')).not.toHaveProperty('description')
+  })
+})
