@@ -11,12 +11,18 @@ import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
+// Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
 const DOTS: Record<ChatStatus, string> = {
   idle: 'bg-faint',
-  running: 'bg-green animate-blink',
-  waiting: 'bg-amber',
+  running: 'bg-green motion-safe:animate-blink',
+  waiting: 'border-2 border-amber',
   // Amber means only "waiting on you": a chat on its way to idle blinks grey.
-  stopping: 'bg-muted animate-blink',
+  stopping: 'bg-muted motion-safe:animate-blink',
+}
+/** A row's status in words, for its name and title; an idle row says nothing unless it's unread. */
+export function statusWords(status: ChatStatus, unread = false) {
+  if (status === 'idle') return unread ? 'unread' : ''
+  return status === 'waiting' ? 'waiting on you' : status
 }
 /** A folded row shows the busiest status among the workers it hides. */
 const BUSIEST: ChatStatus[] = ['waiting', 'stopping', 'running', 'idle']
@@ -171,6 +177,7 @@ function ChatRow(props: RowProps) {
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
   const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_HOVER}` : `text-muted hover:text-text ${ROW_HOVER}`
+  const words = statusWords(status, unread)
   return (
     <m.div
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight} ${reorder?.dragging ? 'opacity-50' : ''}`}
@@ -179,7 +186,7 @@ function ChatRow(props: RowProps) {
     >
       <button
         className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-8 text-left whitespace-nowrap ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`}
-        title={`${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}`}
+        title={`${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`}
         onClick={select}
         data-chat-id={chat.id}
         draggable={reorder && row.depth === 0 ? true : undefined}
@@ -189,7 +196,7 @@ function ChatRow(props: RowProps) {
         onDragEnd={reorder?.end}
         onKeyDown={reorder?.key}
       >
-        <span className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
+        <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
         {chat.extension === 'home' && <HouseIcon />}
         {/* The name takes what the engine label (at most a third of the row) or mark leaves, and keeps a few letters. */}
         <span
@@ -198,6 +205,7 @@ function ChatRow(props: RowProps) {
         >
           {chat.name}
         </span>
+        {words && <span className="sr-only" data-status-words>, {words}</span>}
         {/* Always shown: the ⋯ has its own place, so nothing needs to make room for it on hover. */}
         {showEngine && (
           <span
@@ -316,6 +324,7 @@ export function ChatNav({
   const selectedPlace = selected && !selected.archived ? placeOf(rootOf(selected)) : 'pinned'
   // A space opened from a folded group's popup: its group stays folded.
   const keepFolded = useRef<string | null>(null)
+  const archivedFold = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     const kept = keepFolded.current === selectedId
     keepFolded.current = null
@@ -323,6 +332,7 @@ export function ChatNav({
     if (selectedPlace !== 'pinned' && selectedPlace !== '' && collapsedGroups().has(selectedPlace)) {
       collapseGroup(selectedPlace, false)
     }
+    if (selected?.archived && archivedFold.current) archivedFold.current.open = true
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- on a new open chat only, not on every move or collapse
   }, [selectedId])
 
@@ -727,7 +737,7 @@ export function ChatNav({
       </Hint>
 
       {tree.archived.length > 0 && (
-        <details className="group mt-auto">
+        <details ref={archivedFold} className="group mt-auto">
           <summary className={`list-none ${NAV_LABEL}`}>
             <Chevron />
             Archived ({tree.archived.filter((r) => r.depth === 0).length})
@@ -784,6 +794,7 @@ function GroupRow(props: GroupRowProps) {
     props
   // Collapsed, a busy space inside shows its status here; unread with nothing busy shows a plain dot.
   const dot = collapsed && status !== 'idle' ? DOTS[status] : collapsed && unread ? 'bg-text' : undefined
+  const dotLabel = props.needing > 1 ? needingLabel(props.needing, status) : statusWords(status, true)
   const [peeking, setPeeking] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   // The whole row (⋯ included) is what's hovered, so the pointer can cross the ⋯ on its way to the popup; the popup
@@ -846,14 +857,16 @@ function GroupRow(props: GroupRowProps) {
             {dot && (
               <span
                 className="flex shrink-0 items-center gap-3"
-                {...(props.needing > 1 && { role: 'img', 'aria-label': needingLabel(props.needing, status), title: needingLabel(props.needing, status) })}
+                role="img"
+                aria-label={dotLabel}
+                title={dotLabel}
               >
                 {props.needing > 1 && (
                   <span className={`text-xs font-medium tabular-nums ${NEEDING_TEXT[status]}`} aria-hidden data-group-needing>
                     {props.needing}
                   </span>
                 )}
-                <span className={`size-7 shrink-0 rounded-full ${dot}`} data-status={status} data-group-dot />
+                <span aria-hidden className={`size-7 shrink-0 rounded-full ${dot}`} data-status={status} data-group-dot />
               </span>
             )}
           </button>

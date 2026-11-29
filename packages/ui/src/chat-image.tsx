@@ -104,7 +104,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
         onClick={() => setOpen(true)}
       >
         {/* Space kept while it loads, so the reply doesn't jump twice as the picture arrives. */}
-        {!loaded && <span className="block h-160 w-240 max-w-full animate-pulse rounded-lg border bg-raised" aria-hidden="true" />}
+        {!loaded && <span className="block h-160 w-240 max-w-full motion-safe:animate-pulse rounded-lg border bg-raised" aria-hidden="true" />}
         <img
           src={url}
           alt={alt || path}

@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
@@ -36,6 +36,7 @@ import { setInstalledThemes, startAppearance } from './themes.tsx'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
+import { Banner, EngineBanner } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, storedColumn } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
@@ -81,19 +82,6 @@ declare global {
       updates?: UpdatesBridge
     }
   }
-}
-
-const BANNER_TONES = { warning: 'bg-warning-bg text-amber', error: 'bg-error-bg text-red' }
-
-function Banner({ tone, children, action }: { tone: keyof typeof BANNER_TONES; children: ReactNode; action?: ReactNode }) {
-  return (
-    <div
-      className={`flex min-h-32 items-center gap-8 border-b py-4 pr-12 pl-16 text-sm before:size-7 before:shrink-0 before:rounded-full before:bg-current ${BANNER_TONES[tone]}`}
-    >
-      <span className="flex-1 text-text">{children}</span>
-      {action}
-    </div>
-  )
 }
 
 function App() {
@@ -460,11 +448,15 @@ function App() {
             )}
             {!quitting && <UpdateNotice info={updates} running={running} />}
             {state.rejected ? (
-              <Banner tone="error">
+              <Banner tone="error" urgent>
                 The core rejected this window. Open the link the core printed; it carries the token.
               </Banner>
             ) : (
-              !state.connected && !quitting && <Banner tone="warning">Disconnected from the core. Reconnecting…</Banner>
+              !state.connected && !quitting && (
+                <Banner tone="warning" urgent>
+                  Disconnected from the core. Reconnecting…
+                </Banner>
+              )
             )}
             {state.connected && !quitting && state.restart.changes.length > 0 && (
               <Banner
@@ -475,15 +467,7 @@ function App() {
               </Banner>
             )}
             {engine?.enabled && (!engine.installed || !signedIn) && (
-              <Banner tone="warning">
-                {engine.id} is{' '}
-                {!engine.installed
-                  ? 'not installed'
-                  : activeAccount && activeAccount.id !== 'default'
-                    ? `not signed in as ${activeAccount.name}`
-                    : 'not signed in'}
-                .{engine.detail && ` ${engine.detail}`}
-              </Banner>
+              <EngineBanner engine={engine} account={activeAccount} openEngines={() => openSettings('engines')} />
             )}
             <SettingsDialog
               engines={state.engines}

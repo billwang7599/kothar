@@ -524,7 +524,9 @@
     )::after {
     content: '▍';
     color: var(--accent);
-    animation: blink 1s steps(2) infinite;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: blink 1s steps(2) infinite;
+    }
   }
 }
 

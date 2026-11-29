@@ -108,7 +108,7 @@ test('hovering a folded group pops out its spaces; an unfolded group shows none'
   const peek = popup()!
   expect(peek.getAttribute('aria-label')).toBe('Work: its spaces')
   const rows = [...peek.querySelectorAll('[data-chat-id]')]
-  expect(rows.map((r) => r.textContent)).toEqual(['Alpha', 'Beta'])
+  expect(rows.map((r) => r.textContent)).toEqual(['Alpha, running', 'Beta, unread'])
   // Same as sidebar rows: the status dot and unread in bold.
   expect(rows[0]!.querySelector('[data-status]')!.getAttribute('data-status')).toBe('running')
   expect(rows[1]!.querySelector('[data-unread]')).not.toBeNull()

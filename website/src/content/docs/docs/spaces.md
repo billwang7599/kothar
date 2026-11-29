@@ -13,8 +13,13 @@ own space.
   [workers](/docs/workers/).
 - Each space works in its own folder inside your work folder. Git folders are checked out there as worktrees, on a
   branch of their own, so your own checkout stays untouched.
+- Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
+  waits for you, grey and blinking while it stops. A space with a reply you haven't read is in bold. With reduced
+  motion on in your system settings, the dots hold still.
 - You can sort spaces into groups in the sidebar. A folded group's dot shows whether anything in it is running or
-  waiting for you.
+  waiting for you, with a count when it's more than one.
+- **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
+  archived space, from search for example, opens the fold.
 
 ## Inbox
 

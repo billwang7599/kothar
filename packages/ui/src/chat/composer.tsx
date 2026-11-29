@@ -301,7 +301,7 @@ export function Composer(props: ComposerProps) {
                 <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
                   <Button
                     variant="danger"
-                    className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
+                    className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
                     disabled={!connected}
                     onClick={stop}
                   >
