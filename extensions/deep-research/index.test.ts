@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChatSummary, Extension, ExtensionHost, ExtensionValues } from '@kothar/extension-api'
+import type { ChatSummary, Extension, ExtensionHost, ExtensionValues, ExtensionView } from '@kothar/extension-api'
 import { createFakeAdapter } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, EngineEvent } from '@kothar/core/shared'
@@ -169,7 +169,6 @@ describe('the Deep research toggle', () => {
     await until(() => t.chats().some((c) => c.extension === 'home'))
     const main = t.chats().find((c) => c.extension === 'home')!.id
     expect(t.toggles(main)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Deep research', on: false })])
-    // The Research popup and the report beside the chat work there too; the Research tab shows once it has a run.
     const listed = t.messages.findLast((m) => m.type === 'chat.extensions' && m.chatId === main)
     expect(listed?.type === 'chat.extensions' && listed.panels.map((p) => p.id)).toEqual(expect.arrayContaining(['report', 'history']))
     expect(listed?.type === 'chat.extensions' && listed.noteViews).toEqual([{ extension: 'deep-research', id: 'run' }])
@@ -181,7 +180,7 @@ describe('the Deep research toggle', () => {
     await until(() => !t.chats().some((c) => c.parentId === main))
   })
 
-  it('gives Home the whole experience: subagent workers, the live card with its report link, and the Research tab', async () => {
+  it('gives Home the whole experience: subagent workers and the live card with its report link', async () => {
     const t = await core({ askFirst: false, depth: 'quick', showWorkers: true }, [home])
     await until(() => t.chats().some((c) => c.extension === 'home'))
     const main = t.chats().find((c) => c.extension === 'home')!.id
@@ -207,8 +206,7 @@ describe('the Deep research toggle', () => {
     expect(drawn?.type === 'extension.noteView' && JSON.stringify(drawn.view)).toContain('Open report')
     await t.handle({ type: 'extension.noteView.action', chatId: main, extension: 'deep-research', noteView: 'run', key: runId, action: { name: 'report' } })
     expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.show', chatId: main, panel: 'report', placement: 'dock' }))
-    // And Home's Research tab shows now that it has a run.
-    expect(panels()?.panels.map((p) => p.id)).toContain('research')
+    expect(panels()?.panels.map((p) => p.id)).not.toContain('research')
   })
 
   it('goes from the composer when the extension is turned off', async () => {
@@ -375,14 +373,14 @@ describe('the deep_research tool', () => {
     await done
   })
 
-  it('stops its workers and writes a partial report when stopped from the Research tab', async () => {
+  it('stops its workers and writes a partial report when stopped from the Research popup', async () => {
     const t = await core({ askFirst: false, depth: 'quick' })
     const space = t.create()
     t.hold.workers = true
     const done = t.callTool(space, 'Greek letters?')
     await until(() => t.hold.releaseWorkers.length === 2)
     const runId = readRunId(t.garage, space)
-    await t.handle({ type: 'extension.panel.action', chatId: space, extension: 'deep-research', panel: 'research', action: { name: 'stop', value: runId } })
+    await t.handle({ type: 'extension.panel.action', chatId: space, extension: 'deep-research', panel: 'history', action: { name: 'stop', value: { space, run: runId } } })
     const outcome = await done
     expect(outcome.status).toBe('partial')
     expect(readFileSync(outcome.report!.ref, 'utf8')).toContain('**Partial report.** You stopped it.')
@@ -551,8 +549,7 @@ describe('Research in the chat', () => {
     await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'history' })
     await until(() => panelView(t, space, 'history').includes('No research') || panelView(t, space, 'history').includes('Greek letters?'))
     expect(panelView(t, space, 'history')).not.toContain('What should be researched?')
-    // No jump to the Research tab: the card is in the chat.
-    expect(t.messages).not.toContainEqual(expect.objectContaining({ type: 'extension.panel.show', panel: 'research' }))
+    expect(t.messages).not.toContainEqual(expect.objectContaining({ type: 'extension.panel.show', panel: 'report' }))
     await until(() => readRunIdOrNone(t.garage, space) !== undefined)
     const runId = readRunId(t.garage, space)
     expect(t.chat(space).entries.findLast((e) => e.type === 'extension.note')).toMatchObject({ extension: 'deep-research', view: { id: 'run', key: runId } })
@@ -613,44 +610,35 @@ describe('Research in the chat', () => {
     t.hold.release?.()
   })
 
-  it('shows the Research tab only once the space has a run, and keeps the report out of the tabs', async () => {
+  it('has one Research launcher and no tab, reads a report in it, and keeps Evidence and Delete in the card', async () => {
     const t = await core({ askFirst: false, depth: 'quick' })
     const space = t.create()
-    const before = panelsOf(t, space)
-    expect(before.map((p) => p.id)).not.toContain('research')
-    expect(before).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ extension: 'deep-research', id: 'history', title: 'Research', placement: 'popup', launcher: true, shortcut: 'Mod+Shift+D' }),
-        expect.objectContaining({ id: 'report', placement: 'dock', tab: false }),
-      ]),
-    )
+    const ours = () => panelsOf(t, space).filter((p) => p.extension === 'deep-research')
+    const before = ours()
+    expect(before.map((p) => p.id)).toEqual(['report', 'history'])
+    expect(before).toEqual([
+      expect.objectContaining({ id: 'report', placement: 'dock', tab: false }),
+      expect.objectContaining({ id: 'history', title: 'Research', icon: 'search', placement: 'popup', launcher: true, shortcut: 'Mod+Shift+D' }),
+    ])
     await t.callTool(space, 'Greek letters?')
     const runId = readRunId(t.garage, space)
-    expect(panelsOf(t, space)).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'research', title: 'Research' })]))
-    // The tab is the list of runs, one line each; a finished one's row opens its report in a popup, never in the tab.
-    await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'research' })
-    await until(() => panelView(t, space, 'research').includes('Greek letters?'))
-    expect(panelView(t, space, 'research')).not.toContain('Sub-questions')
-    expect(panelView(t, space, 'research')).toContain('"popup":"read"')
-    expect(panelView(t, space, 'research')).not.toContain('"type":"markdown"')
-    await t.handle({ type: 'extension.panel.action', chatId: space, extension: 'deep-research', panel: 'research', action: { name: 'open', value: runId } })
-    expect(t.messages).not.toContainEqual(expect.objectContaining({ type: 'extension.panel.show', panel: 'report' }))
-    await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'read' })
-    await until(() => panelView(t, space, 'read').includes('"type":"markdown"'))
-    expect(panelView(t, space, 'read')).toContain('Greek letters?')
+    expect(ours().map((p) => p.id)).toEqual(['report', 'history'])
+    await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'history' })
+    await until(() => panelView(t, space, 'history').includes('"type":"markdown"'))
+    expect(panelView(t, space, 'history')).toContain('Greek letters?')
     // Beside chat hands it to the dock, and the popup closes.
-    await t.handle({ type: 'extension.panel.action', chatId: space, extension: 'deep-research', panel: 'read', action: { name: 'beside', value: runId } })
+    await t.handle({ type: 'extension.panel.action', chatId: space, extension: 'deep-research', panel: 'history', action: { name: 'beside', value: { space, run: runId } } })
     expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.show', chatId: space, panel: 'report', placement: 'dock' }))
-    expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.close', chatId: space, panel: 'read' }))
-    // Evidence and Delete are in the card's menu.
+    expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.close', chatId: space, panel: 'history' }))
     await t.handle({ type: 'extension.panel.get', chatId: space, extension: 'deep-research', panel: 'report' })
+    await until(() => panelView(t, space, 'report').includes('## Sources'))
     await act(t, space, runId, { name: 'evidence', value: runId })
     await until(() => panelView(t, space, 'report').includes('Findings'))
     expect(panelView(t, space, 'report')).toContain('Alpha is the first letter of the Greek alphabet')
     await act(t, space, runId, { name: 'delete', value: runId })
     expect(existsSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, `${runId}.json`))).toBe(false)
     expect(await card(t, space, runId)).toContain('This research was deleted.')
-    expect(panelsOf(t, space).map((p) => p.id)).not.toContain('research')
+    expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.close', chatId: space, panel: 'report' }))
   })
 })
 
@@ -675,34 +663,43 @@ function seedRun(garage: string, run: { id: string; spaceId: string; chatId?: st
 
 describe('the Research popup', () => {
   type Item = { key: string; label: string; detail?: string; badges?: { text: string }[]; button?: { label: string }; action?: { name: string; value: unknown } }
+  const nodes = (view: ExtensionView): ExtensionView[] => {
+    const children = view.type === 'stack' || view.type === 'row' || view.type === 'card' ? view.children : view.type === 'split' ? [view.side, view.main] : []
+    return [view, ...children.flatMap(nodes)]
+  }
+  // The list's rows, else its empty text, else the empty state's title.
   const items = async (t: Awaited<ReturnType<typeof core>>, chatId: string): Promise<Item[] | string> => {
     await t.handle({ type: 'extension.panel.get', chatId, extension: 'deep-research', panel: 'history' })
     const drawn = t.messages.findLast((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'history')
     const view = drawn?.type === 'extension.panel' ? drawn.view : undefined
-    const list = view?.type === 'stack' ? view.children.find((c) => c.type === 'list') : undefined
-    if (list?.type !== 'list') return JSON.stringify(view ?? (drawn?.type === 'extension.panel' && drawn.error))
-    return list.items.length ? (list.items as Item[]) : (list.empty ?? '')
+    if (!view) return JSON.stringify(drawn?.type === 'extension.panel' && drawn.error)
+    const list = nodes(view).find((n) => n.type === 'list')
+    if (list?.type === 'list') return list.items.length ? (list.items as Item[]) : (list.empty ?? '')
+    const empty = nodes(view).find((n) => n.type === 'empty')
+    return empty?.type === 'empty' ? (empty.title ?? empty.text) : JSON.stringify(view)
   }
   const act = (t: Awaited<ReturnType<typeof core>>, chatId: string, action: { name: string; value?: unknown }) =>
     t.handle({ type: 'extension.panel.action', chatId, extension: 'deep-research', panel: 'history', action } as ClientMessage)
 
-  it('replaces New research as the sidebar launcher', async () => {
+  it('is the one sidebar launcher', async () => {
     const t = await core()
     const space = t.create()
     t.handle({ type: 'context.get', chatId: space })
     const listed = t.messages.findLast((m) => m.type === 'chat.extensions' && m.chatId === space)
     const panels = listed?.type === 'chat.extensions' ? listed.panels : []
     expect(panels.map((p) => p.id)).not.toContain('new')
-    expect(panels.filter((p) => p.launcher)).toEqual([expect.objectContaining({ id: 'history', title: 'Research', placement: 'popup', shortcut: 'Mod+Shift+D' })])
+    expect(panels.filter((p) => p.launcher)).toEqual([expect.objectContaining({ id: 'history', title: 'Research', icon: 'search', placement: 'popup', shortcut: 'Mod+Shift+D' })])
   })
 
   it('says when there is no research yet', async () => {
     const t = await core()
     const space = t.create()
-    expect(await items(t, space)).toBe('No research yet.')
+    expect(await items(t, space)).toBe('No research in this space yet')
+    await act(t, space, { name: 'here', value: 'all' })
+    expect(await items(t, space)).toBe('No research yet')
   })
 
-  it('lists every run in every space and Home, newest first, with where it is, its status, depth and date', async () => {
+  it('lists every run in every space and Home, newest first, with its status, where it is and its date', async () => {
     const t = await core({}, [home])
     await until(() => t.chats().some((c) => c.extension === 'home'))
     const main = t.chats().find((c) => c.extension === 'home')!.id
@@ -712,22 +709,21 @@ describe('the Research popup', () => {
     seedRun(t.garage, { id: 'r2', spaceId: b, question: 'Waiting question', phase: 'awaiting', startedAt: '2026-03-02T10:00:00.000Z', depth: 'quick' })
     seedRun(t.garage, { id: 'r3', spaceId: main, question: 'Home question', phase: 'failed', startedAt: '2026-02-02T10:00:00.000Z', depth: 'thorough' })
     seedRun(t.garage, { id: 'r4', spaceId: a, question: 'Stopped question', phase: 'stopped', startedAt: '2025-12-02T10:00:00.000Z' })
+    await act(t, a, { name: 'here', value: 'all' })
     const listed = (await items(t, a)) as Item[]
     expect(listed.map((i) => i.label)).toEqual(['Waiting question', 'Home question', 'Oldest question', 'Stopped question'])
-    expect(listed.map((i) => i.badges?.[0]?.text)).toEqual(['Plan waiting for you', 'Failed', 'Done', 'Stopped'])
-    expect(listed[0]!.detail).toMatch(/^Beta space · quick · /)
-    expect(listed[1]!.detail).toMatch(/^Home · thorough · /)
-    expect(listed[2]!.detail).toMatch(/^Alpha space · standard · /)
+    expect(listed[0]!.detail).toMatch(/^Plan waiting for you · Beta space · /)
+    expect(listed[1]!.detail).toMatch(/^Failed · Home · /)
+    expect(listed[2]!.detail).toMatch(/^Done · Alpha space · /)
     expect(listed[3]!.detail).toContain('2025')
-    // Only a run with a report offers it.
-    expect(listed.map((i) => i.button?.label)).toEqual([undefined, undefined, 'Report', undefined])
+    expect(listed.map((i) => i.action?.name)).toEqual(['open', 'open', 'read', 'open'])
     // The list comes from the index, which now has every run, without findings.
     const index = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'index.json'), 'utf8')) as Record<string, object>
     expect(Object.keys(index).sort()).toEqual([`${a}/r1`, `${a}/r4`, `${b}/r2`, `${main}/r3`].sort())
     expect(JSON.stringify(index)).not.toContain('findings')
-    // This space only, and search.
     await act(t, a, { name: 'here', value: 'here' })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Oldest question', 'Stopped question'])
+    expect(((await items(t, a)) as Item[])[0]!.detail).toMatch(/^Done · Jan 2/)
     await act(t, a, { name: 'here', value: 'all' })
     await act(t, a, { name: 'search', value: 'beta' })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Waiting question'])
@@ -735,25 +731,19 @@ describe('the Research popup', () => {
     expect(await items(t, a)).toBe('No research matches.')
   })
 
-  it('opens the chat a run is in, scrolled to its card, and closes the popup', async () => {
+  it('opens the chat a failed run is in, scrolled to its card, and closes the popup', async () => {
     const t = await core()
     const a = t.create('A')
     const b = t.create('B')
-    seedRun(t.garage, { id: 'r1', spaceId: b, question: 'In B', phase: 'done', startedAt: '2026-01-02T10:00:00.000Z', summary: 'S' })
+    seedRun(t.garage, { id: 'r1', spaceId: b, question: 'In B', phase: 'failed', startedAt: '2026-01-02T10:00:00.000Z' })
     t.host().note(b, 'Deep research: In B', { view: { id: 'run', key: 'r1' } })
     const entry = t.chat(b).entries.findLastIndex((e) => e.type === 'extension.note')
+    await act(t, a, { name: 'here', value: 'all' })
     const [row] = (await items(t, a)) as Item[]
+    expect(row!.action).toEqual({ name: 'open', value: { space: b, run: 'r1' } })
     await act(t, a, row!.action!)
     expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.close', chatId: a, panel: 'history' }))
     expect(t.messages).toContainEqual({ type: 'extension.chat.open', extension: 'deep-research', chatId: b, entry })
-    // Report opens it with the report beside it.
-    await act(t, a, { name: 'report', value: { space: b, run: 'r1' } })
-    expect(t.messages).toContainEqual({ type: 'extension.chat.open', extension: 'deep-research', chatId: b, entry, panel: 'report' })
-    await t.handle({ type: 'extension.panel.get', chatId: b, extension: 'deep-research', panel: 'report' })
-    await until(() => {
-      const drawn = t.messages.findLast((m) => m.type === 'extension.panel' && m.chatId === b && m.panel === 'report')
-      return drawn?.type === 'extension.panel' && JSON.stringify(drawn.view).includes('# In B')
-    })
   })
 
   it('opens the worker a run is in, and its space once the worker is gone', async () => {
@@ -766,7 +756,7 @@ describe('the Research popup', () => {
     t.host().note(worker, 'Deep research: From a worker', { view: { id: 'run', key: 'r1' } })
     const entry = t.chat(worker).entries.findLastIndex((e) => e.type === 'extension.note')
     const [row] = (await items(t, space)) as Item[]
-    expect(row!.detail).toMatch(/^Helper in Space · /)
+    expect(row!.detail).toMatch(/^Researching · Helper in Space · /)
     await act(t, space, row!.action!)
     expect(t.messages).toContainEqual({ type: 'extension.chat.open', extension: 'deep-research', chatId: worker, entry })
     t.hold.release?.()
@@ -781,6 +771,6 @@ describe('the Research popup', () => {
     seedRun(t.garage, { id: 'r1', spaceId: a, question: 'Gone soon', phase: 'done', startedAt: '2026-01-02T10:00:00.000Z' })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Gone soon'])
     rmSync(join(t.garage, 'extensions', 'deep-research', 'runs', a, 'r1.json'))
-    expect(await items(t, a)).toBe('No research yet.')
+    expect(await items(t, a)).toBe('No research in this space yet')
   })
 })

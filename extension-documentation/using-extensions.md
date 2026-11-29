@@ -38,7 +38,7 @@ The built-in extensions today:
 | Reconnect | Yes | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
 | Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. Its page in Settings lists them, turns each on or off, and imports more from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi. Skills from GitHub start off, so you can read them first. |
 | Inspector | Yes | A folded **What was sent** row under each of your messages: everything Kothar handed the engine for that turn, labelled. Its **Activity** tab lists what Kothar and extensions did on their own. Its page in Settings sets how many turns each chat keeps. See [Inspector](#inspector). |
-| Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
+| Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
 | MCP servers | Yes | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in its page in Settings; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory keeps its summaries, and cleaning up
@@ -186,10 +186,10 @@ Deep Research answers a question from many web sources and writes a report with 
 
 - **Starting one:** turn on the **Deep research** chip beside Attach in a chat's composer. It's off in each chat until you
   turn it on, and stays on until you turn it off: each message you send then goes to research (a plain "thanks" is just
-  answered). Or open **New research** (left sidebar, or **⌘⇧D**) and type a question, or ask the agent to research
-  something in depth; agents have a `deep_research` tool.
+  answered). Or open **Research** (left sidebar, or **⌘⇧D**), click **New research** and type a question, or ask the
+  agent to research something in depth; agents have a `deep_research` tool.
 - **The plan:** first it drafts 3 to 8 sub-questions and the kinds of sources to check, and waits: **Start**, **Edit**
-  (change the sub-questions in the **Research** tab) or **Cancel**. Nothing is searched until you start. Turn off **Ask
+  (change the sub-questions in its card in the chat) or **Cancel**. Nothing is searched until you start. Turn off **Ask
   before starting research** in **Settings → Extensions → Deep Research** to skip this.
 - **The research:** each sub-question goes to a worker, listed under the space while it runs, on your **Searching**
   models (Settings → Engines → Models, a list Deep Research adds) unless you pick another list. Planning models are used only
@@ -202,10 +202,16 @@ Deep Research answers a question from many web sources and writes a report with 
   kept finding; anything the writer says without one is left out, and the report says how much was. It's saved as an
   artifact if Artifacts is on, else as a note if Notes is on, else as a file in the space's folder, and a card in the chat
   opens it.
-- **The Research tab** lists each space's research, newest first, with its phase ("Researching 2 of 5"), sources read
-  and time so far. **Stop** ends one early, and you still get a report from what was found, marked partial. A finished
-  one opens its report beside the chat in one click; **⋯** shows the evidence (every finding, kept or dropped, with its
-  quote) or deletes it.
+- **Research** in the left sidebar, or **⌘⇧D** (Ctrl+Shift+D elsewhere), opens a popup over the chat on this space's
+  research, newest first, with each one's status and date; **All spaces** lists every space's and Home's, and Home
+  always shows them all. Click a finished one to read its report beside the list, and **Beside chat** keeps it open
+  next to the chat while you go on. A running, failed or stopped one opens its chat at its card. Each space keeps where
+  you left it: the report you were reading, the list it was in and the search. In a narrow window the popup shows the
+  list, then the report with **Back**.
+- **Its card** in the chat follows a run: the plan, then its phase ("Researching 2 of 5"), sources read and time so far.
+  **Stop** ends one early, and you still get a report from what was found, marked partial. A finished one's **Open
+  report** opens it beside the chat; **⋯** shows the evidence (every finding, kept or dropped, with its quote) or
+  deletes it.
 - **Limits:** depth sets how far it goes: Quick (about 3 sub-questions, up to 4 workers and 12 sources), Standard (4 to 6,
   10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Workers per research** and **Sources per
   research** in its settings lower those limits for every depth (left empty, each depth keeps its own; a number above a
