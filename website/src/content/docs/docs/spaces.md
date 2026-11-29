@@ -100,3 +100,5 @@ Its role prompt is editable in **Settings → Home**.
   files with**); right-click shows more.
 - Images an agent writes as `![caption](path)` show inline.
 - Replies render math with KaTeX, bundled so nothing loads from the web.
+- A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
+  more to see. A code block with a line too long to fit has **Wrap lines** next to **Copy code**.

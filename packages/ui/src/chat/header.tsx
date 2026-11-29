@@ -59,7 +59,16 @@ export function ChatHeader(props: ChatHeaderProps) {
         action="toggleSidebar"
       />
       <div className="flex min-w-64 flex-1 items-baseline gap-10 pl-2 whitespace-nowrap">
-        <Hint text={!chat.extension && !paths.header && (folder ?? 'Not tied to a folder')} side="bottom" align="start">
+        <Hint
+          text={
+            <span className="flex flex-col gap-2" data-header-hint>
+              <span className="font-semibold break-words">{chat.name}</span>
+              {!chat.extension && <span className="font-mono break-all opacity-80">{folder ?? 'Not tied to a folder'}</span>}
+            </span>
+          }
+          side="bottom"
+          align="start"
+        >
           <span className="max-w-[50%] shrink-0 truncate font-semibold max-[900px]:max-w-full">{chat.name}</span>
         </Hint>
         {!chat.extension && paths.header && (

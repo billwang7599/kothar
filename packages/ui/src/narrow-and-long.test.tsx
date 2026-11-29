@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+// Narrow widths and long text: edge fades and Wrap lines on wide blocks, twin folder names, the pill row, Copy changes
+// back's pinned buttons, and the header name's Hint.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ContextItem } from '@kothar/core/shared'
+import { ChatHeader } from './chat/header.tsx'
+import { briefPlaceholder } from './chat/composer.tsx'
+import { ContextPanel, distinctNames } from './context-panel.tsx'
+import { receiveCopyChanges } from './folder-copies.tsx'
+import { Markdown } from './markdown.tsx'
+import type { ChatView } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let host: HTMLDivElement
+let observed: ResizeObserverCallback[]
+
+beforeEach(() => {
+  localStorage.clear()
+  observed = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        observed.push(callback)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+const wrapped = (node: React.ReactNode) => (
+  <LazyMotion features={domAnimation} strict>
+    <MotionConfig transition={{ duration: 0 }}>
+      <Tooltip.Provider delayDuration={0}>{node}</Tooltip.Provider>
+    </MotionConfig>
+  </LazyMotion>
+)
+const render = (node: React.ReactNode) => act(() => root.render(wrapped(node)))
+
+// jsdom lays nothing out, so each test sets the scroll sizes it needs.
+function size(element: HTMLElement, { scrollWidth, clientWidth, scrollLeft = 0 }: Record<string, number>) {
+  Object.defineProperty(element, 'scrollWidth', { configurable: true, value: scrollWidth })
+  Object.defineProperty(element, 'clientWidth', { configurable: true, value: clientWidth })
+  element.scrollLeft = scrollLeft
+  act(() => {
+    element.dispatchEvent(new Event('scroll'))
+    for (const callback of observed) callback([], {} as ResizeObserver)
+  })
+}
+
+test('a wide block fades only on the side with more to see, and not at all when it fits', () => {
+  render(<Markdown className="assistant" text={'| a | b |\n|---|---|\n| 1 | 2 |'} />)
+  const table = host.querySelector('table')!
+  expect(table.classList.contains('edge-fade')).toBe(true)
+  size(table, { scrollWidth: 300, clientWidth: 300 })
+  expect(table.hasAttribute('data-fade-start') || table.hasAttribute('data-fade-end')).toBe(false)
+  size(table, { scrollWidth: 600, clientWidth: 300 })
+  expect([table.hasAttribute('data-fade-start'), table.hasAttribute('data-fade-end')]).toEqual([false, true])
+  size(table, { scrollWidth: 600, clientWidth: 300, scrollLeft: 150 })
+  expect([table.hasAttribute('data-fade-start'), table.hasAttribute('data-fade-end')]).toEqual([true, true])
+  size(table, { scrollWidth: 600, clientWidth: 300, scrollLeft: 300 })
+  expect([table.hasAttribute('data-fade-start'), table.hasAttribute('data-fade-end')]).toEqual([true, false])
+})
+
+test('Wrap lines shows while a code line overflows, and toggles wrapping with a name and a pressed state', () => {
+  render(<Markdown className="assistant" text={'```\n' + 'x'.repeat(400) + '\n```'} />)
+  const pre = host.querySelector('pre')!
+  const wrap = () => host.querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')
+  size(pre, { scrollWidth: 300, clientWidth: 300 })
+  expect(wrap()).toBeNull()
+  size(pre, { scrollWidth: 2000, clientWidth: 300 })
+  expect(wrap()!.getAttribute('aria-pressed')).toBe('false')
+  expect(pre.hasAttribute('data-wrap')).toBe(false)
+  act(() => wrap()!.click())
+  expect(wrap()!.getAttribute('aria-pressed')).toBe('true')
+  expect(pre.hasAttribute('data-wrap')).toBe(true)
+  // Wrapped, nothing overflows, but the toggle stays so it can be turned off.
+  size(pre, { scrollWidth: 300, clientWidth: 300 })
+  act(() => wrap()!.click())
+  expect(pre.hasAttribute('data-wrap')).toBe(false)
+})
+
+test('twin base names get their parents, and unique ones stay as they are', () => {
+  const names = distinctNames(['/code/web/src', '/code/api/src', '/code/docs', '/a/x/lib', '/b/x/lib'])
+  expect([...names.values()]).toEqual(['web/src', 'api/src', 'docs', 'a/x/lib', 'b/x/lib'])
+})
+
+const base: Omit<ChatView, 'id' | 'name'> = {
+  folders: [],
+  files: [],
+  engine: 'fake',
+  archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  status: 'idle',
+  items: [],
+  draft: '',
+  queue: [],
+}
+const space: ChatView = { ...base, id: 'space', name: 'Space', folders: ['/code/web/src', '/code/api/src'], workDir: '/w/space' }
+const worker: ChatView = { ...base, id: 'sub', name: 'Sub', parentId: 'space', worker: true }
+const folder = (path: string, extra: Partial<ContextItem> = {}): ContextItem => ({
+  section: 'folders',
+  path,
+  from: 'space',
+  enabled: true,
+  text: '',
+  ...extra,
+})
+const panel = (chatId: string, items: ContextItem[]) => {
+  localStorage.setItem('kothar.panelTab', 'context')
+  render(
+    <ContextPanel
+      chatId={chatId}
+      items={items}
+      chats={[space, worker]}
+      workFolder={{ defaultPath: '/w', canSandbox: true }}
+      readOnly={false}
+      connected
+      send={() => {}}
+    />,
+  )
+}
+
+test('the Context panel titles twin folders with their parents', () => {
+  panel('space', [folder('/code/web/src', { mode: 'edit' }), folder('/code/api/src', { mode: 'edit' })])
+  expect(host.textContent).toContain('web/src')
+  expect(host.textContent).toContain('api/src')
+})
+
+test("an inherited item's pill row wraps instead of overflowing a worker's card", () => {
+  panel('sub', [folder('/code/web/src', { mode: 'edit' })])
+  const row = host.querySelector('[data-pill-row]')!
+  expect(row.className).toContain('flex-wrap')
+  expect(row.textContent).toContain('From Space')
+})
+
+test("Copy changes back keeps its buttons outside the list, so only the list scrolls", () => {
+  panel('space', [folder('/docs', { mode: 'copy', copy: '/w/space/docs' })])
+  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Copy changes back…')!.click())
+  const changes = Array.from({ length: 40 }, (_, i) => ({ path: `src/file-${i}.ts`, kind: 'changed' as const }))
+  act(() => receiveCopyChanges({ type: 'context.copyChanges', chatId: 'space', path: '/docs', changes }))
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+  const list = dialog.querySelector<HTMLElement>('ul[aria-label="Changes"]')!
+  const buttons = dialog.querySelector<HTMLElement>('[data-dialog-buttons]')!
+  expect(list.className).toContain('overflow-y-auto')
+  expect(dialog.className).not.toContain('overflow-y-auto')
+  expect(list.contains(buttons)).toBe(false)
+  expect(buttons.className).toContain('shrink-0')
+})
+
+test('a narrow message box says what Enter does without when', () => {
+  expect(briefPlaceholder('Enter steers at the next step')).toBe('Enter steers')
+  expect(briefPlaceholder('Message')).toBe('Message')
+})
+
+test("the header name's Hint shows the full name first, then the folder", async () => {
+  const name = 'payments-platform refunds reconciliation for the EU and UK ledgers'
+  const chat: ChatView = { ...base, id: 'space', name, folders: ['/code/refunds'] }
+  render(
+    <ChatHeader
+      chat={chat}
+      line={[chat]}
+      folder="~/code/refunds"
+      workFolder={{ defaultPath: '/w', canSandbox: true }}
+      engineOff={false}
+      canSend
+      send={() => {}}
+      openSettings={() => {}}
+      sidebarOpen
+      toggleSidebar={() => {}}
+      contextOpen={false}
+      toggleContext={() => {}}
+    />,
+  )
+  const trigger = [...host.querySelectorAll<HTMLElement>('[data-hint]')].find((el) => el.textContent === name)!
+  await act(async () => {
+    trigger.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  const hint = document.querySelector('[data-header-hint]')!
+  expect([...hint.children].map((line) => line.textContent)).toEqual([name, '~/code/refunds'])
+})

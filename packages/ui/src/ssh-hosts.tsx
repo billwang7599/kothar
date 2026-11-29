@@ -101,7 +101,7 @@ export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], abou
       )}
       <form className="flex flex-wrap items-center gap-6" onSubmit={add}>
         <input
-          className="min-w-120 flex-1 font-mono text-sm"
+          className="min-w-[min(200px,100%)] flex-1 font-mono text-sm"
           aria-label="SSH host"
           placeholder="user@host.example.com"
           value={host}
@@ -111,7 +111,7 @@ export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], abou
           onChange={(e) => setHost(e.target.value)}
         />
         <input
-          className="min-w-120 flex-1 font-mono text-sm"
+          className="min-w-[min(250px,100%)] flex-1 font-mono text-sm"
           aria-label="SSH key (optional)"
           placeholder="~/.ssh/id_ed25519 (optional)"
           value={key}

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -218,6 +219,39 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
       {children}
     </div>
   )
+}
+
+/**
+ * For a block that scrolls sideways: marks it data-fade-start or data-fade-end while there's more to see on that side
+ * (styles.css fades that edge), and says whether it overflows at all. Give the returned ref to the scrolling element.
+ */
+export function useEdgeFade<T extends HTMLElement>() {
+  const [element, setElement] = useState<T | null>(null)
+  const [overflows, setOverflows] = useState(false)
+  const measure = useCallback(() => {
+    if (!element) return
+    const hidden = element.scrollWidth - element.clientWidth
+    element.toggleAttribute('data-fade-start', hidden > 1 && element.scrollLeft > 1)
+    element.toggleAttribute('data-fade-end', hidden > 1 && hidden - element.scrollLeft > 1)
+    setOverflows(hidden > 1)
+  }, [element])
+  useEffect(() => {
+    if (!element) return
+    element.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    // A ResizeObserver reports once as it starts; content can widen without the box resizing (a streamed line).
+    const resized = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    resized?.observe(element)
+    const changed = new MutationObserver(measure)
+    changed.observe(element, { childList: true, subtree: true, characterData: true })
+    return () => {
+      element.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+      resized?.disconnect()
+      changed.disconnect()
+    }
+  }, [element, measure])
+  return [setElement, overflows] as const
 }
 
 export const GROUP = 'flex flex-col rounded-lg border bg-panel px-14 shadow-raised'

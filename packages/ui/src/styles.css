@@ -405,15 +405,53 @@
     box-decoration-break: clone;
   }
 
+  /* The frame sits on the wrapper, so the edge fade on the scrolling pre fades the code and not the border. */
+  .markdown .code-block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  /* The fade's mask gives the pre its own layer, which would paint over Copy code and Wrap lines. */
+  .markdown .code-block > button {
+    z-index: 1;
+  }
+
   .markdown pre {
     white-space: pre;
     word-break: normal;
     overflow-x: auto;
     padding: 10px 12px;
     font-size: 12.5px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+  }
+
+  .markdown pre[data-wrap] {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* A sideways scroller fades out on each side where there's more to see (useEdgeFade sets the attributes). */
+  .edge-fade {
+    --fade-size: 32px;
+  }
+
+  .edge-fade[data-fade-start] {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-size));
+  }
+
+  .edge-fade[data-fade-end] {
+    mask-image: linear-gradient(to left, transparent, #000 var(--fade-size));
+  }
+
+  .edge-fade[data-fade-start][data-fade-end] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-size),
+      #000 calc(100% - var(--fade-size)),
+      transparent
+    );
   }
 
   .markdown pre code {

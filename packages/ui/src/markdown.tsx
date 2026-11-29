@@ -1,11 +1,11 @@
-import { memo } from 'react'
+import { memo, useState, type ComponentProps } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
-import { CopyBlock } from './controls.tsx'
+import { COPY_REVEAL, CopyBlock, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
@@ -124,7 +124,8 @@ const components: Components = {
   img: ({ src, alt }) => (typeof src === 'string' && src ? <MarkdownImage src={src} alt={alt ?? ''} /> : null),
   span: ({ node: _node, ...props }) => {
     const { 'data-file-ref': path, 'data-line': line, 'data-col': col, ...rest } = props as typeof props & Record<`data-${string}`, unknown>
-    if (typeof path !== 'string') return <span {...rest} />
+    if (typeof path !== 'string')
+      return typeof rest.className === 'string' && rest.className.split(' ').includes('katex-display') ? <FadingMath {...rest} /> : <span {...rest} />
     return (
       <FileLink path={path} line={numberOf(line)} col={numberOf(col)}>
         {rest.children}
@@ -132,11 +133,44 @@ const components: Components = {
     )
   },
   // The renderer ends every code block with a newline the fence never had.
-  pre: ({ node, ...props }) => (
-    <CopyBlock className="code-block" label="Copy code" text={node ? textOf(node).replace(/\n$/, '') : ''}>
-      <pre {...props} />
+  pre: ({ node, ...props }) => <CodeBlock text={node ? textOf(node).replace(/\n$/, '') : ''} {...props} />,
+  table: ({ node: _node, ...props }) => <FadingTable {...props} />,
+}
+
+function FadingTable(props: ComponentProps<'table'>) {
+  const [ref] = useEdgeFade<HTMLTableElement>()
+  return <table {...props} ref={ref} className="edge-fade" />
+}
+
+/** A display formula, which scrolls sideways on its own when it's wider than the column. */
+function FadingMath(props: ComponentProps<'span'>) {
+  const [ref] = useEdgeFade<HTMLSpanElement>()
+  return <span {...props} ref={ref} className={`${props.className} edge-fade`} />
+}
+
+/** A fenced code block: scrolls sideways with an edge fade, and offers Wrap lines while a line is too long to fit. */
+function CodeBlock({ text, ...props }: ComponentProps<'pre'> & { text: string }) {
+  const [ref, overflows] = useEdgeFade<HTMLPreElement>()
+  const [wrap, setWrap] = useState(false)
+  return (
+    <CopyBlock className="code-block" label="Copy code" text={text}>
+      {(overflows || wrap) && (
+        <Hint text="Wrap lines">
+          <button
+            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-panel shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : `text-muted ${COPY_REVEAL}`}`}
+            aria-label="Wrap lines"
+            aria-pressed={wrap}
+            onClick={() => setWrap(!wrap)}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+              <path d="M2.5 4h11M2.5 8h9a2 2 0 0 1 0 4H8m1.5-1.6L7.9 12l1.6 1.6M2.5 12h3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </Hint>
+      )}
+      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined} />
     </CopyBlock>
-  ),
+  )
 }
 
 /** Rendered Markdown. Memoized: parsing is the costliest part of a transcript, and most texts never change. */

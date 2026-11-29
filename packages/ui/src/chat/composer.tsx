@@ -60,6 +60,9 @@ export function composerWords(
     : { placeholder: `${waitingOn} Enter queues it for after this turn`, button: 'Queue', teach }
 }
 
+/** The placeholder for a narrow box: what Enter does, without when. */
+export const briefPlaceholder = (placeholder: string) => placeholder.replace(/ (at the next step|for after this turn|for the next turn)$/, '')
+
 type ComposerProps = {
   chat: ChatView
   connected: boolean
@@ -168,11 +171,12 @@ export function Composer(props: ComposerProps) {
         <div className="relative">
           {working && (
             <span
-              className="shimmer pointer-events-none absolute inset-x-12 top-8 truncate text-body leading-[1.5]"
+              className="shimmer pointer-events-none absolute inset-x-12 top-8 truncate text-body leading-[1.5] @max-[480px]:before:content-[attr(data-brief)]"
               data-status={chat.status}
+              data-brief={briefPlaceholder(placeholder)}
               aria-hidden="true"
             >
-              {placeholder}
+              <span className="@max-[480px]:hidden">{placeholder}</span>
             </span>
           )}
           <textarea

@@ -22,8 +22,8 @@ const render = (text: string) => renderToStaticMarkup(markdown(text))
 test('renders emphasis, fenced code and GFM tables', () => {
   const html = render('Some **bold** text.\n\n```ts\nconst x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |')
   expect(html).toContain('<strong>bold</strong>')
-  expect(html).toMatch(/<pre><code[^>]*>const x = 1\n<\/code><\/pre>/)
-  expect(html).toContain('<table>')
+  expect(html).toMatch(/<pre[^>]*><code[^>]*>const x = 1\n<\/code><\/pre>/)
+  expect(html).toMatch(/<table[ >]/)
 })
 
 test('opens links outside the app', () => {
@@ -122,7 +122,7 @@ test('a copy that fails says so on the button instead of throwing', async () => 
 test('renders display math in both styles', () => {
   for (const text of ['$$\nx^2 + y^2\n$$', '\\[\nx^2 + y^2\n\\]', '$$x^2 + y^2$$']) {
     const html = render(text)
-    expect(html).toContain('class="katex-display"')
+    expect(html).toContain('class="katex-display edge-fade"')
     expect(html).not.toContain('$$')
   }
 })

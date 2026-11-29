@@ -450,6 +450,20 @@ function SectionHeading({ label, missing }: { label: string; missing: number }) 
   )
 }
 
+/** Each path's card title: its base name, with parent folders added while that still matches another path's. */
+export function distinctNames(paths: string[]): Map<string, string> {
+  const parts = paths.map((path) => path.split('/').filter(Boolean))
+  const tail = (segments: string[], count: number) => segments.slice(-count).join('/')
+  return new Map(
+    paths.map((path, i) => {
+      const own = parts[i]!
+      let count = 1
+      while (count < own.length && parts.some((other, j) => j !== i && tail(other, count) === tail(own, count))) count++
+      return [path, tail(own, count) || path]
+    }),
+  )
+}
+
 /** Removes a folder or file of the chat's own, with an Undo that puts it back with its place, switch and mode. */
 function removeItem(send: (m: ClientMessage) => void, chatId: string, item: ContextItem, index: number) {
   const section = item.section === 'folders' ? 'folders' : 'files'
@@ -471,7 +485,8 @@ function PathCard({
   terminalErrors,
   connected,
   place,
-}: ItemProps & { worktree?: Worktree; terminalErrors?: TerminalErrors; connected: boolean; place: number }) {
+  name = folderName(item.path),
+}: ItemProps & { worktree?: Worktree; terminalErrors?: TerminalErrors; connected: boolean; place: number; name?: string }) {
   const folder = item.section === 'folders'
   const own = item.from === chatId
   const preview = item.section === 'folders' ? 'AGENTS.md' : 'Contents'
@@ -483,7 +498,7 @@ function PathCard({
         <span className={`flex min-w-0 flex-1 ${item.enabled ? '' : 'opacity-55'}`}>
           <Hint text={!paths.context && item.path} align="start">
             <span className="flex min-w-0">
-              <CardToggle name={folderName(item.path)} collapsed={collapsed} toggle={toggle} />
+              <CardToggle name={name} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
           {item.missing && (
@@ -549,8 +564,10 @@ function PathCard({
           </div>
         )}
         {worktree && <TerminalError chatId={chatId} path={worktree.path} errors={terminalErrors} />}
-        <div className="flex items-start gap-6 text-xs text-faint">
-          <span className={PILL}>{own ? 'Own' : `From ${source}`}</span>
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
+          <span className={`${PILL} max-w-full truncate`} title={own ? undefined : `From ${source}`}>
+            {own ? 'Own' : `From ${source}`}
+          </span>
           {item.section === 'files' && !item.missing && (
             <Hint text={item.binary && 'Not text, so the engine gets its path and opens it'}>
               <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
@@ -1202,6 +1219,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {shown === 'context' &&
           sections.map((section) => {
             const listed = items?.filter((item) => item.section === section) ?? []
+            const names = distinctNames(listed.map((item) => item.path))
             return (
               <section key={section} className="flex flex-col" aria-label={SECTIONS[section].label}>
                 <SectionHeading label={SECTIONS[section].label} missing={listed.filter((i) => i.missing).length} />
@@ -1221,6 +1239,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                           terminalErrors={props.terminalErrors}
                           connected={connected}
                           place={listed.filter((i) => i.from === chatId).indexOf(item)}
+                          name={names.get(item.path)}
                         />
                       )}
                     </m.div>
