@@ -80,6 +80,15 @@ test('a tool row’s own pending permission counts, as in the chat', () => {
   expect(inboxEntries([tool], NOW).map((e) => e.kind)).toEqual(['permission'])
 })
 
+test('a wait seen after a reload dates from its chat’s latest step', () => {
+  const plan = chat('plan3', {
+    status: 'running',
+    waits: [{ extension: 'plan', text: 'Approve the plan? (reload)', buttons: [] }],
+    entries: [{ type: 'user.message', at: at(7), text: 'Plan it' } as never],
+  })
+  expect(inboxEntries([plan], NOW)[0]!.since).toBe(NOW - 7 * 60_000)
+})
+
 test('a wait keeps the time it was first seen', () => {
   const plan = chat('plan2', { status: 'running', waits: [{ extension: 'plan', text: 'Approve the plan? (time)', buttons: [] }] })
   expect(inboxEntries([plan], NOW)[0]!.since).toBe(NOW)

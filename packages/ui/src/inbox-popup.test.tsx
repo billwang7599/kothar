@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ClientMessage } from '@kothar/core/shared'
+import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
 import { INBOX_ID, INBOX_TARGET, inboxEntries, inboxLabel, openNotice, toggleInbox } from './inbox.ts'
@@ -189,7 +189,7 @@ test('the shortcut opens and closes the Inbox, and focus comes back on close', a
 test('the Inbox icon sits fixed under Spaces with its count, even with a saved order from before it', () => {
   localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['extension:notes/notes', 'context'], right: [] }))
   reloadSides()
-  const panels = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup' as const, launcher: true }]
+  const panels: PanelTab[] = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true }]
   const chats = [waiting('a', 'r1'), waiting('b', 'r2')]
   const count = inboxEntries(chats).length
   act(() => root.render(wrap(<LeftSidebar panels={panels} nav={<nav />} footer={null} waiting={count} />)))

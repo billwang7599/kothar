@@ -33,6 +33,13 @@ const askedAt = (chat: ChatView, type: 'permission.requested' | 'question.asked'
   return Number.isNaN(at) ? undefined : at
 }
 
+// A wait starts during its chat's latest step, so that step's time stands in for a wait first seen after a reload.
+const latestAt = (chat: ChatView) => {
+  const last = chat.entries?.findLast((e) => 'at' in e)
+  const at = last && 'at' in last ? Date.parse(last.at) : NaN
+  return Number.isNaN(at) ? undefined : at
+}
+
 /** The last line of the agent's latest reply, as one line of plain text. */
 export function lastLine(chat: ChatView): string | undefined {
   const text = chat.items.findLast((i): i is Extract<Item, { kind: 'text' }> => i.kind === 'text')?.text
@@ -67,7 +74,7 @@ export function inboxEntries(chats: ChatView[], now = Date.now()): InboxEntry[] 
     for (const wait of chat.waits ?? []) {
       const key = `${chat.id}\u0000${wait.extension}\u0000${wait.text}`
       seen.add(key)
-      if (!waitSeen.has(key)) waitSeen.set(key, now)
+      if (!waitSeen.has(key)) waitSeen.set(key, latestAt(chat) ?? now)
       entries.push({ ...base, key, kind: 'wait', wait, since: waitSeen.get(key)! })
     }
   }
