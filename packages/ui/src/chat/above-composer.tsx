@@ -61,7 +61,7 @@ export function EngineNote({ chat, offers, noEngineOn, modelLists, extensions, c
   )
 }
 
-/** Messages waiting for the turn to end (or, when steering, for its next step). */
+/** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back. */
 export function QueuedMessages({ chat, connected, send }: { chat: ChatView; connected: boolean; send: Send }) {
   return (
     <AnimatePresence initial={false}>
@@ -73,7 +73,7 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
                 <m.li key={q.id} {...MOTION.collapse}>
                   <div className="mb-4 flex items-center gap-8 rounded border border-dashed py-2 pr-4 pl-10 text-muted">
                     <span className="flex min-w-0 flex-1 items-center gap-6" title={q.text}>
-                      {q.steering && <span className="shrink-0 text-faint">At the next step:</span>}
+                      {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
                       {q.report && <span className="shrink-0 text-faint">Worker {q.report.name} reported:</span>}
                       {q.text && <span className="truncate">{q.text}</span>}
                       {q.attachments && (
@@ -83,16 +83,21 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
                         </span>
                       )}
                     </span>
-                    {!q.steering && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Remove from queue"
-                        disabled={!connected}
-                        onClick={() => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id })}
-                      >
-                        ×
-                      </Button>
+                    {q.steering && !q.takeBack ? (
+                      <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
+                    ) : (
+                      <Hint text={q.steering ? 'Take back' : 'Remove queued message'}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0"
+                          aria-label={q.steering ? 'Take back' : 'Remove queued message'}
+                          disabled={!connected}
+                          onClick={() => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id })}
+                        >
+                          ×
+                        </Button>
+                      </Hint>
                     )}
                   </div>
                 </m.li>

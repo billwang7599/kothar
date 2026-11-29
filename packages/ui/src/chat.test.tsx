@@ -801,7 +801,7 @@ test('one question shows no tabs, and keys typed elsewhere never pick an option'
   press('1', composer)
   expect(checked()).toEqual([])
   const placeholder = composer.placeholder || composer.getAttribute('aria-placeholder')
-  expect(placeholder).toBe('Waiting for your answer… Enter queues a message')
+  expect(placeholder).toBe('Waiting for your answer… Enter queues it for after this turn')
   render({ status: 'stopping', items: [USER, question({ questions: QUESTIONS.slice(0, 1) })] })
   expect(card()!.textContent).toContain('Stopping…')
   expect(choices().every((c) => c.disabled)).toBe(true)
@@ -835,7 +835,7 @@ test('with steps folded, a question waiting for an answer shows below the fold, 
   expect(before(fold, card()!)).toBe(true)
   const composer = container.querySelector('textarea')!
   expect(composer.placeholder || composer.getAttribute('aria-placeholder')).toBe(
-    'Waiting for your answer… Enter queues a message',
+    'Waiting for your answer… Enter queues it for after this turn',
   )
 })
 
@@ -906,9 +906,9 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()).toBeNull()
   expect(box().placeholder).toBe('Message')
   render({ status: 'running' })
-  expect(shimmer()!.textContent).toBe('Working… Enter queues a message')
+  expect(shimmer()!.textContent).toBe('Working… Enter queues it for after this turn')
   expect(box().getAttribute('placeholder')).toBeNull()
-  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter queues a message')
+  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter queues it for after this turn')
   render({ status: 'waiting' })
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
@@ -1381,11 +1381,11 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   const sent: ClientMessage[] = []
   const shimmer = () => container.querySelector('.shimmer')?.textContent
   render({ status: 'running', items: [USER] }, (m) => sent.push(m), { steering: true })
-  expect(shimmer()).toBe('Working… Enter steers · ⌥Enter queues')
+  expect(shimmer()).toBe('Working… Enter steers it in at the next step')
   type('use y')
   type('then z', { altKey: true })
   render({ status: 'running', items: [USER] }, (m) => sent.push(m))
-  expect(shimmer()).toBe('Working… Enter queues a message')
+  expect(shimmer()).toBe('Working… Enter queues it for after this turn')
   type('plain')
   render({ status: 'idle', items: [USER] }, (m) => sent.push(m), { steering: true })
   type('fresh')
@@ -1404,8 +1404,9 @@ test('a steering message waits in the queue with no way to take it back, then sh
   ]
   render({ status: 'running', items: [USER], queue }, () => {}, { steering: true })
   const queued = container.querySelector('[aria-label="Queued messages"]')!
-  expect(queued.textContent).toContain('At the next step:use y')
-  expect(queued.querySelectorAll('[aria-label="Remove from queue"]')).toHaveLength(1)
+  expect(queued.textContent).toContain('Steering in at the next step:use y')
+  expect(queued.textContent).toContain("can't be taken back")
+  expect(queued.querySelectorAll('[aria-label="Remove queued message"]')).toHaveLength(1)
   expect(queued.textContent).toContain('Sends when this turn ends')
   const items: Item[] = [USER, tool('done', 'a'), { kind: 'user', text: 'use y', midTurn: true }]
   render({ status: 'running', items, queue: [] }, () => {}, { steering: true })

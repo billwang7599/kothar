@@ -8,7 +8,6 @@ import {
   attachmentLimitOf,
   levelsOf,
   type ThinkingLevel,
-  type ChatStatus,
   type ClientMessage,
   type ContextItem,
   type ContextSection,
@@ -54,18 +53,6 @@ import { ChatImages } from './chat-image.tsx'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
-const PLACEHOLDERS: Record<ChatStatus, string> = {
-  idle: 'Message',
-  running: 'Working… Enter queues a message',
-  waiting: 'Waiting for your approval… Enter queues a message',
-  stopping: 'Stopping… Enter queues a message',
-}
-const ANSWER_PLACEHOLDER = 'Waiting for your answer… Enter queues a message'
-// When the engine can steer, Enter hands a message to the running turn and ⌥Enter queues it.
-const STEER_PLACEHOLDERS: Partial<Record<ChatStatus, string>> = {
-  running: 'Working… Enter steers · ⌥Enter queues',
-  waiting: 'Waiting for your approval… Enter steers · ⌥Enter queues',
-}
 const SLIDER =
   'h-12 w-96 appearance-none border-0 bg-transparent p-0 opacity-35 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-4 [&::-webkit-slider-thumb]:size-10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text'
 export const JUMP_BELOW_PX = 240
@@ -290,9 +277,6 @@ export function Chat(props: ChatProps) {
   const asking = chat.status === 'waiting' || requests.length > 0
   const questionWaits = asking && chat.items.some((i) => i.kind === 'question' && i.outcome === 'pending')
   const steers = offers?.steering === true && (chat.status === 'running' || chat.status === 'waiting')
-  const placeholder = questionWaits
-    ? ANSWER_PLACEHOLDER
-    : ((steers ? STEER_PLACEHOLDERS[chat.status] : undefined) ?? PLACEHOLDERS[chat.status])
   const canQueue = connected && busy && !archived
   const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly
   const last = chat.items.at(-1)
@@ -566,7 +550,7 @@ export function Chat(props: ChatProps) {
               canQueue={canQueue}
               canChange={canChange}
               steers={steers}
-              placeholder={placeholder}
+              questionWaits={questionWaits}
               menu={menu}
               setModel={setModel}
               stop={stop}
