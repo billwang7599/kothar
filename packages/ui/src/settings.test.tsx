@@ -71,12 +71,13 @@ const type = (input: HTMLInputElement, value: string) => {
   })
 }
 
-test('on first run it offers the default, shown, or a typed folder, and has no way out but choosing', () => {
+test('on first run it opens with the default filled in, takes a typed folder instead, and has no way out but choosing', () => {
   const sent = render()
   expect(dialog().textContent).toContain('Choose a work folder')
-  expect(dialog().textContent).toContain(workFolder.defaultPath)
+  expect(dialog().querySelector('input')!.value).toBe(workFolder.defaultPath)
+  expect(button('Use default')).toBeUndefined()
   expect(button('Cancel')).toBeUndefined()
-  act(() => button('Use default')!.click())
+  act(() => button('Use this folder')!.click())
   expect(sent).toEqual([{ type: 'workFolder.set', path: workFolder.defaultPath }])
 
   type(dialog().querySelector('input')!, ' /elsewhere/work ')
@@ -90,7 +91,7 @@ test('shows a refusal that arrives after choosing, and picks with the desktop pi
   const toasts = [{ id: 1, message: 'an old error', kind: 'error' as const }]
   const pickFolder = vi.fn(async () => '/picked')
   const sent = render({ toasts, pickFolder })
-  act(() => button('Use default')!.click())
+  act(() => button('Use this folder')!.click())
   expect(dialog().textContent).not.toContain('an old error')
   render({ toasts: [...toasts, { id: 2, message: "/ can't be the work folder", kind: 'error' as const }], pickFolder }, sent)
   expect(dialog().textContent).toContain("/ can't be the work folder")

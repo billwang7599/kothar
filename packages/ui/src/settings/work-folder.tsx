@@ -238,7 +238,7 @@ export function WorkFolderDialog({ open, workFolder, connected, send, toasts, pi
   const [sentAfter, setSentAfter] = useState<number>()
   if (open !== shown) {
     setShown(open)
-    setPath(workFolder.path ?? '')
+    setPath(workFolder.path || workFolder.defaultPath)
     setSentAfter(undefined)
   }
   // The core refuses a folder with an error toast, which the dialog would hide, so it shows here.
@@ -299,19 +299,8 @@ export function WorkFolderDialog({ open, workFolder, connected, send, toasts, pi
                     )}
                   </span>
                 </label>
-                <p className="text-sm text-muted">
-                  Default: <span className="font-mono wrap-anywhere">{workFolder.defaultPath}</span>
-                </p>
                 {error && <ErrorText>{error}</ErrorText>}
                 <div className="flex flex-wrap justify-end gap-8">
-                  <Button
-                    type="button"
-                    className="mr-auto"
-                    disabled={!connected}
-                    onClick={() => choose(workFolder.defaultPath)}
-                  >
-                    Use default
-                  </Button>
                   {close && (
                     <Dialog.Close asChild>
                       <Button type="button">Cancel</Button>
