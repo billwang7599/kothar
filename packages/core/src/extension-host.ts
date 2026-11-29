@@ -2,7 +2,7 @@
 // the commands it starts with host.spawn. The core passes in everything a host reaches as plain functions; nothing here
 // keeps chats or settings.
 import { checkedActivity, type Activity } from './activity.ts'
-import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type {
   ChatDetail,
@@ -241,7 +241,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
     const known = hosts.get(extension.id)
     if (known) return known
     const dir = join(deps.garage, 'extensions', extension.id)
-    const chatStorageOf = (chat: C) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles)
+    const chatStorageOf = (chat: C) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles, { whileDirExists: true })
     const host: ExtensionHost = {
       createChat({ name: given, folders, files, engine, parentId, role, quiet, showReport, task, checkout }) {
         if (task !== undefined && (typeof task !== 'string' || !task.trim())) throw new Error('A worker’s task is text')
@@ -585,8 +585,9 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
   return { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided }
 }
 
-// Plain files under dir, by relative name; names can't leave it or reach the core's own files in it.
-export const storageAt = (dir: string, what: string, reserved: string[] = []): ExtensionStorage => {
+// Plain files under dir, by relative name; names can't leave it or reach the core's own files in it. whileDirExists:
+// dir is a chat's folder, which only the core makes, so writes after the chat is removed are dropped.
+export const storageAt = (dir: string, what: string, reserved: string[] = [], { whileDirExists = false } = {}): ExtensionStorage => {
   const isReserved = (top: string) => reserved.some((own) => own.toLowerCase() === top.toLowerCase())
   const fileOf = (name: string) => {
     const path = resolve(dir, String(name))
@@ -596,6 +597,7 @@ export const storageAt = (dir: string, what: string, reserved: string[] = []): E
   }
   const writable = (name: string) => {
     const path = fileOf(name)
+    if (whileDirExists && !existsSync(dir)) return undefined
     mkdirSync(dirname(path), { recursive: true })
     return path
   }
@@ -609,8 +611,14 @@ export const storageAt = (dir: string, what: string, reserved: string[] = []): E
         throw error
       }
     },
-    write: (name, text) => writeFileSync(writable(name), text),
-    append: (name, text) => appendFileSync(writable(name), text),
+    write(name, text) {
+      const path = writable(name)
+      if (path) writeFileSync(path, text)
+    },
+    append(name, text) {
+      const path = writable(name)
+      if (path) appendFileSync(path, text)
+    },
     remove: (name) => rmSync(fileOf(name), { force: true }),
     list(folder) {
       const at = folder === undefined || folder === '' ? dir : fileOf(folder)

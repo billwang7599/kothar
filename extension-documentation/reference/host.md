@@ -365,7 +365,8 @@ that folder and can't leave it; they may include subfolders.
 | `list(folder?)` | The plain files directly in that folder (the top without one) as `{ name, size }[]`, `size` in bytes, sorted by name. Folders and links aren't listed; a missing folder lists nothing. |
 
 `chatStorage(chatId)` is the same, for files of the extension's own that belong to one chat. They live in the chat's
-folder and go when the chat is deleted. Kothar's own files there are out of reach, and `list` leaves them out. It needs
+folder and go when the chat is deleted. Kothar's own files there are out of reach, and `list` leaves them out. Once the
+chat is gone, such as a worker that has reported, writes and appends are dropped and reads return `undefined`. It needs
 `memory` listed.
 
 `everyChatStorage()` returns `{ chatId, storage }[]`: the `chatStorage` of every chat Kothar keeps, including chats

@@ -11,6 +11,8 @@ while the work runs. Extensions start workers for their own work too, such as De
 - The lead starts a worker with a task. The worker shows nested under its space in the sidebar, and you can open it to
   watch.
 - When the worker finishes, its report joins the lead's queue and wakes it. Nothing polls.
+- A worker's reply at the end of its turn is its report, and then the worker closes. Each worker is told so, and told to
+  wait for tests, builds and checks before it ends its turn.
 - Workers get the same tools as their lead.
 
 **Settings → Agents → Workers** sets:

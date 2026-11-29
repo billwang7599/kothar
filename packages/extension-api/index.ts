@@ -479,7 +479,8 @@ export type ExtensionHost = {
   // such as Home).
   addContextFile(chatId: string, path: string): void
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
-  // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach.
+  // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
+  // chat is gone, writes and appends are dropped.
   chatStorage(chatId: string): ExtensionStorage
   // The chatStorage of every chat Kothar keeps, by chat id: spaces, workers, archived chats, and an extension's own chat
   // (Home) even while that extension is off and its chat isn't shown. For housekeeping across chats, such as how much
