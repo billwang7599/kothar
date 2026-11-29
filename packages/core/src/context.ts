@@ -86,7 +86,7 @@ export function openContext(deps: ContextDeps) {
     const repo = existsSync(join(path, '.git'))
     const unborn = repo && hasNoCommits(path)
     if (repo && !unborn) return { git: true as const }
-    const blocked = blockedWhy(path, garage)
+    const blocked = blockedWhy(path, garage, home)
     const nearestFirst = chainOf(chat).map((c) => c.info).reverse()
     const mode = modeOf(nearestFirst, path)
     const copy = mode === 'copy' ? copies.savedCopy(chainOf(chat)[0]!, path)?.path : undefined

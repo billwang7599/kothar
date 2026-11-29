@@ -26,8 +26,9 @@ Each attached folder that isn't a git repo has a mode, picked in the **Context**
 | **Work on a copy** | Work on a copy in the work folder. **Copy changes back** shows what changed and copies your pick back. |
 | **Read only** | Read the folder, never write in it. |
 
-Git folders are always checked out as worktrees in the work folder instead. A folder holding Kothar's own data is always
-read only.
+Git folders are always checked out as worktrees in the work folder instead. A folder inside Kothar's data folder, or
+one that holds it, is always read only, and its mode says so: "Read only: inside Kothar's data folder (…). Move the
+project out to let agents write."
 
 ## Switches
 

@@ -303,6 +303,11 @@ export function actionFor(e: KeyLike, handlers: ShortcutHandlers, all = current,
   return actions.find((a) => handlers[a.id] && matches(e, all[a.id] ?? null, mac))?.id
 }
 
+const runners = new Set<(id: string) => void>()
+
+/** Runs an action as its keys would, for a button that offers the same action. */
+export const runShortcut = (id: string) => runners.forEach((run) => run(id))
+
 /**
  * Runs the handlers for shortcuts pressed anywhere in the window. A key press something else already handled (the
  * key recorder in Settings, a menu), or one that edits a field's text (editsText), is left alone. In the desktop app,
@@ -330,9 +335,12 @@ export function useShortcuts(handlers: ShortcutHandlers) {
       e.preventDefault()
       run(id, 'page')
     }
+    const direct = (id: string) => latest.current[id]?.()
+    runners.add(direct)
     addEventListener('keydown', onKeyDown)
     const offMenu = window.kothar?.onShortcut?.((id) => run(id, 'menu'))
     return () => {
+      runners.delete(direct)
       removeEventListener('keydown', onKeyDown)
       offMenu?.()
     }

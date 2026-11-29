@@ -146,6 +146,11 @@ const EMPTY_SECTION: Record<ContextSection, string> = {
   folders: 'No folders.',
   files: 'No files.',
 }
+/** What an empty AGENTS.md says: the global one, and a space's own. */
+export const AGENTS_EMPTY = {
+  global: 'Empty. Instructions here go to every agent, in every space.',
+  own: 'Empty. Instructions here go to every agent in this space.',
+}
 const GLOBAL_SOURCE = 'Global'
 const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
 const CHAT_INTRO = 'Each message gets the items that are on, the global AGENTS.md first.'
@@ -422,9 +427,9 @@ function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
           aria-label={`AGENTS.md of ${source}`}
           placeholder={
             global
-              ? 'Empty. Instructions written here go to every chat.'
+              ? AGENTS_EMPTY.global
               : own
-                ? 'Empty. Instructions written here go to the engine.'
+                ? AGENTS_EMPTY.own
                 : 'Empty'
           }
           onChange={(e) => edit(e.target.value)}
@@ -581,7 +586,7 @@ export function FolderModeRow({ item, mode, chatId, disabled, send }: {
       {/* The label never shrinks, so a long reason wraps beside it instead of drawing over it. */}
       <span className={`shrink-0 text-muted ${item.blocked ? '' : 'flex-1'}`}>Mode</span>
       {item.blocked ? (
-        <span className="min-w-0 flex-1 text-right text-xs text-muted">Read only, since {item.blocked}</span>
+        <span className="min-w-0 flex-1 text-right text-xs text-muted">{blockedText(item.blocked)}</span>
       ) : (
         <Select
           variant="chip"
@@ -855,6 +860,7 @@ export function Permissions({ chat, above, workFolder, disabled, send }: {
     <section className="flex flex-col gap-8" aria-label="Permissions">
       <h3 className="font-semibold">Permissions</h3>
       <About
+        title="About permissions"
         intro={PERMISSIONS_HINT}
         notes={[...PERMISSION_SWITCHES.map((name) => PERMISSIONS[name]), { label: SSH_HOSTS_LABEL, about: SSH_HOSTS_ABOUT }]}
       />
@@ -982,7 +988,10 @@ function SetupScriptRow({ chatId, script, disabled, send }: {
   )
 }
 
-/** A tab's how-it-works notes, folded under one quiet line until asked for. */
+/** Why a folder stays read only, and what would let agents write, as its Mode row says it. */
+export const blockedText = (why: string) =>
+  `Read only: ${why}. ${why.startsWith('holds ') ? 'Attach a project folder inside it instead' : 'Move the project out'} to let agents write.`
+
 /** Whether a panel's view already opens with a heading of this name, so the body doesn't show it twice. */
 export function opensWith(view: ExtensionView | undefined, title: string): boolean {
   let first: ExtensionView | undefined = view
@@ -991,10 +1000,18 @@ export function opensWith(view: ExtensionView | undefined, title: string): boole
   return text !== undefined && text.trim().toLowerCase() === title.trim().toLowerCase()
 }
 
-function About({ intro, notes }: { intro: string; notes: readonly { label: string; about: string }[] }) {
+/** A tab's how-it-works notes, folded under one quiet line until asked for. */
+function About({ intro, notes, title = 'How this works' }: {
+  intro: string
+  notes: readonly { label: string; about: string }[]
+  title?: string
+}) {
   return (
-    <details className="text-sm text-muted">
-      <summary className="w-fit cursor-pointer text-faint transition-colors hover:text-muted">How this works</summary>
+    <details className="group text-sm text-muted">
+      <summary className="flex min-h-24 w-fit cursor-pointer list-none items-center gap-6 text-faint transition-colors hover:text-muted">
+        <Chevron />
+        {title}
+      </summary>
       <div className="mt-6 flex flex-col gap-6">
         <p>{intro}</p>
         {notes.map((n) => (

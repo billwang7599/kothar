@@ -46,6 +46,7 @@ import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { Composer } from './chat/composer.tsx'
+import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, Row } from './chat/parts.tsx'
 import { ItemView, StreamingText, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { QuoteSelection } from './chat/quote.tsx'
@@ -441,14 +442,14 @@ export function Chat(props: ChatProps) {
             <StepsOpen.Provider value={stepsShown}>
               <ReportsOpen.Provider value={reportsShown}>
                 {chat.items.length === 0 && !chat.draft && (
-                  <div className="m-auto flex max-w-420 flex-col items-center gap-4 p-24 text-center text-muted">
-                    <strong className="text-body font-semibold text-text">
-                      Start a chat in <span className="font-mono">{chat.name}</span>
-                    </strong>
-                    <span>
-                      Each message starts {engineName(offers) || chat.engine} in {folder ?? 'a scratch folder'}
-                    </span>
-                  </div>
+                  <EmptyChat
+                    name={chat.name}
+                    home={chat.extension === 'home'}
+                    engine={engineName(offers) || chat.engine}
+                    folder={folder}
+                    canAttach={canAttach}
+                    connected={connected}
+                  />
                 )}
                 {loadingOlder && (
                   <div className="flex justify-center text-sm text-muted" data-loading-older>

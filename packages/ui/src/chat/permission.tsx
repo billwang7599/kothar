@@ -139,6 +139,9 @@ type AlwaysAllowProps = {
   trust: (scope: 'space' | 'global') => void
 }
 
+/** Where a host added by Always allow is taken off again. */
+export const REMOVE_HOST = 'Remove it under Permissions in the space’s General tab, or in Settings → Permissions.'
+
 // Approves the request and adds its SSH server (with its key) to Allowed SSH hosts, in this space or in Settings, so
 // later commands to it run without asking.
 function AlwaysAllow({ host, disabled, trust }: AlwaysAllowProps) {
@@ -146,7 +149,7 @@ function AlwaysAllow({ host, disabled, trust }: AlwaysAllowProps) {
   return (
     <DropdownMenu.Root modal={false}>
       <Hint
-        text={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. Remove it in the Permissions tab or Settings → Permissions.`}
+        text={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. ${REMOVE_HOST}`}
       >
         <DropdownMenu.Trigger asChild>
           <Button disabled={disabled} className="flex min-w-0 items-center gap-6" data-always-allow={host.host}>

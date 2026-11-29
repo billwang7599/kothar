@@ -3942,7 +3942,7 @@ describe('context', () => {
     const [git, held] = itemsOf(t, app.id).filter((i) => i.section === 'folders')
     expect(git).toMatchObject({ git: true })
     expect(git).not.toHaveProperty('mode')
-    expect(held).toMatchObject({ mode: 'edit', blocked: expect.stringContaining("Kothar's own data") })
+    expect(held).toMatchObject({ mode: 'edit', blocked: expect.stringMatching(/^inside Kothar's data folder \(.+\)$/) })
     expect(() => t.handle({ type: 'context.folderMode', chatId: app.id, path: repo, mode: 'readOnly' })).toThrow('git folder')
   })
 
