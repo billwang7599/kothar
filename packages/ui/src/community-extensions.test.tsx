@@ -103,18 +103,18 @@ const answer = async (ok: boolean) => {
 }
 const extensionSwitch = (name = 'Counter') => document.querySelector(`[role="switch"][aria-label="${name}"]`) as HTMLButtonElement
 
-test('Community hub lists only community extensions, with the warning, what each uses and where it came from', () => {
+test('Community extensions lists only community extensions, with the warning, what each uses and where it came from', () => {
   settings([builtIn, counter()])
   const dialog = document.querySelector('[role="dialog"]')!
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs.indexOf('Community hub')).toBe(tabs.indexOf('Built-in extensions') + 1)
+  expect(tabs.indexOf('Community extensions')).toBe(tabs.indexOf('Built-in extensions') + 1)
   const text = dialog.textContent!
   expect(text).toContain('runs code on your computer with your permissions')
   expect(text).toContain('Counter')
   expect(text).toContain('1.0.0 by Someone')
   expect(text).toContain('Runs programs on your computer')
   expect(text).toContain('Adds panels')
-  expect(text).toContain('Off. Turn it on in Community hub.')
+  expect(text).toContain('Off. Turn it on in Community extensions.')
   expect(text).not.toContain('Your assistant.')
   expect(dialog.querySelector('a[href="https://github.com/someone/counter"]')).toBeTruthy()
 })
@@ -310,7 +310,7 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   expect(row.textContent).toContain('A community extension runs code on your computer')
   await act(async () => buttons('Install')[0]!.click())
   expect(confirmText()).toContain('Install Counter?')
-  expect(confirmText()).toContain('It stays off until you turn it on in Community hub.')
+  expect(confirmText()).toContain('It stays off until you turn it on in Community extensions.')
   expect(confirmText()).toContain('• Adds panels')
   await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter' })
@@ -319,7 +319,7 @@ test('the Marketplace lists extensions with what they use and the warning, and a
 test('the Marketplace says an installed extension is off, and offers its update', () => {
   market({ catalog: { entries: [entry] }, installed: [installed], extensions: [counter()] })
   const row = detail('Counter')
-  expect(row.textContent).toContain('Off. Turn it on in Community hub.')
+  expect(row.textContent).toContain('Off. Turn it on in Community extensions.')
   market({
     catalog: { entries: [{ ...entry, latest: { ...entry.latest!, version: '2.0.0' } }] },
     installed: [installed],
@@ -361,7 +361,7 @@ test('updating an extension that is on asks first, says it turns off, and links 
   detail('Counter')
   await act(async () => buttons('Update to 2.0.0')[0]!.click())
   expect(confirmText()).toContain('Update Counter to 2.0.0?')
-  expect(confirmText()).toContain('It turns off until you turn it on again in Community hub')
+  expect(confirmText()).toContain('It turns off until you turn it on again in Community extensions')
   expect(confirmText()).toContain('https://github.com/someone/counter/compare/v1.0.0...v2.0.0')
   await answer(false)
   expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
@@ -393,7 +393,7 @@ test('Install from folder: a browser tab types a path; the answer shows inline',
   const local: InstalledItem = { kind: 'extension', id: 'mine', name: 'Mine', version: '0.1.0', source: 'local', path: '/Users/me/my-extension' }
   const answered = { path: '/Users/me/my-extension', kind: 'extension' as const, ids: ['mine'], count: 1 }
   market({ catalog: { entries: [] }, installed: [local], localInstall: answered }, sent)
-  expect(document.body.textContent).toContain('Installed Mine from /Users/me/my-extension. Turn it on in Community hub.')
+  expect(document.body.textContent).toContain('Installed Mine from /Users/me/my-extension. Turn it on in Community extensions.')
 })
 
 test('Install from folder: the desktop picker comes first, and a failure shows why', async () => {

@@ -109,8 +109,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the Context panel', text: 'file paths', advanced: true },
   // Extensions
-  { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods' },
-  { page: 'community-extensions', anchor: 'section-community-hub', label: 'Community hub', text: 'community extensions marketplace install from folder' },
+  { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods core extensions' },
+  { page: 'community-extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions marketplace install from folder' },
   { page: 'community-extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes' },
 ]
 

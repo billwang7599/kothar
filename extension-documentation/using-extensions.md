@@ -9,7 +9,7 @@ Kothar has two kinds of extensions:
 
 - **Built-in extensions** ship with Kothar. You turn them on and off in **Settings → Built-in extensions**.
 - **Community extensions** are written by other people. You install them from the Marketplace or from a folder, and
-  manage them in **Settings → Community hub**.
+  manage them in **Settings → Community extensions**.
 
 ## Built-in extensions
 
@@ -320,7 +320,7 @@ certificate errors, asks you with a card showing the command. Uploading a file a
 Community extensions have a master switch, and it starts **off**. While it's off, no community extension runs, whatever
 its own switch says.
 
-1. Open **Settings → Community hub**.
+1. Open **Settings → Community extensions**.
 2. Turn on the **Community extensions** switch.
 3. Kothar shows what that means. Read it, then confirm.
 
@@ -330,7 +330,7 @@ You can still browse and install extensions while the switch is off. They just w
 
 The **Marketplace** opens in its own window. To open it:
 
-- Click **Browse…** in **Settings → Community hub** or **Settings → Appearance**. It always opens on **All**.
+- Click **Browse…** in **Settings → Community extensions** or **Settings → Appearance**. It always opens on **All**.
 - Or give it a shortcut in **Settings → Appearance → Advanced → Shortcuts**. It has none by default.
 
 The window has a search box and filters at the top: **All**, **Themes** or **Extensions**, and **Everything**,
@@ -344,7 +344,7 @@ computer" or "Reads your chats". If you confirm, it downloads the extension from
 
 ### Turn an extension on
 
-1. In **Settings → Community hub**, flip the extension's own switch.
+1. In **Settings → Community extensions**, flip the extension's own switch.
 2. Kothar shows where the extension comes from and what it says it uses. Confirm.
 3. A notice appears: **Restart Kothar to apply**, with a **Restart** button. Click it.
 
@@ -393,7 +393,7 @@ your extension, build it again and press **Reinstall** to copy it again, then re
 
 ### Uninstall
 
-Click **Uninstall** on the extension's row in **Settings → Community hub**, or on its entry in the Marketplace. Kothar
+Click **Uninstall** on the extension's row in **Settings → Community extensions**, or on its entry in the Marketplace. Kothar
 deletes the extension's code. Files the extension saved for itself stay in your garage, in `extensions/<id>/`.
 
 ## The risks

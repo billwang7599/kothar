@@ -5,6 +5,7 @@ import { AlertDialog } from 'radix-ui'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
 import { Button, ErrorText, GROUP, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
+import { firstSentence } from '../get-started.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, SettingRow } from './rows.tsx'
@@ -33,9 +34,10 @@ export function ExtensionsPage({ extensions: all, connected, send }: PageProps) 
           key={m.id}
           id={settingAnchor('extension', m.id)}
           name={m.name}
+          hint={firstSentence(m.description) !== m.description.trim() ? m.description : undefined}
           description={
             <>
-              {m.description}
+              {firstSentence(m.description)}
               {m.enabled && m.setup?.status === 'missing' && <span className="block text-amber">{setupTitle(m)}</span>}
               {m.blocked && <BlockedLine text={m.blocked} />}
             </>
@@ -186,7 +188,7 @@ function ExtensionSettingsView({ extension, connected, send }: SetupProps) {
 // An extension with something to set (settings, a setup, a settings view or prompts) gets a page, as in Obsidian; one without
 // gets none. Each page starts with the same header, saying what it is, whether it's on and what it may do, then its
 // setup, settings and settings view. It keeps its page while off. A community extension's page shows while community
-// extensions are on (its switch and details are in Community hub too). An always-on one's page (Home) sits under
+// extensions are on (its switch and details are in Community extensions too). An always-on one's page (Home) sits under
 // Options, as part of Kothar, with no switch.
 export const hasPage = (extension: ExtensionInfo) =>
   !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)

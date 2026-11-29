@@ -15,6 +15,7 @@ import {
   type ThemePreview,
 } from '@kothar/core/shared'
 import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, useReturnFocus } from './controls.tsx'
+import { Markdown } from './markdown.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 
@@ -182,6 +183,28 @@ function usePending(market: Market) {
   return { pending, start }
 }
 
+/** Themes sent with Install and use: each is put in use once the core has installed it, and dropped if it fails. */
+function useThenApply(market: Market) {
+  const { marketFailures } = market
+  const [waiting, setWaiting] = useState<Record<string, number>>({})
+  useEffect(() => {
+    const keys = Object.keys(waiting)
+    if (!keys.length) return
+    const themes = rowsOf(market, 'theme')
+    const settled = keys.filter((key) => {
+      const theme = themes.find((r) => marketKey('theme', r.id) === key)
+      if (theme?.installed && theme.theme) {
+        chooseAppearance({ theme: theme.id })
+        return true
+      }
+      return (marketFailures[key]?.count ?? 0) !== waiting[key]
+    })
+    // oxlint-disable-next-line react/set-state-in-effect -- forgets themes the core has answered for
+    if (settled.length) setWaiting((was) => Object.fromEntries(Object.entries(was).filter(([key]) => !settled.includes(key))))
+  }, [market, marketFailures, waiting])
+  return (key: string) => setWaiting((was) => ({ ...was, [key]: marketFailures[key]?.count ?? 0 }))
+}
+
 // Uses that reach beyond Kothar itself: shown in amber.
 const REACHING: ExtensionUse[] = ['run', 'setup', 'mcpServers', 'permissions', 'sendMessages', 'accounts']
 
@@ -211,7 +234,7 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
   const { version, running, held } = info.community
   const stays = running ? ' Its code stays loaded until Kothar restarts.' : ''
   if (!info.enabled && held) return `Off: ${held}. Turn it on again to run ${version}.`
-  if (!info.enabled) return `Off.${stays || ' Turn it on in Community hub.'}`
+  if (!info.enabled) return `Off.${stays || ' Turn it on in Community extensions.'}`
   if (!communityExtensions) return `Off while community extensions are off.${stays}`
   if (info.loadError) return undefined
   if (!running) return 'Starts when Kothar restarts.'
@@ -322,7 +345,7 @@ function InstallFromFolder({ market, connected, send, pickFolder }: Props) {
       {shown && 'ids' in shown && (
         <span className="text-sm text-green">
           Installed {names(shown.ids)} from {shown.path}
-          {shown.kind === 'extension' ? '. Turn it on in Community hub.' : '.'}
+          {shown.kind === 'extension' ? '. Turn it on in Community extensions.' : '.'}
         </span>
       )}
     </div>
@@ -437,6 +460,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   const focus = useReturnFocus()
   const { catalog } = market
   const { pending, start } = usePending(market)
+  const applyOnceInstalled = useThenApply(market)
   const [kind, setKind] = useState<MarketKindFilter>('all')
   const [show, setShow] = useState<ShowFilter>('all')
   const [query, setQuery] = useState('')
@@ -476,14 +500,14 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   const selected = rows.find((row) => marketKey(row.kind, row.id) === picked) ?? rows[0]
   const updates = shownRows(market, kind, 'updates', '').length
 
-  const install = async (row: Row) => {
+  const install = async (row: Row, { use = false }: { use?: boolean } = {}) => {
     const info = market.extensions?.find((m) => m.id === row.id)
     if (row.kind === 'extension' && row.installed && info?.enabled) {
       const href = row.repo && row.latestTag && changesUrl(row.installed, row.repo, row.latestTag)
       const ok = await confirm({
         text: `Update ${row.name} to ${row.latest}?`,
         body:
-          'It turns off until you turn it on again in Community hub, so code you haven\'t reviewed never runs.' +
+          'It turns off until you turn it on again in Community extensions, so code you haven\'t reviewed never runs.' +
           (href ? `\n\nRead the changes first:\n${href}` : ''),
         ok: 'Update',
       })
@@ -493,13 +517,14 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
       const ok = await confirm({
         text: `Install ${row.name}?`,
         body:
-          'It stays off until you turn it on in Community hub.\n\n' +
+          'It stays off until you turn it on in Community extensions.\n\n' +
           (row.uses?.length ? `It says it:\n${usesText(row.uses)}` : 'It says it uses nothing through the extension API.'),
         ok: 'Install',
       })
       if (!ok) return
     }
     start(marketKey(row.kind, row.id))
+    if (use) applyOnceInstalled(marketKey(row.kind, row.id))
     send({ type: 'market.install', kind: row.kind, id: row.id })
   }
 
@@ -791,7 +816,7 @@ type DetailProps = {
   market: Market
   connected: boolean
   send: (m: ClientMessage) => void
-  install: (row: Row) => void
+  install: (row: Row, options?: { use?: boolean }) => void
 }
 
 function Detail({ row, busy, market, connected, send, install }: DetailProps) {
@@ -820,9 +845,9 @@ function Detail({ row, busy, market, connected, send, install }: DetailProps) {
             </a>
           )}
         </span>
-        <span className="flex flex-wrap gap-x-12 text-sm">
-          {row.latest && <span className="text-muted">Latest {row.latest}</span>}
-          {row.installed && <Source item={row.installed} />}
+        <span className="flex flex-wrap items-baseline gap-x-8 text-sm">
+          {row.installed ? <Source item={row.installed} /> : row.latest && <span className="text-muted">Version {row.latest}</span>}
+          {update && <span className="text-muted">· {row.latest} available</span>}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-6">
@@ -836,8 +861,20 @@ function Detail({ row, busy, market, connected, send, install }: DetailProps) {
           </Button>
         )}
         {canInstall && (!row.installed || update) && (
-          <Button variant={row.installed ? 'default' : 'primary'} disabled={!connected || busy} onClick={() => void install(row)}>
-            {busy ? (row.installed ? 'Updating…' : 'Installing…') : row.installed ? `Update to ${row.latest}` : 'Install'}
+          <Button
+            variant={row.installed ? 'default' : 'primary'}
+            disabled={!connected || busy}
+            onClick={() => void install(row, { use: row.kind === 'theme' && !row.installed })}
+          >
+            {busy
+              ? row.installed
+                ? 'Updating…'
+                : 'Installing…'
+              : row.installed
+                ? `Update to ${row.latest}`
+                : row.kind === 'theme'
+                  ? 'Install and use'
+                  : 'Install'}
           </Button>
         )}
         {canInstall && update && <SeeChanges row={row} />}
@@ -877,7 +914,7 @@ function Detail({ row, busy, market, connected, send, install }: DetailProps) {
       {row.notes && (
         <section className="flex flex-col gap-6">
           <h4 className="text-sm font-semibold">Release notes{row.latest && `, ${row.latest}`}</h4>
-          <p className="text-sm leading-[1.5] whitespace-pre-line text-muted">{row.notes}</p>
+          <Markdown text={row.notes} className="text-sm leading-[1.5] text-muted" />
         </section>
       )}
     </article>

@@ -35,7 +35,7 @@ import type { PageProps } from './types.ts'
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT =
   'Agents and workers do all their work here, and can write nowhere else unless you allow it, in Permissions or for a ' +
-  `chat. Each ${CHAT_NOUN.one} gets a folder of its own inside it.`
+  `${CHAT_NOUN.one}. Each ${CHAT_NOUN.one} gets a folder of its own inside it.`
 
 const TERMINAL_ABOUT =
   'What Open in Terminal opens. Automatic uses the app macOS opens shell scripts with, else Terminal.'

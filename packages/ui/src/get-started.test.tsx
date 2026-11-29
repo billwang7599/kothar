@@ -5,7 +5,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
-import { coreExtensions, dismissGetStarted, firstSentence, getStartedDismissed, GetStartedDialog, readiness, setUpDone } from './get-started.tsx'
+import { readiness } from './engine-state.tsx'
+import { coreExtensions, dismissGetStarted, firstSentence, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -96,7 +97,7 @@ test('shows each engine as not installed, not signed in, turned off or ready, wi
   expect(line('Alpha').querySelector('code')?.textContent).toBe('npm install -g alpha')
   expect(line('Alpha').querySelector('button[aria-label="Copy the command that installs Alpha"]')).not.toBeNull()
   expect(line('Beta').textContent).toContain('Not signed in')
-  expect(line('Gamma').textContent).toContain('Ready, turned off')
+  expect(line('Gamma').textContent).toContain('Installed · off')
   expect(line('Delta').textContent).toContain('Ready')
 
   // Sign in turns the engine on (Accounts lists only engines that are on) and opens its accounts in Settings.
@@ -140,7 +141,7 @@ test('opens the New space flow, the Marketplace and Add ACP agent', () => {
   expect(t.newSpace).toHaveBeenCalled()
   click(button('Open the Marketplace…'))
   expect(t.openMarketplace).toHaveBeenCalled()
-  click(button('Add an ACP agent…'))
+  click(button('Add another agent…'))
   expect(t.openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
   click(button('Close'))
   expect(t.close).toHaveBeenCalled()
@@ -174,8 +175,8 @@ test('lists the built-in extensions with a switch each, folded under how many ar
   ]
   expect(coreExtensions(extensions).map((e) => e.id)).toEqual(['browser', 'notes'])
   const t = show({ engines: [ready], extensions })
-  const section = step('Core extensions')
-  expect(section.getAttribute('aria-label')).toBe('Core extensions')
+  const section = step('Built-in extensions')
+  expect(section.getAttribute('aria-label')).toBe('Built-in extensions')
   expect(section.textContent).toContain('Optional')
   const details = section.querySelector('details')!
   expect(details.open).toBe(false)

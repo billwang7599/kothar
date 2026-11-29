@@ -7,7 +7,8 @@ import { SettingRow } from './rows.tsx'
 
 type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send: (m: ClientMessage) => void }
 
-export function EngineAccountsSection({ accounts, connected, send }: EngineAccountsProps) {
+/** One engine's accounts; `engineName` is how the UI names the engine, its id when not given. */
+export function EngineAccountsSection({ accounts, engineName = accounts.engine, connected, send }: EngineAccountsProps & { engineName?: string }) {
   const id = accounts.engine
   const login = accounts.login
   const listed = listedAccounts(accounts)
@@ -58,8 +59,8 @@ export function EngineAccountsSection({ accounts, connected, send }: EngineAccou
   )
 
   return (
-    <section id={`accounts-${id}`} className="flex flex-col not-first:pt-24" aria-label={`${id} accounts`}>
-      <h3 className="pb-8 font-mono font-semibold">{id}</h3>
+    <section id={`accounts-${id}`} className="flex flex-col not-first:pt-24" aria-label={`${engineName} accounts`}>
+      <h3 className="pb-8 font-semibold">{engineName}</h3>
       <div className={GROUP}>
         {listed.accounts.map((a) => (
           <SettingRow
@@ -67,7 +68,7 @@ export function EngineAccountsSection({ accounts, connected, send }: EngineAccou
             name={accountLabel(a)}
             description={
               a.note ??
-              (a.id === 'default' && (a.signedIn ? `Signed in through ${id} itself` : `No one is signed in to ${id} itself`))
+              (a.id === 'default' && (a.signedIn ? `Signed in through ${engineName} itself` : `No one is signed in to ${engineName} itself`))
             }
           >
             {a.id === listed.active ? (

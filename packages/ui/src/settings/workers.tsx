@@ -126,14 +126,12 @@ export function AgentsPage({ workers, setups = [], setupSave, engines, extension
 // Inspector's Edit links scroll to.
 function CorePrompts({ prompts, connected, send }: { prompts: PromptInfo[]; connected: boolean; send: (m: ClientMessage) => void }) {
   return prompts.map((prompt) => (
-    <div key={prompt.id}>
-      {prompt.description && <p className="text-sm text-muted">{prompt.description}</p>}
-      <PromptRow
-        prompt={prompt}
-        anchor={`prompt-kothar-${prompt.id}`}
-        disabled={!connected}
-        save={(text) => send({ type: 'corePrompt.set', id: prompt.id, ...(text !== undefined && { text }) })}
-      />
-    </div>
+    <PromptRow
+      key={prompt.id}
+      prompt={prompt}
+      anchor={`prompt-kothar-${prompt.id}`}
+      disabled={!connected}
+      save={(text) => send({ type: 'corePrompt.set', id: prompt.id, ...(text !== undefined && { text }) })}
+    />
   ))
 }

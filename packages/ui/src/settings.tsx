@@ -56,7 +56,7 @@ const PAGES = [
   {
     id: 'community-extensions',
     group: 'Extensions',
-    title: 'Community hub',
+    title: 'Community extensions',
     intro: 'Extensions installed from the Marketplace or a folder. Each stays off until you turn it on, and changes apply when Kothar restarts.',
     body: (props: PageProps) => <CommunityExtensionsPage {...props} />,
   },

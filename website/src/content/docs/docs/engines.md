@@ -16,8 +16,15 @@ UI. You do everything in Kothar.
 
 ## Turn an engine on
 
-Every engine starts off. Open **Settings → Engines**. Each engine shows whether it's installed and signed in. Turn on
-the ones you want.
+Every engine starts off. Open **Settings → Engines**. Each engine shows where it stands, in the same words as **Get
+started**:
+
+- **Ready**: on, installed and signed in.
+- **Installed · off**: installed and signed in, but switched off.
+- **Not signed in**: sign in under **Accounts**.
+- **Not installed**: copy the install command shown under it, run it in a terminal, then click **Check again**.
+
+Turn on the ones you want.
 
 Each chat picks its engine, model and thinking level from its header and message box, between turns.
 

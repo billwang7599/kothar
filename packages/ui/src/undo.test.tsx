@@ -375,7 +375,7 @@ describe('turning an engine off', () => {
 
   test('in use: names the running chats and the model chats use next, and waits for Turn off', async () => {
     page([chat({ id: 'a', name: 'Alpha', engine: 'claude-code', status: 'running' }), chat({ id: 'b', name: 'Beta', engine: 'pi', status: 'running' })])
-    await act(async () => switchOf('claude-code').click())
+    await act(async () => switchOf('Claude Code').click())
     const text = dialog()!.textContent!
     expect(text).toContain('Turn off Claude Code?')
     expect(text).toContain('“Alpha” is running on it. Their turns finish first.')

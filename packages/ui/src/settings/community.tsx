@@ -1,4 +1,4 @@
-// The Community hub page: the Marketplace's switch, the master switch for community extensions and each installed one.
+// The Community extensions page: the Marketplace's switch, the master switch for community extensions and each installed one.
 import { EXTENSION_USES, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { Button, confirm, ErrorText, GROUP, Hint, Switch } from '../controls.tsx'
 import { changesSinceApproved, EXTENSION_WARNING, extensionStatus, uninstallQuestion, UsesList } from '../marketplace.tsx'
@@ -67,7 +67,7 @@ export function CommunityExtensionsPage(props: PageProps) {
             communityExtensions ? (
               'On. An extension below runs while its own switch is on.'
             ) : (
-              <span className="text-amber">Off. No community extension runs, whatever its own switch says.</span>
+              'Off. No community extension runs, whatever its own switch says.'
             )
           }
         >

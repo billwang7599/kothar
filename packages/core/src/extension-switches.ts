@@ -244,9 +244,9 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       broadcast({
         type: 'error',
         message: added.length
-          ? `${extension.name} was turned off: its update also ${more}. Turn it on again in Community hub to allow that.`
+          ? `${extension.name} was turned off: its update also ${more}. Turn it on again in Settings → Community extensions to allow that.`
           : `${extension.name} was turned off: ${install.manifest.version} isn't the version you turned on. ` +
-            'Read the changes, then turn it on again in Community hub.',
+            'Read the changes, then turn it on again in Settings → Community extensions.',
       })
     }
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })

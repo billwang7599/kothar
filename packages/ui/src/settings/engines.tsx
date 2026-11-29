@@ -2,9 +2,10 @@
 // Add ACP agent), the accounts of the engines that are on, the model lists, then (under Advanced) each engine's
 // built-in tools.
 import { useState } from 'react'
-import type { EngineInfo, ModelRow } from '@kothar/core/shared'
+import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, GROUP, Switch } from '../controls.tsx'
-import { engineName, engineProblem, type ChatView } from '../state.ts'
+import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain } from '../engine-state.tsx'
+import { engineName, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF, EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
@@ -26,6 +27,7 @@ type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PagePro
 export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, chats = [], connected, send, openGetStarted }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
+  const check = useCheckAgain(engines, send)
   const anyOn = engines.some((e) => e.enabled)
   const shownAccounts = engines.flatMap((e) => (e.enabled ? accounts.filter((a) => a.engine === e.id) : []))
   return (
@@ -44,6 +46,8 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
             <EngineRow
               key={engine.id}
               engine={engine}
+              accounts={accounts.find((a) => a.engine === engine.id)}
+              check={check}
               connected={connected}
               send={send}
               editing={editing === engine.id}
@@ -58,7 +62,15 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
       </Section>
       <Section id={ANCHORS.accounts} title="Accounts" hint={ACCOUNTS_HINT} plain>
         {shownAccounts.length ? (
-          shownAccounts.map((a) => <EngineAccountsSection key={a.engine} accounts={a} connected={connected} send={send} />)
+          shownAccounts.map((a) => (
+            <EngineAccountsSection
+              key={a.engine}
+              accounts={a}
+              engineName={engineName(engines.find((e) => e.id === a.engine)) || a.engine}
+              connected={connected}
+              send={send}
+            />
+          ))
         ) : (
           <p className="text-sm text-muted">Turn on an engine to manage its accounts.</p>
         )}
@@ -84,6 +96,8 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
 
 type RowProps = {
   engine: EngineInfo
+  accounts?: EngineAccounts
+  check: ReturnType<typeof useCheckAgain>
   connected: boolean
   send: PageProps['send']
   editing: boolean
@@ -130,32 +144,39 @@ async function turnOff(engine: EngineInfo, use: InUse) {
   return confirm({ text: `Turn off ${name}?`, body, ok: 'Turn off', danger: true })
 }
 
-function EngineRow({ engine, connected, send, editing, setEditing, turnOff }: RowProps) {
-  const problem = engineProblem(engine)
+function EngineRow({ engine, accounts, check, connected, send, editing, setEditing, turnOff }: RowProps) {
   const { acp } = engine
+  const name = acp?.name ?? engineName(engine)
+  const state = readiness(engine, accounts)
+  const missing = state === 'missing'
   return (
     <SettingRow
       id={settingAnchor('engine', engine.id)}
       name={
-        acp ? (
-          <span>
-            {acp.name} <span className="font-mono text-sm text-muted">{engine.id}</span>
-          </span>
-        ) : (
-          <span className="font-mono">{engine.id}</span>
-        )
-      }
-      description={
-        <span className={`block first-letter:uppercase ${problem ? 'text-amber' : 'text-green'}`}>
-          {problem ?? 'Ready'}
-          {engine.detail && ` · ${engine.detail}`}
+        <span>
+          {name}
+          {name !== engine.id && <span className="ml-6 font-mono text-sm text-faint">{engine.id}</span>}
         </span>
       }
-      below={acp && editing ? <AcpAgentForm agent={acp} connected={connected} send={send} done={() => setEditing(false)} /> : undefined}
+      description={<EngineStatus state={state} detail={engine.detail} />}
+      below={
+        acp && editing ? (
+          <AcpAgentForm agent={acp} connected={connected} send={send} done={() => setEditing(false)} />
+        ) : missing ? (
+          <div className="flex flex-wrap items-center gap-8">
+            {engine.install && (
+              <div className="min-w-[min(260px,100%)] flex-1">
+                <InstallCommand engine={engine} />
+              </div>
+            )}
+            <CheckAgainButton check={check} connected={connected} />
+          </div>
+        ) : undefined
+      }
     >
       {acp && <AcpAgentActions agent={acp} connected={connected} send={send} edit={() => setEditing(true)} />}
       <Switch
-        label={`${engine.id} on`}
+        label={`${name} on`}
         checked={engine.enabled}
         disabled={!connected}
         onChange={async (enabled) => {

@@ -3,29 +3,18 @@
 // shortcut open it again. Engine status comes from the adapters' own detection (EngineInfo), never from engine names.
 // Two optional steps follow: the built-in extensions, each with its switch (the same call as Settings → Built-in
 // extensions), and the Marketplace, which opens only once its switch is on.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, CopyButton, Hint, MOTION, Switch, useReturnFocus } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, Hint, MOTION, Switch, useReturnFocus } from './controls.tsx'
+import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain, type EngineReadiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
 
 const DISMISSED_KEY = 'kothar.getStarted.dismissed'
-// How long Check again waits for the core before it lets the user press it again.
-const CHECK_TIMEOUT_MS = 15_000
 
 export const getStartedDismissed = () => localStorage.getItem(DISMISSED_KEY) === 'true'
 export const dismissGetStarted = () => localStorage.setItem(DISMISSED_KEY, 'true')
-
-export type EngineReadiness = 'missing' | 'signedOut' | 'off' | 'ready'
-
-/** Where an engine stands: installed, signed in (as its active account) and turned on. */
-export function readiness(engine: EngineInfo, accounts?: EngineAccounts): EngineReadiness {
-  if (!engine.installed) return 'missing'
-  const active = accounts?.accounts.find((a) => a.id === accounts.active)
-  if (!(active?.signedIn ?? engine.signedIn)) return 'signedOut'
-  return engine.enabled ? 'ready' : 'off'
-}
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a worker. */
 export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
@@ -34,13 +23,6 @@ export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
 /** Every step needed is done: an engine that's ready, and a space. Extensions and the Marketplace are optional. */
 export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[]) =>
   engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready') && hasSpace(chats)
-
-const STATUS: Record<EngineReadiness, { text: string; tone: string }> = {
-  missing: { text: 'Not installed', tone: 'text-amber' },
-  signedOut: { text: 'Not signed in', tone: 'text-amber' },
-  off: { text: 'Ready, turned off', tone: 'text-muted' },
-  ready: { text: 'Ready', tone: 'text-green' },
-}
 
 type Props = {
   open: boolean
@@ -73,21 +55,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
   const spaceMade = hasSpace(chats)
   const done = engineReady && spaceMade
 
-  // Check again: pressed until the engines come back from the core, or a while passes.
-  const [checking, setChecking] = useState(false)
-  const [checkedEngines, setCheckedEngines] = useState(engines)
-  if (engines !== checkedEngines) {
-    setCheckedEngines(engines)
-    setChecking(false)
-  }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const checkAgain = () => {
-    setChecking(true)
-    send({ type: 'engines.detect' })
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setChecking(false), CHECK_TIMEOUT_MS)
-  }
+  const check = useCheckAgain(engines, send)
   // Signing in happens in Settings → Accounts, which lists an engine's accounts only while it's on.
   const signIn = (engine: EngineInfo) => {
     if (!engine.enabled) send({ type: 'engine.setEnabled', engine: engine.id, enabled: true })
@@ -125,7 +93,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     n={1}
                     done={engineReady}
                     title="Set up an engine"
-                    hint="Kothar runs coding agents you install and sign in to yourself. One is enough to start."
+                    about="Install and sign in to one coding agent. One is enough to start."
                   >
                     <ul className="flex flex-col rounded-lg border bg-bg px-12" aria-label="Engines">
                       {engines.map((engine) => (
@@ -142,16 +110,14 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                       {!engines.length && <li className="py-10 text-sm text-muted">No engines yet.</li>}
                     </ul>
                     <div className="flex flex-wrap items-center gap-8">
-                      <Button size="small" disabled={!connected || checking} onClick={checkAgain}>
-                        {checking ? 'Checking…' : 'Check again'}
-                      </Button>
+                      <CheckAgainButton check={check} connected={connected} />
                       <Hint text="Any agent that speaks the Agent Client Protocol (ACP) can run in Kothar.">
                         <Button
                           variant="ghost"
                           size="small"
                           onClick={() => actions.openSettings('engines', 'add-acp-agent')}
                         >
-                          Add an ACP agent…
+                          Add another agent…
                         </Button>
                       </Hint>
                     </div>
@@ -160,7 +126,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     n={2}
                     done={spaceMade}
                     title={`Make your first ${CHAT_NOUN.one}`}
-                    hint={`A ${CHAT_NOUN.one} is a project folder with its own agent, context and history.`}
+                    about="A project folder with its own agent, context and history."
                   >
                     <div>
                       <Button size="small" disabled={!connected} onClick={actions.newSpace}>
@@ -170,7 +136,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   </Step>
                   <Step
                     n={3}
-                    title="Core extensions"
+                    title="Built-in extensions"
                     hint="Extensions that ship with Kothar. Turn on what you want; each one with settings has a page in Settings."
                     optional
                   >
@@ -184,7 +150,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Step
                     n={4}
                     title="Marketplace"
-                    hint="Themes and community extensions made by other people. Community extensions also need their own switch in Settings → Community hub."
+                    hint="Themes and community extensions made by other people. Community extensions also need their own switch in Settings → Community extensions."
                     optional
                   >
                     <div className="flex flex-wrap items-center gap-x-16 gap-y-8">
@@ -214,12 +180,11 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     </div>
                   </Step>
                 </ol>
-                <div className="flex justify-end gap-8 pr-14">
-                  <Hint text="Settings → Engines opens Get started again.">
-                    <Dialog.Close asChild>
-                      <Button variant={done ? 'primary' : 'default'}>{done ? 'Done' : 'Close'}</Button>
-                    </Dialog.Close>
-                  </Hint>
+                <div className="flex flex-wrap items-center justify-end gap-x-12 gap-y-8 pr-14">
+                  <span className="text-sm text-muted">Reopen from Settings → Engines.</span>
+                  <Dialog.Close asChild>
+                    <Button variant={done ? 'primary' : 'default'}>{done ? 'Done' : 'Close'}</Button>
+                  </Dialog.Close>
                 </div>
               </m.div>
             </Dialog.Content>
@@ -230,9 +195,18 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
   )
 }
 
-type StepProps = { n: number; title: string; hint?: string; done?: boolean; optional?: boolean; children: ReactNode }
+type StepProps = {
+  n: number
+  title: string
+  hint?: string
+  /** What the step is for, in a few words, shown under its title. */
+  about?: string
+  done?: boolean
+  optional?: boolean
+  children: ReactNode
+}
 
-function Step({ n, title, hint, done = false, optional = false, children }: StepProps) {
+function Step({ n, title, hint, about, done = false, optional = false, children }: StepProps) {
   const heading = <span className="font-semibold">{title}</span>
   return (
     <li className="flex gap-10" aria-label={`${title}${done ? ', done' : ''}`}>
@@ -248,6 +222,7 @@ function Step({ n, title, hint, done = false, optional = false, children }: Step
           {optional && <span className="text-sm text-muted">Optional</span>}
           {done && <span className="text-sm text-green">Done</span>}
         </div>
+        {about && <p className="-mt-6 text-sm text-muted">{about}</p>}
         {children}
       </div>
     </li>
@@ -265,16 +240,17 @@ type EngineLineProps = {
 
 function EngineLine({ engine, state, canSignIn, connected, signIn, turnOn }: EngineLineProps) {
   const name = engineName(engine)
-  const status = STATUS[state]
-  // The adapter's install command; without one (an ACP agent), what detection said, such as "x not found".
-  const install = state === 'missing' ? engine.install : undefined
+  // Without an install command (an ACP agent), what detection said, such as "x not found".
+  const install = state === 'missing' && !!engine.install
   const note = state === 'missing' && !install ? engine.detail : state === 'signedOut' && !canSignIn ? engine.detail : undefined
   return (
     <li className="flex flex-col gap-6 py-10 not-first:border-t" aria-label={name}>
       <div className="flex flex-wrap items-center gap-x-12 gap-y-6">
         <span className="min-w-0 flex-1 wrap-anywhere">
           {name}
-          <span className={`ml-8 text-sm ${status.tone}`}>{status.text}</span>
+          <span className="ml-8">
+            <EngineStatus state={state} />
+          </span>
         </span>
         {state === 'signedOut' && canSignIn && (
           <Button size="small" disabled={!connected} onClick={signIn}>
@@ -287,14 +263,7 @@ function EngineLine({ engine, state, canSignIn, connected, signIn, turnOn }: Eng
           </Button>
         )}
       </div>
-      {install && (
-        <div className="flex items-center gap-6 rounded border bg-panel py-2 pr-2 pl-8">
-          <code className="min-w-0 flex-1 truncate font-mono text-sm" title={install}>
-            {install}
-          </code>
-          <CopyButton text={install} label={`Copy the command that installs ${name}`} className="opacity-100!" />
-        </div>
-      )}
+      {install && <InstallCommand engine={engine} />}
       {note && <span className="text-sm text-muted wrap-anywhere">{note}</span>}
     </li>
   )
@@ -318,7 +287,7 @@ function CoreExtensions({ extensions, connected, send, openSettings }: CoreExten
         <Chevron />
         {on} of {extensions.length} on
       </summary>
-      <ul className="mt-8 flex flex-col rounded-lg border bg-bg px-12" aria-label="Core extensions">
+      <ul className="mt-8 flex flex-col rounded-lg border bg-bg px-12" aria-label="Built-in extensions">
         {extensions.map((extension) => (
           <ExtensionLine
             key={extension.id}
