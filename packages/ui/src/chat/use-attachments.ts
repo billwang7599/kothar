@@ -17,14 +17,19 @@ import { dropUpload, uploadFile, UploadRefused, type FileUpload } from '../conne
 import { confirm } from '../controls.tsx'
 import { formatBytes } from '../format.ts'
 import type { Pending } from './attachments.tsx'
-import { forgetLocal, pendingOf, setPendingOf, subscribePending, uploading } from '../pending-attachments.ts'
+import { cutOff, forgetLocal, pendingOf, setPendingOf, subscribePending, uploading } from '../pending-attachments.ts'
+import { keptUploads, type UploadKeeper } from './kept-uploads.ts'
 
 export type AttachmentDeps = {
   upload: (file: Blob, onProgress: (fraction: number) => void) => FileUpload
   drop: (id: string) => void
   confirm: (request: { text: string; body: string; ok: string }) => Promise<boolean>
+  /** Holds a chat's files while they upload, so a reload can restart them. */
+  keeper?: UploadKeeper
 }
-const WINDOW_DEPS: AttachmentDeps = { upload: uploadFile, drop: dropUpload, confirm }
+const WINDOW_DEPS: AttachmentDeps = { upload: uploadFile, drop: dropUpload, confirm, keeper: keptUploads }
+/** Cut-off uploads being looked up again, so two mounts don't restart one twice. */
+const resuming = new Set<string>()
 
 /** What a waiting file sends: its contents inline or its upload's id; undefined while it's still uploading. */
 export function uploadOf(p: Pending): Upload | undefined {
@@ -63,8 +68,9 @@ const readBase64 = (file: Blob) =>
   })
 
 /** Lets go of files no message will take: their previews, their uploads streaming, and (drop) what they staged. */
-export function letGo(removed: Pending[], drop: boolean, deps: Pick<AttachmentDeps, 'drop'> = WINDOW_DEPS) {
+export function letGo(removed: Pending[], drop: boolean, deps: Pick<AttachmentDeps, 'drop' | 'keeper'> = WINDOW_DEPS) {
   for (const p of removed) {
+    deps.keeper?.forget(p.id)
     if (p.preview) URL.revokeObjectURL(p.preview)
     uploading.get(p.id)?.abort()
     uploading.delete(p.id)
@@ -99,6 +105,45 @@ export function useAttachments(
 
   const update = (id: string, change: Partial<Pending>) =>
     setPending((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)))
+  /** Streams a waiting file to the core, held by the keeper (for a chat) until it's there. */
+  const stream = (id: string, file: Blob, name: string, preview: string | undefined) => {
+    if (chatId !== undefined) deps.keeper?.keep(id, file)
+    const upload = deps.upload(file, (progress) => update(id, { progress }))
+    uploading.set(id, upload)
+    void upload.done.then(
+      ({ id: uploadId }) => {
+        deps.keeper?.forget(id)
+        // Removed while it streamed: the core keeps it only until it's told.
+        if (!uploading.delete(id)) return deps.drop(uploadId)
+        update(id, { uploadId, progress: undefined })
+      },
+      (error: unknown) => {
+        deps.keeper?.forget(id)
+        if (!uploading.delete(id)) return
+        if (preview) URL.revokeObjectURL(preview)
+        setPending((list) => list.filter((p) => p.id !== id))
+        // The core's own refusal (its limit changed since attach) says why; anything else, just that it failed.
+        notify(error instanceof UploadRefused ? `${name}: ${error.message}` : `Could not upload ${name}`)
+      },
+    )
+  }
+  useEffect(() => {
+    if (chatId === undefined || !deps.keeper) return
+    const keeper = deps.keeper
+    for (const p of pendingOf(chatId)) {
+      if (!cutOff(p) || uploading.has(p.id) || resuming.has(p.id)) continue
+      resuming.add(p.id)
+      void keeper.get(p.id).then((file) => {
+        resuming.delete(p.id)
+        if (!pendingOf(chatId).some((q) => q.id === p.id)) return
+        if (!file) return setPendingOf(chatId, (list) => list.map((q) => (q.id === p.id ? { ...q, lost: true, progress: undefined } : q)))
+        const preview = IMAGE_TYPES.includes(p.mimeType) ? URL.createObjectURL(file) : undefined
+        setPendingOf(chatId, (list) => list.map((q) => (q.id === p.id ? { ...q, preview, progress: 0 } : q)))
+        stream(p.id, file, p.name, preview)
+      })
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per chat, after a reload
+  }, [chatId])
   const unattach = (removed: Pending[]) => {
     forget(removed, true)
     const ids = new Set(removed.map((p) => p.id))
@@ -138,23 +183,8 @@ export function useAttachments(
           setPending((list) => [...list, { ...base, base64 }])
           continue
         }
-        const upload = deps.upload(file, (progress) => update(id, { progress }))
-        uploading.set(id, upload)
         setPending((list) => [...list, { ...base, progress: 0 }])
-        void upload.done.then(
-          ({ id: uploadId }) => {
-            // Removed while it streamed: the core keeps it only until it's told.
-            if (!uploading.delete(id)) return deps.drop(uploadId)
-            update(id, { uploadId, progress: undefined })
-          },
-          (error: unknown) => {
-            if (!uploading.delete(id)) return
-            if (preview) URL.revokeObjectURL(preview)
-            setPending((list) => list.filter((p) => p.id !== id))
-            // The core's own refusal (its limit changed since attach) says why; anything else, just that it failed.
-            notify(error instanceof UploadRefused ? `${name}: ${error.message}` : `Could not upload ${name}`)
-          },
-        )
+        stream(id, file, name, preview)
       } catch {
         if (preview) URL.revokeObjectURL(preview)
         notify(`Could not read ${name}`)

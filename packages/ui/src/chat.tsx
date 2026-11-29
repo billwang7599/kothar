@@ -46,7 +46,7 @@ import { ChatHeader } from './chat/header.tsx'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
-import { Composer } from './chat/composer.tsx'
+import { Composer, lostText } from './chat/composer.tsx'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { ItemView, MESSAGE_KINDS, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
@@ -366,7 +366,7 @@ export function Chat(props: ChatProps) {
     if (!canAttach || (text.trim() === '' && !pending.length)) return false
     const still = pending.find((p) => !uploadOf(p))
     if (still) {
-      props.notify(`${still.name} is still uploading. Send once it's done.`)
+      props.notify(still.lost ? lostText(still.name) : `${still.name} is still uploading. Send once it's done.`)
       return false
     }
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])

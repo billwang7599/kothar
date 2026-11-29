@@ -386,8 +386,12 @@ function SendMenu({ disabled, disabledReason, interruptAndSend }: SendMenuProps)
 
 /** A waiting file's size, or how far its upload has got; amber once it's large. */
 function sizeText(p: Pending) {
+  if (p.lost) return 'Not uploaded'
   return p.progress === undefined ? formatBytes(p.size) : `Uploading ${Math.floor(p.progress * 100)}% of ${formatBytes(p.size)}`
 }
+
+/** What the box says of a file whose upload a reload cut off, when its file couldn't be found again. */
+export const lostText = (name: string) => `${name} didn't finish uploading before the reload. Attach it again.`
 
 /** The files waiting to be sent: each with its size, their total when there are several, and warnings for large ones. */
 function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (removed: Pending[]) => void }) {
@@ -404,14 +408,14 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
                   className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
                   data-size
                 >
-                  {p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
+                  {p.lost ? 'Not uploaded' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
                 </span>
               </div>
             ) : (
               <div className={`${FILE_CHIP} h-48 bg-bg pr-20 shadow-raised`} title={p.name}>
                 <span className="flex min-w-0 flex-col leading-[1.35]">
                   <span className="truncate text-ui">{p.name}</span>
-                  <span className={`truncate text-sm ${isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
+                  <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
                     {sizeText(p)}
                   </span>
                 </span>
@@ -439,6 +443,16 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
           {warning}
         </p>
       ))}
+      {pending
+        .filter((p) => p.lost)
+        .map((p) => (
+          <div key={p.id} className="flex min-w-0 items-center gap-8" role="status">
+            <p className="min-w-0 flex-1 text-sm text-red wrap-anywhere">{lostText(p.name)}</p>
+            <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
+              Remove
+            </Button>
+          </div>
+        ))}
     </div>
   )
 }

@@ -32,12 +32,15 @@ function previewOf(p: Stored) {
   }
 }
 
+/** A file whose upload a reload cut off, until its file is found again (use-attachments.ts) or found missing. */
+export const cutOff = (p: Omit<Pending, 'preview'>) => p.base64 === undefined && p.uploadId === undefined && !p.lost
+
 function load(chatId: string): Pending[] {
   const stored = readAll()[chatId]
   if (!Array.isArray(stored)) return []
   return stored
-    .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && (p.base64 !== undefined || p.uploadId !== undefined))
-    .map((p) => ({ ...p, preview: previewOf(p) }))
+    .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string')
+    .map((p) => ({ ...p, preview: previewOf(p), ...(cutOff(p) && { progress: 0 }) }))
 }
 
 function store(chatId: string, list: Pending[]) {
@@ -45,7 +48,7 @@ function store(chatId: string, list: Pending[]) {
   let budget = STORED_BYTES
   const kept: Stored[] = []
   for (const { preview: _, progress: __, ...p } of list) {
-    if (p.uploadId !== undefined && p.base64 === undefined) kept.push(p)
+    if (p.base64 === undefined) kept.push(p)
     else if (p.base64 !== undefined && p.base64.length <= budget) {
       budget -= p.base64.length
       kept.push(p)
