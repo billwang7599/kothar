@@ -52,6 +52,16 @@ export const usePanelWidth = (panel: Panel) => usePanelWidths()[panel]
 
 const LABELS: Record<Panel, string> = { sidebar: 'Resize sidebar', context: 'Resize right panel', dock: 'Resize the panel beside the chat' }
 
+/**
+ * Where each handle's hit area sits and where its thin line shows inside it. The sidebars' 24 px areas reach 4 px
+ * back over the edge and 20 px into the side with no scrollbar; the dock clips its children, so its handle stays thin.
+ */
+const PLACES: Record<Panel, string> = {
+  sidebar: '-right-20 w-24 before:left-0',
+  context: '-left-4 w-24 before:left-3',
+  dock: 'left-0 w-5 before:left-0',
+}
+
 /** A thin handle on the panel's inner edge: drag, arrow keys, or double-click to reset. */
 export function ResizeHandle({ panel, label }: { panel: Panel; label?: string }) {
   const width = usePanelWidth(panel)
@@ -69,7 +79,7 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
       aria-valuemax={max}
       tabIndex={0}
       data-dragging={dragging || undefined}
-      className={`absolute inset-y-0 z-10 w-5 cursor-col-resize transition-[background-color] hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-dragging:bg-accent/60 ${panel === 'sidebar' ? 'right-0' : 'left-0'}`}
+      className={`absolute inset-y-0 z-10 cursor-col-resize before:absolute before:inset-y-0 before:w-5 before:transition-[background-color] hover:before:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent focus-visible:before:bg-accent/40 data-dragging:before:bg-accent/60 ${PLACES[panel]}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.preventDefault()

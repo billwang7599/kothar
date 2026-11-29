@@ -1228,7 +1228,7 @@ export function ContextPanel(props: ContextPanelProps) {
     <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Context" {...drop.handlers}>
       <ResizeHandle panel="context" />
       {drop.overlay}
-      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b px-12">
+      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b pr-12 pl-20">
         <PanelTabs
           tabs={tabs}
           active={shown}
@@ -1346,7 +1346,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
     <div className="relative flex min-h-0 flex-1 flex-col" {...ownDrop.handlers}>
       {ownDrop.overlay}
       <div
-        className="flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 pl-12"
+        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
         role="tabpanel"
         aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}

@@ -51,10 +51,11 @@ export function SidePanel({ side, overlay, children }: { side: 'left' | 'right';
   return (
     <m.div
       ref={ref}
-      className={`flex overflow-hidden ${position}`}
-      initial={{ width: 0 }}
-      animate={{ width: 'auto' }}
-      exit={{ width: 0 }}
+      className={`flex ${position}`}
+      // Clipped only while sliding, so a resize handle can reach past the edge once open.
+      initial={{ width: 0, overflow: 'hidden' }}
+      animate={{ width: 'auto', transitionEnd: { overflow: 'visible' } }}
+      exit={{ width: 0, overflow: 'hidden' }}
       {...sheet}
     >
       {children}
@@ -144,7 +145,7 @@ export function PanelToggle({ side, label, noun, open, toggle, action }: PanelTo
       <Button
         variant="ghost"
         size="icon"
-        className="grid place-items-center aria-pressed:text-text"
+        className="relative z-20 grid place-items-center aria-pressed:text-text"
         aria-label={label}
         aria-pressed={open}
         onClick={toggle}
