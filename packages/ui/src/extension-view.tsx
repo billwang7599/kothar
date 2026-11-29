@@ -61,19 +61,21 @@ export type OpenSettingsLink = (page: string, anchor?: string) => void
 export const SettingsLinkContext = createContext<OpenSettingsLink | undefined>(undefined)
 const SETTINGS_LINK = /^kothar:settings\/([^#]+)(?:#(.+))?$/
 
-function Link({ text, url }: { text: string; url: string }) {
+// small: a list row's link, in the row's smaller text.
+function Link({ text, url, small = false }: { text: string; url: string; small?: boolean }) {
   const open = useContext(SettingsLinkContext)
   const settings = url.match(SETTINGS_LINK)
+  const size = small ? ' text-xs' : ''
   if (settings) {
-    if (!open) return <span className="w-fit text-muted">{text}</span>
+    if (!open) return <span className={`w-fit text-muted${size}`}>{text}</span>
     return (
-      <button type="button" className="min-h-24 w-fit text-left text-accent hover:underline" onClick={() => open(settings[1]!, settings[2])}>
+      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} onClick={() => open(settings[1]!, settings[2])}>
         {text}
       </button>
     )
   }
   return (
-    <a className="w-fit min-w-0 max-w-full text-accent wrap-anywhere hover:underline" href={url} target="_blank" rel="noreferrer">
+    <a className={`w-fit min-w-0 max-w-full text-accent wrap-anywhere hover:underline${size}`} href={url} target="_blank" rel="noreferrer">
       {text}
     </a>
   )
@@ -520,11 +522,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             {actions && (
               <span className="flex shrink-0 items-center gap-8 pt-2" data-row-actions>
                 {item.button && <RowButton button={item.button} act={act} />}
-                {item.link && (
-                  <a className="text-xs text-accent hover:underline" href={item.link.url} target="_blank" rel="noreferrer">
-                    {item.link.text}
-                  </a>
-                )}
+                {item.link && <Link text={item.link.text} url={item.link.url} small />}
               </span>
             )}
           </li>

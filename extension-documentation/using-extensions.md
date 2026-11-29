@@ -226,8 +226,9 @@ Deep Research answers a question from many web sources and writes a report with 
 
 Engines retry short drops on their own. When a drop lasts longer, the turn ends with an error, and Reconnect takes over:
 
-- The chat shows **waiting**, with "Offline: will continue when the connection is back" above the composer. A
-  worker's bar shows in its space too, and the worker doesn't report to its lead yet.
+- The chat shows **waiting**, with a bar above the composer that says when it checks again and when it gives up, such
+  as "Offline. Checking again in 40 s (gives up at 6:30 PM)". A worker's bar shows in its space too, and the worker
+  doesn't report to its lead yet.
 - Kothar checks whether the engine's API answers after 5 seconds, then twice as long each time, up to every 5 minutes.
   Once it answers, the chat continues the turn where it stopped, with its memory.
 - An overloaded or unavailable service (errors like 529 or 503) waits the same way, without the network check.
@@ -248,7 +249,7 @@ or the address of a remote server (Streamable HTTP, or SSE for an address ending
 - **Kothar is the only MCP client.** Kothar starts or reaches each server itself, and offers its tools to the chat's
   agent through Kothar's own MCP server, named `<server>__<tool>` (such as `github__create_issue`). Claude Code,
   Codex, OpenCode and pi all get them the same way, and none of them is handed the server or its keys.
-- **Off until you turn it on.** A server runs nothing until you switch it on. A server that runs on your Mac shows the
+- **Off until you turn it on.** A server runs nothing until you switch it on: **Add** says so beside it. A server that runs on your Mac shows the
   exact command and who publishes it (**official**, or **community** for one its maker didn't publish) and asks before
   it's turned on.
 - **Keys** (API keys and tokens) are kept in `extensions/mcp/secrets.json` in your garage, readable by you only. They're
@@ -261,15 +262,18 @@ or the address of a remote server (Streamable HTTP, or SSE for an address ending
   uses PKCE, a resource indicator and a state check. The sign-in is kept with your keys in `secrets.json` and refreshed
   before it expires. If the server refuses a refresh, the card says **Needs sign-in**. **Sign out** forgets it. A server
   that doesn't let other apps register (as GitHub's and Slack's don't) says so: use a token for it instead.
-- **Permissions.** Each call to a server's tool shows Kothar's permission card in the chat. A server's **⋯** menu can
-  let its read-only tools run without asking, or all its tools; the Activity records which rule answered. A read-only
+- **Permissions.** Each call to a server's tool shows Kothar's permission card in the chat. A server's **Ask before
+  calls** picker (**Every call**, **All but read-only**, **Never**) can let its read-only tools run without asking, or
+  all its tools; the Activity records which rule answered. A read-only
   turn (Plan) refuses tools that aren't marked read-only.
-- **Where it's on.** Each server is on for all spaces or the ones you tick in its **⋯** menu. A chat's **MCP** tab turns
-  one off for that chat alone. Changes count from the chat's next message, since the engine lists tools once per
+- **Where it's on.** Each server's **Spaces** picker puts it in all spaces, or in the chosen spaces listed under it. A
+  chat's **MCP** tab turns one off for that chat alone, and a failing server there says what failed, with **Fix in
+  Settings**. Changes count from the chat's next message, since the engine lists tools once per
   message; a tool switched off is refused at once.
 - **Running.** A server starts the first time it's needed and stops after it's been idle a while (10 minutes; change it
   on the page). If it crashes, the next call starts it again after a short pause; after 5 crashes in a row it stays
-  stopped until you press **Restart**. **Test connection** starts it, lists its tools and stops it.
+  stopped until you press **Restart**. **Test connection** starts it, lists its tools and stops it; what it found
+  shows in the server's card, by the button.
 - **Activity.** The Inspector's Activity lists each server start, stop, crash and failure, and each tool call with its
   server, input, result and time, and each sign-in started, finished, failed, refreshed or signed out (never a token).
 - **Many tools cost tokens.** Every tool's description is sent with every message. Past 60 tools across your servers,
