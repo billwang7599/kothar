@@ -2,7 +2,7 @@
 
 ## Panels
 
-`panels` adds tabs to the right sidebar, beside **General** and **Context**, or popups over the chat. Each sidebar has a row of icons. The first one is fixed (**Spaces** on the left, **General** on the right), and the user can drag any other icon along its row or onto the other sidebar's row; the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
+`panels` adds tabs to the right sidebar, beside **General** and **Context**, or popups over the chat. Each sidebar has a row of icons: its tabs, which show a panel in the sidebar, then a hairline, then its launchers, which open a popup or a dock. The first icon is fixed (**Spaces** on the left, **General** on the right), and so is the left row's **Inbox**, first among its launchers. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
 in the window. It returns its UI as data, a **view**, and Kothar draws it with its own controls. So a panel looks like
 the rest of Kothar in every theme, and runs no code in the window.
 
@@ -62,7 +62,7 @@ A `ExtensionPanel` has:
 | `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Appearance → Advanced → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
-| `launcher` | Optional. `true` gives a popup or a tab-less dock an icon in the left sidebar's row, after **Spaces**, that opens it. (A tab already has an icon.) The user can keep launchers as rows at the bottom, above Settings, or hide them, in **Settings → Appearance → Extension launchers**. |
+| `launcher` | Optional. `true` gives a popup or a tab-less dock an icon in the left sidebar's row, among the launchers after the hairline, that opens it. (A tab already has an icon.) The user can keep launchers as rows at the bottom, above Settings, or hide them, in **Settings → Appearance → Extension launchers**. |
 
 When the panel redraws:
 
