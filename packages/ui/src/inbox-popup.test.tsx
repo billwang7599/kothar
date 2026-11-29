@@ -112,11 +112,11 @@ test('answering in the Inbox resolves the chat’s card too, with one respond se
   render([answered(a, 'allowed')])
   expect(buttonIn(inChat(), 'Approve')).toBeUndefined()
   expect(popup()!.querySelector('[data-inbox-entry]')).toBeNull()
-  const folded = popup()!.querySelector('[aria-label="Just answered"]')!
+  const folded = popup()!.querySelector('[data-inbox-folded]')!
   expect(folded.textContent).toContain('Approved')
   expect(folded.textContent).toContain('Payments')
   act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
-  expect(popup()!.querySelector('[aria-label="Just answered"]')).toBeNull()
+  expect(popup()!.querySelector('[data-inbox-folded]')).toBeNull()
   expect(popup()!.textContent).toContain('Nothing needs you.')
 })
 
@@ -128,7 +128,7 @@ test('answering in the chat takes the card out of the Inbox, with one respond se
   expect(sent).toEqual([{ type: 'permission.respond', chatId: 'a', requestId: 'r1', allow: false }])
   render([answered(a, 'denied')])
   expect(popup()!.querySelector('[data-inbox-entry]')).toBeNull()
-  expect(popup()!.querySelector('[aria-label="Just answered"]')!.textContent).toContain('Denied')
+  expect(popup()!.querySelector('[data-inbox-folded]')!.textContent).toContain('Denied')
 })
 
 test('the empty state', () => {

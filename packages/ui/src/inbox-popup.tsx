@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { m } from 'motion/react'
 import type { ClientMessage } from '@kothar/core/shared'
 import { Button } from './controls.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
@@ -36,7 +36,7 @@ type InboxProps = {
   select: (chatId: string) => void
 }
 
-type Folded = { key: string; where: string; words: string }
+type Folded = { entry: InboxEntry; words: string }
 
 const cardSelector = (entry: InboxEntry) =>
   entry.kind === 'wait'
@@ -84,10 +84,10 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
     const gone = before.current.filter((e) => !entries.some((n) => n.key === e.key))
     before.current = entries
     if (!open || !gone.length) return
-    setFolded((list) => [...list, ...gone.map((e) => ({ key: e.key, where: whereFrom(e), words: answeredWords(e, chats) }))])
+    setFolded((list) => [...list, ...gone.map((e) => ({ entry: e, words: answeredWords(e, chats) }))])
     const timer = setTimeout(() => {
       timers.current.delete(timer)
-      setFolded((list) => list.filter((f) => !gone.some((e) => e.key === f.key)))
+      setFolded((list) => list.filter((f) => !gone.some((e) => e.key === f.entry.key)))
     }, FOLDED_MS)
     timers.current.add(timer)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- by the entries' keys: the arrays are new on every message
@@ -100,7 +100,10 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
     if (open) handedOff.current = false
     else setFolded([])
   }, [open])
-  const groups = inboxGroups(entries)
+  const words = new Map(folded.map((f) => [f.entry.key, f.words]))
+  // An answered card keeps its place as one line until it leaves.
+  const shown = [...entries, ...folded.map((f) => f.entry).filter((e) => !entries.some((n) => n.key === e.key))].sort((a, b) => a.since - b.since)
+  const groups = inboxGroups(shown)
   const goTo = (entry: InboxEntry) => {
     handedOff.current = true
     openPopup(null)
@@ -112,34 +115,28 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
       <InboxAnnouncer count={entries.length} />
       <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current}>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" data-inbox>
-          {folded.length > 0 && (
-            <ul aria-label="Just answered" className="mx-auto mb-12 flex w-full max-w-column flex-col gap-6">
-              <AnimatePresence initial={false}>
-                {folded.map((f) => (
-                  <m.li
-                    key={f.key}
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="flex min-w-0 items-center gap-8 overflow-hidden rounded-lg border px-14 py-8 text-sm text-muted"
-                    role="status"
-                  >
-                    <strong className="shrink-0 font-semibold text-text">{f.words}</strong>
-                    <span className="min-w-0 truncate">{f.where}</span>
-                  </m.li>
-                ))}
-              </AnimatePresence>
-            </ul>
-          )}
           {groups.length === 0 ? (
-            folded.length === 0 && <p className="m-auto text-center text-muted">{NOTHING_WAITS}</p>
+            <p className="m-auto text-center text-muted">{NOTHING_WAITS}</p>
           ) : (
             <div className="mx-auto flex w-full max-w-column flex-col gap-20">
               {groups.map((group) => (
                 <section key={group.space.id} aria-label={group.space.name} className="flex min-w-0 flex-col gap-10">
                   <h3 className="label-k truncate text-faint">{group.space.name}</h3>
                   <ul className="flex flex-col gap-16">
-                    {group.entries.map((entry) => (
+                    {group.entries.map((entry) =>
+                      words.has(entry.key) ? (
+                        <m.li
+                          key={entry.key}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          className="flex min-w-0 items-center gap-8 rounded-lg border px-14 py-8 text-sm text-muted"
+                          role="status"
+                          data-inbox-folded={entry.key}
+                        >
+                          <strong className="shrink-0 font-semibold text-text">{words.get(entry.key)}</strong>
+                          <span className="min-w-0 truncate">{whereFrom(entry)}</span>
+                        </m.li>
+                      ) : (
                       <li key={entry.key} className="flex min-w-0 flex-col gap-6" data-inbox-entry={entry.key}>
                         <div className="flex min-w-0 items-center gap-8 text-sm">
                           <span className="min-w-0 flex-1 truncate">
@@ -157,7 +154,8 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
                         )}
                         <InboxCard entry={entry} connected={connected} send={send} />
                       </li>
-                    ))}
+                      ),
+                    )}
                   </ul>
                 </section>
               ))}
@@ -172,7 +170,12 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
 function InboxCard({ entry, connected, send }: { entry: InboxEntry; connected: boolean; send: (m: ClientMessage) => void }) {
   if (entry.kind === 'permission') return <PermissionPrompt permission={entry.permission} chat={entry.chat} connected={connected} send={send} />
   if (entry.kind === 'question') return <QuestionCard item={entry.question} chat={entry.chat} connected={connected} send={send} />
-  return <Waits chat={entry.chat} waits={[{ chat: entry.chat, wait: entry.wait }]} connected={connected} send={send} />
+  return (
+    // The bar's list keeps the chat column's width and margins; here it fills the card's width like the others.
+    <div className="[&>ul]:mx-0 [&>ul]:mb-0 [&>ul]:max-w-none">
+      <Waits chat={entry.chat} waits={[{ chat: entry.chat, wait: entry.wait }]} connected={connected} send={send} />
+    </div>
+  )
 }
 
 /** A polite live region that says so when more cards need the user; it stays quiet when the count goes down. */
