@@ -239,7 +239,11 @@ export function openProtocol(deps: ProtocolDeps) {
       const chat = chatFor(message.chatId)
       const removed = chat.queue.find((q) => q.id === message.id)
       if (!removed) return
-      if (removed.steering) throw new Error('That message is already with the engine, so it can no longer be taken back')
+      if (removed.steering) {
+        if (!removed.takeBack || !chat.session?.unsteer) throw new Error('That message is already with the engine, so it can no longer be taken back')
+        ;(chat.takenBack ??= new Map()).set(removed.id, removed)
+        return chat.session.unsteer(removed.id)
+      }
       for (const { path } of removed.attachments ?? []) rmSync(path, { force: true })
       return deps.setQueue(chat, chat.queue.filter((q) => q !== removed))
     },

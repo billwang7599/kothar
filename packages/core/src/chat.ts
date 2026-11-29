@@ -22,6 +22,8 @@ export type Chat = {
   held?: { error?: string }
   mcpToken?: string
   queue: QueuedMessage[]
+  // Steers the user took back during the running turn, by id: logged after all if the engine says the turn took one in.
+  takenBack?: Map<string, QueuedMessage>
   turns: number
   // The account and model the running turn started on, and the limit it ran into, if any.
   account?: string

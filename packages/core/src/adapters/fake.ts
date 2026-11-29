@@ -221,6 +221,11 @@ export function createFakeAdapter(
             if (active) steers.push(id)
             else emit({ type: 'steer.returned', id })
           },
+          unsteer(id: string) {
+            if (!steers.includes(id)) return
+            steers = steers.filter((s) => s !== id)
+            emit({ type: 'steer.returned', id })
+          },
         }),
       }
     },

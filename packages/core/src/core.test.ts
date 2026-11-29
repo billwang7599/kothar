@@ -2624,9 +2624,6 @@ describe('steering', () => {
     await until(() => statusOf(t.core, chat.id) === 'waiting')
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'use y instead', steer: true })
     expect(queued(t.core, chat.id)).toMatchObject([{ text: 'use y instead', steering: true }])
-    expect(() => t.handle({ type: 'chat.unqueue', chatId: chat.id, id: queued(t.core, chat.id)[0]!.id })).toThrow(
-      /already with the engine/,
-    )
 
     const request = entriesOf(t.core, chat.id).find((e) => e.type === 'permission.requested')
     if (request?.type !== 'permission.requested') throw new Error('no request')

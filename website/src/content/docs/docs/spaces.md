@@ -24,9 +24,13 @@ messages are saved and sent when Kothar starts again.
 
 ## While a turn runs
 
-- **Enter** steers your message into the running turn at its next step, on engines that support it.
+- **Enter** steers your message into the running turn at its next step, on engines that support it. On other
+  engines, and while the turn is stopping, it queues the message until the turn ends. The button beside Stop says
+  which: **Steer** or **Queue**.
 - **⌥Enter** queues it until the turn ends.
-- **⌘Enter** interrupts and sends.
+- **⌘Enter**, or **Interrupt and send** in the **⋯** beside Stop, interrupts and sends.
+- Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
+  the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).
 - **Stop** asks the engine to stop.
 
 ## Context

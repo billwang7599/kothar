@@ -35,7 +35,7 @@ export function readQueue(dir: string): QueuedMessage[] {
   if (!Array.isArray(saved)) return []
   return saved.flatMap((item): QueuedMessage[] => {
     if (!isRecord(item) || typeof item.id !== 'string' || typeof item.text !== 'string') return []
-    const { steering: _, ...message } = item as QueuedMessage
+    const { steering: _, takeBack: __, ...message } = item as QueuedMessage
     return [message]
   })
 }

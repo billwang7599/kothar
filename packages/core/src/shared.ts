@@ -225,6 +225,9 @@ export interface Session {
   // Steering: hands the running turn a message to take in at its next tool boundary. The session later emits
   // steer.landed (where it entered the turn) or steer.returned (not taken in) for the id. Only engines that can.
   steer?(id: string, text: string, images?: ImageInput[]): void
+  // Asks the engine to drop a steered message it hasn't taken in: it answers steer.returned if it did, or steer.landed
+  // if the turn took the message in first.
+  unsteer?(id: string): void
   close(): void
 }
 
@@ -713,13 +716,15 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // changesText), so the lead knows there's work to review.
 export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[] }
 
-// steering: handed to the running turn, waiting for its next tool boundary; it can't be taken back.
+// steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
+// drop it (Session.unsteer), so chat.unqueue takes it back.
 export type QueuedMessage = {
   id: string
   text: string
   attachments?: Attachment[]
   report?: WorkerReport
   steering?: true
+  takeBack?: true
   // The composer mode the user sent it with (extension id and toggle id, as composer-toggles.ts's modeKey).
   modes?: string[]
 }

@@ -1041,26 +1041,33 @@ export function openTurns(deps: TurnDeps) {
     for (const mode of message.modes ?? []) (chat.modes ??= new Set()).add(mode)
     const sent = withAttachments(text ? transformed('transformMessage', chat, withModePrefixes(chat, text)) : text, attachments)
     const images = imagesFor(adapter, attachments)
-    setQueue(chat, [...chat.queue, { id, ...message, steering: true }])
+    setQueue(chat, [...chat.queue, { id, ...message, steering: true, ...(session.unsteer && { takeBack: true as const }) }])
     session.steer!(id, sent, images)
     if (deps.turnSent && chat.sentTurn) deps.turnSent(chat, { kind: 'steer', turn: chat.sentTurn, text: sent, engine: adapter.id })
   }
 
   // Logged where the engine took it in, between a tool's result and the rest of the turn.
   const landSteer = (chat: Chat, id: string, at: string) => {
-    const landed = chat.queue.find((q) => q.id === id && q.steering)
+    const landed = chat.queue.find((q) => q.id === id && q.steering) ?? chat.takenBack?.get(id)
     if (!landed) return
+    chat.takenBack?.delete(id)
     setQueue(chat, chat.queue.filter((q) => q !== landed))
     const { text, attachments } = landed
     append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), midTurn: true })
   }
 
-  // A steered message the turn didn't take in goes back to the front of the queue, as typed. Without an id, every one.
+  // A steered message the turn didn't take in goes back to the front of the queue, as typed, unless the user took it
+  // back. Without an id, every one.
   const unsteer = (chat: Chat, id?: string) => {
-    const back = chat.queue.filter((q) => q.steering && (id === undefined || q.id === id))
-    if (!back.length) return
-    const plain = back.map(({ steering, ...q }) => q)
-    setQueue(chat, [...plain, ...chat.queue.filter((q) => !back.includes(q))])
+    const returned = chat.queue.filter((q) => q.steering && (id === undefined || q.id === id))
+    const dropped = returned.filter((q) => chat.takenBack?.has(q.id))
+    if (id === undefined) {
+      for (const { path } of [...(chat.takenBack?.values() ?? [])].flatMap((q) => q.attachments ?? [])) rmSync(path, { force: true })
+      chat.takenBack = undefined
+    }
+    if (!returned.length) return
+    const plain = returned.filter((q) => !dropped.includes(q)).map(({ steering, takeBack, ...q }) => q)
+    setQueue(chat, [...plain, ...chat.queue.filter((q) => !returned.includes(q))])
   }
 
   // Kept on disk too (queue-store.ts), so a quit or a crash doesn't lose it. A chat whose folder is gone keeps it in
