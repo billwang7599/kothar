@@ -57,6 +57,8 @@ const actions: ShortcutAction[] = [
   { id: 'toggleContextPanel', label: 'Show or hide the right sidebar', defaultKeys: 'Mod+]', menu: true },
   // Off macOS, Ctrl+Shift+I opens the developer tools.
   { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Alt+Shift+I' },
+  // Only moves focus; approving takes Enter after it. The message box and the browsers leave ⌘⇧↩ (Ctrl+Shift+Enter) free.
+  { id: 'waitingCard', label: 'Go to the card waiting for you', defaultKeys: 'Mod+Shift+Enter' },
   // Apple Mail's key for quoting.
   { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },

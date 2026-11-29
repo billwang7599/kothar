@@ -1,8 +1,10 @@
 // A question an agent asks, answered by picking options (or typing Other) and Submit.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Hint } from '../controls.tsx'
 import type { Item } from '../state.ts'
-import { unansweredWords, type PromptProps } from './permission.tsx'
+import { jumpHint, unansweredWords, type PromptProps } from './permission.tsx'
+import { useBindings } from '../shortcuts.ts'
+import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 type QuestionItem = Extract<Item, { kind: 'question' }>
 
@@ -46,6 +48,9 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
   // Before the last question the main button is Next; on the last it's Submit.
   const last = shown === questions.length - 1
   const answered = answerOf(shown).length > 0
+  const questionId = useId()
+  const jump = jumpHint(useBindings().waitingCard)
+  const canGoOn = live && answered
 
   const choose = (n: number) => {
     const mine = picked[shown]!
@@ -112,10 +117,13 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
     <div
       ref={cardRef}
       role="group"
-      aria-label="Question"
+      aria-labelledby={questionId}
+      tabIndex={-1}
+      data-question
       data-chat={chat.id}
       data-request={item.requestId}
-      className="flex flex-col gap-10 rounded-lg border border-l-3 border-l-accent bg-panel px-14 py-12 shadow-raised"
+      {...(live && { [WAITING_CARD]: '' })}
+      className="flex flex-col gap-10 rounded-lg border border-l-3 border-l-accent bg-panel px-14 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
     >
       {questions.length > 1 && (
         <div role="tablist" aria-label="Questions" className="-mx-6 -mt-2 flex flex-wrap gap-2">
@@ -138,7 +146,9 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
           ))}
         </div>
       )}
-      <div className="text-body leading-[1.5]">{question.question}</div>
+      <div id={questionId} className="text-body leading-[1.5]">
+        {question.question}
+      </div>
       <div
         role={question.multiSelect ? 'group' : 'radiogroup'}
         aria-label={question.header}
@@ -155,6 +165,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
               aria-checked={on}
               data-label={other ? 'Other' : choice.label}
               disabled={!live}
+              {...(n === 0 && live && !canGoOn && { [CARD_FOCUS]: '' })}
               className="flex w-full items-start gap-10 border-t px-10 py-8 text-left transition-colors first:border-t-0 enabled:hover:bg-raised aria-checked:bg-accent/8 disabled:text-muted"
               onClick={() => choose(n)}
             >
@@ -192,7 +203,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
             </Hint>
           )}
           <Hint
-            text={`${last ? 'Enter to submit' : 'Enter for the next question'} · 1–${otherAt + 1} to pick${questions.length > 1 ? ' · ←→ switch questions' : ''}`}
+            text={`${last ? 'Enter to submit' : 'Enter for the next question'} · 1–${otherAt + 1} to pick${questions.length > 1 ? ' · ←→ switch questions' : ''}${jump ? ` · ${jump}` : ''}`}
           >
             <span className="flex">
               <Button
@@ -200,6 +211,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
                 data-action
                 className="disabled:pointer-events-none"
                 disabled={!live || (!last && !answered)}
+                {...(canGoOn && { [CARD_FOCUS]: '' })}
                 onClick={last ? submit : next}
               >
                 {last ? 'Submit' : 'Next'}

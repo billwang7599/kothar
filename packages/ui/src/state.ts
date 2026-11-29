@@ -48,6 +48,9 @@ export type Permission = {
   toolKind: ToolKind
   summary: string
   input: unknown
+  // The edit's or read's path and the command, as the engine gave them, for the card's lead line.
+  path?: string
+  command?: string
   outcome: 'pending' | 'allowed' | 'denied' | 'cancelled'
   auto?: true
   // The SSH server the card offers to always allow (the core's sshHost on the request).
@@ -299,13 +302,15 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           : i,
       )
     case 'permission.requested': {
-      const { requestId, name, kind: toolKind, summary, input, toolId, sshHost, buttons } = entry
+      const { requestId, name, kind: toolKind, summary, input, toolId, sshHost, buttons, path, command } = entry
       const permission: Permission = {
         requestId,
         name,
         toolKind,
         summary,
         input,
+        ...(path !== undefined && { path }),
+        ...(command !== undefined && { command }),
         outcome: 'pending',
         ...(sshHost && { sshHost }),
         ...(buttons && { buttons }),

@@ -24,6 +24,7 @@ import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
 import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
 import { inboxEntries, openNotice, toggleInbox } from './inbox.ts'
+import { waitingCardKeys } from './chat/waiting-card.ts'
 import { InboxPopup } from './inbox-popup.tsx'
 import { placedLaunchers, useLauncherPlace } from './launchers.ts'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, showsFor, useDock } from './panel-tab.ts'
@@ -347,6 +348,7 @@ function App() {
     ...(window.kothar && { newSpaceFromFolder: () => void newChatFromFolder() }),
     ...(!settingsOpen && !marketplace && !getStarted && panelKeys),
     ...(!settingsOpen && !marketplace && !getStarted && { inbox: toggleInbox }),
+    ...waitingCardKeys(settingsOpen || marketplace || getStarted, state.chats),
   }
   useShortcuts(shortcuts)
   const keys = useBindings()

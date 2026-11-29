@@ -684,7 +684,7 @@ const question = (change: Partial<QuestionItem> = {}): Item => ({
   outcome: 'pending',
   ...change,
 })
-const card = () => container.querySelector<HTMLElement>('[aria-label="Question"]')
+const card = () => container.querySelector<HTMLElement>('[data-question]')
 const press = (key: string, target: Element = document.body) =>
   act(() => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
@@ -1060,8 +1060,8 @@ test("a worker's permission request waits in its space, which answers it and tur
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY], draft: 'More' }
   render(space, (m) => sent.push(m), { chats: [worker()] })
-  const card = () => container.querySelector('[aria-label="Request from worker Fix tests"]')
-  expect(card()!.textContent).toContain('Worker Fix tests wants to run Bash')
+  const card = () => container.querySelector('[aria-label="Worker requests"] [role="group"]')
+  expect(card()!.textContent).toContain('Worker Fix tests: Run')
   expect(card()!.textContent).toContain('rm -rf build')
   scrollTo(0)
   grow(JUMP_BELOW_PX * 3)

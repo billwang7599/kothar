@@ -6,6 +6,14 @@ description: The sandbox, folder modes, permission switches, Allow all, read-onl
 Kothar decides what an agent may do without asking. Anything else shows a card in the chat with **Approve** and
 **Deny**. Every tool row then shows its verdict, and an automatic answer says which rule made it.
 
+The card's first line says what the agent wants and where, such as "Run `git push` in storefront", and the line under
+it says why it asks. **Approve** allows only this once. Screen readers hear "Approval needed: …" when a card arrives in
+the open chat.
+
+From the keyboard, **⌘⇧↩** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card waiting in the open chat and
+focuses **Approve**; press **Enter** to approve. On a red card, such as **Forget**, it focuses the safe button instead.
+With nothing waiting in the open chat, it opens the Inbox. **Shift+Tab** from the message box also reaches the card.
+
 ## The sandbox (macOS)
 
 Agents work in a sandboxed work folder. A space's agent writes only in its own folder in the work folder, in its git

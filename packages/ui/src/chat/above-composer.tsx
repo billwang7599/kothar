@@ -9,6 +9,7 @@ import type { SettingsPage } from '../settings.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
 import { PermissionPrompt } from './permission.tsx'
+import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 type Send = (m: ClientMessage) => void
 type Engine = State['engines'][number]
@@ -146,9 +147,11 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
     <ul className="mx-auto mb-8 flex max-w-column flex-col gap-8" aria-label="Waiting for you">
       {shown.map((item) => {
         const { chat: of, wait } = item
+        const lands = wait.buttons.findIndex((b) => b.primary)
         return (
           <li
             key={`${of.id}-${wait.extension}`}
+            {...{ [WAITING_CARD]: '' }}
             className="flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised"
           >
             <span className="min-w-0 flex-1 text-body">
@@ -159,9 +162,10 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
               )}
               {wait.text}
             </span>
-            {wait.buttons.map((button) => (
+            {wait.buttons.map((button, n) => (
               <Hint key={button.id} text={button.hint}>
                 <Button
+                  {...(n === Math.max(lands, 0) && { [CARD_FOCUS]: '' })}
                   size="small"
                   variant={button.primary ? 'primary' : 'default'}
                   disabled={!connected}

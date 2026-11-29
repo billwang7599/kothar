@@ -1,7 +1,7 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the Context panel beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { draftOf, saveDraft } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
@@ -35,6 +35,7 @@ import {
   type Item,
   type State,
   lineOf,
+  pendingIn,
   waitsBelow,
   workerRequests,
 } from './state.ts'
@@ -53,6 +54,7 @@ import { QuoteSelection } from './chat/quote.tsx'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
+import { announcement, focusCard, waitingCard } from './chat/waiting-card.ts'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
@@ -145,6 +147,22 @@ function useHeight(ref: RefObject<HTMLElement | null>, watching: boolean) {
   return height
 }
 const NO_ACTIONS: MessageActionInfo[] = []
+// The requests the live region has spoken, so each is said once however often its chat opens or draws.
+const announced = new Set<string>()
+
+/** What the live region says: each card that starts waiting in this chat, once. */
+function useAskAnnouncement(asks: { key: string; text: string }[]) {
+  const [said, setSaid] = useState({ text: '', n: 0 })
+  const keys = asks.map((a) => a.key).join('\u0000')
+  useEffect(() => {
+    const fresh = asks.filter((a) => !announced.has(a.key))
+    if (!fresh.length) return
+    for (const a of fresh) announced.add(a.key)
+    setSaid((before) => ({ text: fresh.map((a) => a.text).join('. '), n: before.n + 1 }))
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- by the requests' keys, not each render's new array
+  }, [keys])
+  return said
+}
 // The undo each chat's composer has taken in, by its nonce, so switching back to the chat doesn't take it again.
 const takenRestores = new Map<string, number>()
 const entryOf = (item: Item) => ('entry' in item && item.entry !== undefined ? [item.entry] : [])
@@ -185,9 +203,28 @@ export function Chat(props: ChatProps) {
   const images = useMemo(() => ({ chatId: chat.id, send, connected }), [chat.id, send, connected])
   const viewOnly = !!chat.worker
   // Workers never ask in their own view: their requests wait in the space above them.
-  const requests = viewOnly ? [] : workerRequests(props.chats, chat.id)
+  const requests = useMemo(() => (viewOnly ? [] : workerRequests(props.chats, chat.id)), [viewOnly, props.chats, chat.id])
   // A worker's waits show in its space, where the user is; its own view shows them too.
   const waits = viewOnly ? (chat.waits ?? []).map((wait) => ({ chat, wait })) : waitsBelow(props.chats, chat.id)
+  const asks = useMemo(
+    () => [
+      ...(viewOnly ? [] : pendingIn(chat)).map((permission) => ({
+        key: `${chat.id}\u0000${permission.requestId}`,
+        text: announcement({ kind: 'permission', permission, chat }),
+      })),
+      ...requests.map((r) => ({
+        key: `${r.chat.id}\u0000${r.permission.requestId}`,
+        text: announcement({ kind: 'permission', permission: r.permission, chat: r.chat, worker: true }),
+      })),
+      ...(chat.status === 'waiting' ? chat.items : []).flatMap((item) =>
+        item.kind === 'question' && item.outcome === 'pending'
+          ? [{ key: `${chat.id}\u0000${item.requestId}`, text: announcement({ kind: 'question', item }) }]
+          : [],
+      ),
+    ],
+    [chat, viewOnly, requests],
+  )
+  const said = useAskAnnouncement(asks)
   const [paneColumnPx, setPaneColumnPx] = useState(0)
   const settled = useSettled()
   const enter = settled.current && MOTION.rise.initial
@@ -391,6 +428,16 @@ export function Chat(props: ChatProps) {
     },
   }
 
+  // The waiting card sits above the message box, so Shift+Tab out of the box goes to it first.
+  const backToCard = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab' || !e.shiftKey || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return
+    if (!(e.target instanceof HTMLTextAreaElement) || !e.target.closest('[data-composer]')) return
+    const card = waitingCard()
+    if (!card) return
+    e.preventDefault()
+    focusCard(card)
+  }
+
   const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0
   // The desktop app's folder picker, else the Context tab, where a path can be typed.
   const addFolder = async () => {
@@ -409,8 +456,12 @@ export function Chat(props: ChatProps) {
       <div className="relative flex min-h-0 min-w-0 flex-1">
       <main
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        data-chat-pane
         {...dropHandlers}
       >
+        <div aria-live="polite" aria-atomic="true" className="sr-only" data-ask-announcement>
+          <span key={said.n}>{said.text}</span>
+        </div>
         <AnimatePresence>
           {dragging && (
             <m.div
@@ -512,7 +563,7 @@ export function Chat(props: ChatProps) {
             </ChatImages.Provider>
           </div>
         </div>
-        <div ref={bottomRef} className="relative shrink-0 px-24 pb-16">
+        <div ref={bottomRef} className="relative shrink-0 px-24 pb-16" onKeyDown={backToCard}>
           <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
             <AnimatePresence>
               {jumpShown && (

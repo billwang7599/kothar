@@ -209,7 +209,7 @@ test('a live turn stays unfolded from its approval through the question to the a
   expect(fold()).toBeNull()
   render([...before, asked('allowed'), question('pending')], 'waiting')
   expect(fold()).toBeNull()
-  expect(container.querySelector('[aria-label="Question"]')).not.toBeNull()
+  expect(container.querySelector('[data-question]')).not.toBeNull()
   render([...before, asked('allowed'), question('answered'), { kind: 'text', text: 'Brief it is.' }], 'running')
   expect(fold()).toBeNull()
   expect(read.isConnected).toBe(true)
