@@ -73,7 +73,7 @@ approval** and a card shows under it. The card's first line says what the agent 
 Inbox icon at the top left counts it.
 
 Click **Approve** to let it run, or **Deny** to refuse. As **Only this once** under the buttons says, **Approve**
-allows just this request. From the keyboard, **⌘⇧↩** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card and
+allows just this request. From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card and
 focuses **Approve** without approving it; press **Enter** to approve. To let some things run without asking, see
 [Permissions](/docs/permissions/).
 

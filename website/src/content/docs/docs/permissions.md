@@ -10,7 +10,7 @@ The card's first line says what the agent wants and where, such as "Run `git pus
 it says why it asks. **Approve** allows only this once. Screen readers hear "Approval needed: …" when a card arrives in
 the open chat.
 
-From the keyboard, **⌘⇧↩** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card waiting in the open chat and
+From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card waiting in the open chat and
 focuses **Approve**; press **Enter** to approve. On a red card, such as **Forget**, it focuses the safe button instead.
 With nothing waiting in the open chat, it opens the Inbox. **Shift+Tab** from the message box also reaches the card.
 

@@ -225,7 +225,8 @@ const KEY_NAMES: Record<string, [mac: string, other: string]> = {
   ArrowDown: ['↓', 'Down'],
   ArrowLeft: ['←', 'Left'],
   ArrowRight: ['→', 'Right'],
-  Enter: ['↩', 'Enter'],
+  // U+FE0E keeps ↩ a text glyph; without it Chromium draws a colour emoji.
+  Enter: ['↩\uFE0E', 'Enter'],
   Escape: ['⎋', 'Esc'],
   Backspace: ['⌫', 'Backspace'],
   Delete: ['⌦', 'Delete'],

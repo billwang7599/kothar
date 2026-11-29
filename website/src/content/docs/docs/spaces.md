@@ -30,7 +30,7 @@ permission requests, questions, and bars an extension shows while it waits for y
 
 - Open it with the Inbox icon under Spaces in the sidebar, or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). Its
   badge, and its name for screen readers, say how many cards wait.
-- **⌘⇧↩** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
+- **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › worker**), how long
   it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place

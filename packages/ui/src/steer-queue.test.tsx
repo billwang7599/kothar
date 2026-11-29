@@ -100,7 +100,7 @@ describe('composerWords', () => {
     expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true)).toEqual({
       placeholder: 'Working… Enter steers it in at the next step',
       button: 'Steer',
-      teach: '⌥↩ to queue it for after this turn instead',
+      teach: '⌥↩\uFE0E to queue it for after this turn instead',
     })
     expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toMatchObject({
       placeholder: 'Waiting for your answer… Enter steers it in at the next step',
@@ -109,7 +109,7 @@ describe('composerWords', () => {
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true)).toEqual({
       placeholder: 'Waiting for your approval… Enter queues it for after this turn',
       button: 'Queue',
-      teach: '⌘↩ to interrupt and send instead',
+      teach: '⌘↩\uFE0E to interrupt and send instead',
     })
     expect(composerWords({ status: 'stopping', steers: false, questionWaits: false })).toEqual({
       placeholder: 'Stopping… Enter queues it for the next turn',
@@ -122,7 +122,7 @@ describe('composerWords', () => {
       "Enter in the empty box stops the turn and sends what's queued",
     )
     expect(composerWords({ status: 'running', steers: true, questionWaits: false, queued: 1, typed: true }, true).teach).toBe(
-      '⌥↩ to queue it for after this turn instead',
+      '⌥↩\uFE0E to queue it for after this turn instead',
     )
   })
 })
