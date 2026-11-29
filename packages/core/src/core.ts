@@ -908,6 +908,7 @@ function assembleCore(options: {
     terminalRoots,
     openTerminalAt,
     reveal,
+    openFile: (chat, path, line) => fileLinks.openFile(chat, path, line),
     realOr,
   })
 

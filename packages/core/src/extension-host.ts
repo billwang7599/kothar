@@ -154,6 +154,7 @@ export type HostDeps<C extends HostChat> = {
   terminalRoots: (chat: C) => string[]
   openTerminalAt: (path: string) => Promise<void>
   reveal: (path: unknown) => Promise<void>
+  openFile: (chat: C, path: unknown, line?: unknown) => Promise<void>
   /** The real path, or the resolved one if it doesn't exist. */
   realOr: (path: string) => string
 }
@@ -479,6 +480,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         await deps.openTerminalAt(real)
       },
       reveal: (path) => deps.reveal(path),
+      openInEditor: (chatId, path, line) => deps.openFile(chatFor(String(chatId)), path, line),
       // A worker's goes to its space, which owns the context its workers see.
       async callTool(chatId, name, input) {
         const chat = chatFor(String(chatId))

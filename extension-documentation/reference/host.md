@@ -16,7 +16,7 @@ names the missing entry.
 | `chats`, `chat`, `read`, `space`, `messages`, `reaches`, `reachable` | `readChats` |
 | `send`, `report`, `createChat`, `retry`, `continue`, `interrupt` | `sendMessages` |
 | `accounts`, `useAccount` | `accounts` |
-| `run`, `spawn`, `openTerminal`, `reveal` | `run` |
+| `run`, `spawn`, `openTerminal`, `reveal`, `openInEditor` | `run` |
 | `complete` | `models` |
 | `chatStorage`, `everyChatStorage` | `memory` |
 | `home` | `files` |
@@ -242,6 +242,13 @@ exist. A symlink counts where it points.
 
 For a path the user should be able to find, a `text` view with `reveal: true` draws the button for you (see
 [Panels](panels.md)).
+
+### openInEditor
+
+`openInEditor(chatId, path, line?)` opens a file in the user's editor, the one they picked in Settings, at `line` where
+the editor can. The file must be in that chat's folders, work folder or checkouts. It rejects with a short message for
+the user otherwise, or when the file isn't there. A `diff` view's `open` sends the line to open (see
+[Panels](panels.md#diffs)).
 
 ## Notes
 

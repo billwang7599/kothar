@@ -47,7 +47,17 @@ review, right under it:
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A worker that changed nothing leaves no branch behind.
 
-The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's.
+The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's. Pick a file to read its
+diff in a large view:
+
+- Long runs of unchanged lines fold to one row, such as **⋯ 42 unchanged lines**. Click it to open it.
+- Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start
+  folded, with their counts. **Show diff** opens one.
+- **Hide whitespace changes** leaves out lines whose only change is spaces or tabs. The space remembers it.
+- **Mark as viewed** ticks a file off; the heading counts them ("3 of 7 viewed"). A tick clears if the file changes
+  again.
+- **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
+  open the file at that line.
 
 ## After a restart
 

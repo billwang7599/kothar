@@ -470,6 +470,9 @@ export type ExtensionHost = {
   // the data folder (the garage), the work folder, and each chat's folders, files, work folder and checkouts. Rejects
   // with a short message for the user otherwise, or when the path doesn't exist.
   reveal(path: string): Promise<void>
+  // Opens a file in the user's editor (the one picked in Settings), at line where the editor can. Only inside chatId's
+  // folders, work folder and checkouts. Rejects with a short message for the user otherwise, or when it's not there.
+  openInEditor(chatId: string, path: string, line?: number): Promise<void>
   // Adds a file to the chat's context (Context → Files), as the user adding it there does: it's pasted into the
   // instructions of the chat's next sessions and its workers'. A worker's goes to its space. Throws with a short message
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
@@ -932,7 +935,10 @@ export type ExtensionView =
   // last line of text, from 0, as text.split('\n') counts them), or { id, text } for an edit. remove: deleting one sends this
   // action with value: its id. comments are drawn under their end line, by their indexes; one with no start (its lines
   // left the diff) is listed above the diff instead. key: a new key drops a half-written comment. fill: takes the room
-  // it's given (a popup's main column).
+  // it's given (a popup's main column). Long runs of unchanged lines fold to one row the user can open, so a diff with
+  // plenty of context (git diff -U25) still reads short. open: each line's number opens it in the user's editor,
+  // sending the action named open with value { line }: its line number in the new file (a removed line's, where it
+  // was); call host.openInEditor from it.
   | {
       type: 'diff'
       key: string
@@ -942,6 +948,7 @@ export type ExtensionView =
       remove?: string
       maxLines?: number
       fill?: boolean
+      open?: string
     }
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
@@ -1408,7 +1415,7 @@ export type ExtensionUse =
   | 'sendMessages'
   // accounts, useAccount
   | 'accounts'
-  // run, spawn, openTerminal, reveal; and Node's child_process, worker_threads and cluster
+  // run, spawn, openTerminal, reveal, openInEditor; and Node's child_process, worker_threads and cluster
   | 'run'
   // complete
   | 'models'

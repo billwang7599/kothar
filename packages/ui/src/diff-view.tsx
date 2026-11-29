@@ -15,6 +15,9 @@ type Act = (action: ExtensionAction) => void
 export type DiffLine = { text: string; kind: 'meta' | 'hunk' | 'add' | 'del' | 'context'; old?: number; new?: number }
 
 const MAX_DIFF_LINES = 800
+// Unchanged lines kept beside a change, and the fewest a fold hides.
+const FOLD_KEEP = 3
+const FOLD_MIN = 4
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/
 
 /** The diff's lines, as text.split('\n') counts them (a last newline dropped), with each one's line numbers. */
@@ -97,6 +100,41 @@ function headers(lines: DiffLine[]) {
   }
   return { said, hidden }
 }
+
+const changes = (line: DiffLine | undefined) => line?.kind === 'add' || line?.kind === 'del'
+
+/**
+ * Runs of unchanged lines before end long enough to fold, each from its first hidden line to its last, with FOLD_KEEP
+ * lines left beside each change. A run holding a line kept(i) says to keep, such as one with a comment, stays open.
+ */
+export function foldRuns(lines: DiffLine[], end: number, kept: (i: number) => boolean = () => false): Map<number, number> {
+  const folds = new Map<number, number>()
+  for (let i = 0; i < end; ) {
+    if (lines[i]!.kind !== 'context') {
+      i++
+      continue
+    }
+    let stop = i
+    while (stop + 1 < end && lines[stop + 1]!.kind === 'context') stop++
+    const from = i + (changes(lines[i - 1]) ? FOLD_KEEP : 0)
+    const to = stop - (changes(lines[stop + 1]) ? FOLD_KEEP : 0)
+    let keep = false
+    for (let k = from; k <= to && !keep; k++) keep = kept(k)
+    if (to - from + 1 >= FOLD_MIN && !keep) folds.set(from, to)
+    i = stop + 1
+  }
+  return folds
+}
+
+/** The line in the new file a diff line stands at: its own, or for a removed line the next one after it. */
+export function newLineAt(lines: DiffLine[], i: number): number | undefined {
+  for (let k = i; k < lines.length && lines[k]!.kind !== 'hunk' && lines[k]!.kind !== 'meta'; k++) if (lines[k]!.new !== undefined) return lines[k]!.new
+  for (let k = i - 1; k >= 0 && lines[k]!.kind !== 'hunk' && lines[k]!.kind !== 'meta'; k--) if (lines[k]!.new !== undefined) return lines[k]!.new! + 1
+  const hunk = lines.slice(0, i).reverse().find((l) => l.kind === 'hunk')?.text.match(HUNK)
+  return hunk ? Math.max(1, Number(hunk[2])) : undefined
+}
+
+const foldId = (line: DiffLine) => `${line.old}:${line.new}`
 
 /** A run of a line's code, with its syntax class and whether it's a word that changed. */
 export type Piece = { text: string; className?: string; changed?: boolean }
@@ -349,6 +387,7 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
 }
 
 const COMMENT_HINT = 'Comment on this line (C). Shift-click another, or Shift+↑/↓, to take the lines between.'
+const openHint = (line: number) => `Open line ${line} in your editor (O)`
 
 export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const lines = useMemo(() => parsedOf(node.text).lines, [node.text])
@@ -358,6 +397,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const [anchor, setAnchor] = useState<number>()
   const [cursor, setCursor] = useState<number>()
   const [range, setRange] = useState<number>()
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const [keyed, setKeyed] = useState(node.key)
   if (keyed !== node.key) {
     setKeyed(node.key)
@@ -366,6 +406,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     setCursor(undefined)
     setRange(undefined)
     setLimit(page)
+    setOpened(new Set())
   }
   const reach = Math.max(-1, draft?.end ?? -1, ...(node.comments ?? []).map((c) => c.end ?? -1))
   // A page counts the file's own lines, not git's headers.
@@ -387,11 +428,30 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   }, [node.text, showing])
   const paintTo = paintFor?.text === node.text ? Math.min(paintFor.to, showing) : 0
   const painted = useMemo(() => (paintTo ? paintedOf(node.text, paintTo) : NO_PAINT), [node.text, paintTo])
-  const can = (i: number) => !!node.comment && !!shown[i] && commentable(shown[i]!)
-  const first = shown.findIndex((_, i) => can(i))
-  const at = cursor !== undefined && can(cursor) ? cursor : first
+  const commented = (i: number) =>
+    (draft !== undefined && i >= draft.start && i <= draft.end) ||
+    (node.comments ?? []).some((c) => c.start !== undefined && i >= c.start && i <= c.end!)
+  const folds = new Map([...foldRuns(shown, shown.length, commented)].filter(([from]) => !opened.has(foldId(shown[from]!))))
+  const inFold = new Set<number>()
+  for (const [from, to] of folds) for (let k = from + 1; k <= to; k++) inFold.add(k)
+  const isFold = (i: number) => folds.has(i)
+  const can = (i: number) => !!node.comment && !!shown[i] && commentable(shown[i]!) && !isFold(i) && !inFold.has(i)
+  const stop = (i: number) => can(i) || isFold(i)
+  const first = shown.findIndex((_, i) => stop(i))
+  const at = cursor !== undefined && stop(cursor) ? cursor : first
+  const openFold = (i: number) => {
+    setOpened(new Set([...opened, foldId(shown[i]!)]))
+    if (node.comment) {
+      setCursor(i)
+      setFocusing(i)
+    }
+  }
+  const openLine = (i: number) => {
+    const line = newLineAt(shown, i)
+    if (node.open && line !== undefined) act({ name: node.open, value: { line } })
+  }
 
-  const rows = useRef(new Map<number, HTMLDivElement>())
+  const rows = useRef(new Map<number, HTMLElement>())
   const box = useRef<HTMLDivElement>(null)
   const focusing = useRef<number>(undefined)
   useEffect(() => {
@@ -440,11 +500,20 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     setFocusing(line)
   }
   const step = (i: number, by: 1 | -1) => {
-    for (let next = i + by; next >= 0 && next < shown.length; next += by) if (can(next)) return next
+    for (let next = i + by; next >= 0 && next < shown.length; next += by) if (stop(next)) return next
     return i
   }
-  const keys = (i: number, e: KeyboardEvent<HTMLDivElement>) => {
+  const keys = (i: number, e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
+    if (isFold(i) && (e.key === 'Enter' || e.key === ' ' || e.key === 'c' || e.key === 'C' || e.key === 'o' || e.key === 'O')) {
+      if (e.key !== 'Enter' && e.key !== ' ') e.preventDefault()
+      return
+    }
+    if ((e.key === 'o' || e.key === 'O') && node.open) {
+      e.preventDefault()
+      openLine(i)
+      return
+    }
     const move = (to: number) => {
       e.preventDefault()
       if (e.shiftKey) setRange(range ?? i)
@@ -479,6 +548,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     (draft && i >= draft.start && i <= draft.end) ||
     (node.comments ?? []).some((c) => c.start !== undefined && i >= c.start && i <= c.end!)
   const gutter = Math.max(String(shown.reduce((n, l) => Math.max(n, l.new ?? l.old ?? 0), 0)).length, 2)
+  const numberWidth = { width: `max(${gutter + 1}ch, 24px)` }
   const count = (n: number) => n.toLocaleString('en-US')
   return (
     <div
@@ -496,6 +566,34 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
       )}
       <div className="py-4" role="list" aria-label="Diff">
         {shown.map((line, i) => {
+          if (inFold.has(i)) return null
+          const ref = (el: HTMLElement | null) => {
+            if (el) rows.current.set(i, el)
+            else rows.current.delete(i)
+          }
+          if (isFold(i)) {
+            const to = folds.get(i)!
+            const n = to - i + 1
+            const where = shown[i]!.new !== undefined ? `, lines ${shown[i]!.new}–${shown[to]!.new}` : ''
+            return (
+              <div key={i} role="listitem" className="min-w-0">
+                <button
+                  ref={ref}
+                  type="button"
+                  data-fold={i}
+                  tabIndex={node.comment ? (i === at ? 0 : -1) : 0}
+                  aria-label={`Show ${n} unchanged lines${where}`}
+                  className="flex min-h-24 w-full min-w-0 items-center gap-8 bg-raised/60 px-8 text-left font-sans text-xs text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                  onClick={() => openFold(i)}
+                  onKeyDown={(e) => keys(i, e)}
+                  onFocus={() => i !== at && setCursor(i)}
+                >
+                  <span aria-hidden="true" className="shrink-0 text-faint">⋯</span>
+                  <span className="min-w-0 truncate">{n.toLocaleString('en-US')} unchanged lines</span>
+                </button>
+              </div>
+            )
+          }
           if (hidden.has(i)) {
             const text = said.get(i)
             return text ? (
@@ -522,13 +620,28 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
               +
             </button>
           )
+          const opens = !!node.open && commentable(line) && number !== undefined
+          const target = opens ? newLineAt(shown, i) : undefined
+          const numberLink = (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={target === undefined ? undefined : openHint(target)}
+              data-open-line={target}
+              className="flex shrink-0 cursor-pointer items-start justify-end px-4 text-faint select-none hover:text-accent hover:underline"
+              style={numberWidth}
+              onClick={(e) => {
+                e.stopPropagation()
+                openLine(i)
+              }}
+            >
+              {number}
+            </button>
+          )
           return (
             <div key={i} role="listitem" className="min-w-0">
               <div
-                ref={(el) => {
-                  if (el) rows.current.set(i, el)
-                  else rows.current.delete(i)
-                }}
+                ref={ref}
                 className={`group/line relative flex min-w-0 ${TONE[line.kind]} ${marked(i) ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${takes ? 'cursor-pointer hover:brightness-125 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}
                 data-line={i}
                 {...(takes && {
@@ -539,10 +652,18 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
                   onFocus: () => i !== at && setCursor(i),
                 })}
               >
-                {takes && (i === at ? <Hint text={COMMENT_HINT}>{plus}</Hint> : plus)}
-                <span aria-hidden="true" className="shrink-0 px-4 text-right text-faint select-none" style={{ width: `max(${gutter + 1}ch, 24px)` }}>
-                  {number ?? ''}
-                </span>
+                {node.comment && (
+                  <span className="relative w-24 shrink-0" data-comment-gutter>
+                    {takes && (i === at ? <Hint text={COMMENT_HINT}>{plus}</Hint> : plus)}
+                  </span>
+                )}
+                {opens ? (
+                  i === at && target !== undefined ? <Hint text={openHint(target)}>{numberLink}</Hint> : numberLink
+                ) : (
+                  <span aria-hidden="true" className="shrink-0 px-4 text-right text-faint select-none" style={numberWidth}>
+                    {number ?? ''}
+                  </span>
+                )}
                 <LineCode line={line} painted={painted.get(i)} />
               </div>
               {byEnd.get(i)?.map((c) => <Comment key={c.id} comment={c} node={node} act={act} />)}

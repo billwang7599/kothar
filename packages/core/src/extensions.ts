@@ -149,6 +149,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   spawn: 'run',
   openTerminal: 'run',
   reveal: 'run',
+  openInEditor: 'run',
   addContextFile: 'sendMessages',
   wait: 'panels',
   showPanel: 'panels',

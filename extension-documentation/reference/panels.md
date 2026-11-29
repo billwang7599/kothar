@@ -109,7 +109,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?` | Code or output. See below. |
-| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?` | A unified diff (git diff's text) the user can review and comment on. See below. |
+| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?` | A unified diff (git diff's text) the user can review and comment on. See below. |
 | `divider` | none | A line. |
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
@@ -263,8 +263,44 @@ the words that changed are marked. With `comment`, the user can comment on a lin
 `{ id, text }` for an edit, and `remove` gets the id of one deleted. `comments` are drawn under their end line; a new
 `key` drops a half-written one.
 
-From the keyboard the diff is one Tab stop: ↑ and ↓ move between lines, Shift+↑ or Shift+↓ takes a range, C or Enter
-starts a comment, ⌘Enter saves it, and Esc backs out one step. A diff longer than 800 lines (or `maxLines`) shows the
+A long run of unchanged lines folds to one row, such as **⋯ 42 unchanged lines**, keeping three lines
+beside each change; clicking the row, or Enter on it, opens it. A run with a comment in it stays open. So you can get
+the diff with plenty of context (`git diff -U25`) and it still reads short.
+
+With `open`, each line's number opens that line in the user's editor: it sends `{ name: open, value: { line } }`, the
+line's number in the new file (for a removed line, the line after where it was). Call
+[`host.openInEditor`](host.md#openineditor) from your `onAction` with the file's path and that line:
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const DIFF = 'diff --git a/src/cart.ts b/src/cart.ts\n--- a/src/cart.ts\n+++ b/src/cart.ts\n@@ -1 +1 @@\n-old\n+new\n'
+
+const extension: Extension = {
+  id: 'review',
+  name: 'Review',
+  description: 'One diff to review, its lines opening in your editor.',
+  enabledByDefault: false,
+  panels: [
+    {
+      id: 'diff',
+      title: 'Diff',
+      render: () => ({ type: 'diff', key: 'cart', text: DIFF, open: 'edit' }),
+      async onAction(action, chat, { host }) {
+        if (action.name !== 'edit') return
+        const line = (action.value as { line?: number } | null)?.line
+        await host.openInEditor(chat.id, '/work/app/src/cart.ts', line)
+      },
+    },
+  ],
+}
+
+export default extension
+```
+
+From the keyboard the diff is one Tab stop: ↑ and ↓ move between lines and folds, Shift+↑ or Shift+↓ takes a range, C
+or Enter starts a comment (Enter on a fold opens it), O opens the line in the editor, ⌘Enter saves a comment, and Esc
+backs out one step. A diff longer than 800 lines (or `maxLines`) shows the
 first part with **Showing 800 of N lines · Show more**.
 
 ### Editor

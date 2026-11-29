@@ -80,6 +80,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     terminalRoots: () => [chat.dir],
     openTerminalAt: unused,
     reveal: unused,
+    openFile: unused,
     realOr: (path) => path,
     ...overrides,
   }
