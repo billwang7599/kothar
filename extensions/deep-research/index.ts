@@ -1076,6 +1076,12 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           ensure(context.host)
           return historyView(context.host, spaceOf(context.host, chat.id), settingsOf(context))
         },
+        // From its launcher or keys: the list, this space's first, not the report read last.
+        onOpen(chat, context) {
+          const spaceId = spaceOf(context.host, chat.id)
+          shelves.delete(spaceId)
+          popupDepth.delete(spaceId)
+        },
         onAction(action, chat, context) {
           const h = context.host
           ensure(h)

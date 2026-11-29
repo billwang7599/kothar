@@ -112,7 +112,7 @@ export type ProtocolDeps = {
   // Extensions
   extensionFor: (id: string) => Extension
   extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
-  openPanel: (chat: Chat, extensionId: unknown, panelId: unknown) => void
+  openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
   panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
   panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
   setSpaceValue: (extension: Extension, chat: Chat, key: string, value: unknown) => void
@@ -307,7 +307,7 @@ export function openProtocol(deps: ProtocolDeps) {
     },
 
     // Extensions in a chat
-    'extension.panel.get': (message) => deps.openPanel(chatFor(message.chatId), message.extension, message.panel),
+    'extension.panel.get': (message) => deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true),
     'extension.panel.action': (message) => {
       const chat = chatFor(message.chatId)
       deps.panelOf(chat, message.extension, message.panel)

@@ -249,12 +249,22 @@ export function openPanels(deps: PanelDeps) {
     // An older render that finishes late doesn't replace a newer one.
     if (renders.get(key) === turn && chats.has(chat.info.id)) broadcast(shownView)
   }
-  const openPanel = (chat: Chat, extensionId: unknown, panelId: unknown) => {
+  // opened: the user opened it from its launcher or keys, which onOpen hears before it draws.
+  const openPanel = (chat: Chat, extensionId: unknown, panelId: unknown, opened = false) => {
     const { extension, panel } = panelOf(chat, extensionId, panelId)
     const open = openPanels.get(chat.info.id) ?? new Set()
     open.add(`${extension.id}\n${panel.id}`)
     openPanels.set(chat.info.id, open)
-    void renderPanel(chat, extension, panel)
+    const hear = opened && panel.onOpen && (panel.placement === 'popup' || panel.placement === 'dock')
+    if (!hear) return renderPanel(chat, extension, panel)
+    return (async () => {
+      try {
+        await panel.onOpen!(detailOf(chat), contextOf(extension))
+      } catch (error) {
+        extensionError(extension, error)
+      }
+      await renderPanel(chat, extension, panel)
+    })()
   }
   const refreshExtension = (extension: Extension, chatId?: string) => {
     if (chatId === undefined) settingsViewChanged(extension)

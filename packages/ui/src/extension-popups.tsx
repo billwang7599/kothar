@@ -22,14 +22,31 @@ import { rememberExtensionIcons } from './panel-icons.tsx'
 
 export const isPopup = (panel: PanelTab) => panel.placement === 'popup'
 
+// Popups and docks the user just opened from a launcher or keys: their first draw tells the extension
+// (ExtensionPanel.onOpen). Anything else that opens one (host.showPanel, a row's or button's popup) leaves no mark.
+const userOpened = new Set<string>()
+/** Whether the user just opened this popup or dock from its launcher or keys; asking clears it. */
+export function takeUserOpened(id: string) {
+  return userOpened.delete(id)
+}
+
 /** What opening a panel does, by where it shows: a popup opens, a dock slides in beside the chat, a tab shows. */
 function opener(panel: PanelTab, showTab: (side: Side) => void, toggle: boolean) {
   const id = extensionTabId(panel.extension, panel.id)
-  if (panel.placement === 'popup') return () => openPopup(toggle && currentPopup() === id ? null : id)
+  if (panel.placement === 'popup') {
+    return () => {
+      const next = toggle && currentPopup() === id ? null : id
+      if (next && currentPopup() !== id) userOpened.add(id)
+      openPopup(next)
+    }
+  }
   if (panel.placement === 'dock') {
     return () => {
       const dock = currentDock()
-      if (dock.open !== id) return openDock(id)
+      if (dock.open !== id) {
+        userOpened.add(id)
+        return openDock(id)
+      }
       // Behind the right sidebar, it comes back to the front; in front, a toggle closes it.
       if (dock.panel) return panelOverDock(false)
       if (toggle) openDock(null)
@@ -129,7 +146,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   const tabId = panel && extensionTabId(panel.extension, panel.id)
   const content = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (connected && extension && id) send({ type: 'extension.panel.get', chatId, extension, panel: id })
+    if (connected && extension && id) send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
   }, [chatId, connected, extension, id, send])
   const shown = panel && panelViews?.[panelKey(chatId, panel.extension, panel.id)]
   const view = shown?.view

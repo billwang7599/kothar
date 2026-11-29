@@ -880,7 +880,8 @@ export type ClientMessage =
   | { type: 'question.respond'; chatId: string; requestId: string; answers?: Answers }
   // Replies with chat.context and chat.extensions.
   | { type: 'context.get'; chatId: string }
-  | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string }
+  // opened: the user just opened it from its launcher or keys (ExtensionPanel.onOpen).
+  | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string; opened?: true }
   | { type: 'extension.panel.action'; chatId: string; extension: string; panel: string; action: ExtensionAction }
   | { type: 'extension.space.set'; chatId: string; extension: string; key: string; value: string | number | boolean }
   | { type: 'extension.command'; chatId: string; extension: string; command: string }

@@ -1192,6 +1192,10 @@ export type ExtensionPanel = {
   shown?(chat: ChatDetail, context: ExtensionContext): boolean
   render(chat: ChatDetail, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
   onAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): void | Promise<void>
+  // A popup or dock only: the user opened it from its launcher or its keys, so it should start where a fresh look
+  // starts, such as its list, not the item read last. Called before it draws. Not called when the extension opens it
+  // (host.showPanel), nor for a button's or a row's popup, whose action came first and picked what it shows.
+  onOpen?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
 // Part of the extension's page in Settings, drawn below its settings: a readout or actions that aren't settings, such

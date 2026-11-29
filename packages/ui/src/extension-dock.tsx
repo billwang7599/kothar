@@ -4,6 +4,7 @@ import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { Button, Hint, TRANSITION } from './controls.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
+import { takeUserOpened } from './extension-popups.tsx'
 import { extensionTabId, openDock, useDock, widenDock } from './panel-tab.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { panelKey, type State } from './state.ts'
@@ -63,7 +64,7 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
   const [settledFills, setSettledFills] = useState<boolean>()
   const { extension, id } = panel
   useEffect(() => {
-    if (connected && extension && id) send({ type: 'extension.panel.get', chatId, extension, panel: id })
+    if (connected && extension && id) send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
   }, [chatId, connected, extension, id, send])
   // Esc narrows a widened dock again, unless something inside it (a dialog, a field) used the key.
   useEffect(() => {

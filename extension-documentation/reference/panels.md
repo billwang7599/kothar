@@ -59,6 +59,7 @@ A `ExtensionPanel` has:
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
+| `onOpen(chat, context)` | Optional, popups and docks. The user opened the panel from its launcher or its keys: start where a fresh look starts, such as the list, rather than the item open last. Called before it draws; a throw shows as an error and the panel still draws. It isn't called when your extension opens the panel ([`host.showPanel`](host.md)), nor for a button's, a row's or a note's popup, whose action came first and picked what it shows. See [Opening fresh](#opening-fresh). |
 | `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → General → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
@@ -66,12 +67,47 @@ A `ExtensionPanel` has:
 
 When the panel redraws:
 
-- When the user opens the tab.
+- When the user opens the tab, popup or dock (after `onOpen`, if they opened it from its launcher or keys).
 - After each `onAction` finishes. Kothar waits for its promise, then calls `render` again.
 - When the extension calls [`host.refresh(chatId)`](host.md#refresh). Call it when what the panel shows changes on its
   own, such as when a process prints output. `refresh` also asks `shown` again, so a tab can appear or disappear.
 
 List `panels` in the manifest's `uses`.
+
+### Opening fresh
+
+What a popup shows is yours to keep between opens, such as the item being read. When the user opens it from its
+launcher or keys, they're starting over: `onOpen` is where to forget it, so the popup shows its list. A button's or a
+row's `popup`, a note, and `host.showPanel` don't call it, so what they picked stays picked.
+
+```ts
+import type { ExtensionPanel } from '@kothar/extension-api'
+
+// What each chat's popup has open.
+const reading = new Map<string, string>()
+
+const library: ExtensionPanel = {
+  id: 'library',
+  title: 'Library',
+  placement: 'popup',
+  launcher: true,
+  render: (chat) => {
+    const open = reading.get(chat.id)
+    return {
+      type: 'split',
+      open: open !== undefined,
+      side: { type: 'list', items: [{ key: 'a', label: 'A page', action: { name: 'read', value: 'a' } }] },
+      main: open ? { type: 'text', text: open } : { type: 'empty', text: 'Pick a page' },
+    }
+  },
+  onAction: (action, chat) => {
+    if (action.name === 'read') reading.set(chat.id, String(action.value))
+  },
+  onOpen: (chat) => {
+    reading.delete(chat.id)
+  },
+}
+```
 
 ### Actions
 
@@ -119,7 +155,8 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
 
-`hint` is an explanation shown on hover. Keep labels short and put explanations in hints.
+`hint` is an explanation shown on hover. Keep labels short and put explanations in hints. A button whose label is only
+symbols, such as `‹` or `›`, takes its `hint` as its name for screen readers ("Earlier version"), so give it one.
 
 ### Forms
 
@@ -216,9 +253,10 @@ const show: ExtensionView = {
 
 A `split` is side by side when there's room. When it's narrow (under about 560 px, a popup in a small window), set
 `open` and it shows one pane at a time: with `open: true` (something is picked), `main` with a **Back** button above
-it; with `open: false`, only `side`. Back shows `side` again and sends `back`, if you give one, such as an action that
+it, named for `side`'s first heading when that's short (**‹ All research**); with `open: false`, only `side`. Back shows `side` again and sends `back`, if you give one, such as an action that
 closes the open item. Picking a row in `side` shows `main` again. Without `open`, a narrow split shows `side` above
-`main`.
+`main`. Kothar keeps where `main` was scrolled for each thing it has shown, so a report opened again comes back where it
+was read to.
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -421,7 +459,7 @@ Each item in a `list` has:
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
 | `selected` | Show the row as selected. |
 | `action` | Clicking the row sends this action. |
-| `hint` | Shown on hover. |
+| `hint` | Shown on hover. A row with a hint has no tooltip of its own, so when its label or detail is cut short, the hint starts with them, whole. |
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
