@@ -59,6 +59,8 @@ messages are saved and sent when Kothar starts again.
 - Select text in the chat and press **⌘'** (**Ctrl+'** on Windows and Linux), or click **Quote**, to quote it in the
   message box.
 - **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
+- From a message, **↑** and **↓** move to the one before or after it, and **Home** and **End** go to the first and the
+  last. The message box and other text fields keep their arrow keys.
 - Click a tool call's row to unfold it. The paths inside it open in your editor.
 - Change any of these keys in **Settings → General → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
