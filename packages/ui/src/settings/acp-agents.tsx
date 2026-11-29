@@ -141,7 +141,7 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
       </Field>
       <Field label="Environment" hint="One KEY=value a line, added to the agent's environment, such as an API key.">
         {(id) => (
-          <textarea id={id} className={`${FIELD} min-h-56`} placeholder="GEMINI_API_KEY=…" value={env} spellCheck={false} autoCapitalize="off" onChange={(e) => setEnv(e.target.value)} />
+          <textarea id={id} className={`${FIELD} min-h-56 focus:border-accent`} placeholder="GEMINI_API_KEY=…" value={env} spellCheck={false} autoCapitalize="off" onChange={(e) => setEnv(e.target.value)} />
         )}
       </Field>
       <Field
@@ -149,7 +149,7 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
         hint="One a line. Folders the agent may write besides the chat's folder while sandboxed, such as its own config or cache folder (~/.gemini)."
       >
         {(id) => (
-          <textarea id={id} className={`${FIELD} min-h-40`} placeholder="~/.gemini" value={writable} spellCheck={false} autoCapitalize="off" onChange={(e) => setWritable(e.target.value)} />
+          <textarea id={id} className={`${FIELD} min-h-40 focus:border-accent`} placeholder="~/.gemini" value={writable} spellCheck={false} autoCapitalize="off" onChange={(e) => setWritable(e.target.value)} />
         )}
       </Field>
       <div className="flex justify-end gap-6">
