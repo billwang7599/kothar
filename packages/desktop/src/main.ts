@@ -189,6 +189,10 @@ async function start() {
     notification.on('close', () => notifications.delete(notification))
     notification.show()
   })
+  // The Inbox's count on the Dock icon (macOS) or the launcher (some Linux desktops).
+  ipcMain.on('set-badge', (_event, count: unknown) => {
+    app.setBadgeCount(typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : 0)
+  })
   ipcMain.on('set-appearance', (_event, appearance: { scheme: string; vibrancy: boolean; background: string }) => {
     const { scheme, vibrancy, background } = appearance
     if (scheme === 'system' || scheme === 'light' || scheme === 'dark') nativeTheme.themeSource = scheme

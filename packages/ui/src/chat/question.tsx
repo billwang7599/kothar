@@ -113,6 +113,8 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
       ref={cardRef}
       role="group"
       aria-label="Question"
+      data-chat={chat.id}
+      data-request={item.requestId}
       className="flex flex-col gap-10 rounded-lg border border-l-3 border-l-accent bg-panel px-14 py-12 shadow-raised"
     >
       {questions.length > 1 && (

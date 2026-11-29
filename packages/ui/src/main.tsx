@@ -23,6 +23,8 @@ import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
 import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { inboxEntries, openNotice, toggleInbox } from './inbox.ts'
+import { InboxPopup } from './inbox-popup.tsx'
 import { placedLaunchers, useLauncherPlace } from './launchers.ts'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
@@ -73,6 +75,8 @@ declare global {
       /** A system notification; clicking it brings the window to the front and calls onOpenChat with open. */
       notify?(notification: { title: string; body: string; open?: string }): void
       onOpenChat?(listener: (chatId: string) => void): () => void
+      /** The number on the app's Dock icon; 0 clears it. */
+      setBadge?(count: number): void
       /** The updater, only in the packaged app (updates.ts). */
       updates?: UpdatesBridge
     }
@@ -242,9 +246,10 @@ function App() {
   }, [])
   // A notification clicked: its chat opens, if it's still there.
   useEffect(() => {
-    openRef.current = (chatId) => {
-      if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
-    }
+    openRef.current = (target) =>
+      openNotice(target, (chatId) => {
+        if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
+      })
   }, [select])
   useEffect(() => window.kothar?.onOpenChat?.((chatId) => openRef.current(chatId)), [])
   const engine = state.engines.find((e) => e.id === selected?.engine)
@@ -355,12 +360,15 @@ function App() {
     ...panelShortcuts({ covered: settingsOpen || marketplace || getStarted, chatOpen: !!selected, toggleSidebar, toggleContext }),
     ...(window.kothar && { newSpaceFromFolder: () => void newChatFromFolder() }),
     ...(!settingsOpen && !marketplace && !getStarted && panelKeys),
+    ...(!settingsOpen && !marketplace && !getStarted && { inbox: toggleInbox }),
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
   // Launchers at the top are icons in the sidebars' rows (LeftSidebar, panel-sides.ts); at the bottom, rows above
   // Settings.
   const launchers = placedLaunchers(useLauncherPlace(), launcherEntries(panels, keys, showTab))
+  const waiting = useMemo(() => inboxEntries(state.chats).length, [state.chats])
+  useEffect(() => window.kothar?.setBadge?.(waiting), [waiting])
   const [quitting, setQuitting] = useState(false)
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
@@ -391,6 +399,7 @@ function App() {
                   <ResizeHandle panel="sidebar" />
                   <LeftSidebar
                     panels={panels}
+                    waiting={waiting}
                     nav={
                       <ChatNav
                         chats={state.chats}
@@ -598,6 +607,7 @@ function App() {
               send={send}
             />
           )}
+          <InboxPopup chats={state.chats} selectedId={state.selectedId} connected={connected} send={send} select={select} />
           <SearchPalette
             open={searching}
             close={() => setSearching(false)}

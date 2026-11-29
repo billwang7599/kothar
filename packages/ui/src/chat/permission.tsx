@@ -51,6 +51,8 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
     <div
       className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-12 shadow-raised"
       aria-label={fromWorker ? `Request from worker ${chat.name}` : undefined}
+      data-chat={chat.id}
+      data-request={permission.requestId}
     >
       <div className="text-body">
         {permission.buttons ? (

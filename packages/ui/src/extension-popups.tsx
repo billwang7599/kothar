@@ -115,13 +115,9 @@ type PopupProps = {
 }
 
 /**
- * The open chat's popup panel that's open, if any: a large window over the chat. The user resizes it by its corner or
- * maximises it to fill the window, and it opens at that size next time (popup-size.ts). Esc restores a maximised popup,
- * then closes it.
- *
- * Focus: opening it puts focus in the popup itself, not on its Close button, and once the view has drawn, on the field
+ * The open chat's popup panel that's open, if any, in the popup frame. Once its view has drawn, focus goes to the field
  * the extension marked autofocus (a search box's, ExtensionView 'search'), unless something in it took focus already
- * (an editor's autofocus). Closing it puts focus back where it was, or in the message box when that's gone.
+ * (an editor's autofocus).
  */
 export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: PopupProps) {
   const open = usePopup()
@@ -129,13 +125,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   const extension = panel?.extension
   const id = panel?.id
   const tabId = panel && extensionTabId(panel.extension, panel.id)
-  const size = usePopupSize(tabId)
   const content = useRef<HTMLDivElement>(null)
-  // Where focus was before the popup opened: read before anything in the popup can take it.
-  const opener = useRef<HTMLElement | null>(null)
-  useLayoutEffect(() => {
-    if (tabId) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  }, [tabId])
   useEffect(() => {
     if (connected && extension && id) send({ type: 'extension.panel.get', chatId, extension, panel: id })
   }, [chatId, connected, extension, id, send])
@@ -149,12 +139,64 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
     if (active !== root && active !== document.body && active !== null) return
     root.querySelector<HTMLElement>('[data-autofocus]')?.focus()
   }, [view, tabId])
-  const maximise = (max: boolean) => tabId && setPopupSize(tabId, { max })
-  const sized = !size.max && (size.width || size.height)
   return (
-    <Dialog.Root open={!!panel} onOpenChange={(o) => o || openPopup(null)}>
+    <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
+      {panel && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" {...whileStale(shown?.stale)}>
+          <ExtensionViewer
+            extension={panel.extension}
+            view={view}
+            error={shown?.error}
+            name={panel.title}
+            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
+            act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
+            set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
+            reveal={(path) => send({ type: 'reveal', path })}
+            showMessage={(entry) => {
+              revealLater({ chatId, entry })
+              openPopup(null)
+            }}
+          />
+        </div>
+      )}
+    </PopupFrame>
+  )
+}
+
+type PopupFrameProps = {
+  // The open popup's id (its size is kept under it), or undefined while closed.
+  id: string | undefined
+  title: string | undefined
+  // The chat whose message box takes focus on close when what had it is gone.
+  chatId?: string
+  content?: React.RefObject<HTMLDivElement | null>
+  // Read on close: true when the popup handed focus somewhere itself, so it isn't put back.
+  focusTaken?: () => boolean
+  children: React.ReactNode
+}
+
+/**
+ * The window popups open in, the extensions' and the Inbox's: a large window over the chat. The user resizes it by its
+ * corner or maximises it to fill the window, and it opens at that size next time (popup-size.ts). Esc restores a
+ * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
+ * or in the message box when that's gone.
+ */
+export function PopupFrame({ id, title, chatId, content: given, focusTaken, children }: PopupFrameProps) {
+  const own = useRef<HTMLDivElement>(null)
+  const content = given ?? own
+  const size = usePopupSize(id)
+  // Where focus was before the popup opened: read before anything in the popup can take it.
+  const opener = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (id) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }, [id])
+  const maximise = (max: boolean) => id && setPopupSize(id, { max })
+  const sized = !size.max && (size.width || size.height)
+  const open = !!id && title !== undefined
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => o || openPopup(null)}>
       <AnimatePresence>
-        {panel && (
+        {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
               <m.div className="fixed inset-0 z-20 bg-backdrop" {...MOTION.fade} />
@@ -169,9 +211,10 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
               }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault()
+                if (focusTaken?.()) return
                 const back = opener.current
                 if (back?.isConnected && back !== document.body) back.focus()
-                else wantComposerFocus(chatId)
+                else if (chatId) wantComposerFocus(chatId)
               }}
               onEscapeKeyDown={(e) => {
                 if (escapeClaimed(e) || !size.max) return
@@ -196,18 +239,18 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
                       }
                     : undefined
                 }
-                data-popup={tabId}
+                data-popup={id}
                 data-maximised={size.max || undefined}
                 {...MOTION.pop}
               >
                 <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16" onDoubleClick={(e) => e.target === e.currentTarget && maximise(!size.max)}>
-                  <Dialog.Title className="min-w-0 flex-1 truncate font-semibold">{panel.title}</Dialog.Title>
+                  <Dialog.Title className="min-w-0 flex-1 truncate font-semibold">{title}</Dialog.Title>
                   <Hint text={size.max ? 'Back to its own size (Esc)' : 'Fill the window'}>
                     <Button
                       variant="ghost"
                       size="icon"
                       className="grid place-items-center"
-                      aria-label={size.max ? `Restore ${panel.title}` : `Maximise ${panel.title}`}
+                      aria-label={size.max ? `Restore ${title}` : `Maximise ${title}`}
                       aria-pressed={!!size.max}
                       onClick={() => maximise(!size.max)}
                     >
@@ -221,30 +264,13 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
                     </Button>
                   </Hint>
                   <Dialog.Close asChild>
-                    <Button variant="ghost" size="icon" aria-label={`Close ${panel.title}`}>
+                    <Button variant="ghost" size="icon" aria-label={`Close ${title}`}>
                       ×
                     </Button>
                   </Dialog.Close>
                 </header>
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" {...whileStale(shown?.stale)}>
-                  <ExtensionViewer
-                    extension={panel.extension}
-                    view={view}
-                    error={shown?.error}
-                    name={panel.title}
-                    retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
-                    act={(action) =>
-                      send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })
-                    }
-                    set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
-                    reveal={(path) => send({ type: 'reveal', path })}
-                  showMessage={(entry) => {
-                      revealLater({ chatId, entry })
-                      openPopup(null)
-                    }}
-                  />
-                </div>
-                {!size.max && <PopupResizer id={tabId!} title={panel.title} box={content} saved={size} />}
+                {children}
+                {!size.max && <PopupResizer id={id!} title={title!} box={content} saved={size} />}
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>

@@ -52,6 +52,8 @@ const actions: ShortcutAction[] = [
   { id: 'settings', label: 'Settings', defaultKeys: 'Mod+,', menu: true },
   { id: 'toggleSidebar', label: 'Show or hide the sidebar', defaultKeys: 'Mod+[', menu: true },
   { id: 'toggleContextPanel', label: 'Show or hide the context panel', defaultKeys: 'Mod+]', menu: true },
+  // Off macOS, Ctrl+Shift+I opens the developer tools.
+  { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Alt+Shift+I' },
   { id: 'marketplace', label: 'Marketplace', defaultKeys: null },
   { id: 'getStarted', label: 'Get started', defaultKeys: null },
 ]

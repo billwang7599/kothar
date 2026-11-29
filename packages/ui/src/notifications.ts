@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ChatEntry, CoreMessage } from '@kothar/core/shared'
+import { INBOX_TARGET } from './inbox.ts'
 import type { ChatView } from './state.ts'
 
 /**
@@ -86,7 +87,10 @@ export function wanted(notice: Notice, seen: Seen, settings: NotificationPrefs):
 
 type Shown = { title: string; body: string; open?: string }
 
-/** Several notices as the one notification that shows them; clicking opens the most urgent one's chat. */
+/**
+ * Several notices as the one notification that shows them. Clicking opens the most urgent one's chat, or the Inbox
+ * when they all need the user.
+ */
 export function merged(notices: Notice[]): Shown {
   const first = [...notices].sort((a, b) => URGENCY[b.kind] - URGENCY[a.kind])[0]!
   const open = first.open === undefined ? {} : { open: first.open }
@@ -103,7 +107,8 @@ export function merged(notices: Notice[]): Shown {
           : kinds.has('errors')
             ? `${n} ended with an error`
             : `${n} notifications`
-  return { title, body: excerpt(notices.map((notice) => notice.title).join(', ')), ...open }
+  const inbox = kinds.size === 1 && kinds.has('needsYou')
+  return { title, body: excerpt(notices.map((notice) => notice.title).join(', ')), ...(inbox ? { open: INBOX_TARGET } : open) }
 }
 
 export type Timer = { set(run: () => void, ms: number): unknown; clear(handle: unknown): void }

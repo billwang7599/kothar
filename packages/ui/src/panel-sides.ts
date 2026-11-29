@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import type { PanelTab } from '@kothar/core/shared'
+import { INBOX_ID } from './inbox.ts'
 import { extensionTabId } from './panel-tab.ts'
 
 /**
  * Which sidebar each panel's icon sits in, and in what order. Each sidebar's icon row starts with a fixed icon that
- * never moves: Spaces on the left, General on the right. Everything else can be dragged along its row or onto the
+ * never moves: Spaces on the left (with the Inbox fixed under it), General on the right. Everything else can be dragged along its row or onto the
  * other side's (panel-drag.ts).
  *
  * Out of the box a panel sits where it always has: tabs (Context and extension tabs) on the right, launchers (panels
@@ -15,6 +16,8 @@ import { extensionTabId } from './panel-tab.ts'
 export type Side = 'left' | 'right'
 
 export const FIXED: Record<Side, string> = { left: 'spaces', right: 'general' }
+// Icons no saved order holds and no drag moves.
+const UNMOVABLE = new Set([FIXED.left, FIXED.right, INBOX_ID])
 export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /**
@@ -33,9 +36,9 @@ function read(): Saved {
     const list = (v: unknown) => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [])
     if (saved && typeof saved === 'object') {
       const { left, right } = saved as Record<string, unknown>
-      const l = list(left).filter((id) => id !== FIXED.left && id !== FIXED.right)
+      const l = list(left).filter((id) => !UNMOVABLE.has(id))
       // An id saved on both sides (a hand-edited store) counts on the left only.
-      const r = list(right).filter((id) => id !== FIXED.left && id !== FIXED.right && !l.includes(id))
+      const r = list(right).filter((id) => !UNMOVABLE.has(id) && !l.includes(id))
       return { left: l, right: r }
     }
   } catch {
@@ -105,7 +108,7 @@ export function arrange(items: SideItem[], saved: Saved = current): Record<Side,
  * jumps; ids not shown in this chat keep their saved places after it.
  */
 export function movePanel(items: SideItem[], id: string, side: Side, index?: number) {
-  if (id === FIXED.left || id === FIXED.right || !items.some((i) => i.id === id)) return
+  if (UNMOVABLE.has(id) || !items.some((i) => i.id === id)) return
   const shown = arrange(items)
   const shownIds = (s: Side) => shown[s].map((i) => i.id).filter((i) => i !== id)
   const target = shownIds(side)

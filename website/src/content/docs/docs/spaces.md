@@ -16,6 +16,20 @@ own space.
 - You can sort spaces into groups in the sidebar. A folded group's dot shows whether anything in it is running or
   waiting for you.
 
+## Inbox
+
+The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:
+permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
+
+- Open it with the Inbox icon under Spaces in the sidebar, or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). Its
+  badge, and its name for screen readers, say how many cards wait.
+- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › worker**), how long
+  it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
+  answers both.
+- **Open** goes to the card in its chat.
+- When several chats need you at once, the one notification they share opens the Inbox.
+- Finished and unread chats stay in the sidebar, not the Inbox.
+
 ## Chats never run out
 
 A chat is an endless conversation. Each message starts a fresh engine session fed the chat's

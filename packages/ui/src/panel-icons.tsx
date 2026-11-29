@@ -30,9 +30,14 @@ const PATHS: Record<PanelIconName, string> = {
   gauge: 'M2.5 11.5a5.5 5.5 0 1 1 11 0M8 11.5l2.5-3.5',
 }
 
+// Icons only the core's own entries use, which extensions can't ask for.
+const CORE_PATHS: Record<string, string> = {
+  inbox: 'M2.5 9.5l1.4-5.1a1 1 0 0 1 1-.9h6.2a1 1 0 0 1 1 .9l1.4 5.1v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.5 9.5h3l1 1.5h3l1-1.5h3',
+}
+
 /** A panel's icon, or the first letter of its title when it has none (or one this build doesn't draw). */
 export function PanelIcon({ icon, title }: { icon?: string; title: string }) {
-  const path = icon && Object.hasOwn(PATHS, icon) ? PATHS[icon as PanelIconName] : undefined
+  const path = !icon ? undefined : Object.hasOwn(PATHS, icon) ? PATHS[icon as PanelIconName] : Object.hasOwn(CORE_PATHS, icon) ? CORE_PATHS[icon] : undefined
   if (!path) {
     return (
       <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center font-mono text-[12px] leading-none font-semibold uppercase">

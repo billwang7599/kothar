@@ -29,6 +29,8 @@ export type TabEntry = {
   open?: () => void
   keys?: Binding | null
   movable?: boolean
+  // A count shown on the icon (the Inbox's cards); the label should say it too.
+  badge?: number
 }
 
 // The open tab is lit and underlined in the accent, on the header's bottom edge, as the website's nav marks its page.
@@ -101,6 +103,9 @@ export function PanelTabs({ tabs, active, choose, side = 'right', move }: PanelT
   const movable = move ? tabs.filter((t) => t.movable) : []
   // The movable icons in the row (not in More), in order.
   const inRow = movable.filter((t) => shown[tabs.indexOf(t)])
+  // The last of the fixed icons the row starts with: drops land after it.
+  const firstMovable = tabs.findIndex((t) => t.movable)
+  const lastFixed = (firstMovable < 0 ? tabs.length : firstMovable) - 1
 
   // What a drag needs to know about this row, kept current every render.
   const live = useRef({ inRow, movable })
@@ -161,7 +166,7 @@ export function PanelTabs({ tabs, active, choose, side = 'right', move }: PanelT
           const lifted = drag?.id === t.id && fromHere
           const button = (
             <button
-              ref={i === 0 && !canDrag ? fixed : undefined}
+              ref={i === lastFixed && !canDrag ? fixed : undefined}
               type="button"
               role={launcher ? undefined : 'tab'}
               aria-selected={launcher ? undefined : t.id === active}
@@ -193,6 +198,15 @@ export function PanelTabs({ tabs, active, choose, side = 'right', move }: PanelT
               }
             >
               <PanelIcon icon={t.icon} title={t.label} />
+              {!!t.badge && (
+                <span
+                  aria-hidden="true"
+                  data-badge
+                  className="absolute -top-2 -right-4 min-w-14 rounded-full bg-amber px-3 text-center text-[10px] leading-[14px] font-semibold text-bg tabular-nums"
+                >
+                  {t.badge > 99 ? '99+' : t.badge}
+                </span>
+              )}
             </button>
           )
           const hint = (

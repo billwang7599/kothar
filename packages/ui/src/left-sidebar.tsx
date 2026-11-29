@@ -3,6 +3,7 @@ import type { PanelTab } from '@kothar/core/shared'
 import { CHAT_NOUN } from './controls.tsx'
 import { PanelBody, type ContextPanelProps } from './context-panel.tsx'
 import { sideEntries } from './extension-popups.tsx'
+import { INBOX_ID, inboxLabel, openInbox } from './inbox.ts'
 import { useLauncherPlace } from './launchers.ts'
 import { arrange, FIXED, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, useSideTab } from './panel-tab.ts'
@@ -21,15 +22,18 @@ type LeftSidebarProps = {
   footer: ReactNode
   // The open chat, for a tab moved here from the right sidebar; without one, only Spaces shows.
   body?: ContextPanelProps
+  // How many cards wait in the Inbox.
+  waiting?: number
 }
 
 /**
  * The left sidebar: an icon row like the right sidebar's, then the open tab, then the footer. Its first icon is always
- * Spaces (Home, Pinned, the spaces and groups), which can't move. After it come the launchers (Notes, Artifacts,
+ * Spaces (Home, Pinned, the spaces and groups), which can't move, and under it the Inbox, which opens its popup and
+ * can't move either. After them come the launchers (Notes, Artifacts,
  * Research, which open their popups) and any tab the user moved here from the right (panel-sides.ts), which shows here,
  * headed by its name, as it would there. Spaces has its own section labels, so it gets no heading.
  */
-export function LeftSidebar({ panels, nav, footer, body }: LeftSidebarProps) {
+export function LeftSidebar({ panels, nav, footer, body, waiting = 0 }: LeftSidebarProps) {
   const tab = useSideTab('left')
   const items = sideItems(panels, useLauncherPlace() === 'top', !!body)
   const arranged = arrange(items, useSides())
@@ -37,7 +41,11 @@ export function LeftSidebar({ panels, nav, footer, body }: LeftSidebarProps) {
   const here = arranged.left.filter((i) => i.kind === 'tab').map((i) => i.id)
   // A tab moved back to the right (or gone with its chat) leaves this side on Spaces.
   const shown = body && here.includes(tab) ? tab : FIXED.left
-  const tabs: TabEntry[] = [{ id: FIXED.left, label: SPACES, icon: 'chat' }, ...sideEntries(arranged.left, panels, keys)]
+  const tabs: TabEntry[] = [
+    { id: FIXED.left, label: SPACES, icon: 'chat' },
+    { id: INBOX_ID, label: inboxLabel(waiting), icon: 'inbox', open: openInbox, keys: keys.inbox ?? null, badge: waiting },
+    ...sideEntries(arranged.left, panels, keys),
+  ]
   return (
     <>
       <header className="flex h-44 shrink-0 items-center gap-8 border-b px-12">

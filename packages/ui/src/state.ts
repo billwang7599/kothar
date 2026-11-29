@@ -809,7 +809,7 @@ export function lineOf(chats: ChatView[], chat: ChatView): ChatView[] {
   return parent ? [chat, ...lineOf(chats, parent)] : [chat]
 }
 
-const pendingIn = (chat: ChatView): Permission[] =>
+export const pendingIn = (chat: ChatView): Permission[] =>
   chat.status !== 'waiting'
     ? []
     : chat.items.flatMap((i) =>
