@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { Chat, FOLLOW_PX, JUMP_BELOW_PX } from './chat.tsx'
+import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
 import { AGENTS_SAVE_MS, FOLDED_SWITCHES, PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
@@ -353,29 +353,53 @@ test('the down button smooth-scrolls to the bottom, hides there and follows outp
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('sending scrolls to the bottom and follows the reply until the user scrolls up', () => {
+test('sending scrolls your message to the top once, and it stays there while the reply grows under it', () => {
   const send = vi.fn()
   render({ items: [USER, REPLY] }, send)
-  scrollTo(0)
   type('Next')
   expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next' })
+  // Where the new message sits in the transcript's content, by layout.
+  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.dataset.itemKind === 'user' && this.textContent?.includes('Next') ? 1200 : 0
+    },
+  })
   const asked: Item[] = [USER, REPLY, { kind: 'user', text: 'Next' }]
   page.scrollHeight += 100
   render({ items: asked })
-  expect(list().scrollTop).toBe(bottom())
-  page.scrollHeight += 30
-  render({ status: 'running', items: asked })
-  expect(list().scrollTop).toBe(bottom())
-  page.scrollHeight += 40
-  render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }] })
-  expect(list().scrollTop).toBe(bottom())
+  expect(list().scrollTo).toHaveBeenCalledWith({ top: 1200 - PIN_TOP_PX, behavior: 'smooth' })
+  scrollTo(1200 - PIN_TOP_PX)
   page.scrollHeight += 600
   render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A long reply' })
+  grow(300)
+  expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
+  // A layout read clamped the scroll for a moment: it's put back while the message is held.
+  scrollTo(1100)
+  grow(10)
+  expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
+  expect(jumpButton()).not.toBeNull()
+  // Scrolling yourself lets go; at the bottom the view follows again.
+  act(() => list().dispatchEvent(new Event('wheel', { bubbles: true })))
+  scrollTo(bottom())
+  grow(300)
   expect(list().scrollTop).toBe(bottom())
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetTop
+})
+
+test('a message sent while a turn runs (steered or queued) scrolls to the bottom and follows', () => {
+  render({ status: 'running', items: [USER, REPLY], draft: 'More' })
   scrollTo(0)
-  page.scrollHeight += 600
-  render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A longer reply' })
-  expect(list().scrollTop).toBe(0)
+  type('Also check the totals')
+  expect(list().scrollTop).toBe(bottom())
+  page.scrollHeight += 400
+  render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  expect(list().scrollTop).toBe(bottom())
+})
+
+test('the room under a sent message fills the view below it, and is gone once the reply fills it', () => {
+  expect(roomBelow(800, 100)).toBe(800 - PIN_TOP_PX - 100)
+  expect(roomBelow(800, 800)).toBe(0)
 })
 
 test('queueing a message during a turn scrolls to the bottom and follows from there', () => {

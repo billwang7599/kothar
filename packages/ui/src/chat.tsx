@@ -97,6 +97,24 @@ function useFailedTurn(
 }
 
 export const JUMP_BELOW_PX = 240
+/** How far below the top of the transcript your message sits once sending has scrolled it up. */
+export const PIN_TOP_PX = 24
+/** The empty space a sent message needs under it to sit at the top while what's below it is short; 0 once it fills. */
+export const roomBelow = (viewPx: number, belowPx: number) => Math.max(0, Math.round(viewPx - PIN_TOP_PX - belowPx))
+
+const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Where el sits in list's scrolled content, by layout alone, so an entering item's slide doesn't count. */
+function topIn(list: HTMLElement, el: HTMLElement) {
+  let y = 0
+  for (let at: HTMLElement = el; ; ) {
+    y += at.offsetTop
+    const parent = at.offsetParent
+    if (parent === list) return y
+    if (!(parent instanceof HTMLElement) || !list.contains(parent)) return y - list.offsetTop - list.clientTop
+    at = parent
+  }
+}
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
 // Scrolled this close to the top, the view asks for the page of history before what it has.
@@ -197,6 +215,11 @@ export function Chat(props: ChatProps) {
   const following = useRef(true)
   // True during a jump to the bottom, so the smooth scroll's own steps don't count as scrolling up.
   const jumping = useRef(false)
+  // Your latest message, held near the top while its reply grows under it: users counts the messages before it
+  // (node is found once it shows), to is its scroll spot, landed is set once the scroll there ends, and held stays
+  // true until you scroll.
+  const pin = useRef<{ users: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
+  const roomRef = useRef<HTMLDivElement>(null)
   const [jumpShown, setJumpShown] = useState(false)
   const reduceMotion = useReducedMotion()
   const line = lineOf(props.chats, chat)
@@ -240,12 +263,41 @@ export function Chat(props: ChatProps) {
     const list = listRef.current
     if (list) list.scrollTop = list.scrollHeight
   }
-  const gapBelow = (list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight
+  const gapBelow = (list: HTMLElement) =>
+    list.scrollHeight - list.scrollTop - list.clientHeight - (roomRef.current?.offsetHeight ?? 0)
   const measure = () => {
     const list = listRef.current
     if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX)
   }
+  /** Sizes the room under the held message, and scrolls it to the top once it first shows. */
+  const keepRoom = () => {
+    const list = listRef.current
+    const room = roomRef.current
+    const held = pin.current
+    if (!list || !room || !held) return
+    const fresh = !held.node
+    if (fresh) {
+      const users = list.querySelectorAll<HTMLElement>('[data-item-kind="user"]')
+      if (users.length <= held.users) return
+      held.node = users[users.length - 1]
+    }
+    const node = held.node!
+    if (!node.isConnected) {
+      pin.current = null
+      room.style.height = '0px'
+      return
+    }
+    const top = topIn(list, node)
+    const last = contentRef.current?.lastElementChild
+    const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
+    room.style.height = `${roomBelow(list.clientHeight, end + parseFloat(getComputedStyle(list).paddingBottom) - top)}px`
+    held.to = top - PIN_TOP_PX
+    if (fresh) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    // Reading the layout above can clamp the scroll while the room is still short; put it back.
+    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) list.scrollTop = held.to
+  }
   const follow = () => {
+    keepRoom()
     if (following.current) toBottom()
     measure()
   }
@@ -254,12 +306,15 @@ export function Chat(props: ChatProps) {
     if (!list) return
     const atBottom = gapBelow(list) <= FOLLOW_PX
     if (atBottom) jumping.current = false
-    if (!jumping.current) following.current = atBottom
+    const held = pin.current
+    if (held?.held && !held.landed && held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1) held.landed = true
+    if (!jumping.current && !held?.held) following.current = atBottom
     measure()
     nearTop()
   }
   const userScrolls = () => {
     jumping.current = false
+    if (pin.current) pin.current.held = false
   }
 
   // Older history: asked for once per page (by where the loaded part starts). The view stays on the first message
@@ -372,8 +427,15 @@ export function Chat(props: ChatProps) {
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
     const steering = steer && steers
     send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }) })
-    following.current = true
-    toBottom()
+    if (chat.status === 'idle') {
+      const users = listRef.current?.querySelectorAll('[data-item-kind="user"]').length ?? 0
+      pin.current = { users, held: true }
+      following.current = false
+    } else {
+      pin.current = null
+      following.current = true
+      toBottom()
+    }
     sent(pending)
     return true
   }
@@ -590,6 +652,7 @@ export function Chat(props: ChatProps) {
             </FileLinks.Provider>
             </ChatImages.Provider>
           </div>
+          <div ref={roomRef} className="shrink-0" aria-hidden="true" data-room />
         </div>
         <div ref={bottomRef} className={`relative shrink-0 px-24 ${sliderUnderBox(props.columnPx, paneColumnPx) ? 'pb-24' : 'pb-16'}`} onKeyDown={backToCard}>
           <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
@@ -621,6 +684,7 @@ export function Chat(props: ChatProps) {
                     data-asking={asking || undefined}
                     onClick={() => {
                       const list = listRef.current
+                      if (pin.current) pin.current.held = false
                       following.current = true
                       jumping.current = true
                       list?.scrollTo({ top: list.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
