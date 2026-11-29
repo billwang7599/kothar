@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PanelTab } from '@kothar/core/shared'
-import { CHAT_NOUN } from './controls.tsx'
+import { CHAT_NOUN, PanelToggle } from './controls.tsx'
 import { PanelBody, type ContextPanelProps } from './context-panel.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { INBOX_ID, inboxLabel, openInbox } from './inbox.ts'
@@ -24,6 +24,8 @@ type LeftSidebarProps = {
   body?: ContextPanelProps
   // How many cards wait in the Inbox.
   waiting?: number
+  // Closes the sidebar while it's shown over the chat; docked, it has no close button of its own.
+  hide?: () => void
 }
 
 /**
@@ -33,7 +35,7 @@ type LeftSidebarProps = {
  * which opens its popup and can't move either, and the launchers (Notes, Artifacts, Research). Spaces has its own
  * section labels, so it gets no heading.
  */
-export function LeftSidebar({ panels, nav, footer, body, waiting = 0 }: LeftSidebarProps) {
+export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: LeftSidebarProps) {
   const tab = useSideTab('left')
   const items = sideItems(panels, useLauncherPlace() === 'top', !!body)
   const arranged = arrange(items, useSides())
@@ -48,7 +50,7 @@ export function LeftSidebar({ panels, nav, footer, body, waiting = 0 }: LeftSide
   ]
   return (
     <>
-      <header className="flex h-44 shrink-0 items-center gap-8 border-b px-12">
+      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b px-12">
         <PanelTabs
           tabs={tabs}
           active={shown}
@@ -56,6 +58,7 @@ export function LeftSidebar({ panels, nav, footer, body, waiting = 0 }: LeftSide
           side="left"
           move={(id, side, index) => movePanel(items, id, side, index)}
         />
+        {hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
       </header>
       {shown === FIXED.left || !body ? (
         <div role="tabpanel" aria-label={SPACES} className="flex min-h-0 flex-1 flex-col">

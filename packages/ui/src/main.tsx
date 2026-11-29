@@ -42,6 +42,7 @@ import { dockedPanels, MIN_WINDOW_PX, storedColumn } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
+import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import { UpdateNotice } from './update-notice.tsx'
 import './styles.css'
@@ -212,17 +213,8 @@ function App() {
     if (hasDock) return panelOverDock(!currentDock(selectedId).panel, selectedId)
     setContextOpen((open) => !open)
   }, [contextDocks, hasDock, selectedId])
-  useEffect(() => {
-    if (!overlay) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      // Blur first so a draft in the panel saves before it unmounts.
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-      setOverlay(null)
-    }
-    addEventListener('keydown', onKeyDown)
-    return () => removeEventListener('keydown', onKeyDown)
-  }, [overlay])
+  const closeOverlay = useCallback(() => setOverlay(null), [])
+  useSheetEscape(!!overlay, closeOverlay)
   const [columnPx, setColumnPx] = useState(() => storedColumn(localStorage.getItem(COLUMN_KEY)))
   useEffect(() => localStorage.setItem(COLUMN_KEY, String(columnPx)), [columnPx])
   const selected = state.chats.find((c) => c.id === state.selectedId)
@@ -386,8 +378,9 @@ function App() {
               <m.div
                 key="backdrop"
                 className="absolute inset-0 z-10 bg-backdrop"
+                data-sheet-keep
                 {...MOTION.fade}
-                onClick={() => setOverlay(null)}
+                onClick={closeOverlay}
               />
             )}
           </AnimatePresence>
@@ -397,6 +390,7 @@ function App() {
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }}>
                   <ResizeHandle panel="sidebar" />
                   <LeftSidebar
+                    hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
                     waiting={waiting}
                     nav={
@@ -429,7 +423,7 @@ function App() {
                         readOnly: selected.archived,
                         connected,
                         send,
-                        hide: sidebarDocks ? undefined : () => setOverlay(null),
+                        hide: sidebarDocks ? undefined : closeOverlay,
                         extensionUi: state.extensionUi,
                         extensions: state.extensions,
                         panelViews: state.panelViews,

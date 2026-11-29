@@ -8,9 +8,10 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { AnimatePresence, m, type Transition } from 'motion/react'
+import { AnimatePresence, m, useIsPresent, type Transition } from 'motion/react'
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
+import { useSheet } from './sheet.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
@@ -34,14 +35,27 @@ export const MOTION = {
   },
 } as const
 
+/** A sidebar beside the chat, or, with `overlay`, over it as a modal sheet (sheet.ts). */
 export function SidePanel({ side, overlay, children }: { side: 'left' | 'right'; overlay: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const present = useIsPresent()
+  useSheet(ref, overlay && present)
   const position = overlay ? `absolute inset-y-0 z-20 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
+  const sheet = overlay && {
+    role: 'dialog',
+    'aria-modal': true,
+    'aria-label': side === 'left' ? 'Left sidebar' : 'Right sidebar',
+    'data-sheet': '',
+    'data-state': present ? 'open' : 'closed',
+  }
   return (
     <m.div
+      ref={ref}
       className={`flex overflow-hidden ${position}`}
       initial={{ width: 0 }}
       animate={{ width: 'auto' }}
       exit={{ width: 0 }}
+      {...sheet}
     >
       {children}
     </m.div>
