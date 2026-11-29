@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Side } from './panel-sides.ts'
+import type { Kind, Side } from './panel-sides.ts'
 
 /**
  * Dragging a sidebar icon (panel-tabs.tsx), with pointer events rather than HTML5 drag-and-drop, so it behaves the same
@@ -7,12 +7,15 @@ import type { Side } from './panel-sides.ts'
  * pointer has gone `THRESHOLD` px, so a plain click still opens the tab.
  *
  * Both sidebars' rows register here, so a drag that starts in one knows where the other is. While an icon is over a
- * row, that row opens a gap where it would land and its other icons slide aside. Dropping over no row, Esc, or a
- * cancelled pointer puts it back. A closed sidebar has no row mounted (or a zero-width one), so it's never a target.
+ * row, that row opens a gap where it would land and its other icons slide aside. A gap only opens among icons of the
+ * dragged one's kind, so a tab never lands among launchers or the reverse. Dropping over no row, Esc, or a cancelled
+ * pointer puts it back. A closed sidebar has no row mounted (or a zero-width one), so it's never a target.
  */
 export const THRESHOLD = 4
 // An icon's slot along the row: size-26 plus the row's gap-2.
 export const SLOT = 28
+// The hairline between a row's tabs and its launchers: mx-4 and w-px, plus the row's gap-2.
+export const HAIRLINE = 11
 // How far above or below a row the pointer may stray and still drop onto it.
 const SLACK_Y = 10
 
@@ -20,6 +23,7 @@ export type Drag = {
   id: string
   label: string
   icon?: string
+  kind: Kind
   from: Side
   // Where the pointer is, and where it grabbed the icon (from the icon's top-left corner).
   x: number
@@ -35,10 +39,9 @@ export type Drag = {
 export type Row = {
   side: Side
   el: HTMLElement
-  // The left edge of the first movable slot (right after the fixed icon), in viewport x.
-  start: () => number
-  // How many movable icons the row shows, less `id`.
-  count: (id: string) => number
+  // The gap nearest a dragged icon of `kind` whose left edge is at viewport x `left`, as an index among the movable
+  // icons the row shows, less `id`.
+  index: (left: number, id: string, kind: Kind) => number
   // The gap at `index` as an index among all of the side's movable icons, less `id`.
   place: (index: number, id: string) => number
 }
@@ -81,7 +84,7 @@ function hit(d: Drag): Drag['over'] {
     const r = row.el.getBoundingClientRect()
     if (r.width <= 0) continue
     if (d.x < r.left || d.x > r.right || d.y < r.top - SLACK_Y || d.y > r.bottom + SLACK_Y) continue
-    const index = slotAt(d.x - d.grabX, row.start(), row.count(d.id))
+    const index = row.index(d.x - d.grabX, d.id, d.kind)
     return { side: row.side, index, place: row.place(index, d.id) }
   }
   return null
@@ -99,6 +102,7 @@ type Start = {
   id: string
   label: string
   icon?: string
+  kind: Kind
   from: Side
   x: number
   y: number
@@ -137,6 +141,7 @@ export function press(start: Start) {
       id: start.id,
       label: start.label,
       icon: start.icon,
+      kind: start.kind,
       from: start.from,
       x: e.clientX,
       y: e.clientY,
@@ -169,4 +174,66 @@ export function press(start: Start) {
   window.addEventListener('pointercancel', onCancel)
   window.addEventListener('keydown', onKey, true)
   window.addEventListener('blur', onCancel)
+}
+
+/** One icon in a row, in the row's order (its tabs, then its launchers). */
+export type RowIcon = { id: string; kind: Kind; movable: boolean }
+
+/**
+ * Where each icon of a row sits, in px from the row's left edge, with `hairline` between its tabs and launchers when
+ * `split`. With `lifted`, that icon leaves the row; with `gap`, a hole opens at `gap` among the row's movable icons
+ * (less the lifted one), which must fall among icons of `kind`. `hole` is where the hole starts.
+ */
+export function layout(
+  icons: RowIcon[],
+  split: boolean,
+  lifted?: string,
+  gap?: { index: number; kind: Kind } | null,
+): { at: Map<string, number>; hairline: number | null; hole: number | null } {
+  const at = new Map<string, number>()
+  let x = 0
+  let movable = 0
+  let hole: number | null = null
+  let hairline: number | null = null
+  const open = () => {
+    hole = x
+    x += SLOT
+  }
+  for (const icon of icons) {
+    if (icon.id === lifted) continue
+    if (icon.kind === 'launcher' && hairline === null && split) {
+      if (gap?.kind === 'tab' && hole === null) open()
+      hairline = x
+      x += HAIRLINE
+    }
+    if (gap && hole === null && icon.movable && movable === gap.index && icon.kind === gap.kind) open()
+    if (icon.kind === 'launcher' && gap?.kind === 'tab' && hole === null) open()
+    at.set(icon.id, x)
+    x += SLOT
+    if (icon.movable) movable++
+  }
+  if (gap && hole === null) open()
+  return { at, hairline, hole }
+}
+
+/**
+ * The gaps an icon of `kind` may open in a row, less the `lifted` one, as indexes among the row's movable icons: a
+ * tab's among the tabs, a launcher's among the launchers.
+ */
+export function gapsFor(icons: RowIcon[], kind: Kind, lifted?: string): number[] {
+  const movable = icons.filter((i) => i.movable && i.id !== lifted)
+  const tabs = movable.filter((i) => i.kind === 'tab').length
+  const [from, to] = kind === 'tab' ? [0, tabs] : [tabs, movable.length]
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i)
+}
+
+/** The gap whose hole is nearest `left` (px from the row's left edge). */
+export function nearestGap(icons: RowIcon[], split: boolean, left: number, lifted: string, kind: Kind): number {
+  let best = 0
+  let distance = Infinity
+  for (const index of gapsFor(icons, kind, lifted)) {
+    const d = Math.abs(layout(icons, split, lifted, { index, kind }).hole! - left)
+    if (d < distance) [best, distance] = [index, d]
+  }
+  return best
 }

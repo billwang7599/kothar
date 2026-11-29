@@ -193,9 +193,9 @@ test('the Inbox icon sits fixed under Spaces with its count, even with a saved o
   const chats = [waiting('a', 'r1'), waiting('b', 'r2')]
   const count = inboxEntries(chats).length
   act(() => root.render(wrap(<LeftSidebar panels={panels} nav={<nav />} footer={null} waiting={count} />)))
-  const row = [...host.querySelectorAll('header [role="tablist"] button')]
-  expect(row.map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces', inboxLabel(2), 'Notes', 'Context'])
-  const inbox = row[1] as HTMLButtonElement
+  const row = [...host.querySelectorAll('header [role="toolbar"] button')]
+  expect(row.map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces', 'Context', inboxLabel(2), 'Notes'])
+  const inbox = row[2] as HTMLButtonElement
   expect(inbox.getAttribute('aria-label')).toBe('Inbox, 2 waiting')
   expect(inbox.hasAttribute('data-movable')).toBe(false)
   expect(inbox.querySelector('[data-badge]')!.textContent).toBe('2')

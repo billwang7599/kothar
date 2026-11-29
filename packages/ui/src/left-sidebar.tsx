@@ -28,10 +28,10 @@ type LeftSidebarProps = {
 
 /**
  * The left sidebar: an icon row like the right sidebar's, then the open tab, then the footer. Its first icon is always
- * Spaces (Home, Pinned, the spaces and groups), which can't move, and under it the Inbox, which opens its popup and
- * can't move either. After them come the launchers (Notes, Artifacts,
- * Research, which open their popups) and any tab the user moved here from the right (panel-sides.ts), which shows here,
- * headed by its name, as it would there. Spaces has its own section labels, so it gets no heading.
+ * Spaces (Home, Pinned, the spaces and groups), which can't move, followed by any tab the user moved here from the
+ * right (panel-sides.ts), which shows here, headed by its name, as it would there. After the hairline come the Inbox,
+ * which opens its popup and can't move either, and the launchers (Notes, Artifacts, Research). Spaces has its own
+ * section labels, so it gets no heading.
  */
 export function LeftSidebar({ panels, nav, footer, body, waiting = 0 }: LeftSidebarProps) {
   const tab = useSideTab('left')

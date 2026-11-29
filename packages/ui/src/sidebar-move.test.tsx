@@ -88,7 +88,7 @@ function render() {
 }
 
 const side = (s: 'left' | 'right') => host.querySelector<HTMLElement>(`[data-testid="${s}"]`)!
-const row = (s: 'left' | 'right') => [...side(s).querySelectorAll('header [role="tablist"] button')].map((b) => b.getAttribute('aria-label'))
+const row = (s: 'left' | 'right') => [...side(s).querySelectorAll('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
 const icon = (s: 'left' | 'right', name: string) => side(s).querySelector<HTMLButtonElement>(`header button[aria-label="${name}"]`)!
 const heading = (s: 'left' | 'right') => side(s).querySelector<HTMLElement>('[role="tabpanel"] > h2')
 // Each sidebar's row laid out as in the app: the left one from x 0, the right one from x 1000, both 300 wide and 26
@@ -104,7 +104,7 @@ function layOut() {
     if (s) return box(BASE[s], 300)
     const r = this.closest<HTMLElement>('[data-side]')
     if (this.tagName === 'BUTTON' && r) {
-      const index = [...r.querySelectorAll('[role="tablist"] button')].indexOf(this)
+      const index = [...r.querySelectorAll('[role="toolbar"] button')].indexOf(this)
       return box(BASE[r.dataset.side as 'left' | 'right'] + index * 28, 26)
     }
     return box(0, 0)
@@ -196,7 +196,7 @@ test('Spaces and General can’t be dragged, and nothing lands in front of them;
   drag(icon('right', 'Plan'), BASE.right + 5)
   expect(row('right')).toEqual(['General', 'Plan', 'Context', 'Changes'])
   drag(icon('left', 'Notes'), BASE.right + 2)
-  expect(row('right')).toEqual(['General', 'Notes', 'Plan', 'Context', 'Changes'])
+  expect(row('right')).toEqual(['General', 'Plan', 'Context', 'Changes', 'Notes'])
 })
 
 test('while dragging, the icon is lifted off its row and the other row opens a gap where it would land', () => {
@@ -229,7 +229,7 @@ test('dragging a tab onto the other sidebar puts it there, where it shows its pa
   layOut()
   render()
   drag(icon('right', 'Changes'), slotX('left', 1))
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes', 'Changes'])
+  expect(row('left')).toEqual(['Spaces', 'Changes', 'Inbox', 'Notes'])
   expect(row('right')).toEqual(['General', 'Context', 'Plan'])
   // The drop didn't count as a click on anything.
   expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
@@ -334,7 +334,7 @@ test('placement survives a reload', () => {
   reloadSides()
   root = createRoot(host)
   render()
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes', 'Changes'])
+  expect(row('left')).toEqual(['Spaces', 'Changes', 'Inbox', 'Notes'])
   expect(row('right')).toEqual(['General', 'Context', 'Plan'])
   // The left remembers its open tab, as the right does.
   expect(icon('left', 'Changes').getAttribute('aria-selected')).toBe('true')
@@ -345,11 +345,11 @@ test('saved panels this chat doesn’t have are ignored, and kept for when it do
   reloadSides()
   layOut()
   render()
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Context', 'Notes'])
+  expect(row('left')).toEqual(['Spaces', 'Context', 'Inbox', 'Notes'])
   expect(row('right')).toEqual(['General', 'Changes', 'Plan'])
   drag(icon('right', 'Plan'), slotX('left', 2))
   const saved = JSON.parse(localStorage.getItem('kothar.panelSides')!)
-  expect(saved.left).toEqual(['context', NOTES, 'extension:plan/plan', 'extension:gone/panel'])
+  expect(saved.left).toEqual(['context', 'extension:plan/plan', NOTES, 'extension:gone/panel'])
 })
 
 test('a shortcut or a note opening a tab shows it in the sidebar it sits in', () => {

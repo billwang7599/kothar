@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatView, State } from './state.ts'
 import { ContextPanel, opensWith } from './context-panel.tsx'
 import { NAV_LABEL, SECTION_LABEL } from './controls.tsx'
-import { fitTabs } from './panel-tabs.tsx'
+import { fitTabs, moveKeys } from './panel-tabs.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -197,7 +197,7 @@ test("a tab's name shows in a tooltip on keyboard focus", async () => {
   act(() => tab('Changes').focus())
   await act(async () => {})
   const tooltip = document.querySelector('[role="tooltip"]')
-  expect(tooltip?.textContent).toBe('Changes')
+  expect(tooltip?.textContent).toBe(`Changes${moveKeys()}`)
 })
 
 test("a tab's name shows in a tooltip on hover", async () => {
@@ -207,7 +207,7 @@ test("a tab's name shows in a tooltip on hover", async () => {
     changes.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
   })
   await act(async () => new Promise((r) => setTimeout(r, 10)))
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Changes')
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(`Changes${moveKeys()}`)
 })
 
 test("the panel body opens with the open tab's name as its heading", () => {

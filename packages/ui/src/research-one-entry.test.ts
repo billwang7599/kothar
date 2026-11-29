@@ -20,7 +20,7 @@ test('saved places for the old Research tab and report popup are ignored, and th
   const saved = { left: [OLD[0]!, 'extension:plan/plan'], right: ['extension:deep-research/history', ...OLD] }
   const sides = arrange(sideItems(panels, true, true), saved)
   expect(ids(sides.left)).toEqual(['extension:plan/plan'])
-  expect(ids(sides.right)).toEqual(['extension:deep-research/history', 'context'])
+  expect(ids(sides.right)).toEqual(['context', 'extension:deep-research/history'])
 })
 
 test('moving an icon with the old ids still saved works, and keeps them out of sight', () => {
@@ -29,7 +29,7 @@ test('moving an icon with the old ids still saved works, and keeps them out of s
   const items = sideItems(panels, true, true)
   expect(() => movePanel(items, 'extension:deep-research/history', 'right', 0)).not.toThrow()
   const sides = arrange(items)
-  expect(ids(sides.right)[0]).toBe('extension:deep-research/history')
+  expect(ids(sides.right).at(-1)).toBe('extension:deep-research/history')
   expect([...ids(sides.left), ...ids(sides.right)].filter((id) => OLD.includes(id))).toEqual([])
   localStorage.clear()
   reloadSides()

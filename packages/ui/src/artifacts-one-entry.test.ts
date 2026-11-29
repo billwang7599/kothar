@@ -19,7 +19,7 @@ test('a saved place for the old Artifacts tab is ignored, and the icons around i
   const saved = { left: ['extension:artifacts/list', 'extension:plan/plan'], right: ['extension:artifacts/library', 'extension:artifacts/list'] }
   const sides = arrange(sideItems(panels, true, true), saved)
   expect(ids(sides.left)).toEqual(['extension:plan/plan'])
-  expect(ids(sides.right)).toEqual(['extension:artifacts/library', 'context'])
+  expect(ids(sides.right)).toEqual(['context', 'extension:artifacts/library'])
 })
 
 test('moving an icon with the old tab id still saved works, and keeps the old id out of sight', () => {
@@ -28,7 +28,7 @@ test('moving an icon with the old tab id still saved works, and keeps the old id
   const items = sideItems(panels, true, true)
   expect(() => movePanel(items, 'extension:artifacts/library', 'right', 0)).not.toThrow()
   const sides = arrange(items)
-  expect(ids(sides.right)[0]).toBe('extension:artifacts/library')
+  expect(ids(sides.right).at(-1)).toBe('extension:artifacts/library')
   expect([...ids(sides.left), ...ids(sides.right)]).not.toContain('extension:artifacts/list')
   localStorage.clear()
   reloadSides()
