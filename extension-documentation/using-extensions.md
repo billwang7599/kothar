@@ -1,7 +1,7 @@
 ---
 title: Using extensions
-description: Turn built-in extensions on and off, install community extensions from the Marketplace, update them, and
-know the risks. ---
+description: Turn built-in extensions on and off, install community extensions from the Marketplace, update them, and know the risks.
+---
 
 # Using extensions
 

@@ -34,4 +34,4 @@ space's total stays right. Deleting a space deletes its usage.
 ## Build on it
 
 Extensions read usage with the `onUsage` hook and `host.usage`. See the
-[budget example](/docs/writing-an-extension/#example-a-budget-with-onusage).
+[budget example](/docs/build/reference/events/#onusage).

@@ -51,7 +51,7 @@ after it cover each group in detail.
 | `onUsage` | What engines reported each turn and one-shot call used | [Events and hooks](events.md#onusage) |
 | `turnOptions` | Makes a turn read only, or runs it on another model list | [Events and hooks](events.md#turnoptions) |
 | `transformMessage`, `transformOutput` | Rewrites of messages and replies | [Events and hooks](events.md#transforms) |
-| `onWaitAction` | The user's answer to the extension's wait on a chat | [The host](host.md#waiting-for-the-user) |
+| `onWaitAction` | The user's answer to the extension's wait on a chat | [The host](host.md#waiting-for-the-user-wait) |
 | `processes`, `onProcessAction`, `onProcessesChanged` | Rows of the extension's own in the Processes tab | [The host](host.md#processes-rows) |
 
 ## Chats

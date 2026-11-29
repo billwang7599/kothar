@@ -178,8 +178,9 @@ Rules:
 
 ## Writing an extension
 
-[extension-documentation/](extension-documentation/index.md) has the guide and full API reference; the
-[examples page](extension-documentation/examples.md) walks through three built-ins.
+The [extension documentation](https://kothar.sh/docs/writing-an-extension/) has the guide and full API reference; the
+[examples page](https://kothar.sh/docs/build/examples/) walks through four built-ins. Its pages live in
+`extension-documentation/`, and the wiki loads them in place.
 
 - A built-in is `extensions/<id>/index.ts`, default-exporting an `Extension` whose `id` is the folder name, with tests
   beside it and a `package.json` named `@kothar/extension-<id>`.

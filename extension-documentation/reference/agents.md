@@ -59,7 +59,7 @@ export default extension
 | `result` | Optional. `'mcp'`: `run` returns an `McpToolResult` (`{ content, isError? }`, as the MCP spec's tool result), passed to the agent as it is, pictures and all, instead of as text. For an extension that relays another MCP server's tools. A value that isn't one is sent as text. |
 
 - Engines run the tools on Kothar's MCP server without asking the user, so yours runs as soon as an agent calls it. If it changes
-  something the user should approve, ask with [`host.requestPermission`](host.md#asking-the-users-leave) first.
+  something the user should approve, ask with [`host.requestPermission`](host.md#asking-the-users-leave-requestpermission) first.
 - `caller` can be any chat: a space's chat, a worker or another extension's chat. Before acting on another chat, check
   [`host.reaches(caller.id, …)`](host.md).
 - A tool that waits for the user, such as for a button, can hold the chat with [`host.wait`](host.md).

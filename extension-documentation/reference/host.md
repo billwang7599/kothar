@@ -418,7 +418,7 @@ The folder stays when the extension is turned off or uninstalled.
 Without a chat, it does so for every chat. Call it when what your panels show has changed. See
 [Panels](panels.md#panels).
 
-## Waiting for the user
+## Waiting for the user: `wait`
 
 `wait(chatId, { text, buttons })` puts a running chat in **waiting**, as an unanswered permission request does: it
 turns amber in the sidebar, and a bar above the composer shows `text` and the buttons. A worker's bar shows in its
@@ -508,7 +508,7 @@ API of whichever running extension provides that capability, or `undefined`. Use
 extension's code, not just its tools; name capabilities for what they do so another extension can provide the same one.
 See [Capabilities](dependencies.md#capabilities-provide-and-use).
 
-## Asking the user's leave
+## Asking the user's leave: `requestPermission`
 
 `requestPermission(chatId, request, options?)` asks for leave to do something for the chat's running turn, such as
 calling a tool your extension relays from another MCP server. It goes the way an engine's tool request goes: Kothar's

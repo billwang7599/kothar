@@ -145,7 +145,7 @@ through a Chrome extension of Kothar's, a tab group per space. Parts worth copyi
   (`safety.ts`): browser-wide and cookie commands are refused, page reads and interaction run, and the rest ask the
   user with [`host.requestPermission`](reference/host.md), which shows the method and its parameters.
 - **A tool that waits for the user.** `ask_user_in_browser` brings the agent's tab to the front in the user's Chrome,
-  then calls [`host.wait`](reference/host.md#waiting-for-the-user) with **Show tab** and **Done** buttons and waits.
+  then calls [`host.wait`](reference/host.md#waiting-for-the-user-wait) with **Show tab** and **Done** buttons and waits.
   The user signs in there themselves; `onWaitAction` ends the wait and the tool returns the open tabs. Hand-offs in a
   space queue, so the user is asked one thing at a time.
 - **A settings page that walks through setup.** `settingsView` shows whether the Chrome extension is connected, the

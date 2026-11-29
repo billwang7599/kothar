@@ -49,7 +49,8 @@ Next, read [Spaces, chats and Home](/docs/spaces/).
 
 ## Run from source
 
-You need Node 26 or later and macOS for the full app.
+To change Kothar itself, [Contribute](/docs/contribute/) has the checks and how pull requests work. You need Node 26
+or later and macOS for the full app.
 
 ```sh
 git clone https://github.com/billwang7599/kothar.git

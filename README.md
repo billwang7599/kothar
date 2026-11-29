@@ -93,8 +93,8 @@ extension stays off until you turn it on.
 (or [kothar-themes](https://github.com/billwang7599/kothar-themes#make-your-own-theme) for a theme), try it with
 **Install from folder…** in the Marketplace, then
 [submit it to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension). The
-[extension documentation](extension-documentation/index.md) covers building and publishing, with the full API
-reference.
+[extension documentation](https://kothar.sh/docs/writing-an-extension/) covers building and publishing, with the full
+API reference.
 
 ## Command line
 

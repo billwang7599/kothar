@@ -25,7 +25,9 @@ messages.
 - **Ready to share it?** See [Publishing](publishing.md).
 - **Making a theme?** Themes are colour files, not code. See [Themes](themes.md).
 
-Every page, in order, is in the [contents](SUMMARY.md).
+These pages are also the Build section of the [wiki](https://kothar.sh/docs/writing-an-extension/), where search
+covers them. Every page is listed in order in the [contents](SUMMARY.md). To work on Kothar itself, see
+[Contributing](../CONTRIBUTING.md).
 
 The extension API is [MIT licensed](https://github.com/billwang7599/kothar/blob/main/packages/extension-api/LICENSE), so
 your extensions can use any licence you like.

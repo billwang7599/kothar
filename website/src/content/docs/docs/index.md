@@ -30,7 +30,8 @@ engine.
 - [Getting started](/docs/getting-started/): install Kothar and make your first space.
 - [Engines](/docs/engines/): turn on an engine and sign in.
 - [Permissions](/docs/permissions/): decide what agents may do without asking.
-- [Writing an extension](/docs/writing-an-extension/): build your own.
+- [Writing an extension](/docs/writing-an-extension/): build your own, with the full API reference.
+- [Contribute](/docs/contribute/): run Kothar from source and send a pull request.
 
 Kothar is in early development. It runs on macOS. The core and UI also run on Linux from source, but without the
 sandbox.
