@@ -181,6 +181,7 @@ export function Composer(props: ComposerProps) {
           )}
           <textarea
             ref={box}
+            aria-label="Message"
             onFocus={() => {
               touched.current = true
             }}
@@ -418,7 +419,7 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
             )}
             <Hint text="Remove">
               <button
-                className="absolute -top-4 -right-4 grid size-18 place-items-center rounded-full border bg-raised text-[12px] leading-none text-muted shadow-raised hover:text-text"
+                className="absolute -top-4 -right-4 grid size-18 place-items-center rounded-full border bg-raised text-[12px] leading-none text-muted shadow-raised before:absolute before:-inset-3 before:content-[''] hover:text-text"
                 aria-label={`Remove ${p.name}`}
                 onClick={() => unattach([p])}
               >

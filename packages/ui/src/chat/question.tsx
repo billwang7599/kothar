@@ -49,6 +49,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
   const last = shown === questions.length - 1
   const answered = answerOf(shown).length > 0
   const questionId = useId()
+  const pickId = useId()
   const jump = jumpHint(useBindings().waitingCard)
   const canGoOn = live && answered
 
@@ -133,7 +134,8 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
               type="button"
               role="tab"
               aria-selected={i === shown}
-              className="flex items-center gap-4 rounded px-6 py-2 text-sm font-semibold text-muted transition-[background-color,color] hover:bg-hover hover:text-text aria-selected:bg-hover aria-selected:text-text"
+              aria-label={answerOf(i).length > 0 ? `${q.header} (answered)` : undefined}
+              className="flex min-h-24 items-center gap-4 rounded px-6 py-2 text-sm font-semibold text-muted transition-[background-color,color] hover:bg-hover hover:text-text aria-selected:bg-hover aria-selected:text-text"
               onClick={() => setShown(i)}
             >
               {answerOf(i).length > 0 && (
@@ -146,12 +148,18 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
           ))}
         </div>
       )}
-      <div id={questionId} className="text-body leading-[1.5]">
-        {question.question}
+      <div className="flex flex-col gap-2">
+        <div id={questionId} className="text-body leading-[1.5]">
+          {question.question}
+        </div>
+        <div id={pickId} className="text-sm text-muted" data-pick>
+          {question.multiSelect ? 'Pick any' : 'Pick one'}
+        </div>
       </div>
       <div
         role={question.multiSelect ? 'group' : 'radiogroup'}
         aria-label={question.header}
+        aria-describedby={pickId}
         className="flex flex-col overflow-hidden rounded border bg-bg"
       >
         {choices.map((choice, n) => {
@@ -163,6 +171,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
               type="button"
               role={question.multiSelect ? 'checkbox' : 'radio'}
               aria-checked={on}
+              aria-keyshortcuts={String(n + 1)}
               data-label={other ? 'Other' : choice.label}
               disabled={!live}
               {...(n === 0 && live && !canGoOn && { [CARD_FOCUS]: '' })}
@@ -174,7 +183,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
                 <strong className={`font-semibold ${other && !on ? 'text-muted' : ''}`}>{choice.label}</strong>
                 {choice.description && <span className="text-sm text-muted">{choice.description}</span>}
               </span>
-              <kbd className="mt-1 shrink-0 rounded-sm border px-4 font-mono text-xs leading-[1.5] text-faint">{n + 1}</kbd>
+              <kbd aria-hidden="true" className="mt-1 shrink-0 rounded-sm border px-4 font-mono text-xs leading-[1.5] text-faint">{n + 1}</kbd>
             </button>
           )
         })}

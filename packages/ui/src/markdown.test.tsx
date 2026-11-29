@@ -181,17 +181,17 @@ test('draws a tight task list with themed, read-only checkboxes and no gap befor
   const html = render('- [ ] **Old flow** or new\n- [x] done')
   expect(html).not.toContain('<input')
   expect(html).toContain(
-    '<li class="task-list-item"><span class="task-check" role="checkbox" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
+    '<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="Old flow or new" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
   )
-  expect(html).toMatch(/<span class="task-check" role="checkbox" aria-checked="true" aria-readonly="true" data-checked="true"><svg[^>]*>.*?<\/svg><\/span>done<\/li>/)
+  expect(html).toMatch(/<span class="task-check" role="checkbox" aria-label="done" aria-checked="true" aria-readonly="true" data-checked="true"><svg[^>]*>.*?<\/svg><\/span>done<\/li>/)
 })
 
 test('draws a loose task list the same way, with the checkbox inside the first paragraph', () => {
   const html = render('- [ ] first\n\n- [x] second\n  - [ ] nested')
   expect(html).not.toContain('<input')
-  expect(html).toContain('<li class="task-list-item">\n<p><span class="task-check" role="checkbox" aria-checked="false" aria-readonly="true"></span>first</p>')
+  expect(html).toContain('<li class="task-list-item">\n<p><span class="task-check" role="checkbox" aria-label="first" aria-checked="false" aria-readonly="true"></span>first</p>')
   expect(html).toMatch(/<p><span class="task-check"[^>]*data-checked="true"><svg[^>]*>.*?<\/svg><\/span>second<\/p>/)
-  expect(html).toContain('<li class="task-list-item"><span class="task-check" role="checkbox" aria-checked="false" aria-readonly="true"></span>nested</li>')
+  expect(html).toContain('<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="nested" aria-checked="false" aria-readonly="true"></span>nested</li>')
 })
 
 test('leaves plain list items and text starting with a space alone', () => {

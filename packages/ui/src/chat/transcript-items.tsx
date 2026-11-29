@@ -224,7 +224,7 @@ function ReportCard({ item, chatId, at, open, actions, review }: ReportProps) {
       <div className="flex min-w-0 items-center gap-6 text-sm text-muted">
         <button
           type="button"
-          className="group -ml-4 flex h-20 items-center rounded px-4 hover:bg-raised"
+          className="group -ml-4 flex h-24 min-w-24 items-center justify-center rounded px-4 hover:bg-raised"
           aria-label={shown ? 'Fold report' : 'Unfold report'}
           aria-expanded={shown}
           data-open={shown || undefined}
@@ -268,11 +268,13 @@ type UserItemProps = {
   send: (m: ClientMessage) => void
   menu: (className: string | undefined, more: MessageMenuItem[]) => ReactNode
   actions: ReactNode
+  // The marks extensions keep on the message (a pin), drawn against its bubble.
+  marks: ReactNode
   details: ReactNode
 }
 
 /** The user's message: its attachments, its text, and Edit (in place), Undo (the last one) and Delete in its ⋯. */
-function UserItem({ item, chat, contextItems, connected, send, menu, actions, details }: UserItemProps) {
+function UserItem({ item, chat, contextItems, connected, send, menu, actions, marks, details }: UserItemProps) {
   const [editing, setEditing] = useState(false)
   const { entry } = item
   const more =
@@ -309,6 +311,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, de
               {actions}
               {menu('mt-6', more)}
               <CopyButton label="Copy message" text={item.text} className="mt-6" />
+              {marks}
               <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]">
                 <UserText text={item.text} />
               </div>
@@ -321,7 +324,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, de
   )
 }
 
-const MESSAGE_KINDS: readonly Item['kind'][] = ['user', 'text', 'report']
+export const MESSAGE_KINDS: readonly Item['kind'][] = ['user', 'text', 'report']
 
 /**
  * Takes the newest message's place in the transcript for the "Go to the newest message" shortcut, which focuses that
@@ -334,7 +337,7 @@ function NewestMessageKey() {
       const row = mark.current?.closest<HTMLElement>('[data-item-kind]')
       if (!row) return
       if (!row.hasAttribute('tabindex')) row.tabIndex = -1
-      row.focus({ preventScroll: true })
+      row.focus({ preventScroll: true, focusVisible: true })
       row.scrollIntoView({ block: 'nearest' })
     },
   })
@@ -406,7 +409,7 @@ export function ItemView(props: ItemProps) {
 function ItemBody(props: ItemProps) {
   const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel, failed } = props
   const promptProps = { chat, connected, send, space, select }
-  const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string) =>
+  const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string, only: 'marked' | 'unmarked' = 'unmarked') =>
     props.messageActions?.length ? (
       <MessageActions
         actions={props.messageActions}
@@ -416,6 +419,7 @@ function ItemBody(props: ItemProps) {
         connected={connected}
         send={send}
         className={className}
+        only={only}
       />
     ) : null
   // The ⋯ with what the user can do to the message itself.
@@ -445,6 +449,7 @@ function ItemBody(props: ItemProps) {
             review={branch && <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />}
             actions={
               <>
+                {actions('work', item.entry, undefined, 'marked')}
                 {actions('work', item.entry)}
                 {menu('work', item.entry, 'More for this report')}
               </>
@@ -464,6 +469,7 @@ function ItemBody(props: ItemProps) {
           send={send}
           menu={(className, more) => menu('user', item.entry, 'More for this message', className, more)}
           actions={actions('user', item.entry, 'mt-6')}
+          marks={actions('user', item.entry, 'mt-6', 'marked')}
           details={details('user', item.entry)}
         />
       )
@@ -476,6 +482,7 @@ function ItemBody(props: ItemProps) {
               {(text) => <Markdown className={ASSISTANT} text={text} />}
             </Revealed>
           </div>
+          {actions('talk', item.entry, undefined, 'marked')}
           <CopyButton label="Copy reply" text={item.text} />
           {menu('talk', item.entry, 'More for this reply')}
           {actions('talk', item.entry)}

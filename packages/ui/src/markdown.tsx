@@ -68,6 +68,13 @@ const remarkPlugins: PluggableList = [remarkGfm, [remarkMath, { singleDollarText
 // the list is loose, followed by a space. The space would push the first line's text right of the wrapped lines, so it
 // goes; the checkbox itself hangs in the list's indent (styles.css, .task-check).
 type HastEl = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastEl[] }
+// A task item's own words, without its nested lists, to name its checkbox.
+const itemText = (node: HastEl): string =>
+  node.tagName === 'ul' || node.tagName === 'ol'
+    ? ''
+    : node.type === 'text'
+      ? (node.value ?? '')
+      : (node.children ?? []).map(itemText).join('').replace(/\s+/g, ' ').trim()
 const isCheckbox = (node: HastEl | undefined) => node?.tagName === 'input' && node.properties?.type === 'checkbox'
 const trimTaskItems = (node: HastEl) => {
   for (const child of node.children ?? []) {
@@ -79,6 +86,7 @@ const trimTaskItems = (node: HastEl) => {
       const at = kids.findIndex(isCheckbox)
       const next = kids[at + 1]
       if (at >= 0 && next?.type === 'text') next.value = next.value!.replace(/^\s+/, '')
+      if (at >= 0) kids[at]!.properties = { ...kids[at]!.properties, ariaLabel: itemText(child) }
     }
     trimTaskItems(child)
   }
@@ -90,9 +98,9 @@ const rehypePlugins: PluggableList = [[rehypeKatex, KATEX_OPTIONS], rehypeTaskIt
 
 // A task's checkbox, read-only as in the source, drawn like the question card's (ChoiceMark) rather than as a native
 // input, which the app's input styles would size like a text field.
-function TaskCheck({ checked }: { checked: boolean }) {
+function TaskCheck({ checked, label }: { checked: boolean; label?: string }) {
   return (
-    <span className="task-check" role="checkbox" aria-checked={checked} aria-readonly="true" data-checked={checked || undefined}>
+    <span className="task-check" role="checkbox" aria-label={label} aria-checked={checked} aria-readonly="true" data-checked={checked || undefined}>
       {checked && (
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true">
           <path d="M2 5.2 4.2 7.4 8 3" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -120,7 +128,7 @@ const components: Components = {
     return <a {...props} target="_blank" rel="noreferrer" />
   },
   input: ({ node: _node, ...props }) =>
-    props.type === 'checkbox' ? <TaskCheck checked={Boolean(props.checked)} /> : <input {...props} />,
+    props.type === 'checkbox' ? <TaskCheck checked={Boolean(props.checked)} label={props['aria-label']} /> : <input {...props} />,
   img: ({ src, alt }) => (typeof src === 'string' && src ? <MarkdownImage src={src} alt={alt ?? ''} /> : null),
   span: ({ node: _node, ...props }) => {
     const { 'data-file-ref': path, 'data-line': line, 'data-col': col, ...rest } = props as typeof props & Record<`data-${string}`, unknown>

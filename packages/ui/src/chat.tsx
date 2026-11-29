@@ -49,7 +49,8 @@ import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts
 import { Composer } from './chat/composer.tsx'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
-import { ItemView, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
+import { ItemView, MESSAGE_KINDS, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
+import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
 import { QuoteSelection } from './chat/quote.tsx'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
@@ -59,7 +60,7 @@ import { announcement, focusCard, waitingCard } from './chat/waiting-card.ts'
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
 const SLIDER =
-  'h-12 w-96 appearance-none border-0 bg-transparent p-0 opacity-35 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-4 [&::-webkit-slider-thumb]:size-10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text'
+  'h-24 w-96 appearance-none border-0 bg-transparent p-0 opacity-50 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-4 [&::-webkit-slider-thumb]:size-10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text'
 /**
  * The chat's latest failed turn, and what its error offers: Try again while canRetry (one click: it hides until the
  * turn has run again), Switch account when the engine has more than one.
@@ -165,6 +166,9 @@ function useAskAnnouncement(asks: { key: string; text: string }[]) {
 }
 // The undo each chat's composer has taken in, by its nonce, so switching back to the chat doesn't take it again.
 const takenRestores = new Map<string, number>()
+/** What a message in the feed is called: whose it is. */
+const articleLabel = (item: Item) =>
+  item.kind === 'user' ? 'Your message' : item.kind === 'report' ? `Report from ${item.name}` : 'Reply'
 const entryOf = (item: Item) => ('entry' in item && item.entry !== undefined ? [item.entry] : [])
 
 export function Chat(props: ChatProps) {
@@ -391,6 +395,11 @@ export function Chat(props: ChatProps) {
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
   const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
+  const rows = foldSteps(chat.items, stepsShown, busy)
+  const messages = rows.flatMap((row) => ('item' in row && MESSAGE_KINDS.includes(row.item.kind) ? [row.item] : []))
+  // Only the loaded part's count is known while older messages wait to load.
+  const setSize = from > 0 ? -1 : messages.length
+  const articleOf = (item: Item) => ({ label: articleLabel(item), at: messages.indexOf(item) + 1 })
   const dockPanel = useOpenDock(props.extensionUi?.chatId === chat.id ? props.extensionUi.panels : NO_PANELS, chat.id)
   // One right-hand column at a time: with the right sidebar docked in front, the dock waits out of sight.
   const dockHidden = useDock(chat.id).panel && !props.contextOverlay
@@ -500,7 +509,14 @@ export function Chat(props: ChatProps) {
           onTouchStart={userScrolls}
           onKeyDown={userScrolls}
         >
-          <div className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10" ref={contentRef}>
+          <div
+            className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
+            ref={contentRef}
+            role="feed"
+            aria-label="Messages"
+            aria-busy={busy}
+            onKeyDown={moveInFeed}
+          >
             <ChatImages.Provider value={images}>
             <FileLinks.Provider value={fileLinks}>
             <StepsOpen.Provider value={stepsShown}>
@@ -521,8 +537,9 @@ export function Chat(props: ChatProps) {
                     <Dots label="Loading earlier messages" />
                   </div>
                 )}
-                {foldSteps(chat.items, stepsShown, busy).map((row) => {
+                {rows.map((row) => {
                   const kind = 'item' in row ? row.item.kind : 'steps'
+                  const message = 'item' in row && MESSAGE_KINDS.includes(kind as Item['kind']) ? articleOf(row.item) : undefined
                   // Keyed from the first item loaded, so a page added in front leaves the rows already shown alone.
                   const at = row.at - shift
                   const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
@@ -533,6 +550,14 @@ export function Chat(props: ChatProps) {
                       data-entry={'item' in row ? entryOf(row.item)[0] : undefined}
                       data-entry-first={logged[0]}
                       data-entry-last={logged.at(-1)}
+                      {...(message && {
+                        role: 'article',
+                        tabIndex: -1,
+                        'aria-label': message.label,
+                        'aria-posinset': message.at,
+                        'aria-setsize': setSize,
+                        [FEED_ARTICLE]: '',
+                      })}
                       className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
                       initial={kind !== 'text' && at >= 0 && enter}
                       animate={MOTION.rise.animate}
@@ -658,10 +683,10 @@ export function Chat(props: ChatProps) {
               send={send}
             />
           )}
-          <Hint text="Chat width">
+          <Hint text="Chat width: drag to make the chat column wider or narrower">
             <input
               type="range"
-              className={`absolute right-24 bottom-2 ${SLIDER}`}
+              className={`absolute right-24 bottom-0 ${SLIDER}`}
               aria-label="Chat width"
               {...columnSlider(props.columnPx, paneColumnPx)}
               onChange={(e) => props.setColumnPx(Number(e.target.value))}
