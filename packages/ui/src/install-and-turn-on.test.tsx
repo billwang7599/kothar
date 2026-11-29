@@ -9,6 +9,7 @@ import { ConfirmDialog } from './controls.tsx'
 import { MarketplaceDialog, turnOnQuestion, type Market } from './marketplace.tsx'
 import { asksForMarketplace, SearchPalette } from './search.tsx'
 import { SettingsDialog } from './settings.tsx'
+import { reloadShortcuts, shortcutActions, useShortcuts } from './shortcuts.ts'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 import type { ChatView } from './state.ts'
 import { startAppearance } from './themes.tsx'
@@ -307,4 +308,28 @@ test('Settings search finds the Marketplace row', () => {
   expect(first('marketplace')).toBe('Marketplace')
   expect(first('install an extension')).toBe('Marketplace')
   expect(first('browse themes')).toBe('Marketplace')
+})
+
+function MarketKey({ ran }: { ran: string[] }) {
+  useShortcuts({ marketplace: () => ran.push('marketplace') })
+  return null
+}
+
+test('the Marketplace has a default key, in the menu, that works from the page and from the message box', () => {
+  reloadShortcuts()
+  const action = shortcutActions().find((a) => a.id === 'marketplace')!
+  // Off macOS, where jsdom runs.
+  expect(action.defaultKeys).toBe('Alt+Shift+X')
+  expect(action.menu).toBe(true)
+  const taken = shortcutActions().filter((a) => a.id !== 'marketplace').map((a) => a.defaultKeys)
+  expect(taken).not.toContain('Alt+Shift+X')
+  expect(taken).not.toContain('Mod+Shift+X')
+  const ran: string[] = []
+  render(<MarketKey ran={ran} />)
+  const box = document.body.appendChild(document.createElement('textarea'))
+  box.value = 'A draft'
+  for (const target of [document.body, box]) {
+    act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: 'X', code: 'KeyX', altKey: true, shiftKey: true, bubbles: true, cancelable: true })))
+  }
+  expect(ran).toEqual(['marketplace', 'marketplace'])
 })

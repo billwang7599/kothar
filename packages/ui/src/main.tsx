@@ -10,7 +10,7 @@ import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, CHAT_NOUN, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION } from './controls.tsx'
+import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog } from './marketplace.tsx'
@@ -263,10 +263,21 @@ function App() {
   const [marketplaceAsked, setMarketplace] = useState(false)
   // While the Marketplace's switch is off it doesn't open: its shortcut and Browse buttons show its switch in Settings.
   const marketplace = marketplaceAsked && marketplaceOn
-  const openMarketplace = useCallback(() => {
-    if (marketplaceOn) setMarketplace(true)
-    else openSettings('community-extensions#section-marketplace')
-  }, [marketplaceOn, openSettings])
+  // Opened from Settings, the Marketplace takes its place, and closing it hands focus to the message box.
+  const fromSettings = useRef(false)
+  const openMarketplace = useCallback(async () => {
+    if (!marketplaceOn) return openSettings('community-extensions#section-marketplace')
+    const ask = settingsOpen && unsavedChanges()
+    if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
+    fromSettings.current = settingsOpen
+    setSettingsOpen(false)
+    setMarketplace(true)
+  }, [marketplaceOn, openSettings, settingsOpen])
+  const closeMarketplace = useCallback(() => {
+    setMarketplace(false)
+    if (fromSettings.current) wantComposerFocus(state.selectedId)
+    fromSettings.current = false
+  }, [state.selectedId])
   // Get started opens by itself once per window, as soon as there's a work folder, until it's done or closed.
   const [getStarted, setGetStarted] = useState(false)
   const [getStartedAsked, setGetStartedAsked] = useState(false)
@@ -342,7 +353,7 @@ function App() {
     settings: () => openSettings(),
     shortcuts: () => openSettings('shortcuts'),
     search: () => setSearching((open) => !open),
-    marketplace: () => (marketplace ? setMarketplace(false) : openMarketplace()),
+    marketplace: () => (marketplace ? closeMarketplace() : openMarketplace()),
     getStarted: openGetStarted,
     ...panelShortcuts({ covered: settingsOpen || marketplace || getStarted, chatOpen: !!selected, toggleSidebar, toggleContext }),
     ...(window.kothar && { newSpaceFromFolder: () => void newChatFromFolder() }),
@@ -576,11 +587,13 @@ function App() {
           />
           <MarketplaceDialog
             open={marketplace}
-            close={() => setMarketplace(false)}
+            close={closeMarketplace}
             market={market}
             connected={connected}
             send={send}
             pickFolder={window.kothar?.pickFolder}
+            restart={state.restart}
+            running={running}
           />
           {selected && (
             <ExtensionPopup
@@ -601,6 +614,7 @@ function App() {
             connected={connected}
             send={send}
             select={select}
+            openMarketplace={openMarketplace}
           />
           <NameDialog
             request={nameRequest}

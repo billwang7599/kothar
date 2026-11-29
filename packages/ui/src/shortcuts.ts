@@ -62,7 +62,8 @@ const actions: ShortcutAction[] = [
   // Apple Mail's key for quoting.
   { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
-  { id: 'marketplace', label: 'Marketplace', defaultKeys: null },
+  // VS Code's key for extensions. Off macOS, Firefox's Ctrl+Shift+X flips text direction.
+  { id: 'marketplace', label: 'Marketplace', defaultKeys: isMac() ? 'Mod+Shift+X' : 'Alt+Shift+X', menu: true },
   { id: 'getStarted', label: 'Get started', defaultKeys: null },
 ]
 
