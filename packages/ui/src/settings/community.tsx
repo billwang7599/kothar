@@ -1,8 +1,8 @@
 // The Extensions page's Marketplace row, and its Community part: the master switch for community extensions and each
 // installed one.
-import { EXTENSION_USES, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
+import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
 import { Button, confirm, ErrorText, GROUP, Hint, Switch } from '../controls.tsx'
-import { changesSinceApproved, EXTENSION_WARNING, extensionStatus, uninstallQuestion, UsesList } from '../marketplace.tsx'
+import { EXTENSION_WARNING, extensionStatus, turnOnExtension, uninstallQuestion, UsesList } from '../marketplace.tsx'
 import { RestartNotice } from '../restart.tsx'
 import { hasPage, OptionsButton } from './extensions.tsx'
 import { SettingRow } from './rows.tsx'
@@ -57,21 +57,8 @@ export function CommunitySection(props: PageProps) {
   const community = extensions.filter((m) => m.community)
   const turn = async (m: ExtensionInfo, enabled: boolean) => {
     if (enabled) {
-      const { uses, repo, path } = m.community!
-      const listed = uses.map((use) => `• ${EXTENSION_USES[use]}`).join('\n')
-      const changes = changesSinceApproved(m)
-      const ok = await confirm({
-        text: `Turn on ${m.name} ${m.community!.version}?`,
-        body:
-          `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with ` +
-          'your permissions.' +
-          (changes ? `\n\n${changes}` : '') +
-          (listed ? `\n\nIt says it:\n${listed}` : '') +
-          '\n\nKothar runs exactly these files. Any update turns it off again until you turn it on.' +
-          '\n\nIt starts when Kothar restarts.',
-        ok: 'Turn on',
-      })
-      if (!ok) return
+      await turnOnExtension(m, communityExtensions, send)
+      return
     }
     send({ type: 'extension.setEnabled', extensionId: m.id, enabled })
   }

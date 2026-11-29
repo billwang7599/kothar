@@ -25,7 +25,7 @@ releases both for you:
 
 Kothar reads your repo's **latest** release: published, not a draft or a pre-release.
 
-Before you publish, try the build in Kothar with **Install from folder…**. See the [Quick start](quick-start.md#5-install-it-in-kothar).
+Before you publish, try the build in Kothar with **⋯ → Install from folder…** in the Marketplace. See the [Quick start](quick-start.md#5-install-it-in-kothar).
 
 ## 2. List it in the Marketplace
 

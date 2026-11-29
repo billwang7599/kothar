@@ -30,6 +30,7 @@ const MENU_DEFAULTS: Record<string, string | null> = {
   lastChat: 'Ctrl+Tab',
   newestMessage: 'CmdOrCtrl+Shift+L',
   quote: "CmdOrCtrl+'",
+  marketplace: process.platform === 'darwin' ? 'Cmd+Shift+X' : 'Alt+Shift+X',
 }
 
 // Electron's own folder (Chromium's caches and the window's localStorage, where UI preferences live) would otherwise
@@ -241,6 +242,7 @@ async function start() {
           label: 'File',
           submenu: [
             item('search', 'Search…'),
+            item('marketplace', 'Marketplace…'),
             { type: 'separator' },
             item('newSpace', 'New space…'),
             item('newSpaceFromFolder', 'New space from folder…'),

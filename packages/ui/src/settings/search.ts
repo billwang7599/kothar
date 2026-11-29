@@ -121,8 +121,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the Context panel', text: 'file paths', advanced: true },
   // Extensions
   { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods core extensions' },
-  { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions marketplace install from folder' },
-  { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes' },
+  { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run' },
+  { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes install an extension plugins store download from folder' },
 ]
 
 const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section = 'Prompts'): SettingEntry => ({

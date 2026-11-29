@@ -332,8 +332,11 @@ You can still browse and install extensions while the switch is off. They just w
 
 The **Marketplace** opens in its own window. To open it:
 
-- Click **Browse…** in **Settings → Extensions**, beside the Marketplace switch, or in **Settings → Appearance**. It always opens on **All**.
-- Or give it a shortcut in **Settings → General → Shortcuts**. It has none by default.
+- Press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux). Change it in **Settings → General → Shortcuts**.
+- Or type "marketplace", "extensions" or "themes" in **⌘O** search and press Enter.
+- Or click **Browse…** in **Settings → Extensions**, beside the Marketplace switch, or in **Settings → Appearance**.
+
+It always opens on **All**.
 
 The window has a search box and filters at the top: **All**, **Themes** or **Extensions**, and **Everything**,
 **Installed** or **Updates available**. Pick an entry in the list to see its details on the right: its versions, its
@@ -346,9 +349,12 @@ computer" or "Reads your chats". If you confirm, it downloads the extension from
 
 ### Turn an extension on
 
-1. In **Settings → Extensions**, under **Community**, flip the extension's own switch.
-2. Kothar shows where the extension comes from and what it says it uses. Confirm.
-3. A notice appears: **Restart Kothar to apply**, with a **Restart** button. Click it.
+1. In the Marketplace, pick the extension and click **Turn on…**. Or, in **Settings → Extensions**, under **Community**,
+   flip its own switch.
+2. Kothar shows where the extension comes from and what it says it uses. If **Community extensions** is off, the same
+   confirm says so and turns it on too. Confirm.
+3. The Marketplace says **Starts when Kothar restarts**, beside a **Restart** button, and Settings shows **Restart Kothar
+   to apply**. Click **Restart**.
 
 Extensions load when Kothar starts, so turning one on, turning it off, or updating it takes a restart. If chats are
 running, Kothar asks before restarting, since a restart stops them. When Kothar runs from source (`npm run dev`), it
@@ -384,7 +390,7 @@ Extensions that were already on when Kothar started keeping approvals are approv
 
 ### Install from a folder
 
-**Install from folder…**, in the Marketplace window, copies an extension or a theme from a folder on your computer,
+**Install from folder…**, under **⋯** in the Marketplace window's header, copies an extension or a theme from a folder on your computer,
 without publishing anything. It's how you try your own extension before you share it.
 
 - **An extension:** a folder with `manifest.json` and a built `main.mjs`.

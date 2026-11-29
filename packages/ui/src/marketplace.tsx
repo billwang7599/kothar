@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import { Dialog } from 'radix-ui'
+import { Dialog, DropdownMenu } from 'radix-ui'
 import type { ExtensionUse } from '@kothar/extension-api'
 import {
   changesUrl,
@@ -11,11 +11,13 @@ import {
   type MarketEntry,
   type MarketKind,
   type ExtensionInfo,
+  type RestartState,
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, useReturnFocus } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, useReturnFocus, type ConfirmRequest } from './controls.tsx'
 import { Markdown } from './markdown.tsx'
+import { RestartButton } from './restart.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 
@@ -222,19 +224,13 @@ export function UsesList({ uses }: { uses: readonly ExtensionUse[] }) {
   )
 }
 
-// Whether an installed extension is on and running, as one quiet line.
-export function ExtensionStatus({ info, communityExtensions }: { info?: ExtensionInfo; communityExtensions: boolean }) {
-  const status = extensionStatus(info, communityExtensions)
-  return status ? <span className="text-sm text-faint">{status}</span> : null
-}
-
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
 export function extensionStatus(info: ExtensionInfo | undefined, communityExtensions: boolean) {
   if (!info?.community) return undefined
   const { version, running, held } = info.community
   const stays = running ? ' Its code stays loaded until Kothar restarts.' : ''
   if (!info.enabled && held) return `Off: ${held}. Turn it on again to run ${version}.`
-  if (!info.enabled) return `Off.${stays || ' Turn it on in Community extensions.'}`
+  if (!info.enabled) return `Off.${stays}`
   if (!communityExtensions) return `Off while community extensions are off.${stays}`
   if (info.loadError) return undefined
   if (!running) return 'Starts when Kothar restarts.'
@@ -271,15 +267,41 @@ export const EXTENSION_WARNING =
 
 const usesText = (uses: readonly ExtensionUse[]) => uses.map((use) => `• ${EXTENSION_USES[use]}`).join('\n')
 
+/**
+ * The one confirm that turns a community extension on, from the Marketplace or its switch in Settings: where it's from,
+ * what it says it uses and what changed, and, while community extensions are off, that it turns them on too.
+ */
+export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean): ConfirmRequest {
+  const { version, uses, repo, path } = info.community!
+  const changes = changesSinceApproved(info)
+  const paragraphs = [
+    `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with your permissions.`,
+    changes,
+    uses.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.',
+    'Kothar runs exactly these files. Any update turns it off again until you turn it on.',
+    communityExtensions
+      ? undefined
+      : "Community extensions are off, so this turns them on too. Kothar doesn't review community extensions, and " +
+        'each one still stays off until you turn it on.',
+    'It starts when Kothar restarts.',
+  ]
+  return { text: `Turn on ${info.name} ${version}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Turn on' }
+}
+
+/** Asks with turnOnQuestion, then turns on what's off: community extensions, and the extension itself. */
+export async function turnOnExtension(info: ExtensionInfo, communityExtensions: boolean, send: (m: ClientMessage) => void) {
+  if (!(await confirm(turnOnQuestion(info, communityExtensions)))) return false
+  if (!communityExtensions) send({ type: 'communityExtensions.setEnabled', enabled: true })
+  if (!info.enabled) send({ type: 'extension.setEnabled', extensionId: info.id, enabled: true })
+  return true
+}
+
 const LOCAL_HINT =
   'Installs an extension (a folder with manifest.json and a built main.mjs) or themes (<id>.json files) from this computer, ' +
   "without publishing. It's marked Local; Reinstall copies it again after you change it."
 
-// Installs a folder an author is working on. In the desktop app the system picker comes first and typing is the
-// fallback, as in the Context panel; a browser tab can only type.
-function InstallFromFolder({ market, connected, send, pickFolder }: Props) {
-  const [path, setPath] = useState('')
-  const [typing, setTyping] = useState(!pickFolder)
+/** Install from folder's last request: sent, waiting for the core, or answered. */
+function useLocalInstall(market: Market, send: (m: ClientMessage) => void) {
   const [sent, setSent] = useState<{ path: string; count: number }>()
   const answer = market.localInstall
   const waiting = sent !== undefined && (answer?.count ?? 0) === sent.count
@@ -288,67 +310,102 @@ function InstallFromFolder({ market, connected, send, pickFolder }: Props) {
     setSent({ path, count: answer?.count ?? 0 })
     send({ type: 'market.installLocal', path })
   }
+  return { install, waiting, shown, clear: () => setSent(undefined) }
+}
+
+type LocalInstall = ReturnType<typeof useLocalInstall>
+export type FolderMode = 'pick' | 'type'
+
+// The ⋯ in the Marketplace's header. In the desktop app the system picker comes first and typing is the fallback, as in
+// the Context panel; a browser tab can only type.
+function MoreActions({ connected, pickFolder, open }: { connected: boolean; pickFolder?: Props['pickFolder']; open: (mode: FolderMode) => void }) {
+  return (
+    <DropdownMenu.Root modal={false}>
+      <Hint text="More Marketplace actions">
+        <DropdownMenu.Trigger asChild>
+          <Button variant="ghost" size="icon" aria-label="More Marketplace actions" className="grid place-items-center">
+            ⋯
+          </Button>
+        </DropdownMenu.Trigger>
+      </Hint>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content asChild align="end" sideOffset={4}>
+          <m.div
+            className="z-30 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
+            initial={MOTION.menu.initial}
+            animate={MOTION.menu.animate}
+            transition={MOTION.menu.transition}
+          >
+            {[
+              { label: 'Install from folder…', mode: pickFolder ? 'pick' : 'type' } as const,
+              ...(pickFolder ? [{ label: 'Install from a folder path…', mode: 'type' } as const] : []),
+            ].map((item) => (
+              <DropdownMenu.Item
+                key={item.label}
+                disabled={!connected}
+                onSelect={() => open(item.mode)}
+                className="flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised"
+              >
+                {item.label}
+              </DropdownMenu.Item>
+            ))}
+          </m.div>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+// Installs a folder an author is working on: a path box while typing, then the core's answer, under the header.
+function InstallFromFolder({ market, connected, local, typing, close }: {
+  market: Market
+  connected: boolean
+  local: LocalInstall
+  typing: boolean
+  close: () => void
+}) {
+  const [path, setPath] = useState('')
+  const { waiting, shown } = local
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!connected || !path.trim()) return
-    install(path.trim())
+    local.install(path.trim())
   }
-  const pick = async () => {
-    const picked = await pickFolder?.('Install from folder')
-    if (picked) install(picked)
-  }
-  const names = (ids: string[]) =>
-    ids.map((id) => market.installed?.find((item) => item.id === id)?.name ?? id).join(', ')
+  const names = (ids: string[]) => ids.map((id) => market.installed?.find((item) => item.id === id)?.name ?? id).join(', ')
   return (
-    <div className="flex flex-col gap-6 pb-16">
-      <div className="flex flex-wrap items-center gap-6">
-        {pickFolder && (
-          <Hint text={LOCAL_HINT} align="start">
-            <Button type="button" disabled={!connected || waiting} onClick={() => void pick()}>
-              Install from folder…
-            </Button>
-          </Hint>
-        )}
-        {pickFolder && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="small"
-            className="text-muted"
-            aria-expanded={typing}
-            disabled={!connected}
-            onClick={() => setTyping(!typing)}
-          >
-            Type a path
-          </Button>
-        )}
+    <section className="flex shrink-0 flex-col gap-6 border-b bg-panel py-10 pr-12 pl-16" aria-label="Install from folder">
+      <div className="flex items-center gap-8">
+        <h3 className="text-sm font-semibold">Install from folder</h3>
+        <Button variant="ghost" size="icon" aria-label="Close Install from folder" className="ml-auto grid place-items-center" onClick={close}>
+          ×
+        </Button>
       </div>
       {typing && (
-        <form className="flex gap-6" onSubmit={submit}>
-          <input
-            className="min-w-0 flex-1 font-mono text-sm"
-            aria-label="Install from a folder by path"
-            placeholder="/path/to/my-extension"
-            value={path}
-            spellCheck={false}
-            disabled={!connected}
-            autoFocus={!!pickFolder}
-            onChange={(e) => setPath(e.target.value)}
-          />
-          <Hint text={LOCAL_HINT} align="end">
-            <Button disabled={!connected || waiting || !path.trim()}>{pickFolder ? 'Install' : 'Install from folder'}</Button>
-          </Hint>
-        </form>
+        <>
+          <form className="flex gap-6" onSubmit={submit}>
+            <input
+              className="min-w-0 flex-1 font-mono text-sm"
+              aria-label="Install from a folder by path"
+              placeholder="/path/to/my-extension"
+              value={path}
+              spellCheck={false}
+              disabled={!connected}
+              autoFocus
+              onChange={(e) => setPath(e.target.value)}
+            />
+            <Button disabled={!connected || waiting || !path.trim()}>Install</Button>
+          </form>
+          <p className="text-sm text-muted">{LOCAL_HINT}</p>
+        </>
       )}
       {waiting && <span className="text-sm text-muted">Installing…</span>}
       {shown && 'error' in shown && <ErrorText>{shown.error}</ErrorText>}
       {shown && 'ids' in shown && (
-        <span className="text-sm text-green">
-          Installed {names(shown.ids)} from {shown.path}
-          {shown.kind === 'extension' ? '. Turn it on in Community extensions.' : '.'}
+        <span className="text-sm text-green wrap-anywhere">
+          Installed {names(shown.ids)} from {shown.path}.
         </span>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -452,11 +509,14 @@ function CatalogFailed({ error, listed, connected, retry }: {
 type DialogProps = Props & {
   open: boolean
   close: () => void
+  /** For the Restart button beside an extension that starts when Kothar restarts, and how many chats it would stop. */
+  restart?: RestartState
+  running?: number
 }
 
 // The Marketplace: its own window over the app, like Obsidian's community plugin browser. A searchable list on the
 // left, the picked entry on the right. It always opens on All, wherever it's opened from.
-export function MarketplaceDialog({ open, close, market, connected, send, pickFolder }: DialogProps) {
+export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0 }: DialogProps) {
   const focus = useReturnFocus()
   const { catalog } = market
   const { pending, start } = usePending(market)
@@ -466,6 +526,8 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string>()
   const [view, setView] = useState<MarketView>(savedView)
+  const [folder, setFolder] = useState<FolderMode | null>(null)
+  const local = useLocalInstall(market, send)
   const listRef = useRef<HTMLDivElement>(null)
   const chooseView = (next: MarketView) => {
     setView(next)
@@ -487,7 +549,27 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
       setShow('all')
       setQuery('')
       setPicked(undefined)
+      setFolder(null)
+      local.clear()
     }
+  }
+  // What Install from folder installed is picked, so its Turn on… is the next thing in view.
+  const [installedShown, setInstalledShown] = useState(local.shown)
+  if (local.shown !== installedShown) {
+    setInstalledShown(local.shown)
+    if (local.shown && 'ids' in local.shown && local.shown.ids[0]) {
+      setKind('all')
+      setShow('all')
+      setQuery('')
+      setPicked(marketKey(local.shown.kind, local.shown.ids[0]))
+    }
+  }
+  const openFolder = async (mode: FolderMode) => {
+    if (mode === 'type') return setFolder('type')
+    const path = await pickFolder?.('Install from folder')
+    if (!path) return
+    setFolder('pick')
+    local.install(path)
   }
   // Each time it opens: asked once, and again after a failure.
   useEffect(() => {
@@ -507,7 +589,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
       const ok = await confirm({
         text: `Update ${row.name} to ${row.latest}?`,
         body:
-          'It turns off until you turn it on again in Community extensions, so code you haven\'t reviewed never runs.' +
+          'It turns off until you turn it on again, so code you haven\'t reviewed never runs.' +
           (href ? `\n\nRead the changes first:\n${href}` : ''),
         ok: 'Update',
       })
@@ -517,7 +599,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
       const ok = await confirm({
         text: `Install ${row.name}?`,
         body:
-          'It stays off until you turn it on in Community extensions.\n\n' +
+          'It stays off until you turn it on.\n\n' +
           (row.uses?.length ? `It says it:\n${usesText(row.uses)}` : 'It says it uses nothing through the extension API.'),
         ok: 'Install',
       })
@@ -583,7 +665,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                         key={f.value}
                         type="button"
                         aria-pressed={kind === f.value}
-                        className="h-22 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                        className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
                         onClick={() => setKind(f.value)}
                       >
                         {f.label}
@@ -596,7 +678,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                         <button
                           type="button"
                           aria-pressed={view === v.value}
-                          className="h-22 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                          className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
                           onClick={() => chooseView(v.value)}
                         >
                           {v.label}
@@ -624,7 +706,11 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                       ↻
                     </Button>
                   </Hint>
+                  <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
                 </header>
+                {folder && (
+                  <InstallFromFolder market={market} connected={connected} local={local} typing={folder === 'type'} close={() => setFolder(null)} />
+                )}
                 <Dialog.Close asChild>
                   <Button variant="ghost" size="icon" aria-label="Close" className="absolute top-12 right-12">
                     ×
@@ -665,9 +751,6 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                         </p>
                       )}
                     </div>
-                    <div className="shrink-0 border-t px-12 pt-10">
-                      <InstallFromFolder {...{ market, connected, send, pickFolder }} />
-                    </div>
                   </div>
                   <div
                     className={`min-h-0 min-w-0 scroll-inset overflow-y-auto pt-20 pr-10 pb-24 pl-24 max-[720px]:pr-2 max-[720px]:pl-16 ${view === 'grid' ? 'w-360 shrink-0 max-[720px]:w-auto max-[720px]:flex-1' : 'flex-1'}`}
@@ -675,7 +758,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     {selected ? (
                       <Detail
                         key={marketKey(selected.kind, selected.id)}
-                        {...{ market, connected, send, install }}
+                        {...{ market, connected, send, install, restart, running }}
                         row={selected}
                         busy={marketKey(selected.kind, selected.id) in pending}
                       />
@@ -817,14 +900,21 @@ type DetailProps = {
   connected: boolean
   send: (m: ClientMessage) => void
   install: (row: Row, options?: { use?: boolean }) => void
+  restart?: RestartState
+  running: number
 }
 
-function Detail({ row, busy, market, connected, send, install }: DetailProps) {
+function Detail({ row, busy, market, connected, send, install, restart, running }: DetailProps) {
   const { theme: inUse } = useAppearance()
   const failure = market.marketFailures[marketKey(row.kind, row.id)]
   const update = outdated(row)
   const canInstall = row.listed && row.latest !== undefined
   const info = market.extensions?.find((m) => m.id === row.id)
+  const communityExtensions = market.communityExtensions ?? false
+  const community = row.kind === 'extension' && row.installed && info?.community ? info : undefined
+  const off = community && (!community.enabled || !communityExtensions)
+  const status = community && extensionStatus(community, communityExtensions)
+  const waitsForRestart = community && !off && community.community!.running !== community.community!.version
   return (
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
       <div className="flex flex-col gap-4">
@@ -877,6 +967,11 @@ function Detail({ row, busy, market, connected, send, install }: DetailProps) {
                   : 'Install'}
           </Button>
         )}
+        {off && (
+          <Button variant="primary" disabled={!connected || busy} onClick={() => void turnOnExtension(community, communityExtensions, send)}>
+            Turn on…
+          </Button>
+        )}
         {canInstall && update && <SeeChanges row={row} />}
         {row.installed?.source === 'local' && row.installed.path && (
           <Button disabled={!connected} onClick={() => send({ type: 'market.installLocal', path: row.installed!.path! })}>
@@ -901,7 +996,12 @@ function Detail({ row, busy, market, connected, send, install }: DetailProps) {
       {!row.listed && row.installed?.source === 'marketplace' && market.catalog?.entries && (
         <p className="text-sm text-faint">No longer in the marketplace</p>
       )}
-      {row.kind === 'extension' && row.installed && <ExtensionStatus info={info} communityExtensions={market.communityExtensions ?? false} />}
+      {status && (
+        <div className="flex flex-wrap items-center gap-x-12 gap-y-6" role="status">
+          <span className="text-sm text-muted">{status}</span>
+          {waitsForRestart && restart && <RestartButton restart={restart} running={running} connected={connected} send={send} />}
+        </div>
+      )}
       {row.description && <p className="text-body leading-[1.5]">{row.description}</p>}
       {row.kind === 'theme' && <Swatches preview={row.preview} name={row.name} />}
       {row.kind === 'extension' && row.uses && (

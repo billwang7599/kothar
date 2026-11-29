@@ -36,9 +36,15 @@ own, such as handing a deep research run to a worker.
 
 Community extensions and themes install from the Marketplace.
 
-1. Open **Settings → Extensions** and, under **Community**, turn on **Community extensions**.
-2. Click **Browse…**, beside the Marketplace switch, to open the Marketplace window, then **Install**.
-3. Turn the extension on and click **Restart**. Extensions load when Kothar starts.
+1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
+   search, or click **Browse…** in **Settings → Extensions**.
+2. Pick an extension and click **Install**.
+3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
+   **Community extensions** too if they're off.
+4. Click **Restart**. Extensions load when Kothar starts.
+
+To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
+folder…**.
 
 The Marketplace has a switch of its own, at the top of **Settings → Extensions** and in **Get started**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed

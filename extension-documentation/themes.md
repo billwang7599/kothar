@@ -68,7 +68,7 @@ Keep text readable: aim for a contrast of at least 4.5:1 for text on `bg` and `p
    `themes/<id>.json`.
 2. Copy `scripts/check.mjs` and `.github/` from kothar-themes. `node scripts/check.mjs` checks the format and the
    contrast.
-3. Try it in Kothar: open the Marketplace, click **Install from folder…** and pick your `themes/` folder. It installs as
+3. Try it in Kothar: open the Marketplace, click **⋯ → Install from folder…** and pick your `themes/` folder. It installs as
    **Local**.
 4. Bump `version`, then push a tag such as `v1.0.0`. The release workflow checks the themes and publishes each one as
    a release asset named `<id>.json`. One release can carry many themes.

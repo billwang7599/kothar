@@ -87,11 +87,11 @@ Built in (in [`extensions/`](extensions/README.md)):
 Community extensions and themes install from the **Marketplace** (Settings → Extensions → Marketplace → Browse…). It has its own
 switch there and in Get started, on unless you turn it off; while it's off, it doesn't open and nothing installs from it.
 Each item lists what it uses through the API, Kothar shows that list before you install it, and every community
-extension stays off until you turn it on.
+extension stays off until you click **Turn on…** in the Marketplace and confirm.
 
 **Write your own:** start from the template [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod)
 (or [kothar-themes](https://github.com/billwang7599/kothar-themes#make-your-own-theme) for a theme), try it with
-**Install from folder…** in the Marketplace, then
+**⋯ → Install from folder…** in the Marketplace, then
 [submit it to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension). The
 [extension documentation](https://kothar.sh/docs/writing-an-extension/) covers building and publishing, with the full
 API reference.

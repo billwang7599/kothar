@@ -35,14 +35,15 @@ It never runs programs, reaches the network or sends messages, so it doesn't lis
 
 To see a finished extension before you build one, install Hello itself:
 
-1. Open **Settings → Extensions** and, under **Community**, turn on the **Community extensions** switch. Confirm the warning.
-2. Click **Browse…** to open the Marketplace window, find **Hello** and click **Install**.
-3. Back in **Settings → Extensions**, turn on Hello's switch, confirm, and click **Restart** (from source, Settings says **Restart the dev server** instead: stop `npm run dev` and start it again).
-4. Open any space, then open the right sidebar with the panel button at the top right of the window. Hello's tab is
+1. Open the Marketplace with **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), or **Browse…** in **Settings → Extensions**.
+2. Find **Hello** and click **Install**.
+3. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
+4. Click **Restart** (from source, it says **Restart the dev server** instead: stop `npm run dev` and start it again).
+5. Open any space, then open the right sidebar with the panel button at the top right of the window. Hello's tab is
    the **H** in the row of icons at its top: a tab without an icon of its own shows its title's first letter. Hover an
    icon to see its name.
 
-If Hello isn't in the Marketplace yet, clone the repo and use **Install from folder…** instead, as in step 5 below.
+If Hello isn't in the Marketplace yet, clone the repo and use **⋯ → Install from folder…** instead, as in step 5 below.
 
 ## 2. Start from the template
 
@@ -204,12 +205,11 @@ build bundles any npm packages you use into it.
 
 ## 5. Install it in Kothar
 
-1. Open **Settings → Extensions** and click **Browse…** to open the Marketplace window.
-2. In the Marketplace window, click **Install from folder…** and pick your extension's folder.
-3. It installs as **Local**, turned off.
-4. In **Settings → Extensions**, under **Community**, turn on the **Community extensions** switch if it's off, then your extension's own
-   switch.
-5. Click **Restart** (from source, Settings says **Restart the dev server** instead: stop `npm run dev` and start it again).
+1. Open the Marketplace (**⌘⇧X**, or **Browse…** in **Settings → Extensions**).
+2. Click **⋯** in its header, then **Install from folder…**, and pick your extension's folder.
+3. It installs as **Local**, turned off, and the Marketplace shows it.
+4. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
+5. Click **Restart** (from source, it says **Restart the dev server** instead: stop `npm run dev` and start it again).
 
 ## 6. Try it
 

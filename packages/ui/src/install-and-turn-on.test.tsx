@@ -1,0 +1,310 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ClientMessage, ExtensionInfo, InstalledItem, MarketEntry, RestartState } from '@kothar/core/shared'
+import { ConfirmDialog } from './controls.tsx'
+import { MarketplaceDialog, turnOnQuestion, type Market } from './marketplace.tsx'
+import { asksForMarketplace, SearchPalette } from './search.tsx'
+import { SettingsDialog } from './settings.tsx'
+import { searchSettings, settingsIndex } from './settings/search.ts'
+import type { ChatView } from './state.ts'
+import { startAppearance } from './themes.tsx'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('max-width'), addEventListener: () => {} }))
+  localStorage.clear()
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+  startAppearance()
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+const counter = (change: Partial<ExtensionInfo> = {}, community: Partial<NonNullable<ExtensionInfo['community']>> = {}): ExtensionInfo => ({
+  id: 'counter',
+  name: 'Counter',
+  description: 'Counts words.',
+  enabled: false,
+  settings: [],
+  values: {},
+  community: { version: '1.0.0', author: 'Someone', uses: ['run', 'panels'], source: 'marketplace', repo: 'someone/counter', ...community },
+  ...change,
+})
+const entry: MarketEntry = {
+  id: 'counter',
+  kind: 'extension',
+  name: 'Counter',
+  author: 'Someone',
+  description: 'Counts words.',
+  repo: 'someone/counter',
+  latest: { tag: 'v1.0.0', version: '1.0.0', uses: ['run', 'panels'] },
+}
+const installed: InstalledItem = { kind: 'extension', id: 'counter', name: 'Counter', version: '1.0.0', source: 'marketplace', repo: 'someone/counter', tag: 'v1.0.0' }
+const CAN_RESTART: RestartState = { changes: [], canRestart: true }
+
+function render(node: ReactNode) {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            {node}
+            <ConfirmDialog />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+}
+
+type MarketOptions = { restart?: RestartState; pickFolder?: (title?: string) => Promise<string | null> }
+
+function market(change: Partial<Market>, sent: ClientMessage[] = [], options: MarketOptions = {}) {
+  const value: Market = { marketFailures: {}, themes: [], installed: [], catalog: { entries: [entry] }, ...change }
+  render(<MarketplaceDialog open close={() => {}} market={value} connected send={(m) => sent.push(m)} {...options} />)
+  return sent
+}
+
+function settings(extensions: ExtensionInfo[], sent: ClientMessage[], communityExtensions: boolean) {
+  render(
+    <SettingsDialog
+      open
+      page="community-extensions"
+      openPage={() => {}}
+      close={() => {}}
+      engines={[]}
+      accounts={[]}
+      contextDefaults={{ agents: true, folders: true, files: true }}
+      extensions={extensions}
+      modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
+      workFolder={{ defaultPath: '/garage/work', canSandbox: true }}
+      chooseWorkFolder={() => {}}
+      communityExtensions={communityExtensions}
+      connected
+      send={(m) => sent.push(m)}
+    />,
+  )
+}
+
+const buttons = (label: string) => [...document.querySelectorAll('button')].filter((b) => b.textContent === label)
+const confirmText = () => document.querySelector('[role="alertdialog"]')?.textContent ?? ''
+const answer = async (ok: boolean) => {
+  const dialog = document.querySelector('[role="alertdialog"]')!
+  const [cancel, confirming] = [...dialog.querySelectorAll('button')]
+  await act(async () => (ok ? confirming : cancel)!.click())
+}
+const detail = (name: string) => {
+  act(() => (document.querySelector(`[role="option"][aria-label="${name}"]`) as HTMLElement).click())
+  return document.querySelector(`article[aria-label="${name}"]`)!
+}
+const typeInto = (input: HTMLInputElement, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+const openMore = () =>
+  act(() => {
+    const trigger = document.querySelector('button[aria-label="More Marketplace actions"]')!
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+const menuItem = (label: string) => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === label) as HTMLElement
+
+test('after Install, the detail offers Turn on…, whose confirm names the source, the warning and every use', async () => {
+  const sent = market({ installed: [installed], extensions: [counter()], communityExtensions: false })
+  const row = detail('Counter')
+  expect(row.textContent).toContain('Off.')
+  expect(buttons('Install')).toHaveLength(0)
+  await act(async () => buttons('Turn on…')[0]!.click())
+  const text = confirmText()
+  expect(text).toContain('Turn on Counter 1.0.0?')
+  expect(text).toContain('From github.com/someone/counter.')
+  expect(text).toContain('It runs code on your computer with your permissions.')
+  expect(text).toContain('• Runs programs on your computer')
+  expect(text).toContain('• Adds panels')
+  expect(text).toContain('Kothar runs exactly these files. Any update turns it off again until you turn it on.')
+  expect(text).toContain('Community extensions are off, so this turns them on too.')
+  expect(text).toContain('It starts when Kothar restarts.')
+  await answer(true)
+  expect(sent).toEqual([
+    { type: 'communityExtensions.setEnabled', enabled: true },
+    { type: 'extension.setEnabled', extensionId: 'counter', enabled: true },
+  ])
+})
+
+test('Cancel on Turn on… sends nothing', async () => {
+  const sent = market({ installed: [installed], extensions: [counter()], communityExtensions: false })
+  detail('Counter')
+  await act(async () => buttons('Turn on…')[0]!.click())
+  await answer(false)
+  expect(sent).toEqual([])
+})
+
+test('with community extensions on, Turn on… turns on only the extension and says nothing about the master switch', async () => {
+  const sent = market({ installed: [installed], extensions: [counter()], communityExtensions: true })
+  detail('Counter')
+  await act(async () => buttons('Turn on…')[0]!.click())
+  expect(confirmText()).not.toContain('Community extensions are off')
+  await answer(true)
+  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: true }])
+})
+
+test('an extension that is on while community extensions are off offers Turn on… for the master switch', async () => {
+  const sent = market({ installed: [installed], extensions: [counter({ enabled: true })], communityExtensions: false })
+  expect(detail('Counter').textContent).toContain('Off while community extensions are off.')
+  await act(async () => buttons('Turn on…')[0]!.click())
+  await answer(true)
+  expect(sent).toEqual([{ type: 'communityExtensions.setEnabled', enabled: true }])
+})
+
+test('the Marketplace and the Community switch in Settings ask the same question', async () => {
+  const held = counter({}, { approved: { version: '0.9.0', uses: ['run'] } })
+  market({ installed: [installed], extensions: [held], communityExtensions: true })
+  detail('Counter')
+  await act(async () => buttons('Turn on…')[0]!.click())
+  const fromMarketplace = confirmText()
+  await answer(false)
+  act(() => root.unmount())
+  root = createRoot(container)
+  const sent: ClientMessage[] = []
+  settings([held], sent, true)
+  await act(async () => (document.querySelector('[role="switch"][aria-label="Counter"]') as HTMLElement).click())
+  expect(confirmText()).toBe(fromMarketplace)
+  expect(fromMarketplace).toContain('Changed since you turned it on: 0.9.0 → 1.0.0.')
+  const asked = turnOnQuestion(held, true)
+  expect(fromMarketplace).toContain(asked.text)
+})
+
+test('once on, the detail says it starts when Kothar restarts, with the Restart button', async () => {
+  const sent = market({ installed: [installed], extensions: [counter({ enabled: true })], communityExtensions: true }, [], { restart: CAN_RESTART })
+  const row = detail('Counter')
+  expect(buttons('Turn on…')).toHaveLength(0)
+  expect(row.textContent).toContain('Starts when Kothar restarts.')
+  await act(async () => buttons('Restart')[0]!.click())
+  expect(sent.at(-1)).toEqual({ type: 'app.restart' })
+})
+
+test("where Kothar can't restart itself, the detail says what to do instead", () => {
+  market({ installed: [installed], extensions: [counter({ enabled: true })], communityExtensions: true }, [], { restart: { changes: [], canRestart: false } })
+  const row = detail('Counter')
+  expect(row.textContent).toContain('Starts when Kothar restarts.')
+  expect(row.textContent).toContain('Restart the dev server')
+  expect(buttons('Restart')).toHaveLength(0)
+})
+
+test('a running extension shows no restart line', () => {
+  market({ installed: [installed], extensions: [counter({ enabled: true }, { running: '1.0.0' })], communityExtensions: true }, [], { restart: CAN_RESTART })
+  detail('Counter')
+  expect(buttons('Restart')).toHaveLength(0)
+  expect(buttons('Turn on…')).toHaveLength(0)
+})
+
+test('Install from folder sits behind ⋯ and, in a browser tab, takes a typed path', () => {
+  const sent = market({ catalog: { entries: [] } })
+  expect(document.querySelector('input[aria-label="Install from a folder by path"]')).toBeNull()
+  openMore()
+  act(() => menuItem('Install from folder…').click())
+  const input = document.querySelector('input[aria-label="Install from a folder by path"]') as HTMLInputElement
+  typeInto(input, '/Users/me/my-extension')
+  act(() => buttons('Install')[0]!.click())
+  expect(sent.at(-1)).toEqual({ type: 'market.installLocal', path: '/Users/me/my-extension' })
+  expect(document.body.textContent).toContain('Installing…')
+
+  const local: InstalledItem = { kind: 'extension', id: 'mine', name: 'Mine', version: '0.1.0', source: 'local', path: '/Users/me/my-extension' }
+  const mine = counter({ id: 'mine', name: 'Mine' }, { source: 'local', path: '/Users/me/my-extension', repo: undefined })
+  const answered = { path: '/Users/me/my-extension', kind: 'extension' as const, ids: ['mine'], count: 1 }
+  market({ catalog: { entries: [] }, installed: [local], extensions: [mine], localInstall: answered }, sent)
+  expect(document.body.textContent).toContain('Installed Mine from /Users/me/my-extension.')
+  expect(document.querySelector('article[aria-label="Mine"]')).toBeTruthy()
+  expect(buttons('Turn on…')).toHaveLength(1)
+})
+
+test('Install from folder in the desktop app opens the picker from ⋯, and a failure shows why', async () => {
+  const sent: ClientMessage[] = []
+  const pickFolder = vi.fn(async () => '/Users/me/broken')
+  market({ catalog: { entries: [] } }, sent, { pickFolder })
+  openMore()
+  expect(menuItem('Install from a folder path…')).toBeTruthy()
+  await act(async () => menuItem('Install from folder…').click())
+  expect(pickFolder).toHaveBeenCalledWith('Install from folder')
+  expect(sent.at(-1)).toEqual({ type: 'market.installLocal', path: '/Users/me/broken' })
+  const failed = { path: '/Users/me/broken', error: '/Users/me/broken has no main.mjs. Build the extension first.', count: 1 }
+  market({ catalog: { entries: [] }, localInstall: failed }, sent, { pickFolder })
+  expect(document.body.textContent).toContain('has no main.mjs. Build the extension first.')
+  act(() => (document.querySelector('button[aria-label="Close Install from folder"]') as HTMLElement).click())
+  expect(document.querySelector('section[aria-label="Install from folder"]')).toBeNull()
+})
+
+test('the Marketplace filters are 24 px controls', () => {
+  market({})
+  const kinds = document.querySelectorAll('[role="group"][aria-label="Kind"] button')
+  expect(kinds.length).toBe(3)
+  kinds.forEach((b) => expect(b.className).toContain('h-24'))
+})
+
+const chat = (change: Partial<ChatView>): ChatView => ({
+  id: 'c1',
+  name: 'demo',
+  folders: [],
+  files: [],
+  engine: 'fake',
+  archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  status: 'idle',
+  items: [],
+  draft: '',
+  queue: [],
+  ...change,
+})
+
+test('⌘O lists the Marketplace first for words like extensions, and Enter opens it', () => {
+  const openMarketplace = vi.fn()
+  const close = vi.fn()
+  render(
+    <SearchPalette
+      open
+      close={close}
+      chats={[chat({ id: 'web', name: 'Website' })]}
+      selectedId="web"
+      connected={false}
+      send={() => {}}
+      select={() => {}}
+      openMarketplace={openMarketplace}
+    />,
+  )
+  const input = document.querySelector('input[aria-label="Search"]') as HTMLInputElement
+  typeInto(input, 'extensions')
+  const first = document.querySelector('[role="option"]')!
+  expect(first.textContent).toContain('Marketplace')
+  expect(first.getAttribute('aria-selected')).toBe('true')
+  act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(close).toHaveBeenCalled()
+  expect(openMarketplace).toHaveBeenCalledTimes(1)
+  typeInto(input, 'website')
+  expect(document.body.textContent).not.toContain('Themes and extensions')
+})
+
+test('the Marketplace row answers its own words and nothing else', () => {
+  for (const q of ['marketplace', 'Market', 'extensions', 'themes', 'install', 'browse themes']) expect(asksForMarketplace(q)).toBe(true)
+  for (const q of ['ma', 'website', 'install website', 'fix the theme bug']) expect(asksForMarketplace(q)).toBe(false)
+})
+
+test('Settings search finds the Marketplace row', () => {
+  const index = settingsIndex({ engines: [], extensions: [] })
+  const first = (q: string) => searchSettings(index, q)[0]?.label
+  expect(first('marketplace')).toBe('Marketplace')
+  expect(first('install an extension')).toBe('Marketplace')
+  expect(first('browse themes')).toBe('Marketplace')
+})

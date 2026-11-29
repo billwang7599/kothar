@@ -186,11 +186,11 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Step
                     n={4}
                     title="Marketplace"
-                    hint="Themes and community extensions made by other people. Community extensions also need their own switch in Settings → Community extensions."
+                    hint="Themes and community extensions made by other people. Turn a community extension on from its page in the Marketplace."
                     optional
                   >
                     <div className="flex flex-wrap items-center gap-x-16 gap-y-8">
-                      <label className="flex items-center gap-8">
+                      <label className="flex min-h-24 cursor-pointer items-center gap-8">
                         <Switch
                           label="Enable the Marketplace"
                           checked={marketplace}
@@ -343,7 +343,7 @@ function CoreExtensions({ extensions, connected, send, openSettings }: CoreExten
   const on = extensions.filter((e) => e.enabled).length
   return (
     <details className="group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text">
+      <summary className="flex min-h-24 w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text">
         <Chevron />
         {on} of {extensions.length} on
       </summary>
