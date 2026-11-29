@@ -1,5 +1,5 @@
 // Fails when a doc names a place in Settings ("Settings → Agents → Workers") that the app doesn't have. Pages come
-// from settings.tsx and the extensions' names; what's on a page comes from the strings in the code that draws it.
+// from settings.tsx's PAGES and the extensions' names; what's on a page comes from the strings in the code that draws it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
@@ -38,14 +38,14 @@ const importOf = (name) => {
   const m = settingsSource.match(new RegExp(`^import \\{[^}]*\\b${name}\\b[^}]*\\} from '(\\./[^']+)'`, 'm'))
   return m && join(ui, m[1])
 }
-const groups = [...read(join(ui, 'settings/types.ts')).match(/NAV_GROUPS = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1])
 const pagesBlock = settingsSource.slice(settingsSource.indexOf('const PAGES'), settingsSource.indexOf('] as const'))
-const pages = [...pagesBlock.matchAll(/group: '([^']+)',\s*title: '([^']+)',[\s\S]*?<(\w+)/g)].map(([, group, title, component]) => ({
-  group,
-  title,
-  names: namesIn(filesFrom(importOf(component))),
+const pages = pagesBlock.split(/\n  \{\n/).slice(1).map((block) => ({
+  title: block.match(/title: '([^']+)'/)[1],
+  names: [
+    ...stringsOf(block),
+    ...namesIn(new Set([...block.matchAll(/<([A-Z]\w*)/g)].flatMap(([, component]) => [...filesFrom(importOf(component))]))),
+  ],
 }))
-
 const extensionPage = namesIn(filesFrom(join(ui, 'settings/extensions.tsx')))
 for (const dir of readdirSync(join(root, 'extensions'), { withFileTypes: true })) {
   const index = join(root, 'extensions', dir.name, 'index.ts')
@@ -55,7 +55,7 @@ for (const dir of readdirSync(join(root, 'extensions'), { withFileTypes: true })
   if (!name) continue
   const own = readdirSync(join(root, 'extensions', dir.name)).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
   pages.push({
-    group: /alwaysOn: true/.test(source) ? groups[0] : groups.at(-1),
+    extension: true,
     title: name,
     names: [...own.flatMap((f) => stringsOf(read(join(root, 'extensions', dir.name, f)))), ...extensionPage],
   })
@@ -74,25 +74,24 @@ const longestAt = (text, names) => {
 }
 const ARROW = /^ ?→ ?/
 
-/** What's left of a "Settings → …" path that names nothing, or undefined when every step exists. */
+/** What's left of a "Settings → …" path that names nothing, or undefined when every step exists. An extension's
+ * page is named on its own or after "Extensions →". */
 const badStep = (path) => {
   const word = (rest) => rest.split(/ ?→|[,.;:()]| and | or /)[0].trim().split(' ').slice(0, 3).join(' ')
   let rest = path
-  let group = longestAt(rest, groups)
-  let page
-  if (group) {
-    rest = rest.slice(group.length)
-    if (!ARROW.test(rest)) return
-    rest = rest.replace(ARROW, '')
-  }
-  const choices = pages.filter((p) => !group || p.group === group)
-  const title = longestAt(rest, choices.map((p) => p.title))
+  const title = longestAt(rest, pages.map((p) => p.title))
   if (!title) return word(rest)
-  page = choices.find((p) => p.title === title)
+  let page = pages.find((p) => p.title === title)
   rest = rest.slice(title.length)
   while (ARROW.test(rest)) {
     rest = rest.replace(ARROW, '')
+    const sub = page.title === 'Extensions' && longestAt(rest, pages.filter((p) => p.extension).map((p) => p.title))
     const step = longestAt(rest, page.names)
+    if (sub && sub.length >= step.length) {
+      page = pages.find((p) => p.extension && p.title === sub)
+      rest = rest.slice(sub.length)
+      continue
+    }
     if (!step) return word(rest)
     rest = rest.slice(step.length)
   }
