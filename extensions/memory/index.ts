@@ -211,9 +211,10 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'mode',
         label: 'Older messages',
         description:
-          'Rolling summary (the default): one summary of everything older than the latest messages, rewritten as ' +
-          'they leave; few summary calls. Summary tree: a line per message and per block, finer toward the present, ' +
-          'which agents can zoom into; more detail, many more summary calls.',
+          'How a chat remembers what no longer fits in full. Rolling summary (the default): one summary of everything ' +
+          'older than the latest messages, rewritten as they leave; few summary calls. Summary tree: a line per ' +
+          'message and per block, finer toward the present, which agents can zoom into; more detail, many more summary ' +
+          'calls.',
         type: 'select',
         options: [
           { value: 'rolling', label: 'Rolling summary' },

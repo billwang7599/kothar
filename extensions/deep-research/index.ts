@@ -802,7 +802,9 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       {
         key: 'depth',
         label: 'Default depth',
-        description: 'Quick: about 3 sub-questions, no follow-up. Standard: 4 to 6, one follow-up round. Thorough: 6 to 8, two follow-up rounds.',
+        description:
+          'How far a new research digs unless you pick a depth. Quick: about 3 sub-questions, no follow-up.' +
+          ' Standard: 4 to 6, one follow-up round. Thorough: 6 to 8, two follow-up rounds.',
         type: 'select',
         options: DEPTHS.map((d) => ({ value: d, label: d[0]!.toUpperCase() + d.slice(1) })),
         default: 'standard',
