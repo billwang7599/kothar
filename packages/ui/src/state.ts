@@ -1,5 +1,5 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
-import type { ExtensionAction, ExtensionNoteCard, ExtensionView } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
 import { bySpaceOrder, CORE_MODEL_ROLES, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
   RestartState,
@@ -85,7 +85,8 @@ export type Item =
       outcome: 'pending' | 'answered' | 'skipped' | 'cancelled'
       answers?: Answers
     }
-  | { kind: 'error'; text: string }
+  // errorKind: why it failed, when the entry says (error-words.ts reads the text otherwise).
+  | { kind: 'error'; text: string; errorKind?: TurnErrorKind }
   // extension and panel: clicking the note opens that extension's panel, then sends it action. card: drawn as a card,
   // kept in view when the turn's steps fold.
   // view: a live card the extension draws (ExtensionNoteView).
@@ -351,7 +352,8 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
             ? cancel(i)
             : i,
       )
-      return entry.error ? [...settled, { kind: 'error', text: entry.error }] : settled
+      if (!entry.error) return settled
+      return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }) }]
     }
     case 'extension.note': {
       const { text, extension, panel, action, card, view } = entry

@@ -67,14 +67,16 @@ export function openContext(deps: ContextDeps) {
           ],
     )
     const seen = new Set<string>()
-    return [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...owned].flatMap((item) => {
+    return [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...owned].flatMap((item): ContextItem[] => {
       if (seen.has(item.path)) return []
       seen.add(item.path)
+      const enabled = switchOf(chat, item)
+      if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, enabled, text: '', missing: true }]
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
       const text = binary ? '' : bytes.toString('utf8')
       const folder = item.section === 'folders' ? folderOf(chat, item.path) : {}
-      return [{ ...item, enabled: switchOf(chat, item), text, ...(binary && { binary }), ...folder }]
+      return [{ ...item, enabled, text, ...(binary && { binary }), ...folder }]
     })
   }
 
@@ -212,13 +214,24 @@ export function openContext(deps: ContextDeps) {
   }
 }
 
+// Whether a context folder or file is still there, as the kind it was added as.
+const onDisk = (path: string, section: 'folders' | 'files') => {
+  try {
+    const stat = statSync(path, { throwIfNoEntry: false })
+    return section === 'folders' ? stat?.isDirectory() === true : stat?.isFile() === true
+  } catch {
+    // Kothar can't look (no permission on a folder above): it may be there.
+    return true
+  }
+}
+
 // A folder or file the user picked, resolved; ~ is their home folder.
 export const checkPath = (rawPath: unknown, section: 'folders' | 'files', home: string) => {
   const path = String(rawPath).trim().replace(/^~(?=$|\/)/, home)
   if (!isAbsolute(path)) throw new Error(`The path must be absolute: ${rawPath}`)
   const stat = existsSync(path) ? statSync(path) : undefined
-  if (section === 'folders' ? !stat?.isDirectory() : !stat?.isFile()) {
-    throw new Error(`Not a ${section === 'folders' ? 'folder' : 'file'}: ${rawPath}`)
-  }
+  if (!stat) throw new Error(`${rawPath} doesn't exist.`)
+  if (section === 'folders' && !stat.isDirectory()) throw new Error(`${rawPath} is a file, not a folder.`)
+  if (section === 'files' && !stat.isFile()) throw new Error(`${rawPath} is a folder, not a file.`)
   return realpathSync(path)
 }

@@ -30,6 +30,7 @@ function Display() {
         id={settingAnchor('steps')}
         name="Thinking and tool calls unfolded"
         hint={`Instead of folding them into "N steps". Each ${CHAT_NOUN.one} can override this in its General tab.`}
+        description="Thinking shows only while a turn runs. Kothar doesn't save it, so it's gone once the turn ends."
       >
         <Switch label="Show thinking and tool calls unfolded" checked={steps} onChange={showStepsByDefault} />
       </SettingRow>

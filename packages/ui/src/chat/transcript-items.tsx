@@ -21,6 +21,7 @@ import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, Row } from './parts.tsx'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
+import { errorWords } from './error-words.ts'
 
 const INTERRUPTED = 'Interrupted'
 
@@ -30,9 +31,39 @@ const TOOL_INPUT = 'min-w-0 flex-1 truncate font-mono text-sm leading-[normal] t
 const TOOL_LABEL = 'shrink-0 text-sm leading-[normal] font-semibold'
 const TOOL_DETAIL = 'min-w-0 flex-1 truncate text-sm leading-[normal] text-muted'
 const TOOL_REAL_NAME = 'min-w-0 max-w-[45%] shrink truncate font-mono text-xs leading-[normal] text-faint'
+const TOOL_STATE_WORDS = { running: 'Running', waiting: 'Waiting for approval', done: 'Done', error: 'Error', stopped: 'Stopped' }
 const TOOL_STATES: Record<string, string> = {
   waiting: 'text-amber',
   error: 'text-red',
+}
+
+/** Whether this thinking is still arriving: the newest item of a running turn. */
+const thinkingNow = (chat: ChatView, item: Item) => chat.items.at(-1) === item && chat.status === 'running'
+
+/**
+ * A turn's error: a plain sentence, with the engine's own words folded under it. live: it just arrived in this view,
+ * so screen readers announce it; one loaded from history isn't.
+ */
+function TurnError({ item, live }: { item: Extract<Item, { kind: 'error' }>; live: boolean }) {
+  const [announce] = useState(live)
+  const { sentence, details } = errorWords(item.text, item.errorKind)
+  if (sentence === INTERRUPTED) return <div className="text-sm text-muted">{sentence}</div>
+  return (
+    <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
+      <ErrorText>{sentence}</ErrorText>
+      {details && (
+        <details className="group ml-15 min-w-0">
+          <summary className="flex min-h-24 w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
+            <Chevron />
+            Details
+          </summary>
+          <CopyBlock label="Copy error" text={details} className="mt-6">
+            <pre className={`${BODY} rounded border bg-bg pr-40 pl-10 whitespace-pre-wrap wrap-anywhere`}>{details}</pre>
+          </CopyBlock>
+        </details>
+      )}
+    </div>
+  )
 }
 
 /** How a streamed text is named across elements and where it starts typing; undefined shows it whole. */
@@ -310,11 +341,7 @@ export function ItemView(props: ItemProps) {
         </div>
       )
     case 'error':
-      return item.text === INTERRUPTED ? (
-        <div className="text-sm text-muted">{item.text}</div>
-      ) : (
-        <ErrorText>{item.text}</ErrorText>
-      )
+      return <TurnError item={item} live={chat.items.at(-1) === item && chat.status !== 'idle'} />
     case 'note': {
       const { extension, panel, card } = item
       if (extension && item.view) {
@@ -345,7 +372,7 @@ export function ItemView(props: ItemProps) {
     }
     case 'thinking':
       return (
-        <Row quiet summary={<span className="italic">Thinking…</span>}>
+        <Row quiet summary={<span className="italic">{thinkingNow(chat, item) ? 'Thinking…' : 'Thought'}</span>}>
           <div className="mt-2 mb-4 ml-13 max-h-320 overflow-y-auto border-l-2 pl-12 text-sm leading-[1.5] whitespace-pre-wrap">
             <Revealed item={item} revealOf={revealOf}>
               {(text) => text}
@@ -382,7 +409,7 @@ export function ItemView(props: ItemProps) {
                 <span
                   className={`flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current ${TOOL_STATES[item.state] ?? 'text-faint'}`}
                 >
-                  {item.state === 'waiting' ? 'waiting for approval' : item.state}
+                  {TOOL_STATE_WORDS[item.state]}
                 </span>
               )}
             </>

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Hint } from '../controls.tsx'
 import type { Item } from '../state.ts'
-import type { PromptProps } from './permission.tsx'
+import { unansweredWords, type PromptProps } from './permission.tsx'
 
 type QuestionItem = Extract<Item, { kind: 'question' }>
 
@@ -211,7 +211,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
           </Hint>
         </div>
       ) : (
-        <div className="text-sm text-muted">{chat.status === 'stopping' ? 'Stopping…' : 'Pending'}</div>
+        <div className="text-sm text-muted">{unansweredWords(chat.status, 'an answer')}</div>
       )}
     </div>
   )

@@ -32,6 +32,7 @@ import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
+import { plainFsError } from './fs-errors.ts'
 import type { Workers } from './workers.ts'
 import type { GroupActions, Groups } from './groups.ts'
 import type { EngineTools } from './engine-tools.ts'
@@ -339,7 +340,14 @@ export function openProtocol(deps: ProtocolDeps) {
       await deps.acpAgents.save(message.agent)
     },
     'acpAgent.remove': (message) => deps.acpAgents.remove(String(message.engine)),
-    'workFolder.set': (message) => deps.setWorkFolder(message.path),
+    'workFolder.set': (message) => {
+      try {
+        deps.setWorkFolder(message.path)
+      } catch (error) {
+        const plain = plainFsError(error, String(message.path))
+        throw plain ? new Error(`${plain} Pick a folder Kothar can write to.`) : error
+      }
+    },
     'permission.setDefault': (message) => deps.setPermissionDefault(message.name, message.enabled === true),
     'permission.setSshHosts': (message) => deps.setSshHostsDefault(message.hosts),
     'terminal.set': (message) => deps.setTerminal(message.terminal),

@@ -564,7 +564,7 @@ test("a permission shows on its tool's row: the prompt under it while pending, t
   render({ status: 'waiting', items: [USER, withVerdict('t1', 'pending')] }, (m) => sent.push(m))
   const [row] = rowButtons()
   expect(rowButtons()).toHaveLength(1)
-  expect(row!.textContent).toContain('waiting for approval')
+  expect(row!.textContent).toContain('Waiting for approval')
   const approve = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
   expect(before(row!, approve)).toBe(true)
   act(() => approve.click())

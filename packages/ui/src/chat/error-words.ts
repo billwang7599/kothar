@@ -1,0 +1,42 @@
+import type { TurnErrorKind } from '@kothar/extension-api'
+
+/** Why a turn failed, as the transcript says it: the engine's kinds, plus two it doesn't tell apart. */
+export type ErrorReason = Exclude<TurnErrorKind, 'other'> | 'signIn' | 'tooLong' | 'other'
+
+const SIGN_IN = /not (?:logged|signed) in|log ?in again|sign ?in again|please (?:log|sign) ?in|unauthori[sz]ed|\b401\b|invalid (?:api[ _-]?key|x-api-key|token)|authentication(?:_error| failed| required)|oauth token (?:has )?expired|credentials? (?:expired|invalid|missing)/i
+const TOO_LONG = /prompt is too long|context (?:length|window)|maximum context|too many tokens|input (?:is )?too long|request (?:entity )?too large|\b413\b|exceeds? the (?:model's )?(?:maximum|context)/i
+// What every engine's error says, as the core reads it: used only when the entry carries no errorKind.
+const LIMIT = /usage limit|hit your (?:[\w-]+ )?limit|rate[_ ]?limit|out of (?:extra )?usage|too many requests|\b429\b/i
+const NETWORK = /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH)\b|getaddrinfo|fetch failed|failed to fetch|connection (?:error|reset|refused|closed|lost|failed)|socket hang up|network (?:error|is unreachable)|request timed out|you(?:'|’)?re offline/i
+const OVERLOADED = /overloaded|service unavailable|bad gateway|gateway time-?out|temporarily unavailable|servers are currently busy|high demand|at capacity|(?:api error|error|status|http)\W{0,3}5(?:02|03|04|29)\b/i
+
+export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
+  if (kind === 'interrupted' || text === 'Interrupted') return 'interrupted'
+  if (SIGN_IN.test(text)) return 'signIn'
+  if (TOO_LONG.test(text)) return 'tooLong'
+  if (kind && kind !== 'other') return kind
+  if (LIMIT.test(text)) return 'rate_limit'
+  if (NETWORK.test(text)) return 'network'
+  if (OVERLOADED.test(text)) return 'overloaded'
+  return 'other'
+}
+
+const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> = {
+  rate_limit: 'This engine’s usage limit is reached. Try again once it resets.',
+  signIn: 'The engine isn’t signed in. Sign in again under Settings → Engines.',
+  network: 'Kothar lost the connection to the engine’s service. Check your connection and try again.',
+  overloaded: 'The engine’s service is overloaded right now. Try again in a moment.',
+  tooLong: 'This message and its context are too long for the model. Try a shorter message or fewer files.',
+}
+const UNKNOWN = 'The engine stopped with an error.'
+// An unknown error this short, and not JSON, reads well enough as it is.
+const PLAIN_ENOUGH = 160
+
+/** What the transcript leads with for a turn's error, and whether the engine's own words fold away under it. */
+export function errorWords(text: string, kind?: TurnErrorKind): { sentence: string; details?: string } {
+  const reason = errorReason(text, kind)
+  if (reason === 'interrupted') return { sentence: text }
+  if (reason !== 'other') return { sentence: SENTENCES[reason], details: text }
+  if (text.length <= PLAIN_ENOUGH && !/[{}[\]]/.test(text)) return { sentence: text }
+  return { sentence: UNKNOWN, details: text }
+}

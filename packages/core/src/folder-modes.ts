@@ -30,8 +30,8 @@ export const checkMode = (mode: unknown): FolderMode => {
 
 /** The turn's folders that aren't git repos, from its context items that are on. A blocked folder is read only. */
 export const placesOf = (items: ContextItem[]): FolderPlace[] =>
-  items.flatMap(({ section, enabled, git, path, mode = DEFAULT_FOLDER_MODE, blocked, unborn }) =>
-    section !== 'folders' || !enabled || git
+  items.flatMap(({ section, enabled, git, missing, path, mode = DEFAULT_FOLDER_MODE, blocked, unborn }) =>
+    section !== 'folders' || !enabled || git || missing
       ? []
       : [{ path, mode: blocked ? 'readOnly' : mode, ...(blocked && { blocked }), ...(unborn && { unborn }) }],
   )

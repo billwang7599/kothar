@@ -150,6 +150,7 @@ const GLOBAL_SOURCE = 'Global'
 const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
 const CHAT_INTRO = 'Each message gets the items that are on, the global AGENTS.md first.'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
+const NOT_FOUND = 'ml-6 shrink-0 self-center rounded-full bg-amber/10 px-8 py-2 text-xs font-normal text-amber'
 const CHECKOUT_HINT =
   'A git worktree made from the folder’s last commit, so changes you haven’t committed aren’t in it. Agents work ' +
   'and commit there; the branch stays when the space is deleted.'
@@ -434,6 +435,16 @@ function AgentsCard({ item, chatId, source, readOnly, send }: ItemProps) {
   )
 }
 
+/** A Context section's heading, with how many of its items are gone from disk. */
+function SectionHeading({ label, missing }: { label: string; missing: number }) {
+  return (
+    <h3 className="mb-8 font-semibold">
+      {label}
+      {missing > 0 && <span className="font-normal text-amber"> · {missing} not found</span>}
+    </h3>
+  )
+}
+
 /** Removes a folder or file of the chat's own, with an Undo that puts it back with its place, switch and mode. */
 function removeItem(send: (m: ClientMessage) => void, chatId: string, item: ContextItem, index: number) {
   const section = item.section === 'folders' ? 'folders' : 'files'
@@ -470,8 +481,13 @@ function PathCard({
               <CardToggle name={folderName(item.path)} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
+          {item.missing && (
+            <Hint text="Kothar can't find this path. Agents don't get it until it's back.">
+              <span className={NOT_FOUND}>Not found</span>
+            </Hint>
+          )}
         </span>
-        {folder && (
+        {folder && !item.missing && (
           <TerminalButton chatId={chatId} path={item.path} what={item.path} disabled={!connected} send={send} />
         )}
         {own && (
@@ -530,12 +546,12 @@ function PathCard({
         {worktree && <TerminalError chatId={chatId} path={worktree.path} errors={terminalErrors} />}
         <div className="flex items-start gap-6 text-xs text-faint">
           <span className={PILL}>{own ? 'Own' : `From ${source}`}</span>
-          {item.section === 'files' && (
+          {item.section === 'files' && !item.missing && (
             <Hint text={item.binary && 'Not text, so the engine gets its path and opens it'}>
               <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
             </Hint>
           )}
-          {item.binary ? null : item.text.trim() ? (
+          {item.binary || item.missing ? null : item.text.trim() ? (
             <details className="group min-w-0 flex-1">
               <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
                 <Chevron />
@@ -706,7 +722,7 @@ function AddPath({ section, chatId, disabled, send, pickers }: {
 }
 
 /** In the desktop app, folders and files dropped on the Context tab are added to the chat's context. */
-function useDropPaths(add: ((section: 'folders' | 'files', path: string) => void) | undefined, pickers?: Pickers) {
+function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) | undefined, pickers?: Pickers) {
   const [over, setOver] = useState(false)
   const depth = useRef(0)
   if (!add || !pickers) return { over: false, handlers: {} }
@@ -726,9 +742,7 @@ function useDropPaths(add: ((section: 'folders' | 'files', path: string) => void
       e.preventDefault()
       depth.current = 0
       setOver(false)
-      const { folders, files } = droppedPaths(e.dataTransfer, pickers.pathForFile)
-      for (const path of folders) add('folders', path)
-      for (const path of files) add('files', path)
+      add(droppedPaths(e.dataTransfer, pickers.pathForFile))
     },
   }
   return { over, handlers }
@@ -1050,7 +1064,7 @@ export function ContextPanel(props: ContextPanelProps) {
         />
         {hide && <PanelToggle side="right" label="Context panel" noun="context" open toggle={hide} action="toggleContextPanel" />}
       </header>
-      <PanelBody {...props} tab={shown} dropOutside />
+      <PanelBody {...props} tab={shown} outsideDrop={drop} />
     </aside>
   )
 }
@@ -1063,7 +1077,27 @@ function usePanelDrop(props: ContextPanelProps, shown: string) {
   const { chatId, chats, readOnly, connected, send, pickers } = props
   const chat = chats.find((c) => c.id === chatId)
   const canAdd = shown === 'context' && !readOnly && connected && !chat?.extension
-  const drop = useDropPaths(canAdd ? (section, path) => send({ type: 'context.add', chatId, section, path }) : undefined, pickers)
+  const [failed, setFailed] = useState<{ chatId: string; list: DropFailure[] }>()
+  const showing = useRef(false)
+  useEffect(() => {
+    showing.current = canAdd
+  })
+  const addAll = (dropped: ReturnType<typeof droppedPaths>) => {
+    setFailed(undefined)
+    for (const section of ['folders', 'files'] as const) {
+      for (const path of dropped[section]) {
+        ask(send, { type: 'context.add', chatId, section, path }, (error) => {
+          if (!error) return
+          const failure = { path, error }
+          if (!showing.current) return showToast({ message: dropFailureText(failure), kind: 'error' })
+          setFailed((was) => ({ chatId, list: [...(was?.chatId === chatId ? was.list : []), failure] }))
+        })
+      }
+    }
+  }
+  const drop = useDropPaths(canAdd ? addAll : undefined, pickers)
+  const failures = failed?.chatId === chatId ? failed.list : []
+  const dismiss = (path: string) => setFailed((was) => was && { ...was, list: was.list.filter((f) => f.path !== path) })
   const overlay = (
     <AnimatePresence>
       {drop.over && (
@@ -1077,7 +1111,26 @@ function usePanelDrop(props: ContextPanelProps, shown: string) {
       )}
     </AnimatePresence>
   )
-  return { handlers: drop.handlers, overlay }
+  return { handlers: drop.handlers, overlay, failures, dismiss }
+}
+
+type DropFailure = { path: string; error: string }
+const dropFailureText = ({ path, error }: DropFailure) => `Couldn't add ${folderName(path)}. ${error}`
+
+/** A dropped folder or file the chat couldn't take, kept in view until dismissed or the next drop. */
+function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  return (
+    <div ref={ref} role="alert" className="flex items-start gap-6 pr-12">
+      <div className="min-w-0 flex-1 wrap-anywhere">
+        <ErrorText>{dropFailureText(failure)}</ErrorText>
+      </div>
+      <Button variant="ghost" size="icon" aria-label={`Dismiss the error about ${folderName(failure.path)}`} onClick={dismiss}>
+        ×
+      </Button>
+    </div>
+  )
 }
 
 /**
@@ -1085,7 +1138,7 @@ function usePanelDrop(props: ContextPanelProps, shown: string) {
  * right sidebar shows one, and so does the left when the user moved a tab there (panel-sides.ts). Folders and files
  * dropped on Context's body are added.
  */
-export function PanelBody(props: ContextPanelProps & { tab: string; dropOutside?: boolean }) {
+export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?: ReturnType<typeof usePanelDrop> }) {
   const { chatId, items, chats, workFolder, readOnly, connected, send, hide, pickers, tab: shown } = props
   const settled = useSettled(items !== undefined)
   const locked = readOnly || !connected
@@ -1111,11 +1164,12 @@ export function PanelBody(props: ContextPanelProps & { tab: string; dropOutside?
   useEffect(() => {
     if (connected && tabExtension && tabPanel) send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
   }, [chatId, connected, tabExtension, tabPanel, send])
-  // The right sidebar takes drops on all of it (dropOutside); the left, on the tab's body.
-  const drop = usePanelDrop(props, props.dropOutside ? '' : shown)
+  // The right sidebar takes drops on all of it (outsideDrop); the left, on the tab's body.
+  const ownDrop = usePanelDrop(props, props.outsideDrop ? '' : shown)
+  const { failures, dismiss } = props.outsideDrop ?? ownDrop
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" {...drop.handlers}>
-      {drop.overlay}
+    <div className="relative flex min-h-0 flex-1 flex-col" {...ownDrop.handlers}>
+      {ownDrop.overlay}
       <div
         className="flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 pl-12"
         role="tabpanel"
@@ -1127,11 +1181,13 @@ export function PanelBody(props: ContextPanelProps & { tab: string; dropOutside?
           <About intro={`${intro} Edits apply from the next message.`} notes={sections.map((s) => SECTIONS[s])} />
         )}
         {shown === 'context' &&
+          failures.map((failure) => <DropFailed key={failure.path} failure={failure} dismiss={() => dismiss(failure.path)} />)}
+        {shown === 'context' &&
           sections.map((section) => {
             const listed = items?.filter((item) => item.section === section) ?? []
             return (
               <section key={section} className="flex flex-col" aria-label={SECTIONS[section].label}>
-                <h3 className="mb-8 font-semibold">{SECTIONS[section].label}</h3>
+                <SectionHeading label={SECTIONS[section].label} missing={listed.filter((i) => i.missing).length} />
                 <AnimatePresence initial={false}>
                   {listed.map((item) => (
                     <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>

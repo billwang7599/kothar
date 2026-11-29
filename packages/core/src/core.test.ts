@@ -4001,9 +4001,9 @@ describe('context', () => {
     expect(chatOf(t.core, chat.id)).toMatchObject({ folders: [dir], files: [file] })
     expect(JSON.parse(readFileSync(chatFile(t, chat.id), 'utf8'))).toMatchObject({ folders: [dir], files: [file] })
 
-    expect(() => add(t, chat.id, 'folders', file)).toThrow(/Not a folder/)
-    expect(() => add(t, chat.id, 'files', dir)).toThrow(/Not a file/)
-    expect(() => add(t, chat.id, 'folders', join(dir, 'missing'))).toThrow(/Not a folder/)
+    expect(() => add(t, chat.id, 'folders', file)).toThrow(/is a file, not a folder/)
+    expect(() => add(t, chat.id, 'files', dir)).toThrow(/is a folder, not a file/)
+    expect(() => add(t, chat.id, 'folders', join(dir, 'missing'))).toThrow(/doesn't exist/)
     expect(() => add(t, chat.id, 'folders', 'relative/dir')).toThrow(/absolute/)
     expect(() => add(t, chat.id, 'folders', `${dir}/`)).toThrow(/already/)
     expect(() => add(t, chat.id, 'agents' as never, dir)).toThrow(/Only folders and files/)

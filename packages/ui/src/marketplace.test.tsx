@@ -307,7 +307,7 @@ test('says the marketplace is unreachable or rate-limited, offers Retry, and sti
   show({ ...market, catalog: { error } }, sent)
   const alert = document.querySelector('[role="dialog"] [role="alert"]')!
   expect(alert.textContent).toContain(error)
-  act(() => button(alert, 'Retry')!.click())
+  act(() => button(alert, 'Try again')!.click())
   expect(sent.filter((m) => m.type === 'marketplace.list')).toHaveLength(2)
   // Loading again: the error gives way to skeleton rows below what's installed.
   expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull()

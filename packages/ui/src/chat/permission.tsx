@@ -116,11 +116,15 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
           )}
         </div>
       ) : (
-        <div className="text-sm text-muted">{chat.status === 'stopping' ? 'Stopping…' : 'Pending'}</div>
+        <div className="text-sm text-muted">{unansweredWords(chat.status)}</div>
       )}
     </div>
   )
 }
+
+/** What a card that can't be answered here says: stopping, still waiting, or left unanswered when its turn ended. */
+export const unansweredWords = (status: ChatView['status'], waitingFor = 'approval') =>
+  status === 'stopping' ? 'Stopping…' : status === 'idle' ? 'Not answered · the turn ended' : `Waiting for ${waitingFor}`
 
 const SCOPES = [
   { scope: 'space', label: `This ${CHAT_NOUN.one}` },

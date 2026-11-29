@@ -14,7 +14,7 @@ import {
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, confirm, ErrorText, Hint, MOTION, Select, useReturnFocus } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, useReturnFocus } from './controls.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 
@@ -393,6 +393,39 @@ export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilt
     .filter((row) => matches(row, query))
 }
 
+const UNREACHABLE = /^Couldn't reach [^:]*: /
+
+/** Why the catalog didn't load, in plain words, with what still works and a way to ask again. */
+function CatalogFailed({ error, listed, connected, retry }: {
+  error: string
+  listed: boolean
+  connected: boolean
+  retry: () => void
+}) {
+  const offline = UNREACHABLE.test(error)
+  const sentence = offline ? "Couldn't reach the Marketplace. Check your connection and try again." : error
+  return (
+    <div className="flex flex-col items-start gap-8 border-b px-14 py-12" role="alert">
+      <ErrorText>
+        {sentence}
+        {listed && " What's installed is listed below."}
+      </ErrorText>
+      {offline && (
+        <details className="group ml-15 text-sm text-muted">
+          <summary className="flex min-h-24 w-fit list-none items-center gap-6 hover:text-text">
+            <Chevron />
+            Details
+          </summary>
+          <p className="mt-4 wrap-anywhere">{error.replace(UNREACHABLE, '')}</p>
+        </details>
+      )}
+      <Button size="small" disabled={!connected} onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  )
+}
+
 type DialogProps = Props & {
   open: boolean
   close: () => void
@@ -577,12 +610,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     className={`flex shrink-0 flex-col border-r bg-panel max-[720px]:max-h-[45%] max-[720px]:w-auto max-[720px]:border-r-0 max-[720px]:border-b ${view === 'grid' ? 'min-w-0 flex-1 max-[720px]:max-h-[60%]' : 'w-320'}`}
                   >
                     {catalog?.error && !loading && (
-                      <div className="flex flex-col items-start gap-8 border-b px-14 py-12" role="alert">
-                        <ErrorText>{catalog.error}</ErrorText>
-                        <Button size="small" disabled={!connected} onClick={list}>
-                          Retry
-                        </Button>
-                      </div>
+                      <CatalogFailed error={catalog.error} listed={rows.length > 0} connected={connected} retry={list} />
                     )}
                     <div
                       ref={listRef}

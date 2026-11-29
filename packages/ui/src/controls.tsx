@@ -382,8 +382,8 @@ export function Chevron() {
 
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
-      {children}
+    <div className="flex min-w-0 items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </div>
   )
 }

@@ -648,6 +648,8 @@ export type ContextItem = {
   blocked?: string
   // Set to Work on a copy, once the copy is made: its path in the work folder.
   copy?: string
+  // Folders and files: gone from disk, or no longer the kind it was added as, so agents don't get it.
+  missing?: true
 }
 
 /** A file the agents changed in a folder's copy. conflict: the original changed since the copy was made. */
