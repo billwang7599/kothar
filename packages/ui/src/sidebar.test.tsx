@@ -197,7 +197,7 @@ test('launchers sit at the top by default: icons in the row after Spaces, apart 
   renderLaunchers()
   const notes = launcherIcon('Notes')!
   const artifacts = launcherIcon('Artifacts')!
-  const row = [...container.querySelectorAll('header [role="tablist"] button')].map((b) => b.getAttribute('aria-label'))
+  const row = [...container.querySelectorAll('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
   expect(row).toEqual(['Spaces', 'Inbox', 'Notes', 'Artifacts'])
   expect(follows(notes, rowOf('Home'))).toBe(true)
   // No text rows for them in the list, and Settings is alone at the bottom.
