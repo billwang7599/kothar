@@ -152,6 +152,9 @@ export function endNote(name: string, code: number | null) {
 // How many of its last lines a process's exit message carries (notify: 'exit').
 export const NOTIFY_LINES = 20
 
+// How long Clear ended offers Undo before the cleared processes' logs are deleted.
+export const UNDO_MS = 8000
+
 // The message that wakes the chat that asked to hear when a process exits, like a worker's report.
 export function exitMessage(proc: Pick<Proc, 'id' | 'name' | 'command'>, code: number | null, output: string) {
   const how = code === null ? 'was killed' : `exited with code ${code}`
@@ -166,6 +169,7 @@ export function createProcessesExtension(
     stopWaitMs?: number
     logMaxBytes?: number
     refreshMs?: number
+    undoMs?: number
   } = {},
 ) {
   const now = options.now ?? Date.now
@@ -173,6 +177,7 @@ export function createProcessesExtension(
   const settleMs = options.settleMs ?? SETTLE_MS
   const stopWaitMs = options.stopWaitMs ?? STOP_WAIT_MS
   const refreshMs = options.refreshMs ?? REFRESH_MS
+  const undoMs = options.undoMs ?? UNDO_MS
   // Set from onStop to onStart: Kothar is quitting or Processes was turned off, so whatever ends was stopped by Kothar.
   let ending = false
   // Per space, in the order they started.
@@ -422,13 +427,36 @@ export function createProcessesExtension(
     }
   }
 
-  // Ended processes leave the list, with their logs.
-  const clear = (spaceId: string) => {
+  // Per space, the processes Clear ended took off the list, kept with their logs until Undo's time runs out.
+  const cleared = new Map<string, { procs: Proc[]; order: string[]; timer: ReturnType<typeof setTimeout> }>()
+
+  const forget = (spaceId: string) => {
+    const held = cleared.get(spaceId)
+    if (!held) return
+    clearTimeout(held.timer)
+    cleared.delete(spaceId)
+    held.procs.forEach(removeLogs)
+  }
+
+  // Ended processes leave the list at once; their logs go when Undo is no longer offered.
+  const clear = (host: ExtensionHost, spaceId: string) => {
+    forget(spaceId)
     const list = listOf(spaceId)
-    for (const proc of list.filter((p) => p.status !== 'running')) {
-      removeLogs(proc)
-      list.splice(list.indexOf(proc), 1)
-    }
+    const procs = list.filter((p) => p.status !== 'running')
+    if (!procs.length) return
+    const order = list.map((p) => p.id)
+    spaces.set(spaceId, list.filter((p) => p.status === 'running'))
+    const timer = setTimeout(() => (forget(spaceId), changed(host, spaceId)), undoMs)
+    cleared.set(spaceId, { procs, order, timer })
+  }
+
+  const undoClear = (spaceId: string) => {
+    const held = cleared.get(spaceId)
+    if (!held) return
+    clearTimeout(held.timer)
+    cleared.delete(spaceId)
+    const rank = (p: Proc) => (held.order.includes(p.id) ? held.order.indexOf(p.id) : Infinity)
+    spaces.set(spaceId, [...listOf(spaceId), ...held.procs].sort((a, b) => rank(a) - rank(b)))
   }
 
   const summary = (proc: Proc) => ({
@@ -572,9 +600,32 @@ export function createProcessesExtension(
   const panelView = (spaceId: string, chatId: string, host: ExtensionHost): ExtensionView => {
     const list = listOf(spaceId)
     const extensionRows = extensionRowsOf(host, spaceId, chatId)
-    if (!list.length && !extensionRows.length) return { type: 'empty', text: 'No processes' }
+    const held = cleared.get(spaceId)
+    const undoRow: ExtensionView[] = held
+      ? [
+          {
+            type: 'row',
+            justify: 'between',
+            children: [
+              {
+                type: 'text',
+                text: `Cleared ${held.procs.length} ended ${held.procs.length === 1 ? 'process' : 'processes'}`,
+                tone: 'muted',
+                small: true,
+              },
+              {
+                type: 'button',
+                label: 'Undo',
+                action: { name: 'undo-clear' },
+                hint: 'Put them back in the list, with their logs',
+              },
+            ],
+          },
+        ]
+      : []
+    if (!list.length && !extensionRows.length && !held) return { type: 'empty', text: 'No processes' }
     const open = selected.get(chatId)
-    const children: ExtensionView[] = [...extensionRows]
+    const children: ExtensionView[] = [...undoRow, ...extensionRows]
     if (list.some((p) => p.status !== 'running')) {
       const clearButton: ExtensionView = {
         type: 'button',
@@ -608,7 +659,11 @@ export function createProcessesExtension(
       })
     }
     if (action.name === 'clear') {
-      clear(spaceId)
+      clear(host, spaceId)
+      return changed(host, spaceId)
+    }
+    if (action.name === 'undo-clear') {
+      undoClear(spaceId)
       return changed(host, spaceId)
     }
     const proc = listOf(spaceId).find((p) => p.id === action.value)
@@ -748,7 +803,7 @@ export function createProcessesExtension(
         shown(chat, { host }) {
           const spaceId = spaceIdOf(host, chat.id)
           return (
-            chat.keepsContext && spaceId !== undefined && (listOf(spaceId).length > 0 || host.processes(spaceId).length > 0)
+            chat.keepsContext && spaceId !== undefined && (listOf(spaceId).length > 0 || cleared.has(spaceId) || host.processes(spaceId).length > 0)
           )
         },
         render(chat, { host }) {
@@ -779,6 +834,7 @@ export function createProcessesExtension(
     },
     onStop() {
       ending = true
+      for (const spaceId of [...cleared.keys()]) forget(spaceId)
     },
     onChatArchived(chat, archived) {
       if (archived && chat.parentId === undefined) stopSpace(chat.id)
@@ -789,6 +845,7 @@ export function createProcessesExtension(
       if (chat.parentId !== undefined) return
       clearTimeout(pending.get(chat.id))
       pending.delete(chat.id)
+      forget(chat.id)
       stopSpace(chat.id)
       // Its logs go once everything in it has ended.
       const list = listOf(chat.id)

@@ -37,7 +37,7 @@ const at = '2026-01-01T00:00:00.000Z'
 
 // A core on the fake engine with the Processes extension. Processes really run, on this computer, but unsandboxed: the
 // machine notes the sandbox each was given, so the tests run where sandbox-exec doesn't.
-async function start(options: { logMaxBytes?: number } = {}) {
+async function start(options: { logMaxBytes?: number; undoMs?: number } = {}) {
   const garage = tempDir()
   const work = join(garage, 'work')
   // A space and its worker, saved as if from before, so the worker exists without running a model.
@@ -419,14 +419,46 @@ describe('polish', () => {
 
 describe('the Processes tab', () => {
   it('shows once the space has a process, in the space and its workers, and goes once they are cleared', async () => {
-    const t = await start()
+    const t = await start({ undoMs: 200 })
     expect(t.tabs()).toEqual([])
     await t.tool('start_process', { command: 'echo hi', name: 'once' })
     expect(t.tabs()).toEqual(['Processes'])
     expect(t.tabs('sub001')).toEqual(['Processes'])
-    const view = await t.panel({ name: 'clear' })
-    expect(view).toEqual({ type: 'empty', text: 'No processes' })
-    expect(t.tabs()).toEqual([])
+    await t.panel({ name: 'clear' })
+    expect(t.tabs()).toEqual(['Processes'])
+    await until(() => t.tabs().length === 0)
+    expect(await t.panel()).toEqual({ type: 'empty', text: 'No processes' })
+  })
+
+  it('clears ended processes with an Undo that puts them back, in order, with their logs', async () => {
+    const t = await start({ undoMs: 60_000 })
+    await t.tool('start_process', { command: 'echo one', name: 'first' })
+    await t.tool('start_process', { command: 'sleep 300', name: 'web' })
+    await t.tool('start_process', { command: 'echo two', name: 'second' })
+    await until(() => t.made.processes(t.spaceId).filter((p) => p.status !== 'running').length === 2)
+    const logs = t.made.processes(t.spaceId).map((p) => p.log)
+    const cleared = await t.panel({ name: 'clear' })
+    expect(rows(cleared).map((r) => r.label)).toEqual(['web'])
+    expect(partsOf(cleared)).toContainEqual(expect.objectContaining({ type: 'text', text: 'Cleared 2 ended processes' }))
+    expect(buttons(cleared)).toEqual(['Undo'])
+    expect([logs[0], logs[2]].every((log) => existsSync(log!))).toBe(true)
+    expect((await t.tool('list_processes', {})).map((p: { name: string }) => p.name)).toEqual(['web'])
+    const undone = await t.panel({ name: 'undo-clear' })
+    expect(rows(undone).map((r) => r.label)).toEqual(['first', 'web', 'second'])
+    expect(buttons(undone)).not.toContain('Undo')
+    expect(readFileSync(logs[0]!, 'utf8')).toContain('one')
+  })
+
+  it('deletes the cleared logs once Undo is no longer offered', async () => {
+    const t = await start({ undoMs: 200 })
+    await t.tool('start_process', { command: 'echo one', name: 'first' })
+    await t.tool('start_process', { command: 'sleep 300', name: 'web' })
+    await until(() => t.made.processes(t.spaceId)[0]!.status !== 'running')
+    const log = t.made.processes(t.spaceId)[0]!.log
+    await t.panel({ name: 'clear' })
+    await until(() => !existsSync(log))
+    expect(buttons(await t.panel())).not.toContain('Undo')
+    expect(rows(await t.panel({ name: 'undo-clear' })).map((r) => r.label)).toEqual(['web'])
   })
 
   it('lists each process with a status dot, its live uptime and its address', async () => {
