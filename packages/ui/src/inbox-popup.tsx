@@ -8,6 +8,7 @@ import { Waits } from './chat/above-composer.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import {
   answeredWords,
+  fromInSpace,
   INBOX_ID,
   inboxAnnouncement,
   inboxEntries,
@@ -16,7 +17,6 @@ import {
   openTarget,
   useNow,
   waitedFor,
-  whereFrom,
   type InboxEntry,
 } from './inbox.ts'
 import { openPopup, usePopup } from './panel-tab.ts'
@@ -37,6 +37,8 @@ type InboxProps = {
 }
 
 type Folded = { entry: InboxEntry; words: string }
+
+const sentenceCase = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
 
 const cardSelector = (entry: InboxEntry) =>
   entry.kind === 'wait'
@@ -134,14 +136,20 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
                           data-inbox-folded={entry.key}
                         >
                           <strong className="shrink-0 font-semibold text-text">{words.get(entry.key)}</strong>
-                          <span className="min-w-0 truncate">{whereFrom(entry)}</span>
+                          {fromInSpace(entry) && <span className="min-w-0 truncate">{fromInSpace(entry)}</span>}
                         </m.li>
                       ) : (
                       <li key={entry.key} className="flex min-w-0 flex-col gap-6" data-inbox-entry={entry.key}>
                         <div className="flex min-w-0 items-center gap-8 text-sm">
                           <span className="min-w-0 flex-1 truncate">
-                            <strong className="font-semibold">{whereFrom(entry)}</strong>
-                            <span className="text-muted"> · {waitedFor(entry.since, now)}</span>
+                            {fromInSpace(entry) ? (
+                              <>
+                                <strong className="font-semibold">{fromInSpace(entry)}</strong>
+                                <span className="text-muted"> · {waitedFor(entry.since, now)}</span>
+                              </>
+                            ) : (
+                              <span className="text-muted">{sentenceCase(waitedFor(entry.since, now))}</span>
+                            )}
                           </span>
                           <Button size="small" variant="ghost" className="shrink-0" onClick={() => goTo(entry)}>
                             Open

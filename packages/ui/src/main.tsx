@@ -23,7 +23,8 @@ import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
 import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
-import { inboxEntries, openNotice, toggleInbox } from './inbox.ts'
+import { inboxEntries, openNotice, setWaiting, sidebarToggleLabel, toggleInbox } from './inbox.ts'
+import { InboxCountBadge } from './inbox-badge.tsx'
 import { waitingCardKeys } from './chat/waiting-card.ts'
 import { InboxPopup } from './inbox-popup.tsx'
 import { placedLaunchers, useLauncherPlace } from './launchers.ts'
@@ -355,7 +356,10 @@ function App() {
   // Settings.
   const launchers = placedLaunchers(useLauncherPlace(), launcherEntries(panels, keys, showTab))
   const waiting = useMemo(() => inboxEntries(state.chats).length, [state.chats])
-  useEffect(() => window.kothar?.setBadge?.(waiting), [waiting])
+  useEffect(() => {
+    setWaiting(waiting)
+    window.kothar?.setBadge?.(waiting)
+  }, [waiting])
   const [quitting, setQuitting] = useState(false)
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
@@ -534,14 +538,17 @@ function App() {
             ) : (
               <>
                 <header className="flex h-44 shrink-0 items-center border-b px-12">
-                  <PanelToggle
-                    side="left"
-                    label="Sidebar"
-                    noun="sidebar"
-                    open={sidebarShown}
-                    toggle={toggleSidebar}
-                    action="toggleSidebar"
-                  />
+                  <span className="relative flex shrink-0">
+                    <PanelToggle
+                      side="left"
+                      label={sidebarToggleLabel('Sidebar', sidebarShown, waiting)}
+                      noun="sidebar"
+                      open={sidebarShown}
+                      toggle={toggleSidebar}
+                      action="toggleSidebar"
+                    />
+                    {!sidebarShown && <InboxCountBadge waiting={waiting} />}
+                  </span>
                 </header>
                 <div className="m-auto flex max-w-420 flex-col items-center gap-12 p-24 text-center text-muted">
                   <strong className="text-body font-semibold text-text">

@@ -114,7 +114,7 @@ test('answering in the Inbox resolves the chat’s card too, with one respond se
   expect(popup()!.querySelector('[data-inbox-entry]')).toBeNull()
   const folded = popup()!.querySelector('[data-inbox-folded]')!
   expect(folded.textContent).toContain('Approved')
-  expect(folded.textContent).toContain('Payments')
+  expect(folded.closest('section')!.querySelector('h3')!.textContent).toBe('Payments')
   act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
   expect(popup()!.querySelector('[data-inbox-folded]')).toBeNull()
   expect(popup()!.textContent).toContain('Nothing needs you.')

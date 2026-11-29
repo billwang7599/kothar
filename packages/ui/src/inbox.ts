@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ChatWait } from '@kothar/core/shared'
 import { currentPopup, openPopup } from './panel-tab.ts'
 import { lineOf, pendingIn, type ChatView, type Item, type Permission } from './state.ts'
@@ -101,6 +101,9 @@ export const inboxAnnouncement = (before: number, after: number) =>
   after > before ? `${after} ${after === 1 ? 'card needs' : 'cards need'} you in the Inbox` : undefined
 
 /** "space › worker" for a card from a chat below its space, else the space's name. */
+/** Who the card is from under its space's own heading: a worker's name, or nothing when it's the space's lead. */
+export const fromInSpace = (entry: InboxEntry) => (entry.chat.id === entry.space.id ? undefined : entry.chat.name)
+
 export const whereFrom = (entry: InboxEntry) =>
   entry.chat.id === entry.space.id ? entry.space.name : `${entry.space.name} › ${entry.chat.name}`
 
@@ -152,3 +155,23 @@ export const openNotice = (target: string, openChat: (chatId: string) => void) =
   target === INBOX_TARGET ? openInbox() : openChat(target)
 
 export const NOTHING_WAITS = 'Nothing needs you.'
+
+let waitingNow = 0
+const waitingListeners = new Set<() => void>()
+
+/** The Inbox's count, for the controls that show it while the sidebar holding the Inbox is hidden. */
+export function setWaiting(count: number) {
+  if (count === waitingNow) return
+  waitingNow = count
+  waitingListeners.forEach((listener) => listener())
+}
+
+/** The left sidebar button's name, with the Inbox's count while the sidebar is hidden. */
+export const sidebarToggleLabel = (label: string, open: boolean, waiting: number) =>
+  !open && waiting ? `${label}, ${waiting} waiting in the Inbox` : label
+
+export const useWaiting = () =>
+  useSyncExternalStore(
+    (listener) => (waitingListeners.add(listener), () => void waitingListeners.delete(listener)),
+    () => waitingNow,
+  )

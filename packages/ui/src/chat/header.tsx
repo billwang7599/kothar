@@ -3,6 +3,8 @@
 import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type WorkFolder } from '@kothar/core/shared'
 import { Hint, PanelToggle, Select } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
+import { InboxCountBadge } from '../inbox-badge.tsx'
+import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView } from '../state.ts'
 import { showPanelTab, showPermission } from '../panel-tab.ts'
@@ -50,6 +52,7 @@ export function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   const paths = usePathsShown()
+  const waiting = useWaiting()
   const listed = accounts && listedAccounts(accounts)
   const openPermission = (name: 'allowAll' | 'editAnywhere') => {
     showPanelTab('general')
@@ -57,14 +60,17 @@ export function ChatHeader(props: ChatHeaderProps) {
   }
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
-      <PanelToggle
-        side="left"
-        label="Left sidebar"
-        noun="left sidebar"
-        open={sidebarOpen}
-        toggle={toggleSidebar}
-        action="toggleSidebar"
-      />
+      <span className="relative flex shrink-0">
+        <PanelToggle
+          side="left"
+          label={sidebarToggleLabel('Left sidebar', sidebarOpen, waiting)}
+          noun="left sidebar"
+          open={sidebarOpen}
+          toggle={toggleSidebar}
+          action="toggleSidebar"
+        />
+        {!sidebarOpen && <InboxCountBadge waiting={waiting} />}
+      </span>
       <div className="flex min-w-64 flex-1 items-baseline gap-10 pl-2 whitespace-nowrap">
         <Hint
           text={
