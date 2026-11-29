@@ -32,7 +32,7 @@ The built-in extensions today:
 | Artifacts | Yes | What agents make for you, such as pages, small apps, diagrams, documents and code files, kept per space with every version, shown sandboxed beside the chat, and all in a library popup (⌘⇧A). |
 | Plan | Yes | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Deep Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work; the Plan tab ticks steps off as the agent goes. Its page in Settings hides the chip, and can stop requiring a tests step. |
 | Reconnect | Yes | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
-| Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. Its page in Settings lists them, turns each on or off, and imports more from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi. Skills from GitHub start off, so you can read them first. |
+| Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. Its page in Settings lists them, with any that agents can't use marked **Invalid** and why, turns each on or off, and imports more from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi, each saying how many skills are new. Skills from GitHub start off, so you can read them first. |
 | Inspector | Yes | A folded **What was sent** row under each of your messages: everything Kothar handed the engine for that turn, labelled. Its **Activity** tab lists what Kothar and extensions did on their own. Its page in Settings sets how many turns each chat keeps. See [Inspector](#inspector). |
 | Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
 | MCP servers | Yes | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in its page in Settings; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
@@ -66,14 +66,17 @@ closes it.
 
 - **The popup** lists the notes on the left, this space's and global ones, with a search box that searches names,
   descriptions and text. The open note is on the right in a live-preview editor: the Markdown is drawn as it reads, and
-  its marks show only on the line you're editing. It saves as you type.
+  its marks show only on the line you're editing. It saves as you type. Opening the popup from its icon or keys starts
+  with an empty search, with the note you edited last beside the list.
 - **Links:** `[[Another note]]` links to a note by name (`[[Name|shown text]]` shows other text). Click it to open
   that note, or to make it if there's none yet; on the line you're editing, ⌘-click. A note in this space wins over a
   global one of the same name. Under the editor, **Linked from** lists the notes that link to the open one.
-- **Tags:** `#tag` anywhere in a note's text (not in code) tags it. The tags show as a row above the list: click one,
-  or a tag in the editor, to list only the notes that have it, and click it again to show them all.
+- **Tags:** `#tag` anywhere in a note's text (not in code) tags it. The tags show as a row above the list, the six most
+  used with **+N more** for the rest: click one, or a tag in the editor, to list only the notes that have it, and click
+  it again to show them all.
 - **New note** makes an `Untitled` note in this space (**New global** for every space) and asks for its name.
-  **Rename** changes its name and its one-line description; **Delete** asks first.
+  **Rename…** changes its name and its one-line description. **Delete** deletes it at once and offers **Undo**, naming
+  any notes that still link to it, until you do something else or close the popup.
 - **Add to context** puts the open note in this space's **Context → Files**, so the space's agents get it in full
   from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
 - **Global notes** are in `<data folder>/extensions/notes/<name>.md`. **A space's notes** are in
@@ -87,7 +90,8 @@ closes it.
   that name, the agent must say which.
 
 Notes are plain files: you can also open either folder as an Obsidian vault, edit them in any editor, or add a `.md`
-file. A file without the `---` front matter is named after the file. An open popup shows such changes within a couple
+file. A file with no name in its `---` front matter is named after the file, or after its first heading when the file
+name is a slug such as `supplier-call.md`. An open popup shows such changes within a couple
 of seconds.
 
 ### Artifacts
@@ -102,10 +106,10 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
   General → Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
   which keeps none, it opens on all spaces. The heading says which. **⋯** beside it picks **All spaces** or any one
-  space; search finds one by title, description or type. Each chat keeps its own choice and reopens where you left it.
+  space; search finds one by title, description or type. Opened from its icon or keys, it always starts on this space's list.
   Click one to see it there, and **Open beside chat** moves it into the panel beside the chat you're in.
 - **One artifact:** **Preview** draws it, **Code** shows its source, **Changes** what its latest version changed.
-  **Copy** and **Download** take it out. Its **⋯** has **Open in browser**, **Rename** and **Delete** (every version,
+  **Copy** and **Download** take it out. Its **⋯** has **Open in browser**, **Rename…** and **Delete** (every version,
   after asking).
 - **Versions:** an agent changing an artifact saves a new version and keeps the old ones. **‹ ›** step through them;
   hover the version for what changed and when. **Restore this version** saves an old one as the newest.
@@ -203,9 +207,8 @@ Deep Research answers a question from many web sources and writes a report with 
 - **Research** in the left sidebar, or **⌘⇧D** (Ctrl+Shift+D elsewhere), opens a popup over the chat on this space's
   research, newest first, with each one's status and date; **All spaces** lists every space's and Home's, and Home
   always shows them all. Click a finished one to read its report beside the list, and **Beside chat** keeps it open
-  next to the chat while you go on. A running, failed or stopped one opens its chat at its card. Each space keeps where
-  you left it: the report you were reading, the list it was in and the search, and a report you open again is where
-  you read to. Hover a row for its whole question. In a narrow window the popup shows the list, then the report with
+  next to the chat while you go on. A running, failed or stopped one opens its chat at its card. Opened from its icon
+  or keys, it always starts on this space's list; a report you open again comes back where you were reading. Hover a row for its whole question. In a narrow window the popup shows the list, then the report with
   **‹** and the list's name (**‹ All research**) above it to go back.
 - **New research** says which chat it runs in, where its card shows. Each one starts at the depth set in its settings
   (**Default in Settings**), as the chip and the agent's tool do; pick another for this one beside it.
