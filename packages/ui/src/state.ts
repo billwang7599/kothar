@@ -53,7 +53,8 @@ export type Permission = {
   // The SSH server the card offers to always allow (the core's sshHost on the request).
   sshHost?: { host: string; key?: string }
   // The card's own labels for Approve and Deny (forget's Forget and Cancel); such a card asks in its name's words.
-  buttons?: { allow: string; deny: string }
+  // danger: the yes can't be undone, so it's red.
+  buttons?: { allow: string; deny: string; danger?: boolean }
 }
 
 // entry: where a message (the user's, a report or a reply) is in the chat's log, for extensions' message actions and

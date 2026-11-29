@@ -1212,7 +1212,7 @@ function assembleCore(options: {
           summary: lines.join('\n'),
           kind: 'other',
           input: { workerId, action },
-          buttons: { allow: verb, deny: 'Cancel' },
+          buttons: { allow: verb, deny: 'Cancel', ...(action === 'discard' && { danger: true }) },
         },
         true,
         { userOnly: true, requestId: `review-${randomBytes(6).toString('hex')}` },

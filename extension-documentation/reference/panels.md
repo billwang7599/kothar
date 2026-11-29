@@ -126,8 +126,9 @@ A view is one of these, nested with `stack`, `row` and `card`:
 A `form` takes text from the user, such as a note to save. Each field is
 `{ name, label, value?, placeholder?, rows?, mono?, hint?, error? }`: `value` is its starting text, and `rows` above 1
 makes it a multi-line box. Kothar keeps what's typed in the window until the user submits, then sends your `onAction` the action
-`{ name: submit.action, value: { [field name]: text } }`. `cancel: { label, action }` adds a button that sends its action
-as any button does. A form whose `key` or starting values change starts over, so give an edit form the key of what it
+`{ name: submit.action, value: { [field name]: text } }`. `cancel: { label, action, confirm? }` adds a button that sends its action
+as any button does. Its `confirm: { text, body?, ok?, danger? }` asks first, but only once a field differs from its
+starting value: with nothing typed, the button acts at once. Esc on the form asks the same. A form whose `key` or starting values change starts over, so give an edit form the key of what it
 edits.
 
 **Errors** show by the form, not in a notice above the message box. If your `onAction` throws for a form's submit, Kothar

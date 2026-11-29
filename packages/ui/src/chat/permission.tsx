@@ -94,9 +94,8 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
       ) : chat.status === 'waiting' ? (
         <div className="flex flex-wrap gap-8">
           {permission.buttons ? (
-            // A card that asks in its own words is about something that can't be undone (forget): the yes is red.
             <>
-              <Button variant="danger" disabled={!connected} onClick={() => respond(true)}>
+              <Button variant={permission.buttons.danger ? 'danger' : 'primary'} disabled={!connected} onClick={() => respond(true)}>
                 {permission.buttons.allow}
               </Button>
               <Button disabled={!connected} onClick={() => respond(false)}>

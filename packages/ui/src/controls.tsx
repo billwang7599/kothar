@@ -609,7 +609,7 @@ export function ConfirmDialog() {
   )
 }
 
-type EscClaim = { node: () => HTMLElement | null; cancel: () => void; dirty: () => boolean; ask?: string }
+type EscClaim = { node: () => HTMLElement | null; cancel: () => void; dirty: () => boolean; ask?: string | ConfirmRequest }
 const escClaims = new Set<EscClaim>()
 
 /**
@@ -618,7 +618,7 @@ const escClaims = new Set<EscClaim>()
  */
 export function useEscCancels<T extends HTMLElement = HTMLElement>(
   cancel: () => void,
-  { active = true, dirty = false, ask }: { active?: boolean; dirty?: boolean; ask?: string } = {},
+  { active = true, dirty = false, ask }: { active?: boolean; dirty?: boolean; ask?: string | ConfirmRequest } = {},
 ) {
   const ref = useRef<T | null>(null)
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
@@ -652,7 +652,8 @@ export function escapeClaimed(event: KeyboardEvent) {
   event.preventDefault()
   event.stopPropagation()
   if (claim.dirty() && claim.ask) {
-    void confirm({ text: claim.ask, ok: 'Discard', danger: true }).then((ok) => ok && claim.cancel())
+    const ask = typeof claim.ask === 'string' ? { text: claim.ask, ok: 'Discard', danger: true } : claim.ask
+    void confirm(ask).then((ok) => ok && claim.cancel())
   } else claim.cancel()
   return true
 }
@@ -660,5 +661,5 @@ export function escapeClaimed(event: KeyboardEvent) {
 /** The question to ask before a dialog closes over a form with typed work, or undefined when nothing would be lost. */
 export function unsavedChanges(within?: HTMLElement | null): string | undefined {
   const claim = [...escClaims].find((c) => c.dirty() && (!within || within.contains(c.node())))
-  return claim && (claim.ask ?? 'Discard your changes?')
+  return claim && ((typeof claim.ask === 'string' ? claim.ask : claim.ask?.text) ?? 'Discard your changes?')
 }

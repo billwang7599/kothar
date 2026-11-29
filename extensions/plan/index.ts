@@ -229,6 +229,16 @@ const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.
 const waitText = (plan: Plan) =>
   `Plan ready: ${plan.goal.length > 90 ? plan.goal.slice(0, 89) + '…' : plan.goal} (${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}), in the Plan tab. Approve it?`
 
+// Asked before a waiting plan is cancelled, from its bar or the Plan tab's menu.
+const CANCEL_CONFIRM = {
+  text: 'Cancel this plan?',
+  body:
+    'The chat stops waiting, and the agent isn’t told. The plan stays here as Cancelled. ' +
+    'Messages you queued, and your next one, run with your usual permissions.',
+  ok: 'Cancel plan',
+  danger: true,
+}
+
 export function createPlanExtension(): Extension {
   // Chats whose turn handed in a plan, so its end shows the bar.
   const handedIn = new Set<string>()
@@ -244,7 +254,7 @@ export function createPlanExtension(): Extension {
       buttons: [
         { id: 'approve', label: 'Approve', primary: true, closes: true, hint: 'Start the work with this plan' },
         { id: 'edit', label: 'Edit', hint: 'Change the plan in the Plan tab. It keeps waiting until you approve it' },
-        { id: 'cancel', label: 'Cancel', closes: true, hint: 'Drop this plan. The agent isn’t told' },
+        { id: 'cancel', label: 'Cancel', closes: true, hint: 'Drop this plan. The agent isn’t told', confirm: CANCEL_CONFIRM },
       ],
     })
   }
@@ -314,7 +324,11 @@ export function createPlanExtension(): Extension {
               },
             ],
             submit: { label: 'Save', action: 'save' },
-            cancel: { label: 'Back', action: { name: 'stopEditing' } },
+            cancel: {
+              label: 'Back',
+              action: { name: 'stopEditing' },
+              confirm: { text: 'Discard your changes?', body: 'The plan stays as it was.', ok: 'Discard', danger: true },
+            },
           },
         ],
       }
@@ -343,14 +357,7 @@ export function createPlanExtension(): Extension {
                           label: 'Cancel plan',
                           action: { name: 'cancel' },
                           danger: true,
-                          confirm: {
-                            text: 'Cancel this plan?',
-                            body:
-                              'The chat stops waiting, and the agent isn’t told. The plan stays here as Cancelled. ' +
-                              'Messages you queued, and your next one, run with your usual permissions.',
-                            ok: 'Cancel plan',
-                            danger: true,
-                          },
+                          confirm: CANCEL_CONFIRM,
                         },
                       ]
                     : [{ label: 'Edit plan', action: { name: 'edit' } }]),

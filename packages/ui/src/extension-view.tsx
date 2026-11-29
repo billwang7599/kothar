@@ -540,11 +540,17 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
     act({ name: node.submit.action, value: values })
   }
   const dirty = JSON.stringify(values) !== JSON.stringify(startOf(node))
-  const ref = useEscCancels<HTMLFormElement>(() => node.cancel && act(node.cancel.action), {
-    active: !!node.cancel,
+  const cancel = node.cancel
+  const ref = useEscCancels<HTMLFormElement>(() => cancel && act(cancel.action), {
+    active: !!cancel,
     dirty,
-    ask: 'Discard what you typed?',
+    ask: cancel?.confirm ?? 'Discard what you typed?',
   })
+  const back = async () => {
+    if (!cancel) return
+    if (dirty && cancel.confirm && !(await confirm(cancel.confirm))) return
+    act(cancel.action)
+  }
   const id = useId()
   return (
     <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} noValidate>
@@ -593,9 +599,9 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         <Button size="small" variant="primary">
           {node.submit.label}
         </Button>
-        {node.cancel && (
-          <Button type="button" size="small" variant="ghost" onClick={() => act(node.cancel!.action)}>
-            {node.cancel.label}
+        {cancel && (
+          <Button type="button" size="small" variant="ghost" onClick={() => void back()}>
+            {cancel.label}
           </Button>
         )}
       </div>

@@ -39,7 +39,7 @@ describe('Plan editing', () => {
     const { t, id } = await waitingPlan()
     t.answer(id, 'edit')
     const view = await t.panel(id)
-    expect(view).toMatchObject({ children: [{ text: 'Edit plan' }, { text: 'Saving keeps the plan waiting for you to approve it.' }, { type: 'form', submit: { label: 'Save' }, cancel: { label: 'Back', action: { name: 'stopEditing' } } }] })
+    expect(view).toMatchObject({ children: [{ text: 'Edit plan' }, { text: 'Saving keeps the plan waiting for you to approve it.' }, { type: 'form', submit: { label: 'Save' }, cancel: { label: 'Back', action: { name: 'stopEditing' }, confirm: { text: 'Discard your changes?', ok: 'Discard', danger: true } } }] })
     expect(textOf(view)).not.toMatch(/Approve and start|Cancel plan/)
     expect(t.chatOf(id).status).toBe('waiting')
     expect(t.chatOf(id).waits).toHaveLength(1)

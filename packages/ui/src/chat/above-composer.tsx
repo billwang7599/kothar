@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ExtensionInfo, ModelLists } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Hint, MOTION } from '../controls.tsx'
+import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
 import { engineName, listNameOf, type ChatView, type State } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { PaperclipIcon } from './attachments.tsx'
@@ -165,7 +165,8 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
                   size="small"
                   variant={button.primary ? 'primary' : 'default'}
                   disabled={!connected}
-                  onClick={() => {
+                  onClick={async () => {
+                    if (button.confirm && !(await confirm(button.confirm))) return
                     if (button.closes) setAnswered((before) => new Set(before).add(keyOf(item)))
                     send({ type: 'extension.wait.answer', chatId: of.id, extension: wait.extension, button: button.id })
                   }}

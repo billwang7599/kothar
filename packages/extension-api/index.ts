@@ -94,8 +94,9 @@ export type EngineEvent =
       path?: string
       command?: string
       input: unknown
-      // The card's own button labels in place of Approve and Deny (Kothar's forget: Forget and Cancel).
-      buttons?: { allow: string; deny: string }
+      // The card's own button labels in place of Approve and Deny (Kothar's forget: Forget and Cancel). danger: the yes
+      // can't be undone, such as Forget or Discard, so it's red; without it the yes is the card's primary button.
+      buttons?: { allow: string; deny: string; danger?: boolean }
     }
   | { type: 'question.asked'; requestId: string; toolId?: string; questions: Question[] }
   // The account ran into a usage or rate limit; resetsAt (ISO) is when it lifts, if the engine says.
@@ -626,7 +627,15 @@ export type ExtensionNoteView = {
 // closes: the button answers the wait for good, such as Done. Clicking it ends the wait at once, in the UI and in the
 // core, before onWaitAction runs, so the bar goes the moment it's clicked, whatever slow work the extension then does,
 // and a second click finds nothing to answer. Without it the wait stays until the extension calls endWait.
-export type ExtensionWaitButton = { id: string; label: string; primary?: boolean; hint?: string; closes?: boolean }
+// confirm: asks first, as a button view's confirm does; the wait is answered only if the user confirms.
+export type ExtensionWaitButton = {
+  id: string
+  label: string
+  primary?: boolean
+  hint?: string
+  closes?: boolean
+  confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
+}
 export type ExtensionWait = { text: string; buttons: ExtensionWaitButton[] }
 
 // How the user answered a wait: a button, or a message they sent the chat instead (it still goes to the agent).
@@ -965,7 +974,8 @@ export type ExtensionView =
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
   // action named submit.action with value { [field name]: text }; cancel sends its action as a button does. value is a
   // field's starting text; rows above 1 make it a multi-line box. A form with a new key (or new starting values) starts
-  // over.
+  // over. cancel.confirm asks first, as a button view's confirm does, but only once a field differs from its starting
+  // value: with nothing typed, cancel acts at once. Esc on the form asks the same.
   // error: a sentence in red above the buttons, and a field's error under that field, such as why the last submit
   // failed. The user's typing is kept. You rarely set them yourself: when the panel's onAction throws for a form's
   // submit, Kothar draws the panel again with the error's message in that form's error (or, if the thrown error has a
@@ -985,7 +995,7 @@ export type ExtensionView =
         error?: string
       }[]
       submit: { label: string; action: string }
-      cancel?: { label: string; action: ExtensionAction }
+      cancel?: { label: string; action: ExtensionAction; confirm?: { text: string; body?: string; ok?: string; danger?: boolean } }
       error?: string
     }
   // What a panel or list shows when it has nothing: one sentence, quiet. title: a short line above it ("No plan yet").

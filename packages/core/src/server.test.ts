@@ -1174,10 +1174,23 @@ it("lets a lead review a worker's changes with review_worker, but merges only on
 
   // Keep needs no card; Merge waits for the user's answer.
   expect(await tool(token, 'review_worker', { workerId: chatId, action: 'keep' })).toMatchObject({ isError: false })
+  const cards = () => chatIn(core, spaceId).entries.filter((e) => e.type === 'permission.requested')
+  for (const [action, danger] of [['squash', undefined], ['discard', true]] as const) {
+    const before = cards().length
+    const asking = tool(token, 'review_worker', { workerId: chatId, action })
+    await until(() => cards().length > before)
+    const asked = cards().at(-1)!
+    if (asked.type !== 'permission.requested') throw new Error('no card')
+    expect(asked.buttons?.danger).toBe(danger)
+    core.handle({ type: 'permission.respond', chatId: spaceId, requestId: asked.requestId, allow: false }, () => {})
+    expect((await asking).text).toMatch(/^The user said no/)
+  }
+  const asked = cards().length
   const merging = tool(token, 'review_worker', { workerId: chatId, action: 'merge' })
-  await until(() => chatIn(core, spaceId).entries.some((e) => e.type === 'permission.requested'))
+  await until(() => cards().length > asked)
   const card = chatIn(core, spaceId).entries.findLast((e) => e.type === 'permission.requested')!
   expect(card).toMatchObject({ name: `Merge worker "Fix the bug"'s changes`, buttons: { allow: 'Merge', deny: 'Cancel' } })
+  expect(card.type === 'permission.requested' && card.buttons?.danger).toBeFalsy()
   if (card.type !== 'permission.requested') throw new Error('no card')
   core.handle({ type: 'permission.respond', chatId: spaceId, requestId: card.requestId, allow: true }, () => {})
   expect((await merging).text).toMatch(/^Merged worker "Fix the bug"'s changes into kothar\/app/)

@@ -418,7 +418,11 @@ Without a chat, it does so for every chat. Call it when what your panels show ha
 
 `wait(chatId, { text, buttons })` puts a running chat in **waiting**, as an unanswered permission request does: it
 turns amber in the sidebar, and a bar above the composer shows `text` and the buttons. A worker's bar shows in its
-space too, where the user is. Each button is `{ id, label, primary?, hint?, closes? }`.
+space too, where the user is. Each button is `{ id, label, primary?, hint?, closes?, confirm? }`.
+
+`confirm: { text, body?, ok?, danger? }` asks first, in Kothar's own dialog, as a [`button` view's](panels.md#views)
+does. The wait is answered only if the user confirms; Cancel or Esc leaves the bar as it was, a `closes` button
+included. Use it on a button that drops something, such as Plan's Cancel.
 
 `closes: true` marks a button that answers the wait for good, such as Done. Clicking it ends the wait at once, in the
 bar and in the core, before `onWaitAction` runs. The bar goes on the click even if the extension then does slow work

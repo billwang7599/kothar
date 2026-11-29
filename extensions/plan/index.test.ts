@@ -75,6 +75,8 @@ describe('Plan', () => {
     const [wait] = t.chatOf(id).waits!
     expect(wait!.text).toContain('Add a dark mode switch to Settings')
     expect(wait!.buttons.map((b) => [b.label, !!b.closes])).toEqual([['Approve', true], ['Edit', false], ['Cancel', true]])
+    expect(wait!.buttons.find((b) => b.id === 'cancel')!.confirm).toMatchObject({ text: 'Cancel this plan?', ok: 'Cancel plan', danger: true })
+    expect(wait!.buttons.filter((b) => b.confirm).map((b) => b.id)).toEqual(['cancel'])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
   })
 
