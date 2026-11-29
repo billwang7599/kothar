@@ -58,8 +58,8 @@ diff in a large view:
 - Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start
   folded, with their counts. **Show diff** opens one.
 - **Hide whitespace changes** leaves out lines whose only change is spaces or tabs. The space remembers it.
-- **Mark as viewed** ticks a file off; the heading counts them ("3 of 7 viewed"). A tick clears if the file changes
-  again.
+- **Mark as viewed** ticks a file off (or press V in its diff); the heading counts them ("3 of 7 viewed"). A tick
+  clears if the file changes again, or once the file is no longer in the list.
 - **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
   open the file at that line.
 - **Deleting a comment** you haven't sent shows **Undo** for a few seconds.

@@ -28,6 +28,7 @@ const FIXED_KEYS: { where: string; keys: { label: string; keys: Binding }[] }[] 
     keys: [
       { label: 'Next problem', keys: 'N' },
       { label: 'Previous problem', keys: 'Shift+N' },
+      { label: 'Mark the file viewed, or not', keys: 'V' },
     ],
   },
   {

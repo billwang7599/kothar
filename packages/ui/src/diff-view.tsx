@@ -570,8 +570,14 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     focusProblem(order[next]!.k)
   }
   const boxKeys = (e: KeyboardEvent<HTMLDivElement>) => {
-    if ((e.key !== 'n' && e.key !== 'N') || e.metaKey || e.ctrlKey || e.altKey) return
+    const viewed = (e.key === 'v' || e.key === 'V') && !e.shiftKey && node.viewed
+    if ((e.key !== 'n' && e.key !== 'N' && !viewed) || e.metaKey || e.ctrlKey || e.altKey) return
     if (!(e.target instanceof Element) || e.target.closest('textarea, input, [contenteditable="true"]')) return
+    if (viewed) {
+      e.preventDefault()
+      act({ name: viewed })
+      return
+    }
     if (!order.length && !node.jump) return
     e.preventDefault()
     jump(e.shiftKey ? -1 : 1, e.target)

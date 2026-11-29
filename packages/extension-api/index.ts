@@ -958,7 +958,8 @@ export type ExtensionView =
   // one on a line the diff doesn't show is listed under the diff. N moves to the next one (Shift+N the previous),
   // opening folds on the way; past the last (or before the first) it sends the action named jump with value { by: 1 }
   // (or -1), such as to open the next file with problems. annotationButton: a small button on each annotation that has
-  // an id, sending its action with value: that id, such as to make it a comment.
+  // an id, sending its action with value: that id, such as to make it a comment. viewed: V sends the action named
+  // viewed with no value, such as to tick the file off as viewed (or untick it).
   | {
       type: 'diff'
       key: string
@@ -972,6 +973,7 @@ export type ExtensionView =
       annotations?: ExtensionDiffAnnotation[]
       annotationButton?: { label: string; action: string; hint?: string }
       jump?: string
+      viewed?: string
     }
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the

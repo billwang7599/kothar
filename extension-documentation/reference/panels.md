@@ -140,7 +140,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?` | Code or output. See below. |
-| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?`, `annotations?`, `annotationButton?`, `jump?` | A unified diff (git diff's text) the user can review and comment on. See below. |
+| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?`, `annotations?`, `annotationButton?`, `jump?`, `viewed?` | A unified diff (git diff's text) the user can review and comment on. See below. |
 | `divider` | none | A line. |
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
@@ -343,6 +343,9 @@ line number, which opens it in the editor when the diff has `open`. Kothar leave
 `{ name: action, value: id }`, such as to make it a review comment. **N** moves to the next annotation and **Shift+N** to
 the one before, opening folds on the way; past the last (or before the first) it sends `{ name: jump, value: { by } }`,
 `by` being 1 or -1, so you can open the next file with problems, whose diff then starts on its first (or last) one.
+
+With `viewed`, **V** anywhere in the diff (outside a text field) sends `{ name: viewed }`, with no value, such as to
+tick the file off as viewed, or untick it. Say so in the hint of the button that does the same.
 
 Annotations go with the text they were found in: once the file changed, line numbers may have moved, so leave them out
 rather than draw them under lines they may no longer belong to.
