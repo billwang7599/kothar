@@ -11,7 +11,7 @@ Hello is small, but it shows the main parts of an extension:
 - **A Hello tab** in the right sidebar. It counts your messages and the agent's replies in the chat, shows the time
   since your last message, and has a **Say hello** button.
 - **A Say hello command** in each chat's General tab. It writes a greeting into the chat, for you only.
-- **A Greeting setting**, on Hello's own page in Settings, for what Say hello writes.
+- **A Greeting setting**, on Hello's own page in Settings (its **Options…** under Extensions), for what Say hello writes.
 - **A `hello_stats` tool** that agents can call to learn how many messages you've sent in the chat and how many of
   their turns have finished.
 
@@ -35,9 +35,9 @@ It never runs programs, reaches the network or sends messages, so it doesn't lis
 
 To see a finished extension before you build one, install Hello itself:
 
-1. Open **Settings → Community extensions** and turn on the **Community extensions** switch. Confirm the warning.
+1. Open **Settings → Extensions** and, under **Community**, turn on the **Community extensions** switch. Confirm the warning.
 2. Click **Browse…** to open the Marketplace window, find **Hello** and click **Install**.
-3. Back in **Settings → Community extensions**, turn on Hello's switch, confirm, and click **Restart** (from source, Settings says **Restart the dev server** instead: stop `npm run dev` and start it again).
+3. Back in **Settings → Extensions**, turn on Hello's switch, confirm, and click **Restart** (from source, Settings says **Restart the dev server** instead: stop `npm run dev` and start it again).
 4. Open any space, then open the right sidebar with the panel button at the top right of the window. Hello's tab is
    the **H** in the row of icons at its top: a tab without an icon of its own shows its title's first letter. Hover an
    icon to see its name.
@@ -204,10 +204,10 @@ build bundles any npm packages you use into it.
 
 ## 5. Install it in Kothar
 
-1. Open **Settings → Community extensions** and click **Browse…** to open the Marketplace window.
+1. Open **Settings → Extensions** and click **Browse…** to open the Marketplace window.
 2. In the Marketplace window, click **Install from folder…** and pick your extension's folder.
 3. It installs as **Local**, turned off.
-4. In **Settings → Community extensions**, turn on the **Community extensions** switch if it's off, then your extension's own
+4. In **Settings → Extensions**, under **Community**, turn on the **Community extensions** switch if it's off, then your extension's own
    switch.
 5. Click **Restart** (from source, Settings says **Restart the dev server** instead: stop `npm run dev` and start it again).
 

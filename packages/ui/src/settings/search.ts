@@ -17,6 +17,8 @@ export type SettingEntry = {
   section?: string
   /** More words it's found by: its explanation, old names. */
   text?: string
+  /** Other names people give it, such as "Dark mode" for Theme, matched and ranked like the label. */
+  aliases?: string[]
   advanced?: boolean
 }
 
@@ -41,8 +43,13 @@ export const ANCHORS = {
   theme: 'section-theme',
   display: 'section-display',
   shortcuts: 'section-shortcuts',
+  workerModels: 'section-worker-models',
+  accountRotation: 'setting-account-rotation',
   paths: 'section-file-paths',
 } as const
+
+/** The built-in extension that switches accounts at a usage limit, which Accounts points to. */
+export const ACCOUNT_ROTATION = 'account-rotation'
 
 export const settingAnchor = (...parts: string[]) => `setting-${parts.join('-').replace(/[^a-z0-9-]/gi, '-')}`
 
@@ -68,17 +75,21 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: settingAnchor('notify', 'finished'), section: 'Notifications', label: 'Finished', text: 'notify done turn' },
   { page: 'general', anchor: settingAnchor('notify', 'errors'), section: 'Notifications', label: 'Errors', text: 'notify failed' },
   { page: 'general', anchor: ANCHORS.attachments, section: 'Work folder', label: 'Largest attachment', text: 'file size limit upload MB', advanced: true },
+  { page: 'general', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
+  { page: 'general', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   // Engines
   { page: 'engines', anchor: ANCHORS.getStarted, label: 'Get started', text: 'install sign in first space onboarding' },
+  { page: 'engines', anchor: ANCHORS.accountRotation, section: 'Accounts', label: 'Account rotation', aliases: ['Usage limit'], text: 'switch account rotate limit reached usage' },
   { page: 'engines', anchor: ANCHORS.engines, section: 'Engines', label: 'Engines', text: 'turn on harness claude code pi codex opencode' },
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
-  { page: 'engines', anchor: ANCHORS.accounts, section: 'Accounts', label: 'Accounts', text: 'sign in log in api key active account login' },
-  { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', text: 'model list thinking level order' },
+  { page: 'engines', anchor: ANCHORS.accounts, section: 'Accounts', label: 'Accounts', aliases: ['Sign in', 'API key'], text: 'sign in log in api key active account login' },
+  { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', aliases: ['Default model'], text: 'model list thinking level order' },
   { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore', advanced: true },
   // Agents
-  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Workers', label: 'Let agents start workers', text: 'spawn_worker subagents' },
+  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Workers', label: 'Let agents start workers', aliases: ['Subagents'], text: 'spawn_worker subagents' },
   { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Workers', label: 'Own worktree per worker', text: 'branch checkout git' },
-  { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Workers', label: 'Max running per chat', text: 'workers limit parallel at once' },
+  { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Workers', label: 'Max running per chat', aliases: ['Worker limit', 'Max workers'], text: 'workers limit parallel at once' },
+  { page: 'agents', anchor: ANCHORS.workerModels, section: 'Workers', label: 'Worker models', aliases: ['Default worker model', 'Default model for workers'], text: 'model workers use subagents list' },
   { page: 'agents', anchor: ANCHORS.setups, section: 'Setups', label: 'Setups', text: 'saved model thinking extensions instructions profile tune' },
   { page: 'agents', anchor: ANCHORS.context, section: 'Context', label: 'Context from above', text: 'context defaults inherited', advanced: true },
   ...CONTEXT_SECTIONS.map((section) => ({
@@ -96,22 +107,22 @@ const fixedEntries = (): SettingEntry[] => [
     page: 'permissions',
     anchor: settingAnchor('permission', name),
     label: PERMISSIONS[name].label,
+    ...(name === 'autoRunCommands' && { aliases: ['Allow commands'] }),
     text: `${PERMISSIONS[name].about} sandbox ask approve`,
     advanced: MORE_SWITCHES.includes(name),
   })),
   { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: SSH_HOSTS_ABOUT, advanced: true },
   // Appearance
-  { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', text: 'base color scheme dark light system glass themes' },
+  { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
   { page: 'appearance', anchor: settingAnchor('launchers'), section: 'Display', label: 'Extension launchers', text: 'sidebar buttons notes artifacts top bottom hidden' },
-  { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', text: 'steps fold' },
+  { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
   { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Worker reports unfolded', text: 'fold report' },
-  { page: 'appearance', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', text: 'keyboard keys bindings hotkeys reset all restore defaults', advanced: true },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the Context panel', text: 'file paths', advanced: true },
   // Extensions
   { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods core extensions' },
-  { page: 'community-extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions marketplace install from folder' },
-  { page: 'community-extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes' },
+  { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions marketplace install from folder' },
+  { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes' },
 ]
 
 const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section = 'Prompts'): SettingEntry => ({
@@ -125,16 +136,20 @@ const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section =
 
 type IndexProps = Pick<PageProps, 'engines' | 'extensions' | 'corePrompts' | 'communityExtensions' | 'engineTools'> & {
   workFolder?: Pick<PageProps['workFolder'], 'terminals'>
+  /** Whether first run is done, which hides Get started. */
+  setUp?: boolean
 }
 
 /** Every setting there is right now: the fixed ones, then those of the engines, models, prompts and extensions there are. */
-export function settingsIndex({ engines, extensions, corePrompts = [], communityExtensions = false, workFolder, engineTools }: IndexProps): SettingEntry[] {
+export function settingsIndex({ engines, extensions, corePrompts = [], communityExtensions = false, workFolder, engineTools, setUp = false }: IndexProps): SettingEntry[] {
   // Terminal shows only where there's one to pick (macOS).
   const entries = fixedEntries().filter(
     (e) =>
       (e.anchor !== ANCHORS.terminal || !!workFolder?.terminals) &&
       // Updates show only in the packaged desktop app.
-      (e.anchor !== settingAnchor('updates') || !!window.kothar?.updates),
+      (e.anchor !== settingAnchor('updates') || !!window.kothar?.updates) &&
+      (e.anchor !== ANCHORS.getStarted || !setUp) &&
+      (e.anchor !== ANCHORS.accountRotation || extensions.some((x) => x.id === ACCOUNT_ROTATION)),
   )
   for (const engine of engines) {
     entries.push({ page: 'engines', anchor: settingAnchor('engine', engine.id), section: 'Engines', label: engineName(engine) || engine.id, text: engine.id })
@@ -154,13 +169,13 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   for (const prompt of corePrompts) entries.push(promptEntry('agents', `prompt-kothar-${prompt.id}`, prompt))
   // As the Shortcuts list shows them: the desktop app's own only in the desktop app.
   for (const action of shortcutActions().filter((a) => !a.desktopOnly || !!window.kothar)) {
-    entries.push({ page: 'appearance', anchor: settingAnchor('shortcut', action.id), section: 'Shortcuts', label: action.label, text: 'shortcut keys', advanced: true })
+    entries.push({ page: 'general', anchor: settingAnchor('shortcut', action.id), section: 'Shortcuts', label: action.label, text: 'shortcut keys' })
   }
   for (const extension of extensions) {
     if (extension.community && !communityExtensions) continue
     const page = `extension:${extension.id}`
-    if (!extension.community && !extension.alwaysOn) {
-      entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section: 'Built-in extensions', label: extension.name, text: extension.description })
+    if (!extension.alwaysOn) {
+      entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section: extension.community ? 'Community extensions' : 'Built-in extensions', label: extension.name, text: extension.description })
     }
     if (!hasPageOf(extension)) continue
     entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
@@ -189,11 +204,11 @@ export function searchSettings(entries: SettingEntry[], query: string, pageTitle
   if (!words.length) return []
   const scored: { entry: SettingEntry; score: number; i: number }[] = []
   entries.forEach((entry, i) => {
-    const label = fold(entry.label)
-    const all = `${label} ${fold(entry.section ?? '')} ${fold(pageTitle(entry.page))} ${fold(entry.text ?? '')}`
+    const names = [entry.label, ...(entry.aliases ?? [])].map(fold)
+    const all = `${names.join(' ')} ${fold(entry.section ?? '')} ${fold(pageTitle(entry.page))} ${fold(entry.text ?? '')}`
     if (!words.every((w) => all.includes(w))) return
-    const inLabel = words.filter((w) => label.includes(w)).length
-    const score = (label.startsWith(words[0]!) ? 100 : 0) + inLabel * 10 - (entry.advanced ? 1 : 0)
+    const nameScore = (name: string) => (name.startsWith(words[0]!) ? 100 : 0) + words.filter((w) => name.includes(w)).length * 10
+    const score = Math.max(...names.map(nameScore)) - (entry.advanced ? 1 : 0)
     scored.push({ entry, score, i })
   })
   const seen = new Set<string>()

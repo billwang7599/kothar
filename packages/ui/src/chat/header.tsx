@@ -52,8 +52,8 @@ export function ChatHeader(props: ChatHeaderProps) {
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle
         side="left"
-        label="Sidebar"
-        noun="sidebar"
+        label="Left sidebar"
+        noun="left sidebar"
         open={sidebarOpen}
         toggle={toggleSidebar}
         action="toggleSidebar"
@@ -105,8 +105,8 @@ export function ChatHeader(props: ChatHeaderProps) {
       )}
       <PanelToggle
         side="right"
-        label="Context panel"
-        noun="context"
+        label="Right sidebar"
+        noun="right sidebar"
         open={contextOpen}
         toggle={toggleContext}
         action="toggleContextPanel"

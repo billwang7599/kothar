@@ -16,7 +16,7 @@ after it cover each group in detail.
 
 | Field | What it adds | Page |
 |---|---|---|
-| `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. It isn't listed under Built-in extensions, its page sits under Options, and a saved "off" is ignored. Home sets it. A community extension's is ignored | — |
+| `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. It isn't listed on the Extensions page, its page has an entry in the Settings nav, and a saved "off" is ignored. Home sets it. A community extension's is ignored | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |
 | `settingsVersion`, `migrateSettings` | Updating saved settings once when their shape changes | [Settings and setup](settings.md#migrating-saved-settings) |

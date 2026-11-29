@@ -6,8 +6,9 @@ description: The built-in extensions, their settings, and community extensions f
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-Turn built-in extensions on or off in **Settings → Built-in extensions**. An extension with settings gets its own page
-there, where its prompts and tool descriptions are also editable. On and off apply from the next message.
+Turn built-in extensions on or off in **Settings → Extensions**. An extension with settings has an **Options…** button
+there that opens its own page, where its prompts and tool descriptions are also editable; **‹ Extensions** goes back.
+On and off apply from the next message.
 
 ## Built-in extensions
 
@@ -35,11 +36,11 @@ own, such as handing a deep research run to a worker.
 
 Community extensions and themes install from the Marketplace.
 
-1. Open **Settings → Community extensions** and turn on **Community extensions**.
-2. Click **Browse…** to open the Marketplace window, then **Install**.
+1. Open **Settings → Extensions** and, under **Community**, turn on **Community extensions**.
+2. Click **Browse…**, beside the Marketplace switch, to open the Marketplace window, then **Install**.
 3. Turn the extension on and click **Restart**. Extensions load when Kothar starts.
 
-The Marketplace has a switch of its own, at the top of **Settings → Community extensions** and in **Get started**. It's on
+The Marketplace has a switch of its own, at the top of **Settings → Extensions** and in **Get started**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays.
 

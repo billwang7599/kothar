@@ -58,7 +58,7 @@ messages are saved and sent when Kothar starts again.
   message box.
 - **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
 - Click a tool call's row to unfold it. The paths inside it open in your editor.
-- Change any of these keys in **Settings → Appearance → Advanced → Shortcuts**.
+- Change any of these keys in **Settings → General → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
 ## Context
 

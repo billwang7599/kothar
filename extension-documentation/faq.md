@@ -2,7 +2,7 @@
 
 ## My extension is on, but nothing happens
 
-- Is the **Community extensions** switch on, in **Settings → Community extensions**? While it's off, no community extension
+- Is the **Community extensions** switch on, in **Settings → Extensions**, under **Community**? While it's off, no community extension
   runs.
 - Did you restart Kothar? Extensions load when Kothar starts. The row says **Starts when Kothar restarts** until you do.
 - Does the extension's row show **Couldn't load**? It says why. See below.

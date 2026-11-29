@@ -17,7 +17,7 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {} }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('max-width'), addEventListener: () => {} }))
   localStorage.clear()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
@@ -103,11 +103,12 @@ const answer = async (ok: boolean) => {
 }
 const extensionSwitch = (name = 'Counter') => document.querySelector(`[role="switch"][aria-label="${name}"]`) as HTMLButtonElement
 
-test('Community extensions lists only community extensions, with the warning, what each uses and where it came from', () => {
+test('the Community part of Extensions lists only community extensions, with the warning, what each uses and where it came from', () => {
   settings([builtIn, counter()])
   const dialog = document.querySelector('[role="dialog"]')!
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs.indexOf('Community extensions')).toBe(tabs.indexOf('Built-in extensions') + 1)
+  expect(tabs).toContain('Extensions')
+  expect(tabs).not.toContain('Community extensions')
   const text = dialog.textContent!
   expect(text).toContain('runs code on your computer with your permissions')
   expect(text).toContain('Counter')
@@ -115,11 +116,11 @@ test('Community extensions lists only community extensions, with the warning, wh
   expect(text).toContain('Runs programs on your computer')
   expect(text).toContain('Adds panels')
   expect(text).toContain('Off. Turn it on in Community extensions.')
-  expect(text).not.toContain('Your assistant.')
+  expect(dialog.querySelector('#section-community-hub')!.textContent).not.toContain('Your assistant.')
   expect(dialog.querySelector('a[href="https://github.com/someone/counter"]')).toBeTruthy()
 })
 
-test('an always-on extension (Home) has no switch: it is not among the built-in extensions, and its page sits under Options', () => {
+test('an always-on extension (Home) has no switch: it is not among the built-in extensions, and its page is in the nav', () => {
   const home: ExtensionInfo = {
     ...builtIn,
     alwaysOn: true,
@@ -134,7 +135,7 @@ test('an always-on extension (Home) has no switch: it is not among the built-in 
   expect(dialog.textContent).not.toContain('Your assistant.')
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
   expect(tabs.indexOf('Home')).toBeGreaterThan(-1)
-  expect(tabs.indexOf('Home')).toBeLessThan(tabs.indexOf('Built-in extensions'))
+  expect(tabs.indexOf('Home')).toBeLessThan(tabs.indexOf('Extensions'))
 
   const sent = settings([home, other], [], { communityExtensions: true }, 'extension:home')
   dialog = document.querySelector('[role="dialog"]')!

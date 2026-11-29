@@ -21,6 +21,8 @@ while the work runs. Extensions start workers for their own work too, such as De
 - **Max running per chat**: every worker counts, an extension's too. More wait for a slot.
 - **Own worktree per worker** (see below).
 
+**Worker models**, just below, is the list of models workers run, the same list as in **Settings → Engines → Models**.
+
 What agents are told about workers is under **Settings → Agents → Advanced → Prompts**. **Reset** puts back the
 default.
 

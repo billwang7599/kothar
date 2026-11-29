@@ -1,9 +1,8 @@
-// Settings → Appearance: the theme and how things show; where file paths show and the shortcuts are under Advanced.
+// Settings → Appearance: the theme and how things show; where file paths show is under Advanced.
 // These live in this window, not the garage.
 import { CHAT_NOUN, Select, Switch } from '../controls.tsx'
 import { LAUNCHER_PLACES, placeLaunchers, useLauncherPlace, type LauncherPlace } from '../launchers.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
-import { ShortcutsPage } from '../shortcuts-page.tsx'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
 import { Appearance } from '../themes.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
@@ -68,9 +67,6 @@ export function AppearancePage({ openMarketplace }: { openMarketplace?: () => vo
       <Display />
       <Advanced page="appearance">
         <ShownPaths />
-        <Section id={ANCHORS.shortcuts} title="Shortcuts" hint="Click an action’s keys, then press new ones." plain>
-          <ShortcutsPage />
-        </Section>
       </Advanced>
     </>
   )

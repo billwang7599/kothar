@@ -186,10 +186,10 @@ test('Get started says what each step is for inline, where to reopen it, and no 
   expect(text).not.toContain('Core extensions')
 })
 
-test('the Community extensions page keeps its id and old anchor, and search finds it by either name', () => {
+test('the old Community extensions page lands on Extensions’ Community part, and search finds it by either name', () => {
   settings('community-extensions')
-  expect([...dialog().querySelectorAll('h2, h3')].map((h) => h.textContent)).toContain('Community extensions')
-  expect([...dialog().querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toContain('Community extensions')
+  expect([...dialog().querySelectorAll('h2, h3')].map((h) => h.textContent)).toEqual(expect.arrayContaining(['Extensions', 'Community']))
+  expect(dialog().querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe('Extensions')
   expect(document.getElementById('section-community-hub')).toBeTruthy()
   const index = settingsIndex({ engines: [], extensions: [] })
   const title = (id: string) => id

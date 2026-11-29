@@ -1,0 +1,254 @@
+// @vitest-environment jsdom
+import { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { EngineInfo, ExtensionInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
+import { MOVED_PAGES, pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
+import { searchSettings, settingsIndex } from './settings/search.ts'
+import { shortcutActions, useShortcuts } from './shortcuts.ts'
+import type { ChatView } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+let scrolled: string[]
+let narrow = false
+
+beforeEach(() => {
+  localStorage.clear()
+  scrolled = []
+  narrow = false
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+    scrolled.push(this.id)
+  })
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width: 600px') ? narrow : false,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+})
+
+const workFolder: WorkFolder = { defaultPath: '/garage/work', path: '/garage/work', canSandbox: true }
+const engine: EngineInfo = { id: 'claude-code', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models: [{ id: 'opus', label: 'Opus' }] }
+const workers: WorkersSettings = {
+  start: true,
+  ownCheckouts: true,
+  limit: 4,
+  instructions: { id: 'instructions', label: 'When to start workers', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
+}
+const browser: ExtensionInfo = {
+  id: 'browser',
+  name: 'Browser',
+  description: 'Browse the web.',
+  enabled: false,
+  settings: [{ key: 'headless', label: 'Hide the browser window', type: 'boolean', default: true }],
+  values: { headless: true },
+}
+const git: ExtensionInfo = {
+  id: 'git',
+  name: 'Git',
+  description: 'Commits and checks.',
+  enabled: true,
+  settings: [{ key: 'checkCommands', label: 'Check commands', type: 'text', default: '' }],
+  values: { checkCommands: '' },
+}
+const plain: ExtensionInfo = { id: 'pins', name: 'Pins', description: 'Pins messages.', enabled: true, settings: [], values: {} }
+const rotation: ExtensionInfo = {
+  id: 'account-rotation',
+  name: 'Account rotation',
+  description: 'Switches accounts at a usage limit.',
+  enabled: false,
+  settings: [{ key: 'order', label: 'Accounts to rotate through', type: 'text', default: '' }],
+  values: { order: '' },
+}
+const space = { id: 'shop', name: 'shop', folders: [], files: [] } as unknown as ChatView
+const props = {
+  engines: [engine],
+  accounts: [{ engine: 'claude-code', accounts: [], active: 'default', apiKeys: true }],
+  contextDefaults: { agents: true, folders: true, files: true },
+  extensions: [browser, git, plain, rotation],
+  modelLists: { chat: [{ engine: 'claude-code', model: 'opus' }], workers: [{ engine: 'claude-code', model: 'opus' }] },
+  workers,
+  workFolder,
+  chooseWorkFolder: () => {},
+  openGetStarted: () => {},
+  connected: true,
+  send: () => {},
+}
+
+const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60)))
+
+// The dialog with its page in state, so Options…, back and the Page select move it.
+function Harness({ start, chats = [] }: { start: SettingsPage; chats?: ChatView[] }) {
+  const [page, setPage] = useState<SettingsPage>(start)
+  return (
+    <LazyMotion features={domAnimation} strict>
+      <MotionConfig transition={{ duration: 0 }}>
+        <Tooltip.Provider>
+          <SettingsDialog open page={page} openPage={setPage} close={() => {}} chats={chats} {...props} />
+        </Tooltip.Provider>
+      </MotionConfig>
+    </LazyMotion>
+  )
+}
+
+const render = (start: SettingsPage, chats?: ChatView[]) => act(() => root.render(<Harness start={start} chats={chats} />))
+const dialog = () => document.querySelector('[role="dialog"]') as HTMLElement
+const tabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((t) => t.textContent)
+const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"]')?.textContent
+const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
+const click = (el: Element | null) => act(() => (el as HTMLElement).click())
+
+test('the nav has the five pages and one Extensions entry, and no entry per extension', () => {
+  render('general')
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions'])
+  for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
+})
+
+test('Options… opens an extension’s sub-page, off ones too, and ‹ Extensions goes back with focus on that Options…', async () => {
+  render('extensions')
+  expect(dialog().querySelector('[aria-label="Pins options"]')).toBeNull()
+  click(dialog().querySelector('[aria-label="Browser options"]'))
+  await frames()
+  expect(heading()).toBe('Browser')
+  expect(activeTab()).toBe('Extensions')
+  const back = [...dialog().querySelectorAll('button')].find((b) => b.textContent === '‹ Extensions')!
+  expect(document.activeElement).toBe(back)
+  click(back)
+  await frames()
+  expect(heading()).toBe('Extensions')
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Browser options')
+})
+
+test('the Extensions entry leaves a sub-page for the list', () => {
+  render('extension:git')
+  expect(heading()).toBe('Git')
+  click(dialog().querySelector('[role="tab"][data-state="active"]'))
+  expect(heading()).toBe('Extensions')
+})
+
+test('links to an extension’s setting, and every moved page, land on their page and anchor', async () => {
+  render('extension:git#setting-extension-git-checkCommands')
+  await frames()
+  expect(heading()).toBe('Git')
+  expect(scrolled).toContain('setting-extension-git-checkCommands')
+  const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents', extensions: 'Extensions' }
+  for (const [old, to] of Object.entries(MOVED_PAGES)) {
+    scrolled = []
+    act(() => root.render(<></>))
+    render(old as SettingsPage)
+    await frames()
+    expect(activeTab(), old).toBe(titles[to.page])
+    if ('anchor' in to) expect(scrolled, old).toContain(to.anchor)
+  }
+  expect(pageOf('community-extensions#section-marketplace')).toEqual({ page: 'extensions', anchor: 'section-marketplace' })
+})
+
+test('below 600 px a Page select replaces the nav list and switches pages', async () => {
+  narrow = true
+  render('general')
+  expect(dialog().querySelector('[role="tablist"]')).toBeNull()
+  const select = dialog().querySelector('[aria-label="Page"]') as HTMLButtonElement
+  expect(select.textContent).toContain('General')
+  act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  act(() => select.click())
+  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Agents') as HTMLElement
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual(tabsWide)
+  act(() => {
+    option.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    option.click()
+  })
+  await frames()
+  expect(heading()).toBe('Agents')
+})
+const tabsWide = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions']
+
+test('above 600 px the nav list shows and there is no Page select', () => {
+  render('general')
+  expect(dialog().querySelector('[role="tablist"]')).not.toBeNull()
+  expect(dialog().querySelector('[aria-label="Page"]')).toBeNull()
+})
+
+test('Shortcuts shows in General, not folded, and ⌘/ is its key', () => {
+  render('general')
+  const section = document.getElementById('section-shortcuts')!
+  expect(section).not.toBeNull()
+  expect(section.closest('details')).toBeNull()
+  expect(section.querySelector('button[aria-label="Keys for Keyboard shortcuts"]')).not.toBeNull()
+  expect(shortcutActions().find((a) => a.id === 'shortcuts')).toMatchObject({ label: 'Keyboard shortcuts', defaultKeys: 'Mod+/', menu: true })
+  expect(pageOf('shortcuts')).toEqual({ page: 'general', anchor: 'section-shortcuts' })
+  const fixed = [...section.querySelectorAll('[data-fixed-keys]')].map((group) => group.textContent).join(' ')
+  expect(fixed).toContain('Move icon left')
+  expect(fixed).toContain('Move icon right')
+})
+
+test('⌘/ runs the Keyboard shortcuts action', () => {
+  const run = vi.fn()
+  function Keys() {
+    useShortcuts({ shortcuts: run })
+    return null
+  }
+  act(() => root.render(<Keys />))
+  const mac = /Mac/.test(navigator.platform)
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', metaKey: mac, ctrlKey: !mac, bubbles: true })))
+  expect(run).toHaveBeenCalled()
+})
+
+test('the shortcut labels say which sidebar and which item', () => {
+  const label = (id: string) => shortcutActions().find((a) => a.id === id)?.label
+  expect(label('toggleSidebar')).toBe('Show or hide the left sidebar')
+  expect(label('toggleContextPanel')).toBe('Show or hide the right sidebar')
+  expect(label('jump3')).toBe('Go to the 3rd item in the sidebar')
+})
+
+test.each([
+  ['dark mode', 'section-theme'],
+  ['default worker model', 'section-worker-models'],
+  ['allow commands', 'setting-permission-autoRunCommands'],
+  ['work folder', 'setting-work-folder'],
+  ['show thinking', 'setting-steps'],
+  ['worker limit', 'setting-workers-limit'],
+  ['browser settings', 'setting-extension-page-browser'],
+  ['usage limit', 'setting-account-rotation'],
+  ['keyboard', 'section-shortcuts'],
+  ['reset', 'setting-shortcuts-reset'],
+])('search finds “%s” first', (query, anchor) => {
+  const index = settingsIndex({ engines: [engine], extensions: props.extensions })
+  expect(searchSettings(index, query)[0]?.anchor).toBe(anchor)
+})
+
+test('worker models show in Agents', () => {
+  render('agents')
+  const section = document.getElementById('section-worker-models')!
+  expect(section).not.toBeNull()
+  expect(section.querySelector('ol[aria-label="Workers models"]')?.textContent).toContain('Opus')
+  expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
+})
+
+test('Engines › Accounts says whether Account rotation is on, with its Options…', () => {
+  render('engines')
+  const row = document.getElementById('setting-account-rotation')!
+  expect(row.textContent).toContain('Off.')
+  click(row.querySelector('[aria-label="Account rotation options"]'))
+  expect(heading()).toBe('Account rotation')
+})
+
+test('the Get started row shows only until first run is done', () => {
+  render('engines')
+  expect(document.getElementById('setting-get-started')).not.toBeNull()
+  act(() => root.render(<></>))
+  render('engines', [space])
+  expect(document.getElementById('setting-get-started')).toBeNull()
+  expect(searchSettings(settingsIndex({ engines: [engine], extensions: [], setUp: true }), 'get started').map((e) => e.anchor)).not.toContain('setting-get-started')
+})

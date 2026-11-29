@@ -381,8 +381,7 @@ test("an extension that didn't load is listed off, its switch disabled and the r
 
 test("an extension's page shows its setup, with Install while it is missing, even when it has no settings", () => {
   const sent = renderExtensions([setupExtension(true, { status: 'missing', message: 'Browser not installed' })], 'extension:browser')
-  const tabs = [...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs).toContain('Browser')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Browser')
   expect(dialog().textContent).toContain('Browser not installed')
   act(() => ([...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Install') as HTMLElement).click())
   expect(sent).toEqual([{ type: 'extension.install', extensionId: 'browser' }])
@@ -614,11 +613,11 @@ test('a number setting with an empty value shows an empty box with its placehold
 test('an extension with nothing to set gets no page; one with settings gets the header, its switch and what it does', () => {
   const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Does one quiet thing.', enabled: true, settings: [], values: {}, uses: ['events'] }
   renderExtensions([plain], 'extensions')
-  expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).not.toContain('Plain')
+  expect(dialog().querySelector('[aria-label="Plain options"]')).toBeNull()
 
   const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
   const sent = renderExtensions([{ ...plain, settings: [setting], values: { n: 1 }, uses: ['events', 'settings'] }], 'extension:plain')
-  expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toContain('Plain')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Plain')
   const text = dialog().textContent
   expect(text).toContain('Does one quiet thing.')
   expect(text).toContain('Built-in extension')
@@ -724,7 +723,7 @@ test('an extension with only prompts gets a page with its Prompts: edit, Reset t
   })
   const area = () => dialog().querySelector('textarea[aria-label="When to act"]') as HTMLTextAreaElement
   const sent = renderExtensions([withPrompts('Only when asked.')], 'extension:quiet')
-  expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toContain('Quiet')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Quiet')
   expect(dialog().querySelector('#prompt-quiet-rule')).not.toBeNull()
   expect(dialog().textContent).toContain('In every session’s instructions')
   expect(dialog().textContent).toContain('can’t be edited')

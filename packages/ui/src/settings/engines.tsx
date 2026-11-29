@@ -1,17 +1,18 @@
-// Settings → Engines: Get started, each engine's switch and status with the ACP agents the user added (Edit, Remove,
-// Add ACP agent), the accounts of the engines that are on, the model lists, then (under Advanced) each engine's
+// Settings → Engines: Get started until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
+// Add ACP agent), the accounts of the engines that are on with Account rotation's state, the model lists, then (under Advanced) each engine's
 // built-in tools.
 import { useState } from 'react'
 import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, GROUP, Switch } from '../controls.tsx'
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain } from '../engine-state.tsx'
+import { setUpDone } from '../get-started.tsx'
 import { engineName, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF, EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
-import { ANCHORS, settingAnchor } from './search.ts'
+import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 const ACCOUNTS_HINT =
@@ -24,15 +25,16 @@ const MODELS_HINT =
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, chats = [], connected, send, openGetStarted }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, chats = [], connected, send, openGetStarted, openPage }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
   const check = useCheckAgain(engines, send)
   const anyOn = engines.some((e) => e.enabled)
   const shownAccounts = engines.flatMap((e) => (e.enabled ? accounts.filter((a) => a.engine === e.id) : []))
+  const rotation = extensions?.find((e) => e.id === ACCOUNT_ROTATION)
   return (
     <>
-      {openGetStarted && (
+      {openGetStarted && !setUpDone(engines, accounts, chats) && (
         <div className={GROUP}>
           <SettingRow id={ANCHORS.getStarted} name="Get started" description="Install and sign in to an engine, then make your first space.">
             <Button onClick={openGetStarted}>Open…</Button>
@@ -73,6 +75,25 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           ))
         ) : (
           <p className="text-sm text-muted">Turn on an engine to manage its accounts.</p>
+        )}
+        {rotation && (
+          <div className={`${GROUP} mt-12`}>
+            <SettingRow
+              id={ANCHORS.accountRotation}
+              name="Account rotation"
+              description={
+                rotation.enabled
+                  ? 'On. At a usage limit, the engine moves to its next saved account.'
+                  : 'Off. A turn that hits a usage limit stops.'
+              }
+            >
+              {openPage && (
+                <Button size="small" aria-label="Account rotation options" onClick={() => openPage(`extension:${ACCOUNT_ROTATION}`)}>
+                  Options…
+                </Button>
+              )}
+            </SettingRow>
+          </div>
         )}
       </Section>
       <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} plain>

@@ -339,6 +339,7 @@ function App() {
     ),
     newSpace: () => connected && newSpace(),
     settings: () => openSettings(),
+    shortcuts: () => openSettings('shortcuts'),
     search: () => setSearching((open) => !open),
     marketplace: () => (marketplace ? setMarketplace(false) : openMarketplace()),
     getStarted: openGetStarted,

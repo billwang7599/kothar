@@ -236,7 +236,7 @@ describe('Esc in Settings (D-01, A-08)', () => {
     act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })))
 
   test('while recording a shortcut, cancels the recording and leaves Settings open', () => {
-    const close = renderSettings('appearance#section-shortcuts')
+    const close = renderSettings('general#section-shortcuts')
     const keys = dialog()!.querySelector<HTMLButtonElement>('button[aria-label^="Keys for"]')!
     act(() => keys.click())
     expect(keys.getAttribute('aria-pressed')).toBe('true')

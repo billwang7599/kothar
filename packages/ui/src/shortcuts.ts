@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
- * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → Shortcuts.
+ * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → General → Shortcuts.
  *
  * A binding is a string such as `Mod+Shift+O`: modifiers in a fixed order, then one key. `Mod` is ⌘ on macOS and
  * Ctrl elsewhere, so the defaults travel between platforms; `Ctrl` on macOS is the Control key. Keys are named from
@@ -33,9 +33,11 @@ type Modifier = (typeof MODIFIERS)[number]
 export const isMac = () =>
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
+
 const JUMPS: ShortcutAction[] = Array.from({ length: 9 }, (_, i) => ({
   id: `jump${i + 1}`,
-  label: `Go to entry ${i + 1}`,
+  label: `Go to the ${ORDINALS[i]} item in the sidebar`,
   defaultKeys: `Mod+${i + 1}`,
 }))
 
@@ -50,13 +52,14 @@ const actions: ShortcutAction[] = [
   { id: 'newSpace', label: 'New space', defaultKeys: 'Mod+N', menu: true },
   { id: 'newSpaceFromFolder', label: 'New space from folder', defaultKeys: 'Mod+Shift+O', desktopOnly: true, menu: true },
   { id: 'settings', label: 'Settings', defaultKeys: 'Mod+,', menu: true },
-  { id: 'toggleSidebar', label: 'Show or hide the sidebar', defaultKeys: 'Mod+[', menu: true },
-  { id: 'toggleContextPanel', label: 'Show or hide the context panel', defaultKeys: 'Mod+]', menu: true },
+  { id: 'shortcuts', label: 'Keyboard shortcuts', defaultKeys: 'Mod+/', menu: true },
+  { id: 'toggleSidebar', label: 'Show or hide the left sidebar', defaultKeys: 'Mod+[', menu: true },
+  { id: 'toggleContextPanel', label: 'Show or hide the right sidebar', defaultKeys: 'Mod+]', menu: true },
   // Off macOS, Ctrl+Shift+I opens the developer tools.
   { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Alt+Shift+I' },
   // Apple Mail's key for quoting.
-  { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'" },
-  { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L' },
+  { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
+  { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
   { id: 'marketplace', label: 'Marketplace', defaultKeys: null },
   { id: 'getStarted', label: 'Get started', defaultKeys: null },
 ]

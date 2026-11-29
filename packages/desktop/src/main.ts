@@ -24,9 +24,12 @@ const MENU_DEFAULTS: Record<string, string | null> = {
   newSpace: 'CmdOrCtrl+N',
   newSpaceFromFolder: 'CmdOrCtrl+Shift+O',
   settings: 'CmdOrCtrl+,',
+  shortcuts: 'CmdOrCtrl+/',
   toggleSidebar: 'CmdOrCtrl+[',
   toggleContextPanel: 'CmdOrCtrl+]',
   lastChat: 'Ctrl+Tab',
+  newestMessage: 'CmdOrCtrl+Shift+L',
+  quote: "CmdOrCtrl+'",
 }
 
 // Electron's own folder (Chromium's caches and the window's localStorage, where UI preferences live) would otherwise
@@ -200,7 +203,7 @@ async function start() {
     window.setBackgroundColor(background)
   })
 
-  // The menu shows the user's own keys: the UI sends them on start and whenever they change (Settings → Shortcuts).
+  // The menu shows the user's own keys: the UI sends them on start and whenever they change (Settings → General → Shortcuts).
   // A click runs the same action as the keys; a key press the page already handled never reaches the menu.
   let accelerators: Record<string, string | null> = MENU_DEFAULTS
   const item = (action: string, label: string) => ({
@@ -246,14 +249,30 @@ async function start() {
             { role: mac ? 'close' : 'quit' },
           ],
         },
-        { role: 'editMenu' },
+        {
+          label: 'Edit',
+          submenu: [
+            { role: 'undo' },
+            { role: 'redo' },
+            { type: 'separator' },
+            { role: 'cut' },
+            { role: 'copy' },
+            { role: 'paste' },
+            { role: 'pasteAndMatchStyle' },
+            { role: 'delete' },
+            { role: 'selectAll' },
+            { type: 'separator' },
+            item('quote', 'Quote selection'),
+          ],
+        },
         {
           label: 'View',
           submenu: [
-            item('toggleSidebar', 'Sidebar'),
-            item('toggleContextPanel', 'Context panel'),
+            item('toggleSidebar', 'Left sidebar'),
+            item('toggleContextPanel', 'Right sidebar'),
             { type: 'separator' },
             item('lastChat', 'Last chat'),
+            item('newestMessage', 'Newest message'),
             { type: 'separator' },
             // The rest of Electron's own View menu.
             { role: 'reload' },
@@ -268,6 +287,7 @@ async function start() {
           ],
         },
         { role: 'windowMenu' },
+        { role: 'help', submenu: [item('shortcuts', 'Keyboard shortcuts')] },
       ]),
     )
   }

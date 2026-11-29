@@ -3,7 +3,7 @@
 ## Settings
 
 `settings` lists the extension's settings. While the extension is on, Kothar shows them on the extension's own page in
-Settings, under **Extensions**, and saves what the user picks. Every hook gets the current values as `values`, keyed by
+Settings, opened by **Options…** on its row under **Extensions**, and saves what the user picks. Every hook gets the current values as `values`, keyed by
 each setting's `key`.
 
 ```ts

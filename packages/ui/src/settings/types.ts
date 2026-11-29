@@ -51,16 +51,17 @@ export type PageProps = {
   chats?: ChatView[]
   // Opens the Marketplace window over Settings, showing one kind first.
   openMarketplace?: () => void
+  /** Another Settings page, as in a kothar:settings/<page>#<anchor> link. */
+  openPage?: (page: string) => void
 }
 
 export const NO_RESTART: RestartState = { changes: [], canRestart: false }
 
 export type Page = {
   id: string
-  group: (typeof NAV_GROUPS)[number]
   title: string
   intro?: string
   body: (props: PageProps) => ReactNode
+  /** Reached from the Extensions page's Options…, not the nav. */
+  sub?: boolean
 }
-
-export const NAV_GROUPS = ['Options', 'Extensions'] as const
