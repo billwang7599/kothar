@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import type { Extension, ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
-import { createLibrary, type ImportResult, type Library, type Skill } from './library.ts'
+import { createLibrary, type ImportResult, type InvalidSkill, type Library, type Skill } from './library.ts'
 import { engineSources, importAny, importEngine, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
 // Skills, in the open Agent Skills format: a folder with a SKILL.md (name and description in its front matter, then
@@ -121,6 +121,60 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     ],
   })
 
+  // A library folder agents can't use, open so its error shows, with a way to remove it.
+  const invalidCard = (skill: InvalidSkill): ExtensionView => ({
+    type: 'card',
+    title: skill.id,
+    open: true,
+    badges: [{ text: 'Invalid', tone: 'error', hint: "Agents don't see it until its SKILL.md is fixed" }],
+    children: [
+      { type: 'text', text: `Agents don't see it: ${skill.error}. Fix its SKILL.md, or delete it.`, tone: 'warning' },
+      { type: 'text', text: skill.dir, mono: true, small: true, reveal: true },
+      {
+        type: 'row',
+        children: [
+          {
+            type: 'button',
+            label: 'Delete',
+            variant: 'ghost',
+            action: { name: 'delete', value: skill.id },
+            confirm: { text: `Delete ${skill.id}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
+          },
+        ],
+      },
+    ],
+  })
+
+  // One row per engine skills folder: what copying it would bring, or why there's nothing to copy.
+  const sourceRows = (library: Library, home: string): ExtensionView => {
+    const short = (dir: string) => (dir.startsWith(`${home}/`) ? `~${dir.slice(home.length)}` : dir)
+    return {
+      type: 'list',
+      label: "Copy from an engine's skills folder",
+      items: engineSources(home, env).map((source) => {
+        const scan = library.scan(source.dir)
+        const kept = scan.have ? `${scan.have} already in Kothar` : ''
+        const description = !scan.exists
+          ? `No skills folder at ${short(source.dir)}`
+          : scan.fresh.length
+            ? [`${scan.fresh.length} new`, kept].filter(Boolean).join(', ')
+            : kept
+              ? `Nothing new: ${kept}`
+              : 'Nothing to copy: its folder has no skills'
+        return {
+          key: source.id,
+          label: source.label,
+          description: busy && scan.fresh.length ? `${description}. Waiting for the import that's running` : description,
+          hint: source.dir,
+          ...(scan.fresh.length &&
+            !busy && {
+              button: { label: `Copy ${scan.fresh.length}`, action: { name: 'engine', value: source.id }, hint: `Copies ${scan.fresh.join(', ')} into your skills` },
+            }),
+        }
+      }),
+    }
+  }
+
   const outcome = (): ExtensionView[] => {
     if (busy) return [{ type: 'text', text: `Importing ${busy}…`, tone: 'muted' }]
     if (!last) return []
@@ -236,7 +290,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       render({ host }) {
         const library = libraryOf(host)
         const skills = library.list()
-        const sources = engineSources(homeOf(host), env).map((source) => ({ ...source, fresh: library.newIn(source.dir).length }))
+        const broken = library.invalid()
+        const count = broken.length ? `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}, ${broken.length} invalid` : String(skills.length)
         return {
           type: 'stack',
           gap: 'loose',
@@ -246,12 +301,12 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               children: [
                 {
                   type: 'heading',
-                  text: `Your skills (${skills.length})`,
+                  text: `Your skills (${count})`,
                   hint: 'Agents see the name and description of each one that is on, and read the rest when a task fits it.',
                 },
                 { type: 'text', text: library.root, mono: true, small: true, tone: 'faint', reveal: true },
-                ...(skills.length
-                  ? skills.map(skillCard)
+                ...(skills.length || broken.length
+                  ? [...skills.map(skillCard), ...broken.map(invalidCard)]
                   : [{ type: 'empty' as const, text: 'No skills yet. Import some below, or ask an agent to make one.' }]),
               ],
             },
@@ -279,16 +334,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                   ],
                   submit: { label: 'Import', action: 'import' },
                 },
-                {
-                  type: 'row',
-                  children: sources.map((source) => ({
-                    type: 'button' as const,
-                    label: source.fresh ? `${source.label} (${source.fresh} new)` : source.label,
-                    action: { name: 'engine', value: source.id },
-                    disabled: !source.fresh || !!busy,
-                    hint: `Copies the skills in ${source.dir}`,
-                  })),
-                },
+                { type: 'text', text: "Copy from an engine's skills folder", tone: 'muted', small: true },
+                sourceRows(library, homeOf(host)),
                 ...outcome(),
               ],
             },

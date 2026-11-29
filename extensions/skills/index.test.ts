@@ -428,7 +428,9 @@ it('imports from the Settings page, lists the index in instructions, and serves 
 
   const empty = await kothar.settings()
   expect(textsOf(empty)).toContain('No skills yet. Import some below, or ask an agent to make one.')
-  expect(textsOf(empty)).toContain('Claude Code (1 new)')
+  const claude = empty.type === 'stack' && JSON.stringify(empty).includes('"key":"claude"')
+  expect(claude).toBe(true)
+  expect(JSON.stringify(empty)).toContain('"label":"Copy 1"')
 
   expect(textsOf(await kothar.settings({ name: 'engine', value: 'claude' }))).toContain('Imported 1 from Claude Code: deploy.')
   const afterTyped = await kothar.settings({ name: 'import', value: { from: '~/mine/notes-style' } })
