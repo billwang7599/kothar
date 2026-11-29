@@ -170,7 +170,14 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                               .filter((p) => p.group === group)
                               .map((p) => (
                                 <Tabs.Trigger key={p.id} value={p.id} asChild>
-                                  <button className="flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text">
+                                  <button
+                                    className="flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none"
+                                    onPointerDown={(e) => {
+                                      e.currentTarget.dataset.pointer = ''
+                                    }}
+                                    onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
+                                    onBlur={(e) => delete e.currentTarget.dataset.pointer}
+                                  >
                                     <span className="truncate">{p.title}</span>
                                   </button>
                                 </Tabs.Trigger>

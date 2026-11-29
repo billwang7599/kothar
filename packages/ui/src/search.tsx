@@ -96,6 +96,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const requestId = useRef(0)
+  const input = useRef<HTMLInputElement>(null)
   // The latest request sent, so render can tell its answer from an older one.
   const [latest, setLatest] = useState(0)
   const focus = useReturnFocus()
@@ -174,7 +175,11 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
               forceMount
               asChild
               aria-describedby={undefined}
-              onOpenAutoFocus={focus.remember}
+              onOpenAutoFocus={(e) => {
+                focus.remember()
+                e.preventDefault()
+                input.current?.focus()
+              }}
               onCloseAutoFocus={focus.restore}
             >
               <m.div
@@ -184,7 +189,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
                 <Dialog.Title className="sr-only">Search</Dialog.Title>
                 <div className="flex items-center gap-8 border-b px-14">
                   <input
-                    autoFocus
+                    ref={input}
                     className="h-44 min-w-0 flex-1 border-0 bg-transparent px-0 text-body shadow-none outline-none focus:shadow-none"
                     placeholder="Search spaces and messages"
                     aria-label="Search"

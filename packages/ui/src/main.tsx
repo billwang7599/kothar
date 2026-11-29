@@ -276,15 +276,38 @@ function App() {
   // Get started opens by itself once per window, as soon as there's a work folder, until it's done or closed.
   const [getStarted, setGetStarted] = useState(false)
   const [getStartedAsked, setGetStartedAsked] = useState(false)
+  // Get started that opened by itself, or one a space was made from, hands focus to the message box as it closes.
+  const [getStartedSelf, setGetStartedSelf] = useState(false)
+  const spaceMadeInGetStarted = useRef(false)
   if (!getStartedAsked && state.loaded && state.workFolder.path) {
     setGetStartedAsked(true)
-    if (!getStartedDismissed() && !setUpDone(state.engines, state.accounts, state.chats)) setGetStarted(true)
+    if (!getStartedDismissed() && !setUpDone(state.engines, state.accounts, state.chats)) {
+      setGetStarted(true)
+      setGetStartedSelf(true)
+    }
   }
   const openGetStarted = useCallback(() => setGetStarted(true), [])
+  const selectedIdRef = useRef(state.selectedId)
+  useEffect(() => {
+    selectedIdRef.current = state.selectedId
+  }, [state.selectedId])
   const closeGetStarted = useCallback(() => {
     dismissGetStarted()
     setGetStarted(false)
-  }, [])
+    if (getStartedSelf || spaceMadeInGetStarted.current) wantComposerFocus(selectedIdRef.current)
+    setGetStartedSelf(false)
+    spaceMadeInGetStarted.current = false
+  }, [getStartedSelf])
+  // The chats there were, so a space that's just been made (and selected) gets the message box's focus.
+  const knownChats = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!state.loaded) return
+    const known = knownChats.current
+    knownChats.current = new Set(state.chats.map((c) => c.id))
+    if (!known || !state.selectedId || known.has(state.selectedId)) return
+    wantComposerFocus(state.selectedId)
+    if (getStarted) spaceMadeInGetStarted.current = true
+  }, [state.loaded, state.chats, state.selectedId, getStarted])
   // The New space flow: the folder picker in the desktop app, else the name dialog.
   const newSpace = useCallback(() => {
     if (window.kothar) void newChatFromFolder()

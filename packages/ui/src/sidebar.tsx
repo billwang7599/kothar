@@ -985,12 +985,15 @@ export function NameDialog({ request, connected, send, close }: NameDialogProps)
     setName(request.kind === 'rename' ? request.name : '')
   }
   const focus = useReturnFocus()
+  // A space just made takes focus in its message box, unless another dialog is still open under this one.
+  const created = useRef(false)
   const isNew = shown?.kind === 'new'
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!request || !connected || !name.trim()) return
     if (request.kind === 'rename') send({ type: 'chat.rename', chatId: request.chatId, name })
     else send({ type: 'chat.create', name })
+    created.current = request.kind === 'new'
     close()
   }
   return (
@@ -1005,8 +1008,14 @@ export function NameDialog({ request, connected, send, close }: NameDialogProps)
               forceMount
               asChild
               aria-describedby={undefined}
-              onOpenAutoFocus={focus.remember}
-              onCloseAutoFocus={focus.restore}
+              onOpenAutoFocus={() => {
+                created.current = false
+                focus.remember()
+              }}
+              onCloseAutoFocus={(e) => {
+                if (created.current && !document.querySelector('[role="dialog"][data-state="open"]')) e.preventDefault()
+                else focus.restore(e)
+              }}
             >
               <m.form
                 className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"

@@ -59,6 +59,9 @@ export function ShortcutsPage() {
 
   return (
     <>
+      <p className="pb-8 text-sm text-muted">
+        While you type in a field with text in it, keys with an arrow, Home, End, Backspace or Delete edit the text instead.
+      </p>
       <div ref={listRef} className={GROUP}>
         {shown.map((action) => {
           const isRecording = recording === action.id

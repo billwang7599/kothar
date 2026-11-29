@@ -280,6 +280,22 @@ export function panelShortcuts({ covered, chatOpen, toggleSidebar, toggleContext
   return { toggleSidebar, ...(chatOpen && { toggleContextPanel: toggleContext }) }
 }
 
+const TEXT_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Backspace', 'Delete']
+const NOT_TEXT_INPUTS = ['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color']
+
+/**
+ * Whether a key press moves through or deletes the text of the field it's typed in, with any modifiers, so no shortcut
+ * takes it. An empty field has no text to move through, so there the key can still run a shortcut.
+ */
+export function editsText(e: Pick<KeyboardEvent, 'key' | 'target'>): boolean {
+  if (!TEXT_KEYS.includes(e.key)) return false
+  const field = e.target
+  if (field instanceof HTMLTextAreaElement) return field.value !== ''
+  if (field instanceof HTMLInputElement) return !NOT_TEXT_INPUTS.includes(field.type) && field.value !== ''
+  if (field instanceof HTMLElement && field.isContentEditable) return (field.textContent ?? '') !== ''
+  return false
+}
+
 /** The action a key press runs, if it has a handler. */
 export function actionFor(e: KeyLike, handlers: ShortcutHandlers, all = current, mac = isMac()) {
   return actions.find((a) => handlers[a.id] && matches(e, all[a.id] ?? null, mac))?.id
@@ -287,8 +303,9 @@ export function actionFor(e: KeyLike, handlers: ShortcutHandlers, all = current,
 
 /**
  * Runs the handlers for shortcuts pressed anywhere in the window. A key press something else already handled (the
- * key recorder in Settings, a menu) is left alone. In the desktop app, the menu's items for the same actions also
- * arrive here, so a shortcut works the same whether the page or the menu sees the key first.
+ * key recorder in Settings, a menu), or one that edits a field's text (editsText), is left alone. In the desktop app,
+ * the menu's items for the same actions also arrive here, so a shortcut works the same whether the page or the menu
+ * sees the key first.
  */
 export function useShortcuts(handlers: ShortcutHandlers) {
   const latest = useRef(handlers)
@@ -305,7 +322,7 @@ export function useShortcuts(handlers: ShortcutHandlers) {
       latest.current[id]?.()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return
+      if (e.defaultPrevented || e.isComposing || editsText(e)) return
       const id = actionFor(e, latest.current)
       if (!id) return
       e.preventDefault()

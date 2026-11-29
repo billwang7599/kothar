@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
-import { Button, Hint, MOTION } from './controls.tsx'
+import { wantComposerFocus } from './composer-focus.ts'
+import { Button, escapeClaimed, Hint, MOTION } from './controls.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, usePopup } from './panel-tab.ts'
@@ -120,7 +121,7 @@ type PopupProps = {
  *
  * Focus: opening it puts focus in the popup itself, not on its Close button, and once the view has drawn, on the field
  * the extension marked autofocus (a search box's, ExtensionView 'search'), unless something in it took focus already
- * (an editor's autofocus). Closing it puts focus back where it was.
+ * (an editor's autofocus). Closing it puts focus back where it was, or in the message box when that's gone.
  */
 export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: PopupProps) {
   const open = usePopup()
@@ -168,10 +169,12 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
               }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault()
-                if (opener.current?.isConnected) opener.current.focus()
+                const back = opener.current
+                if (back?.isConnected && back !== document.body) back.focus()
+                else wantComposerFocus(chatId)
               }}
               onEscapeKeyDown={(e) => {
-                if (!size.max) return
+                if (escapeClaimed(e) || !size.max) return
                 e.preventDefault()
                 maximise(false)
               }}
@@ -270,7 +273,7 @@ function PopupResizer({ id, title, box, saved }: { id: string; title: string; bo
       tabIndex={0}
       aria-label={`Resize ${title}`}
       data-dragging={dragging || undefined}
-      className="absolute right-0 bottom-0 z-10 size-16 cursor-nwse-resize rounded-br-xl text-faint transition-colors hover:text-accent focus-visible:text-accent focus-visible:outline-none data-dragging:text-accent"
+      className="absolute right-0 bottom-0 z-10 size-16 cursor-nwse-resize rounded-br-xl text-faint transition-colors hover:text-accent focus-visible:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-dragging:text-accent"
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.preventDefault()

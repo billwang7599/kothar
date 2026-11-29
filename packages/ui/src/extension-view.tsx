@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, Hint, MOTION, Select, Switch } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, Hint, MOTION, Select, Switch, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -539,9 +539,15 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
     e.preventDefault()
     act({ name: node.submit.action, value: values })
   }
+  const dirty = JSON.stringify(values) !== JSON.stringify(startOf(node))
+  const ref = useEscCancels<HTMLFormElement>(() => node.cancel && act(node.cancel.action), {
+    active: !!node.cancel,
+    dirty,
+    ask: 'Discard what you typed?',
+  })
   const id = useId()
   return (
-    <form className="flex min-w-0 flex-col gap-8" onSubmit={submit} noValidate>
+    <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} noValidate>
       {node.fields.map((field) => {
         const error = editedNames.includes(field.name) ? undefined : field.error
         const errorId = `${id}-${field.name}-error`

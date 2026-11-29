@@ -69,7 +69,7 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
       aria-valuemax={max}
       tabIndex={0}
       data-dragging={dragging || undefined}
-      className={`absolute inset-y-0 z-10 w-5 cursor-col-resize transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none data-dragging:bg-accent/60 ${panel === 'sidebar' ? 'right-0' : 'left-0'}`}
+      className={`absolute inset-y-0 z-10 w-5 cursor-col-resize transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent data-dragging:bg-accent/60 ${panel === 'sidebar' ? 'right-0' : 'left-0'}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.preventDefault()
