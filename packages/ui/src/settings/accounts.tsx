@@ -37,9 +37,9 @@ export function EngineAccountsSection({ accounts, connected, send }: EngineAccou
   const remove = async (account: Account) => {
     const question =
       account.kind === 'apiKey'
-        ? `Remove ${account.name} and delete its saved API key?`
-        : `Sign out of ${account.name} and remove it from Kothar?`
-    if (!(await confirm(question))) return
+        ? { text: `Remove ${account.name} and delete its saved API key?`, ok: 'Remove' }
+        : { text: `Sign out of ${account.name} and remove it from Kothar?`, ok: 'Sign out' }
+    if (!(await confirm({ ...question, danger: true }))) return
     send({ type: 'account.remove', engine: id, accountId: account.id })
   }
   const nameRef = useEscCancels<HTMLFormElement>(() => setName(''), { active: name !== '', dirty: name.trim() !== '' })

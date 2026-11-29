@@ -4,12 +4,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ClientMessage, ContextItem, EngineInfo, EngineToolRow, PromptInfo, SpaceGroup } from '@kothar/core/shared'
+import type { ClientMessage, ContextItem, EngineInfo, EngineToolRow, PromptInfo, SpaceGroup, WorkFolder } from '@kothar/core/shared'
 import { ContextPanel } from './context-panel.tsx'
 import { confirm, ConfirmDialog, setToastSink, Toasts, type ToastItem, type ToastRequest } from './controls.tsx'
 import { EngineToolsSections } from './settings/engine-tools.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { ExtensionSettingRow, PromptRow } from './settings/extensions.tsx'
+import { SettingsDialog } from './settings.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 import { ChatNav } from './sidebar.tsx'
 import { SshHostsEditor } from './ssh-hosts.tsx'
@@ -141,6 +142,48 @@ test('a danger confirm starts on Cancel, so Enter never confirms', async () => {
   expect(answered).toBe(false)
   await act(async () => void confirm({ text: 'Restart?', ok: 'Restart' }))
   expect(document.activeElement?.textContent).toBe('Restart')
+  await answer('Cancel')
+})
+
+test('Esc over a typed new setup asks with Cancel focused, and Esc again keeps the setup', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const close = vi.fn()
+  render(
+    <SettingsDialog
+      open
+      page="agents#section-setups"
+      openPage={() => {}}
+      close={close}
+      engines={[]}
+      accounts={[]}
+      contextDefaults={{ agents: true, folders: true, files: true }}
+      extensions={[]}
+      modelLists={{ chat: [], workers: [] }}
+      workFolder={{ defaultPath: '/w', canSandbox: true } as WorkFolder}
+      chooseWorkFolder={() => {}}
+      connected
+      send={send}
+    />,
+  )
+  const esc = (target: Element) =>
+    act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })))
+  const name = () => document.querySelector<HTMLInputElement>('form[aria-label="New setup"] input')
+  act(() => button('New setup')!.click())
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name()!, 'Reviewer')
+    name()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  esc(name()!)
+  await act(async () => {})
+  expect(dialog()!.textContent).toContain('Discard this setup?')
+  expect(document.activeElement?.textContent).toBe('Cancel')
+  esc(document.activeElement!)
+  await act(async () => {})
+  expect(dialog()).toBeNull()
+  expect(name()!.value).toBe('Reviewer')
+  expect(close).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
 })
 
 describe('the sidebar', () => {
