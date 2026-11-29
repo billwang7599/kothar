@@ -82,8 +82,9 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
 
 [Source](https://github.com/billwang7599/kothar/blob/main/extensions/account-rotation/index.ts)
 
-Account rotation switches to the next saved account when a turn hits its usage limit. It's one setting and one hook,
-`onLimitReached`:
+Account rotation switches to the next saved account when a turn hits its usage limit. Its Settings page
+(`settingsView`) lists `host.accounts` for each engine, and keeps which ones are on and their order in
+`host.storage`. The work is one hook, `onLimitReached`:
 
 1. `host.accounts(limit.engine)` lists the engine's saved accounts.
 2. It picks the next account that isn't limited, and calls `host.useAccount`. On engines where each account signs in

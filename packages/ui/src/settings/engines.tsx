@@ -83,7 +83,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
               name="Account rotation"
               description={
                 rotation.enabled
-                  ? 'On. At a usage limit, the engine moves to its next saved account.'
+                  ? 'On. At a usage limit, the engine moves to the next account you picked in Options.'
                   : 'Off. A turn that hits a usage limit stops.'
               }
             >

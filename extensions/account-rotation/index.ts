@@ -1,4 +1,5 @@
-import type { Extension, ExtensionAccount } from '@kothar/extension-api'
+import type { Extension, ExtensionAccount, ExtensionHost } from '@kothar/extension-api'
+import { adoptNames, readRotation, ringFor, rotationAction, rotationView } from './rotation.ts'
 
 // Sent when the turn had already done some of the work, so the new account picks up instead of starting over.
 export const CONTINUE_PROMPT =
@@ -20,15 +21,6 @@ export const resetText = (at: number, now: number) => {
   return `${new Date(at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`
 }
 
-// Names or ids, one per line or comma-separated, in the order to rotate through. Blank: every account, as listed.
-function ringOf(accounts: ExtensionAccount[], picked: string) {
-  const wanted = picked.split(/[\n,]/).map((name) => name.trim().toLowerCase()).filter(Boolean)
-  const signedIn = accounts.filter((account) => account.signedIn !== false)
-  if (!wanted.length) return signedIn
-  const named = wanted.map((want) => signedIn.find((a) => a.id.toLowerCase() === want || a.name.toLowerCase() === want))
-  return [...new Set(named.filter((account) => account !== undefined))]
-}
-
 // The provider in a model id of the form `provider/model`, when it's one a saved account signs in to. Engines whose ids
 // don't have that form, or name a provider no account has, give none.
 export function providerOf(model: string | undefined, accounts: ExtensionAccount[]) {
@@ -42,6 +34,12 @@ export function createAccountRotation(now = () => Date.now()): Extension {
   // `${engine}\n${account}` → when its limit lifts, in ms.
   const limitedUntil = new Map<string, number>()
   const keyOf = (engine: string, account: string) => `${engine}\n${account}`
+  // The old "Accounts to rotate through" box's names, read once as settings migrate, saved as the rotation once the
+  // extension has its storage.
+  let typedNames = ''
+  const adopt = (host: ExtensionHost) => {
+    if (typedNames && adoptNames(host, typedNames)) typedNames = ''
+  }
 
   return {
     id: 'account-rotation',
@@ -51,19 +49,21 @@ export function createAccountRotation(now = () => Date.now()): Extension {
       'agent continues from where it stopped, or gets the message again if it hadn’t started. Accounts that hit their limit are skipped until it resets. The switch is for every chat.',
     enabledByDefault: false,
     prompts: [{ id: 'continue', label: 'Sent to carry on after switching accounts', text: CONTINUE_PROMPT, where: 'message' }],
-    settings: [
-      {
-        key: 'accounts',
-        label: 'Accounts to rotate through',
-        description:
-          'Account names from Settings → Engines → Accounts, one per line (or separated by commas), in the order to try them. Blank: every signed-in ' +
-          'account, in the order listed there.',
-        type: 'text',
-        default: '',
-        rows: 3,
-      },
-    ],
-    onLimitReached({ account: limitedId, ...limit }, { values, host }) {
+    settingsVersion: 1,
+    migrateSettings(saved) {
+      if (typeof saved.accounts === 'string') typedNames = saved.accounts
+      const { accounts: _typed, ...rest } = saved
+      return rest
+    },
+    onStart({ host }) {
+      adopt(host)
+    },
+    settingsView: {
+      render: ({ host }) => (adopt(host), rotationView(host)),
+      onAction: (action, { host }) => (adopt(host), rotationAction(host, action)),
+    },
+    onLimitReached({ account: limitedId, ...limit }, { host }) {
+      adopt(host)
       const saved = host.accounts(limit.engine)
       if (!saved || limitedId === undefined) return
       // Narrowed for the closures below.
@@ -81,7 +81,7 @@ export function createAccountRotation(now = () => Date.now()): Extension {
       const model = limit.model ?? host.chat(limit.chat.id)?.model
       const provider = saved.accounts.find((a) => a.id === account)?.provider ?? providerOf(model, saved.accounts)
       const runs = (a: ExtensionAccount) => a.id === account || !a.provider || a.provider === provider
-      const ring = ringOf(saved.accounts, String(values.accounts ?? '')).filter(runs)
+      const ring = ringFor(saved.accounts, readRotation(host)[limit.engine]).filter(runs)
       const chatId = limit.chat.id
 
       // Another chat may have switched already; then this one follows.
