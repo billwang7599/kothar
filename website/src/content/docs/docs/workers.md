@@ -51,8 +51,9 @@ review, right under it:
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A worker that changed nothing leaves no branch behind.
 
-The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's. Pick a file to read its
-diff in a large view:
+The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's. A folder that is no longer
+a git repo, such as a worker's checkout whose worktree was pruned, isn't listed. Pick a file to read its diff in a
+large view:
 
 - Long runs of unchanged lines fold to one row, such as **⋯ 42 unchanged lines**. Click it to open it.
 - Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start
