@@ -67,12 +67,12 @@ export type ParsedNote = {
 }
 
 // The name of a note whose front matter gives none: its first heading when the file is named like a slug
-// (meeting-notes.md), else the file's name as it is (Meeting notes.md), as Obsidian shows it.
+// (meeting-notes.md) and the heading isn't a template's {{placeholder}}, else the file's name as it is.
 export function nameFromFile(file: string, body: string): string {
   const base = baseOf(file)
   if (!/^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/.test(base)) return base
   const heading = oneLine(headingsIn(body)[0]?.text)
-  return heading && heading.length <= MAX_NAME && slugOf(heading) ? heading : base
+  return heading && heading.length <= MAX_NAME && slugOf(heading) && !heading.includes('{{') ? heading : base
 }
 
 // The front matter's name, description and pin, the lines it has besides, and the body after it (and after the blank
@@ -273,7 +273,7 @@ export function find(notes: Note[], name: unknown) {
 export function saveNote(
   host: ExtensionHost,
   chatId: string,
-  input: { name?: unknown; description?: unknown; body?: unknown; scope?: unknown; pinned?: boolean },
+  input: { name?: unknown; description?: unknown; body?: unknown; scope?: unknown; pinned?: boolean; folder?: string },
   replacing?: Note,
   sameName: 'replace' | 'refuse' = 'replace',
   exact = false,
@@ -294,7 +294,7 @@ export function saveNote(
   const target = replacing ?? (sameName === 'replace' ? notes.find((n) => n.scope === scope && n.name.toLowerCase() === name.toLowerCase()) : undefined)
   const sameScope = target?.scope === scope
   const keepsFile = sameScope && target!.name === name
-  const folder = sameScope ? (target!.folder ?? '') : ''
+  const folder = sameScope ? (target!.folder ?? '') : folderName(input.folder)
   const file = keepsFile ? target!.file : `${folder ? `${folder}/` : ''}${slug}.md`
   const key = `${scope === 'global' ? 'global' : space.id}:${file}`
   const existing = notes.find((note) => note.key === key)
@@ -319,6 +319,13 @@ export function saveNote(
   const saved = notesFor(host, chatId).find((note) => note.key === key)
   if (!saved) throw new Error('The note was saved but can\'t be read back')
   return saved
+}
+
+// A sub-folder a new note may be made in: plain names joined by /, nothing hidden or climbing out.
+function folderName(folder: string | undefined): string {
+  const parts = (folder ?? '').split('/').map((part) => part.trim()).filter(Boolean)
+  if (parts.some((part) => part.startsWith('.') || /[\\:]/.test(part))) throw new Error(`"${folder}" isn't a folder a note can be made in`)
+  return parts.join('/')
 }
 
 // How a note's file is laid out, to keep when it's saved again.
@@ -610,6 +617,62 @@ export function mentionsOf(notes: Note[], to: Note, body: (note: Note) => string
       return false
     }
   })
+}
+
+export type NoteQuery = { text: string; tags: string[]; paths: string[] }
+
+/** A search split into its words and its filters: tag:x (or #x) and path:x, as Obsidian's search reads them. */
+export function parseQuery(query: string): NoteQuery {
+  const parsed: NoteQuery = { text: '', tags: [], paths: [] }
+  const words: string[] = []
+  for (const word of query.split(/\s+/).filter(Boolean)) {
+    const filter = /^(tag|path):(.+)$/i.exec(word)
+    if (filter) (filter[1]!.toLowerCase() === 'tag' ? parsed.tags : parsed.paths).push(filter[2]!.replace(/^#/, '').toLowerCase())
+    else if (/^#[\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*$/u.test(word)) parsed.tags.push(word.slice(1).toLowerCase())
+    else words.push(word)
+  }
+  parsed.text = words.join(' ')
+  return parsed
+}
+
+/** Whether a note passes a query's filters: every tag (or a tag under it, as #a covers #a/b) and every path part. */
+export function passesFilters(note: Note, tags: string[], query: NoteQuery): boolean {
+  const own = tags.map((t) => t.toLowerCase())
+  const file = note.file.toLowerCase()
+  return (
+    query.tags.every((tag) => own.some((t) => t === tag || t.startsWith(`${tag}/`))) &&
+    query.paths.every((path) => file.includes(path))
+  )
+}
+
+/** A note's tags: its front matter's and its text's #tags, without repeats. */
+export function tagsOf(note: Note): string[] {
+  try {
+    const parsed = parsedAt(note.path, note.file)
+    return [...new Set([...frontMatterTags(parsed.extra), ...tagsIn(parsed.body)])]
+  } catch {
+    return []
+  }
+}
+
+// Where daily notes and templates live in a notes folder, as Obsidian's defaults name them.
+export const DAILY_DIR = 'Daily'
+export const TEMPLATES_DIR = 'Templates'
+
+/** A day as a daily note names it: 2026-11-29, in local time. */
+export const dayName = (at: number) => {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** The notes kept in a Templates/ folder, by name. */
+export const templatesIn = (notes: Note[]) => notes.filter((note) => note.folder === TEMPLATES_DIR || note.folder?.startsWith(`${TEMPLATES_DIR}/`)).sort(byName)
+
+/** A template's text for a new note: {{title}}, {{date}} and {{time}} filled in, as Obsidian's templates do. */
+export function fillTemplate(text: string, title: string, at: number): string {
+  const d = new Date(at)
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return text.replace(/\{\{\s*(title|date|time)\s*\}\}/gi, (_, key: string) => ({ title, date: dayName(at), time })[key.toLowerCase() as 'title'])
 }
 
 // The lines of a note that hold a word of the query, for search_notes.

@@ -915,7 +915,7 @@ const viewsIn = (view: ExtensionView): ExtensionView[] => {
   return [view, ...kids.flatMap(viewsIn)]
 }
 
-it('keeps the popup quiet: one New note button and a ⋯ menu for the rest, a note headed by its name and a ⋯ menu', async () => {
+it('keeps the popup quiet: New note and Today and a ⋯ menu for the rest, a note headed by its name and a ⋯ menu', async () => {
   const { create, tool, panel } = await start()
   const app = create('App')
   await tool(app, 'write_note', { name: 'Deploys', description: 'How we ship', body: 'Ship on Fridays #ops' })
@@ -923,7 +923,7 @@ it('keeps the popup quiet: one New note button and a ⋯ menu for the rest, a no
   const side = list.find((v) => v.type === 'split')
   const sideViews = side?.type === 'split' ? viewsIn(side.side) : []
   const buttons = sideViews.filter((v) => v.type === 'button').map((v) => v.type === 'button' && v.label)
-  expect(buttons).toEqual(['New note'])
+  expect(buttons).toEqual(['New note', 'Today'])
   expect(sideViews.filter((v) => v.type === 'segmented')).toHaveLength(1)
   const menus = sideViews.filter((v) => v.type === 'menu')
   expect(menus).toHaveLength(1)
