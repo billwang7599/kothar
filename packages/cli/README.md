@@ -1,7 +1,7 @@
 # @kothar/cli
 
 The `kothar` command: drives a running Kothar (the desktop app or `npm run dev`) from a terminal or a script, over
-the same WebSocket protocol the app's window uses. It finds the core through `<garage>/cli.json`, which a running core
+the same WebSocket protocol the app's window uses. It finds the core through `cli.json` in Kothar's main folder, which a running core
 writes with its port and a token of its own for the CLI.
 
 It isn't in the DMG yet. From a clone, run `npm run kothar -- <command>`, or put it on your path with
