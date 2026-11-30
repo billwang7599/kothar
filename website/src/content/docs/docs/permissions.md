@@ -6,6 +6,14 @@ description: The sandbox, folder modes, permission switches, Allow all, read-onl
 Kothar decides what an agent may do without asking. Anything else shows a card in the chat with **Approve** and
 **Deny**. Every tool row then shows its verdict, and an automatic answer says which rule made it.
 
+The card's first line says what the agent wants and where, such as "Run `git push` in storefront", and the line under
+it says why it asks. **Approve** allows only this once. Screen readers hear "Approval needed: …" when a card arrives in
+the open chat.
+
+From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card waiting in the open chat and
+focuses **Approve**; press **Enter** to approve. On a red card, such as **Forget**, it focuses the safe button instead.
+With nothing waiting in the open chat, it opens the Inbox. **Shift+Tab** from the message box also reaches the card.
+
 ## The sandbox (macOS)
 
 Agents work in a sandboxed work folder. A space's agent writes only in its own folder in the work folder, in its git
@@ -13,7 +21,8 @@ checkouts there, and in folders you set to **Edit in place**. It can read elsewh
 
 Nothing an agent runs can put up a macOS authorization or keychain dialog. Keychain logins keep working.
 
-Sandboxing is macOS only. On other systems, every command asks.
+Sandboxing is macOS only. On other systems, an engine runs only once you turn on **Allow edits outside the work
+folder, asking first**, and then commands ask before they run.
 
 ## Folder modes
 
@@ -21,30 +30,41 @@ Each attached folder that isn't a git repo has a mode, picked in the **Context**
 
 | Mode | What agents can do |
 |---|---|
-| **Edit in place** (default) | Write in the folder itself. Logins, keys and `.env` files in it still ask. |
+| **Edit in place** (default) | Write in the folder itself. Logins, keys and `.env` files in it still ask. With no git history, an edit can't be undone, and an amber line under the mode says so. |
 | **Work on a copy** | Work on a copy in the work folder. **Copy changes back** shows what changed and copies your pick back. |
 | **Read only** | Read the folder, never write in it. |
 
-Git folders are always checked out as worktrees in the work folder instead. A folder holding Kothar's own data is always
-read only.
+Git folders are always checked out as worktrees in the work folder instead. A folder inside Kothar's data folder, or
+one that holds it, is always read only, and its mode says so: "Read only: inside Kothar's data folder (…). Move the
+project out to let agents write."
 
 ## Switches
 
-Each chat's **Permissions** tab has these switches. Their defaults live in **Settings → Work folder**; a pick in a
-chat's tab is for that chat only.
+Each chat has these switches at the top of its **General** tab, under **Permissions**. The top of its **Context** tab
+sums them up in one line, such as "Sandboxed · writes in work folder + 2 folders · network asks"; **Change…** opens
+them.
+
+Each switch is **On** or **Off**, and shows what the chat actually gets. Until you change it, it follows **Settings →
+Permissions**, or for a worker, its space; a worker's row says **From** its space when the space sets it. Picking the
+other value sets it for that chat only, and the row says **Set here**. Picking the value it would get anyway follows
+Settings or the space again. **Use Settings for all** (for a worker, **Use** its space's **for all**) makes every row
+set here follow again, with an **Undo**. The **More** fold says how many of its switches are on or set here.
 
 | Switch | On means |
 |---|---|
-| **Allow all** | No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
 | **Allow edits outside the work folder, asking first** | No sandbox. Edits outside the work folder ask you first, instead of being denied. |
 | **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
 | **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
-| **Let commands use .env files without asking** | Under **More**. Sandboxed commands may read and edit a project's `.env` files. |
-| **Fetch web pages without asking** | Under **More**. Agents read web pages and search without asking. |
+| **Let commands use .env files without asking** | Under **More** in a chat, **Advanced** in Settings. Sandboxed commands may read and edit a project's `.env` files. |
+| **Fetch web pages without asking** | Under **More** in a chat, **Advanced** in Settings. Agents read web pages and search without asking. |
+| **Allow all** | In its own group, **Skip every check**, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
 
-While **Allow all** is on, the other switches are folded away and kept for when you turn it off. It shows an amber
-chip in the chat header. Switch changes apply from the chat's next message.
+Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches are folded away and
+kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
+
+The header's amber chips, **Allow all** and **Edits anywhere** (or **Not sandboxed**), are buttons: each opens the
+**General** tab with its switch's row highlighted and focused.
 
 ## Read-only turns
 
@@ -55,8 +75,8 @@ every engine, by the sandbox and by Kothar's answers, until you approve the plan
 
 **Allowed SSH hosts** let `ssh`, `scp` and `rsync` to servers you trust (with the key you name) run without asking.
 
-- Set them in **Settings → Work folder** for all spaces, or in a space's **Permissions** tab for that space. A space trusts both
-  lists together.
+- Set them in **Settings → Permissions → Advanced** for all spaces, or in a space's **General** tab, under
+  **Permissions**, for that space. A space trusts both lists together.
 - A card for a command that reaches an SSH server offers **Always allow &lt;host&gt;**, for this space or for all
   spaces. It approves the command and adds the server to that list.
 

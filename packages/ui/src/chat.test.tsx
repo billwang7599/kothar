@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
+import type { TurnErrorKind } from '@kothar/extension-api'
 import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { Chat, FOLLOW_PX, JUMP_BELOW_PX } from './chat.tsx'
-import { PERMISSIONS } from './context-panel.tsx'
+import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
+import { AGENTS_SAVE_MS, FOLDED_SWITCHES, PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
+import { prunePending } from './pending-attachments.ts'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
 import { resetReveals } from './smooth.ts'
@@ -16,8 +18,10 @@ import {
   GLOBAL_CONTEXT,
   PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
+  type ChatEntry,
   type ClientMessage,
   type ComposerToggleInfo,
+  type EngineAccounts,
   type ContextItem,
   type EngineInfo,
   type ModelLists,
@@ -87,6 +91,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  prunePending([])
   vi.unstubAllGlobals()
   delete (navigator as unknown as Record<string, unknown>).clipboard
   for (const key of [...Object.keys(sizes), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
@@ -104,6 +109,9 @@ type RenderOptions = {
   modelLists?: ModelLists
   extensionUi?: ComponentProps<typeof Chat>['extensionUi']
   detailViews?: ComponentProps<typeof Chat>['detailViews']
+  accounts?: EngineAccounts
+  openSettings?: (page?: string) => void
+  connected?: boolean
 }
 
 const viewOf = (chat: Partial<ChatView>): ChatView => ({
@@ -141,9 +149,10 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               modelLists={options.modelLists}
               extensionUi={options.extensionUi}
               detailViews={options.detailViews}
-              connected
+              connected={options.connected ?? true}
               send={send}
-              openSettings={() => {}}
+              accounts={options.accounts}
+              openSettings={options.openSettings ?? (() => {})}
               sidebarOpen
               toggleSidebar={() => {}}
               contextOpen={options.contextOpen ?? false}
@@ -344,29 +353,53 @@ test('the down button smooth-scrolls to the bottom, hides there and follows outp
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('sending scrolls to the bottom and follows the reply until the user scrolls up', () => {
+test('sending scrolls your message to the top once, and it stays there while the reply grows under it', () => {
   const send = vi.fn()
   render({ items: [USER, REPLY] }, send)
-  scrollTo(0)
   type('Next')
   expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next' })
+  // Where the new message sits in the transcript's content, by layout.
+  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.dataset.itemKind === 'user' && this.textContent?.includes('Next') ? 1200 : 0
+    },
+  })
   const asked: Item[] = [USER, REPLY, { kind: 'user', text: 'Next' }]
   page.scrollHeight += 100
   render({ items: asked })
-  expect(list().scrollTop).toBe(bottom())
-  page.scrollHeight += 30
-  render({ status: 'running', items: asked })
-  expect(list().scrollTop).toBe(bottom())
-  page.scrollHeight += 40
-  render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }] })
-  expect(list().scrollTop).toBe(bottom())
+  expect(list().scrollTo).toHaveBeenCalledWith({ top: 1200 - PIN_TOP_PX, behavior: 'smooth' })
+  scrollTo(1200 - PIN_TOP_PX)
   page.scrollHeight += 600
   render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A long reply' })
+  grow(300)
+  expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
+  // A layout read clamped the scroll for a moment: it's put back while the message is held.
+  scrollTo(1100)
+  grow(10)
+  expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
+  expect(jumpButton()).not.toBeNull()
+  // Scrolling yourself lets go; at the bottom the view follows again.
+  act(() => list().dispatchEvent(new Event('wheel', { bubbles: true })))
+  scrollTo(bottom())
+  grow(300)
   expect(list().scrollTop).toBe(bottom())
+  delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetTop
+})
+
+test('a message sent while a turn runs (steered or queued) scrolls to the bottom and follows', () => {
+  render({ status: 'running', items: [USER, REPLY], draft: 'More' })
   scrollTo(0)
-  page.scrollHeight += 600
-  render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A longer reply' })
-  expect(list().scrollTop).toBe(0)
+  type('Also check the totals')
+  expect(list().scrollTop).toBe(bottom())
+  page.scrollHeight += 400
+  render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  expect(list().scrollTop).toBe(bottom())
+})
+
+test('the room under a sent message fills the view below it, and is gone once the reply fills it', () => {
+  expect(roomBelow(800, 100)).toBe(800 - PIN_TOP_PX - 100)
+  expect(roomBelow(800, 800)).toBe(0)
 })
 
 test('queueing a message during a turn scrolls to the bottom and follows from there', () => {
@@ -404,10 +437,9 @@ test('while Allow all is on, the Permissions section folds the other switches aw
   const section = () => container.querySelector('aside section[aria-label="Permissions"]')!.textContent
   render({}, () => {}, { contextOpen: true })
   expect(shown()).toEqual(PERMISSION_SWITCHES)
-  expect(PERMISSION_SWITCHES[0]).toBe('allowAll')
   render({ allowAll: true, autoNetworkCommands: true }, () => {}, { contextOpen: true })
   expect(shown()).toEqual(['allowAll'])
-  expect(section()).toContain(`${PERMISSION_SWITCHES.length - 1} more switches and the allowed SSH hosts, not used while Allow all is on`)
+  expect(section()).toContain(FOLDED_SWITCHES)
   expect(container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]')).toBeNull()
   render({ allowAll: false, autoNetworkCommands: true }, () => {}, { contextOpen: true })
   expect(shown()).toEqual(PERMISSION_SWITCHES)
@@ -529,7 +561,7 @@ test('thinking and tool calls show unfolded by default from Settings, and each c
   expect(open()).toEqual(['true', 'false'])
 
   expect(container.querySelector('aside button[aria-label="Thinking and tool calls"]')).toBeNull()
-  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'General')!
+  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => general.click())
   const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Thinking and tool calls"]')!
   expect(select().textContent).toBe('Unfolded')
@@ -563,7 +595,7 @@ test("a permission shows on its tool's row: the prompt under it while pending, t
   render({ status: 'waiting', items: [USER, withVerdict('t1', 'pending')] }, (m) => sent.push(m))
   const [row] = rowButtons()
   expect(rowButtons()).toHaveLength(1)
-  expect(row!.textContent).toContain('waiting for approval')
+  expect(row!.textContent).toContain('Waiting for approval')
   const approve = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
   expect(before(row!, approve)).toBe(true)
   act(() => approve.click())
@@ -629,8 +661,7 @@ test('messages, replies, their code, tool output and permission input each copy 
     tool('running', '', { toolId: 't2' }),
   ]
   render({ status: 'running', items, draft: 'Streaming' })
-  act(() => foldButton()!.click())
-  act(() => rowButtons().filter((b) => b !== foldButton()).forEach((b) => b.click()))
+  act(() => rowButtons().forEach((b) => b.click()))
   const copies: [string | null, string][] = []
   for (const button of list().querySelectorAll<HTMLButtonElement>('button[aria-label^="Copy"]')) {
     const label = button.getAttribute('aria-label')
@@ -677,7 +708,7 @@ const question = (change: Partial<QuestionItem> = {}): Item => ({
   outcome: 'pending',
   ...change,
 })
-const card = () => container.querySelector<HTMLElement>('[aria-label="Question"]')
+const card = () => container.querySelector<HTMLElement>('[data-question]')
 const press = (key: string, target: Element = document.body) =>
   act(() => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
@@ -799,18 +830,18 @@ test('one question shows no tabs, and keys typed elsewhere never pick an option'
   press('1', composer)
   expect(checked()).toEqual([])
   const placeholder = composer.placeholder || composer.getAttribute('aria-placeholder')
-  expect(placeholder).toBe('Waiting for your answer… Enter queues a message')
+  expect(placeholder).toBe('Waiting for your answer… Enter queues it for after this turn')
   render({ status: 'stopping', items: [USER, question({ questions: QUESTIONS.slice(0, 1) })] })
   expect(card()!.textContent).toContain('Stopping…')
   expect(choices().every((c) => c.disabled)).toBe(true)
 })
 
-test('an answered question shrinks to a row of its answers that folds with the steps', () => {
+test('an answered question shrinks to a row of its answers, which folds with the steps once the turn ends', () => {
   const answers = { [FORMAT]: ['Detailed'], [SECTIONS]: ['Introduction', 'Body'] }
   const items: Item[] = [USER, tool('done'), question({ outcome: 'answered', answers }), REPLY]
   render({ status: 'running', items })
   expect(card()).toBeNull()
-  act(() => foldButton()!.click())
+  expect(foldButton()).toBeUndefined()
   const row = rowButtons().find((b) => b.textContent?.includes('Format'))!
   expect(row.textContent).toContain('Format → Detailed')
   expect(row.textContent).toContain('Sections → Introduction, Body')
@@ -822,18 +853,17 @@ test('an answered question shrinks to a row of its answers that folds with the s
   expect(rowButtons()[0]!.querySelector('[data-verdict]')?.textContent).toBe('Skipped')
 })
 
-test('with steps folded, a question waiting for an answer shows below the fold, not inside it', () => {
+test('with steps folded, a question waiting for an answer keeps its turn unfolded, the card after the steps', () => {
   const steps: Item[] = [tool('done'), { kind: 'thinking', text: 'Which format?' }, tool('done', '', { toolId: 't2' })]
   render({ status: 'waiting', items: [USER, ...steps, question()] })
-  const fold = foldButton()!
-  expect(fold.textContent).toBe('3 steps')
-  expect(fold.getAttribute('aria-expanded')).toBe('false')
-  expect(container.textContent).not.toContain('Which format?')
+  expect(foldButton()).toBeUndefined()
+  const [first] = rowButtons()
+  expect(first!.textContent).toContain('Bash')
   expect(card()).not.toBeNull()
-  expect(before(fold, card()!)).toBe(true)
+  expect(before(first!, card()!)).toBe(true)
   const composer = container.querySelector('textarea')!
   expect(composer.placeholder || composer.getAttribute('aria-placeholder')).toBe(
-    'Waiting for your answer… Enter queues a message',
+    'Waiting for your answer… Enter queues it for after this turn',
   )
 })
 
@@ -849,18 +879,22 @@ test('the down button points at a question waiting below', () => {
 test('the global AGENTS.md is editable in every chat, Home too, and saves as the global instructions', async () => {
   const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'OLD' }
   const box = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]') as HTMLTextAreaElement
-  for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
+  for (const [chat, typed] of [[{}, 'NEW'], [{ id: 'main', name: 'Home', extension: 'home' }, 'NEWER']] as const) {
     const sent: ClientMessage[] = []
+    localStorage.clear()
     render(chat, (m) => sent.push(m), { contextOpen: true, contextItems: [global] })
     expect(box().readOnly).toBe(false)
+    vi.useFakeTimers()
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), 'NEW')
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), typed)
       box().dispatchEvent(new Event('input', { bubbles: true }))
     })
-    act(() => box().dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
-    expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: 'NEW' })
+    act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
+    vi.useRealTimers()
+    expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: typed, base: 'OLD', requestId: expect.any(String) })
   }
-  const pill = [...container.querySelectorAll('aside[aria-label="Context"] span')].find((s) => s.textContent === 'Every chat')!
+  localStorage.clear()
+  const pill = [...container.querySelectorAll('aside[aria-label="Context"] button span')].find((s) => s.textContent === 'Global')!
   expect(await hintOf(pill)).toContain('changes it everywhere')
 })
 
@@ -871,11 +905,12 @@ test("each panel tab folds its explanations under How this works, not in tooltip
   expect(about().open).toBe(false)
   expect(about().querySelector('summary')!.textContent).toBe('How this works')
   expect(about().textContent).toContain('Folders:')
-  const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'General')!
+  const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => tab.click())
   const permissions = container.querySelector('aside section[aria-label="Permissions"] details')!
   expect(permissions.textContent).toContain(`${PERMISSIONS.editAnywhere.label}:`)
-  expect(container.querySelectorAll('aside [data-hint]').length).toBe(0)
+  // Explanations stay out of tooltips; only the icon tabs' names are hints.
+  expect(container.querySelectorAll('aside [role="tabpanel"] [data-hint]').length).toBe(0)
   localStorage.clear()
 })
 
@@ -899,9 +934,9 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()).toBeNull()
   expect(box().placeholder).toBe('Message')
   render({ status: 'running' })
-  expect(shimmer()!.textContent).toBe('Working… Enter queues a message')
+  expect(shimmer()!.textContent).toBe('Working… Enter queues it for after this turn')
   expect(box().getAttribute('placeholder')).toBeNull()
-  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter queues a message')
+  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter queues it for after this turn')
   render({ status: 'waiting' })
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
@@ -909,10 +944,10 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
 test('the right panel has two tabs, General with the permissions and Context, remembering the last one', () => {
   localStorage.clear()
   const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
-  const tab = (name: string) => tabs().find((t) => t.textContent === name)!
+  const tab = (name: string) => tabs().find((t) => t.getAttribute('aria-label') === name)!
   const permission = () => container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)
   render({}, () => {}, { contextOpen: true })
-  expect(tabs().map((t) => t.textContent)).toEqual(['General', 'Context'])
+  expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
   expect(tab('Context').getAttribute('aria-selected')).toBe('true')
   expect(permission()).toBeNull()
   expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
@@ -931,7 +966,7 @@ test('a panel saved on the old Permissions tab opens General, where the switches
   localStorage.setItem('kothar.panelTab', 'permissions')
   render({}, () => {}, { contextOpen: true })
   const selected = container.querySelector('aside [role="tab"][aria-selected="true"]')!
-  expect(selected.textContent).toBe('General')
+  expect(selected.getAttribute('aria-label')).toBe('General')
   expect(container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)).not.toBeNull()
   localStorage.clear()
 })
@@ -960,7 +995,7 @@ test('every chat, Home too, overrides each permission default in its Context pan
     const item = [...document.querySelectorAll('[role="option"]')].find((o) => option(o.textContent ?? ''))!
     act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   }
-  for (const name of PERMISSION_SWITCHES) {
+  for (const name of PERMISSION_SWITCHES.filter((name) => name !== 'allowAll')) {
     const select = () =>
       container.querySelector<HTMLButtonElement>(`aside button[aria-label="${PERMISSIONS[name].label}"]`)!
     const [fallback, flipped] = PERMISSION_DEFAULTS[name] ? ['On', 'Off'] : ['Off', 'On']
@@ -978,10 +1013,7 @@ test('every chat, Home too, overrides each permission default in its Context pan
     render({ [name]: true }, () => {}, { contextOpen: true, workFolder: { [name]: false } })
     expect(select().textContent).toBe('On')
     act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual([
-      'On',
-      'Off',
-    ])
+    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual(['On', 'Off'])
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   }
   localStorage.clear()
@@ -1049,8 +1081,8 @@ test("a worker's permission request waits in its space, which answers it and tur
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY], draft: 'More' }
   render(space, (m) => sent.push(m), { chats: [worker()] })
-  const card = () => container.querySelector('[aria-label="Request from worker Fix tests"]')
-  expect(card()!.textContent).toContain('Worker Fix tests wants to run Bash')
+  const card = () => container.querySelector('[aria-label="Worker requests"] [role="group"]')
+  expect(card()!.textContent).toContain('Worker Fix tests: Run')
   expect(card()!.textContent).toContain('rm -rf build')
   scrollTo(0)
   grow(JUMP_BELOW_PX * 3)
@@ -1284,7 +1316,7 @@ test('worker reports fold by default from Settings, and each chat overrides that
   act(() => showReportsByDefault(false))
   expect(expanded()).toBe('false')
 
-  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'General')!
+  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => general.click())
   const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Worker reports"]')!
   expect(select().textContent).toBe('Folded')
@@ -1373,12 +1405,12 @@ test('a draft is saved once typing pauses, and a message queued during a turn cl
 test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; otherwise Enter queues', () => {
   const sent: ClientMessage[] = []
   const shimmer = () => container.querySelector('.shimmer')?.textContent
-  render({ status: 'running', items: [USER] }, (m) => sent.push(m), { steering: true })
-  expect(shimmer()).toBe('Working… Enter steers · ⌥Enter queues')
+  render({ status: 'running', steers: true, items: [USER] }, (m) => sent.push(m), { steering: true })
+  expect(shimmer()).toBe('Working… Enter steers it in at the next step')
   type('use y')
   type('then z', { altKey: true })
   render({ status: 'running', items: [USER] }, (m) => sent.push(m))
-  expect(shimmer()).toBe('Working… Enter queues a message')
+  expect(shimmer()).toBe('Working… Enter queues it for after this turn')
   type('plain')
   render({ status: 'idle', items: [USER] }, (m) => sent.push(m), { steering: true })
   type('fresh')
@@ -1397,8 +1429,9 @@ test('a steering message waits in the queue with no way to take it back, then sh
   ]
   render({ status: 'running', items: [USER], queue }, () => {}, { steering: true })
   const queued = container.querySelector('[aria-label="Queued messages"]')!
-  expect(queued.textContent).toContain('At the next step:use y')
-  expect(queued.querySelectorAll('[aria-label="Remove from queue"]')).toHaveLength(1)
+  expect(queued.textContent).toContain('Steering in at the next step:use y')
+  expect(queued.textContent).toContain("can't be taken back")
+  expect(queued.querySelectorAll('[aria-label="Remove queued message"]')).toHaveLength(1)
   expect(queued.textContent).toContain('Sends when this turn ends')
   const items: Item[] = [USER, tool('done', 'a'), { kind: 'user', text: 'use y', midTurn: true }]
   render({ status: 'running', items, queue: [] }, () => {}, { steering: true })
@@ -1807,4 +1840,78 @@ test('a forget card asks in its own words, lists what goes, and answers with For
   const yes = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Forget')!
   act(() => yes.click())
   expect(sent.at(-1)).toEqual({ type: 'permission.respond', chatId: 'c1', requestId: 'f1', allow: true })
+})
+
+describe('Try again', () => {
+  const at = '2026-11-28T10:00:00.000Z'
+  const failedChat = (error: string, change: { errorKind?: TurnErrorKind; resetsAt?: string } = {}): Partial<ChatView> => {
+    const entries: ChatEntry[] = [
+      { at, type: 'user.message', text: 'Fix it' },
+      { at, type: 'turn.started' },
+      ...(change.resetsAt ? [{ at, type: 'limit.reached' as const, message: error, resetsAt: change.resetsAt }] : []),
+      { at, type: 'turn.completed', error, ...(change.errorKind && { errorKind: change.errorKind }) },
+    ]
+    const end = entries.length - 1
+    return {
+      entries,
+      items: [
+        { kind: 'user', text: 'Fix it', entry: 0 },
+        { kind: 'error', text: error, entry: end, ...(change.errorKind && { errorKind: change.errorKind }) },
+      ],
+    }
+  }
+  const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)
+
+  test('one click sends the latest failed turn again, once, then the button goes', () => {
+    const sent: ClientMessage[] = []
+    render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), (m) => sent.push(m))
+    expect(container.textContent).toContain('overloaded right now')
+    act(() => button('Try again')!.click())
+    expect(button('Try again')).toBeUndefined()
+    act(() => button('Try again')?.click())
+    expect(sent.filter((m) => m.type === 'chat.retry')).toEqual([{ type: 'chat.retry', chatId: 'c1', entry: 2 }])
+  })
+
+  test('says Send again after a Stop', () => {
+    render(failedChat('Interrupted', { errorKind: 'interrupted' }))
+    expect(button('Send again')).toBeDefined()
+    expect(button('Try again')).toBeUndefined()
+  })
+
+  test('shows only where it can work: not while busy, queued, disconnected or with the engine off, nor on an older error', () => {
+    const chat = failedChat('fetch failed')
+    render({ ...chat, status: 'running' })
+    expect(button('Try again')).toBeUndefined()
+    render({ ...chat, queue: [{ id: 'q', text: 'later' }] })
+    expect(button('Try again')).toBeUndefined()
+    render(chat, () => {}, { connected: false })
+    expect(button('Try again')).toBeUndefined()
+    render(chat, () => {}, { engines: [{ id: 'fake', enabled: false, installed: true, signedIn: true }] })
+    expect(button('Try again')).toBeUndefined()
+    const later: NonNullable<ChatView['entries']> = [...chat.entries!, { at, type: 'user.message', text: 'Next' }, { at, type: 'turn.completed' }]
+    render({ entries: later, items: [...chat.items!, { kind: 'user', text: 'Next', entry: 3 }] })
+    expect(button('Try again')).toBeUndefined()
+    render(chat)
+    expect(button('Try again')).toBeDefined()
+  })
+
+  test('a usage limit names when it resets, and offers Switch account when the engine has another', () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const opened: (string | undefined)[] = []
+    const account = (id: string) => ({ id, name: id }) as EngineAccounts['accounts'][number]
+    const accounts: EngineAccounts = { engine: 'fake', active: 'a', apiKeys: false, accounts: [account('a'), account('b')] }
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { accounts, openSettings: (p) => opened.push(p) })
+    expect(container.textContent).toMatch(/usage limit is reached\. It resets (at|tomorrow at) /)
+    act(() => button('Switch account')!.click())
+    expect(opened).toEqual(['engines#accounts-fake'])
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { accounts: { ...accounts, accounts: [account('a')] } })
+    expect(button('Switch account')).toBeUndefined()
+  })
+
+  test('the box says Queue while a held chat waits, even on an engine that steers', () => {
+    render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')
+    render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter steers it')
+  })
 })

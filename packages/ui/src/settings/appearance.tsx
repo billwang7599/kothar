@@ -1,16 +1,15 @@
-// Settings → Appearance: the theme and how things show; where file paths show and the shortcuts are under Advanced.
+// Settings → Appearance: the theme and how things show; where file paths show is under Advanced.
 // These live in this window, not the garage.
 import { CHAT_NOUN, Select, Switch } from '../controls.tsx'
 import { LAUNCHER_PLACES, placeLaunchers, useLauncherPlace, type LauncherPlace } from '../launchers.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
-import { ShortcutsPage } from '../shortcuts-page.tsx'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
 import { Appearance } from '../themes.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
-const LAUNCHER_HINT =
-  'Buttons that open extensions such as Notes and Artifacts. Top puts them under Home, Bottom above Settings. Hidden or not, each still opens from its tab in the right panel and its shortcut.'
+export const LAUNCHER_HINT =
+  'Buttons that open extensions such as Notes and Artifacts. Top makes them icons in the sidebar\'s top row, where you can drag one along the row or onto the right sidebar; Bottom makes them rows above Settings. Hidden or not, each still opens from its shortcut.'
 
 function Display() {
   const place = useLauncherPlace()
@@ -30,6 +29,7 @@ function Display() {
         id={settingAnchor('steps')}
         name="Thinking and tool calls unfolded"
         hint={`Instead of folding them into "N steps". Each ${CHAT_NOUN.one} can override this in its General tab.`}
+        description="Thinking shows only while a turn runs. Kothar doesn't save it, so it's gone once the turn ends."
       >
         <Switch label="Show thinking and tool calls unfolded" checked={steps} onChange={showStepsByDefault} />
       </SettingRow>
@@ -67,9 +67,6 @@ export function AppearancePage({ openMarketplace }: { openMarketplace?: () => vo
       <Display />
       <Advanced page="appearance">
         <ShownPaths />
-        <Section id={ANCHORS.shortcuts} title="Shortcuts" hint="Click an action’s keys, then press new ones." plain>
-          <ShortcutsPage />
-        </Section>
       </Advanced>
     </>
   )

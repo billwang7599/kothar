@@ -84,4 +84,28 @@ describe('panelTabOf', () => {
     const odd = { id: 'g', title: 'Git', placement: 'window', shortcut: 4, launcher: 'yes', render } as unknown as ExtensionPanel
     expect(panelTabOf('git', odd)).toEqual({ extension: 'git', id: 'g', title: 'Git' })
   })
+
+  it("passes on an icon Kothar draws and drops one it doesn't, so the tab falls back to a letter", () => {
+    const render = () => ({ type: 'empty' as const, text: '' })
+    expect(panelTabOf('git', { id: 'g', title: 'Changes', icon: 'diff', render })).toEqual({ extension: 'git', id: 'g', title: 'Changes', icon: 'diff' })
+    const unknown = { id: 'g', title: 'Changes', icon: 'rocket', render } as unknown as ExtensionPanel
+    expect(panelTabOf('git', unknown)).toEqual({ extension: 'git', id: 'g', title: 'Changes' })
+    const notText = { id: 'g', title: 'Changes', icon: { svg: '<svg/>' }, render } as unknown as ExtensionPanel
+    expect(panelTabOf('git', notText)).toEqual({ extension: 'git', id: 'g', title: 'Changes' })
+  })
+
+  it('gives every stock panel an icon', async () => {
+    const { readdirSync } = await import('node:fs')
+    const root = new URL('../../../extensions/', import.meta.url)
+    const ids = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'node_modules').map((d) => d.name)
+    let checked = 0
+    for (const id of ids) {
+      const extension: { panels?: ExtensionPanel[] } | undefined = (await import(new URL(`${id}/index.ts`, root).href)).default
+      for (const panel of extension?.panels ?? []) {
+        expect(panelTabOf(id, panel).icon, `${id}/${panel.id}`).toBeDefined()
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(13)
+  })
 })

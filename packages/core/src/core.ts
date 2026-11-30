@@ -452,6 +452,7 @@ function assembleCore(options: {
     return {
       ...withRun(chat),
       status: chat.status,
+      ...(canSteer(chat) && { steers: true as const }),
       entries: chat.entries,
       draft: chat.unsavedText,
       queue: chat.queue,
@@ -789,12 +790,14 @@ function assembleCore(options: {
     sshHostAsked,
     answer,
     retry,
+    retryFailed,
     continueTurn,
     setWait,
     waitsOf,
     stopSession,
     whenAllStopped,
     requestPermission,
+    askQuestions,
     startWaitingWorkers,
     resumeQueues,
   } = openTurns({
@@ -897,6 +900,7 @@ function assembleCore(options: {
     isOnFor: (extension, chat) => isOnFor(extension, chat),
     commandPlaceOf: (chat) => commandPlaceOf(chat),
     requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
+    askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
     accounts,
     run: () => runFor(),
@@ -908,6 +912,7 @@ function assembleCore(options: {
     terminalRoots,
     openTerminalAt,
     reveal,
+    openFile: (chat, path, line) => fileLinks.openFile(chat, path, line),
     realOr,
   })
 
@@ -1209,7 +1214,7 @@ function assembleCore(options: {
           summary: lines.join('\n'),
           kind: 'other',
           input: { workerId, action },
-          buttons: { allow: verb, deny: 'Cancel' },
+          buttons: { allow: verb, deny: 'Cancel', ...(action === 'discard' && { danger: true }) },
         },
         true,
         { userOnly: true, requestId: `review-${randomBytes(6).toString('hex')}` },
@@ -1272,6 +1277,11 @@ function assembleCore(options: {
     stop: (chatId) => interrupt(chatFor(chatId), false),
     roles: (chatId) => modelRoles.for((extension) => isOnFor(extension, chats.get(chatId))),
     forget: (chatId, ids) => forget(chatFor(chatId), ids),
+    ask: (chatId, questions) => askQuestions(chatFor(chatId), questions),
+    asksItself: (chatId) => {
+      const chat = chats.get(chatId)
+      return !!chat && engineTools.asksItself(chat.info.engine, providedFor(chat))
+    },
     reviewWorker: (chatId, workerId, action) => reviewWorkerFor(chatFor(chatId), workerId, action),
     workers: (chatId: string) => {
       const chat = chats.get(chatId)
@@ -1368,6 +1378,7 @@ function assembleCore(options: {
     checkActive,
     setModel,
     sendMessage,
+    retryFailed,
     deleteMessage,
     editMessage,
     undoMessage,

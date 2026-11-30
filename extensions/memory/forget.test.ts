@@ -121,7 +121,7 @@ describe('forget', () => {
     const result = t.tool(running, 'forget', { ids: [0, 1], reason: 'the user asked' })
     await t.answer(chatId, true)
     const card = t.card(chatId)!
-    expect(card).toMatchObject({ name: 'Forget 2 messages', buttons: { allow: 'Forget', deny: 'Cancel' } })
+    expect(card).toMatchObject({ name: 'Forget 2 messages', buttons: { allow: 'Forget', deny: 'Cancel', danger: true } })
     expect((await result).text).toMatch(/^Forgot 2 messages\./)
 
     const log = t.logFile(chatId)

@@ -236,6 +236,7 @@ it('opens as a popup with a sidebar entry and keys, not a tab, in every chat', a
     extension: 'notes',
     id: 'notes',
     title: 'Notes',
+    icon: 'note',
     placement: 'popup',
     shortcut: 'Mod+Shift+N',
     launcher: true,
@@ -533,13 +534,12 @@ it('filters the list by tag, from the tag row or a #tag clicked in the editor', 
   const all = JSON.stringify(await panel(app))
   // Each tag is just its name; how many notes have it shows on hover.
   for (const tag of ['#ops', '#todo', '#writing']) expect(all).toContain(`"label":"${tag}"`)
-  expect(all).toContain('"label":"#ops","variant":"ghost","action":{"name":"tag","value":"ops"},"hint":"1 note"')
+  expect(all).toContain('"type":"segmented","label":"Show notes tagged","value":"","action":"tag","options":[{"value":"","label":"All"},{"value":"ops","label":"#ops","hint":"1 note"}')
   await panel(app, { name: 'open', value: `${app}:deploys.md` })
   const ops = JSON.stringify(await panel(app, { name: 'tag', value: 'ops' }))
   expect(ops).toContain('"label":"Deploys"')
   expect(ops).not.toContain('"label":"Style"')
-  expect(ops).toMatch(/"label":"#ops","variant":"primary"/)
-  // Clicking the tag again (an empty value) clears it.
+  expect(ops).toContain('"type":"segmented","label":"Show notes tagged","value":"ops"')
   expect(JSON.stringify(await panel(app, { name: 'tag', value: '' }))).toContain('"label":"Style"')
   // A tag no note has any more stops filtering.
   await panel(app, { name: 'tag', value: 'writing' })
@@ -731,7 +731,8 @@ it('finds notes by letters in order and by text with a snippet, and offers to ma
   expect(fuzzy).toContain('"label":"Groceries"')
   // The letters it matched by are highlighted.
   expect(fuzzy).toContain('"marks":[[0,1],[1,2],[3,4],[8,9]]')
-  expect(fuzzy).toContain('"label":"New note “grcs”","variant":"ghost"')
+  expect(fuzzy).toContain('"label":"New note “grcs”","variant":"primary"')
+  expect(fuzzy).toContain('"label":"New note","variant":"normal"')
   const text = JSON.stringify(await panel(app, { name: 'search', value: 'fridays' }))
   // The line it matched shows under its name, the words highlighted.
   expect(text).toContain('"excerpt":{"text":"Ship on Fridays","marks":[[8,15]]}')
@@ -914,7 +915,7 @@ const viewsIn = (view: ExtensionView): ExtensionView[] => {
   return [view, ...kids.flatMap(viewsIn)]
 }
 
-it('keeps the popup quiet: one New note button and a ⋯ menu for the rest, a note headed by its name and a ⋯ menu', async () => {
+it('keeps the popup quiet: New note and Today and a ⋯ menu for the rest, a note headed by its name and a ⋯ menu', async () => {
   const { create, tool, panel } = await start()
   const app = create('App')
   await tool(app, 'write_note', { name: 'Deploys', description: 'How we ship', body: 'Ship on Fridays #ops' })
@@ -922,8 +923,8 @@ it('keeps the popup quiet: one New note button and a ⋯ menu for the rest, a no
   const side = list.find((v) => v.type === 'split')
   const sideViews = side?.type === 'split' ? viewsIn(side.side) : []
   const buttons = sideViews.filter((v) => v.type === 'button').map((v) => v.type === 'button' && v.label)
-  // Besides the tag row's #ops, New note is the only button in the list.
-  expect(buttons).toEqual(['New note', '#ops'])
+  expect(buttons).toEqual(['New note', 'Today'])
+  expect(sideViews.filter((v) => v.type === 'segmented')).toHaveLength(1)
   const menus = sideViews.filter((v) => v.type === 'menu')
   expect(menus).toHaveLength(1)
   const labels = menus[0]!.type === 'menu' ? menus[0]!.items.map((i) => ('label' in i ? i.label : '—')) : []
@@ -938,7 +939,7 @@ it('keeps the popup quiet: one New note button and a ⋯ menu for the rest, a no
   expect(noteMenu?.type === 'menu' && noteMenu.items.map((i) => ('label' in i ? i.label : '—'))).toEqual([
     'Add to context',
     'Pin',
-    'Rename',
+    'Rename…',
     'Move to global',
     'Show in Finder',
     '—',

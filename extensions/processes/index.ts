@@ -1,13 +1,14 @@
-import { appendFileSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import type { ChatSummary, Extension, ExtensionHost, ExtensionListItem, ExtensionProcess, ExtensionTone, ExtensionView, SpaceDetail } from '@kothar/extension-api'
+import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionProcess, ExtensionTone, ExtensionView, SpaceDetail } from '@kothar/extension-api'
 
 // Long-running commands (dev servers, watchers) that a space's agents start with start_process. An engine's own
 // background shell dies with its session, which ends with every turn; these belong to the space instead, so they keep
 // running between messages, outlive the worker that started them, and stop when someone stops them, the space goes,
 // the extension is turned off or Kothar quits. Each one runs through the Machine (host.spawn), sandboxed as the space's
-// own commands are, with its output in a plain log file in the extension's storage. The Processes tab shows them to the
-// user, once a space has one.
+// own commands are, with its output in a plain log file in the extension's storage and the space's list beside it, so
+// after a restart the ones Kothar's quitting stopped are listed with Run again. Nothing starts again on its own. The
+// Processes tab shows them to the user, once a space has one.
 
 // What every session with Kothar's tools is told (the prompt "instructions").
 export const PROCESSES_INSTRUCTIONS =
@@ -24,6 +25,8 @@ const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: str
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
 export const PANEL = 'processes'
+// A process's output, in a popup over the chat, opened from its row in the tab.
+export const OUTPUT = 'output'
 // A tab that's open is drawn again at most this often while output streams in; starts and ends draw it at once.
 export const REFRESH_MS = 500
 // How many lines of output the tab shows.
@@ -45,6 +48,10 @@ export const KEEP_ENDED = 10
 export const SETTLE_MS = 2000
 // How long stop_process waits for it to go; the Machine kills what ignores SIGTERM after its own grace.
 export const STOP_WAIT_MS = 7000
+// Each space's list, in its folder of the extension's storage beside the logs.
+export const LIST_FILE = 'processes.json'
+// How much of a log's end is read back into a listed process's output after a restart.
+const READ_BACK_BYTES = 256 * 1024
 
 export type Status = 'running' | 'exited' | 'stopped'
 
@@ -75,6 +82,10 @@ export type Proc = {
   // Asked to stop; before it has a handle, it's stopped as soon as it gets one.
   stopping?: boolean
   restarting?: boolean
+  // Still running when Kothar stopped Processes (quitting or turned off); kept in the list file until the next start.
+  halted?: boolean
+  // Stopped when Kothar quit: listed after a restart with Run again.
+  quit?: boolean
   handle?: ExtensionProcess
   ended: Promise<void>
   end: () => void
@@ -150,6 +161,9 @@ export function endNote(name: string, code: number | null) {
 // How many of its last lines a process's exit message carries (notify: 'exit').
 export const NOTIFY_LINES = 20
 
+// How long Clear ended offers Undo before the cleared processes' logs are deleted.
+export const UNDO_MS = 8000
+
 // The message that wakes the chat that asked to hear when a process exits, like a worker's report.
 export function exitMessage(proc: Pick<Proc, 'id' | 'name' | 'command'>, code: number | null, output: string) {
   const how = code === null ? 'was killed' : `exited with code ${code}`
@@ -164,6 +178,7 @@ export function createProcessesExtension(
     stopWaitMs?: number
     logMaxBytes?: number
     refreshMs?: number
+    undoMs?: number
   } = {},
 ) {
   const now = options.now ?? Date.now
@@ -171,6 +186,7 @@ export function createProcessesExtension(
   const settleMs = options.settleMs ?? SETTLE_MS
   const stopWaitMs = options.stopWaitMs ?? STOP_WAIT_MS
   const refreshMs = options.refreshMs ?? REFRESH_MS
+  const undoMs = options.undoMs ?? UNDO_MS
   // Set from onStop to onStart: Kothar is quitting or Processes was turned off, so whatever ends was stopped by Kothar.
   let ending = false
   // Per space, in the order they started.
@@ -191,16 +207,165 @@ export function createProcessesExtension(
     for (const chat of host.chats()) if (chat.id === spaceId || chat.parentId === spaceId) host.refresh(chat.id)
   }
   const changed = (host: ExtensionHost, spaceId: string, now = true) => {
-    if (now) return redraw(host, spaceId)
+    if (now) {
+      persist(host, spaceId)
+      return redraw(host, spaceId)
+    }
     if (!pending.has(spaceId)) pending.set(spaceId, setTimeout(() => redraw(host, spaceId), refreshMs))
   }
 
   const listOf = (spaceId: string) => spaces.get(spaceId) ?? []
   const logDir = (host: ExtensionHost, spaceId: string) => join(host.storage.dir, spaceId)
 
+  // Spaces whose list file has been read this run, deleted spaces whose files are going, and per space the names of
+  // the processes Kothar's quitting stopped, for the one note onStart adds.
+  const loaded = new Set<string>()
+  const gone = new Set<string>()
+  const toNote = new Map<string, string[]>()
+  let started = false
+  // The host the lists were read for: another (a second core in the same process, as a test's) starts afresh.
+  let lastHost: ExtensionHost | undefined
+
+  // Writes the space's list, without output or handles, over the last one.
+  const persist = (host: ExtensionHost, spaceId: string) => {
+    if (!loaded.has(spaceId) || gone.has(spaceId)) return
+    const processes = listOf(spaceId).map((p) => ({
+      id: p.id,
+      name: p.name,
+      command: p.command,
+      cwd: p.cwd,
+      startedBy: p.startedBy,
+      status: p.status,
+      code: p.code,
+      startedAt: p.startedAt,
+      endedAt: p.endedAt,
+      port: p.port,
+      url: p.url,
+      exact: p.exact,
+      halted: p.halted,
+      quit: p.quit,
+    }))
+    if (!processes.length && !existsSync(logDir(host, spaceId))) return
+    try {
+      const file = join(logDir(host, spaceId), LIST_FILE)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(`${file}.tmp`, JSON.stringify({ next: counters.get(spaceId) ?? 0, processes }))
+      renameSync(`${file}.tmp`, file)
+    } catch {
+      // A list that can't be written (the space went) is only lost for the next start.
+    }
+  }
+
+  // The last lines of a log file, as a running process keeps them in memory.
+  const logTail = (path: string) => {
+    try {
+      const fd = openSync(path, 'r')
+      try {
+        const size = fstatSync(fd).size
+        const from = Math.max(0, size - READ_BACK_BYTES)
+        const bytes = Buffer.alloc(size - from)
+        readSync(fd, bytes, 0, bytes.length, from)
+        const lines = plain(bytes.toString('utf8')).split('\n')
+        if (from > 0) lines.shift()
+        if (lines.at(-1) === '') lines.pop()
+        const cut = lines.flatMap((line) =>
+          line.length <= LINE_MAX_CHARS ? [line] : Array.from({ length: Math.ceil(line.length / LINE_MAX_CHARS) }, (_, i) => line.slice(i * LINE_MAX_CHARS, (i + 1) * LINE_MAX_CHARS)),
+        )
+        return cut.slice(-TAIL_LINES)
+      } finally {
+        closeSync(fd)
+      }
+    } catch {
+      return []
+    }
+  }
+
+  const modified = (path: string) => {
+    try {
+      return statSync(path).mtimeMs
+    } catch {
+      return undefined
+    }
+  }
+
+  // Reads the space's list from its file, once a run. A process listed as running (or still running when Processes
+  // stopped) was stopped by Kothar quitting: it's listed as stopped, to run again only when someone asks. Logs with no
+  // list beside them are left from a run before lists were kept, and go.
+  const load = (host: ExtensionHost, spaceId: string) => {
+    if (loaded.has(spaceId) || gone.has(spaceId)) return
+    loaded.add(spaceId)
+    // A host with no storage (a test's) keeps lists in memory only.
+    if (typeof host.storage?.dir !== 'string') return loaded.delete(spaceId), undefined
+    const dir = logDir(host, spaceId)
+    let data: { next?: unknown; processes?: unknown } | undefined
+    try {
+      data = JSON.parse(readFileSync(join(dir, LIST_FILE), 'utf8'))
+    } catch {
+      data = undefined
+    }
+    if (!data || !Array.isArray(data.processes)) {
+      if (!spaces.has(spaceId)) rmSync(dir, { recursive: true, force: true })
+      return
+    }
+    const quit: string[] = []
+    let next = typeof data.next === 'number' ? data.next : 0
+    const list: Proc[] = []
+    for (const saved of data.processes as Record<string, unknown>[]) {
+      const { id, name, command, cwd, startedAt } = saved
+      if (typeof id !== 'string' || typeof name !== 'string' || typeof command !== 'string' || typeof cwd !== 'string' || typeof startedAt !== 'number') continue
+      if (!/^p\d+$/.test(id) || list.some((p) => p.id === id)) continue
+      next = Math.max(next, Number(id.slice(1)))
+      const stoppedByQuit = saved.status === 'running' || saved.halted === true
+      if (stoppedByQuit) quit.push(name)
+      const status: Status = stoppedByQuit ? 'stopped' : saved.status === 'exited' ? 'exited' : 'stopped'
+      const log = join(dir, `${id}.log`)
+      const endedAt = typeof saved.endedAt === 'number' ? saved.endedAt : (modified(log) ?? startedAt)
+      const proc: Proc = {
+        id,
+        name,
+        command,
+        cwd,
+        spaceId,
+        startedBy: typeof saved.startedBy === 'string' ? saved.startedBy : '',
+        status,
+        ...(status === 'exited' && { code: typeof saved.code === 'number' ? saved.code : null }),
+        startedAt,
+        endedAt,
+        ...(typeof saved.port === 'number' && typeof saved.url === 'string' && { port: saved.port, url: saved.url, exact: saved.exact === true }),
+        ...((stoppedByQuit || saved.quit === true) && { quit: true }),
+        lines: logTail(log),
+        partial: '',
+        log,
+        ...endable(),
+      }
+      proc.end()
+      list.push(proc)
+    }
+    counters.set(spaceId, Math.max(counters.get(spaceId) ?? 0, next))
+    spaces.set(spaceId, [...list, ...listOf(spaceId)])
+    if (quit.length) toNote.set(spaceId, quit)
+    persist(host, spaceId)
+    if (started) flushNotes(host)
+  }
+
+  // One note per space that had processes running when Kothar quit, linking to its Processes tab.
+  const flushNotes = (host: ExtensionHost) => {
+    for (const [spaceId, names] of toNote) {
+      toNote.delete(spaceId)
+      const chat = host.chat(spaceId)
+      if (!chat || chat.archived) continue
+      const text =
+        names.length === 1
+          ? `${names[0]} stopped when Kothar quit`
+          : `${names.length} processes stopped when Kothar quit: ${names.join(', ')}`
+      host.note(spaceId, text, { panel: PANEL })
+    }
+  }
+
   const spaceOf = (host: ExtensionHost, caller: ChatSummary): SpaceDetail & { workDir: string } => {
     const space = host.space(caller.id)
     if (!space?.workDir) throw new Error('Processes run in a space’s work folder, and this chat has none')
+    load(host, space.id)
     return space as SpaceDetail & { workDir: string }
   }
 
@@ -316,7 +481,7 @@ export function createProcessesExtension(
       // A process that failed on its own, or was killed from outside Kothar (out of memory, kill -9), is worth a line
       // in the space. One Kothar stopped isn't.
       const line = proc.status === 'exited' && host.chat(proc.spaceId) ? endNote(proc.name, code) : undefined
-      if (line) host.note(proc.spaceId, line, { panel: PANEL })
+      if (line) host.note(proc.spaceId, line, { panel: PANEL, action: { name: 'open', value: proc.id } })
       // notify: 'exit' wakes the chat that asked, with what it printed, as a worker's report wakes its lead: on its own
       // exit, not when someone stopped it, and only while that chat is still there.
       if (proc.notify && proc.status === 'exited' && host.chat(proc.notify)) {
@@ -357,8 +522,6 @@ export function createProcessesExtension(
   const start = async (host: ExtensionHost, space: SpaceDetail, spec: Spec) => {
     const list = listOf(space.id)
     checkFree(space.id, spec)
-    // A space's first process this run clears logs left from the last.
-    if (!spaces.has(space.id)) rmSync(logDir(host, space.id), { recursive: true, force: true })
     mkdirSync(logDir(host, space.id), { recursive: true })
     const n = (counters.get(space.id) ?? 0) + 1
     counters.set(space.id, n)
@@ -405,7 +568,7 @@ export function createProcessesExtension(
       const mark = '--- restarted ---\n'
       writeLog(proc, mark)
       addLines(proc, mark)
-      for (const key of ['code', 'endedAt', 'port', 'url', 'exact'] as const) delete proc[key]
+      for (const key of ['code', 'endedAt', 'port', 'url', 'exact', 'quit', 'halted'] as const) delete proc[key]
       Object.assign(proc, { status: 'running', startedAt: now(), ...endable() })
       try {
         await launch(host, proc)
@@ -420,13 +583,36 @@ export function createProcessesExtension(
     }
   }
 
-  // Ended processes leave the list, with their logs.
-  const clear = (spaceId: string) => {
+  // Per space, the processes Clear ended took off the list, kept with their logs until Undo's time runs out.
+  const cleared = new Map<string, { procs: Proc[]; order: string[]; timer: ReturnType<typeof setTimeout> }>()
+
+  const forget = (spaceId: string) => {
+    const held = cleared.get(spaceId)
+    if (!held) return
+    clearTimeout(held.timer)
+    cleared.delete(spaceId)
+    held.procs.forEach(removeLogs)
+  }
+
+  // Ended processes leave the list at once; their logs go when Undo is no longer offered.
+  const clear = (host: ExtensionHost, spaceId: string) => {
+    forget(spaceId)
     const list = listOf(spaceId)
-    for (const proc of list.filter((p) => p.status !== 'running')) {
-      removeLogs(proc)
-      list.splice(list.indexOf(proc), 1)
-    }
+    const procs = list.filter((p) => p.status !== 'running')
+    if (!procs.length) return
+    const order = list.map((p) => p.id)
+    spaces.set(spaceId, list.filter((p) => p.status === 'running'))
+    const timer = setTimeout(() => (forget(spaceId), changed(host, spaceId)), undoMs)
+    cleared.set(spaceId, { procs, order, timer })
+  }
+
+  const undoClear = (spaceId: string) => {
+    const held = cleared.get(spaceId)
+    if (!held) return
+    clearTimeout(held.timer)
+    cleared.delete(spaceId)
+    const rank = (p: Proc) => (held.order.includes(p.id) ? held.order.indexOf(p.id) : Infinity)
+    spaces.set(spaceId, [...listOf(spaceId), ...held.procs].sort((a, b) => rank(a) - rank(b)))
   }
 
   const summary = (proc: Proc) => ({
@@ -439,6 +625,7 @@ export function createProcessesExtension(
     startedBy: proc.startedBy,
     [proc.status === 'running' ? 'uptime' : 'ran']: duration((proc.endedAt ?? now()) - proc.startedAt),
     ...(proc.url && { url: proc.url }),
+    ...(proc.quit && proc.status === 'stopped' && { stoppedWhen: 'Kothar quit' }),
   })
 
   const tail = (proc: Proc, lines: number) => {
@@ -446,7 +633,11 @@ export function createProcessesExtension(
     return lines > 0 ? all.slice(-lines).join('\n') : ''
   }
 
-  const spaceIdOf = (host: ExtensionHost, chatId: string) => host.space(chatId)?.id
+  const spaceIdOf = (host: ExtensionHost, chatId: string) => {
+    const id = host.space(chatId)?.id
+    if (id !== undefined) load(host, id)
+    return id
+  }
 
   const ended = (proc: Proc): { text: string; tone: ExtensionTone; hint: string } | undefined => {
     if (proc.status === 'running' && (proc.stopping || proc.restarting)) {
@@ -455,6 +646,9 @@ export function createProcessesExtension(
     }
     if (proc.status === 'running') return undefined
     const ran = duration((proc.endedAt ?? now()) - proc.startedAt)
+    if (proc.status === 'stopped' && proc.quit) {
+      return { text: 'stopped when Kothar quit', tone: 'faint', hint: `Ran ${ran} before Kothar quit. Run again starts it.` }
+    }
     if (proc.status === 'stopped') return { text: 'stopped', tone: 'faint', hint: `Stopped after ${ran}` }
     if (typeof proc.code !== 'number') return { text: 'killed', tone: 'faint', hint: `Killed after ${ran}` }
     const failed = proc.code !== 0
@@ -471,11 +665,30 @@ export function createProcessesExtension(
       // The UI ticks it, so a quiet process's uptime stays current without the panel being sent again.
       ...(proc.status === 'running' && { since: proc.startedAt }),
       ...(end && { badges: [end] }),
-      ...(proc.url && { link: { text: `localhost:${proc.port}`, url: proc.url } }),
+      // Under the name, so every row's Stop or Run again ends the row; the popup links it.
+      ...(proc.url && proc.status === 'running' && { description: `localhost:${proc.port}` }),
       selected: open,
+      // The tab is a menu: the output opens in a popup, never under the row.
       action: { name: 'open', value: proc.id },
-      hint: open ? 'Hide its output' : 'Show its output',
+      popup: OUTPUT,
+      hint: 'Open its output',
+      ...(proc.status === 'running' && !proc.stopping && { button: { label: 'Stop', action: { name: 'stop', value: proc.id }, hint: 'Stop it and everything it started' } }),
+      ...(proc.status === 'stopped' && proc.quit && !proc.restarting && { button: { label: 'Run again', action: { name: 'restart', value: proc.id }, hint: `Run ${proc.command} again` } }),
     }
+  }
+
+  // The line under the output popup's heading: its status as the row's badge says it, how long it has run or ran, and
+  // its address while it runs.
+  const statusOf = (proc: Proc): ExtensionView => {
+    const end = ended(proc)
+    const children: ExtensionView[] = [
+      end ? { type: 'badge', ...end } : { type: 'badge', text: 'running', tone: 'success', hint: 'Still running' },
+      proc.status === 'running'
+        ? { type: 'elapsed', since: proc.startedAt, mono: true, small: true, tone: 'muted', hint: 'How long it has run' }
+        : { type: 'text', text: `ran ${duration((proc.endedAt ?? now()) - proc.startedAt)}`, tone: 'muted', small: true },
+      ...(proc.url && proc.status === 'running' ? [{ type: 'link', text: `localhost:${proc.port}`, url: proc.url } as const] : []),
+    ]
+    return { type: 'row', children }
   }
 
   const detailOf = (proc: Proc, chatId: string): ExtensionView => {
@@ -490,7 +703,7 @@ export function createProcessesExtension(
       ...(proc.status === 'running' && !proc.stopping ? [stopButton] : []),
       {
         type: 'button',
-        label: 'Restart',
+        label: proc.status === 'running' ? 'Restart' : 'Run again',
         action: { name: 'restart', value: proc.id },
         hint: proc.status === 'running' ? 'Stop it, then run the same command again' : 'Run the same command again',
       },
@@ -517,7 +730,7 @@ export function createProcessesExtension(
         { type: 'row', children: buttons },
         ...(failed?.proc === proc.id ? [{ type: 'text', text: failed.error, tone: 'error', small: true } as const] : []),
         output.trim()
-          ? { type: 'code', text: output, maxLines: PANEL_LINES, follow: true }
+          ? { type: 'code', text: output, maxLines: PANEL_LINES, follow: true, fill: true }
           : { type: 'empty', text: 'No output yet' },
       ],
     }
@@ -567,9 +780,34 @@ export function createProcessesExtension(
   const panelView = (spaceId: string, chatId: string, host: ExtensionHost): ExtensionView => {
     const list = listOf(spaceId)
     const extensionRows = extensionRowsOf(host, spaceId, chatId)
-    if (!list.length && !extensionRows.length) return { type: 'empty', text: 'No processes' }
+    const held = cleared.get(spaceId)
+    const undoRow: ExtensionView[] = held
+      ? [
+          {
+            type: 'row',
+            justify: 'between',
+            children: [
+              {
+                type: 'text',
+                text: `Cleared ${held.procs.length} ended ${held.procs.length === 1 ? 'process' : 'processes'}`,
+                tone: 'muted',
+                small: true,
+              },
+              {
+                type: 'button',
+                label: 'Undo',
+                action: { name: 'undo-clear' },
+                hint: 'Put them back in the list, with their logs',
+              },
+            ],
+          },
+        ]
+      : []
+    if (!list.length && !extensionRows.length && !held) return { type: 'empty', text: 'No processes' }
     const open = selected.get(chatId)
-    const children: ExtensionView[] = [...extensionRows]
+    const failed = actionErrors.get(chatId)
+    const missing: ExtensionView[] = failed?.proc === '' ? [{ type: 'text', text: failed.error, tone: 'muted', small: true }] : []
+    const children: ExtensionView[] = [...missing, ...undoRow, ...extensionRows]
     if (list.some((p) => p.status !== 'running')) {
       const clearButton: ExtensionView = {
         type: 'button',
@@ -580,11 +818,58 @@ export function createProcessesExtension(
       }
       children.push({ type: 'row', justify: 'end', children: [clearButton] })
     }
-    for (const proc of list) {
-      children.push({ type: 'list', label: proc.name, items: [rowOf(proc, proc.id === open)] })
-      if (proc.id === open) children.push(detailOf(proc, chatId))
-    }
+    if (list.length) children.push({ type: 'list', label: 'Processes', items: list.map((proc) => rowOf(proc, proc.id === open)) })
+    if (failed && list.some((p) => p.id === failed.proc)) children.push({ type: 'text', text: failed.error, tone: 'error', small: true })
     return { type: 'stack', gap: 'normal', children }
+  }
+
+  // The output popup: the process its row opened, with its command, buttons and log.
+  const outputView = (spaceId: string, chatId: string): ExtensionView => {
+    const proc = listOf(spaceId).find((p) => p.id === selected.get(chatId))
+    if (!proc) return { type: 'empty', text: 'Pick a process in the Processes tab to see its output.' }
+    return { type: 'stack', gap: 'normal', children: [{ type: 'stack', gap: 'tight', children: [{ type: 'heading', text: proc.name }, statusOf(proc)] }, detailOf(proc, chatId)] }
+  }
+
+  // What the tab and the output popup do: the same buttons in both.
+  const onPanelAction = async (action: ExtensionAction, chat: ChatDetail, { host }: ExtensionContext) => {
+    const spaceId = spaceIdOf(host, chat.id)
+    if (spaceId === undefined) return
+    actionErrors.delete(chat.id)
+    if (action.name === 'extension') {
+      const { extension, key, action: name } = (action.value ?? {}) as Record<string, string>
+      return host.processAction(spaceId, String(extension), String(key), String(name)).catch((error: unknown) => {
+        actionErrors.set(chat.id, { proc: `${extension}:${key}`, error: messageOf(error) })
+      })
+    }
+    if (action.name === 'clear') {
+      clear(host, spaceId)
+      return changed(host, spaceId)
+    }
+    if (action.name === 'undo-clear') {
+      undoClear(spaceId)
+      return changed(host, spaceId)
+    }
+    const proc = listOf(spaceId).find((p) => p.id === action.value)
+    if (!proc) {
+      // A note's link to a process cleared since.
+      if (action.name === 'open') actionErrors.set(chat.id, { proc: '', error: 'That process is no longer listed.' })
+      return
+    }
+    if (action.name === 'terminal') {
+      await host.openTerminal(proc.cwd).catch((error: unknown) => {
+        actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
+      })
+    } else if (action.name === 'open') {
+      // Its row: the output popup opens on it.
+      selected.set(chat.id, proc.id)
+    } else if (action.name === 'stop') {
+      stop(proc)
+    } else if (action.name === 'restart') {
+      selected.set(chat.id, proc.id)
+      await restart(host, proc).catch((error: unknown) => {
+        actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
+      })
+    }
   }
 
   const extension: Extension = {
@@ -593,7 +878,7 @@ export function createProcessesExtension(
     description:
       'Lets agents run dev servers, watchers and other long-running commands that keep going between messages. ' +
       'They belong to the space, not the chat that started them, and stop when you or an agent stops them, the ' +
-      'space is deleted or archived, or Kothar quits.',
+      'space is deleted or archived, or Kothar quits. After a restart, the ones Kothar stopped are listed with Run again.',
     enabledByDefault: true,
     // Engines' own background shells (Claude Code's Monitor) die with the session; start_process with notify stands in.
     replaces: ['background-shell'],
@@ -700,49 +985,30 @@ export function createProcessesExtension(
       {
         id: PANEL,
         title: 'Processes',
+        icon: 'terminal',
         // Only once the space has run something: the panel is crowded enough.
         shown(chat, { host }) {
           const spaceId = spaceIdOf(host, chat.id)
           return (
-            chat.keepsContext && spaceId !== undefined && (listOf(spaceId).length > 0 || host.processes(spaceId).length > 0)
+            chat.keepsContext && spaceId !== undefined && (listOf(spaceId).length > 0 || cleared.has(spaceId) || host.processes(spaceId).length > 0)
           )
         },
         render(chat, { host }) {
           const spaceId = spaceIdOf(host, chat.id)
           return spaceId === undefined ? { type: 'empty', text: 'No processes' } : panelView(spaceId, chat.id, host)
         },
-        async onAction(action, chat, { host }) {
+        onAction: (action, chat, context) => onPanelAction(action, chat, context),
+      },
+      {
+        id: OUTPUT,
+        title: 'Process output',
+        icon: 'terminal',
+        placement: 'popup',
+        render(chat, { host }) {
           const spaceId = spaceIdOf(host, chat.id)
-          if (spaceId === undefined) return
-          actionErrors.delete(chat.id)
-          if (action.name === 'extension') {
-            const { extension, key, action: name } = (action.value ?? {}) as Record<string, string>
-            return host.processAction(spaceId, String(extension), String(key), String(name)).catch((error: unknown) => {
-              actionErrors.set(chat.id, { proc: `${extension}:${key}`, error: messageOf(error) })
-            })
-          }
-          if (action.name === 'clear') {
-            clear(spaceId)
-            return changed(host, spaceId)
-          }
-          const proc = listOf(spaceId).find((p) => p.id === action.value)
-          if (!proc) return
-          if (action.name === 'terminal') {
-            await host.openTerminal(proc.cwd).catch((error: unknown) => {
-              actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
-            })
-          } else if (action.name === 'open') {
-            if (selected.get(chat.id) === proc.id) selected.delete(chat.id)
-            else selected.set(chat.id, proc.id)
-          } else if (action.name === 'stop') {
-            stop(proc)
-          } else if (action.name === 'restart') {
-            selected.set(chat.id, proc.id)
-            await restart(host, proc).catch((error: unknown) => {
-              actionErrors.set(chat.id, { proc: proc.id, error: messageOf(error) })
-            })
-          }
+          return spaceId === undefined ? { type: 'empty', text: 'No processes' } : outputView(spaceId, chat.id)
         },
+        onAction: (action, chat, context) => onPanelAction(action, chat, context),
       },
     ],
     // The rows another extension lists here changed; the tab may need to appear too.
@@ -750,11 +1016,34 @@ export function createProcessesExtension(
       changed(host, spaceId)
     },
     // onStop is only called for an extension that started.
-    onStart() {
+    // Reads each space's list and notes in each space whose processes Kothar's quitting stopped. Processes stopped by
+    // turning the extension off and on again are just stopped.
+    onStart({ host }) {
       ending = false
+      started = true
+      if (lastHost !== undefined && lastHost !== host) {
+        for (const state of [spaces, counters, selected, actionErrors, loaded, gone, toNote]) state.clear()
+      }
+      lastHost = host
+      for (const [spaceId, list] of spaces) {
+        if (!list.some((p) => p.halted)) continue
+        for (const proc of list) delete proc.halted
+        persist(host, spaceId)
+      }
+      for (const chat of host.chats()) if (chat.parentId === undefined) load(host, chat.id)
+      flushNotes(host)
+      for (const spaceId of spaces.keys()) if (listOf(spaceId).length) redraw(host, spaceId)
     },
-    onStop() {
+    // Marks what still runs as halted on disk first, in case Kothar is gone before the processes' exits are heard.
+    onStop({ host }) {
       ending = true
+      started = false
+      for (const spaceId of [...cleared.keys()]) forget(spaceId)
+      for (const [spaceId, list] of spaces) {
+        const running = list.filter((p) => p.status === 'running')
+        for (const proc of running) proc.halted = true
+        if (running.length) persist(host, spaceId)
+      }
     },
     onChatArchived(chat, archived) {
       if (archived && chat.parentId === undefined) stopSpace(chat.id)
@@ -763,8 +1052,11 @@ export function createProcessesExtension(
       selected.delete(chat.id)
       actionErrors.delete(chat.id)
       if (chat.parentId !== undefined) return
+      gone.add(chat.id)
+      toNote.delete(chat.id)
       clearTimeout(pending.get(chat.id))
       pending.delete(chat.id)
+      forget(chat.id)
       stopSpace(chat.id)
       // Its logs go once everything in it has ended.
       const list = listOf(chat.id)

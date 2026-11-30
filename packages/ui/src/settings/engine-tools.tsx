@@ -9,7 +9,7 @@
 // has a match without remembering it, and search (revealSetting) opens the way to one tool the same way.
 import { useState, type ReactNode } from 'react'
 import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings, ToolGroup } from '@kothar/core/shared'
-import { Button, GROUP, Hint, Switch } from '../controls.tsx'
+import { Button, GROUP, Hint, showToast, Switch } from '../controls.tsx'
 import { SettingRow } from './rows.tsx'
 import { engineToolAnchor, TOOL_GROUP_LABELS } from './search.ts'
 
@@ -256,6 +256,19 @@ function setAll(send: Send, engine: string, tools: EngineToolRow[], on: boolean)
   }
 }
 
+/** Puts an engine's tools back to their defaults, with an Undo that sets the user's choices again. */
+function resetTools(send: Send, engine: EngineToolsSettings['engines'][number]) {
+  const yours = engine.tools.filter((tool) => tool.saved)
+  send({ type: 'engineTools.reset', engine: engine.engine })
+  showToast({
+    message: `${engine.name}'s tools: back to the defaults`,
+    action: {
+      label: 'Undo',
+      run: () => yours.forEach((tool) => send({ type: 'engineTools.setTool', engine: engine.engine, tool: tool.name, on: tool.on })),
+    },
+  })
+}
+
 function EngineToolsSection({ engine, all, filter, connected, send }: SectionProps) {
   const live = all && engine.enabled
   const changed = engine.tools.some((tool) => tool.saved)
@@ -322,7 +335,7 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
                 size="small"
                 variant="ghost"
                 disabled={!connected}
-                onClick={() => send({ type: 'engineTools.reset', engine: engine.engine })}
+                onClick={() => resetTools(send, engine)}
               >
                 Reset to defaults
               </Button>

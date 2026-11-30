@@ -1,26 +1,31 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard } from '@kothar/extension-api'
-import { Fragment, useContext, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
-import { Chevron, CopyBlock, CopyButton, ErrorText, MOTION } from '../controls.tsx'
+import { Button, Chevron, CopyBlock, CopyButton, ErrorText, MOTION } from '../controls.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
+import { splitByRefs } from '../file-refs.ts'
+import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
+import { useShortcuts } from '../shortcuts.ts'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { rawArguments, toolLabel } from '../tool-labels.ts'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
-import type { ChatView, Item, PanelView } from '../state.ts'
+import { failedStep, type ChatView, type Item, type PanelView } from '../state.ts'
 import { SentAttachment } from './attachments.tsx'
 import { MessageActions } from './message-actions.tsx'
 import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, type MessageMenuItem } from './message-menu.tsx'
 import { detailsFor, MessageDetails } from './message-details.tsx'
-import { ASSISTANT, BODY, Dots, Row } from './parts.tsx'
+import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
+import { ReplyActionsScope } from './reply-actions.tsx'
+import { errorWords } from './error-words.ts'
 
 const INTERRUPTED = 'Interrupted'
 
@@ -29,10 +34,88 @@ const TOOL_INPUT = 'min-w-0 flex-1 truncate font-mono text-sm leading-[normal] t
 // A known Kothar tool: a plain label, what it was about, and its real name kept in view beside them.
 const TOOL_LABEL = 'shrink-0 text-sm leading-[normal] font-semibold'
 const TOOL_DETAIL = 'min-w-0 flex-1 truncate text-sm leading-[normal] text-muted'
-const TOOL_REAL_NAME = 'min-w-0 max-w-[45%] shrink truncate font-mono text-xs leading-[normal] text-faint'
+const TOOL_REAL_NAME = `${BODY} border-t pl-26 font-mono text-xs text-faint`
+const TOOL_STATE_WORDS = { waiting: 'Waiting for approval', error: 'Failed', stopped: 'Stopped' }
 const TOOL_STATES: Record<string, string> = {
   waiting: 'text-amber',
   error: 'text-red',
+}
+const STATE_MARK = 'flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current'
+
+const MCP_TOOL = /^mcp__.+?__(.+)$/
+
+/** A readable name for a tool an MCP server offers (mcp__github__get_pull_request: "Get pull request"). */
+export function mcpToolTitle(name: string): string | undefined {
+  const bare = MCP_TOOL.exec(name)?.[1]?.replace(/[_-]+/g, ' ').trim()
+  return bare ? bare[0]!.toUpperCase() + bare.slice(1) : undefined
+}
+
+/** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
+const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
+
+/** Whether this thinking is still arriving: the newest item of a running turn. */
+const thinkingNow = (chat: ChatView, item: Item) => chat.items.at(-1) === item && chat.status === 'running'
+
+/**
+ * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
+ * switchAccount: opens Settings at the engine's accounts, for a usage limit.
+ */
+export type FailedTurnActions = { entry: number; resetsAt?: string; retry?: () => void; switchAccount?: () => void }
+
+/** Try again (Send again after a Stop), and Switch account beside it for a usage limit. */
+function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
+  const { retry, switchAccount } = actions
+  if (!retry) return null
+  return (
+    <div className="flex flex-wrap items-center gap-6" data-retry>
+      <Button size="small" onClick={retry}>
+        {stopped ? 'Send again' : 'Try again'}
+      </Button>
+      {switchAccount && (
+        <Button size="small" variant="ghost" onClick={switchAccount}>
+          Switch account
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A turn's error: a plain sentence, with the engine's own words folded under it. live: it just arrived in this view,
+ * so screen readers announce it; one loaded from history isn't. failed: set on the chat's latest failed turn only.
+ */
+function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions }) {
+  const [announce] = useState(live)
+  const { sentence, details } = errorWords(item.text, item.errorKind, failed?.resetsAt)
+  if (sentence === INTERRUPTED) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-8 text-sm text-muted">
+        {sentence}
+        {failed && <RetryButtons stopped actions={failed} />}
+      </div>
+    )
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
+      <ErrorText>{sentence}</ErrorText>
+      {failed?.retry && (
+        <div className="ml-15">
+          <RetryButtons stopped={false} actions={failed} />
+        </div>
+      )}
+      {details && (
+        <details className="group ml-15 min-w-0">
+          <summary className="flex min-h-24 w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
+            <Chevron />
+            Details
+          </summary>
+          <CopyBlock label="Copy error" text={details} className="mt-6">
+            <pre className={`${BODY} rounded border bg-bg pr-40 pl-10 whitespace-pre-wrap wrap-anywhere`}>{details}</pre>
+          </CopyBlock>
+        </details>
+      )}
+    </div>
+  )
 }
 
 /** How a streamed text is named across elements and where it starts typing; undefined shows it whole. */
@@ -45,6 +128,13 @@ function Revealed({ item, revealOf, children }: RevealedProps) {
   const reveal = revealOf?.(item)
   const text = useReveal(reveal?.key ?? '', item.text, reveal?.from ?? 'none', !!reveal)
   return text === item.text ? children(text) : <NoFileLinks>{children(text)}</NoFileLinks>
+}
+
+/** Whether the reply is the chat's last word: its newest reply, nothing sent after it, and its turn over. */
+function isLatestReply(chat: ChatView, item: Item) {
+  if (chat.status !== 'idle') return false
+  const at = chat.items.findLastIndex((i) => i.kind === 'text')
+  return chat.items[at] === item && !chat.items.slice(at + 1).some((i) => i.kind === 'user')
 }
 
 type ItemProps = {
@@ -71,17 +161,26 @@ type ItemProps = {
   detailViews?: Record<string, PanelView>
   // Extensions' live cards the chat can draw now (ExtensionNoteView); their views are in detailViews.
   noteViews?: readonly NoteViewInfo[]
+  failed?: FailedTurnActions
 }
 
-/** An extension's note drawn as a card, such as an artifact an agent made: click to open it in the extension's panel. */
-function NoteCard({ card, text, open }: { card: ExtensionNoteCard; text: string; open?: () => void }) {
+/**
+ * An extension's note drawn as a card, such as an artifact an agent made, wearing the extension's icon: click to open it
+ * in the extension's panel.
+ */
+function NoteCard({ card, text, extension, open }: { card: ExtensionNoteCard; text: string; extension?: string; open?: () => void }) {
+  const icon = useExtensionIcon(extension)
   const body = (
     <>
-      <span aria-hidden="true" className="grid size-32 shrink-0 place-items-center rounded bg-raised text-muted">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
-          <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
-          <path d="M5 6h6M5 8.5h6M5 11h3.5" />
-        </svg>
+      <span aria-hidden="true" className="grid size-32 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
+        {icon ? (
+          <PanelIcon icon={icon} title={card.title} />
+        ) : (
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+            <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
+            <path d="M5 6h6M5 8.5h6M5 11h3.5" />
+          </svg>
+        )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex min-w-0 items-center gap-6">
@@ -133,7 +232,7 @@ function ReportCard({ item, chatId, at, open, actions, review }: ReportProps) {
       <div className="flex min-w-0 items-center gap-6 text-sm text-muted">
         <button
           type="button"
-          className="group -ml-4 flex h-20 items-center rounded px-4 hover:bg-raised"
+          className="group -ml-4 flex h-24 min-w-24 items-center justify-center rounded px-4 hover:bg-raised"
           aria-label={shown ? 'Fold report' : 'Unfold report'}
           aria-expanded={shown}
           data-open={shown || undefined}
@@ -177,11 +276,13 @@ type UserItemProps = {
   send: (m: ClientMessage) => void
   menu: (className: string | undefined, more: MessageMenuItem[]) => ReactNode
   actions: ReactNode
+  // The marks extensions keep on the message (a pin), drawn against its bubble.
+  marks: ReactNode
   details: ReactNode
 }
 
 /** The user's message: its attachments, its text, and Edit (in place), Undo (the last one) and Delete in its ⋯. */
-function UserItem({ item, chat, contextItems, connected, send, menu, actions, details }: UserItemProps) {
+function UserItem({ item, chat, contextItems, connected, send, menu, actions, marks, details }: UserItemProps) {
   const [editing, setEditing] = useState(false)
   const { entry } = item
   const more =
@@ -218,6 +319,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, de
               {actions}
               {menu('mt-6', more)}
               <CopyButton label="Copy message" text={item.text} className="mt-6" />
+              {marks}
               <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]">
                 <UserText text={item.text} />
               </div>
@@ -230,10 +332,92 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, de
   )
 }
 
+export const MESSAGE_KINDS: readonly Item['kind'][] = ['user', 'text', 'report']
+
+/**
+ * Takes the newest message's place in the transcript for the "Go to the newest message" shortcut, which focuses that
+ * message's row and brings it into view.
+ */
+function NewestMessageKey() {
+  const mark = useRef<HTMLSpanElement>(null)
+  useShortcuts({
+    newestMessage: () => {
+      const row = mark.current?.closest<HTMLElement>('[data-item-kind]')
+      if (!row) return
+      if (!row.hasAttribute('tabindex')) row.tabIndex = -1
+      row.focus({ preventScroll: true, focusVisible: true })
+      row.scrollIntoView({ block: 'nearest' })
+    },
+  })
+  return <span ref={mark} hidden data-newest-message />
+}
+
+const STEP_LIST = 'mt-2 mb-2 ml-13 flex flex-col gap-2 border-l-2 pl-12 text-text'
+
+/** "8 steps · 2 failed": the failures in red and in words, read as "8 steps, 2 failed". */
+function StepCounts({ total, failed }: { total: number; failed: number }) {
+  return (
+    <span className="flex min-w-0 items-center gap-6">
+      <span>{total} steps</span>
+      {failed > 0 && (
+        <>
+          <span aria-hidden="true" className="text-faint">
+            ·
+          </span>
+          <span className="sr-only">, </span>
+          <span className={`${STATE_MARK} text-red`} data-failed-count>
+            {failed} failed
+          </span>
+        </>
+      )}
+    </span>
+  )
+}
+
+/** A turn's steps folded into one row with their counts; failed steps stay in view under it while it's folded. */
+export function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
+  const failed = steps.flatMap((item, i) => (failedStep(item) ? [{ item, i }] : []))
+  return (
+    <Row
+      quiet
+      summary={<StepCounts total={steps.length} failed={failed.length} />}
+      closed={
+        failed.length > 0 && (
+          <InSteps.Provider value>
+            <div className={STEP_LIST} data-failed-steps>
+              {failed.map(({ item, i }) => (
+                <ItemView key={i} item={item} {...props} />
+              ))}
+            </div>
+          </InSteps.Provider>
+        )
+      }
+    >
+      <InSteps.Provider value>
+        <div className={STEP_LIST}>
+          {steps.map((item, i) => (
+            <ItemView key={i} item={item} {...props} />
+          ))}
+        </div>
+      </InSteps.Provider>
+    </Row>
+  )
+}
+
 export function ItemView(props: ItemProps) {
-  const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel } = props
+  const newest = MESSAGE_KINDS.includes(props.item.kind) && props.chat.items.findLast((i) => MESSAGE_KINDS.includes(i.kind)) === props.item
+  return (
+    <>
+      {newest && <NewestMessageKey />}
+      <ItemBody {...props} />
+    </>
+  )
+}
+
+function ItemBody(props: ItemProps) {
+  const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel, failed } = props
   const promptProps = { chat, connected, send, space, select }
-  const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string) =>
+  const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string, only: 'marked' | 'unmarked' = 'unmarked') =>
     props.messageActions?.length ? (
       <MessageActions
         actions={props.messageActions}
@@ -243,6 +427,7 @@ export function ItemView(props: ItemProps) {
         connected={connected}
         send={send}
         className={className}
+        only={only}
       />
     ) : null
   // The ⋯ with what the user can do to the message itself.
@@ -272,6 +457,7 @@ export function ItemView(props: ItemProps) {
             review={branch && <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />}
             actions={
               <>
+                {actions('work', item.entry, undefined, 'marked')}
                 {actions('work', item.entry)}
                 {menu('work', item.entry, 'More for this report')}
               </>
@@ -291,6 +477,7 @@ export function ItemView(props: ItemProps) {
           send={send}
           menu={(className, more) => menu('user', item.entry, 'More for this message', className, more)}
           actions={actions('user', item.entry, 'mt-6')}
+          marks={actions('user', item.entry, 'mt-6', 'marked')}
           details={details('user', item.entry)}
         />
       )
@@ -299,10 +486,17 @@ export function ItemView(props: ItemProps) {
         // Wraps so Copy and the extensions' buttons sit in one line under the reply, all children of what's hovered.
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <div className="w-full min-w-0">
-            <Revealed item={item} revealOf={revealOf}>
-              {(text) => <Markdown className={ASSISTANT} text={text} />}
-            </Revealed>
+            <ReplyActionsScope
+              canSend={connected && !chat.archived && !chat.worker}
+              latest={isLatestReply(chat, item)}
+              sendText={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
+            >
+              <Revealed item={item} revealOf={revealOf}>
+                {(text) => <Markdown className={ASSISTANT} text={text} />}
+              </Revealed>
+            </ReplyActionsScope>
           </div>
+          {actions('talk', item.entry, undefined, 'marked')}
           <CopyButton label="Copy reply" text={item.text} />
           {menu('talk', item.entry, 'More for this reply')}
           {actions('talk', item.entry)}
@@ -310,10 +504,12 @@ export function ItemView(props: ItemProps) {
         </div>
       )
     case 'error':
-      return item.text === INTERRUPTED ? (
-        <div className="text-sm text-muted">{item.text}</div>
-      ) : (
-        <ErrorText>{item.text}</ErrorText>
+      return (
+        <TurnError
+          item={item}
+          live={chat.items.at(-1) === item && chat.status !== 'idle'}
+          {...(failed && item.entry === failed.entry && { failed })}
+        />
       )
     case 'note': {
       const { extension, panel, card } = item
@@ -332,7 +528,7 @@ export function ItemView(props: ItemProps) {
         )
       }
       const open = extension && panel && openPanel ? () => openPanel(extension, panel, item.action) : undefined
-      if (card) return <NoteCard card={card} text={item.text} open={open} />
+      if (card) return <NoteCard card={card} text={item.text} extension={extension} open={open} />
       if (!open) return <div className="text-sm text-muted">{item.text}</div>
       return (
         <button
@@ -345,7 +541,7 @@ export function ItemView(props: ItemProps) {
     }
     case 'thinking':
       return (
-        <Row quiet summary={<span className="italic">Thinking…</span>}>
+        <Row quiet summary={<span className="italic">{thinkingNow(chat, item) ? 'Thinking…' : 'Thought'}</span>}>
           <div className="mt-2 mb-4 ml-13 max-h-320 overflow-y-auto border-l-2 pl-12 text-sm leading-[1.5] whitespace-pre-wrap">
             <Revealed item={item} revealOf={revealOf}>
               {(text) => text}
@@ -354,7 +550,8 @@ export function ItemView(props: ItemProps) {
         </Row>
       )
     case 'tool': {
-      const label = toolLabel(item.name, item.input, chatName)
+      const mcpTitle = mcpToolTitle(item.name)
+      const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
       const row = (
         <Row
           summary={
@@ -362,16 +559,13 @@ export function ItemView(props: ItemProps) {
               {label ? (
                 <>
                   <span className={TOOL_LABEL}>{label.label}</span>
-                  <span className={TOOL_DETAIL}>{label.detail && <LinkedText text={label.detail} inButton />}</span>
-                  <span className={TOOL_REAL_NAME} title={item.name} data-testid="tool-real-name">
-                    {item.name}
-                  </span>
+                  <span className={TOOL_DETAIL}>{label.detail}</span>
                 </>
               ) : (
                 <>
                   <span className={TOOL_NAME}>{item.name}</span>
                   <span className={TOOL_INPUT}>
-                    <LinkedText text={item.summary} inButton />
+                    {item.summary}
                   </span>
                 </>
               )}
@@ -379,15 +573,23 @@ export function ItemView(props: ItemProps) {
               {item.state === 'running' ? (
                 <Dots label="running" className="text-sm text-green" />
               ) : (
-                <span
-                  className={`flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current ${TOOL_STATES[item.state] ?? 'text-faint'}`}
-                >
-                  {item.state === 'waiting' ? 'waiting for approval' : item.state}
-                </span>
+                item.state !== 'done' && (
+                  <span className={`${STATE_MARK} ${TOOL_STATES[item.state] ?? 'text-faint'}`}>{TOOL_STATE_WORDS[item.state]}</span>
+                )
               )}
             </>
           }
         >
+          {label && (
+            <div className={TOOL_REAL_NAME} data-testid="tool-real-name">
+              {item.name}
+            </div>
+          )}
+          {!label && namesPath(item.summary) && (
+            <pre className={`${BODY} border-t pl-26 whitespace-pre-wrap wrap-anywhere`} data-testid="tool-summary">
+              <LinkedText text={item.summary} />
+            </pre>
+          )}
           {label && (
             <CopyBlock label="Copy arguments" text={rawArguments(item.input, item.summary)}>
               <pre className={`${BODY} border-t pl-26 text-muted`} data-testid="tool-arguments">
@@ -479,14 +681,16 @@ export function ItemView(props: ItemProps) {
             <>
               <span className={TOOL_NAME}>{item.name}</span>
               <span className={TOOL_INPUT}>
-                <LinkedText text={item.summary} inButton />
+                {item.summary}
               </span>
               <Verdict permission={item} />
             </>
           }
         >
           <CopyBlock label="Copy input" text={JSON.stringify(item.input, null, 2)}>
-            <pre className={`${BODY} border-t pl-26`}>{JSON.stringify(item.input, null, 2)}</pre>
+            <pre className={`${BODY} border-t pl-26`}>
+              <LinkedText text={JSON.stringify(item.input, null, 2)} />
+            </pre>
           </CopyBlock>
         </Row>
       )

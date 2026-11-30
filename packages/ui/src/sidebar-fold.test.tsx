@@ -118,7 +118,7 @@ test('the folded state is kept after a reload', async () => {
 test('a folded row shows when a hidden worker is running or waiting', async () => {
   render([chat('space'), sub('a', { status: 'running' }), sub('b', { status: 'waiting' })], 'other')
   await click(toggle('Hide workers'))
-  expect(dotOf('space').className).toContain('bg-amber')
+  expect(dotOf('space').className).toContain('border-amber')
 
   render([chat('space'), sub('a', { status: 'running' })], 'other')
   expect(dotOf('space').className).toContain('bg-green')
@@ -130,8 +130,8 @@ test('a folded row shows when a hidden worker is running or waiting', async () =
 test('a stopping chat shows a grey dot, never the amber one that means it waits on you', () => {
   render([chat('space', { status: 'stopping' }), sub('a', { status: 'waiting' })], 'other')
   expect(dotOf('space').className).toContain('bg-muted')
-  expect(dotOf('space').className).not.toContain('bg-amber')
-  expect(dotOf('a').className).toContain('bg-amber')
+  expect(dotOf('space').className).not.toContain('border-amber')
+  expect(dotOf('a').className).toContain('border-amber')
 })
 
 test('the worker being viewed stays in the list when its space folds', async () => {

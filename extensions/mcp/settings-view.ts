@@ -1,7 +1,7 @@
 // Settings → Extensions → MCP servers: the user's servers (status, on/off, what each runs, who may call its tools
 // without asking, which spaces, its secrets, Test connection) and the catalog to add more from, or a custom server.
 // What the page is showing (a search, a picked entry, an open server) lives here between renders.
-import type { ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { searched, serverFromEntry, serverFromForm, type CatalogEntry } from './catalog.ts'
 import type { Clients, State } from './clients.ts'
 import type { OAuth } from './oauth.ts'
@@ -15,7 +15,8 @@ export type PageState = {
   open?: string
   adding?: { entry: string; auth: AuthKind }
   custom?: boolean
-  message?: { tone: ExtensionTone; text: string }
+  // at: what the message is about (a server's id, 'add' or 'custom'), so it shows beside that action.
+  message?: { tone: ExtensionTone; text: string; at: string }
   busy?: string
 }
 
@@ -31,19 +32,22 @@ export type PageDeps = {
 const TONES: Record<State, ExtensionTone> = { connected: 'success', starting: 'accent', stopped: 'faint', failed: 'error', 'needs-sign-in': 'warning' }
 const WORDS: Record<State, string> = { connected: 'Running', starting: 'Starting', stopped: 'Starts when needed', failed: 'Failed', 'needs-sign-in': 'Needs sign-in' }
 const APPROVALS: { value: Approval; label: string; hint: string }[] = [
-  { value: 'ask', label: 'Ask each time', hint: 'Every call shows the permission card in the chat' },
-  { value: 'reads', label: 'Allow read-only tools', hint: 'Tools the server marks read-only run without asking; the rest ask' },
-  { value: 'all', label: 'Allow all its tools', hint: 'Nothing asks. Only for a server you trust with everything it can do' },
+  { value: 'ask', label: 'Every call', hint: 'Every call shows the permission card in the chat' },
+  { value: 'reads', label: 'All but read-only', hint: 'Tools the server marks read-only run without asking; the rest ask' },
+  { value: 'all', label: 'Never', hint: 'Nothing asks. Only for a server you trust with everything it can do' },
 ]
+const OFF_NOTE = 'It stays off until you turn it on.'
 
 const act = (name: string, value?: ExtensionAction['value']): ExtensionAction => (value === undefined ? { name } : { name, value })
 const spacesOf = (host: ExtensionHost) => host.chats().filter((chat) => !chat.parentId && chat.keepsContext && !chat.archived)
+const messageAt = (state: PageState, at: string): ExtensionView[] =>
+  state.message?.at === at ? [{ type: 'text', text: state.message.text, tone: state.message.tone, small: true }] : []
+const errorAt = (state: PageState, at: string) => (state.message?.at === at && state.message.tone === 'error' ? state.message.text : undefined)
 
 export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   const { store, clients } = deps
   const servers = store.servers()
   const children: ExtensionView[] = []
-  if (state.message) children.push({ type: 'text', text: state.message.text, tone: state.message.tone })
   children.push({
     type: 'text',
     small: true,
@@ -89,7 +93,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   children.push({ type: 'heading', text: 'Add a server' })
   children.push({ type: 'search', key: 'catalog', value: state.query, placeholder: 'Search GitHub, Linear, Notion…', action: 'search', label: 'Search the catalog' })
   const adding = state.adding && deps.catalog().find((entry) => entry.id === state.adding!.entry)
-  if (adding) children.push(addCard(adding, state.adding!.auth))
+  if (adding) children.push(addCard(adding, state.adding!.auth, state))
   children.push({
     type: 'list',
     label: 'Catalog',
@@ -110,7 +114,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   })
   children.push(
     state.custom
-      ? customForm()
+      ? customForm(state)
       : { type: 'button', label: 'Add a custom server', variant: 'ghost', action: act('custom') },
   )
   return { type: 'stack', children }
@@ -135,7 +139,9 @@ function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): Ext
     { type: 'text', text: local ? 'Runs on your Mac, as you:' : 'Reaches:', small: true, tone: 'muted' },
     { type: 'code', text: what, maxLines: 4 },
   ]
-  if (status.error) children.push({ type: 'text', text: status.error, tone: status.state === 'needs-sign-in' ? 'warning' : 'error', small: true })
+  // A Test connection result shows by its button; the same error isn't said twice.
+  const tested = state.message?.at === server.id && state.message.text === status.error
+  if (status.error && !tested) children.push({ type: 'text', text: status.error, tone: status.state === 'needs-sign-in' ? 'warning' : 'error', small: true })
   const oauth = server.auth === 'oauth' && server.transport !== 'stdio' ? deps.oauth : undefined
   const pending = oauth?.signingIn(server.id)
   if (oauth) {
@@ -189,15 +195,6 @@ function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): Ext
         type: 'menu',
         label: `More for ${server.name}`,
         items: [
-          ...APPROVALS.map((a): ExtensionMenuItem => ({ label: a.label, hint: a.hint, checked: server.approval === a.value, action: act('approval', { id: server.id, value: a.value }) })),
-          { type: 'divider' },
-          { label: 'All spaces', checked: server.spaces === 'all', action: act('scope', { id: server.id, space: '' }) },
-          ...spacesOf(host).map((space): ExtensionMenuItem => ({
-            label: space.name,
-            checked: server.spaces !== 'all' && server.spaces.includes(space.id),
-            action: act('scope', { id: server.id, space: space.id }),
-          })),
-          { type: 'divider' },
           {
             label: 'Remove',
             danger: true,
@@ -208,12 +205,7 @@ function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): Ext
       },
     ],
   })
-  children.push({
-    type: 'text',
-    small: true,
-    tone: 'muted',
-    text: `${APPROVALS.find((a) => a.value === server.approval)!.label} · ${server.spaces === 'all' ? 'all spaces' : `only ${spacesOf(host).filter((s) => (server.spaces as string[]).includes(s.id)).map((s) => s.name).join(', ') || 'no spaces'}`} (change these in ⋯)`,
-  })
+  children.push(...messageAt(state, server.id), ...pickers(server, host))
   const secretNames = [...(server.secretEnv ?? []), ...(server.secretHeaders ?? [])]
   if (secretNames.length) {
     children.push({
@@ -228,6 +220,7 @@ function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): Ext
       })),
       submit: { label: 'Save keys', action: `secrets:${server.id}` },
     })
+    children.push(...messageAt(state, `secrets:${server.id}`))
   }
   if (tools.length) {
     children.push({
@@ -251,7 +244,53 @@ function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): Ext
   return { type: 'card', title: server.name, open: true, children }
 }
 
-function addCard(entry: CatalogEntry, auth: AuthKind): ExtensionView {
+// Who may call the server's tools without asking, and which spaces get it.
+function pickers(server: ServerConfig, host: ExtensionHost): ExtensionView[] {
+  const spaces = spacesOf(host)
+  const chosen = server.spaces === 'all' ? [] : server.spaces
+  const views: ExtensionView[] = [
+    { type: 'text', text: 'Ask before calls', small: true, tone: 'muted' },
+    {
+      type: 'segmented',
+      label: `Ask before ${server.name}'s calls`,
+      value: server.approval,
+      action: `approval:${server.id}`,
+      options: APPROVALS.map((a) => ({ value: a.value, label: a.label, hint: a.hint })),
+    },
+    { type: 'text', text: 'Spaces', small: true, tone: 'muted' },
+    {
+      type: 'segmented',
+      label: `Spaces that get ${server.name}`,
+      value: server.spaces === 'all' ? 'all' : 'some',
+      action: `spaces:${server.id}`,
+      options: [
+        { value: 'all', label: 'All spaces', hint: 'Every space, including ones made later' },
+        { value: 'some', label: 'Chosen spaces', hint: 'Only the spaces picked below' },
+      ],
+    },
+  ]
+  if (server.spaces !== 'all') {
+    views.push({
+      type: 'list',
+      label: `Spaces that get ${server.name}`,
+      empty: 'No spaces yet.',
+      items: spaces.map((space): ExtensionListItem => {
+        const on = chosen.includes(space.id)
+        return {
+          key: space.id,
+          label: space.name,
+          dot: on ? 'success' : 'faint',
+          detail: on ? 'Gets it' : 'Doesn’t',
+          button: { label: on ? 'Leave out' : 'Add', action: act('scope', { id: server.id, space: space.id }) },
+        }
+      }),
+    })
+    if (!chosen.length) views.push({ type: 'text', small: true, tone: 'warning', text: 'No space gets it yet. Add one above.' })
+  }
+  return views
+}
+
+function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView {
   const children: ExtensionView[] = [
     { type: 'row', children: [{ type: 'badge', text: `${entry.publisher} · ${entry.official ? 'official' : 'community'}`, tone: entry.official ? 'success' : 'warning' }] },
     { type: 'text', text: entry.description },
@@ -285,13 +324,15 @@ function addCard(entry: CatalogEntry, auth: AuthKind): ExtensionView {
     type: 'form',
     key: `add-${entry.id}-${auth}`,
     fields,
-    submit: { label: 'Add (off until you turn it on)', action: 'add' },
+    submit: { label: 'Add', action: 'add' },
     cancel: { label: 'Cancel', action: act('cancelAdd') },
+    ...(errorAt(state, 'add') && { error: errorAt(state, 'add') }),
   })
+  children.push({ type: 'text', text: OFF_NOTE, small: true, tone: 'muted' })
   return { type: 'card', title: `Add ${entry.name}`, open: true, children }
 }
 
-const customForm = (): ExtensionView => ({
+const customForm = (state: PageState): ExtensionView => ({
   type: 'card',
   title: 'Add a custom server',
   open: true,
@@ -314,9 +355,11 @@ const customForm = (): ExtensionView => ({
         { name: 'headers', label: 'Headers (Name: value a line)', rows: 2, mono: true },
         { name: 'secretHeaders', label: 'Secret headers (Name: value a line)', rows: 2, mono: true, hint: 'Such as Authorization: Bearer …' },
       ],
-      submit: { label: 'Add (off until you turn it on)', action: 'addCustom' },
+      submit: { label: 'Add', action: 'addCustom' },
       cancel: { label: 'Cancel', action: act('cancelCustom') },
+      ...(errorAt(state, 'custom') && { error: errorAt(state, 'custom') }),
     },
+    { type: 'text', text: OFF_NOTE, small: true, tone: 'muted' },
   ],
 })
 
@@ -334,9 +377,9 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     host.refresh()
     try {
       const { tools } = await clients.test(server)
-      state.message = { tone: 'success', text: `${server.name} answered with ${tools.length} tools: ${tools.slice(0, 8).map((t) => t.name).join(', ')}${tools.length > 8 ? '…' : ''}` }
+      state.message = { tone: 'success', at: server.id, text: `Answered with ${tools.length} tools: ${tools.slice(0, 8).map((t) => t.name).join(', ')}${tools.length > 8 ? '…' : ''}` }
     } catch (error) {
-      state.message = { tone: 'error', text: `${server.name}: ${errorText(error)}` }
+      state.message = { tone: 'error', at: server.id, text: errorText(error) }
     } finally {
       state.busy = undefined
     }
@@ -384,10 +427,10 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         if (made.secrets) store.setSecrets(made.server.id, made.secrets)
         state.adding = undefined
         state.open = made.server.id
-        state.message = { tone: 'normal', text: `Added ${made.server.name}. It's off until you turn it on.` }
+        state.message = { tone: 'normal', at: made.server.id, text: `Added. ${OFF_NOTE}` }
         if (made.server.transport !== 'stdio' && made.server.auth !== 'oauth') await test(made.server)
       } catch (error) {
-        state.message = { tone: 'error', text: errorText(error) }
+        state.message = { tone: 'error', at: 'add', text: errorText(error) }
       }
       return
     }
@@ -398,9 +441,9 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         store.setSecrets(made.server.id, made.secrets)
         state.custom = false
         state.open = made.server.id
-        state.message = { tone: 'normal', text: `Added ${made.server.name}. Check what it runs, then turn it on.` }
+        state.message = { tone: 'normal', at: made.server.id, text: 'Added. Check what it runs, then turn it on.' }
       } catch (error) {
-        state.message = { tone: 'error', text: errorText(error) }
+        state.message = { tone: 'error', at: 'custom', text: errorText(error) }
       }
       return
     case 'enable':
@@ -428,19 +471,19 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       try {
         // Returns once the browser is open; the rest happens when the user comes back.
         const started = await deps.oauth.signIn(server)
-        state.message = { tone: 'accent', text: `Sign in to ${server.name} in your browser, then come back here.` }
+        state.message = { tone: 'accent', at: server.id, text: 'Sign in in your browser, then come back here.' }
         void started.done
           .then(async () => {
             await clients.reset(server.id)
             await test(server)
-            if (state.message?.tone === 'success') state.message = { tone: 'success', text: `Signed in to ${server.name}. ${state.message.text}` }
+            if (state.message?.tone === 'success') state.message = { tone: 'success', at: server.id, text: `Signed in. ${state.message.text}` }
           })
           .catch((error) => {
-            state.message = { tone: 'error', text: `Signing in to ${server.name} failed: ${errorText(error)}` }
+            state.message = { tone: 'error', at: server.id, text: `Signing in failed: ${errorText(error)}` }
           })
           .finally(() => host.refresh())
       } catch (error) {
-        state.message = { tone: 'error', text: `Signing in to ${server.name} failed: ${errorText(error)}` }
+        state.message = { tone: 'error', at: server.id, text: `Signing in failed: ${errorText(error)}` }
       }
       return
     }
@@ -452,7 +495,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (!server || !deps.oauth) return
       deps.oauth.signOut(server)
       await clients.reset(server.id)
-      state.message = { tone: 'normal', text: `Signed out of ${server.name}.` }
+      state.message = { tone: 'normal', at: server.id, text: 'Signed out.' }
       return
     }
     case 'approval': {
@@ -478,6 +521,18 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (state.open === id) state.open = undefined
       return
     default:
+      if (action.name.startsWith('approval:')) {
+        const server = named(action.name.slice('approval:'.length))
+        if (server && (value === 'ask' || value === 'reads' || value === 'all')) store.put({ ...server, approval: value })
+        return
+      }
+      if (action.name.startsWith('spaces:')) {
+        const server = named(action.name.slice('spaces:'.length))
+        if (!server) return
+        if (value === 'all') store.put({ ...server, spaces: 'all' })
+        else if (value === 'some' && server.spaces === 'all') store.put({ ...server, spaces: spacesOf(host).map((space) => space.id) })
+        return
+      }
       if (action.name.startsWith('secrets:')) {
         const server = named(action.name.slice('secrets:'.length))
         if (!server) return
@@ -487,7 +542,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         const saved = store.secrets(server.id)
         store.setSecrets(server.id, { env: { ...saved.env, ...env }, headers: { ...saved.headers, ...headers } })
         if (clients.running(server.id)) await clients.reset(server.id)
-        state.message = { tone: 'success', text: given.length ? `Saved ${given.length} key${given.length === 1 ? '' : 's'} for ${server.name}.` : 'Nothing changed.' }
+        state.message = { tone: 'success', at: `secrets:${server.id}`, text: given.length ? `Saved ${given.length} key${given.length === 1 ? '' : 's'}.` : 'Nothing changed.' }
       }
   }
 }

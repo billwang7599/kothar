@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Button, GROUP, Hint } from './controls.tsx'
+import { Button, confirm, GROUP, Hint, showToast, useEscCancels } from './controls.tsx'
 import { settingAnchor } from './settings/search.ts'
 import {
   bindingOf,
@@ -21,9 +21,28 @@ export function Keys({ binding, className = '' }: { binding: Binding | null; cla
   return <kbd className={`font-sans text-sm tracking-[0.06em] text-muted ${className}`}>{formatBinding(binding)}</kbd>
 }
 
+/** Keys a view handles itself, listed so they can be found, under where they work. */
+const FIXED_KEYS: { where: string; keys: { label: string; keys: Binding }[] }[] = [
+  {
+    where: 'In a diff, while it has the focus.',
+    keys: [
+      { label: 'Next problem', keys: 'N' },
+      { label: 'Previous problem', keys: 'Shift+N' },
+      { label: 'Mark the file viewed, or not', keys: 'V' },
+    ],
+  },
+  {
+    where: 'On an icon in a sidebar’s row.',
+    keys: [
+      { label: 'Move icon left', keys: 'Alt+ArrowLeft' },
+      { label: 'Move icon right', keys: 'Alt+ArrowRight' },
+    ],
+  },
+]
+
 type Pending = { id: string; keys: Binding; problem: string; conflict?: string[] }
 
-/** Settings → Appearance → Shortcuts: every action with its keys. Click a row's keys and press new ones to change them. */
+/** Settings → General → Shortcuts: every action with its keys. Click a row's keys and press new ones to change them. */
 export function ShortcutsPage() {
   const keys = useBindings()
   const [recording, setRecording] = useState<string | null>(null)
@@ -31,6 +50,7 @@ export function ShortcutsPage() {
   const desktop = !!window.kothar
   const shown = shortcutActions().filter((a) => desktop || !a.desktopOnly)
   const anyCustom = shown.some((a) => isCustom(a.id))
+  const listRef = useEscCancels<HTMLDivElement>(() => setRecording(null), { active: recording !== null })
 
   const record = (id: string) => (e: KeyboardEvent) => {
     // Every key goes to the recorder, so nothing else (a shortcut, the dialog) acts on it.
@@ -58,7 +78,10 @@ export function ShortcutsPage() {
 
   return (
     <>
-      <div className={GROUP}>
+      <p className="pb-8 text-sm text-muted">
+        While you type in a field with text in it, keys with an arrow, Home, End, Backspace or Delete edit the text instead.
+      </p>
+      <div ref={listRef} className={GROUP}>
         {shown.map((action) => {
           const isRecording = recording === action.id
           const problem = pending?.id === action.id ? pending : undefined
@@ -81,7 +104,7 @@ export function ShortcutsPage() {
                       setPending(null)
                       setRecording(isRecording ? null : action.id)
                     }}
-                    onKeyDown={isRecording ? record(action.id) : undefined}
+                    onKeyDownCapture={isRecording ? record(action.id) : undefined}
                     onBlur={() => isRecording && setRecording(null)}
                   >
                     {isRecording ? <span className="text-sm">Press keys…</span> : <Keys binding={keys[action.id] ?? null} />}
@@ -94,7 +117,12 @@ export function ShortcutsPage() {
                   aria-label={`Reset ${action.label}`}
                   onClick={() => {
                     setPending(null)
+                    const was = keys[action.id] ?? null
                     resetBinding(action.id)
+                    showToast({
+                      message: `${action.label}: back to ${action.defaultKeys ? formatBinding(action.defaultKeys) : 'no keys'}`,
+                      action: { label: 'Undo', run: () => setBinding(action.id, was) },
+                    })
                   }}
                 >
                   Reset
@@ -123,17 +151,44 @@ export function ShortcutsPage() {
           )
         })}
       </div>
-      <div className="flex justify-end pt-12">
+      <div id={settingAnchor('shortcuts', 'reset')} className="flex scroll-mt-12 justify-end rounded-sm pt-12 transition-[background-color,box-shadow]">
         <Button
           disabled={!anyCustom}
-          onClick={() => {
+          onClick={async () => {
             setPending(null)
-            resetAllBindings()
+            const count = shortcutActions().filter((a) => isCustom(a.id)).length
+            const ok = await confirm({
+              text: `Reset ${count} ${count === 1 ? 'shortcut' : 'shortcuts'}?`,
+              body: 'Every action goes back to its default keys.',
+              ok: 'Reset all',
+              danger: true,
+            })
+            if (ok) resetAllBindings()
           }}
         >
           Reset all
         </Button>
       </div>
+      {FIXED_KEYS.map(({ where, keys }) => (
+        <div key={where} data-fixed-keys>
+          <p className="pt-16 pb-8 text-sm text-muted">{where} These keys can't be changed.</p>
+          <div className={GROUP}>
+            {keys.map(({ label, keys }) => (
+              <div key={label} className="flex items-center gap-12 py-10 not-first:border-t">
+                <span className="min-w-0 flex-1">{label}</span>
+                <span className="flex h-26 min-w-90 items-center justify-center px-8">
+                  <Keys binding={keys} />
+                </span>
+                <span className="invisible" aria-hidden="true">
+                  <Button variant="ghost" size="small" tabIndex={-1}>
+                    Reset
+                  </Button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </>
   )
 }

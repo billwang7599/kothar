@@ -1,31 +1,78 @@
 import { useSyncExternalStore } from 'react'
+import { type Side, sideOf } from './panel-sides.ts'
 
 /**
- * Which tab the right sidebar shows: general, context, or an extension's panel as `extension:<extension>/<panel>`.
- * Kept in localStorage, and shared so a note in the chat can open its extension's panel.
+ * Which tab each sidebar shows. The right: general, context, or an extension's panel as
+ * `extension:<extension>/<panel>`; the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in
+ * localStorage, and shared so a note in the chat can open its extension's panel.
  */
-const KEY = 'kothar.panelTab'
+const KEYS: Record<Side, string> = { right: 'kothar.panelTab', left: 'kothar.leftPanelTab' }
 const listeners = new Set<() => void>()
 
 export const extensionTabId = (extension: string, panel: string) => `extension:${extension}/${panel}`
 
-export function choosePanelTab(id: string) {
-  localStorage.setItem(KEY, id)
+/** Shows a tab in the sidebar it sits in, and returns which one that is (so the caller can open that sidebar). */
+export function choosePanelTab(id: string): Side {
+  const side = id === 'general' ? 'right' : sideOf(id)
+  chooseSideTab(side, id)
+  return side
+}
+
+let openSide: (side: Side) => void = () => {}
+
+/** Who opens a sidebar (or its sheet) for showPanelTab: the app registers its own at startup. */
+export function setSideOpener(open: (side: Side) => void) {
+  openSide = open
+}
+
+/** Shows a tab and opens the sidebar it sits in, wherever the user moved it: Change…, the header chips, host.showPanel. */
+export function showPanelTab(id: string) {
+  openSide(choosePanelTab(id))
+}
+
+export function chooseSideTab(side: Side, id: string) {
+  localStorage.setItem(KEYS[side], id)
   for (const listener of listeners) listener()
 }
 
-export function usePanelTab() {
+/** The right sidebar's tab. */
+export const usePanelTab = () => useSideTab('right')
+
+export function useSideTab(side: Side) {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
     () => {
-      const saved = localStorage.getItem(KEY)
+      const saved = localStorage.getItem(KEYS[side])
+      if (side === 'left') return saved ?? 'spaces'
       // Permissions was a tab of its own; its switches now live in General.
       if (saved === 'permissions') return 'general'
       return saved ?? 'context'
     },
+  )
+}
+
+/**
+ * A permission row to bring into view in General (its switch's name, or 'first' for the first row), set by a header chip
+ * or the Context summary's Change…, and cleared by the row once it has focused itself.
+ */
+let permissionShown: string | null = null
+const permissionListeners = new Set<() => void>()
+
+export function showPermission(name: string | null) {
+  permissionShown = name
+  for (const listener of permissionListeners) listener()
+}
+
+export function usePermissionShown() {
+  return useSyncExternalStore(
+    (listener) => {
+      permissionListeners.add(listener)
+      return () => permissionListeners.delete(listener)
+    },
+    () => permissionShown,
   )
 }
 

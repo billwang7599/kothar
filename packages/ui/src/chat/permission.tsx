@@ -1,9 +1,12 @@
 // A permission request waiting in the chat (or a worker's, in its space), and the verdict pill once it's answered.
+import { useId } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import type { ClientMessage, ToolKind } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Chevron, Hint } from '../controls.tsx'
 import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
+import { formatBinding, useBindings } from '../shortcuts.ts'
+import { askWords, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
 export const PILL = 'shrink-0 rounded-full px-6 text-xs leading-[1.6]'
@@ -44,35 +47,54 @@ export type PromptProps = {
   fromWorker?: boolean
 }
 
+/** The words a waiting card's landing button shows for the key that jumps to it, or undefined while it has none. */
+export const jumpHint = (keys: string | null | undefined) => (keys ? `${formatBinding(keys)} brings you here from anywhere` : undefined)
+
 export function PermissionPrompt({ permission, chat, connected, send, space, select, fromWorker }: PromptProps) {
   const respond = (allow: boolean, trustHost?: 'space' | 'global') =>
     send({ type: 'permission.respond', chatId: chat.id, requestId: permission.requestId, allow, ...(trustHost && { trustHost }) })
+  const leadId = useId()
+  const onceId = useId()
+  const jump = jumpHint(useBindings().waitingCard)
+  const words = askWords(permission, chat)
+  const answerable = !space && chat.status === 'waiting'
+  const danger = !!permission.buttons?.danger
+  const landing = (safe: boolean) => (answerable && safe === danger ? { [CARD_FOCUS]: '' } : {})
   return (
     <div
-      className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-12 shadow-raised"
-      aria-label={fromWorker ? `Request from worker ${chat.name}` : undefined}
+      role="group"
+      aria-labelledby={leadId}
+      tabIndex={-1}
+      className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
+      data-chat={chat.id}
+      data-request={permission.requestId}
+      {...(answerable && { [WAITING_CARD]: '' })}
     >
-      <div className="text-body">
-        {permission.buttons ? (
-          <>
-            {fromWorker && (
-              <>
-                Worker <strong>{chat.name}</strong>:{' '}
-              </>
-            )}
-            <strong>{permission.name}</strong>?
-          </>
-        ) : fromWorker ? (
-          <>
-            Worker <strong>{chat.name}</strong> wants to run <strong>{permission.name}</strong>
-          </>
-        ) : (
-          <>
-            Allow <strong>{permission.name}</strong>?
-          </>
-        )}
+      <div className="flex flex-col gap-2">
+        <div id={leadId} className="text-body [overflow-wrap:anywhere]">
+          {fromWorker && (
+            <>
+              Worker <strong>{chat.name}</strong>:{' '}
+            </>
+          )}
+          {permission.buttons ? (
+            <strong>{words.what}</strong>
+          ) : (
+            <>
+              {words.what}
+              {words.code && (
+                <>
+                  {' '}
+                  <code className="rounded-sm bg-bg px-4 font-mono text-[0.9em]">{words.code}</code>
+                </>
+              )}
+              {words.where && <> {words.where}</>}
+            </>
+          )}
+        </div>
+        {words.reason && <div className="text-sm text-muted">{words.reason}</div>}
       </div>
-      <pre className="rounded border bg-bg px-10 py-8">{permission.summary}</pre>
+      {permission.summary !== words.code && <pre className="rounded border bg-bg px-10 py-8">{permission.summary}</pre>}
       <details className="group">
         <summary className="flex w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
           <Chevron />
@@ -90,37 +112,44 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
           )}
         </div>
       ) : chat.status === 'waiting' ? (
-        <div className="flex flex-wrap gap-8">
-          {permission.buttons ? (
-            // A card that asks in its own words is about something that can't be undone (forget): the yes is red.
-            <>
-              <Button variant="danger" disabled={!connected} onClick={() => respond(true)}>
-                {permission.buttons.allow}
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap gap-8">
+            <Hint text={danger ? undefined : jump}>
+              <Button
+                variant={danger ? 'danger' : 'primary'}
+                disabled={!connected}
+                aria-describedby={permission.buttons ? undefined : onceId}
+                onClick={() => respond(true)}
+                {...landing(false)}
+              >
+                {permission.buttons?.allow ?? 'Approve'}
               </Button>
-              <Button disabled={!connected} onClick={() => respond(false)}>
-                {permission.buttons.deny}
+            </Hint>
+            <Hint text={danger ? jump : undefined}>
+              <Button disabled={!connected} onClick={() => respond(false)} {...landing(true)}>
+                {permission.buttons?.deny ?? 'Deny'}
               </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="primary" disabled={!connected} onClick={() => respond(true)}>
-                Approve
-              </Button>
-              <Button variant="danger" disabled={!connected} onClick={() => respond(false)}>
-                Deny
-              </Button>
-            </>
-          )}
-          {permission.sshHost && !permission.buttons && (
-            <AlwaysAllow host={permission.sshHost} disabled={!connected} trust={(scope) => respond(true, scope)} />
+            </Hint>
+            {permission.sshHost && !permission.buttons && (
+              <AlwaysAllow host={permission.sshHost} disabled={!connected} trust={(scope) => respond(true, scope)} />
+            )}
+          </div>
+          {!permission.buttons && (
+            <div id={onceId} className="text-sm text-faint">
+              Only this once
+            </div>
           )}
         </div>
       ) : (
-        <div className="text-sm text-muted">{chat.status === 'stopping' ? 'Stopping…' : 'Pending'}</div>
+        <div className="text-sm text-muted">{unansweredWords(chat.status)}</div>
       )}
     </div>
   )
 }
+
+/** What a card that can't be answered here says: stopping, still waiting, or left unanswered when its turn ended. */
+export const unansweredWords = (status: ChatView['status'], waitingFor = 'approval') =>
+  status === 'stopping' ? 'Stopping…' : status === 'idle' ? 'Not answered · the turn ended' : `Waiting for ${waitingFor}`
 
 const SCOPES = [
   { scope: 'space', label: `This ${CHAT_NOUN.one}` },
@@ -133,6 +162,9 @@ type AlwaysAllowProps = {
   trust: (scope: 'space' | 'global') => void
 }
 
+/** Where a host added by Always allow is taken off again. */
+export const REMOVE_HOST = 'Remove it under Permissions in the space’s General tab, or in Settings → Permissions.'
+
 // Approves the request and adds its SSH server (with its key) to Allowed SSH hosts, in this space or in Settings, so
 // later commands to it run without asking.
 function AlwaysAllow({ host, disabled, trust }: AlwaysAllowProps) {
@@ -140,7 +172,7 @@ function AlwaysAllow({ host, disabled, trust }: AlwaysAllowProps) {
   return (
     <DropdownMenu.Root modal={false}>
       <Hint
-        text={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. Remove it in the Permissions tab or Settings → Permissions.`}
+        text={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. ${REMOVE_HOST}`}
       >
         <DropdownMenu.Trigger asChild>
           <Button disabled={disabled} className="flex min-w-0 items-center gap-6" data-always-allow={host.host}>

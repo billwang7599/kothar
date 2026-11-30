@@ -1,14 +1,15 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, Hint, MOTION, Select, Switch } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
 import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
 import { windowExtensionFileUrl } from './connection.ts'
+import { Dots } from './chat/parts.tsx'
 import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
@@ -17,7 +18,7 @@ import { PathLabel } from './path-label.tsx'
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
  * Kothar's own controls, so it matches every theme. Actions go back to the extension through `act`.
  */
-const TONES: Record<ExtensionTone, string> = {
+export const TONES: Record<ExtensionTone, string> = {
   normal: 'text-text',
   muted: 'text-muted',
   faint: 'text-faint',
@@ -60,19 +61,21 @@ export type OpenSettingsLink = (page: string, anchor?: string) => void
 export const SettingsLinkContext = createContext<OpenSettingsLink | undefined>(undefined)
 const SETTINGS_LINK = /^kothar:settings\/([^#]+)(?:#(.+))?$/
 
-function Link({ text, url }: { text: string; url: string }) {
+// small: a list row's link, in the row's smaller text.
+function Link({ text, url, small = false }: { text: string; url: string; small?: boolean }) {
   const open = useContext(SettingsLinkContext)
   const settings = url.match(SETTINGS_LINK)
+  const size = small ? ' text-xs' : ''
   if (settings) {
-    if (!open) return <span className="w-fit text-muted">{text}</span>
+    if (!open) return <span className={`w-fit text-muted${size}`}>{text}</span>
     return (
-      <button type="button" className="w-fit text-left text-accent hover:underline" onClick={() => open(settings[1]!, settings[2])}>
+      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} onClick={() => open(settings[1]!, settings[2])}>
         {text}
       </button>
     )
   }
   return (
-    <a className="w-fit min-w-0 max-w-full text-accent wrap-anywhere hover:underline" href={url} target="_blank" rel="noreferrer">
+    <a className={`w-fit min-w-0 max-w-full text-accent wrap-anywhere hover:underline${size}`} href={url} target="_blank" rel="noreferrer">
       {text}
     </a>
   )
@@ -156,13 +159,35 @@ function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   )
 }
 
+/**
+ * A row's hint on hover or focus, led by whatever of the row is cut short (its label, its detail), whole: a row with a
+ * hint has no title of its own, so the hint is where a cut title reads in full.
+ */
 function RowHint({ hint, children }: { hint?: string; children: ReactElement }) {
-  return hint ? (
-    <Hint text={hint} align="start">
+  const [cut, setCut] = useState<string[]>([])
+  if (!hint) return children
+  const measure = (e: { currentTarget: Element }) => {
+    const parts = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row-label], [data-detail], [data-detail-under]')]
+      .filter((el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth)
+      .map((el) => el.textContent ?? '')
+    if (parts.join('\n') !== cut.join('\n')) setCut(parts)
+  }
+  const text = cut.length ? (
+    <span className="flex flex-col gap-2">
+      {cut.map((part, i) => (
+        <span key={i} className={i === 0 ? 'font-medium' : ''}>
+          {part}
+        </span>
+      ))}
+      <span className="text-muted">{hint}</span>
+    </span>
+  ) : (
+    hint
+  )
+  return (
+    <Hint text={text} align="start" onPointerEnter={measure} onFocus={measure}>
       {children}
     </Hint>
-  ) : (
-    children
   )
 }
 
@@ -249,7 +274,7 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
       {/* Wraps instead of cutting the title short: in a narrow panel the badges go to the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-4">
         <button
-          className="group flex min-w-0 items-center gap-6 text-left font-semibold"
+          className="group flex min-h-24 min-w-0 items-center gap-6 text-left font-semibold"
           aria-expanded={open}
           data-open={open || undefined}
           onClick={() => setOpen(!open)}
@@ -275,7 +300,7 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
   const [open, setOpen] = useState(node.open ?? true)
   const title = (
     <button
-      className="group flex min-w-0 flex-1 items-center gap-6 text-left font-semibold"
+      className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold"
       aria-expanded={open}
       data-open={open || undefined}
       onClick={() => setOpen(!open)}
@@ -320,16 +345,34 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
   )
 }
 
+// Why a picking button or menu entry is disabled in a browser tab.
+export const NEEDS_DESKTOP = 'Needs the desktop app'
+
 // A button: asks first or picks a path where it says to, then sends its action, then opens a popup where it says to.
-function ViewButton({ node, act }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act }) {
+// variant: overrides the node's own.
+function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
   const extension = useContext(ExtensionIdContext)
   const pick = node.pick && pickerFor(node.pick.kind)
-  if (node.pick && !pick) return null
+  // A disabled button gets no pointer events, so a span takes the hover.
+  if (node.pick && !pick) {
+    return (
+      <Hint text={NEEDS_DESKTOP}>
+        <span className="inline-flex w-fit" tabIndex={0} data-needs-desktop>
+          <Button variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')} size="small" disabled>
+            {node.label}
+          </Button>
+        </span>
+      </Hint>
+    )
+  }
+  // A label of symbols only (‹, ›) says nothing to a screen reader: its hint names it, and it gets a square target.
+  const glyph = !/[\p{L}\p{N}]/u.test(node.label)
   const button = (
     <Button
-      variant={node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default'}
+      variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')}
       size="small"
       disabled={node.disabled}
+      {...(glyph && { className: 'min-w-24', ...(node.hint && { 'aria-label': node.hint }) })}
       onClick={async () => {
         if (node.confirm && !(await confirm(node.confirm))) return
         if (!pick) act(node.action)
@@ -389,9 +432,10 @@ export function Marked({ text, marks }: { text: string; marks?: [number, number]
 }
 
 function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; act: Act }) {
+  const extension = useContext(ExtensionIdContext)
   if (!node.items.length) return node.empty ? <p className="text-sm text-faint">{node.empty}</p> : null
   return (
-    <ul className="flex flex-col" aria-label={node.label} onKeyDown={moveAlong}>
+    <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong}>
       {node.items.map((item) => {
         // Label and badges share the first line (the badges wrap under it when the row is narrow); the excerpt and the
         // description sit below. Nothing in a row keeps its width, so a long text is cut or wrapped, never pushed past
@@ -400,12 +444,16 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           <>
             {item.dot && <span className={`size-7 shrink-0 self-start mt-7 rounded-full ${DOTS[item.dot]}`} data-tone={item.dot} />}
             <span className="flex min-w-0 flex-1 flex-col gap-2">
-              {/* A path's row stays one line: its folders give way before the badges wrap under it. */}
-              <span className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.path ? '' : 'flex-wrap'}`} data-row-head>
+              {/* A path's row stays one line, its folders giving way, unless the list is narrow: then its badges wrap under it. */}
+              <span className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'}`} data-row-head>
                 {item.path ? (
                   <PathLabel path={item.label} className="max-w-full" />
                 ) : (
-                  <span className={`min-w-0 max-w-full truncate ${item.mono ? 'font-mono text-xs' : ''}`}>
+                  <span
+                    className={`min-w-0 max-w-full ${item.wrap ? '[overflow-wrap:anywhere]' : 'truncate'} ${item.mono ? 'font-mono text-xs' : ''}`}
+                    title={item.wrap || item.hint ? undefined : item.label}
+                    data-row-label
+                  >
                     <Marked text={item.label} marks={item.marks} />
                   </span>
                 )}
@@ -415,6 +463,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   </span>
                 ) : null}
               </span>
+              {item.detail && item.since === undefined && (
+                <span className="hidden min-w-0 truncate text-xs text-faint @max-[360px]:block" title={item.hint ? undefined : item.detail} data-detail-under>
+                  {item.detail}
+                </span>
+              )}
               {item.excerpt && (
                 <span className="min-w-0 truncate text-xs text-muted" data-excerpt>
                   <Marked text={item.excerpt.text} marks={item.excerpt.marks} />
@@ -430,7 +483,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
               <Elapsed since={item.since} className="shrink-0 self-start mt-2 font-mono text-xs text-faint" />
             ) : (
               item.detail && (
-                <span className="min-w-0 max-w-[45%] shrink self-start mt-2 truncate font-mono text-xs text-faint" title={item.detail} data-detail>
+                <span
+                  className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden"
+                  title={item.hint ? undefined : item.detail}
+                  data-detail
+                >
                   {item.detail}
                 </span>
               )
@@ -449,7 +506,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     data-row
                     className={`${row} hover:bg-hover aria-pressed:bg-hover`}
                     aria-pressed={item.selected ?? undefined}
-                    onClick={() => act(item.action!)}
+                    aria-haspopup={item.popup ? 'dialog' : undefined}
+                    onClick={() => {
+                      act(item.action!)
+                      if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
+                    }}
                   >
                     {body}
                   </button>
@@ -461,11 +522,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             {actions && (
               <span className="flex shrink-0 items-center gap-8 pt-2" data-row-actions>
                 {item.button && <RowButton button={item.button} act={act} />}
-                {item.link && (
-                  <a className="text-xs text-accent hover:underline" href={item.link.url} target="_blank" rel="noreferrer">
-                    {item.link.text}
-                  </a>
-                )}
+                {item.link && <Link text={item.link.text} url={item.link.url} small />}
               </span>
             )}
           </li>
@@ -486,6 +543,15 @@ function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['but
 
 type FormNode = Extract<ExtensionView, { type: 'form' }>
 
+// What holds a view: a dock, a tab, a popup or a Settings page.
+const PANEL = '[data-dock], [role=tabpanel], [role=dialog], aside'
+
+// Moves focus to the panel itself, for when what opened a cancelled form is gone; it takes focus without a Tab stop.
+function focusPanel(panel: HTMLElement) {
+  if (!panel.hasAttribute('tabindex')) panel.tabIndex = -1
+  panel.focus({ preventScroll: true })
+}
+
 const startOf = (node: FormNode) => Object.fromEntries(node.fields.map((f) => [f.name, f.value ?? '']))
 
 // Fields keep what's typed until submit; a form with a new key or new starting values starts over.
@@ -493,22 +559,77 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   const start = JSON.stringify([node.key, startOf(node)])
   const [typed, setTyped] = useState<{ start: string; values: Record<string, string> }>({ start, values: startOf(node) })
   const values = typed.start === start ? typed.values : startOf(node)
-  const set = (name: string, text: string) => setTyped({ start, values: { ...values, [name]: text } })
+  // A field's error hides once it's typed in, until a new set of errors comes.
+  const errors = JSON.stringify([node.error, node.fields.map((f) => f.error)])
+  const [edited, setEdited] = useState<{ errors: string; names: string[] }>({ errors, names: [] })
+  const editedNames = edited.errors === errors ? edited.names : []
+  const set = (name: string, text: string) => {
+    setTyped({ start, values: { ...values, [name]: text } })
+    if (!editedNames.includes(name)) setEdited({ errors, names: [...editedNames, name] })
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     act({ name: node.submit.action, value: values })
   }
+  const dirty = JSON.stringify(values) !== JSON.stringify(startOf(node))
+  const cancel = node.cancel
+  // How the form was cancelled: from inside it (its focus is the form's to hand back), or from a confirm.
+  const cancelled = useRef<'inside' | 'outside'>(undefined)
+  const formNode = useRef<HTMLFormElement | null>(null)
+  const leave = () => {
+    if (!cancel) return
+    cancelled.current = formNode.current?.contains(document.activeElement) ? 'inside' : 'outside'
+    act(cancel.action)
+  }
+  const ref = useEscCancels<HTMLFormElement>(leave, { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?' })
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
+  useEffect(() => {
+    formNode.current = ref.current
+    const panel = ref.current?.closest<HTMLElement>(PANEL)
+    return () => {
+      const how = cancelled.current
+      if (!how || !panel) return
+      const lost = () => !document.activeElement || document.activeElement === document.body
+      const restore = (always: boolean) => {
+        if (!always && !lost()) return
+        if (opener && opener !== document.body && opener.isConnected && !opener.closest('[inert]')) opener.focus()
+        if ((document.activeElement !== opener || lost()) && panel.isConnected) focusPanel(panel)
+      }
+      // Again once a confirm that asked first has closed and handed focus back to the field that's gone.
+      setTimeout(() => restore(how === 'inside'), 0)
+      setTimeout(() => restore(false), 250)
+    }
+  }, [opener, ref])
+  // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, before the dock's own Esc.
+  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Escape' || !cancel || e.defaultPrevented || e.nativeEvent.isComposing) return
+    if (escapeClaimed(e.nativeEvent)) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+  const back = async () => {
+    if (!cancel) return
+    if (dirty && cancel.confirm && !(await confirm(cancel.confirm))) return
+    leave()
+  }
+  const id = useId()
   return (
-    <form className="flex min-w-0 flex-col gap-8" onSubmit={submit}>
+    <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} onKeyDown={onKeyDown} noValidate>
       {node.fields.map((field) => {
+        const error = editedNames.includes(field.name) ? undefined : field.error
+        const errorId = `${id}-${field.name}-error`
         const shared = {
           'aria-label': field.label,
+          'aria-invalid': error ? true : undefined,
+          'aria-describedby': error ? errorId : undefined,
           value: values[field.name] ?? '',
           placeholder: field.placeholder,
           spellCheck: false,
           onChange: (e: { target: { value: string } }) => set(field.name, e.target.value),
         }
         const mono = field.mono ? 'font-mono' : ''
+        const invalid = error ? 'border-red focus:border-red' : ''
         return (
           <label key={field.name} className="flex min-w-0 flex-col gap-4">
             <Hinted hint={field.hint}>
@@ -516,23 +637,33 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
             </Hinted>
             {(field.rows ?? 1) > 1 ? (
               <textarea
-                className={`min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent ${mono}`}
+                className={`min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent ${mono} ${invalid}`}
                 rows={field.rows}
                 {...shared}
               />
             ) : (
-              <input className={`min-w-0 text-sm ${mono}`} {...shared} />
+              <input className={`min-w-0 text-sm ${mono} ${invalid}`} {...shared} />
+            )}
+            {error && (
+              <span id={errorId} role="alert" className="text-sm text-red" data-field-error>
+                {error}
+              </span>
             )}
           </label>
         )
       })}
+      {node.error && (
+        <p role="alert" className="text-sm text-red [overflow-wrap:anywhere]" data-form-error>
+          {node.error}
+        </p>
+      )}
       <div className="flex items-center gap-8">
         <Button size="small" variant="primary">
           {node.submit.label}
         </Button>
-        {node.cancel && (
-          <Button type="button" size="small" variant="ghost" onClick={() => act(node.cancel!.action)}>
-            {node.cancel.label}
+        {cancel && (
+          <Button type="button" size="small" variant="ghost" onClick={() => void back()}>
+            {cancel.label}
           </Button>
         )}
       </div>
@@ -594,10 +725,146 @@ function Search({ node, act }: { node: SearchNode; act: Act }) {
   )
 }
 
+type SplitNode = Extract<ExtensionView, { type: 'split' }>
+
+// Side by side once there's room; when narrow, one pane at a time if open is set, else the side above main.
+function Split({ node, act }: { node: SplitNode; act: Act }) {
+  // Back shows the side while the item stays open, until a row is picked or open changes.
+  const [list, setList] = useState({ open: node.open, shown: false })
+  const listShown = list.open === node.open && list.shown
+  const pane = node.open === undefined ? undefined : node.open && !listShown ? 'main' : 'side'
+  const narrowHidden = '@max-[559px]:hidden'
+  const backTo = headingOf(node.side)
+  const main = useRef<HTMLDivElement>(null)
+  useKeptScroll(main, useContext(ExtensionIdContext), node.main, pane !== 'side')
+  return (
+    <div className="@container flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split data-pane={pane}>
+        <div
+          data-split-side
+          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-12 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
+          onClickCapture={(e) => {
+            if ((e.target as Element).closest?.('button[data-row]')) setList({ open: node.open, shown: false })
+          }}
+        >
+          <Node node={node.side} act={act} />
+        </div>
+        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
+          {pane === 'main' && (
+            <Button
+              type="button"
+              size="small"
+              variant="ghost"
+              className="w-fit shrink-0 @min-[560px]:hidden"
+              aria-label={backTo ? `Back to ${backTo}` : 'Back'}
+              data-split-back
+              onClick={() => {
+                setList({ open: node.open, shown: true })
+                if (node.back) act(node.back)
+              }}
+            >
+              ‹ {backTo ?? 'Back'}
+            </Button>
+          )}
+          <Node node={node.main} act={act} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// The side's first heading, if short, to name Back after: "‹ All research".
+function headingOf(view: ExtensionView): string | undefined {
+  if (view.type === 'heading') return view.text.length <= 24 ? view.text : undefined
+  if (view.type !== 'stack' && view.type !== 'row') return undefined
+  for (const child of view.children) {
+    const found = headingOf(child)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+// Where each split's main column was left, by its extension and what it shows: a report opened again (the popup
+// reopened, or Report after Evidence) comes back where it was read to.
+const keptScroll = new Map<string, number>()
+const KEPT_MAX = 50
+
+function hashOf(text: string) {
+  let hash = 5381
+  for (let i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) | 0
+  return hash.toString(36)
+}
+
+// What scrolls el: itself in a wide split, else the popup or panel around it.
+function scrollerOf(el: HTMLElement): HTMLElement | undefined {
+  for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+    if (['auto', 'scroll'].includes(getComputedStyle(at).overflowY)) return at
+  }
+  return undefined
+}
+
+/** Keeps el's scroller where it was left whenever what's shown in it comes back; only while it shows main. */
+function useKeptScroll(el: { current: HTMLElement | null }, extension: string | undefined, view: ExtensionView, showing: boolean) {
+  const key = useMemo(() => `${extension ?? ''}:${hashOf(JSON.stringify(view))}`, [extension, view])
+  useLayoutEffect(() => {
+    const scroller = el.current && showing ? scrollerOf(el.current) : undefined
+    if (!scroller) return
+    const kept = keptScroll.get(key)
+    if (kept !== undefined) scroller.scrollTop = kept
+    const save = () => {
+      keptScroll.delete(key)
+      keptScroll.set(key, scroller.scrollTop)
+      if (keptScroll.size > KEPT_MAX) keptScroll.delete(keptScroll.keys().next().value!)
+    }
+    scroller.addEventListener('scroll', save, { passive: true })
+    return () => scroller.removeEventListener('scroll', save)
+  }, [el, key, showing])
+}
+
+type SegmentedNode = Extract<ExtensionView, { type: 'segmented' }>
+
+// One option chosen of a few, for switching or filtering a view; drawn like Settings' segmented control.
+function Segmented({ node, act }: { node: SegmentedNode; act: Act }) {
+  return (
+    <div
+      role="group"
+      aria-label={node.label}
+      className="flex w-fit max-w-full min-w-0 flex-wrap gap-2 rounded border bg-bg p-2 shadow-sunken"
+      data-segmented
+    >
+      {node.options.map((option) => {
+        const pressed = option.value === node.value
+        const button = (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={pressed}
+            disabled={option.disabled}
+            className="h-24 min-w-0 truncate rounded-sm px-10 text-sm text-muted transition-[background-color,color] enabled:hover:text-text disabled:text-faint aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+            onClick={() => {
+              if (!pressed) act({ name: node.action, value: option.value })
+            }}
+          >
+            {option.label}
+          </button>
+        )
+        return option.hint ? (
+          <Hint key={option.value} text={option.hint}>
+            {button}
+          </Hint>
+        ) : (
+          button
+        )
+      })}
+    </div>
+  )
+}
+
 // A ⋯ button and its menu: each entry acts as a button does, asking first or picking a path where it says to.
 function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }>; act: Act }) {
-  // An entry that picks a path where there's no picker (a browser tab) isn't drawn, as such a button isn't.
-  const items = node.items.filter((item) => 'type' in item || !item.pick || pickerFor(item.pick.kind))
+  const items = node.items.map((item) =>
+    'type' in item || !item.pick || pickerFor(item.pick.kind) ? item : { ...item, disabled: true, hint: NEEDS_DESKTOP },
+  )
   // No divider at either end or twice in a row, once entries are gone.
   const shown = items.filter(
     (item, i) => !('type' in item) || (i > 0 && i < items.length - 1 && !('type' in items[i - 1]!)),
@@ -782,7 +1049,20 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     case 'divider':
       return <hr className="border-border" />
     case 'empty':
-      return <p className="text-sm text-faint">{node.text}</p>
+      if (!node.title && !node.action) return <p className="text-sm text-faint">{node.text}</p>
+      return (
+        <div className="flex min-w-0 flex-col items-start gap-4" data-empty>
+          {node.title && <p className="text-sm font-medium text-muted">{node.title}</p>}
+          <p className="text-sm text-faint">{node.text}</p>
+          {node.action && (
+            <div className="-ml-8 pt-4">
+              <ViewButton node={node.action} act={act} variant="ghost" />
+            </div>
+          )}
+        </div>
+      )
+    case 'segmented':
+      return <Segmented node={node} act={act} />
     case 'form':
       return <Form node={node} act={act} />
     case 'switch':
@@ -790,19 +1070,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     case 'picker':
       return <SettingPicker node={node} />
     case 'split':
-      return (
-        // Side by side once there's room; in a narrow panel the side sits above.
-        <div className="@container flex min-h-0 min-w-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split>
-            <div data-split-side className="flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-12">
-              <Node node={node.side} act={act} />
-            </div>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto">
-              <Node node={node.main} act={act} />
-            </div>
-          </div>
-        </div>
-      )
+      return <Split node={node} act={act} />
     case 'search':
       return <Search node={node} act={act} />
     case 'editor':
@@ -817,6 +1085,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           theme={node.theme}
           libraries={node.libraries}
           onError={node.errors ? (error) => act({ name: node.errors!, value: error }) : undefined}
+          onSend={node.send ? (text) => act({ name: node.send!, value: text }) : undefined}
         />
       )
     case 'message':
@@ -934,6 +1203,7 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
 
 // extension: whose view it is, for pictures read from its folders (an editor's files); without it they stay text.
 // showMessage: scrolls the chat the panel belongs to, for a quoted message; without it, a quote doesn't jump.
+// name: the panel's, for "Couldn't show <name>." retry: asks the core to draw it again.
 type ViewerProps = {
   view?: ExtensionView
   error?: string
@@ -942,6 +1212,49 @@ type ViewerProps = {
   reveal?: Reveal
   extension?: string
   showMessage?: ShowMessage
+  name?: string
+  retry?: () => void
+}
+
+// How long a panel may take to draw before it shows it's loading, so a quick one never flashes.
+export const LOADING_DELAY_MS = 150
+
+// Nothing for a moment, then the quiet dots where the view will draw.
+function Loading() {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), LOADING_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div className="flex min-h-24 items-start py-4" aria-busy="true" data-loading>
+      <span className="sr-only">Loading…</span>
+      {late && (
+        <span aria-hidden="true" data-loading-dots>
+          <Dots label="Loading" className="text-faint" />
+        </span>
+      )}
+    </div>
+  )
+}
+
+function Failed({ name, error, retry }: { name?: string; error: string; retry?: () => void }) {
+  return (
+    <div role="alert" className="flex min-w-0 flex-col items-start gap-6" data-panel-failed>
+      <p className="text-sm text-red">Couldn’t show {name ?? 'this panel'}.</p>
+      <details className="min-w-0 max-w-full text-sm">
+        <summary className="w-fit cursor-pointer text-muted hover:text-text">Details</summary>
+        <pre className="mt-4 max-h-240 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+          {error}
+        </pre>
+      </details>
+      {retry && (
+        <Button size="small" variant="ghost" onClick={retry}>
+          Retry
+        </Button>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -950,9 +1263,9 @@ type ViewerProps = {
  */
 export const whileStale = (stale: boolean | undefined) => (stale ? { inert: true, 'aria-busy': true } : {})
 
-export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage }: ViewerProps) {
-  if (error) return <p className="text-sm text-red">{error}</p>
-  if (!view) return <p className="text-sm text-faint">Loading…</p>
+export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry }: ViewerProps) {
+  if (error) return <Failed name={name} error={error} retry={retry} />
+  if (!view) return <Loading />
   return (
     <SetValueContext.Provider value={set}>
       <RevealContext.Provider value={reveal}>

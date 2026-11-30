@@ -1,17 +1,35 @@
-// The Built-in extensions page, an extension's setup (dialog and row), and the page every extension gets.
+// The Extensions page's Built-in part, an extension's setup (dialog and row), and the sub-page an extension with
+// something to set gets.
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { AlertDialog } from 'radix-ui'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, ErrorText, GROUP, MOTION, Select, Switch, useReturnFocus } from '../controls.tsx'
+import { Button, ErrorText, GROUP, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
+import { firstSentence } from '../get-started.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, SettingRow } from './rows.tsx'
-import { settingAnchor } from './search.ts'
+import { Advanced, linked, Section, SettingRow } from './rows.tsx'
+import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 
-export function ExtensionsPage({ extensions: all, connected, send }: PageProps) {
+/** Opens an extension's sub-page; the "‹ Extensions" link there comes back to it. */
+export function OptionsButton({ extension, openPage }: { extension: ExtensionInfo; openPage: (page: string) => void }) {
+  return (
+    <Button
+      size="small"
+      id={optionsId(extension.id)}
+      aria-label={`${extension.name} options`}
+      onClick={() => openPage(`extension:${extension.id}`)}
+    >
+      Options…
+    </Button>
+  )
+}
+
+export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
+
+export function BuiltInSection({ extensions: all, connected, send, openPage }: PageProps) {
   // Always-on ones (Home) are part of Kothar, with no switch: their pages sit under Options.
   const extensions = all.filter((m) => !m.community && !m.alwaysOn)
   const [setupFor, setSetupFor] = useState<string>()
@@ -27,21 +45,23 @@ export function ExtensionsPage({ extensions: all, connected, send }: PageProps) 
     setSetupShown(false)
   }
   return (
-    <div id="section-built-in-extensions" className={`${GROUP} scroll-mt-12`}>
+    <Section id="section-built-in-extensions" title="Built-in">
       {extensions.map((m) => (
         <SettingRow
           key={m.id}
           id={settingAnchor('extension', m.id)}
           name={m.name}
+          hint={firstSentence(m.description) !== m.description.trim() ? m.description : undefined}
           description={
             <>
-              {m.description}
+              {firstSentence(m.description)}
               {m.enabled && m.setup?.status === 'missing' && <span className="block text-amber">{setupTitle(m)}</span>}
               {m.blocked && <BlockedLine text={m.blocked} />}
             </>
           }
           below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}
         >
+          {hasPage(m) && openPage && <OptionsButton extension={m} openPage={openPage} />}
           <Switch
             label={m.name}
             checked={m.enabled}
@@ -54,7 +74,7 @@ export function ExtensionsPage({ extensions: all, connected, send }: PageProps) 
         </SettingRow>
       ))}
       {extension?.setup && <ExtensionSetupDialog open={open} extension={extension} connected={connected} send={send} close={close} />}
-    </div>
+    </Section>
   )
 }
 
@@ -183,20 +203,18 @@ function ExtensionSettingsView({ extension, connected, send }: SetupProps) {
   )
 }
 
-// An extension with something to set (settings, a setup, a settings view or prompts) gets a page, as in Obsidian; one without
-// gets none. Each page starts with the same header, saying what it is, whether it's on and what it may do, then its
-// setup, settings and settings view. It keeps its page while off. A community extension's page shows while community
-// extensions are on (its switch and details are in Community hub too). An always-on one's page (Home) sits under
-// Options, as part of Kothar, with no switch.
+// An extension with something to set (settings, a setup, a settings view or prompts) gets a page, as in Obsidian, reached
+// from its row's Options… whether it's on or off; a community one's while community extensions are on. An always-on
+// one's page is in the nav, as part of Kothar, with no switch; one with only prompts has none (see promptsOnly).
 export const hasPage = (extension: ExtensionInfo) =>
-  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)
+  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length) && !promptsOnly(extension)
 
 export const extensionPages = (extensions: ExtensionInfo[], communityExtensions: boolean): Page[] =>
   extensions
     .filter((extension) => (!extension.community || communityExtensions) && hasPage(extension))
     .map((extension) => ({
       id: `extension:${extension.id}`,
-      group: extension.alwaysOn ? 'Options' : 'Extensions',
+      sub: !extension.alwaysOn,
       title: extension.name,
       body: ({ connected, send }: PageProps) => <ExtensionPage extension={extension} connected={connected} send={send} />,
     }))
@@ -303,10 +321,17 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
     setWas(prompt.text)
     setDraft(prompt.text)
   }
+  const reset = (yours: string) => {
+    setDraft(prompt.default)
+    save()
+    if (yours.trim() && yours !== prompt.default) {
+      showToast({ message: `${prompt.label}: back to the default`, action: { label: 'Undo', run: () => save(yours) } })
+    }
+  }
   const commit = () => {
     if (!draft.trim()) {
-      setDraft(prompt.default)
-      if (prompt.edited) save()
+      if (prompt.edited) reset(prompt.text)
+      else setDraft(prompt.default)
     } else if (draft !== prompt.text) save(draft)
   }
   return (
@@ -324,10 +349,7 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
           <Button
             size="small"
             disabled={disabled}
-            onClick={() => {
-              setDraft(prompt.default)
-              save()
-            }}
+            onClick={() => reset(draft.trim() ? draft : prompt.text)}
           >
             Reset to default
           </Button>
@@ -344,6 +366,7 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
       />
+      {!draft.trim() && <span className="text-sm text-muted">Empty: the default is used once you leave the box.</span>}
     </div>
   )
 }
@@ -374,6 +397,8 @@ function BlockedLine({ text }: { text: string }) {
 const shown = (setting: ExtensionSetting, value: ExtensionSettingProps['value']) =>
   setting.type === 'number' && setting.empty && value === setting.empty.value ? '' : String(value)
 
+// One extension setting. Its description's first sentence shows in the row and the whole of it on hover; one with a
+// link shows whole, so the link can be clicked.
 export function ExtensionSettingRow({ id, setting, value, disabled, blocked, save }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
@@ -381,16 +406,18 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
     setWas(value)
     setDraft(shown(setting, value))
   }
+  const text = setting.description?.trim()
+  const withLink = !!text && HAS_LINK.test(text)
+  const short = text && !withLink ? firstSentence(text) : undefined
   const row = (control: ReactNode, below?: ReactNode) => (
     <SettingRow
       id={id}
       name={setting.label}
-      // An explanation shows on hover; one with a link stays in the row, so the link can be clicked.
-      hint={setting.description && !HAS_LINK.test(setting.description) ? setting.description : undefined}
+      hint={short && short !== text ? text : undefined}
       description={
-        ((setting.description && HAS_LINK.test(setting.description)) || blocked) && (
+        (text || blocked) && (
           <>
-            {setting.description && HAS_LINK.test(setting.description) && linked(setting.description)}
+            {withLink ? linked(text) : short}
             {blocked && <BlockedLine text={blocked} />}
           </>
         )
@@ -405,8 +432,12 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
   }
   if (setting.type === 'text') {
     const reset = () => {
+      const yours = draft.trim() ? draft : typeof value === 'string' ? value : ''
       setDraft(setting.default)
       save('')
+      if (yours.trim() && yours !== setting.default) {
+        showToast({ message: `${setting.label}: back to the default`, action: { label: 'Undo', run: () => save(yours) } })
+      }
     }
     const commit = () => {
       if (!draft.trim()) reset()
@@ -418,16 +449,30 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
           Reset to default
         </Button>
       ),
-      <textarea
-        className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
-        aria-label={setting.label}
-        rows={setting.rows ?? 4}
-        spellCheck={false}
-        value={draft}
-        disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-      />,
+      setting.rows === 1 ? (
+        <input
+          className="block w-full px-8 py-6 font-mono text-sm focus:border-accent disabled:text-muted"
+          aria-label={setting.label}
+          type="text"
+          spellCheck={false}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && commit()}
+        />
+      ) : (
+        <textarea
+          className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
+          aria-label={setting.label}
+          rows={setting.rows ?? 4}
+          spellCheck={false}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+        />
+      ),
     )
   }
   if (setting.type === 'select') {

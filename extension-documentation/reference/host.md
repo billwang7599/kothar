@@ -1,8 +1,3 @@
----
-title: The host
-description: Every call an extension can make through host - chats, messages, accounts, programs, storage and more.
----
-
 # The host
 
 `host` is how an extension acts on Kothar. Every hook gets it in its context, `{ values, host }`, and a tool gets it in
@@ -16,12 +11,12 @@ names the missing entry.
 | `chats`, `chat`, `read`, `space`, `messages`, `reaches`, `reachable` | `readChats` |
 | `send`, `report`, `createChat`, `retry`, `continue`, `interrupt` | `sendMessages` |
 | `accounts`, `useAccount` | `accounts` |
-| `run`, `spawn`, `openTerminal`, `reveal` | `run` |
+| `run`, `spawn`, `openTerminal`, `reveal`, `openInEditor` | `run` |
 | `complete` | `models` |
 | `chatStorage`, `everyChatStorage` | `memory` |
 | `home` | `files` |
 | `spaceValues`, `setSpaceValue` | `settings` |
-| `wait`, `endWait`, `processes`, `processAction`, `processesChanged` | `panels` |
+| `wait`, `endWait`, `askUser`, `processes`, `processAction`, `processesChanged` | `panels` |
 | `note`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use` | nothing |
 
 A community extension can't make any other host call, including one added in a later Kothar, until Kothar lists it here.
@@ -130,7 +125,7 @@ Kothar, so this needs no other extension:
 - It works in its space's work folder, so it takes no `folders` or `files` of its own. In a space with git folders,
   `checkout: 'own'` gives it a worktree of each on a branch of its own, made from the space's checkout, and its changes
   wait in its report for review (merge, squash, discard or keep); `checkout: 'shared'` has it work in the space's
-  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Workers → Own worktree per
+  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Workers → Own worktree per
   worker** (on by default).
 - It sees its parent's memory as it was at launch.
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares
@@ -148,7 +143,7 @@ Kothar, so this needs no other extension:
 - Its parent must not be archived. An extension may start a worker below a worker (one level, no deeper), so a worker
   that runs your tool can hand parts of it out; the agent's own `spawn_worker` is never offered to workers.
 
-Every running child counts toward **Settings → Workers → Max running per chat**, the same limit `spawn_worker` keeps,
+Every running child counts toward **Settings → Agents → Workers → Max running per chat**, the same limit `spawn_worker` keeps,
 whether it's quiet or not and whichever extension started it. A child started while its parent is at the limit isn't
 refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's workers is done (the
 parent's Activity says so). So start as many as your work needs; don't keep your own count. The user's **Let agents
@@ -243,6 +238,13 @@ exist. A symlink counts where it points.
 For a path the user should be able to find, a `text` view with `reveal: true` draws the button for you (see
 [Panels](panels.md)).
 
+### openInEditor
+
+`openInEditor(chatId, path, line?)` opens a file in the user's editor, the one they picked in Settings, at `line` where
+the editor can. The file must be in that chat's folders, work folder or checkouts. It rejects with a short message for
+the user otherwise, or when the file isn't there. A `diff` view's `open` sends the line to open (see
+[Panels](panels.md#diffs)).
+
 ## Notes
 
 `note(chatId, text, { panel? })` writes a short line into the chat's transcript, for you. Agents don't see it. With
@@ -271,7 +273,7 @@ background work, where there's no hook to throw from. It needs nothing listed.
 from Kothar: a wait gave up, a browser needs you to log in. It needs nothing listed. Title and body are plain text; a
 title past 120 characters or a body past 400 is cut.
 
-Kothar shows it as it shows its own (**Settings → Appearance → Notifications**): not at all if you turned notifications
+Kothar shows it as it shows its own (**Settings → General → Notifications**): not at all if you turned notifications
 off, and not while you're looking at the chat it names (or that chat's space). Several arriving within a second show as
 one. With `chatId`, clicking it brings Kothar to the front and opens that chat, or the space of a worker. An unknown
 `chatId` throws.
@@ -291,7 +293,7 @@ Don't notify for every step: a note in the chat is for the record, a notificatio
 ## Model calls
 
 `complete({ system, prompt, schema?, timeoutMs })` makes one call to the model picked for summaries in **Settings →
-Models**, on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
+Engines → Models**, on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
 that shape where the engine supports it. It rejects when no engine that's on can make the call.
 
 ```ts
@@ -358,7 +360,8 @@ that folder and can't leave it; they may include subfolders.
 | `list(folder?)` | The plain files directly in that folder (the top without one) as `{ name, size }[]`, `size` in bytes, sorted by name. Folders and links aren't listed; a missing folder lists nothing. |
 
 `chatStorage(chatId)` is the same, for files of the extension's own that belong to one chat. They live in the chat's
-folder and go when the chat is deleted. Kothar's own files there are out of reach, and `list` leaves them out. It needs
+folder and go when the chat is deleted. Kothar's own files there are out of reach, and `list` leaves them out. Once the
+chat is gone, such as a worker that has reported, writes and appends are dropped and reads return `undefined`. It needs
 `memory` listed.
 
 `everyChatStorage()` returns `{ chatId, storage }[]`: the `chatStorage` of every chat Kothar keeps, including chats
@@ -367,10 +370,19 @@ showing how much disk your files take or deleting them all. It isn't for reading
 `memory` listed. Memory's Settings readout uses it:
 
 ```ts
-const used = host
-  .everyChatStorage()
-  .flatMap(({ storage }) => storage.list().filter((file) => file.name === 'summaries.jsonl'))
-  .reduce((sum, file) => sum + file.size, 0)
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  settingsView: {
+    render({ host }) {
+      const used = host
+        .everyChatStorage()
+        .flatMap(({ storage }) => storage.list().filter((file) => file.name === 'summaries.jsonl'))
+        .reduce((sum, file) => sum + file.size, 0)
+      return { type: 'text', text: `Summaries take ${used} bytes` }
+    },
+  },
+} satisfies Partial<Extension>
 ```
 
 ```ts
@@ -402,11 +414,15 @@ The folder stays when the extension is turned off or uninstalled.
 Without a chat, it does so for every chat. Call it when what your panels show has changed. See
 [Panels](panels.md#panels).
 
-## Waiting for the user
+## Waiting for the user: `wait`
 
 `wait(chatId, { text, buttons })` puts a running chat in **waiting**, as an unanswered permission request does: it
 turns amber in the sidebar, and a bar above the composer shows `text` and the buttons. A worker's bar shows in its
-space too, where the user is. Each button is `{ id, label, primary?, hint?, closes? }`.
+space too, where the user is. Each button is `{ id, label, primary?, hint?, closes?, confirm? }`.
+
+`confirm: { text, body?, ok?, danger? }` asks first, in Kothar's own dialog, as a [`button` view's](panels.md#views)
+does. The wait is answered only if the user confirms; Cancel or Esc leaves the bar as it was, a `closes` button
+included. Use it on a button that drops something, such as Plan's Cancel.
 
 `closes: true` marks a button that answers the wait for good, such as Done. Clicking it ends the wait at once, in the
 bar and in the core, before `onWaitAction` runs. The bar goes on the click even if the extension then does slow work
@@ -421,10 +437,11 @@ The wait stays until the extension calls `endWait(chatId)`, the turn ends, or th
 `run` or a hook that runs during the turn, or as it ends (see [Holding a chat after its turn](#holding-a-chat-after-its-turn)). The usual shape is a tool that waits on a promise the button resolves:
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 let answered: (() => void) | undefined
 
-const extension: Extension = {
-  // ...
+export default {
   tools: [
     {
       name: 'ask_user',
@@ -440,7 +457,7 @@ const extension: Extension = {
     },
   ],
   onWaitAction: () => answered?.(),
-}
+} satisfies Partial<Extension>
 ```
 
 The built-in Browser extension's `ask_user_in_browser` works this way.
@@ -473,10 +490,14 @@ otherwise it rejects with `No tool "…" is on for …`, which also tells you th
 back. The tool's own errors reject too. List `tools` in the manifest's `uses`.
 
 ```ts
-try {
-  await host.callTool(chatId, 'create_artifact', { title, type: 'markdown', content })
-} catch {
-  host.chatStorage(chatId).write('report.md', content)
+import type { ExtensionHost } from '@kothar/extension-api'
+
+async function saveReport(host: ExtensionHost, chatId: string, title: string, content: string) {
+  try {
+    await host.callTool(chatId, 'create_artifact', { title, type: 'markdown', content })
+  } catch {
+    host.chatStorage(chatId).write('report.md', content)
+  }
 }
 ```
 
@@ -487,7 +508,7 @@ API of whichever running extension provides that capability, or `undefined`. Use
 extension's code, not just its tools; name capabilities for what they do so another extension can provide the same one.
 See [Capabilities](dependencies.md#capabilities-provide-and-use).
 
-## Asking the user's leave
+## Asking the user's leave: `requestPermission`
 
 `requestPermission(chatId, request, options?)` asks for leave to do something for the chat's running turn, such as
 calling a tool your extension relays from another MCP server. It goes the way an engine's tool request goes: Kothar's
@@ -503,12 +524,59 @@ else the permission card in the chat. It resolves to `{ allow, rule, message? }`
 List `permissions` in the manifest's `uses`.
 
 ```ts
-const { allow, message } = await host.requestPermission(chatId, {
-  name: 'mcp__github__create_issue',
-  summary: 'GitHub: create_issue',
-  input,
-})
-if (!allow) return { content: [{ type: 'text', text: message ?? 'The user said no' }], isError: true }
+import type { ExtensionTool } from '@kothar/extension-api'
+
+const createIssue: ExtensionTool = {
+  name: 'create_issue',
+  description: 'Creates a GitHub issue.',
+  inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
+  offered: () => true,
+  result: 'mcp',
+  async run(input, { caller, host }) {
+    const { allow, message } = await host.requestPermission(caller.id, {
+      name: 'mcp__github__create_issue',
+      summary: 'GitHub: create_issue',
+      input,
+    })
+    if (!allow) return { content: [{ type: 'text', text: message ?? 'The user said no' }], isError: true }
+    return { content: [{ type: 'text', text: 'Created' }] }
+  },
+}
+```
+
+## Asking the user a question: `askUser`
+
+`askUser(chatId, questions)` asks the user one to four multiple-choice questions in the chat's running turn, on the
+same card an engine's own questions use (Claude Code's AskUserQuestion, and agents' `ask_user`). The chat shows
+waiting, and the card is in the Inbox. The user can type an answer of their own, too. It resolves with the answers
+keyed by question text, the labels picked and then any typed text (`{ "Which database?": ["SQLite"] }`), or with
+`undefined` when the turn ends or stops before the user answers.
+
+- `questions`: `{ question, header?, options, multiSelect? }[]`. Each has 2 to 6 options, `{ label, description? }`,
+  and a text of its own. `header` is a word or two shown above the question.
+- It rejects when the chat has no turn running, as from a tool's `run`, or when the questions aren't valid.
+- It's optional (`host.askUser?.(…)`): Kothar versions before it don't have it.
+
+List `panels` in the manifest's `uses`.
+
+```ts
+import type { ExtensionTool } from '@kothar/extension-api'
+
+const BRANCH = 'Which branch should the release go out from?'
+
+export const release: ExtensionTool = {
+  name: 'release',
+  description: 'Tag a release, asking the user which branch it goes out from.',
+  inputSchema: { type: 'object', properties: {} },
+  offered: () => true,
+  async run(_input, { caller, host }) {
+    const answers = await host.askUser?.(caller.id, [
+      { question: BRANCH, options: [{ label: 'main' }, { label: 'release/2.x' }] },
+    ])
+    const branch = answers?.[BRANCH]?.[0]
+    return branch ? `Releasing from ${branch}` : 'The user didn’t pick a branch'
+  },
+}
 ```
 
 ## Composer modes
@@ -526,13 +594,20 @@ space, such as a server it runs, with `processes(spaceId, context)` on the exten
 object](extension.md#optional-fields)):
 
 ```ts
-processes: (spaceId) => [
-  { key: 'tunnel', label: 'Tunnel', detail: 'https://abc.example', since: startedAt, dot: 'success',
-    actions: [{ name: 'stop', label: 'Stop' }] },
-],
-onProcessAction(spaceId, key, action) {
-  if (action === 'stop') stopTunnel(spaceId)
-},
+import type { Extension } from '@kothar/extension-api'
+
+declare const startedAt: number
+declare function stopTunnel(spaceId: string): void
+
+export default {
+  processes: (spaceId) => [
+    { key: 'tunnel', label: 'Tunnel', detail: 'https://abc.example', since: startedAt, dot: 'success',
+      actions: [{ name: 'stop', label: 'Stop' }] },
+  ],
+  onProcessAction(spaceId, key, action) {
+    if (action === 'stop') stopTunnel(spaceId)
+  }
+} satisfies Partial<Extension>
 ```
 
 Kothar asks for the rows each time the tab draws. When yours change, call `host.processesChanged(spaceId)` so the tab

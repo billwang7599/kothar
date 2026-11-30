@@ -193,7 +193,7 @@ export type ForgetRequest = {
   summary: string
   kind: 'other'
   input: { ids: number[] }
-  buttons: { allow: string; deny: string }
+  buttons: { allow: string; deny: string; danger?: boolean }
 }
 
 export function openMessageEdits(deps: MessageEditsDeps) {
@@ -259,7 +259,7 @@ export function openMessageEdits(deps: MessageEditsDeps) {
         summary: lines.join('\n'),
         kind: 'other',
         input: { ids },
-        buttons: { allow: 'Forget', deny: 'Cancel' },
+        buttons: { allow: 'Forget', deny: 'Cancel', danger: true },
       }
       const { allow } = await deps.askUser(chat, request, requestId)
       if (!allow) return 'The user kept these messages.'

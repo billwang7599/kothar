@@ -73,11 +73,11 @@ test('shows a local image from the core, with its caption and space kept while i
   expect(pathOf(img!)).toBe('/work/space/chart.png')
   expect(img!.alt).toBe('Loss curve')
   expect(img!.className).toContain('hidden')
-  expect(host.querySelector('[data-chat-image] .animate-pulse')).not.toBeNull()
+  expect(host.querySelector('[data-chat-image] [class*="animate-pulse"]')).not.toBeNull()
   expect(host.textContent).toContain('Loss curve')
   act(() => img!.dispatchEvent(new Event('load')))
   expect(img!.className).toContain('max-h-480')
-  expect(host.querySelector('.animate-pulse')).toBeNull()
+  expect(host.querySelector('[class*="animate-pulse"]')).toBeNull()
 })
 
 test('a relative path and a file:// URL go to the core as written, for it to find in the chat’s places', () => {

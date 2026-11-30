@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -7,11 +8,14 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { AnimatePresence, m, type Transition } from 'motion/react'
+import { AnimatePresence, m, useIsPresent, type Transition } from 'motion/react'
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
+import { useSheet } from './sheet.ts'
 
 const TOAST_MS = 6_000
+const LONG_TOAST_MS = 10_000
+const TOAST_GRACE_MS = 2_000
 export const COPIED_MS = 1_500
 // The website's ease-out (--ease in styles.css): fast to arrive, slow to settle.
 const EASE_OUT = [0.16, 1, 0.3, 1] as const
@@ -31,14 +35,28 @@ export const MOTION = {
   },
 } as const
 
+/** A sidebar beside the chat, or, with `overlay`, over it as a modal sheet (sheet.ts). */
 export function SidePanel({ side, overlay, children }: { side: 'left' | 'right'; overlay: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const present = useIsPresent()
+  useSheet(ref, overlay && present)
   const position = overlay ? `absolute inset-y-0 z-20 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
+  const sheet = overlay && {
+    role: 'dialog',
+    'aria-modal': true,
+    'aria-label': side === 'left' ? 'Left sidebar' : 'Right sidebar',
+    'data-sheet': '',
+    'data-state': present ? 'open' : 'closed',
+  }
   return (
     <m.div
-      className={`flex overflow-hidden ${position}`}
-      initial={{ width: 0 }}
-      animate={{ width: 'auto' }}
-      exit={{ width: 0 }}
+      ref={ref}
+      className={`flex ${position}`}
+      // Clipped only while sliding, so a resize handle can reach past the edge once open.
+      initial={{ width: 0, overflow: 'hidden' }}
+      animate={{ width: 'auto', transitionEnd: { overflow: 'visible' } }}
+      exit={{ width: 0, overflow: 'hidden' }}
+      {...sheet}
     >
       {children}
     </m.div>
@@ -127,7 +145,7 @@ export function PanelToggle({ side, label, noun, open, toggle, action }: PanelTo
       <Button
         variant="ghost"
         size="icon"
-        className="grid place-items-center aria-pressed:text-text"
+        className="relative z-20 grid place-items-center aria-pressed:text-text"
         aria-label={label}
         aria-pressed={open}
         onClick={toggle}
@@ -218,9 +236,44 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
   )
 }
 
+/**
+ * For a block that scrolls sideways: marks it data-fade-start or data-fade-end while there's more to see on that side
+ * (styles.css fades that edge), and says whether it overflows at all. Give the returned ref to the scrolling element.
+ */
+export function useEdgeFade<T extends HTMLElement>() {
+  const [element, setElement] = useState<T | null>(null)
+  const [overflows, setOverflows] = useState(false)
+  const measure = useCallback(() => {
+    if (!element) return
+    const hidden = element.scrollWidth - element.clientWidth
+    element.toggleAttribute('data-fade-start', hidden > 1 && element.scrollLeft > 1)
+    element.toggleAttribute('data-fade-end', hidden > 1 && hidden - element.scrollLeft > 1)
+    setOverflows(hidden > 1)
+  }, [element])
+  useEffect(() => {
+    if (!element) return
+    element.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    // A ResizeObserver reports once as it starts; content can widen without the box resizing (a streamed line).
+    const resized = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    resized?.observe(element)
+    const changed = new MutationObserver(measure)
+    changed.observe(element, { childList: true, subtree: true, characterData: true })
+    return () => {
+      element.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+      resized?.disconnect()
+      changed.disconnect()
+    }
+  }, [element, measure])
+  return [setElement, overflows] as const
+}
+
 export const GROUP = 'flex flex-col rounded-lg border bg-panel px-14 shadow-raised'
 
-export const NAV_LABEL = 'mx-8 mt-14 mb-4 flex items-center gap-6 label-k text-faint'
+// A section label's look, as the sidebar's (Pinned, groups) and Settings' nav draw it; NAV_LABEL adds their spacing.
+export const SECTION_LABEL = 'flex items-center gap-6 label-k text-faint'
+export const NAV_LABEL = `mx-8 mt-14 mb-4 ${SECTION_LABEL}`
 
 const PRESSABLE = 'enabled:shadow-raised enabled:active:shadow-sunken disabled:text-faint'
 const BUTTON_VARIANTS = {
@@ -355,6 +408,9 @@ const SWITCH_SIZES = {
   small: { root: 'h-16 w-28', thumb: 'size-10 data-[state=checked]:translate-x-12' },
 }
 
+// A transparent strip 24 px tall, centred on the track, makes every size a 24 px target without changing its look.
+const SWITCH_HIT = "before:absolute before:inset-x-0 before:top-1/2 before:h-24 before:-translate-y-1/2 before:content-['']"
+
 export function Switch({ label, checked, disabled, onChange, size = 'normal' }: SwitchProps) {
   const sized = SWITCH_SIZES[size]
   return (
@@ -363,7 +419,7 @@ export function Switch({ label, checked, disabled, onChange, size = 'normal' }: 
       checked={checked}
       disabled={disabled}
       onCheckedChange={onChange}
-      className={`relative ${sized.root} shrink-0 rounded-sm border bg-hover shadow-sunken transition-[background-color] duration-150 focus-visible:outline-offset-2 disabled:opacity-50 data-[state=checked]:border-accent data-[state=checked]:bg-accent`}
+      className={`relative ${sized.root} ${SWITCH_HIT} shrink-0 rounded-sm border bg-hover shadow-sunken transition-[background-color] duration-150 focus-visible:outline-offset-2 disabled:opacity-50 data-[state=checked]:border-accent data-[state=checked]:bg-accent`}
     >
       <SwitchPrimitive.Thumb className={`absolute top-2 left-2 ${sized.thumb} rounded-[1px] bg-muted shadow-raised transition-transform duration-150 data-[state=checked]:bg-on-accent`} />
     </SwitchPrimitive.Root>
@@ -378,29 +434,126 @@ export function Chevron() {
 
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
-      {children}
+    <div className="flex min-w-0 items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </div>
   )
 }
 
-export function Toast({ id, message, dismiss }: { id: number; message: string; dismiss: (id: number) => void }) {
+export type ToastKind = 'error' | 'info'
+/** A toast's one button. run is a UI function, such as an undo; the toast closes once it's pressed. */
+export type ToastAction = { label: string; run: () => void }
+export type ToastRequest = { message: string; kind?: ToastKind; action?: ToastAction }
+export type ToastItem = ToastRequest & { id: number }
+
+let toastSink: ((toast: ToastRequest) => void) | undefined
+
+/** Where showToast's toasts go: the app hands its reducer here. */
+export function setToastSink(sink?: (toast: ToastRequest) => void) {
+  toastSink = sink
+}
+
+/** Shows a toast from anywhere in the UI: info unless kind says otherwise. */
+export function showToast(toast: ToastRequest) {
+  toastSink?.({ kind: 'info', ...toast })
+}
+
+/** A toast's time on screen: longer for errors and for one with a button. Paused while hovered or focused. */
+const toastMs = ({ kind = 'error', action }: ToastRequest) => (action || kind === 'error' ? LONG_TOAST_MS : TOAST_MS)
+
+export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
+  const { id, message, kind = 'error', action } = toast
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const left = useRef(toastMs(toast))
   useEffect(() => {
-    const timer = setTimeout(() => dismiss(id), TOAST_MS)
-    return () => clearTimeout(timer)
-  }, [id, dismiss])
+    if (hovered || focused) return
+    const started = Date.now()
+    const timer = setTimeout(() => dismiss(id), Math.max(left.current, TOAST_GRACE_MS))
+    return () => {
+      clearTimeout(timer)
+      left.current -= Date.now() - started
+    }
+  }, [hovered, focused, id, dismiss])
   return (
     <m.div {...MOTION.collapse}>
       <div
-        className="mb-8 flex items-start gap-8 rounded-lg border border-l-3 border-l-red bg-panel py-8 pr-6 pl-12 shadow-floating"
-        role="status"
+        className={`mb-8 flex items-start gap-8 rounded-lg border bg-panel py-8 pr-6 shadow-floating ${kind === 'error' ? 'border-l-3 border-l-red pl-12' : 'pl-14'}`}
+        data-kind={kind}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || setFocused(false)}
       >
         <span className="flex-1 pt-3 [word-break:break-word]">{message}</span>
-        <Button variant="ghost" size="none" className="size-22" aria-label="Dismiss" onClick={() => dismiss(id)}>
+        {action && (
+          <Button
+            size="small"
+            className="shrink-0"
+            onClick={() => {
+              action.run()
+              dismiss(id)
+            }}
+          >
+            {action.label}
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label="Dismiss" onClick={() => dismiss(id)}>
           ×
         </Button>
       </div>
     </m.div>
+  )
+}
+
+/** Where the toasts sit: just above the open chat's composer, ending at its right edge; else the window's corner. */
+function useAboveComposer(active: boolean) {
+  const [place, setPlace] = useState({ bottom: 16, right: 16 })
+  useEffect(() => {
+    if (!active || typeof ResizeObserver === 'undefined') return
+    let watched: Element | null = null
+    const measure = () => {
+      const composer = document.querySelector('[data-composer]')
+      if (composer !== watched) {
+        if (watched) observer.unobserve(watched)
+        if (composer) observer.observe(composer)
+        watched = composer
+      }
+      const box = composer?.isConnected ? composer.getBoundingClientRect() : undefined
+      setPlace(
+        box && box.width
+          ? { bottom: Math.max(16, window.innerHeight - box.top + 8), right: Math.max(16, window.innerWidth - box.right) }
+          : { bottom: 16, right: 16 },
+      )
+    }
+    const observer = new ResizeObserver(measure)
+    measure()
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [active])
+  return place
+}
+
+/** The toasts, stacked at the window's right above the composer, in a live region so each is announced. */
+export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id: number) => void }) {
+  const place = useAboveComposer(toasts.length > 0)
+  return (
+    <div
+      className="fixed z-30 flex w-[min(360px,calc(100vw-32px))] flex-col"
+      style={place}
+      role="status"
+      aria-live="polite"
+      aria-label="Notifications"
+    >
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <Toast key={t.id} toast={t} dismiss={dismiss} />
+        ))}
+      </AnimatePresence>
+    </div>
   )
 }
 
@@ -418,7 +571,8 @@ export function useReturnFocus() {
   }
 }
 
-// text: the question, as the dialog's title; body: what follows it, such as risks; ok: the confirming button's label.
+// text: the question, as the dialog's title; body: what follows it, such as what goes; ok: the confirming button's label.
+// danger: a red confirming button, with focus starting on Cancel.
 export type ConfirmRequest = { text: string; body?: string; ok?: string; danger?: boolean }
 type PendingConfirm = ConfirmRequest & { resolve: (ok: boolean) => void }
 let pendingConfirm: PendingConfirm | null = null
@@ -450,6 +604,7 @@ export function ConfirmDialog() {
   }
   const { text, body, ok, danger } = shown
   const okRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const focus = useReturnFocus()
   return (
     <AlertDialog.Root open={!!pending} onOpenChange={(open) => open || settleConfirm(false)}>
@@ -466,7 +621,8 @@ export function ConfirmDialog() {
               onOpenAutoFocus={(e) => {
                 focus.remember()
                 e.preventDefault()
-                okRef.current?.focus()
+                const first = pending.danger ? cancelRef : okRef
+                first.current?.focus()
               }}
               onCloseAutoFocus={focus.restore}
             >
@@ -488,7 +644,7 @@ export function ConfirmDialog() {
                 </div>
                 <div className="flex justify-end gap-8">
                   <AlertDialog.Cancel asChild>
-                    <Button>Cancel</Button>
+                    <Button ref={cancelRef}>Cancel</Button>
                   </AlertDialog.Cancel>
                   <AlertDialog.Action asChild onClick={() => settleConfirm(true)}>
                     <Button ref={okRef} variant={danger ? 'danger' : 'primary'}>
@@ -503,4 +659,59 @@ export function ConfirmDialog() {
       </AnimatePresence>
     </AlertDialog.Root>
   )
+}
+
+type EscClaim = { node: () => HTMLElement | null; cancel: () => void; dirty: () => boolean; ask?: string | ConfirmRequest }
+const escClaims = new Set<EscClaim>()
+
+/**
+ * Lets an inline form inside a dialog take Esc (Radix hears it on the document first): Esc in the ref's element cancels
+ * the form, asking first when dirty and ask is given. A dirty form also makes the dialog ask before it closes.
+ */
+export function useEscCancels<T extends HTMLElement = HTMLElement>(
+  cancel: () => void,
+  { active = true, dirty = false, ask }: { active?: boolean; dirty?: boolean; ask?: string | ConfirmRequest } = {},
+) {
+  const ref = useRef<T | null>(null)
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
+  const latest = useRef({ cancel, dirty, ask })
+  // oxlint-disable-next-line react/refs -- the latest values, for a claim made once
+  latest.current = { cancel, dirty, ask }
+  useEffect(() => {
+    if (!active) return
+    const claim: EscClaim = {
+      node: () => ref.current,
+      cancel: () => {
+        latest.current.cancel()
+        setTimeout(() => opener?.isConnected && !ref.current?.contains(document.activeElement) && opener.focus(), 0)
+      },
+      dirty: () => latest.current.dirty,
+      get ask() {
+        return latest.current.ask
+      },
+    }
+    escClaims.add(claim)
+    return () => void escClaims.delete(claim)
+  }, [active, opener])
+  return ref
+}
+
+/** For a dialog's onEscapeKeyDown: true (and the event's default prevented) when a form took this Esc. */
+export function escapeClaimed(event: KeyboardEvent) {
+  const target = (event.target as Node | null) ?? document.activeElement
+  const claim = [...escClaims].find((c) => target && c.node()?.contains(target))
+  if (!claim) return false
+  event.preventDefault()
+  event.stopPropagation()
+  if (claim.dirty() && claim.ask) {
+    const ask = typeof claim.ask === 'string' ? { text: claim.ask, ok: 'Discard', danger: true } : claim.ask
+    void confirm(ask).then((ok) => ok && claim.cancel())
+  } else claim.cancel()
+  return true
+}
+
+/** The question to ask before a dialog closes over a form with typed work, or undefined when nothing would be lost. */
+export function unsavedChanges(within?: HTMLElement | null): string | undefined {
+  const claim = [...escClaims].find((c) => c.dirty() && (!within || within.contains(c.node())))
+  return claim && ((typeof claim.ask === 'string' ? claim.ask : claim.ask?.text) ?? 'Discard your changes?')
 }

@@ -1,5 +1,5 @@
 // Small pieces the transcript and its cards share: the working dots, a foldable row, and their text styles.
-import { useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Chevron, MOTION } from '../controls.tsx'
 import { StepsOpen } from '../steps.ts'
@@ -24,15 +24,22 @@ export function Dots({ label, className = '' }: { label: string; className?: str
   )
 }
 
-export function Row({ summary, quiet, children }: { summary: ReactNode; quiet?: boolean; children: ReactNode }) {
+/** True inside a turn's list of steps, whose rows draw as quiet one-line rows instead of cards. */
+export const InSteps = createContext(false)
+
+type RowProps = { summary: ReactNode; quiet?: boolean; closed?: ReactNode; children: ReactNode }
+
+/** A row that unfolds its children; closed shows under the summary only while it's folded. */
+export function Row({ summary, quiet, closed, children }: RowProps) {
   // Follows the chat's steps setting until the user opens or closes this row.
   const opens = useContext(StepsOpen)
+  const plain = useContext(InSteps) || quiet
   const [chosen, setOpen] = useState<boolean>()
   const open = chosen ?? opens
   return (
-    <div className={`rounded border ${quiet ? 'border-transparent text-muted' : 'bg-panel shadow-raised'}`}>
+    <div className={`rounded border ${plain ? 'border-transparent text-muted' : 'bg-panel shadow-raised'}`} data-quiet={plain || undefined}>
       <button
-        className={`group flex h-28 w-full items-center gap-8 rounded pr-10 pl-8 text-left transition-colors hover:bg-raised ${quiet ? 'text-sm' : 'text-ui'}`}
+        className={`group flex h-28 w-full items-center gap-8 rounded pr-10 pl-8 text-left transition-colors hover:bg-raised ${plain ? 'text-sm' : 'text-ui'}`}
         aria-expanded={open}
         data-open={open || undefined}
         onClick={() => setOpen(!open)}
@@ -40,6 +47,7 @@ export function Row({ summary, quiet, children }: { summary: ReactNode; quiet?: 
         <Chevron />
         {summary}
       </button>
+      {!open && closed}
       <AnimatePresence initial={false}>{open && <m.div {...MOTION.collapse}>{children}</m.div>}</AnimatePresence>
     </div>
   )

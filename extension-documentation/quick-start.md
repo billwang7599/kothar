@@ -1,8 +1,3 @@
----
-title: Quick start
-description: Build your first Kothar extension from the Hello example, install it from a folder and try it.
----
-
 # Quick start
 
 This page takes you from nothing to your own extension running in Kothar. It starts from **Hello**, the example
@@ -16,8 +11,9 @@ Hello is small, but it shows the main parts of an extension:
 - **A Hello tab** in the right sidebar. It counts your messages and the agent's replies in the chat, shows the time
   since your last message, and has a **Say hello** button.
 - **A Say hello command** in each chat's General tab. It writes a greeting into the chat, for you only.
-- **A Greeting setting**, on Hello's own page in Settings, for what Say hello writes.
-- **A `hello_stats` tool** that agents can call to learn how many messages you've sent in the chat.
+- **A Greeting setting**, on Hello's own page in Settings (its **Options…** under Extensions), for what Say hello writes.
+- **A `hello_stats` tool** that agents can call to learn how many messages you've sent in the chat and how many of
+  their turns have finished.
 
 Its `manifest.json` lists only what it uses:
 
@@ -39,12 +35,15 @@ It never runs programs, reaches the network or sends messages, so it doesn't lis
 
 To see a finished extension before you build one, install Hello itself:
 
-1. Open **Settings → Community hub** and turn on the **Community extensions** switch. Confirm the warning.
-2. Click **Browse…** to open the Marketplace window, find **Hello** and click **Install**.
-3. Back in **Settings → Community hub**, turn on Hello's switch, confirm, and click **Restart**.
-4. Open any space. A **Hello** tab appears in the right sidebar.
+1. Open the Marketplace with **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), or **Browse…** in **Settings → Extensions**.
+2. Find **Hello** and click **Install**.
+3. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
+4. Click **Restart** (from source, it says **Restart the dev server** instead: stop `npm run dev` and start it again).
+5. Open any space, then open the right sidebar with the panel button at the top right of the window. Hello's tab is
+   the **H** in the row of icons at its top: a tab without an icon of its own shows its title's first letter. Hover an
+   icon to see its name.
 
-If Hello isn't in the Marketplace yet, clone the repo and use **Install from folder…** instead, as in step 5 below.
+If Hello isn't in the Marketplace yet, clone the repo and use **⋯ → Install from folder…** instead, as in step 5 below.
 
 ## 2. Start from the template
 
@@ -65,111 +64,130 @@ What's inside:
 | `manifest.json` | The extension's id, name, version, author, description, API version and `uses`. |
 | `types/extension-api.ts` | Kothar's extension API types, copied in. `npm run update-types` fetches the latest. |
 | `scripts/check.mjs` | Checks the built extension the way Kothar will. |
-| `.github/workflows/` | Checks every push, and publishes a release when you push a version tag. |
+| `.github/workflows/` | Checks every push, publishes a release when you push a version tag, and checks weekly that the copied types are current. |
 
 The extension API isn't on npm, so the types are copied into the repo. They're types only, so none of it ends up in your
-built extension. In the template you import them from `'../types/extension-api.ts'`; these pages write
+built extension. The template imports them from `'../types/extension-api.ts'`, as below; the other pages write
 `'@kothar/extension-api'` for short.
 
 ## 3. Read the code
 
-`src/index.ts` is about a hundred lines. The parts, in order:
+`src/index.ts` is about 120 lines: a few helpers, then one `extension` object, the default export. The parts, in order:
 
-**The setting.** `values.greeting` holds what the user picked.
+**The types and the id.** `ID` is the extension's id, and must match `manifest.json`'s.
 
 ```ts
-import type { ExtensionSetting } from '@kothar/extension-api'
+import type {
+  ChatDetail,
+  ChatEntry,
+  Extension,
+  ExtensionContext,
+  ExtensionHost,
+  ExtensionView,
+} from '../types/extension-api.ts'
 
-const settings: ExtensionSetting[] = [
-  {
-    key: 'greeting',
-    label: 'Greeting',
-    description: 'What Say hello writes into the chat.',
-    type: 'text',
-    default: 'Hello from the Hello extension.',
-  },
-]
-
-export { settings }
+const ID = 'hello'
+const PANEL = 'hello'
 ```
 
-**The command.** `host.note` writes a line into the chat that agents don't see. It needs nothing listed.
+**The counts.** `host.read` reads the chat's log, and `host.space` names its space. Those two calls are why the
+manifest lists `readChats`.
+
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
 
 ```ts
-import type { ChatDetail, ExtensionCommand, ExtensionContext } from '@kothar/extension-api'
+function countsOf(host: ExtensionHost, chatId: string): Counts {
+  const entries: ChatEntry[] = host.read(chatId)
+  const yours = entries.filter((e) => e.type === 'user.message')
+  return {
+    yours: yours.length,
+    replies: entries.filter((e) => e.type === 'turn.completed' && !e.error).length,
+    ...(yours.length && { last: Date.parse(yours[yours.length - 1]!.at) }),
+  }
+}
 
+const spaceName = (host: ExtensionHost, chat: ChatDetail) => host.space(chat.id)?.name ?? chat.name
+```
+
+**The greeting.** `host.note` writes a line into the chat that agents don't see. It needs nothing listed.
+`values.greeting` is the setting below.
+
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
+
+```ts
 const greet = (chat: ChatDetail, { values, host }: ExtensionContext) => host.note(chat.id, String(values.greeting))
-
-const command: ExtensionCommand = { id: 'greet', label: 'Say hello', run: greet }
-
-export { command, greet }
 ```
 
-**The tab.** `render` returns the tab's view as data; Kothar draws it. The button sends a `greet` action back to
-`onAction`. `host.read` reads the chat's log, which is why the manifest lists `readChats`.
+**The tab's view.** `panelView` returns the tab as data; Kothar draws it. The button sends a `greet` action back to
+the panel's `onAction`.
+
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
 
 ```ts
-import type { ExtensionPanel } from '@kothar/extension-api'
-
-const panel: ExtensionPanel = {
-  id: 'hello',
-  title: 'Hello',
-  render(chat, { host }) {
-    const yours = host.read(chat.id).filter((entry) => entry.type === 'user.message').length
-    return {
-      type: 'stack',
-      children: [
-        { type: 'heading', text: `Hello, ${host.space(chat.id)?.name ?? chat.name}` },
-        { type: 'list', items: [{ key: 'yours', label: 'Your messages', detail: String(yours) }] },
-        { type: 'button', label: 'Say hello', action: { name: 'greet' }, variant: 'primary' },
-      ],
-    }
-  },
-  onAction(action, chat, { host, values }) {
-    if (action.name === 'greet') host.note(chat.id, String(values.greeting))
-  },
+function panelView(chat: ChatDetail, { host }: ExtensionContext): ExtensionView {
+  const counts = countsOf(host, chat.id)
+  return {
+    type: 'stack',
+    children: [
+      { type: 'heading', text: `Hello, ${spaceName(host, chat)}` },
+      { type: 'list', items: [{ key: 'yours', label: 'Your messages', detail: String(counts.yours) } /* … */] },
+      { type: 'row', children: [{ type: 'button', label: 'Say hello', action: { name: 'greet' }, variant: 'primary' }] },
+      // …
+    ],
+  }
 }
-
-export { panel }
 ```
 
-**The tool.** Agents see `hello_stats` on Kothar's MCP server. `caller` is the chat that called it.
+**The extension.** One object lists the setting, the tab, the command and the tool. Agents see `hello_stats` on
+Kothar's MCP server; `caller` is the chat that called it. The two turn hooks redraw the tab as turns run
+(`host.refresh` only redraws panels that are open); they're why the manifest lists `events`.
+
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
 
 ```ts
-import type { ExtensionTool } from '@kothar/extension-api'
-
-const tool: ExtensionTool = {
-  name: 'hello_stats',
-  description: 'Tells you how many messages the user has sent in this chat.',
-  inputSchema: { type: 'object', properties: {} },
-  offered: () => true,
-  run(_input, { caller, host }) {
-    const yours = host.read(caller.id).filter((entry) => entry.type === 'user.message').length
-    return `${yours} messages from the user.`
-  },
-}
-
-export { tool }
-```
-
-**The events.** The tab's counts change as turns run, so Hello redraws it when a turn starts and when it ends.
-`host.refresh` only redraws panels that are open. These hooks are why the manifest lists `events`.
-
-```ts
-import type { Extension } from '@kothar/extension-api'
-
-const hooks: Pick<Extension, 'onTurnStarted' | 'onTurnCompleted'> = {
+const extension: Extension = {
+  id: ID,
+  name: 'Hello',
+  description: 'An example community extension: a tab counting the messages in each space, a greeting command, and a tool.',
+  enabledByDefault: false,
+  settings: [
+    { key: 'greeting', label: 'Greeting', description: 'What Say hello writes into the chat.', type: 'text', default: 'Hello from the Hello extension.' },
+  ],
+  panels: [
+    {
+      id: PANEL,
+      title: 'Hello',
+      render: panelView,
+      onAction(action, chat, context) {
+        if (action.name === 'greet') greet(chat, context)
+      },
+    },
+  ],
+  commands: [{ id: 'greet', label: 'Say hello', hint: "Writes the greeting from this extension's settings into the chat. Agents don't see it.", run: greet }],
+  tools: [
+    {
+      name: 'hello_stats',
+      description: 'Tells you how many messages the user has sent in this chat and how many of your turns have finished.',
+      inputSchema: { type: 'object', properties: {} },
+      offered: () => true,
+      run(_input, { caller, host }) {
+        const { yours, replies } = countsOf(host, caller.id)
+        return `${plural(yours, 'message', 'messages')} from the user, ${plural(replies, 'finished turn', 'finished turns')}.`
+      },
+    },
+  ],
   onTurnStarted: ({ chat }, { host }) => host.refresh(chat.id),
   onTurnCompleted: ({ chat }, { host }) => host.refresh(chat.id),
 }
 
-export { hooks }
+export default extension
 ```
 
 ## 4. Make it yours
 
-1. Pick an id: lowercase letters, digits and dashes, such as `my-extension`. Put it in both `manifest.json` and
-   `src/index.ts`; the two must match. Change `name`, `description` and `author` too.
+1. Pick an id: lowercase letters, digits and dashes, such as `my-extension`. Put it in `manifest.json`'s `id` and in
+   `const ID` at the top of `src/index.ts`; the two must match. Change `name`, `description` and `author` too, and the
+   panel's `title` (`'Hello'`), which names your tab.
 2. Change what the extension does. For instance, change the greeting's default, or add a row to the tab.
 3. Keep `uses` honest. If you add a call such as `host.send`, add `sendMessages`; if you drop the tool, remove `tools`.
    [The manifest and uses](reference/manifest.md) says what each field and host call needs.
@@ -187,22 +205,22 @@ build bundles any npm packages you use into it.
 
 ## 5. Install it in Kothar
 
-1. Open **Settings → Community hub** and click **Browse…** to open the Marketplace window.
-2. In the Marketplace window, click **Install from folder…** and pick your extension's folder.
-3. It installs as **Local**, turned off.
-4. In **Settings → Community hub**, turn on the **Community extensions** switch if it's off, then your extension's own
-   switch.
-5. Click **Restart**.
+1. Open the Marketplace (**⌘⇧X**, or **Browse…** in **Settings → Extensions**).
+2. Click **⋯** in its header, then **Install from folder…**, and pick your extension's folder.
+3. It installs as **Local**, turned off, and the Marketplace shows it.
+4. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
+5. Click **Restart** (from source, it says **Restart the dev server** instead: stop `npm run dev` and start it again).
 
 ## 6. Try it
 
-- Open a space. Your tab appears in the right sidebar; click **Say hello**.
-- In the space's **General** tab, run **Say hello**.
+- Open a space and the right sidebar, pick your tab's icon (its title's first letter), and click **Say hello**. You can
+  drag the icon to the left sidebar's row to keep it there, among the tabs there.
+- In the right sidebar's **General** tab, run **Say hello**.
 - Change the greeting on your extension's page in Settings, under **Extensions**, and say hello again.
 - Ask the agent: "Call hello_stats and tell me what it says."
 
 To change the extension, edit `src/index.ts`, run `npm run build`, press **Reinstall** on its entry in the Marketplace
-window, and restart Kothar.
+window, and restart Kothar (from source, restart `npm run dev`).
 
 ## Next
 

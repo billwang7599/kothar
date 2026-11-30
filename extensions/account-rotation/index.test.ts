@@ -1,10 +1,11 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
-import type { SessionOptions } from '@kothar/core/shared'
+import type { CoreMessage, SessionOptions } from '@kothar/core/shared'
+import type { ExtensionAction } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import rotation, { CONTINUE_PROMPT, createAccountRotation, providerOf, resetText, UNKNOWN_RESET_MS } from './index.ts'
 import { until } from '@kothar/core/test-wait'
@@ -19,8 +20,9 @@ const replied: FakeStep[] = [{ type: 'text.completed', text: 'Done' }]
 
 
 // Accounts in `limited` run out of usage, resetting `resetsIn` ms from the extension's clock (undefined: the engine
-// doesn't say); the rest reply. `before` plays ahead of the limit on a limited account.
-async function start(names: string[], before: FakeStep[] = []) {
+// doesn't say); the rest reply. `before` plays ahead of the limit on a limited account. settings: a settings.json to
+// start from.
+async function start(names: string[], before: FakeStep[] = [], settings?: object) {
   const clock = { now: Date.parse('2026-11-08T09:00:00Z') }
   const limited = new Map<string, number | undefined>()
   const accountOf = (options: SessionOptions) => (options.accountDir ? basename(options.accountDir) : 'default')
@@ -35,6 +37,7 @@ async function start(names: string[], before: FakeStep[] = []) {
   }
   const extension = createAccountRotation(() => clock.now)
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-rotation-')))
+  if (settings) writeFileSync(join(garage, 'settings.json'), JSON.stringify(settings))
   const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   const base = createFakeAdapter(script, 0)
   // What each session was prompted with.
@@ -52,7 +55,16 @@ async function start(names: string[], before: FakeStep[] = []) {
     rmSync(garage, { recursive: true, force: true })
   })
   const { core } = kothar
-  const handle = (message: Parameters<typeof core.handle>[0]) => core.handle(message, () => {})
+  const messages: CoreMessage[] = []
+  const handle = (message: Parameters<typeof core.handle>[0]) => core.handle(message, (m) => messages.push(m))
+  core.onMessage((m) => messages.push(m))
+  // The extension's Settings page as the UI gets it, and an action on it.
+  const page = () => {
+    handle({ type: 'extension.settingsView.get', extensionId: 'account-rotation' })
+    const last = messages.findLast((m) => m.type === 'extension.updated' && m.extension.id === 'account-rotation')
+    return JSON.stringify(last?.type === 'extension.updated' ? last.extension.settingsView?.view : undefined)
+  }
+  const act = (action: ExtensionAction) => handle({ type: 'extension.settingsView.action', extensionId: 'account-rotation', action })
   for (const name of names) handle({ type: 'account.addApiKey', engine: 'fake', name, key: `sk-${name}` })
   handle({ type: 'extension.setEnabled', extensionId: 'account-rotation', enabled: true })
   handle({ type: 'chat.create', name: 'Space' })
@@ -72,12 +84,13 @@ async function start(names: string[], before: FakeStep[] = []) {
       if (e.type === 'user.message') return [`> ${e.text}`]
       return e.type === 'extension.note' || e.type === 'text.completed' ? [e.text] : []
     })
-  return { clock, limited, used, handle, send, shown, active, prompts, chat, chatId }
+  return { clock, limited, used, handle, send, shown, active, prompts, chat, chatId, page, act, garage }
 }
 
-it('is off by default, with a setting for which accounts take part', () => {
+it('is off by default, with a page of saved accounts in place of a box of typed names', () => {
   expect(rotation.enabledByDefault).toBe(false)
-  expect(rotation.settings?.map((s) => s.key)).toEqual(['accounts'])
+  expect(rotation.settings ?? []).toEqual([])
+  expect(rotation.settingsView).toBeDefined()
 })
 
 it('switches to the next account in order, skipping limited ones, and sends the message again', async () => {
@@ -116,14 +129,29 @@ it('switches to the next account in order, skipping limited ones, and sends the 
   expect(t.active()).toBe('default')
 })
 
-it('rotates only through the accounts named in its setting, in that order', async () => {
+it('rotates only through the accounts on in its page, in that order', async () => {
   const t = await start(['A', 'B', 'C'])
-  t.handle({ type: 'extension.setValue', extensionId: 'account-rotation', key: 'accounts', value: 'c\nA' })
+  // C first, then A; B off.
+  t.act({ name: 'move', value: { engine: 'fake', id: 'c', by: -1 } })
+  t.act({ name: 'move', value: { engine: 'fake', id: 'c', by: -1 } })
+  t.act({ name: 'move', value: { engine: 'fake', id: 'c', by: -1 } })
+  t.act({ name: 'use:fake:b', value: 'off' })
+  t.act({ name: 'use:fake:default', value: 'off' })
+  await until(() => t.page().includes('"text":"1. C"'))
   t.limited.set('default', HOUR)
   expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['Default hit its usage limit, switched to C'])
   t.limited.set('c', HOUR)
   expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['C hit its usage limit, switched to A'])
   expect(t.used).toEqual(['default', 'c', 'c', 'a'])
+})
+
+it('keeps the names typed in its old box as the rotation, once', async () => {
+  const t = await start(['A', 'B', 'C'], [], { extensions: { 'account-rotation': { enabled: false, accounts: 'c\nNobody\nA' } } })
+  await until(() => t.page().includes('"text":"1. C"'))
+  expect(t.page()).toContain('"text":"2. A"')
+  expect(t.page()).toContain('"label":"Rotate through B","value":"off"')
+  t.limited.set('default', HOUR)
+  expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['Default hit its usage limit, switched to C'])
 })
 
 it('counts an account limited for an hour without a reset time, and says when no other takes part', async () => {

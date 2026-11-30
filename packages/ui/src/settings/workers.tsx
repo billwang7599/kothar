@@ -1,13 +1,14 @@
 // Settings → Agents: how agents work. Workers (part of Kothar, not an extension: whether agents may start them, how many
-// one chat runs at once, extensions' workers too) and Setups; then, under Advanced, what a chat takes from the chats
+// one chat runs at once, extensions' workers too), the models they use, and Setups; then, under Advanced, what a chat takes from the chats
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
 import { CONTEXT_SECTIONS, type ClientMessage, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
 import { SECTIONS } from '../context-panel.tsx'
-import { CHAT_NOUN, Switch } from '../controls.tsx'
+import { Button, CHAT_NOUN, Switch } from '../controls.tsx'
 import { SetupsPage } from '../setups-page.tsx'
-import { ExtensionSettingRow, PromptRow } from './extensions.tsx'
+import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
+import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
-import { ANCHORS, settingAnchor } from './search.ts'
+import { ANCHORS, promptsOnly, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 export const WORKERS_INTRO =
@@ -81,10 +82,47 @@ export const CORE_PROMPTS_INTRO =
   'Kothar’s own prompts, sent with every message of the chats they apply to. Your edit is sent instead of the default; ' +
   'the Inspector shows each where it’s sent.'
 
-export function AgentsPage({ workers, setups = [], setupSave, engines, extensions, contextDefaults, corePrompts = [], connected, send }: PageProps) {
+const WORKER_MODELS_HINT =
+  'The models workers run, first that can run first. Empty, workers use the Chat list. Every list is in Engines › Models.'
+
+function WorkerModels({ engines, modelLists, extensions, connected, send, openPage }: PageProps) {
+  return (
+    <Section
+      id={ANCHORS.workerModels}
+      title="Worker models"
+      hint={WORKER_MODELS_HINT}
+      plain
+      action={
+        openPage && (
+          <Button size="small" variant="ghost" onClick={() => openPage(`engines#${ANCHORS.models}`)}>
+            All model lists…
+          </Button>
+        )
+      }
+    >
+      {engines.some((e) => e.enabled) ? (
+        <ModelListsSection
+          engines={engines}
+          lists={modelLists}
+          extensions={extensions}
+          connected={connected}
+          send={send}
+          roles={['workers']}
+          anchorOf={(role) => settingAnchor('agents-models', role)}
+        />
+      ) : (
+        <p className="text-sm text-muted">Turn on an engine to pick models.</p>
+      )}
+    </Section>
+  )
+}
+
+export function AgentsPage(props: PageProps) {
+  const { workers, setups = [], setupSave, engines, extensions, contextDefaults, corePrompts = [], connected, send } = props
   return (
     <>
       <WorkersSection workers={workers} connected={connected} send={send} />
+      <WorkerModels {...props} />
       <Section id={ANCHORS.setups} title="Setups" hint={SETUPS_HINT} plain>
         <SetupsPage setups={setups} engines={engines} extensions={extensions} connected={connected} send={send} saved={setupSave} />
       </Section>
@@ -116,6 +154,20 @@ export function AgentsPage({ workers, setups = [], setupSave, engines, extension
             />
           )}
           <CorePrompts prompts={corePrompts} connected={connected} send={send} />
+          {extensions.filter(promptsOnly).map((extension) => (
+            <section key={extension.id} aria-label={extension.name} className="flex flex-col">
+              <h3 className="pt-12 text-[13px] font-semibold">{extension.name}</h3>
+              {extension.prompts!.map((prompt) => (
+                <PromptRow
+                  key={prompt.id}
+                  prompt={prompt}
+                  anchor={promptAnchor(extension.id, prompt.id)}
+                  disabled={!connected}
+                  save={(text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: prompt.id, ...(text !== undefined && { text }) })}
+                />
+              ))}
+            </section>
+          ))}
         </Section>
       </Advanced>
     </>
@@ -126,14 +178,12 @@ export function AgentsPage({ workers, setups = [], setupSave, engines, extension
 // Inspector's Edit links scroll to.
 function CorePrompts({ prompts, connected, send }: { prompts: PromptInfo[]; connected: boolean; send: (m: ClientMessage) => void }) {
   return prompts.map((prompt) => (
-    <div key={prompt.id}>
-      {prompt.description && <p className="text-sm text-muted">{prompt.description}</p>}
-      <PromptRow
-        prompt={prompt}
-        anchor={`prompt-kothar-${prompt.id}`}
-        disabled={!connected}
-        save={(text) => send({ type: 'corePrompt.set', id: prompt.id, ...(text !== undefined && { text }) })}
-      />
-    </div>
+    <PromptRow
+      key={prompt.id}
+      prompt={prompt}
+      anchor={`prompt-kothar-${prompt.id}`}
+      disabled={!connected}
+      save={(text) => send({ type: 'corePrompt.set', id: prompt.id, ...(text !== undefined && { text }) })}
+    />
   ))
 }

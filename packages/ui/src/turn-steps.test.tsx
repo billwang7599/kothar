@@ -1,0 +1,230 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Chat } from './chat.tsx'
+import { mcpToolTitle } from './chat/transcript-items.tsx'
+import { reloadSteps, showStepsByDefault } from './steps.ts'
+import type { ChatView, Item } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  HTMLElement.prototype.scrollTo = vi.fn()
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+  localStorage.clear()
+  reloadSteps()
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  localStorage.clear()
+  reloadSteps()
+  vi.unstubAllGlobals()
+})
+
+type Tool = Extract<Item, { kind: 'tool' }>
+const tool = (toolId: string, name: string, summary: string, state: Tool['state'] = 'done', more: Partial<Tool> = {}): Item => ({
+  kind: 'tool',
+  toolId,
+  name,
+  summary,
+  state,
+  output: state === 'error' ? 'failed' : 'ok',
+  ...more,
+})
+
+const USER: Item = { kind: 'user', text: 'Why do the invoice tests fail on CI?' }
+const STEPS: Item[] = [
+  tool('t1', 'Read', 'src/invoices/totals.ts'),
+  tool('t2', 'Bash', 'npm test -- invoices', 'error'),
+  { kind: 'text', text: 'The test file moved. Looking for it.' },
+  tool('t3', 'Grep', 'roundCents'),
+  tool('t4', 'Edit', 'src/invoices/totals.ts'),
+  tool('t5', 'mcp__github__get_pull_request', '{"number":412}', 'error'),
+  tool('t6', 'mcp__kothar__spawn_worker', '{"task":"Write tests for rounding"}', 'done', { input: { task: 'Write tests for rounding' } }),
+  tool('t7', 'Bash', 'npm test', 'stopped'),
+]
+const REPLY: Item = { kind: 'text', text: 'Fixed the rounding in totals.ts.' }
+const TURN: Item[] = [USER, ...STEPS, REPLY]
+
+function render(items: Item[], status: ChatView['status'] = 'idle') {
+  const view: ChatView = {
+    id: 'c1',
+    name: 'billing-api',
+    folders: [],
+    files: [],
+    engine: 'fake',
+    archived: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    status,
+    items,
+    draft: '',
+    queue: [],
+  }
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider delayDuration={0}>
+            <Chat
+              chat={view}
+              chats={[view]}
+              engines={[{ id: 'fake', enabled: true, installed: true, signedIn: true }]}
+              connected
+              send={() => {}}
+              openSettings={() => {}}
+              sidebarOpen
+              toggleSidebar={() => {}}
+              contextOpen={false}
+              contextOverlay={false}
+              toggleContext={() => {}}
+              contextDefaults={{ agents: true, folders: true, files: true }}
+              columnPx={720}
+              setColumnPx={() => {}}
+              notify={() => {}}
+              workFolder={{ defaultPath: '/work', canSandbox: true }}
+            />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+}
+
+const rows = () => [...container.querySelectorAll<HTMLButtonElement>('[data-item-kind] button[aria-expanded]')]
+const fold = () => container.querySelector<HTMLButtonElement>('[data-item-kind="steps"] > div > button[aria-expanded]')
+const failedShown = () => [...container.querySelectorAll('[data-failed-steps] button[aria-expanded]')].map((b) => b.textContent)
+const visibleText = (el: Element) => {
+  const copy = el.cloneNode(true) as Element
+  copy.querySelectorAll('.sr-only').forEach((n) => n.remove())
+  return copy.textContent
+}
+
+test('a folded turn counts its steps and its failures, in red and in words', () => {
+  render(TURN)
+  expect(visibleText(fold()!)).toBe('8 steps·2 failed')
+  expect(fold()!.textContent).toBe('8 steps·, 2 failed')
+  expect(fold()!.querySelector('[aria-hidden="true"]')?.textContent).toBe('·')
+  const count = fold()!.querySelector('[data-failed-count]')!
+  expect(count.textContent).toBe('2 failed')
+  expect(count.className).toContain('text-red')
+})
+
+test('a clean turn says only how many steps it took', () => {
+  render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Edit', 'a.ts'), REPLY])
+  expect(fold()!.textContent).toBe('2 steps')
+  expect(container.querySelector('[data-failed-steps]')).toBeNull()
+})
+
+test('failed steps stay in view while the turn is folded, and open their detail with one click', () => {
+  render(TURN)
+  expect(fold()!.getAttribute('aria-expanded')).toBe('false')
+  expect(failedShown()).toEqual([expect.stringContaining('npm test -- invoices'), expect.stringContaining('Get pull request')])
+  expect(failedShown().every((t) => t!.includes('Failed'))).toBe(true)
+  const [first] = [...container.querySelectorAll<HTMLButtonElement>('[data-failed-steps] button[aria-expanded]')]
+  act(() => first!.click())
+  expect(container.querySelector('[data-failed-steps]')!.textContent).toContain('failed')
+  act(() => fold()!.click())
+  expect(container.querySelector('[data-failed-steps]')).toBeNull()
+})
+
+test('unfolded steps are quiet one-line rows with human names, and no MCP id in a row', () => {
+  render(TURN)
+  act(() => fold()!.click())
+  const steps = rows().filter((b) => b !== fold())
+  expect(steps).toHaveLength(7)
+  for (const row of steps) {
+    expect(row.className).toContain('h-28')
+    expect(row.closest('[data-quiet]')).not.toBeNull()
+    expect(row.textContent).not.toMatch(/mcp__/)
+  }
+  expect(steps.map((r) => r.textContent)).toEqual(
+    expect.arrayContaining([expect.stringContaining('Get pull request'), expect.stringContaining('Started worker')]),
+  )
+  const worker = steps.find((r) => r.textContent!.includes('Started worker'))!
+  act(() => worker.click())
+  expect(container.querySelector('[data-testid="tool-real-name"]')?.textContent).toBe('mcp__kothar__spawn_worker')
+})
+
+test('a row marks only states that are not done', () => {
+  render([USER, tool('a', 'Read', 'a.ts'), tool('b', 'Bash', 'npm test', 'error'), tool('c', 'Bash', 'npm run build', 'stopped'), tool('d', 'Bash', 'npm run dev', 'running')], 'running')
+  const byName = (summary: string) => rows().find((r) => r.textContent!.includes(summary))!
+  act(() => fold()?.click())
+  expect(byName('a.ts').textContent).not.toMatch(/Done|Failed|Stopped/)
+  expect(byName('npm test').textContent).toContain('Failed')
+  expect(byName('npm run build').textContent).toContain('Stopped')
+  expect(byName('npm run dev').querySelector('[aria-label="running"]')).not.toBeNull()
+})
+
+test('a lone step keeps its card', () => {
+  render([USER, tool('t1', 'Read', 'a.ts'), REPLY])
+  expect(fold()).toBeNull()
+  expect(rows()[0]!.closest('[data-quiet]')).toBeNull()
+})
+
+test('the Unfolded setting lists every turn open, its rows quiet', () => {
+  act(() => showStepsByDefault(true))
+  render([...TURN, { kind: 'user', text: 'And the PDF export?' }, ...STEPS, REPLY])
+  expect(fold()!.getAttribute('aria-expanded')).toBe('true')
+  const quiet = rows().filter((b) => b !== fold() && b.closest('[data-quiet]'))
+  expect(quiet.length).toBeGreaterThanOrEqual(14)
+  act(() => showStepsByDefault(false))
+  expect(fold()!.getAttribute('aria-expanded')).toBe('false')
+})
+
+test('a live turn stays unfolded from its approval through the question to the answer, its rows never remounted', () => {
+  const permission = { requestId: 'p1', name: 'Bash', toolKind: 'shell' as const, summary: 'ls -la', input: { command: 'ls -la' } }
+  const before: Item[] = [USER, { kind: 'text', text: 'Looking first.' }, tool('t1', 'Read', 'README.md')]
+  const asked = (outcome: 'pending' | 'allowed') =>
+    tool('t2', 'Bash', 'ls -la', outcome === 'pending' ? 'waiting' : 'done', { permission: { ...permission, outcome } })
+  const question = (outcome: 'pending' | 'answered'): Item => ({
+    kind: 'question',
+    requestId: 'q1',
+    questions: [{ header: 'Detail', question: 'How much detail?', multiSelect: false, options: [{ label: 'Brief', description: 'One line' }, { label: 'Thorough', description: 'Every file' }] }],
+    outcome,
+    ...(outcome === 'answered' && { answers: { 'How much detail?': ['Brief'] } }),
+  })
+
+  render([...before, asked('pending')], 'waiting')
+  const read = rows().find((r) => r.textContent!.includes('README.md'))!
+  expect(fold()).toBeNull()
+
+  render([...before, asked('allowed')], 'running')
+  expect(fold()).toBeNull()
+  render([...before, asked('allowed'), question('pending')], 'waiting')
+  expect(fold()).toBeNull()
+  expect(container.querySelector('[data-question]')).not.toBeNull()
+  render([...before, asked('allowed'), question('answered'), { kind: 'text', text: 'Brief it is.' }], 'running')
+  expect(fold()).toBeNull()
+  expect(read.isConnected).toBe(true)
+
+  render([...before, asked('allowed'), question('answered'), { kind: 'text', text: 'Brief it is.' }], 'idle')
+  expect(fold()!.textContent).toBe('4 steps')
+})
+
+test('a live turn that never asked anything still folds as it goes', () => {
+  render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Edit', 'a.ts', 'running')], 'running')
+  expect(fold()!.textContent).toBe('2 steps')
+})
+
+test('MCP tool names read as words', () => {
+  expect(mcpToolTitle('mcp__github__get_pull_request')).toBe('Get pull request')
+  expect(mcpToolTitle('mcp__linear-server__create-issue')).toBe('Create issue')
+  expect(mcpToolTitle('Bash')).toBeUndefined()
+})

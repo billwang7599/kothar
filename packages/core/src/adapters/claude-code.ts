@@ -414,20 +414,25 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       let cancelCount = 0
       // The session's usage so far by model (modelUsage), for Claude Code versions whose results carry only totals.
       const usageSeen = new Map<string, Usage>()
+      // Steers cancelled mid-turn, by uuid: if Claude Code took one in before the cancel reached it, it still lands.
+      const cancelled = new Map<string, string>()
       const land = (uuid: unknown) => {
-        const id = typeof uuid === 'string' ? steers.get(uuid) : undefined
+        const id = typeof uuid === 'string' ? (steers.get(uuid) ?? cancelled.get(uuid)) : undefined
         if (id === undefined) return
         steers.delete(uuid as string)
+        cancelled.delete(uuid as string)
         emit({ type: 'steer.landed', id })
+      }
+      const cancel = (uuid: string, id: string) => {
+        const request = { subtype: 'cancel_async_message', message_uuid: uuid }
+        send({ type: 'control_request', request_id: `cancel-${++cancelCount}`, request })
+        steers.delete(uuid)
+        emit({ type: 'steer.returned', id })
       }
       // A turn that ends with steers still waiting would run them as a turn of their own; Kothar queues them instead.
       const returnSteers = () => {
-        for (const [uuid, id] of steers) {
-          const request = { subtype: 'cancel_async_message', message_uuid: uuid }
-          send({ type: 'control_request', request_id: `cancel-${++cancelCount}`, request })
-          emit({ type: 'steer.returned', id })
-        }
-        steers.clear()
+        for (const [uuid, id] of steers) cancel(uuid, id)
+        cancelled.clear()
       }
       const limit = (message: string, resetsAt?: string) => {
         if (limited) return
@@ -561,6 +566,12 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
           const uuid = randomUUID()
           steers.set(uuid, id)
           send({ type: 'user', uuid, message: { role: 'user', content: contentOf(text, images) } })
+        },
+        unsteer(id) {
+          const uuid = [...steers].find(([, steered]) => steered === id)?.[0]
+          if (uuid === undefined) return
+          cancelled.set(uuid, id)
+          cancel(uuid, id)
         },
         interrupt() {
           interrupted = true

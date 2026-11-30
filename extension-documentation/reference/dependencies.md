@@ -1,8 +1,3 @@
----
-title: Depending on other extensions
-description: optionalDependencies, requires, a setting's requires, host.extensionEnabled, onDependencyChanged, and sharing an API with provides, host.provide and host.use.
----
-
 # Depending on other extensions
 
 An extension can work with another one: turn a feature on while the other extension is there, grey out a setting while
@@ -39,7 +34,9 @@ off at any time.
 ## host.extensionEnabled
 
 ```ts
-host.extensionEnabled(id: string, chatId?: string): boolean
+interface ExtensionHost {
+  extensionEnabled(id: string, chatId?: string): boolean
+}
 ```
 
 Whether the extension with this id runs now. That means it's installed and on in Settings (a community extension only
@@ -78,7 +75,11 @@ them again in `onDependencyChanged`, or check `host.extensionEnabled` before eac
 ## onDependencyChanged
 
 ```ts
-onDependencyChanged?(change: { id: string; enabled: boolean }, context: ExtensionContext): void | Promise<void>
+import type { ExtensionContext } from '@kothar/extension-api'
+
+interface Extension {
+  onDependencyChanged?(change: { id: string; enabled: boolean }, context: ExtensionContext): void | Promise<void>
+}
 ```
 
 Called when an extension this one depends on is turned on or off: one in its `optionalDependencies` or `requires`, or
@@ -147,9 +148,22 @@ One extension can share an API for others to call, under a **capability** name. 
 instead of a built-in one, and every extension that uses it keeps working.
 
 ```ts
-provides: ['search']                       // on the extension that shares it
-host.provide('search', api)                // in its onStart (or later)
-host.use<SearchApi>('search')              // in any other extension: the API, or undefined
+import type { Extension } from '@kothar/extension-api'
+
+type SearchApi = { search(query: string): Promise<string[]> }
+
+export const provider = {
+  provides: ['search'],
+  onStart({ host }) {
+    host.provide('search', { search: async () => [] } satisfies SearchApi)
+  },
+} satisfies Partial<Extension>
+
+export const user = {
+  async onTurnCompleted(turn, { host }) {
+    const found = await host.use<SearchApi>('search')?.search(turn.text)
+  },
+} satisfies Partial<Extension>
 ```
 
 - **`provides`** lists the capability names the extension may share. `host.provide` with a name that isn't listed

@@ -8,13 +8,36 @@ description: How spaces, chats and Home work, and how to give a space its contex
 A **space** is a named chat with its own folders, files and `AGENTS.md`. Give each project or long-running task its
 own space.
 
-- **New space** in the sidebar (⌘N) makes one. **File → New space from folder…** (⌘⇧O) makes one on a folder.
+- **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
+  one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
+  folder…** (⌘⇧O) goes straight to picking a folder.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
   [workers](/docs/workers/).
 - Each space works in its own folder inside your work folder. Git folders are checked out there as worktrees, on a
   branch of their own, so your own checkout stays untouched.
+- Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
+  waits for you, grey and blinking while it stops. A space with a reply you haven't read is in bold. With reduced
+  motion on in your system settings, the dots hold still.
 - You can sort spaces into groups in the sidebar. A folded group's dot shows whether anything in it is running or
-  waiting for you.
+  waiting for you, with a count when it's more than one.
+- **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
+  archived space, from search for example, opens the fold.
+
+## Inbox
+
+The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:
+permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
+
+- Open it with the Inbox icon under Spaces in the sidebar, or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). Its
+  badge, and its name for screen readers, say how many cards wait.
+- **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
+  elsewhere. See [Permissions](/docs/permissions/).
+- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › worker**), how long
+  it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
+  answers both.
+- **Open** goes to the card in its chat.
+- When several chats need you at once, the one notification they share opens the Inbox.
+- Finished and unread chats stay in the sidebar, not the Inbox.
 
 ## Chats never run out
 
@@ -24,24 +47,47 @@ messages are saved and sent when Kothar starts again.
 
 ## While a turn runs
 
-- **Enter** steers your message into the running turn at its next step, on engines that support it.
+- **Enter** steers your message into the running turn at its next step, on engines that support it. On other
+  engines, while the turn is stopping, or while an extension holds the chat (such as the plan's Approve bar), it
+  queues the message until the turn ends. The button beside Stop says which: **Steer** or **Queue**.
 - **⌥Enter** queues it until the turn ends.
-- **⌘Enter** interrupts and sends.
+- **⌘Enter**, or **Interrupt and send** in the **⋯** beside Stop, interrupts and sends.
+- Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
+  the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).
 - **Stop** asks the engine to stop.
+
+## Reading the chat
+
+- When you send a message, it moves near the top and stays put while the reply arrives under it. Once the reply
+  passes the bottom, a button jumps to the latest. Scroll yourself and the chat stops holding your message.
+- Select text in the chat and press **⌘'** (**Ctrl+'** on Windows and Linux), or click **Quote**, to quote it in the
+  message box.
+- **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
+- From a message, **↑** and **↓** move to the one before or after it, and **Home** and **End** go to the first and the
+  last. The message box and other text fields keep their arrow keys.
+- When a turn ends, its steps fold into one row that counts them, such as **8 steps · 2 failed**. Failed steps stay in
+  view under the folded row; click the row to see every step.
+- Click a tool call's row to unfold it. The paths inside it open in your editor.
+- Change any of these keys in **Settings → General → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
 ## Context
 
-Each chat's right panel has a **Context** tab. Every message gets the items that are on:
+Each chat's right panel has a **Context** tab. Its first line says what agents here may do, such as "Sandboxed ·
+writes in work folder + 2 folders · network asks"; **Change…** opens the switches in the **General** tab, where
+**Permissions** comes first and the work folder and worker setup script sit under **Advanced**. Every message gets the
+items that are on:
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
 2. The space's own `AGENTS.md`.
 3. Its **folders**. Each folder's own `AGENTS.md` is read in.
 4. Its **files**. Text files are pasted in full; other files go by path.
 
-You can turn any item off for one chat. Changes apply from the next message.
+Each card's header says where its item comes from: **This chat**, **From** the space above it, or **Global**, even
+while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can
+turn any item off for one chat. Changes apply from the next message.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
-be up to 200 MB; change that in **Settings → Work folder → Largest attachment**, up to no limit at all. Each file shows
+be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows
 its size, and the composer warns when a file is over 20 MB or the files are over 75 MB together, since big files are
 slow to send and use a lot of context if an agent reads them. With the limit above 500 MB, a file over 500 MB asks
 before it's attached. Pictures over 20 MB reach the agent as a file path rather than as a picture.
@@ -49,7 +95,7 @@ before it's attached. Pictures over 20 MB reach the agent as a file path rather 
 ## Setups
 
 A **setup** is a saved choice for a kind of job: an engine and model with its thinking level, extensions to leave out,
-and extra instructions. Make setups in **Settings → Setups** and pick one for a space in its **General** tab. Workers
+and extra instructions. Make setups in **Settings → Agents → Setups** and pick one for a space in its **General** tab. Workers
 use their space's setup.
 
 ## Home
@@ -61,11 +107,19 @@ use their space's setup.
 - It can make new spaces for you.
 - It keeps no folders of its own. For ongoing work in a folder, it offers to make a space.
 
-Its role prompt is editable in **Settings → Home**.
+Its role prompt is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.
 
 ## In the chat
 
-- A path to a file in the chat's folders is a link. Click opens it in your editor (**Settings → Work folder → Open
+- A path to a file in the chat's folders is a link. Click opens it in your editor (**Settings → General → Open
   files with**); right-click shows more.
 - Images an agent writes as `![caption](path)` show inline.
 - Replies render math with KaTeX, bundled so nothing loads from the web.
+- A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
+  more to see. A code block with a line too long to fit has **Wrap lines** next to **Copy code**.
+
+## Narrow windows
+
+In a narrow window a sidebar opens over the chat. **⌘[** and **⌘]** (**Ctrl+[** and **Ctrl+]** on Windows and Linux)
+open the left and right sidebars. **Esc** or the sidebar's close button closes it, and the focus goes back to where
+you were.

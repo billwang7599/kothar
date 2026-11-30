@@ -2,13 +2,16 @@
 // installed), Settings greys the setting out and says why ("Needs the Browser extension"), Kothar refuses to change it,
 // and the extension reads its default instead of the saved value (context.values), so a run that had it on carries on
 // as if it were off. The saved value comes back when the other extension does.
+// description: Settings shows its first sentence under the label and the whole of it on hover, so lead with what the
+// setting does. One with a link (https://…) shows whole.
 export type ExtensionSetting = { key: string; label: string; description?: string; requires?: string } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
   | { type: 'number'; default: number; min?: number; max?: number; integer?: boolean; empty?: { value: number; placeholder: string } }
   | { type: 'boolean'; default: boolean }
-  // A blank value means the default.
+  // A blank value means the default. rows: the box's height in lines (4 if left out); 1 draws a one-line field,
+  // saved on Enter as well as on leaving it.
   | { type: 'text'; default: string; rows?: number }
 )
 
@@ -94,8 +97,9 @@ export type EngineEvent =
       path?: string
       command?: string
       input: unknown
-      // The card's own button labels in place of Approve and Deny (Kothar's forget: Forget and Cancel).
-      buttons?: { allow: string; deny: string }
+      // The card's own button labels in place of Approve and Deny (Kothar's forget: Forget and Cancel). danger: the yes
+      // can't be undone, such as Forget or Discard, so it's red; without it the yes is the card's primary button.
+      buttons?: { allow: string; deny: string; danger?: boolean }
     }
   | { type: 'question.asked'; requestId: string; toolId?: string; questions: Question[] }
   // The account ran into a usage or rate limit; resetsAt (ISO) is when it lifts, if the engine says.
@@ -470,13 +474,17 @@ export type ExtensionHost = {
   // the data folder (the garage), the work folder, and each chat's folders, files, work folder and checkouts. Rejects
   // with a short message for the user otherwise, or when the path doesn't exist.
   reveal(path: string): Promise<void>
+  // Opens a file in the user's editor (the one picked in Settings), at line where the editor can. Only inside chatId's
+  // folders, work folder and checkouts. Rejects with a short message for the user otherwise, or when it's not there.
+  openInEditor(chatId: string, path: string, line?: number): Promise<void>
   // Adds a file to the chat's context (Context → Files), as the user adding it there does: it's pasted into the
   // instructions of the chat's next sessions and its workers'. A worker's goes to its space. Throws with a short message
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
   // such as Home).
   addContextFile(chatId: string, path: string): void
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
-  // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach.
+  // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
+  // chat is gone, writes and appends are dropped.
   chatStorage(chatId: string): ExtensionStorage
   // The chatStorage of every chat Kothar keeps, by chat id: spaces, workers, archived chats, and an extension's own chat
   // (Home) even while that extension is off and its chat isn't shown. For housekeeping across chats, such as how much
@@ -566,6 +574,22 @@ export type ExtensionHost = {
   // the rule that answered. changes: it may change something, so a read-only turn refuses it (default true). Rejects
   // when the chat has no turn running; an unanswered request is denied when the turn ends.
   requestPermission(chatId: string, request: ExtensionPermissionRequest, options?: { changes?: boolean }): Promise<ExtensionPermissionAnswer>
+  // Asks the user one to four multiple-choice questions in the chat's running turn, on the same card an engine's own
+  // questions use: the chat shows waiting, the card is in the Inbox, and the user can type their own answer too. Resolves
+  // with the answers keyed by question text (the labels picked, then any typed text), or undefined when the turn ends or
+  // stops first. Rejects when the chat has no turn running, or the questions aren't valid (see ExtensionQuestion).
+  // Optional: hosts before it don't have it.
+  askUser?(chatId: string, questions: ExtensionQuestion[]): Promise<Answers | undefined>
+}
+
+// A question for host.askUser: 2 to 6 options with a short label (120 characters at most) and an optional
+// description; header, a word or two shown above it (40 characters); multiSelect lets the user pick several. Each
+// question's text is its own, since answers are keyed by it.
+export type ExtensionQuestion = {
+  question: string
+  header?: string
+  options: { label: string; description?: string }[]
+  multiSelect?: boolean
 }
 
 // Something Kothar or an extension did on its own, outside the agent's own tool calls (Extension.onActivity).
@@ -622,7 +646,15 @@ export type ExtensionNoteView = {
 // closes: the button answers the wait for good, such as Done. Clicking it ends the wait at once, in the UI and in the
 // core, before onWaitAction runs, so the bar goes the moment it's clicked, whatever slow work the extension then does,
 // and a second click finds nothing to answer. Without it the wait stays until the extension calls endWait.
-export type ExtensionWaitButton = { id: string; label: string; primary?: boolean; hint?: string; closes?: boolean }
+// confirm: asks first, as a button view's confirm does; the wait is answered only if the user confirms.
+export type ExtensionWaitButton = {
+  id: string
+  label: string
+  primary?: boolean
+  hint?: string
+  closes?: boolean
+  confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
+}
 export type ExtensionWait = { text: string; buttons: ExtensionWaitButton[] }
 
 // How the user answered a wait: a button, or a message they sent the chat instead (it still goes to the agent).
@@ -729,7 +761,7 @@ export type ExtensionTool = {
   name: string
   description: string
   // A JSON Schema of an object. Kothar reads type, properties, required and the usual keywords; one it can't read
-  // leaves the tool out of the session, with the error shown.
+  // leaves the tool out of the session, and the error goes only to Kothar's log.
   inputSchema: { type: 'object'; properties?: Record<string, object>; required?: string[]; [keyword: string]: unknown }
   offered(caller: ChatSummary): boolean
   // caller: the chat whose agent called the tool. host.reaches(caller.id, …) says which chats it may act on.
@@ -798,9 +830,13 @@ export type ExtensionJson = string | number | boolean | null | ExtensionJson[] |
 
 export type ExtensionListItem = {
   key: string
+  // Cut to one line when the row is short of room, whole on hover; with wrap, it wraps instead.
   label: string
-  // A second, quieter column at the end of the row, for something short such as a count or a status. Long text is cut
-  // (whole on hover); use description for a sentence.
+  // The label wraps onto as many lines as it needs instead of being cut, for rows that are prose, such as a plan's steps.
+  wrap?: boolean
+  // A second, quieter column at the end of the row, for something short such as a count or a status. The label wins:
+  // the detail takes at most about a third of the row, and in a narrow row (under about 360 px) it goes under the label
+  // instead. Long text is cut (whole on hover); use description for a sentence.
   detail?: string
   // A sentence or two under the label, such as what a catalog entry does. Wraps to two lines, whole on hover.
   description?: string
@@ -818,6 +854,10 @@ export type ExtensionListItem = {
   link?: { text: string; url: string }
   selected?: boolean
   action?: ExtensionAction
+  // Also opens this extension's popup panel (ExtensionPanel.placement 'popup') with this id, after the row's action is
+  // sent, as a button's popup does. For a row that stands for something long, such as a diff, a report or a log: the
+  // right sidebar is a menu, so the row opens the thing in a popup instead of unfolding it there.
+  popup?: string
   hint?: string
   // Parts of the label to highlight, such as what a search matched: [start, end) character ranges.
   marks?: [number, number][]
@@ -828,7 +868,7 @@ export type ExtensionListItem = {
 }
 
 // An entry of a menu view: acts as a button does (confirm and pick too; an entry whose pick has no picker, in a
-// browser tab, isn't drawn). checked: a tick before it, such as the order a list is in. danger colours it red.
+// browser tab, is disabled, with "Needs the desktop app" on hover). checked: a tick before it, such as the order a list is in. danger colours it red.
 // { type: 'divider' } draws a line between groups.
 export type ExtensionMenuItem =
   | {
@@ -874,7 +914,8 @@ export type ExtensionView =
       confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
       // Opens the system's picker first, for a folder or a file, with title as its heading. The action is sent with
       // value: the picked path; nothing is sent if the user cancels. The picker exists only in the desktop app: in a
-      // browser tab the button isn't drawn, so offer another way too, such as a form for a typed path.
+      // browser tab the button is drawn disabled, with "Needs the desktop app" on hover, so offer another way too, such
+      // as a form for a typed path.
       pick?: { kind: 'folder' | 'file'; title?: string }
       // Also opens this extension's popup panel (ExtensionPanel.placement 'popup') with this id, after the action is
       // sent, so the popup can draw what the action picked (such as a pop-out of a tab).
@@ -882,8 +923,9 @@ export type ExtensionView =
     }
   | { type: 'link'; text: string; url: string }
   | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string }
-  // language 'diff' colours added and removed lines; javascript (js, mjs), jsx, typescript (ts), tsx, html (htm, svg,
-  // xml), css, json and python (py) get syntax colours in the theme's; others are shown plain. follow: for output that
+  // language 'diff' colours added and removed lines; javascript (js, mjs, cjs), jsx, typescript (ts, mts, cts), tsx,
+  // html (htm, svg, xml), css, scss, sass, json, python (py, pyi), go and yaml (yml) get syntax colours in the theme's;
+  // others are shown plain. follow: for output that
   // grows, such as a log: shows the last maxLines lines instead of the first, scrolled to the end, and stays at the end
   // as lines arrive unless the user scrolls up. lineNumbers: numbers each line in a gutter. fill: takes the room it's
   // given (a popup's or a dock's main column) instead of at most 480 px.
@@ -916,12 +958,24 @@ export type ExtensionView =
       children: ExtensionView[]
     }
   // A unified diff (git diff's text), its lines coloured and numbered from its hunk headers, wrapping instead of
-  // scrolling sideways. comment: the user can click a line, or Shift-click a second to take a range, and write a
-  // comment; saving sends the action named comment with value { start, end, text } (indexes of the first and last line
-  // of text, from 0, as text.split('\n') counts them), or { id, text } for an edit. remove: deleting one sends this
+  // scrolling sideways. Each file's code gets syntax colours by its name, as a code view's language does, and words a
+  // replacing line changed are marked. comment: the user can click a line, or Shift-click a second to take a range, and
+  // write a comment; saving sends the action named comment with value { start, end, text } (indexes of the first and
+  // last line of text, from 0, as text.split('\n') counts them), or { id, text } for an edit. remove: deleting one sends this
   // action with value: its id. comments are drawn under their end line, by their indexes; one with no start (its lines
   // left the diff) is listed above the diff instead. key: a new key drops a half-written comment. fill: takes the room
-  // it's given (a popup's main column).
+  // it's given (a popup's main column). Long runs of unchanged lines fold to one row the user can open, so a diff with
+  // plenty of context (git diff -U25) still reads short. open: each line's number opens it in the user's editor,
+  // sending the action named open with value { line }: its line number in the new file (a removed line's, where it
+  // was); call host.openInEditor from it. Deleting a comment offers Undo, which sends comment with { id, text } of the
+  // deleted one: put it back where it was.
+  // annotations: problems a checker found in the file (a diff of one file), each drawn under the line its line number
+  // names in the new file, its severity as an icon and a word. One inside a folded run is counted on the fold's row;
+  // one on a line the diff doesn't show is listed under the diff. N moves to the next one (Shift+N the previous),
+  // opening folds on the way; past the last (or before the first) it sends the action named jump with value { by: 1 }
+  // (or -1), such as to open the next file with problems. annotationButton: a small button on each annotation that has
+  // an id, sending its action with value: that id, such as to make it a comment. viewed: V sends the action named
+  // viewed with no value, such as to tick the file off as viewed (or untick it).
   | {
       type: 'diff'
       key: string
@@ -931,23 +985,60 @@ export type ExtensionView =
       remove?: string
       maxLines?: number
       fill?: boolean
+      open?: string
+      annotations?: ExtensionDiffAnnotation[]
+      annotationButton?: { label: string; action: string; hint?: string }
+      jump?: string
+      viewed?: string
     }
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
   // action named submit.action with value { [field name]: text }; cancel sends its action as a button does. value is a
   // field's starting text; rows above 1 make it a multi-line box. A form with a new key (or new starting values) starts
-  // over.
+  // over. cancel.confirm asks first, as a button view's confirm does, but only once a field differs from its starting
+  // value: with nothing typed, cancel acts at once. Esc on the form asks the same.
+  // error: a sentence in red above the buttons, and a field's error under that field, such as why the last submit
+  // failed. The user's typing is kept. You rarely set them yourself: when the panel's onAction throws for a form's
+  // submit, Kothar draws the panel again with the error's message in that form's error (or, if the thrown error has a
+  // field property naming one of its fields, under that field) instead of a notice. A field's error
+  // hides once the user types in it.
   | {
       type: 'form'
       key?: string
-      fields: { name: string; label: string; value?: string; placeholder?: string; rows?: number; mono?: boolean; hint?: string }[]
+      fields: {
+        name: string
+        label: string
+        value?: string
+        placeholder?: string
+        rows?: number
+        mono?: boolean
+        hint?: string
+        error?: string
+      }[]
       submit: { label: string; action: string }
-      cancel?: { label: string; action: ExtensionAction }
+      cancel?: { label: string; action: ExtensionAction; confirm?: { text: string; body?: string; ok?: string; danger?: boolean } }
+      error?: string
     }
-  | { type: 'empty'; text: string }
+  // What a panel or list shows when it has nothing: one sentence, quiet. title: a short line above it ("No plan yet").
+  // action: the one thing to do about it, drawn as a quiet button under the sentence (any button view: confirm, pick
+  // and popup work as on a button).
+  | { type: 'empty'; text: string; title?: string; action?: Extract<ExtensionView, { type: 'button' }> }
   // Two columns, for a popup (ExtensionPanel.placement): side is a narrow column on the left, such as a list, and main
-  // takes the rest, such as an editor. Each scrolls on its own. In a narrow panel side sits above main.
-  | { type: 'split'; side: ExtensionView; main: ExtensionView }
+  // takes the rest, such as an editor. Each scrolls on its own. When the split is narrow (under about 560 px, a popup
+  // in a small window) it shows one at a time: with open true (something is picked), main with a Back button above it;
+  // with open false, only the side. Back shows the side again and sends back, if given, such as an action that closes
+  // the open note; picking a row in the side shows main again. Without open, a narrow split shows side above main.
+  | { type: 'split'; side: ExtensionView; main: ExtensionView; open?: boolean; back?: ExtensionAction }
+  // A row of options where one is chosen, for switching what a view shows or filtering it (Preview / Code / Changes,
+  // All / This space), never for actions: drawn as a segmented control, the chosen one pressed. Picking another sends
+  // the action named action with value: its value. label names the group for screen readers.
+  | {
+      type: 'segmented'
+      label: string
+      value: string
+      action: string
+      options: { value: string; label: string; hint?: string; disabled?: boolean }[]
+    }
   // A search box. As the user types it sends the action named action with value: the text (after a short pause), so the
   // panel can draw what matches. key: a new key starts over at value; otherwise what's typed stays as the panel draws
   // again. submit: Enter sends this action with value: the text, at once (such as opening the best match). ArrowDown
@@ -1004,7 +1095,9 @@ export type ExtensionView =
   // Kothar's light or dark scheme (prefers-color-scheme inside matches it, and there's no white sheet behind it), for
   // pages made to follow it; without it a page draws on white, as in a browser. libraries: libraries Kothar ships and
   // serves itself, offline, loaded before the page's own scripts (and allowed by the policy, which stays closed to the
-  // network otherwise): see HtmlLibrary.
+  // network otherwise): see HtmlLibrary. send: the page gets kothar.send(text), its one way to ask for a message in the
+  // chat; the text (at most 2000 characters) shows under the frame with Send and Dismiss, and only the user's Send
+  // sends it to the extension as the action named send with value: the text. What it does then is the extension's.
   | {
       type: 'html'
       html: string
@@ -1012,6 +1105,7 @@ export type ExtensionView =
       web?: boolean
       height?: number
       errors?: string
+      send?: string
       theme?: boolean
       libraries?: HtmlLibrary[]
     }
@@ -1047,6 +1141,18 @@ export type ExtensionView =
 // aren't in the diff any more, and label says where it was ("a.txt, line 4").
 export type ExtensionDiffComment = { id: string; text: string; start?: number; end?: number; label?: string }
 
+// A problem on a line of a diff's file: line (and column) in the new file, from 1; source: the tool that found it, such
+// as ESLint; rule: its rule or code.
+export type ExtensionDiffAnnotation = {
+  line: number
+  column?: number
+  severity: 'error' | 'warning' | 'info'
+  message: string
+  source: string
+  rule?: string
+  id?: string
+}
+
 // Libraries an html view's page can load from Kothar, offline:
 // - react: React 19 and ReactDOM. The page puts its component in <script type="text/jsx"> (JSX and TypeScript work;
 //   only react and react-dom can be imported) and its default export is drawn into #root.
@@ -1055,16 +1161,46 @@ export type ExtensionDiffComment = { id: string; text: string; start?: number; e
 // - tailwind: Tailwind CSS's browser build styles the page's utility classes.
 export type HtmlLibrary = 'react' | 'mermaid' | 'tailwind'
 
+// The icons a panel can wear (ExtensionPanel.icon), drawn by Kothar in its own style.
+export type PanelIcon =
+  | 'sliders'
+  | 'book'
+  | 'pulse'
+  | 'checklist'
+  | 'diff'
+  | 'layers'
+  | 'search'
+  | 'terminal'
+  | 'plug'
+  | 'pin'
+  | 'note'
+  | 'globe'
+  | 'sparkle'
+  | 'bolt'
+  | 'folder'
+  | 'file'
+  | 'chat'
+  | 'clock'
+  | 'star'
+  | 'gauge'
+
 // A tab beside General and Context in the right sidebar, or a popup over the chat.
 export type ExtensionPanel = {
   id: string
   title: string
+  // The tab's icon in the right sidebar, whose tabs are icons with their title on hover. Without one (or with a name
+  // Kothar doesn't know), the tab shows the title's first letter.
+  icon?: PanelIcon
   // 'tab' (the default): a tab in the right sidebar. 'popup': a large window over the chat, for work that wants room,
   // such as notes; Esc closes it. 'dock': a column beside the chat, for something to look at while the chat goes on,
   // such as an artifact: the user resizes it by its edge, widens it to fill the chat pane, and closes it; it takes no
   // focus when it opens. One dock panel shows at a time, kept per chat. Only one right-hand column shows: while a dock
   // is open the right sidebar hides, and the sidebar's toggle swaps the two. Whichever, it belongs to the chat that's
   // open, and draws for it.
+  //
+  // A tab is a menu, not a reading pane: it's narrow, beside the chat. Keep it to short things (switches, short lists,
+  // status). Anything long, such as a diff, a report, a document or a log, gets one line in the tab (an
+  // ExtensionListItem with a short detail) that opens it in a popup panel (ExtensionListItem.popup).
   placement?: 'tab' | 'popup' | 'dock'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
@@ -1080,6 +1216,10 @@ export type ExtensionPanel = {
   shown?(chat: ChatDetail, context: ExtensionContext): boolean
   render(chat: ChatDetail, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
   onAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): void | Promise<void>
+  // A popup or dock only: the user opened it from its launcher or its keys, so it should start where a fresh look
+  // starts, such as its list, not the item read last. Called before it draws. Not called when the extension opens it
+  // (host.showPanel), nor for a button's or a row's popup, whose action came first and picked what it shows.
+  onOpen?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
 // Part of the extension's page in Settings, drawn below its settings: a readout or actions that aren't settings, such
@@ -1100,6 +1240,10 @@ export type ExtensionCommand = {
   shown?(chat: ChatDetail, context: ExtensionContext): boolean
   run(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
+
+// One short line about what the extension does for a chat, shown in the chat's General tab after the extension's name,
+// which opens its page in Settings: such as "Rolling summary · 32 older messages summarised". hint shows on hover.
+export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: string }
 
 // Text an extension sends to agents that the user can read and change: in Settings, on the extension's page (Prompts),
 // and in the Inspector, where it shows labelled in what each turn was sent. Read it with host.prompt(id), which gives
@@ -1212,6 +1356,9 @@ export type Extension = {
   setup?: ExtensionSetup
   panels?: ExtensionPanel[]
   commands?: ExtensionCommand[]
+  // Its line in the chat's General tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
+  // are, so call host.refresh(chatId) when it changes. Keep it quick and synchronous.
+  statusLine?(chat: ChatDetail, context: ExtensionContext): ExtensionStatusLine | undefined
   messageActions?: ExtensionMessageAction[]
   // Folded rows under messages, drawn only when opened (see ExtensionMessageDetail).
   messageDetails?: ExtensionMessageDetail[]
@@ -1318,10 +1465,10 @@ export type ExtensionUse =
   // onEvent, onTurnStarted, onTurnCompleted, onStatusChanged, onSessionEnded, onChatCreated, onChatRemoved,
   // onChatArchived, onMessagesRemoved, onSpaceRemoved, onLimitReached, onStart, onStop, onDependencyChanged
   | 'events'
-  // panels, noteViews, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, processes,
-  // processAction, processesChanged
+  // panels, noteViews, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, askUser,
+  // processes, processAction, processesChanged
   | 'panels'
-  // commands, messageActions, composerToggles, and host.toggled, setToggle
+  // commands, statusLine, messageActions, composerToggles, and host.toggled, setToggle
   | 'commands'
   // settings, spaceSettings, migrateSettings, settingsView, onSettingsChanged, and host.spaceValues, setSpaceValue
   | 'settings'
@@ -1336,7 +1483,7 @@ export type ExtensionUse =
   | 'sendMessages'
   // accounts, useAccount
   | 'accounts'
-  // run, spawn, openTerminal, reveal; and Node's child_process, worker_threads and cluster
+  // run, spawn, openTerminal, reveal, openInEditor; and Node's child_process, worker_threads and cluster
   | 'run'
   // complete
   | 'models'

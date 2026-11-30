@@ -22,9 +22,13 @@ type ModelListsProps = {
   extensions?: ExtensionInfo[]
   connected: boolean
   send: (m: ClientMessage) => void
+  /** Only these roles' lists, for a page that shows one role's beside what it's for. */
+  roles?: string[]
+  /** Each list's anchor, when another page also shows it. */
+  anchorOf?: (role: string) => string
 }
 
-export function ModelListsSection({ engines, lists, extensions, connected, send }: ModelListsProps) {
+export function ModelListsSection({ engines, lists, extensions, connected, send, roles, anchorOf = (role) => settingAnchor('models', role) }: ModelListsProps) {
   const choices = modelChoices(engines)
   const quiet = engines.filter((e) => e.enabled && !e.models?.length)
   const engineOf = (id: string) => engines.find((e) => e.id === id)
@@ -36,7 +40,7 @@ export function ModelListsSection({ engines, lists, extensions, connected, send 
         </p>
       ))}
       <div className={GROUP}>
-        {modelRolesOf(extensions).map(({ id: role, label: name, description, extension }) => {
+        {modelRolesOf(extensions).filter((r) => !roles || roles.includes(r.id)).map(({ id: role, label: name, description, extension }) => {
           const list = lists[role] ?? []
 
           const setList = (models: ModelRow[]) => send({ type: 'models.setList', role, models })
@@ -109,7 +113,7 @@ export function ModelListsSection({ engines, lists, extensions, connected, send 
           return (
             <SettingRow
               key={role}
-              id={settingAnchor('models', role)}
+              id={anchorOf(role)}
               name={name}
               hint={description || undefined}
               description={extension && `From ${extension}`}

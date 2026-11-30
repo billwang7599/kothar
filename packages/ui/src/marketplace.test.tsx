@@ -54,7 +54,7 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {} }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('max-width'), addEventListener: () => {} }))
   localStorage.clear()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
@@ -137,7 +137,7 @@ test('lists each theme with its author and description, and shows the picked one
     expect(option(entry.name)!.textContent).toContain(`by ${entry.author}`)
     const r = row(entry.name)!
     expect(r.textContent).toContain(entry.description)
-    expect(button(r, 'Install')).toBeTruthy()
+    expect(button(r, 'Install and use')).toBeTruthy()
     expect(option(entry.name)!.getAttribute('aria-selected')).toBe('true')
   }
   const swatch = row('Nord')!.querySelector('[data-scheme="dark"]') as HTMLElement
@@ -204,9 +204,9 @@ test("links each entry to its author's repo", () => {
   expect(link.getAttribute('href')).toBe(`https://github.com/${REPO}`)
 })
 
-test('installs a theme, shows its progress, then offers Use and Uninstall', () => {
+test('installs a theme with Install and use, shows its progress, then puts it in use and offers Uninstall', async () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
-  act(() => button(row('Nord'), 'Install')!.click())
+  act(() => button(row('Nord'), 'Install and use')!.click())
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
   const installing = button(row('Nord'), 'Installing…')!
   expect(installing.disabled).toBe(true)
@@ -216,28 +216,36 @@ test('installs a theme, shows its progress, then offers Use and Uninstall', () =
   show({ catalog: { entries }, themes: [nord], installed: [installedNord()], marketFailures: {} }, sent)
   expect(row('Nord')!.textContent).toContain(`Installed ${nord.version}`)
   expect(row('Nord')!.querySelector('[role="progressbar"]')).toBeNull()
-  expect(button(row('Nord'), 'Install')).toBeUndefined()
-  setInstalledThemes([nord])
-  act(() => button(row('Nord'), 'Use')!.click())
+  expect(button(row('Nord'), 'Install and use')).toBeUndefined()
+  act(() => setInstalledThemes([nord]))
   expect(localStorage.getItem('kothar.theme')).toBe('nord')
   expect(document.documentElement.style.getPropertyValue('--bg')).toBe(nord.dark.bg)
   expect(button(row('Nord'), 'In use')!.disabled).toBe(true)
 
-  act(() => button(row('Nord'), 'Uninstall')!.click())
+  await act(async () => button(row('Nord'), 'Uninstall')!.click())
+  const dialog = document.querySelector('[role="alertdialog"]')!
+  expect(dialog.textContent).toContain('Uninstall Nord?')
+  expect(dialog.textContent).toContain('the window goes back to Default')
+  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
+  await act(async () => button(dialog, 'Uninstall')!.click())
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'theme', id: 'nord' })
 })
 
-test('shows why an install failed, inline, and lets it be tried again', () => {
+test('shows why an install failed, inline, leaves the theme in use alone, and lets it be tried again', () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
-  act(() => button(row('Nord'), 'Install')!.click())
+  act(() => button(row('Nord'), 'Install and use')!.click())
   const failed = (count: number) => ({ 'theme:nord': { error: "Couldn't reach GitHub: fetch failed", count } })
   show({ catalog: { entries }, themes: [], installed: [], marketFailures: failed(1) }, sent)
   expect(row('Nord')!.textContent).toContain("Couldn't reach GitHub: fetch failed")
-  act(() => button(row('Nord'), 'Install')!.click())
+  expect(localStorage.getItem('kothar.theme')).not.toBe('nord')
+  act(() => button(row('Nord'), 'Install and use')!.click())
   expect(button(row('Nord'), 'Installing…')).toBeTruthy()
   // The same error again still ends the install.
   show({ catalog: { entries }, themes: [], installed: [], marketFailures: failed(2) }, sent)
-  expect(button(row('Nord'), 'Install')!.disabled).toBe(false)
+  expect(button(row('Nord'), 'Install and use')!.disabled).toBe(false)
+  // A theme installed later, after the failure, isn't put in use by the earlier click.
+  show({ catalog: { entries }, themes: [nord], installed: [installedNord()], marketFailures: failed(2) }, sent)
+  expect(localStorage.getItem('kothar.theme')).not.toBe('nord')
 })
 
 test("offers an update when the author's latest release has another version, with its release notes", () => {
@@ -245,7 +253,8 @@ test("offers an update when the author's latest release has another version, wit
   const notes = { ...nordEntry, latest: { ...nordEntry.latest!, notes: 'Warmer greens.\nFixed contrast.' } }
   const sent = show({ catalog: { entries: [notes] }, themes: [{ ...nord, version: '0.9.0' }], installed: [old], marketFailures: {} })
   expect(row('Nord')!.textContent).toContain('Installed 0.9.0')
-  expect(row('Nord')!.textContent).toContain(`Latest ${nord.version}`)
+  expect(row('Nord')!.textContent).toContain(`Installed 0.9.0· ${nord.version} available`)
+  expect(row('Nord')!.textContent).not.toContain('Latest')
   expect(row('Nord')!.textContent).toContain(`Release notes, ${nord.version}`)
   expect(row('Nord')!.textContent).toContain('Warmer greens.')
   act(() => button(row('Nord'), `Update to ${nord.version}`)!.click())
@@ -281,7 +290,7 @@ test("says why an entry's release couldn't be read, and offers no install", () =
   const broken = { ...nordEntry, latest: undefined, problem: `${REPO} has no published release` }
   show({ catalog: { entries: [broken] }, themes: [], installed: [], marketFailures: {} })
   expect(row('Nord')!.textContent).toContain(`${REPO} has no published release`)
-  expect(button(row('Nord'), 'Install')).toBeUndefined()
+  expect(button(row('Nord'), 'Install and use')).toBeUndefined()
 })
 
 test('marks a theme installed from a folder as Local, and never offers to update it', () => {
@@ -302,7 +311,7 @@ test('says the marketplace is unreachable or rate-limited, offers Retry, and sti
   show({ ...market, catalog: { error } }, sent)
   const alert = document.querySelector('[role="dialog"] [role="alert"]')!
   expect(alert.textContent).toContain(error)
-  act(() => button(alert, 'Retry')!.click())
+  act(() => button(alert, 'Try again')!.click())
   expect(sent.filter((m) => m.type === 'marketplace.list')).toHaveLength(2)
   // Loading again: the error gives way to skeleton rows below what's installed.
   expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull()
@@ -359,7 +368,7 @@ function settingsAt(page: 'appearance' | 'community-extensions', openMarketplace
   )
 }
 
-test('Settings has no Marketplace page; Appearance and Community hub open it with Browse', () => {
+test('Settings has no Marketplace page; Appearance and Community extensions open it with Browse', () => {
   let opened = 0
   settingsAt('appearance', () => opened++)
   const tabs = [...document.querySelectorAll('[role="dialog"] [role="tab"]')].map((tab) => tab.textContent)

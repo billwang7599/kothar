@@ -16,8 +16,15 @@ UI. You do everything in Kothar.
 
 ## Turn an engine on
 
-Every engine starts off. Open **Settings → Engines**. Each engine shows whether it's installed and signed in. Turn on
-the ones you want.
+Every engine starts off. Open **Settings → Engines**. Each engine shows where it stands, in the same words as **Get
+started**:
+
+- **Ready**: on, installed and signed in.
+- **Installed · off**: installed and signed in, but switched off.
+- **Not signed in**: sign in under **Accounts**.
+- **Not installed**: copy the install command shown under it, run it in a terminal, then click **Check again**.
+
+Turn on the ones you want.
 
 Each chat picks its engine, model and thinking level from its header and message box, between turns.
 
@@ -31,23 +38,24 @@ aren't loaded. Add MCP servers in Kothar instead (see [Extensions](/docs/extensi
 
 You can keep more than one account per engine.
 
-1. Open **Settings → Accounts**.
-2. Under **Add account**, pick the provider and sign-in method: **Sign in…** opens the engine's sign-in, or **API
-   key** saves a key.
+1. Open **Settings → Engines → Accounts**. It lists the engines that are on.
+2. Under **Add account**, pick the provider and sign-in method: **Sign in…** opens the engine's sign-in; with
+   **API key**, paste the key and click **Add**.
 3. Pick which account is active for each engine.
 
 Saved accounts stay in Kothar's garage. The **Account rotation** extension (off by default) switches to the next saved
-account when one hits its usage limit, and carries on the turn.
+account when one hits its usage limit, and carries on the turn. Its **Options…** list each engine's saved accounts:
+switch one off to leave it out, and move them up or down to set the order they're tried in.
 
 ## Models
 
-**Settings → Models** lists your preferred models per engine, in order, for each role: chatting, workers, and roles
+**Settings → Engines → Models** lists your preferred models per engine, in order, for each role: chatting, workers, and roles
 extensions add, such as Planning (Plan) and Searching (Deep Research). A chat runs its own pick, or else the first
 listed model the engine offers.
 
 ## Engine tools
 
-**Settings → Engines** also lists each engine's built-in tools, with a switch for each. Tools in the **Replaced by
+**Settings → Engines → Advanced** lists each engine's built-in tools, with a switch for each. Tools in the **Replaced by
 Kothar** group, which Kothar has its own version of (subagents, background shells, skills, plan modes), and tools in
 **Outside Kothar**, which act out of its sight (schedules, notifications, publishing), start off. Commands, edits, reads and searches stay on.
 

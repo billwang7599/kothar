@@ -16,6 +16,7 @@ import { GFM, type MarkdownConfig, parser as baseParser } from '@lezer/markdown'
 import katex from 'katex'
 import { Button } from './controls.tsx'
 import { highlightRanges } from './highlight.ts'
+import { formattingKeys } from './markdown-keys.ts'
 import { KATEX_OPTIONS, type KeptRanges, type MathSpan, mathSpans } from './math.ts'
 
 /**
@@ -893,14 +894,6 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
             return true
           },
         })),
-        {
-          key: 'Escape',
-          run: () => {
-            if (!suggestRef.current) return false
-            setSuggest(null)
-            return true
-          },
-        },
       ]),
     )
     const place = places.get(docKey)
@@ -916,6 +909,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
           keymap.of([
             { key: 'Enter', run: continueList },
             { key: 'Tab', run: indentMore, shift: indentLess },
+            ...formattingKeys,
             ...defaultKeymap,
             ...historyKeymap,
           ]),
@@ -1022,6 +1016,23 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
     // Only the key starts a new editor; text arriving later is taken in below.
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new editor per key only; later text is taken in below
   }, [docKey])
+
+  // Esc closes the [[ suggestions, or else leaves the editor for what holds it, so a popup closes on a second Esc.
+  // Heard on the window before dialogs, which listen for Esc on the document.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const editor = view.current
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !editor?.hasFocus) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (suggestRef.current) return setSuggest(null)
+      const holder = wrap.current?.parentElement?.closest<HTMLElement>('[tabindex]')
+      if (holder) holder.focus()
+      else editor.contentDOM.blur()
+    }
+    addEventListener('keydown', onKeyDown, true)
+    return () => removeEventListener('keydown', onKeyDown, true)
+  }, [])
 
   // A new text for the same key (the file changed elsewhere) replaces the editor's while nothing is unsent. With
   // something unsent, the user picks which to keep.

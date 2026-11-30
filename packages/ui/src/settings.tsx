@@ -1,66 +1,75 @@
 // The Settings dialog: its pages, search, and navigation. Each page's content lives in settings/.
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, Tabs } from 'radix-ui'
-import { Button, MOTION, NAV_LABEL, useReturnFocus } from './controls.tsx'
+import { Button, confirm, escapeClaimed, MOTION, Select, unsavedChanges, useEscCancels, useReturnFocus } from './controls.tsx'
+import { setUpDone } from './get-started.tsx'
+import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
-import { CommunityExtensionsPage } from './settings/community.tsx'
+import { CommunitySection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
-import { extensionPages, ExtensionsPage } from './settings/extensions.tsx'
-import { revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
-import { NAV_GROUPS, type Page, type PageProps } from './settings/types.ts'
+import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
+import { Section } from './settings/rows.tsx'
+import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
+import type { ExtensionInfo } from '@kothar/core/shared'
+import type { Page, PageProps } from './settings/types.ts'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
 
 const PAGES = [
   {
     id: 'general',
-    group: 'Options',
     title: 'General',
-    body: (props: PageProps) => <GeneralPage {...props} />,
+    body: (props: PageProps) => (
+      <>
+        <GeneralPage {...props} />
+        <Section id={ANCHORS.shortcuts} title="Shortcuts" hint="Click an action’s keys, then press new ones." plain>
+          <ShortcutsPage />
+        </Section>
+      </>
+    ),
   },
   {
     id: 'engines',
-    group: 'Options',
     title: 'Engines',
     intro: 'The engines Kothar runs, the accounts they run as, and the models each kind of work uses.',
     body: (props: PageProps) => <EnginesPage {...props} />,
   },
   {
     id: 'agents',
-    group: 'Options',
     title: 'Agents',
-    intro: 'Workers, saved setups, and what agents are told.',
+    intro: 'Workers and the models they use, saved setups, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
   },
   {
     id: 'permissions',
-    group: 'Options',
     title: 'Permissions',
     intro: PERMISSIONS_INTRO,
     body: (props: PageProps) => <PermissionsPage {...props} />,
   },
   {
     id: 'appearance',
-    group: 'Options',
     title: 'Appearance',
     body: ({ openMarketplace }: PageProps) => <AppearancePage openMarketplace={openMarketplace} />,
   },
   {
     id: 'extensions',
-    group: 'Extensions',
-    title: 'Built-in extensions',
-    intro: 'Extensions that ship with Kothar. One with settings or a setup gets its own page while it is on.',
-    body: (props: PageProps) => <ExtensionsPage {...props} />,
-  },
-  {
-    id: 'community-extensions',
-    group: 'Extensions',
-    title: 'Community hub',
-    intro: 'Extensions installed from the Marketplace or a folder. Each stays off until you turn it on, and changes apply when Kothar restarts.',
-    body: (props: PageProps) => <CommunityExtensionsPage {...props} />,
+    title: 'Extensions',
+    intro: 'Turn extensions on or off. Options… opens one’s settings, whether it’s on or off.',
+    body: (props: PageProps) => (
+      <>
+        <MarketplaceRow {...props} />
+        <BuiltInSection {...props} />
+        <Section id="section-community-hub" title="Community" hint={COMMUNITY_HINT} plain>
+          <CommunitySection {...props} />
+        </Section>
+      </>
+    ),
   },
 ] as const satisfies readonly Page[]
+
+const COMMUNITY_HINT =
+  'Extensions installed from the Marketplace or a folder. Each stays off until you turn it on, and changes apply when Kothar restarts.'
 
 /**
  * Pages that became sections of another, so links to them (the app's own, kothar:settings/<page> links the core and
@@ -68,7 +77,8 @@ const PAGES = [
  */
 export const MOVED_PAGES = {
   work: { page: 'general' },
-  shortcuts: { page: 'appearance', anchor: 'section-shortcuts' },
+  shortcuts: { page: 'general', anchor: 'section-shortcuts' },
+  'community-extensions': { page: 'extensions', anchor: 'section-community-hub' },
   accounts: { page: 'engines', anchor: 'section-accounts' },
   models: { page: 'engines', anchor: 'section-models' },
   workers: { page: 'agents', anchor: 'section-workers' },
@@ -88,7 +98,23 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
   return anchor ? { page: moved.page, anchor } : moved
 }
 
-type SettingsProps = PageProps & {
+/** A link to the page of an extension with only prompts (promptsOnly) goes to Agents › Prompts, where they are. */
+const withoutPage = (moved: { page: string; anchor?: string }, extensions: ExtensionInfo[]) => {
+  const id = moved.page.startsWith('extension:') ? moved.page.slice('extension:'.length) : undefined
+  const extension = id === undefined ? undefined : extensions.find((e) => e.id === id)
+  return extension && promptsOnly(extension) ? { page: 'agents', anchor: moved.anchor ?? ANCHORS.prompts } : moved
+}
+
+const NARROW = '(max-width: 600px)'
+const watchNarrow = (change: () => void) => {
+  if (typeof matchMedia !== 'function') return () => {}
+  const query = matchMedia(NARROW)
+  query.addEventListener?.('change', change)
+  return () => query.removeEventListener?.('change', change)
+}
+const isNarrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches
+
+type SettingsProps = Omit<PageProps, 'openPage'> & {
   open: boolean
   page: SettingsPage
   openPage: (page: SettingsPage) => void
@@ -97,29 +123,62 @@ type SettingsProps = PageProps & {
 
 export function SettingsDialog({ open, page, openPage, close, ...props }: SettingsProps) {
   const focus = useReturnFocus()
-  const pages: readonly Page[] = [...PAGES, ...extensionPages(props.extensions, props.communityExtensions ?? false)]
-  const moved = pageOf(page)
-  const current = pages.find((p) => p.id === moved.page) ?? PAGES[0]
+  const home = extensionPages(props.extensions, props.communityExtensions ?? false)
+  const fixed: readonly Page[] = PAGES
+  const nav: readonly Page[] = [...fixed.slice(0, -1), ...home.filter((p) => !p.sub), fixed[fixed.length - 1]!]
+  const pages: readonly Page[] = [...nav, ...home.filter((p) => p.sub)]
+  const moved = withoutPage(pageOf(page), props.extensions)
+  const current = pages.find((p) => p.id === moved.page) ?? fixed[0]!
+  const navId = current.sub ? 'extensions' : current.id
+  const narrow = useSyncExternalStore(watchNarrow, isNarrow)
   // A link to a place on a page, or to a page that's now a section of another: show it.
   useEffect(() => {
     if (open && moved.anchor) revealSetting(moved.anchor)
   }, [open, page, moved.anchor])
+  const [focusNext, setFocusNext] = useState<string>()
+  useEffect(() => {
+    if (!focusNext) return
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(focusNext)?.focus()
+      setFocusNext(undefined)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [current.id, focusNext])
   const [query, setQuery] = useState('')
-  const { engines, extensions, corePrompts, communityExtensions, workFolder, engineTools } = props
-  const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools })
+  const { engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, accounts, chats = [] } = props
+  const setUp = setUpDone(engines, accounts, chats)
+  const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp })
   const titleOf = (id: string) => pages.find((p) => p.id === id)?.title ?? id
   const results = searchSettings(index, query, titleOf).filter((r) => pages.some((p) => p.id === r.page))
   const go = (entry: SettingEntry) => {
     openPage(entry.page as SettingsPage)
     revealSetting(entry.anchor)
   }
+  const pageProps: PageProps = {
+    ...props,
+    openPage: (to) => {
+      if (to.startsWith('extension:')) setFocusNext(BACK_ID)
+      openPage(to as SettingsPage)
+    },
+  }
+  const back = () => {
+    setFocusNext(optionsId(current.id.slice('extension:'.length)))
+    openPage('extensions')
+  }
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(open) => {
         if (open) return
-        setQuery('')
-        close()
+        const ask = unsavedChanges()
+        const shut = () => {
+          setQuery('')
+          close()
+        }
+        if (!ask) return shut()
+        void confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }).then(
+          (ok) => ok && shut(),
+        )
       }}
     >
       <AnimatePresence>
@@ -134,6 +193,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
               aria-describedby={undefined}
               onOpenAutoFocus={focus.remember}
               onCloseAutoFocus={focus.restore}
+              onEscapeKeyDown={(e) => void escapeClaimed(e)}
             >
               <m.div
                 className="fixed inset-0 m-auto flex h-[min(680px,calc(100vh-32px))] w-[min(900px,calc(100vw-32px))] overflow-hidden rounded-xl border bg-bg text-text shadow-overlay"
@@ -143,48 +203,68 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                 <Tabs.Root
                   className="flex min-w-0 flex-1 max-[600px]:flex-col"
                   orientation="vertical"
-                  value={current.id}
+                  value={navId}
                   onValueChange={(id) => openPage(id as SettingsPage)}
                 >
                   <div className="flex w-200 shrink-0 flex-col border-r bg-panel max-[720px]:w-170 max-[600px]:w-auto max-[600px]:border-r-0 max-[600px]:border-b">
                     <SearchBox query={query} setQuery={setQuery} first={results[0]} go={go} />
                     {query.trim() ? (
                       <Results results={results} titleOf={titleOf} go={go} />
+                    ) : narrow ? (
+                      <div className="shrink-0 px-8 pt-4 pb-8">
+                        <Select
+                          label="Page"
+                          className="w-full"
+                          value={navId}
+                          options={nav.map((p) => ({ value: p.id, label: p.title }))}
+                          onChange={(id) => openPage(id as SettingsPage)}
+                        />
+                      </div>
                     ) : (
                       <Tabs.List
                         aria-label="Settings"
-                        className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-0 pr-0 pb-12 pl-8 max-[600px]:flex-row max-[600px]:flex-wrap max-[600px]:pt-4 max-[600px]:pb-8 max-[600px]:pl-8"
+                        className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
                       >
-                        {NAV_GROUPS.map((group) => (
-                          <Fragment key={group}>
-                            <div className={`${NAV_LABEL} max-[600px]:hidden`}>{group}</div>
-                            {pages
-                              .filter((p) => p.group === group)
-                              .map((p) => (
-                                <Tabs.Trigger key={p.id} value={p.id} asChild>
-                                  <button className="flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text">
-                                    <span className="truncate">{p.title}</span>
-                                  </button>
-                                </Tabs.Trigger>
-                              ))}
-                          </Fragment>
+                        {nav.map((p) => (
+                          <Tabs.Trigger key={p.id} value={p.id} asChild>
+                            <button
+                              className={`flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none ${p.id === 'extensions' ? 'mt-12' : ''}`}
+                              onPointerDown={(e) => {
+                                e.currentTarget.dataset.pointer = ''
+                              }}
+                              onClick={() => p.id === navId && current.sub && openPage(p.id as SettingsPage)}
+                              onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
+                              onBlur={(e) => delete e.currentTarget.dataset.pointer}
+                            >
+                              <span className="truncate">{p.title}</span>
+                            </button>
+                          </Tabs.Trigger>
                         ))}
                       </Tabs.List>
                     )}
                   </div>
-                  {pages.map((p) => (
-                    <Tabs.Content key={p.id} value={p.id} asChild>
-                      <m.div
-                        className="min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pr-18 pb-32 pl-32 [--scroll-top:48px] focus-visible:-outline-offset-2 max-[600px]:pr-2 max-[600px]:pl-16"
-                        initial={MOTION.fade.initial}
-                        animate={MOTION.fade.animate}
-                      >
-                        <h2 className="display pr-24 text-[18px] leading-[1.2]">{p.title}</h2>
-                        {p.intro && <p className="mt-4 max-w-[60ch] pr-24 text-sm text-muted">{p.intro}</p>}
-                        <div className="mt-20 flex max-w-[680px] flex-col">{p.body(props)}</div>
-                      </m.div>
-                    </Tabs.Content>
-                  ))}
+                  {nav.map((tab) => {
+                    const p = tab.id === navId ? current : tab
+                    return (
+                      <Tabs.Content key={tab.id} value={tab.id} asChild>
+                        <m.div
+                          key={p.id}
+                          className="min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pr-18 pb-32 pl-32 [--scroll-top:48px] focus-visible:-outline-offset-2 max-[600px]:pr-2 max-[600px]:pl-16"
+                          initial={MOTION.fade.initial}
+                          animate={MOTION.fade.animate}
+                        >
+                          {p.sub && (
+                            <Button id={BACK_ID} variant="ghost" size="small" className="mb-6 -ml-8 text-muted" onClick={back}>
+                              ‹ Extensions
+                            </Button>
+                          )}
+                          <h2 className="display pr-24 text-[18px] leading-[1.2]">{p.title}</h2>
+                          {p.intro && <p className="mt-4 max-w-[60ch] pr-24 text-sm text-muted">{p.intro}</p>}
+                          <div className="mt-20 flex max-w-[680px] flex-col">{p.body(pageProps)}</div>
+                        </m.div>
+                      </Tabs.Content>
+                    )
+                  })}
                 </Tabs.Root>
                 <Dialog.Close asChild>
                   <Button variant="ghost" size="icon" aria-label="Close" className="absolute top-14 right-14">
@@ -200,13 +280,17 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
   )
 }
 
+const BACK_ID = 'settings-back-to-extensions'
+
 type SearchProps = { query: string; setQuery: (q: string) => void; first?: SettingEntry; go: (entry: SettingEntry) => void }
 
 // Filters every setting on every page; Enter goes to the first match, Esc clears what's typed before it closes Settings.
 function SearchBox({ query, setQuery, first, go }: SearchProps) {
+  const ref = useEscCancels<HTMLInputElement>(() => setQuery(''), { active: query !== '' })
   return (
     <div className="shrink-0 px-8 pt-12 pb-4 max-[600px]:pr-44">
       <input
+        ref={ref}
         type="search"
         aria-label="Search settings"
         placeholder="Search settings"
@@ -218,11 +302,6 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
           if (e.key === 'Enter' && first) {
             e.preventDefault()
             go(first)
-          }
-          if (e.key === 'Escape' && query) {
-            e.preventDefault()
-            e.stopPropagation()
-            setQuery('')
           }
         }}
       />

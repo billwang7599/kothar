@@ -65,10 +65,13 @@ export function openGroups({ garage, broadcast }: { garage: string; broadcast: (
     list: (): SpaceGroup[] => groups,
     has: (id: string | undefined) => id !== undefined && groups.some((g) => g.id === id),
 
-    /** Adds a group at the bottom of the groups and returns it. */
-    create(name: unknown): SpaceGroup {
-      const group = { id: newId(groups.map((g) => g.id)), name: groupName(name) }
-      save([...groups, group])
+    /** Adds a group at `index` (else at the bottom) and returns it. id: a deleted group's, to bring it back. */
+    create(name: unknown, { id, index }: { id?: unknown; index?: unknown } = {}): SpaceGroup {
+      const taken = groups.map((g) => g.id)
+      const reused = typeof id === 'string' && /^[a-z0-9]{1,32}$/.test(id) && !taken.includes(id) ? id : undefined
+      const group = { id: reused ?? newId(taken), name: groupName(name) }
+      const at = typeof index === 'number' && Number.isInteger(index) ? Math.max(0, Math.min(index, groups.length)) : groups.length
+      save([...groups.slice(0, at), group, ...groups.slice(at)])
       return group
     },
 
@@ -113,18 +116,25 @@ type GroupActionDeps = {
   moveChat: (chat: Chat, pinned: boolean, index: unknown, group?: unknown) => void
 }
 
+/** What undoing Delete group sends back: the group's id, its place among the groups, and its spaces in order. */
+export type GroupRestore = { id?: unknown; index?: unknown; chatIds?: unknown[] }
+
 const isMovable = (info: ChatInfo) => !info.extension && !info.parentId && !info.archived
 
 /** What the sidebar asks of groups, with the spaces they hold. */
 export function openGroupActions({ groups, chats, chatFor, updateChat, moveChat }: GroupActionDeps) {
   return {
     /** A new group at the bottom; with chatId, that space goes in (at the end of it; a pinned one stays in Pinned). */
-    create(name: unknown, chatId?: unknown) {
+    create(name: unknown, chatId?: unknown, restore?: GroupRestore) {
       const chat = chatId === undefined ? undefined : chatFor(String(chatId))
       if (chat && !isMovable(chat.info)) throw new Error('Only active spaces can go in a group')
-      const group = groups.create(name)
-      if (chat?.info.pinned) updateChat(chat, { group: group.id })
-      else if (chat) moveChat(chat, false, Number.MAX_SAFE_INTEGER, group.id)
+      const group = groups.create(name, restore ?? {})
+      const members = [...(chat ? [chat] : []), ...(restore?.chatIds ?? []).flatMap((id) => chats.get(String(id)) ?? [])]
+      for (const member of members) {
+        if (member.info.parentId || member.info.extension) continue
+        if (member.info.pinned || member.info.archived) updateChat(member, { group: group.id })
+        else moveChat(member, false, Number.MAX_SAFE_INTEGER, group.id)
+      }
       return group
     },
 

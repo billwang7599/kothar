@@ -17,6 +17,7 @@ import type {
   Usage,
 } from '@kothar/extension-api'
 import { activityStore, activityView, type Scope, type StoredEvent } from './activity.ts'
+import { localTime } from './time.ts'
 
 // Compacted to the turns kept after this many events are added to one chat's Activity.
 const COMPACT_EVERY = 100
@@ -219,7 +220,10 @@ function sectionView(section: StoredSection, text: (hash: string) => string, ope
         : [{ type: 'link', text: `Edit in ${nameOf(section)}’s settings`, url: settingsLink(section.extension) }],
     })
   }
-  if (section.at) children.unshift({ type: 'text', text: `Steered in at ${section.at}`, small: true, tone: 'muted' })
+  if (section.at) {
+    const at = localTime(section.at)
+    children.unshift({ type: 'text', text: `Steered in at ${at.short}`, small: true, tone: 'muted', hint: at.full })
+  }
   return {
     type: 'card',
     title: section.label,
@@ -263,7 +267,7 @@ export function turnView(
     gap: 'normal',
     children: [
       head,
-      { type: 'text', text: `${turn.at} · ${about.join(' · ')}`, small: true, tone: 'muted' },
+      { type: 'text', text: [localTime(turn.at).short, ...about].join(' · '), small: true, tone: 'muted', hint: localTime(turn.at).full },
       ...(turn.usage?.length
         ? [
             { type: 'heading' as const, text: 'Used', hint: 'What the engine reported this turn’s model calls used' },
@@ -427,6 +431,7 @@ export function createInspectorExtension(): Extension {
       {
         id: 'activity',
         title: 'Activity',
+        icon: 'pulse',
         render(chat: ChatDetail, { host }) {
           watching.add(chat.id)
           const { scope, kind } = filters.get(chat.id) ?? { scope: 'chat', kind: 'all' }

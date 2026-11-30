@@ -1,8 +1,10 @@
 // A question an agent asks, answered by picking options (or typing Other) and Submit.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Hint } from '../controls.tsx'
 import type { Item } from '../state.ts'
-import type { PromptProps } from './permission.tsx'
+import { jumpHint, unansweredWords, type PromptProps } from './permission.tsx'
+import { useBindings } from '../shortcuts.ts'
+import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 type QuestionItem = Extract<Item, { kind: 'question' }>
 
@@ -46,6 +48,10 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
   // Before the last question the main button is Next; on the last it's Submit.
   const last = shown === questions.length - 1
   const answered = answerOf(shown).length > 0
+  const questionId = useId()
+  const pickId = useId()
+  const jump = jumpHint(useBindings().waitingCard)
+  const canGoOn = live && answered
 
   const choose = (n: number) => {
     const mine = picked[shown]!
@@ -112,8 +118,13 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
     <div
       ref={cardRef}
       role="group"
-      aria-label="Question"
-      className="flex flex-col gap-10 rounded-lg border border-l-3 border-l-accent bg-panel px-14 py-12 shadow-raised"
+      aria-labelledby={questionId}
+      tabIndex={-1}
+      data-question
+      data-chat={chat.id}
+      data-request={item.requestId}
+      {...(live && { [WAITING_CARD]: '' })}
+      className="flex flex-col gap-10 rounded-lg border border-l-3 border-l-accent bg-panel px-14 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
     >
       {questions.length > 1 && (
         <div role="tablist" aria-label="Questions" className="-mx-6 -mt-2 flex flex-wrap gap-2">
@@ -123,7 +134,8 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
               type="button"
               role="tab"
               aria-selected={i === shown}
-              className="flex items-center gap-4 rounded px-6 py-2 text-sm font-semibold text-muted transition-[background-color,color] hover:bg-hover hover:text-text aria-selected:bg-hover aria-selected:text-text"
+              aria-label={answerOf(i).length > 0 ? `${q.header} (answered)` : undefined}
+              className="flex min-h-24 items-center gap-4 rounded px-6 py-2 text-sm font-semibold text-muted transition-[background-color,color] hover:bg-hover hover:text-text aria-selected:bg-hover aria-selected:text-text"
               onClick={() => setShown(i)}
             >
               {answerOf(i).length > 0 && (
@@ -136,10 +148,18 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
           ))}
         </div>
       )}
-      <div className="text-body leading-[1.5]">{question.question}</div>
+      <div className="flex flex-col gap-2">
+        <div id={questionId} className="text-body leading-[1.5]">
+          {question.question}
+        </div>
+        <div id={pickId} className="text-sm text-muted" data-pick>
+          {question.multiSelect ? 'Pick any' : 'Pick one'}
+        </div>
+      </div>
       <div
         role={question.multiSelect ? 'group' : 'radiogroup'}
         aria-label={question.header}
+        aria-describedby={pickId}
         className="flex flex-col overflow-hidden rounded border bg-bg"
       >
         {choices.map((choice, n) => {
@@ -151,8 +171,10 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
               type="button"
               role={question.multiSelect ? 'checkbox' : 'radio'}
               aria-checked={on}
+              aria-keyshortcuts={String(n + 1)}
               data-label={other ? 'Other' : choice.label}
               disabled={!live}
+              {...(n === 0 && live && !canGoOn && { [CARD_FOCUS]: '' })}
               className="flex w-full items-start gap-10 border-t px-10 py-8 text-left transition-colors first:border-t-0 enabled:hover:bg-raised aria-checked:bg-accent/8 disabled:text-muted"
               onClick={() => choose(n)}
             >
@@ -161,7 +183,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
                 <strong className={`font-semibold ${other && !on ? 'text-muted' : ''}`}>{choice.label}</strong>
                 {choice.description && <span className="text-sm text-muted">{choice.description}</span>}
               </span>
-              <kbd className="mt-1 shrink-0 rounded-sm border px-4 font-mono text-xs leading-[1.5] text-faint">{n + 1}</kbd>
+              <kbd aria-hidden="true" className="mt-1 shrink-0 rounded-sm border px-4 font-mono text-xs leading-[1.5] text-faint">{n + 1}</kbd>
             </button>
           )
         })}
@@ -190,7 +212,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
             </Hint>
           )}
           <Hint
-            text={`${last ? 'Enter to submit' : 'Enter for the next question'} · 1–${otherAt + 1} to pick${questions.length > 1 ? ' · ←→ switch questions' : ''}`}
+            text={`${last ? 'Enter to submit' : 'Enter for the next question'} · 1–${otherAt + 1} to pick${questions.length > 1 ? ' · ←→ switch questions' : ''}${jump ? ` · ${jump}` : ''}`}
           >
             <span className="flex">
               <Button
@@ -198,6 +220,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
                 data-action
                 className="disabled:pointer-events-none"
                 disabled={!live || (!last && !answered)}
+                {...(canGoOn && { [CARD_FOCUS]: '' })}
                 onClick={last ? submit : next}
               >
                 {last ? 'Submit' : 'Next'}
@@ -211,7 +234,7 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
           </Hint>
         </div>
       ) : (
-        <div className="text-sm text-muted">{chat.status === 'stopping' ? 'Stopping…' : 'Pending'}</div>
+        <div className="text-sm text-muted">{unansweredWords(chat.status, 'an answer')}</div>
       )}
     </div>
   )

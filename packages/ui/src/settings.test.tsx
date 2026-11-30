@@ -71,12 +71,13 @@ const type = (input: HTMLInputElement, value: string) => {
   })
 }
 
-test('on first run it offers the default, shown, or a typed folder, and has no way out but choosing', () => {
+test('on first run it opens with the default filled in, takes a typed folder instead, and has no way out but choosing', () => {
   const sent = render()
   expect(dialog().textContent).toContain('Choose a work folder')
-  expect(dialog().textContent).toContain(workFolder.defaultPath)
+  expect(dialog().querySelector('input')!.value).toBe(workFolder.defaultPath)
+  expect(button('Use default')).toBeUndefined()
   expect(button('Cancel')).toBeUndefined()
-  act(() => button('Use default')!.click())
+  act(() => button('Use this folder')!.click())
   expect(sent).toEqual([{ type: 'workFolder.set', path: workFolder.defaultPath }])
 
   type(dialog().querySelector('input')!, ' /elsewhere/work ')
@@ -87,12 +88,12 @@ test('on first run it offers the default, shown, or a typed folder, and has no w
 })
 
 test('shows a refusal that arrives after choosing, and picks with the desktop picker when there is one', async () => {
-  const toasts = [{ id: 1, message: 'an old error' }]
+  const toasts = [{ id: 1, message: 'an old error', kind: 'error' as const }]
   const pickFolder = vi.fn(async () => '/picked')
   const sent = render({ toasts, pickFolder })
-  act(() => button('Use default')!.click())
+  act(() => button('Use this folder')!.click())
   expect(dialog().textContent).not.toContain('an old error')
-  render({ toasts: [...toasts, { id: 2, message: "/ can't be the work folder" }], pickFolder }, sent)
+  render({ toasts: [...toasts, { id: 2, message: "/ can't be the work folder", kind: 'error' as const }], pickFolder }, sent)
   expect(dialog().textContent).toContain("/ can't be the work folder")
 
   await act(async () => button('Choose…')!.click())
@@ -193,7 +194,7 @@ test('Settings → Permissions sets the default of each permission every chat fo
   expect(PERMISSION_DEFAULTS.autoNetworkCommands).toBe(false)
   expect(PERMISSIONS.autoEnvCommands.label).toBe('Let commands use .env files without asking')
   expect(PERMISSION_DEFAULTS.autoEnvCommands).toBe(false)
-  for (const name of PERMISSION_SWITCHES) {
+  for (const name of PERMISSION_SWITCHES.filter((name) => name !== 'allowAll')) {
     const toggle = () =>
       dialog().querySelector(`[aria-label="${PERMISSIONS[name].label}"]`) as HTMLButtonElement
     const sent = renderSettings({ ...workFolder, path: '/garage/work' }, [], { page: 'permissions' })
@@ -380,8 +381,7 @@ test("an extension that didn't load is listed off, its switch disabled and the r
 
 test("an extension's page shows its setup, with Install while it is missing, even when it has no settings", () => {
   const sent = renderExtensions([setupExtension(true, { status: 'missing', message: 'Browser not installed' })], 'extension:browser')
-  const tabs = [...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs).toContain('Browser')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Browser')
   expect(dialog().textContent).toContain('Browser not installed')
   act(() => ([...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Install') as HTMLElement).click())
   expect(sent).toEqual([{ type: 'extension.install', extensionId: 'browser' }])
@@ -613,11 +613,11 @@ test('a number setting with an empty value shows an empty box with its placehold
 test('an extension with nothing to set gets no page; one with settings gets the header, its switch and what it does', () => {
   const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Does one quiet thing.', enabled: true, settings: [], values: {}, uses: ['events'] }
   renderExtensions([plain], 'extensions')
-  expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).not.toContain('Plain')
+  expect(dialog().querySelector('[aria-label="Plain options"]')).toBeNull()
 
   const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
   const sent = renderExtensions([{ ...plain, settings: [setting], values: { n: 1 }, uses: ['events', 'settings'] }], 'extension:plain')
-  expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toContain('Plain')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Plain')
   const text = dialog().textContent
   expect(text).toContain('Does one quiet thing.')
   expect(text).toContain('Built-in extension')
@@ -723,7 +723,7 @@ test('an extension with only prompts gets a page with its Prompts: edit, Reset t
   })
   const area = () => dialog().querySelector('textarea[aria-label="When to act"]') as HTMLTextAreaElement
   const sent = renderExtensions([withPrompts('Only when asked.')], 'extension:quiet')
-  expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toContain('Quiet')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Quiet')
   expect(dialog().querySelector('#prompt-quiet-rule')).not.toBeNull()
   expect(dialog().textContent).toContain('In every session’s instructions')
   expect(dialog().textContent).toContain('can’t be edited')

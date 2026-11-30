@@ -16,6 +16,22 @@ export type FakeStep =
       output: string
     }
   | { type: 'question'; toolId?: string; questions: Question[] }
+  // A call to one of Kothar's own MCP tools (ask_user, zoom…), made for real on the session's Kothar MCP server, as
+  // an engine would; the turn goes on once it returns.
+  | { type: 'kothar'; toolId: string; tool: string; input: Record<string, unknown> }
+
+/** Calls a Kothar MCP tool over HTTP and gives back its result text and whether it failed. */
+async function callKothar(server: SessionOptions['kotharMcp'], tool: string, input: Record<string, unknown>) {
+  if (!server) return { output: 'This session has no Kothar MCP server', isError: true }
+  const response = await fetch(server.url, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${server.token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: input } }),
+  })
+  const body = (await response.json()) as { result?: { content?: { text?: string }[]; isError?: boolean }; error?: { message?: string } }
+  if (!body.result) return { output: body.error?.message ?? `HTTP ${response.status}`, isError: true }
+  return { output: (body.result.content ?? []).map((block) => block.text ?? '').join('\n'), isError: body.result.isError === true }
+}
 
 const demoReply = (text: string): FakeStep[] => [
   ...text.split(/(?<= )/).map((word): FakeStep => ({ type: 'text.delta', text: word })),
@@ -172,6 +188,18 @@ export function createFakeAdapter(
             pending = { requestId, toolId: step.toolId, output: '', rest }
             return emit({ type: 'question.asked', requestId, ...asked })
           }
+          if (step.type === 'kothar') {
+            const { toolId, tool, input } = step
+            emit({ type: 'tool.started', toolId, name: `mcp__kothar__${tool}`, kind: 'mcp', summary: tool, input })
+            void callKothar(options.kotharMcp, tool, input)
+              .catch((error: unknown) => ({ output: String(error), isError: true }))
+              .then(({ output, isError }) => {
+                if (!active) return
+                completeTool({ type: 'tool.completed', toolId, output, isError })
+                play(rest)
+              })
+            return
+          }
           if (step.type !== 'permission') {
             if (step.type === 'tool.completed') completeTool(step)
             else emit(step)
@@ -220,6 +248,11 @@ export function createFakeAdapter(
           steer(id: string) {
             if (active) steers.push(id)
             else emit({ type: 'steer.returned', id })
+          },
+          unsteer(id: string) {
+            if (!steers.includes(id)) return
+            steers = steers.filter((s) => s !== id)
+            emit({ type: 'steer.returned', id })
           },
         }),
       }

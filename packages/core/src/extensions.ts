@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionHost, ExtensionManifest, ExtensionPanel, ExtensionUse, ExtensionValues } from '@kothar/extension-api'
 import { type CommunityInstall, installedExtensions, EXTENSION_MAIN } from './marketplace.ts'
 import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
-import { EXTENSION_USES, type InstalledItem, type PanelTab, settingProblem, sortUses } from './shared.ts'
+import { EXTENSION_USES, type InstalledItem, PANEL_ICONS, type PanelTab, settingProblem, sortUses } from './shared.ts'
 
 const MISSING_PACKAGE = /^Cannot find (?:package|module) '((?:@[^/']+\/)?[^/'.:][^/':]*)(?:\/[^']*)?'/
 
@@ -82,6 +82,7 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['onLimitReached', 'events'],
   ['panels', 'panels'],
   ['commands', 'commands'],
+  ['statusLine', 'commands'],
   ['messageActions', 'commands'],
   ['messageDetails', 'panels'],
   ['noteViews', 'panels'],
@@ -106,11 +107,13 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
 // What the UI gets of a panel: where it shows, its keys and whether it has a launcher in the left sidebar. Anything else an
 // extension put there is dropped, and a placement, shortcut or launcher of the wrong kind is left out.
 export function panelTabOf(extension: string, panel: ExtensionPanel): PanelTab {
-  const { id, title, placement, shortcut, launcher, tab } = panel
+  const { id, title, icon, placement, shortcut, launcher, tab } = panel
   return {
     extension,
     id,
     title,
+    // An icon Kothar doesn't draw is dropped, so the tab falls back to a letter rather than a blank.
+    ...((PANEL_ICONS as readonly unknown[]).includes(icon) && { icon }),
     ...((placement === 'popup' || placement === 'dock') && { placement }),
     ...(typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
     ...(launcher === true && { launcher }),
@@ -147,12 +150,14 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   spawn: 'run',
   openTerminal: 'run',
   reveal: 'run',
+  openInEditor: 'run',
   addContextFile: 'sendMessages',
   wait: 'panels',
   showPanel: 'panels',
   closePanel: 'panels',
   openChat: 'panels',
   endWait: 'panels',
+  askUser: 'panels',
   processes: 'panels',
   processAction: 'panels',
   processesChanged: 'panels',

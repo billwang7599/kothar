@@ -11,7 +11,8 @@ Kothar drives them.
 ## Does it run on Windows or Linux?
 
 The app is built for macOS on Apple Silicon. The core and UI also run on Linux from source, but sandboxing is macOS
-only, so there every command asks before it runs.
+only. There an engine runs only once you turn on **Allow edits outside the work folder, asking first**, and commands
+ask before they run.
 
 ## Is there a released build?
 
@@ -45,10 +46,59 @@ Sessions start clean on purpose, so every engine sees exactly what Kothar gives 
 Costs are the engines' own figures at API prices. A subscription is billed differently, so read them as a guide. See
 [Usage and cost](/docs/usage/).
 
-## Can I use my existing harness extensions?
+## Can I use my engine's own plugins or extensions?
 
 Not directly. Kothar extensions work with every engine, so they can't rely on one engine's plugin system. See
 [Writing an extension](/docs/writing-an-extension/).
+
+## When something doesn't work
+
+### A bar over the chat says the engine "is not installed" or "is not signed in"
+
+Kothar runs the engine's own CLI, so it has to be on your Mac and signed in. Install it the usual way, such as Claude
+Code (`claude`) or Codex (`codex`), and sign in to it once in a terminal. **Settings → Engines** shows each engine's
+status. Or add an account in **Settings → Engines → Accounts**. **Get started**, at the top of **Settings → Engines**,
+walks you through both.
+
+### "Engine … is off. Turn it on in Settings."
+
+Every engine starts off. Turn the chat's engine on in **Settings → Engines**, or pick another engine in the message box.
+
+### "Choose a work folder first, in Settings → General"
+
+Agents need a work folder to work in. Click **Change…** under **Settings → General → Work folder** and pick one.
+
+### An edit outside the work folder was refused
+
+The tool row says **Denied**, with the rule "Kothar core: the sandbox keeps edits in the work folder", and the agent is
+told "Kothar lets this chat edit only inside …". To let agents edit a folder of yours, add it in the chat's **Context**
+tab and set its mode to **Edit in place**. Or, in the chat's **General** tab under **Permissions**, turn on **Allow
+edits outside the work folder, asking first**. See [Permissions](/docs/permissions/).
+
+### On Linux: "Kothar can't sandbox engines on this system yet"
+
+The sandbox is macOS only. To run an engine without it, turn on **Allow edits outside the work folder, asking first**
+in the chat's **General** tab, or for every chat in **Settings → Permissions**.
+
+### A bar says "Restart Kothar to apply community extension changes"
+
+Community extensions load when Kothar starts. Click **Restart**. If you run Kothar from source, the bar says **Restart
+the dev server** instead: stop `npm run dev` and start it again.
+
+### "The Marketplace is off"
+
+Turn on the **Marketplace** switch in **Settings → Extensions**, or **Enable the Marketplace** in **Get started**.
+Until then, **Browse…** stays greyed out.
+
+### "Disconnected from the core. Reconnecting…"
+
+The window lost the core that runs your chats. It reconnects on its own when the core is back. If you run from source,
+check that `npm run dev` is still running.
+
+### A community extension won't load or does nothing
+
+See the extension [FAQ and troubleshooting](/docs/build/faq/),
+which covers the **Couldn't load** errors and what each one means.
 
 ## What's the licence?
 

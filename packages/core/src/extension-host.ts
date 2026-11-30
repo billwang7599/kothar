@@ -2,7 +2,8 @@
 // the commands it starts with host.spawn. The core passes in everything a host reaches as plain functions; nothing here
 // keeps chats or settings.
 import { checkedActivity, type Activity } from './activity.ts'
-import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { questionsFrom } from './ask-user.ts'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type {
   ChatDetail,
@@ -30,7 +31,7 @@ import { guardHost } from './extensions.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
-import type { Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, WorkerReport } from './shared.ts'
+import type { Answers, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
 import { within } from './util.ts'
 
 // A note in the transcript (host.note) and its card, cut to what a line shows; its action is kept to what a click
@@ -135,6 +136,8 @@ export type HostDeps<C extends HostChat> = {
   addContextFile: (chat: C, path: string) => void
   /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn.ts). */
   requestPermission: (chat: C, request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean) => Promise<ExtensionPermissionAnswer>
+  /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn.ts). */
+  askUser: (chat: C, questions: Question[]) => Promise<Answers | undefined>
   /** Where a command an extension starts for a chat runs, and its sandbox. */
   commandPlaceOf: (chat: C) => Promise<Place>
 
@@ -154,6 +157,7 @@ export type HostDeps<C extends HostChat> = {
   terminalRoots: (chat: C) => string[]
   openTerminalAt: (path: string) => Promise<void>
   reveal: (path: unknown) => Promise<void>
+  openFile: (chat: C, path: unknown, line?: unknown) => Promise<void>
   /** The real path, or the resolved one if it doesn't exist. */
   realOr: (path: string) => string
 }
@@ -240,7 +244,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
     const known = hosts.get(extension.id)
     if (known) return known
     const dir = join(deps.garage, 'extensions', extension.id)
-    const chatStorageOf = (chat: C) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles)
+    const chatStorageOf = (chat: C) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles, { whileDirExists: true })
     const host: ExtensionHost = {
       createChat({ name: given, folders, files, engine, parentId, role, quiet, showReport, task, checkout }) {
         if (task !== undefined && (typeof task !== 'string' || !task.trim())) throw new Error('A worker’s task is text')
@@ -479,6 +483,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         await deps.openTerminalAt(real)
       },
       reveal: (path) => deps.reveal(path),
+      openInEditor: (chatId, path, line) => deps.openFile(chatFor(String(chatId)), path, line),
       // A worker's goes to its space, which owns the context its workers see.
       async callTool(chatId, name, input) {
         const chat = chatFor(String(chatId))
@@ -526,6 +531,14 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           ...(typeof command === 'string' && { command }),
         }
         return deps.requestPermission(chat, asked, options.changes !== false)
+      },
+      askUser(chatId, questions) {
+        const chat = chatFor(String(chatId))
+        try {
+          return deps.askUser(chat, questionsFrom(questions))
+        } catch (error) {
+          return Promise.reject(error)
+        }
       },
       extensionEnabled(id, chatId) {
         const other = deps.extensions.find((m) => m.id === String(id))
@@ -583,8 +596,9 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
   return { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided }
 }
 
-// Plain files under dir, by relative name; names can't leave it or reach the core's own files in it.
-export const storageAt = (dir: string, what: string, reserved: string[] = []): ExtensionStorage => {
+// Plain files under dir, by relative name; names can't leave it or reach the core's own files in it. whileDirExists:
+// dir is a chat's folder, which only the core makes, so writes after the chat is removed are dropped.
+export const storageAt = (dir: string, what: string, reserved: string[] = [], { whileDirExists = false } = {}): ExtensionStorage => {
   const isReserved = (top: string) => reserved.some((own) => own.toLowerCase() === top.toLowerCase())
   const fileOf = (name: string) => {
     const path = resolve(dir, String(name))
@@ -594,6 +608,7 @@ export const storageAt = (dir: string, what: string, reserved: string[] = []): E
   }
   const writable = (name: string) => {
     const path = fileOf(name)
+    if (whileDirExists && !existsSync(dir)) return undefined
     mkdirSync(dirname(path), { recursive: true })
     return path
   }
@@ -607,8 +622,14 @@ export const storageAt = (dir: string, what: string, reserved: string[] = []): E
         throw error
       }
     },
-    write: (name, text) => writeFileSync(writable(name), text),
-    append: (name, text) => appendFileSync(writable(name), text),
+    write(name, text) {
+      const path = writable(name)
+      if (path) writeFileSync(path, text)
+    },
+    append(name, text) {
+      const path = writable(name)
+      if (path) appendFileSync(path, text)
+    },
     remove: (name) => rmSync(fileOf(name), { force: true }),
     list(folder) {
       const at = folder === undefined || folder === '' ? dir : fileOf(folder)

@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
@@ -7,19 +7,28 @@ import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { useCore } from './connection.ts'
 import { pruneDrafts } from './drafts.ts'
-import { Button, CHAT_NOUN, ConfirmDialog, MOTION, PanelToggle, SidePanel, Toast, TRANSITION } from './controls.tsx'
+import { contextReplied, dropWaiting } from './context-saves.ts'
+import { prunePending } from './pending-attachments.ts'
+import { letGo } from './chat/use-attachments.ts'
+import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog } from './marketplace.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
+import { LeftSidebar } from './left-sidebar.tsx'
+import type { Side } from './panel-sides.ts'
 import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
 import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { inboxEntries, openNotice, setWaiting, sidebarToggleLabel, toggleInbox } from './inbox.ts'
+import { InboxCountBadge } from './inbox-badge.tsx'
+import { waitingCardKeys } from './chat/waiting-card.ts'
+import { InboxPopup } from './inbox-popup.tsx'
 import { placedLaunchers, useLauncherPlace } from './launchers.ts'
-import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, showsFor, useDock } from './panel-tab.ts'
+import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, setSideOpener, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
@@ -29,10 +38,12 @@ import { setInstalledThemes, startAppearance } from './themes.tsx'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
+import { Banner, EngineBanner } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, storedColumn } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
+import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import { UpdateNotice } from './update-notice.tsx'
 import './styles.css'
@@ -68,23 +79,12 @@ declare global {
       /** A system notification; clicking it brings the window to the front and calls onOpenChat with open. */
       notify?(notification: { title: string; body: string; open?: string }): void
       onOpenChat?(listener: (chatId: string) => void): () => void
+      /** The number on the app's Dock icon; 0 clears it. */
+      setBadge?(count: number): void
       /** The updater, only in the packaged app (updates.ts). */
       updates?: UpdatesBridge
     }
   }
-}
-
-const BANNER_TONES = { warning: 'bg-warning-bg text-amber', error: 'bg-error-bg text-red' }
-
-function Banner({ tone, children, action }: { tone: keyof typeof BANNER_TONES; children: ReactNode; action?: ReactNode }) {
-  return (
-    <div
-      className={`flex min-h-32 items-center gap-8 border-b py-4 pr-12 pl-16 text-sm before:size-7 before:shrink-0 before:rounded-full before:bg-current ${BANNER_TONES[tone]}`}
-    >
-      <span className="flex-1 text-text">{children}</span>
-      {action}
-    </div>
-  )
 }
 
 function App() {
@@ -98,26 +98,23 @@ function App() {
     seenRef.current = { chats: state.chats, selectedId: state.selectedId }
   })
   const openRef = useRef((_chatId: string) => {})
-  // Shows the right sidebar, for an extension that opens one of its tabs (host.showPanel).
-  const showTabRef = useRef(() => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
     (action: Action) => {
-      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss') {
+      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast') {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
+      if (action.type === 'context.reply') return contextReplied(action)
+      if (action.type === 'connection' && !action.connected) dropWaiting()
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
         if (!showsFor(chats, selectedId, action.chatId)) return
         const id = extensionTabId(action.extension, action.panel)
         if (action.placement === 'dock') openDock(id, selectedId)
-        else {
-          choosePanelTab(id)
-          showTabRef.current()
-        }
+        else showPanelTab(id)
         return
       }
       // An extension's panel row clicked (host.openChat): its chat opens, scrolled to the entry, with the dock beside it.
@@ -142,11 +139,17 @@ function App() {
   )
   const send = useCore(receive)
   const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [])
+  useEffect(() => {
+    setToastSink((toast) => dispatch({ type: 'toast', toast }))
+    return () => setToastSink()
+  }, [])
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
-    if (state.loaded) pruneDrafts(state.chats.map((c) => c.id))
+    if (!state.loaded) return
+    pruneDrafts(state.chats.map((c) => c.id))
+    letGo(prunePending(state.chats.map((c) => c.id)), true)
   }, [state.loaded, state.chats])
   const [nameRequest, setNameRequest] = useState<NameRequest | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -207,17 +210,8 @@ function App() {
     if (hasDock) return panelOverDock(!currentDock(selectedId).panel, selectedId)
     setContextOpen((open) => !open)
   }, [contextDocks, hasDock, selectedId])
-  useEffect(() => {
-    if (!overlay) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      // Blur first so a draft in the panel saves before it unmounts.
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-      setOverlay(null)
-    }
-    addEventListener('keydown', onKeyDown)
-    return () => removeEventListener('keydown', onKeyDown)
-  }, [overlay])
+  const closeOverlay = useCallback(() => setOverlay(null), [])
+  useSheetEscape(!!overlay, closeOverlay)
   const [columnPx, setColumnPx] = useState(() => storedColumn(localStorage.getItem(COLUMN_KEY)))
   useEffect(() => localStorage.setItem(COLUMN_KEY, String(columnPx)), [columnPx])
   const selected = state.chats.find((c) => c.id === state.selectedId)
@@ -230,9 +224,10 @@ function App() {
   }, [])
   // A notification clicked: its chat opens, if it's still there.
   useEffect(() => {
-    openRef.current = (chatId) => {
-      if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
-    }
+    openRef.current = (target) =>
+      openNotice(target, (chatId) => {
+        if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
+      })
   }, [select])
   useEffect(() => window.kothar?.onOpenChat?.((chatId) => openRef.current(chatId)), [])
   const engine = state.engines.find((e) => e.id === selected?.engine)
@@ -257,27 +252,58 @@ function App() {
   const [marketplaceAsked, setMarketplace] = useState(false)
   // While the Marketplace's switch is off it doesn't open: its shortcut and Browse buttons show its switch in Settings.
   const marketplace = marketplaceAsked && marketplaceOn
-  const openMarketplace = useCallback(() => {
-    if (marketplaceOn) setMarketplace(true)
-    else openSettings('community-extensions#section-marketplace')
-  }, [marketplaceOn, openSettings])
+  // Opened from Settings, the Marketplace takes its place, and closing it hands focus to the message box.
+  const fromSettings = useRef(false)
+  const openMarketplace = useCallback(async () => {
+    if (!marketplaceOn) return openSettings('community-extensions#section-marketplace')
+    const ask = settingsOpen && unsavedChanges()
+    if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
+    fromSettings.current = settingsOpen
+    setSettingsOpen(false)
+    setMarketplace(true)
+  }, [marketplaceOn, openSettings, settingsOpen])
+  const closeMarketplace = useCallback(() => {
+    setMarketplace(false)
+    if (fromSettings.current) wantComposerFocus(state.selectedId)
+    fromSettings.current = false
+  }, [state.selectedId])
   // Get started opens by itself once per window, as soon as there's a work folder, until it's done or closed.
   const [getStarted, setGetStarted] = useState(false)
   const [getStartedAsked, setGetStartedAsked] = useState(false)
+  // Get started that opened by itself, or one a space was made from, hands focus to the message box as it closes.
+  const [getStartedSelf, setGetStartedSelf] = useState(false)
+  const spaceMadeInGetStarted = useRef(false)
   if (!getStartedAsked && state.loaded && state.workFolder.path) {
     setGetStartedAsked(true)
-    if (!getStartedDismissed() && !setUpDone(state.engines, state.accounts, state.chats)) setGetStarted(true)
+    if (!getStartedDismissed() && !setUpDone(state.engines, state.accounts, state.chats)) {
+      setGetStarted(true)
+      setGetStartedSelf(true)
+    }
   }
   const openGetStarted = useCallback(() => setGetStarted(true), [])
-  const closeGetStarted = useCallback(() => {
+  const selectedIdRef = useRef(state.selectedId)
+  // A layout effect, so it's current before Get started's own effect closes it in the same update.
+  useLayoutEffect(() => {
+    selectedIdRef.current = state.selectedId
+  }, [state.selectedId])
+  const closeGetStarted = useCallback((finished?: boolean) => {
     dismissGetStarted()
     setGetStarted(false)
-  }, [])
-  // The New space flow: the folder picker in the desktop app, else the name dialog.
-  const newSpace = useCallback(() => {
-    if (window.kothar) void newChatFromFolder()
-    else setNameRequest({ kind: 'new' })
-  }, [newChatFromFolder])
+    if (finished || getStartedSelf || spaceMadeInGetStarted.current) wantComposerFocus(selectedIdRef.current)
+    setGetStartedSelf(false)
+    spaceMadeInGetStarted.current = false
+  }, [getStartedSelf])
+  // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
+  const knownChats = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!state.loaded) return
+    const known = knownChats.current
+    knownChats.current = new Set(state.chats.map((c) => c.id))
+    if (!known || !state.selectedId || known.has(state.selectedId)) return
+    select(state.selectedId)
+    if (getStarted) spaceMadeInGetStarted.current = true
+  }, [state.loaded, state.chats, state.selectedId, getStarted, select])
+  const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).
   const recentRef = useRef<string[]>([])
@@ -292,10 +318,19 @@ function App() {
     else if (swaps) panelOverDock(true, selectedId)
     else setContextOpen(true)
   }, [contextDocks, swaps, selectedId])
+  // A tab the user moved to the left sidebar shows there, so that sidebar opens instead.
+  const showTab = useCallback(
+    (side: Side) => {
+      if (side === 'right') return showContext()
+      if (sidebarDocks) setSidebarOpen(true)
+      else setOverlay('sidebar')
+    },
+    [showContext, sidebarDocks],
+  )
   useLayoutEffect(() => {
-    showTabRef.current = showContext
+    setSideOpener(showTab)
   })
-  const panelKeys = usePanelShortcuts(panels, showContext)
+  const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {
     previousSpace: () => goTo(stepSpace(state.chats, state.selectedId, -1, navGroups())),
     nextSpace: () => goTo(stepSpace(state.chats, state.selectedId, 1, navGroups())),
@@ -303,18 +338,28 @@ function App() {
     ...Object.fromEntries(
       Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => goTo(nthSpace(state.chats, i + 1, navGroups()))]),
     ),
-    newSpace: () => connected && setNameRequest({ kind: 'new' }),
+    newSpace: () => connected && newSpace(),
     settings: () => openSettings(),
+    shortcuts: () => openSettings('shortcuts'),
     search: () => setSearching((open) => !open),
-    marketplace: () => (marketplace ? setMarketplace(false) : openMarketplace()),
+    marketplace: () => (marketplace ? closeMarketplace() : openMarketplace()),
     getStarted: openGetStarted,
     ...panelShortcuts({ covered: settingsOpen || marketplace || getStarted, chatOpen: !!selected, toggleSidebar, toggleContext }),
     ...(window.kothar && { newSpaceFromFolder: () => void newChatFromFolder() }),
     ...(!settingsOpen && !marketplace && !getStarted && panelKeys),
+    ...(!settingsOpen && !marketplace && !getStarted && { inbox: toggleInbox }),
+    ...waitingCardKeys(settingsOpen || marketplace || getStarted, state.chats),
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
-  const launchers = placedLaunchers(useLauncherPlace(), launcherEntries(panels, keys, showContext))
+  // Launchers at the top are icons in the sidebars' rows (LeftSidebar, panel-sides.ts); at the bottom, rows above
+  // Settings.
+  const launchers = placedLaunchers(useLauncherPlace(), launcherEntries(panels, keys, showTab))
+  const waiting = useMemo(() => inboxEntries(state.chats).length, [state.chats])
+  useEffect(() => {
+    setWaiting(waiting)
+    window.kothar?.setBadge?.(waiting)
+  }, [waiting])
   const [quitting, setQuitting] = useState(false)
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
@@ -333,8 +378,9 @@ function App() {
               <m.div
                 key="backdrop"
                 className="absolute inset-0 z-10 bg-backdrop"
+                data-sheet-keep
                 {...MOTION.fade}
-                onClick={() => setOverlay(null)}
+                onClick={closeOverlay}
               />
             )}
           </AnimatePresence>
@@ -343,22 +389,50 @@ function App() {
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }}>
                   <ResizeHandle panel="sidebar" />
-                  <ChatNav
-                    chats={state.chats}
-                    selectedId={state.selectedId}
-                    looking={looking}
-                    connected={connected}
-                    send={send}
-                    select={select}
-                    askName={setNameRequest}
-                    newSpaceKeys={keys.newSpace}
-                    launchers={launchers.top}
-                    groups={state.groups}
-                  />
-                  <SidebarFooter
-                    settingsKeys={keys.settings}
-                    openSettings={() => openSettings()}
-                    launchers={launchers.bottom}
+                  <LeftSidebar
+                    hide={sidebarDocks ? undefined : closeOverlay}
+                    panels={panels}
+                    waiting={waiting}
+                    nav={
+                      <ChatNav
+                        chats={state.chats}
+                        selectedId={state.selectedId}
+                        looking={looking}
+                        connected={connected}
+                        send={send}
+                        select={select}
+                        askName={setNameRequest}
+                        newSpaceKeys={keys.newSpace}
+                        groups={state.groups}
+                      />
+                    }
+                    footer={
+                      <SidebarFooter
+                        settingsKeys={keys.settings}
+                        openSettings={() => openSettings()}
+                        launchers={launchers.bottom}
+                      />
+                    }
+                    body={
+                      selected && {
+                        chatId: selected.id,
+                        items: state.context?.chatId === selected.id ? state.context.items : undefined,
+                        itemsStale: state.context?.stale,
+                        chats: state.chats,
+                        workFolder: state.workFolder,
+                        readOnly: selected.archived,
+                        connected,
+                        send,
+                        hide: sidebarDocks ? undefined : closeOverlay,
+                        extensionUi: state.extensionUi,
+                        extensions: state.extensions,
+                        panelViews: state.panelViews,
+                        terminalErrors: state.terminalErrors,
+                        pickers: window.kothar,
+                        setups: state.setups,
+                        openSetups: () => openSettings('setups'),
+                      }
+                    }
                   />
                 </aside>
               </SidePanel>
@@ -379,11 +453,15 @@ function App() {
             )}
             {!quitting && <UpdateNotice info={updates} running={running} />}
             {state.rejected ? (
-              <Banner tone="error">
+              <Banner tone="error" urgent>
                 The core rejected this window. Open the link the core printed; it carries the token.
               </Banner>
             ) : (
-              !state.connected && !quitting && <Banner tone="warning">Disconnected from the core. Reconnecting…</Banner>
+              !state.connected && !quitting && (
+                <Banner tone="warning" urgent>
+                  Disconnected from the core. Reconnecting…
+                </Banner>
+              )
             )}
             {state.connected && !quitting && state.restart.changes.length > 0 && (
               <Banner
@@ -394,15 +472,7 @@ function App() {
               </Banner>
             )}
             {engine?.enabled && (!engine.installed || !signedIn) && (
-              <Banner tone="warning">
-                {engine.id} is{' '}
-                {!engine.installed
-                  ? 'not installed'
-                  : activeAccount && activeAccount.id !== 'default'
-                    ? `not signed in as ${activeAccount.name}`
-                    : 'not signed in'}
-                .{engine.detail && ` ${engine.detail}`}
-              </Banner>
+              <EngineBanner engine={engine} account={activeAccount} openEngines={() => openSettings('engines')} />
             )}
             <SettingsDialog
               engines={state.engines}
@@ -423,6 +493,7 @@ function App() {
               marketplace={marketplaceOn}
               restart={state.restart}
               running={running}
+              chats={state.chats}
               openMarketplace={openMarketplace}
               pickFolder={window.kothar?.pickFolder}
               connected={connected}
@@ -467,14 +538,17 @@ function App() {
             ) : (
               <>
                 <header className="flex h-44 shrink-0 items-center border-b px-12">
-                  <PanelToggle
-                    side="left"
-                    label="Sidebar"
-                    noun="sidebar"
-                    open={sidebarShown}
-                    toggle={toggleSidebar}
-                    action="toggleSidebar"
-                  />
+                  <span className="relative flex shrink-0">
+                    <PanelToggle
+                      side="left"
+                      label={sidebarToggleLabel('Sidebar', sidebarShown, waiting)}
+                      noun="sidebar"
+                      open={sidebarShown}
+                      toggle={toggleSidebar}
+                      action="toggleSidebar"
+                    />
+                    {!sidebarShown && <InboxCountBadge waiting={waiting} />}
+                  </span>
                 </header>
                 <div className="m-auto flex max-w-420 flex-col items-center gap-12 p-24 text-center text-muted">
                   <strong className="text-body font-semibold text-text">
@@ -485,7 +559,7 @@ function App() {
                         : 'Connecting to the core…'}
                   </strong>
                   {state.loaded && (
-                    <Button variant="primary" disabled={!connected} onClick={() => setNameRequest({ kind: 'new' })}>
+                    <Button variant="primary" disabled={!connected} onClick={newSpace}>
                       New {CHAT_NOUN.one}…
                     </Button>
                   )}
@@ -493,13 +567,7 @@ function App() {
               </>
             )}
           </div>
-          <div className="fixed right-16 bottom-120 z-30 flex max-w-360 flex-col">
-            <AnimatePresence initial={false}>
-              {state.toasts.map((t) => (
-                <Toast key={t.id} id={t.id} message={t.message} dismiss={dismissToast} />
-              ))}
-            </AnimatePresence>
-          </div>
+          <Toasts toasts={state.toasts} dismiss={dismissToast} />
           <GetStartedDialog
             open={getStarted && !firstRun}
             close={closeGetStarted}
@@ -516,11 +584,13 @@ function App() {
           />
           <MarketplaceDialog
             open={marketplace}
-            close={() => setMarketplace(false)}
+            close={closeMarketplace}
             market={market}
             connected={connected}
             send={send}
             pickFolder={window.kothar?.pickFolder}
+            restart={state.restart}
+            running={running}
           />
           {selected && (
             <ExtensionPopup
@@ -531,6 +601,7 @@ function App() {
               send={send}
             />
           )}
+          <InboxPopup chats={state.chats} selectedId={state.selectedId} connected={connected} send={send} select={select} />
           <SearchPalette
             open={searching}
             close={() => setSearching(false)}
@@ -540,9 +611,13 @@ function App() {
             connected={connected}
             send={send}
             select={select}
+            openMarketplace={openMarketplace}
           />
           <NameDialog
             request={nameRequest}
+            chats={state.chats}
+            toasts={state.toasts}
+            pickFolder={window.kothar?.pickFolder}
             connected={connected}
             send={send}
             close={() => setNameRequest(null)}

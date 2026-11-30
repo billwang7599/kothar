@@ -1,5 +1,5 @@
-// Friendly labels for Kothar's own tools in a chat's tool rows. The row still shows the tool's real name and, when
-// open, its full arguments and output: a label only adds words, it never hides what was called.
+// Friendly labels for Kothar's own tools in a chat's tool rows. The open row shows the tool's real name, its full
+// arguments and output: a label only adds words, it never hides what was called.
 
 /** A short label for the row, and an optional detail drawn from the call's arguments. */
 export type ToolLabel = { label: string; detail?: string }
@@ -45,6 +45,12 @@ const LABELS: Record<string, Labeler> = {
   // Memory
   zoom: (a) => labeled('Opened memory', text(a.id)),
   date: (a) => labeled('Looked up date', text(a.id)),
+  ask_user: (a) => {
+    const first = Array.isArray(a.questions) ? (a.questions[0] as Args | undefined) : undefined
+    const more = Array.isArray(a.questions) && a.questions.length > 1 ? ` (+${a.questions.length - 1} more)` : ''
+    const question = text(first?.question)
+    return labeled('Asked you', question === undefined ? undefined : `${question}${more}`)
+  },
   forget: (a) => labeled('Asked to forget messages', Array.isArray(a.ids) ? a.ids.join(', ') : undefined),
   // Notes
   list_notes: () => labeled('Listed notes'),
@@ -78,7 +84,7 @@ const LABELS: Record<string, Labeler> = {
   update_plan_step: (a) => labeled('Updated plan step', [text(a.step), text(a.status)].filter(Boolean).join(': ') || undefined),
   read_plan: () => labeled('Read plan'),
   // Skills
-  read_skill: (a) => labeled('Read skill', text(a.name)),
+  read_skill: (a) => labeled(text(a.name) ? `Read skill ${text(a.name)}` : 'Read skill'),
   read_skill_file: (a) => labeled('Read skill file', [text(a.name), text(a.file)].filter(Boolean).join(' / ') || undefined),
   create_skill: (a) => labeled('Made skill', text(a.name)),
   // Deep research

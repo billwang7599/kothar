@@ -1,9 +1,12 @@
-// The Community hub page: the Marketplace's switch, the master switch for community extensions and each installed one.
-import { EXTENSION_USES, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
+// The Extensions page's Marketplace row, and its Community part: the master switch for community extensions and each
+// installed one.
+import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
 import { Button, confirm, ErrorText, GROUP, Hint, Switch } from '../controls.tsx'
-import { changesSinceApproved, EXTENSION_WARNING, extensionStatus, UsesList } from '../marketplace.tsx'
+import { EXTENSION_WARNING, extensionStatus, turnOnExtension, uninstallQuestion, UsesList } from '../marketplace.tsx'
 import { RestartNotice } from '../restart.tsx'
+import { hasPage, OptionsButton } from './extensions.tsx'
 import { SettingRow } from './rows.tsx'
+import { settingAnchor } from './search.ts'
 import { NO_RESTART, type PageProps } from './types.ts'
 
 const COMMUNITY_RISKS =
@@ -21,53 +24,55 @@ async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage)
   send({ type: 'communityExtensions.setEnabled', enabled })
 }
 
-export function CommunityExtensionsPage(props: PageProps) {
-  const { extensions, connected, send, communityExtensions = false, marketplace = true, restart = NO_RESTART, running = 0, openMarketplace } = props
+/** The Marketplace's switch, with Browse… beside it while it's on. */
+export function MarketplaceRow({ connected, send, marketplace = true, openMarketplace }: PageProps) {
+  return (
+    <div id="section-marketplace" className="scroll-mt-12">
+      <SettingRow
+        name="Marketplace"
+        description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. The Marketplace doesn't open; what's installed stays."}
+      >
+        {openMarketplace && (
+          <Hint text={marketplace ? undefined : 'Turn on the Marketplace first.'}>
+            <span tabIndex={marketplace ? undefined : 0} className="inline-flex rounded">
+              <Button disabled={!marketplace} onClick={() => openMarketplace()}>
+                Browse…
+              </Button>
+            </span>
+          </Hint>
+        )}
+        <Switch
+          label="Marketplace"
+          checked={marketplace}
+          disabled={!connected}
+          onChange={(enabled) => send({ type: 'marketplace.setEnabled', enabled })}
+        />
+      </SettingRow>
+    </div>
+  )
+}
+
+export function CommunitySection(props: PageProps) {
+  const { extensions, connected, send, communityExtensions = false, restart = NO_RESTART, running = 0, market, openPage } = props
   const community = extensions.filter((m) => m.community)
   const turn = async (m: ExtensionInfo, enabled: boolean) => {
     if (enabled) {
-      const { uses, repo, path } = m.community!
-      const listed = uses.map((use) => `• ${EXTENSION_USES[use]}`).join('\n')
-      const changes = changesSinceApproved(m)
-      const ok = await confirm({
-        text: `Turn on ${m.name} ${m.community!.version}?`,
-        body:
-          `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with ` +
-          'your permissions.' +
-          (changes ? `\n\n${changes}` : '') +
-          (listed ? `\n\nIt says it:\n${listed}` : '') +
-          '\n\nKothar runs exactly these files. Any update turns it off again until you turn it on.' +
-          '\n\nIt starts when Kothar restarts.',
-        ok: 'Turn on',
-      })
-      if (!ok) return
+      await turnOnExtension(m, communityExtensions, send)
+      return
     }
     send({ type: 'extension.setEnabled', extensionId: m.id, enabled })
   }
   return (
     <>
       <RestartNotice restart={restart} running={running} connected={connected} send={send} />
-      <div id="section-community-hub" className={`${GROUP} mb-12 scroll-mt-12`}>
-        <div id="section-marketplace" className="scroll-mt-12">
-          <SettingRow
-            name="Marketplace"
-            description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. The Marketplace doesn't open; what's installed stays."}
-          >
-            <Switch
-              label="Marketplace"
-              checked={marketplace}
-              disabled={!connected}
-              onChange={(enabled) => send({ type: 'marketplace.setEnabled', enabled })}
-            />
-          </SettingRow>
-        </div>
+      <div className={`${GROUP} mb-12`}>
         <SettingRow
           name="Community extensions"
           description={
             communityExtensions ? (
               'On. An extension below runs while its own switch is on.'
             ) : (
-              <span className="text-amber">Off. No community extension runs, whatever its own switch says.</span>
+              'Off. No community extension runs, whatever its own switch says.'
             )
           }
         >
@@ -79,18 +84,7 @@ export function CommunityExtensionsPage(props: PageProps) {
           />
         </SettingRow>
       </div>
-      <div className="flex items-start gap-16 pb-12">
-        <p className="flex-1 text-sm text-amber">{EXTENSION_WARNING}</p>
-        {openMarketplace && (
-          <Hint text={marketplace ? undefined : 'Turn on the Marketplace first.'}>
-            <span tabIndex={marketplace ? undefined : 0} className="inline-flex rounded">
-              <Button disabled={!marketplace} onClick={() => openMarketplace()}>
-                Browse…
-              </Button>
-            </span>
-          </Hint>
-        )}
-      </div>
+      <p className="pb-12 text-sm text-amber">{EXTENSION_WARNING}</p>
       {!community.length && <p className="text-muted">No community extensions installed. Find them in the Marketplace.</p>}
       {community.length > 0 && (
         <div className={`${GROUP} transition-opacity ${communityExtensions ? '' : 'opacity-60'}`} aria-disabled={!communityExtensions}>
@@ -100,6 +94,7 @@ export function CommunityExtensionsPage(props: PageProps) {
             return (
               <SettingRow
                 key={m.id}
+                id={settingAnchor('extension', m.id)}
                 name={
                   <span className="flex flex-wrap items-baseline gap-x-8">
                     <span>{m.name}</span>
@@ -128,6 +123,9 @@ export function CommunityExtensionsPage(props: PageProps) {
                       </a>
                     )}
                     {status && <span className="text-faint">{status}</span>}
+                    {!communityExtensions && !m.enabled && (
+                      <span className="text-muted">Turn on Community extensions above to use its switch.</span>
+                    )}
                   </span>
                 }
                 below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}
@@ -135,10 +133,16 @@ export function CommunityExtensionsPage(props: PageProps) {
                 <Button
                   variant="ghost"
                   disabled={!connected}
-                  onClick={() => send({ type: 'market.uninstall', kind: 'extension', id: m.id })}
+                  onClick={async () => {
+                    const local = market?.installed?.some((i) => i.id === m.id && i.kind === 'extension' && i.source === 'local')
+                    if (await confirm(uninstallQuestion({ kind: 'extension', name: m.name, local }))) {
+                      send({ type: 'market.uninstall', kind: 'extension', id: m.id })
+                    }
+                  }}
                 >
                   Uninstall
                 </Button>
+                {communityExtensions && hasPage(m) && openPage && <OptionsButton extension={m} openPage={openPage} />}
                 <Switch
                   label={m.name}
                   checked={m.enabled}

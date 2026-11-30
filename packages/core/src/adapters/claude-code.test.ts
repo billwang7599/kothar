@@ -550,6 +550,20 @@ describe('claudeCode adapter', () => {
     })
   })
 
+  it('takes back a waiting steer by cancelling it, and still reports it landed if Claude Code took it in first', () => {
+    const { fake, events, session } = startSession()
+    session.prompt('Fix it')
+    session.steer!('s1', 'Use y instead')
+    const uuid = fake.sent()[1].uuid
+    session.unsteer!('s1')
+    expect(fake.sent().at(-1)).toMatchObject({ request: { subtype: 'cancel_async_message', message_uuid: uuid } })
+    expect(events.at(-1)).toEqual({ type: 'steer.returned', id: 's1' })
+    session.unsteer!('s1')
+    expect(events.filter((e) => e.type === 'steer.returned')).toHaveLength(1)
+    fake.stdout(JSON.stringify({ type: 'command_lifecycle', command_uuid: uuid, state: 'started' }) + '\n')
+    expect(events.at(-1)).toEqual({ type: 'steer.landed', id: 's1' })
+  })
+
   it('says its sessions can steer', () => {
     expect(claudeCode.steering).toBe(true)
     expect(startSession().session.steer).toBeTypeOf('function')

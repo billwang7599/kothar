@@ -11,10 +11,12 @@ import type {
   McpServer,
   ExtensionAction,
   ExtensionSetting,
+  ExtensionTone,
   ExtensionUse,
   ExtensionValues,
   ExtensionView,
   ExtensionWait,
+  PanelIcon,
   Usage,
   UsageTotals,
 } from '@kothar/extension-api'
@@ -35,7 +37,35 @@ export type {
   UsageRecord,
   UsageTotals,
   ChatUsage,
+  PanelIcon,
 } from '@kothar/extension-api'
+
+// Every icon a panel can wear (ExtensionPanel.icon); the UI draws each one.
+export const PANEL_ICONS = [
+  'sliders',
+  'book',
+  'pulse',
+  'checklist',
+  'diff',
+  'layers',
+  'search',
+  'terminal',
+  'plug',
+  'pin',
+  'note',
+  'globe',
+  'sparkle',
+  'bolt',
+  'folder',
+  'file',
+  'chat',
+  'clock',
+  'star',
+  'gauge',
+] as const satisfies readonly PanelIcon[]
+// And the list misses none of them.
+const _everyPanelIcon: readonly (typeof PANEL_ICONS)[number][] = [] as PanelIcon[]
+void _everyPanelIcon
 
 export interface EngineProcess {
   // The process group the machine started it in (its leader's pid), where the machine knows one (the local machine).
@@ -196,6 +226,9 @@ export interface Session {
   // Steering: hands the running turn a message to take in at its next tool boundary. The session later emits
   // steer.landed (where it entered the turn) or steer.returned (not taken in) for the id. Only engines that can.
   steer?(id: string, text: string, images?: ImageInput[]): void
+  // Asks the engine to drop a steered message it hasn't taken in: it answers steer.returned if it did, or steer.landed
+  // if the turn took the message in first.
+  unsteer?(id: string): void
   close(): void
 }
 
@@ -388,6 +421,9 @@ export const MAX_SETUP_INSTRUCTIONS = 20_000
 
 /** A named folder of spaces in the sidebar (`<garage>/groups.json`, in order). Purely visual. */
 export type SpaceGroup = { id: string; name: string }
+
+/** A removed folder or file brought back by Undo: its place in the chat's list, its switch and a folder's mode. */
+export type ContextRestore = { index?: number; enabled?: boolean; mode?: FolderMode }
 export const MAX_GROUP_NAME = 80
 
 /** Finished since the user last saw it; chats from before read state existed have no doneAt until their next turn. */
@@ -613,6 +649,8 @@ export type ContextItem = {
   blocked?: string
   // Set to Work on a copy, once the copy is made: its path in the work folder.
   copy?: string
+  // Folders and files: gone from disk, or no longer the kind it was added as, so agents don't get it.
+  missing?: true
 }
 
 /** A file the agents changed in a folder's copy. conflict: the original changed since the copy was made. */
@@ -681,15 +719,38 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // changesText), so the lead knows there's work to review.
 export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[] }
 
-// steering: handed to the running turn, waiting for its next tool boundary; it can't be taken back.
+// steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
+// drop it (Session.unsteer), so chat.unqueue takes it back.
 export type QueuedMessage = {
   id: string
   text: string
   attachments?: Attachment[]
   report?: WorkerReport
   steering?: true
+  takeBack?: true
   // The composer mode the user sent it with (extension id and toggle id, as composer-toggles.ts's modeKey).
   modes?: string[]
+}
+
+// A chat's latest turn that ended with an error, with nothing run since: end and input are where it ended and the
+// message (or worker report) that started it are in the log, resetsAt when the engine said its usage limit lifts.
+export type FailedTurn = { end: number; input: number; resetsAt?: string }
+
+const endsTurn = (entry: ChatEntry) => entry.type === 'turn.completed' || entry.type === 'session.ended'
+
+/** The turn chat.retry sends again, if any. entries: the log, or its latest page, which starts at index from. */
+export function failedTurn(entries: readonly ChatEntry[], from = 0): FailedTurn | undefined {
+  const end = entries.findLastIndex((e) => endsTurn(e) || e.type === 'user.message' || e.type === 'turn.started' || (e.type === 'worker.report' && !e.quiet))
+  const ended = entries[end]
+  if (!ended || !endsTurn(ended) || !('error' in ended) || !ended.error) return undefined
+  let resetsAt: string | undefined
+  for (let i = end - 1; i >= 0; i--) {
+    const entry = entries[i]!
+    if (endsTurn(entry)) return undefined
+    if (entry.type === 'limit.reached' && entry.resetsAt) resetsAt ??= entry.resetsAt
+    if ((entry.type === 'user.message' && !entry.midTurn) || (entry.type === 'worker.report' && !entry.quiet)) return { end: from + end, input: from + i, ...(resetsAt && { resetsAt }) }
+  }
+  return undefined
 }
 
 // An extension's tab in the right sidebar, and an extension's action in the General tab, for one chat.
@@ -698,6 +759,8 @@ export type PanelTab = {
   extension: string
   id: string
   title: string
+  // One of PANEL_ICONS; without it the tab shows the title's first letter.
+  icon?: PanelIcon
   placement?: 'tab' | 'popup' | 'dock'
   shortcut?: string
   launcher?: boolean
@@ -707,6 +770,8 @@ export type PanelTab = {
 // One of an extension's live transcript cards (ExtensionNoteView) the chat can draw now.
 export type NoteViewInfo = { extension: string; id: string }
 export type CommandInfo = { extension: string; id: string; label: string; hint?: string }
+// An extension's line in the chat's General tab (Extension.statusLine).
+export type StatusLineInfo = { extension: string; text: string; tone?: ExtensionTone; hint?: string }
 // An extension's button on the chat's messages (ExtensionMessageAction), and the entries it marks.
 export type MessageActionInfo = {
   extension: string
@@ -743,6 +808,8 @@ export type ComposerToggleInfo = {
 export type ChatState = ChatInfo & {
   run?: Run
   status: ChatStatus
+  // A message sent with steer now goes into the running turn; otherwise it waits for the turn to end.
+  steers?: true
   entries: ChatEntry[]
   // Where entries starts in the chat's log: the UI gets the latest page, and asks for older ones (chat.history).
   // Absent: from the start.
@@ -774,7 +841,8 @@ export type ClientMessage =
   // Unpinning without an index puts the space back where it was before it was pinned (ChatInfo.unpinTo).
   | { type: 'chat.move'; chatId: string; pinned: boolean; index?: number; group?: string | null }
   // Sidebar groups of spaces. A new group goes at the bottom of the groups; with chatId, that space moves into it.
-  | { type: 'group.create'; name: string; chatId?: string }
+  // restore brings a deleted group back: its id, its place among the groups and its spaces, in order.
+  | { type: 'group.create'; name: string; chatId?: string; restore?: { id: string; index: number; chatIds: string[] } }
   | { type: 'group.rename'; groupId: string; name: string }
   | { type: 'group.move'; groupId: string; index: number }
   // Removes a group; its spaces go back to the ungrouped spaces.
@@ -806,13 +874,17 @@ export type ClientMessage =
   // Removes the user's message at entry and everything after it; replies with chat.undone, for the composer.
   | { type: 'chat.undoMessage'; chatId: string; entry: number }
   | { type: 'chat.interrupt'; chatId: string; force?: boolean }
+  // Sends the failed turn that ended at entry again (failedTurn), while the chat is idle with nothing queued; otherwise,
+  // or once anything has run since, it does nothing, so a second click never sends it twice.
+  | { type: 'chat.retry'; chatId: string; entry: number }
   // trustHost: also add the SSH server the card offered (the entry's sshHost) to the space's Allowed SSH hosts, or
   // Settings' (global). Only with allow.
   | { type: 'permission.respond'; chatId: string; requestId: string; allow: boolean; trustHost?: 'space' | 'global' }
   | { type: 'question.respond'; chatId: string; requestId: string; answers?: Answers }
   // Replies with chat.context and chat.extensions.
   | { type: 'context.get'; chatId: string }
-  | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string }
+  // opened: the user just opened it from its launcher or keys (ExtensionPanel.onOpen).
+  | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string; opened?: true }
   | { type: 'extension.panel.action'; chatId: string; extension: string; panel: string; action: ExtensionAction }
   | { type: 'extension.space.set'; chatId: string; extension: string; key: string; value: string | number | boolean }
   | { type: 'extension.command'; chatId: string; extension: string; command: string }
@@ -825,7 +897,8 @@ export type ClientMessage =
   // One of an extension's composer toggles, turned on or off in the chat.
   | { type: 'extension.toggle'; chatId: string; extension: string; toggle: string; on: boolean }
   | { type: 'extension.wait.answer'; chatId: string; extension: string; button: string }
-  | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string }
+  // requestId: answered with context.reply.
+  | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
   | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
@@ -834,9 +907,10 @@ export type ClientMessage =
   // overwriting originals that changed since the copy was made.
   | { type: 'context.copyChanges'; chatId: string; path: string }
   | { type: 'context.copyBack'; chatId: string; path: string; files: string[]; overwrite?: boolean }
-  | { type: 'context.write'; chatId: string; text: string }
+  // requestId: answered with context.reply once written. base: the text the edit began from; refused if the file differs.
+  | { type: 'context.write'; chatId: string; text: string; requestId?: string; base?: string }
   | { type: 'context.setDefault'; section: ContextSection; enabled: boolean }
-  | { type: 'instructions.write'; text: string }
+  | { type: 'instructions.write'; text: string; requestId?: string; base?: string }
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
   | { type: 'permission.setSshHosts'; hosts: SshHost[] }
@@ -968,7 +1042,8 @@ export type CoreMessage =
   | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[] }
   | { type: 'chat.delta'; chatId: string; text: string }
   | { type: 'chat.thinking'; chatId: string; text: string }
-  | { type: 'chat.status'; chatId: string; status: ChatStatus }
+  // steers: see ChatState. Sent again when the turn's session opens or closes.
+  | { type: 'chat.status'; chatId: string; status: ChatStatus; steers?: true }
   | { type: 'chat.queue'; chatId: string; queue: QueuedMessage[] }
   // The chat's usage totals changed: a turn or a one-shot call it asked for reported usage, or (workers) a worker of its
   // was removed and its usage carried up to it.
@@ -980,6 +1055,8 @@ export type CoreMessage =
       chatId: string
       panels: PanelTab[]
       commands: CommandInfo[]
+      // Absent: none.
+      statusLines?: StatusLineInfo[]
       // Absent: none.
       messageActions?: MessageActionInfo[]
       // Absent: none.
@@ -993,6 +1070,9 @@ export type CoreMessage =
   | { type: 'extension.detail'; chatId: string; extension: string; detail: string; entry: number; view?: ExtensionView; error?: string }
   | { type: 'extension.noteView'; chatId: string; extension: string; noteView: string; key: string; view?: ExtensionView; error?: string }
   | { type: 'context.file'; path: string; text: string }
+  // The answer to a context change that carried a requestId, to its sender only.
+  // current: what the file says now, when a write was refused because it changed.
+  | { type: 'context.reply'; requestId: string; error?: string; current?: string }
   | { type: 'context.defaults'; defaults: Record<ContextSection, boolean> }
   // An extension that's new to the list (a community extension just installed) is added.
   | { type: 'extension.updated'; extension: ExtensionInfo }

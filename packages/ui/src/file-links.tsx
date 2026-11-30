@@ -94,14 +94,10 @@ export function useFound(scope: Pick<FileLinkScope, 'chatId' | 'send'> | undefin
 
 const ITEM = 'flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-highlighted:bg-raised data-disabled:text-faint'
 
-type LinkProps = Omit<FileRef, 'start' | 'end'> & {
-  children: ReactNode
-  // Inside a button (a tool row's summary): clickable, but not a second stop for the keyboard.
-  inButton?: boolean
-}
+type LinkProps = Omit<FileRef, 'start' | 'end'> & { children: ReactNode }
 
 /** A path as a link, once the core finds it for the chat; until then, and outside a chat, just its text. */
-export function FileLink({ path, line, col, children, inButton }: LinkProps) {
+export function FileLink({ path, line, col, children }: LinkProps) {
   const scope = useContext(FileLinks)
   const found = useFound(scope, path)
   if (!scope || !found) return <>{children}</>
@@ -115,7 +111,7 @@ export function FileLink({ path, line, col, children, inButton }: LinkProps) {
         <Hint text={<span className="wrap-anywhere">{`${scope.editor}: ${at}. Right-click for more.`}</span>}>
           <span
             role="link"
-            tabIndex={inButton ? -1 : 0}
+            tabIndex={0}
             data-file-link={found}
             aria-disabled={!connected || undefined}
             className="cursor-pointer rounded-sm underline decoration-faint decoration-dotted underline-offset-2 hover:decoration-current focus-visible:outline-2 aria-disabled:cursor-default"
@@ -162,7 +158,7 @@ export function FileLink({ path, line, col, children, inButton }: LinkProps) {
 }
 
 /** Plain text with its paths as links. Text with no path-like run renders as the string itself. */
-export const LinkedText = memo(function LinkedText({ text, inButton }: { text: string; inButton?: boolean }) {
+export const LinkedText = memo(function LinkedText({ text }: { text: string }) {
   const scope = useContext(FileLinks)
   if (!scope) return <>{text}</>
   const parts = splitByRefs(text)
@@ -173,7 +169,7 @@ export const LinkedText = memo(function LinkedText({ text, inButton }: { text: s
         typeof part === 'string' ? (
           part
         ) : (
-          <FileLink key={i} path={part.path} line={part.line} col={part.col} inButton={inButton}>
+          <FileLink key={i} path={part.path} line={part.line} col={part.col}>
             {text.slice(part.start, part.end)}
           </FileLink>
         ),

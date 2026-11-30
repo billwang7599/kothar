@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('kothar', {
     ipcRenderer.on('open-chat', handler)
     return () => ipcRenderer.removeListener('open-chat', handler)
   },
+  setBadge: (/** @type {number} */ count) => ipcRenderer.send('set-badge', count),
   vibrancy: process.platform === 'darwin',
   setAppearance: (/** @type {unknown} */ appearance) => ipcRenderer.send('set-appearance', appearance),
   // The updater (src/updates.ts), only in the packaged app: main.ts passes --kothar-updates there. The UI shows no

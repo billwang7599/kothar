@@ -37,7 +37,12 @@ const show = (view: ExtensionView) =>
     ),
   )
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms))
-const text = () => host.textContent
+// Leaves out the copy of each detail that's shown only in a narrow row.
+const text = () => {
+  const shown = host.cloneNode(true) as HTMLElement
+  for (const copy of shown.querySelectorAll('[data-detail-under]')) copy.remove()
+  return shown.textContent
+}
 
 test('a row’s since ticks live, without the panel being sent again', () => {
   show({

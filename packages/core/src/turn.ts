@@ -35,6 +35,7 @@ import { isLive, modeKey, pickedModes, withToggle } from './composer-toggles.ts'
 import {
   allowsAll,
   editsAnywhere,
+  failedTurn,
   IMAGE_TYPES,
   LARGE_ATTACHMENT_BYTES,
   tooBigReason,
@@ -49,6 +50,7 @@ import {
   type EngineEvent,
   type Machine,
   type MemoryMessage,
+  type Question,
   type QueuedMessage,
   type Session,
   type SessionOptions,
@@ -309,6 +311,9 @@ export function openTurns(deps: TurnDeps) {
     if (finish && !isQuitting()) finishTurn(chat, held.error)
   }
 
+  const broadcastStatus = (chat: Chat) =>
+    broadcast({ type: 'chat.status', chatId: chat.info.id, status: chat.status, ...(canSteer(chat) && { steers: true as const }) })
+
   const setStatus = (chat: Chat, status: ChatStatus) => {
     if (chat.status === status || (chat.status === 'stopping' && status !== 'idle')) return
     chat.status = status
@@ -316,7 +321,7 @@ export function openTurns(deps: TurnDeps) {
       chat.waits.clear()
       broadcast({ type: 'chat.waits', chatId: chat.info.id, waits: [] })
     }
-    broadcast({ type: 'chat.status', chatId: chat.info.id, status })
+    broadcastStatus(chat)
     callExtensions('onStatusChanged', (extension, context) => extension.onStatusChanged!(detailOf(chat), status, context))
   }
 
@@ -324,7 +329,9 @@ export function openTurns(deps: TurnDeps) {
     clearTimeout(chat.stopTimer)
     chat.stopTimer = undefined
     const session = chat.session
+    const steered = canSteer(chat)
     chat.session = undefined
+    if (steered) broadcastStatus(chat)
     if (chat.mcpToken) revokeMcp(chat.mcpToken)
     chat.mcpToken = undefined
     session?.close()
@@ -337,11 +344,10 @@ export function openTurns(deps: TurnDeps) {
     // The modes the turn was sent with end with it.
     chat.modes = undefined
     chat.limit = undefined
-    // Why it failed goes to extensions, not the log. A turn the core stopped for its limit shows the limit, not
-    // "Interrupted".
+    // A turn the core stopped for its limit shows the limit, not "Interrupted".
     const { errorKind: engineKind, ...entry } = ended
-    const end = limit && entry.error ? { ...entry, error: limit.message } : entry
     const errorKind = limit && entry.error ? 'rate_limit' : engineKind
+    const end = { ...entry, ...(limit && entry.error && { error: limit.message }), ...(entry.error && errorKind && { errorKind }) }
     if (chat.unsavedText) completeText(chat, end.at, chat.unsavedText)
     chat.unsavedText = ''
     append(chat, end)
@@ -350,8 +356,9 @@ export function openTurns(deps: TurnDeps) {
     chat.pendingRequests.clear()
     dropAsks(chat, 'The turn ended before it was answered')
     setStatus(chat, 'idle')
-    // Only spaces and Home show unread; a worker is removed once it reports, so it keeps no read state.
-    if (!chat.info.worker) updateChat(chat, { doneAt: end.at })
+    // Only spaces and Home show unread; a worker is removed once it reports, so it keeps no read state. A turn cut off
+    // by quitting didn't finish, so it isn't unread after the restart.
+    if (!chat.info.worker && !isQuitting()) updateChat(chat, { doneAt: end.at })
     if (allStopped()) allStoppedWaiters.splice(0).forEach((resolve) => resolve())
     if (isQuitting()) return
     const turn = chat.turn ?? { text: '', tools: [] }
@@ -499,6 +506,13 @@ export function openTurns(deps: TurnDeps) {
     if (chat.status === 'idle') sendQueue(chat)
   }
 
+  // The user's Try again: the failed turn that ended at entry runs again, only while nothing has run or waits since.
+  const retryFailed = (chat: Chat, entry: number) => {
+    if (chat.status !== 'idle' || chat.held || chat.queue.length || chat.waits.size) return
+    if (failedTurn(chat.entries)?.end !== entry) return
+    retry(chat)
+  }
+
   // Carries on a turn that stopped part way, as a turn of its own; queued messages wait for it.
   const continueTurn = (chat: Chat, text: string) => {
     if (!text.trim()) throw new Error('A continuation needs a prompt')
@@ -546,6 +560,8 @@ export function openTurns(deps: TurnDeps) {
   const sshHostsAsked = new Map<string, SshHost>()
   // Permission requests an extension raised (host.requestPermission), by id: answered here, not by the engine.
   const extensionAsks = new Map<string, { chat: Chat; resolve: (verdict: RuledVerdict) => void }>()
+  // Questions Kothar raised itself (ask_user, host.askUser), by id: answered here, not by the engine.
+  const ownQuestions = new Map<string, { chat: Chat; resolve: (answers: Answers | undefined) => void }>()
   // Requests only the user (or Allow all) may answer (AskOptions.userOnly), by id, until they're raised.
   const userOnly = new Set<string>()
   // Each chat's live session events, for an extension's request to go through as an engine's does.
@@ -562,6 +578,11 @@ export function openTurns(deps: TurnDeps) {
       if (own.chat !== chat) continue
       extensionAsks.delete(requestId)
       own.resolve({ allow: false, message: why, rule: why })
+    }
+    for (const [requestId, own] of ownQuestions) {
+      if (own.chat !== chat) continue
+      ownQuestions.delete(requestId)
+      own.resolve(undefined)
     }
   }
   const recordPermission = (chat: Chat, request: PermissionRequest, allow: boolean, rule: string, message?: string) =>
@@ -877,6 +898,7 @@ export function openTurns(deps: TurnDeps) {
       events.ref.session = session
       if (chat.status === 'idle') return session.close()
       chat.session = session
+      if (canSteer(chat)) broadcastStatus(chat)
       session.prompt(prompt, images)
     } catch (error) {
       if (chat.status === 'idle') return
@@ -1017,7 +1039,14 @@ export function openTurns(deps: TurnDeps) {
         extensionAsks.set(event.requestId, { chat, resolve })
         emit(event)
       })
-    return { ref, emit, ask }
+    // A question Kothar asks in this session (ask_user, host.askUser), shown as the engine's own questions are.
+    const askQuestions = (questions: Question[]) =>
+      new Promise<Answers | undefined>((resolve) => {
+        const requestId = `q-${randomBytes(6).toString('hex')}`
+        ownQuestions.set(requestId, { chat, resolve })
+        emit({ type: 'question.asked', requestId, questions })
+      })
+    return { ref, emit, ask, askQuestions }
   }
 
   // Pictures past LARGE_ATTACHMENT_BYTES aren't read in: no engine's API takes one that big, and the prompt names every
@@ -1041,26 +1070,33 @@ export function openTurns(deps: TurnDeps) {
     for (const mode of message.modes ?? []) (chat.modes ??= new Set()).add(mode)
     const sent = withAttachments(text ? transformed('transformMessage', chat, withModePrefixes(chat, text)) : text, attachments)
     const images = imagesFor(adapter, attachments)
-    setQueue(chat, [...chat.queue, { id, ...message, steering: true }])
+    setQueue(chat, [...chat.queue, { id, ...message, steering: true, ...(session.unsteer && { takeBack: true as const }) }])
     session.steer!(id, sent, images)
     if (deps.turnSent && chat.sentTurn) deps.turnSent(chat, { kind: 'steer', turn: chat.sentTurn, text: sent, engine: adapter.id })
   }
 
   // Logged where the engine took it in, between a tool's result and the rest of the turn.
   const landSteer = (chat: Chat, id: string, at: string) => {
-    const landed = chat.queue.find((q) => q.id === id && q.steering)
+    const landed = chat.queue.find((q) => q.id === id && q.steering) ?? chat.takenBack?.get(id)
     if (!landed) return
+    chat.takenBack?.delete(id)
     setQueue(chat, chat.queue.filter((q) => q !== landed))
     const { text, attachments } = landed
     append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), midTurn: true })
   }
 
-  // A steered message the turn didn't take in goes back to the front of the queue, as typed. Without an id, every one.
+  // A steered message the turn didn't take in goes back to the front of the queue, as typed, unless the user took it
+  // back. Without an id, every one.
   const unsteer = (chat: Chat, id?: string) => {
-    const back = chat.queue.filter((q) => q.steering && (id === undefined || q.id === id))
-    if (!back.length) return
-    const plain = back.map(({ steering, ...q }) => q)
-    setQueue(chat, [...plain, ...chat.queue.filter((q) => !back.includes(q))])
+    const returned = chat.queue.filter((q) => q.steering && (id === undefined || q.id === id))
+    const dropped = returned.filter((q) => chat.takenBack?.has(q.id))
+    if (id === undefined) {
+      for (const { path } of [...(chat.takenBack?.values() ?? [])].flatMap((q) => q.attachments ?? [])) rmSync(path, { force: true })
+      chat.takenBack = undefined
+    }
+    if (!returned.length) return
+    const plain = returned.filter((q) => !dropped.includes(q)).map(({ steering, takeBack, ...q }) => q)
+    setQueue(chat, [...plain, ...chat.queue.filter((q) => !returned.includes(q))])
   }
 
   // Kept on disk too (queue-store.ts), so a quit or a crash doesn't lose it. A chat whose folder is gone keeps it in
@@ -1269,7 +1305,11 @@ export function openTurns(deps: TurnDeps) {
     }
     const given = answers as Answers | undefined
     const entry = { at: now().toISOString(), type: 'question.resolved' as const, requestId }
-    settle(chat, { ...entry, ...(given && { answers: given }) }).answer?.(requestId, given)
+    const session = settle(chat, { ...entry, ...(given && { answers: given }) })
+    const own = ownQuestions.get(requestId)
+    if (!own) return session.answer?.(requestId, given)
+    ownQuestions.delete(requestId)
+    own.resolve(given)
   }
 
   // Resolves once no chat has a session, as when Kothar quits.
@@ -1285,11 +1325,21 @@ export function openTurns(deps: TurnDeps) {
     return events.ask(request, changes, options)
   }
 
+  // ask_user and host.askUser: only while the chat has a session to ask in. Resolves undefined when it goes unanswered.
+  const askQuestions = (chat: Chat, questions: Question[]) => {
+    const events = liveEvents.get(chat)
+    if (!chat.session || !events || events.ref.session !== chat.session) {
+      return Promise.reject(new Error(`${chat.info.name} has no turn running to ask in`))
+    }
+    return events.askQuestions(questions)
+  }
+
   return {
     // The SSH server a pending request's card offers to always allow, if any.
     sshHostAsked: (chat: Chat, requestId: string) =>
       chat.pendingRequests.get(requestId) === 'permission' ? sshHostsAsked.get(requestId) : undefined,
     requestPermission,
+    askQuestions,
     startWaitingWorkers,
     send,
     sendMessage,
@@ -1301,6 +1351,7 @@ export function openTurns(deps: TurnDeps) {
     respond,
     answer,
     retry,
+    retryFailed,
     continueTurn,
     setStatus,
     setWait,

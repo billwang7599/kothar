@@ -39,8 +39,10 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
 
 - **Engines:** Claude Code, Codex, OpenCode and pi, with saved accounts for each, plus any agent that speaks the
   [Agent Client Protocol](https://agentclientprotocol.com), added in Settings → Engines.
-- **Spaces:** a folder becomes a space. Its lead agent streams replies, tool calls and permission requests. Chats
-  survive a restart, and quitting or crashing loses no queued messages or workers.
+- **Spaces:** a space is a chat with its own folders, files and `AGENTS.md`; a folder is optional. Its lead agent
+  streams replies, tool calls and permission requests. Chats survive a restart, and quitting or crashing loses no
+  queued messages or workers.
+- **Inbox:** every permission request and question waiting on you, from every space and worker, in one popup (⌘⇧I).
 - **Home:** the main chat, a personal assistant that sees every space and can make new ones.
 - **Workers:** a lead runs tasks in parallel, each on its own branch and worktree. Their changes come back with their
   report for you to review.
@@ -70,6 +72,9 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Extension | What it does | On by default |
 |---|---|---|
 | Artifacts | Pages, small apps, diagrams and documents agents make, kept per space with every version | Yes |
+| Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
+| Deep Research | Long, multi-source research that ends in a cited report | Yes |
+| Git | A Changes tab with each checkout's branch, diffs and pull request | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
 | Memory | Summaries that let every chat remember its whole conversation | Yes |
@@ -79,22 +84,19 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Reconnect | Carries a turn on when the connection or the engine's service comes back | Yes |
 | Skills | Agent Skills (`SKILL.md` folders) on every engine | Yes |
 | Account rotation | Switches to your next saved account when one hits its usage limit | No |
-| Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | No |
-| Deep Research | Long, multi-source research that ends in a cited report | No |
-| Git | A Changes tab with each checkout's branch, diffs and pull request | No |
 | Pins | Pin messages and find them again in the Pinned tab | No |
 
-Community extensions and themes install from the **Marketplace** (Settings → Community hub → Browse…). It has its own
+Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions). It has its own
 switch there and in Get started, on unless you turn it off; while it's off, it doesn't open and nothing installs from it.
 Each item lists what it uses through the API, Kothar shows that list before you install it, and every community
-extension stays off until you turn it on.
+extension stays off until you click **Turn on…** in the Marketplace and confirm.
 
 **Write your own:** start from the template [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod)
 (or [kothar-themes](https://github.com/billwang7599/kothar-themes#make-your-own-theme) for a theme), try it with
-**Install from folder…** in the Marketplace, then
-[submit it to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-mod). The
-[extension documentation](extension-documentation/index.md) covers building and publishing, with the full API
-reference.
+**⋯ → Install from folder…** in the Marketplace, then
+[submit it to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension). The
+[extension documentation](https://kothar.sh/docs/writing-an-extension/) covers building and publishing, with the full
+API reference.
 
 ## Command line
 
@@ -119,9 +121,9 @@ you'd have clicked Approve on all of them anyway. Ctrl+C leaves the turn running
 
 ## Status
 
-Kothar is in early development. [v0.1.0](https://github.com/billwang7599/kothar/releases/tag/v0.1.0) is the first
-release: a signed and notarized DMG for Macs with Apple silicon. v0.1.0 has no updater, so download the next
-release by hand once; from then on Kothar tells you about new releases. It also runs from source, in a browser tab or as the
+Kothar is in early development. [The newest release](https://github.com/billwang7599/kothar/releases/latest) is a
+signed and notarized DMG for Macs with Apple silicon, and Kothar tells you when a new one is out. v0.1.0 had no
+updater, so if you have it, download the newest release by hand once. It also runs from source, in a browser tab or as the
 desktop app; see [Running from source](CONTRIBUTING.md#running-from-source).
 
 Not built yet: Intel Mac and Windows/Linux builds, sandboxing outside macOS, remote machines, and sync.

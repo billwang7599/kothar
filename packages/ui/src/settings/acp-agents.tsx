@@ -2,7 +2,7 @@
 // then sits in the engine list like a built-in engine. The core checks and saves it (acp-agents.ts).
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { AcpAgent, ClientMessage } from '@kothar/core/shared'
-import { Button, confirm, Hint } from '../controls.tsx'
+import { Button, confirm, Hint, useEscCancels } from '../controls.tsx'
 
 export const ACP_ABOUT =
   'Any agent that speaks the Agent Client Protocol (agentclientprotocol.com) can run here, such as Gemini CLI ' +
@@ -87,6 +87,16 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
   const [env, setEnv] = useState(envText(agent?.env ?? {}))
   const [writable, setWritable] = useState((agent?.writable ?? []).join('\n'))
   const ready = connected && name.trim() !== '' && command.trim() !== ''
+  const changed =
+    name !== (agent?.name ?? '') ||
+    command !== (agent?.command ?? '') ||
+    args !== joinArgs(agent?.args ?? []) ||
+    env !== envText(agent?.env ?? {}) ||
+    writable !== (agent?.writable ?? []).join('\n')
+  const formRef = useEscCancels<HTMLFormElement>(done, {
+    dirty: changed,
+    ask: agent ? `Discard your changes to ${agent.name}?` : 'Discard this ACP agent?',
+  })
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!ready) return
@@ -106,6 +116,7 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
   }
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-8 rounded border bg-bg p-12"
       aria-label={agent ? `Edit ${agent.name}` : 'Add ACP agent'}
       onSubmit={submit}
@@ -130,7 +141,7 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
       </Field>
       <Field label="Environment" hint="One KEY=value a line, added to the agent's environment, such as an API key.">
         {(id) => (
-          <textarea id={id} className={`${FIELD} min-h-56`} placeholder="GEMINI_API_KEY=…" value={env} spellCheck={false} autoCapitalize="off" onChange={(e) => setEnv(e.target.value)} />
+          <textarea id={id} className={`${FIELD} min-h-56 focus:border-accent`} placeholder="GEMINI_API_KEY=…" value={env} spellCheck={false} autoCapitalize="off" onChange={(e) => setEnv(e.target.value)} />
         )}
       </Field>
       <Field
@@ -138,7 +149,7 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
         hint="One a line. Folders the agent may write besides the chat's folder while sandboxed, such as its own config or cache folder (~/.gemini)."
       >
         {(id) => (
-          <textarea id={id} className={`${FIELD} min-h-40`} placeholder="~/.gemini" value={writable} spellCheck={false} autoCapitalize="off" onChange={(e) => setWritable(e.target.value)} />
+          <textarea id={id} className={`${FIELD} min-h-40 focus:border-accent`} placeholder="~/.gemini" value={writable} spellCheck={false} autoCapitalize="off" onChange={(e) => setWritable(e.target.value)} />
         )}
       </Field>
       <div className="flex justify-end gap-6">

@@ -1,8 +1,3 @@
----
-title: Events and hooks
-description: React to chats and turns, answer permission requests, and rewrite messages and replies.
----
-
 # Events and hooks
 
 Hooks let an extension react as chats run. They all run in Kothar's core. Each gets the extension's
@@ -206,7 +201,7 @@ const lookOnly: Extension = {
   description: 'A switch in the composer that makes the chat read only.',
   enabledByDefault: false,
   composerToggles: [{ id: 'look', label: 'Look only' }],
-  // Its own model list in Settings → Models (see Model roles in extension.md).
+  // Its own model list in Settings → Engines → Models (see Model roles in extension.md).
   modelRoles: [{ id: 'look-only', label: 'Look only', description: 'Turns while Look only is on.' }],
   turnOptions(chat, { host }) {
     if (!host.toggled(chat.id, 'look')) return undefined
@@ -227,7 +222,7 @@ export default lookOnly
     isn't sandboxing it), OpenCode with edits denied, Claude Code without its Edit, Write, MultiEdit and NotebookEdit
     tools. pi never asks before using a tool, so outside the sandbox (Allow edits outside the work folder, asking first, on) nothing stops it writing.
 - `reason` is what the agent is told when a request is refused for being read only.
-- `role` runs the turn on that model list (Settings → Models) when the user has put models in it, and on the chat's own
+- `role` runs the turn on that model list (Settings → Engines → Models) when the user has put models in it, and on the chat's own
   model otherwise. The chat's saved engine and model don't change. It's `chat`, `workers`, or a role an extension
   that's on declares ([`modelRoles`](extension.md#model-roles)); any other shows as the extension's error.
 - Every extension that's on for the chat is asked. The turn is read only if any of them says so, with the first one's

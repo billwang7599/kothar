@@ -37,6 +37,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     isQuitting: () => false,
     activity: { emit: () => {}, listening: () => false },
     requestPermission: unused,
+    askUser: unused,
     extensions: [extension],
     extensionFor: () => extension,
     isOn: () => true,
@@ -80,6 +81,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     terminalRoots: () => [chat.dir],
     openTerminalAt: unused,
     reveal: unused,
+    openFile: unused,
     realOr: (path) => path,
     ...overrides,
   }

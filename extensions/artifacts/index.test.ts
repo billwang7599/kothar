@@ -1,103 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
-import type { ExtensionView } from '@kothar/extension-api'
-import { startCore } from '@kothar/core/main'
-import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
-import { sandboxingMachine } from '@kothar/core/test-machine'
-import home from '../home/index.ts'
+import { expect, it } from 'vitest'
 import { ago, applyEdits, createArtifactsExtension, diffLines, INSTRUCTIONS, MAX_CONTENT_BYTES, openerFor, slugOf, toolDescription } from './index.ts'
-import { until as waitUntil } from '@kothar/core/test-wait'
-
-const cleanups: (() => void | Promise<void>)[] = []
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
-})
-
-const until = (check: () => boolean) => waitUntil(check, { tries: 600 })
-
-async function start() {
-  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-av-')))
-  const sessions: { options: SessionOptions; prompt?: string }[] = []
-  const held: Adapter = {
-    id: 'held',
-    kotharMcp: true,
-    detect: async () => ({ installed: true, signedIn: true }),
-    start(_machine, options, emit) {
-      const session: (typeof sessions)[number] = { options }
-      sessions.push(session)
-      return {
-        prompt(text) {
-          session.prompt = text
-          emit({ type: 'turn.started' })
-        },
-        interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }),
-        respond() {},
-        close() {},
-      }
-    },
-  }
-  const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
-  const kothar = await startCore({ env, adapters: [held], extensions: [home, createArtifactsExtension()], machine: sandboxingMachine })
-  cleanups.push(async () => {
-    await kothar.close(true)
-    rmSync(garage, { recursive: true, force: true })
-  })
-  const { core } = kothar
-  const messages: CoreMessage[] = []
-  core.onMessage((m) => messages.push(m))
-  const handle = (message: ClientMessage) => core.handle(message, (m) => messages.push(m))
-  const create = (name: string) => {
-    handle({ type: 'chat.create', name })
-    return core.chats().findLast((c) => c.name === name)!.id
-  }
-  const tool = async (chatId: string, name: string, args: object = {}) => {
-    handle({ type: 'chat.send', chatId, text: 'Go' })
-    const options = sessions.at(-1)!.options
-    const response = await fetch(`http://127.0.0.1:${kothar.port}/mcp`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${options.kotharMcp!.token}`,
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    })
-    const result = JSON.parse(await response.text()).result
-    handle({ type: 'chat.interrupt', chatId })
-    return { isError: result.isError === true, text: result.content[0].text as string, instructions: options.instructions }
-  }
-  const views = (chatId: string) => messages.filter((m) => m.type === 'extension.panel' && m.chatId === chatId)
-  const panel = async (chatId: string, action?: { name: string; value?: unknown }, id = 'artifacts'): Promise<ExtensionView> => {
-    const seen = views(chatId).length
-    const where = { chatId, extension: 'artifacts', panel: id }
-    handle(action ? ({ type: 'extension.panel.action', ...where, action } as ClientMessage) : { type: 'extension.panel.get', ...where })
-    await until(() => views(chatId).length > seen)
-    const shown = views(chatId).at(-1)
-    if (shown?.type !== 'extension.panel' || !shown.view) throw new Error(shown?.type === 'extension.panel' ? shown.error : 'no view')
-    return shown.view
-  }
-  const library = (chatId: string, action?: { name: string; value?: unknown }) => panel(chatId, action, 'library')
-  return { core, garage, sessions, handle, create, tool, panel, library, messages }
-}
-
-// Every node of a view, depth first.
-function nodes(view: ExtensionView): ExtensionView[] {
-  const children =
-    view.type === 'stack' || view.type === 'row' || view.type === 'card' ? view.children : view.type === 'split' ? [view.side, view.main] : []
-  return [view, ...children.flatMap(nodes)]
-}
-const nodeOf = <T extends ExtensionView['type']>(view: ExtensionView, type: T) =>
-  nodes(view).find((n): n is Extract<ExtensionView, { type: T }> => n.type === type)
-
-
-const menus = (view: ExtensionView) => nodes(view).flatMap((n) => (n.type === 'menu' ? [n] : []))
-const menuLabels = (view: ExtensionView) => menus(view).map((m) => m.items.flatMap((i) => ('label' in i ? [i.label] : [])))
-const listed = (view: ExtensionView) => nodeOf(view, 'list')!.items.map((i) => i.label)
-const buttons = (view: ExtensionView) => nodes(view).flatMap((n) => (n.type === 'button' ? [n] : []))
-const button = (view: ExtensionView, label: string) => buttons(view).find((b) => b.label === label)
-const texts = (view: ExtensionView) => nodes(view).flatMap((n) => (n.type === 'text' || n.type === 'heading' || n.type === 'empty' ? [n.text] : []))
+import { button, buttons, listed, menuLabels, nodeOf, nodes, start, texts, until } from './test-core.ts'
 
 const PAGE = '<!doctype html><title>Chart</title><svg><rect width="4" height="4"/></svg>'
 const COMPONENT = "import { useState } from 'react'\nexport default function App() {\n  const [n, setN] = useState(0)\n  return <button onClick={() => setN(n + 1)}>{n}</button>\n}\n"
@@ -248,9 +153,12 @@ it('docks beside the chat in spaces, and has a library popup with a launcher and
     return shown?.type === 'chat.extensions' ? shown.panels : []
   }
   const ours = (chatId: string) => panelsOf(chatId).filter((p) => p.extension === 'artifacts')
-  const library = { extension: 'artifacts', id: 'library', title: 'Artifacts', placement: 'popup', shortcut: 'Mod+Shift+A', launcher: true }
-  // The launcher opens the library, not the dock.
-  expect(ours(app)).toEqual([{ extension: 'artifacts', id: 'artifacts', title: 'Artifacts', placement: 'dock' }, library])
+  const library = { extension: 'artifacts', id: 'library', title: 'Artifacts', icon: 'layers', placement: 'popup', shortcut: 'Mod+Shift+A', launcher: true }
+  // One launcher, which opens the library; the dock isn't a tab, and no sidebar tab lists them.
+  expect(ours(app)).toEqual([
+    { extension: 'artifacts', id: 'artifacts', title: 'Artifacts', icon: 'layers', placement: 'dock', tab: false },
+    library,
+  ])
   // Home keeps none, but the library opens there too.
   expect(ours('main')).toEqual([library])
 })
@@ -260,7 +168,9 @@ it('previews each type as it should look, sandboxed and offline', async () => {
   const app = create('App')
   const previewOf = async (args: object) => {
     const made = JSON.parse((await tool(app, 'create_artifact', args)).text) as { name: string }
-    return nodes(await panel(app, { name: 'open', value: { space: app, slug: made.name } })).at(-1)!
+    // The body sits after the header, the tabs row and the lines that come and go, before the ask box.
+    const view = await panel(app, { name: 'open', value: { space: app, slug: made.name } })
+    return view.type === 'stack' ? view.children[3]! : view
   }
   expect(await previewOf({ title: 'Page', type: 'html', content: PAGE })).toMatchObject({ type: 'html', html: PAGE, web: false })
   const react = await previewOf({ title: 'App', type: 'react', content: COMPONENT })
@@ -293,9 +203,15 @@ it('steps through versions, shows the code and what changed, restores one, and r
   expect(nodeOf(view, 'html')).toMatchObject({ html: '<p>two</p>\n<p>same</p>', label: 'Mock', errors: `error:${app}/mock@2` })
   expect(nodeOf(view, 'copy')).toMatchObject({ label: 'Copy', text: '<p>two</p>\n<p>same</p>' })
   expect(nodeOf(view, 'download')).toMatchObject({ filename: 'mock-v2.html', mimeType: 'text/html' })
-  expect(buttons(view).map((b) => b.label)).toEqual(['‹', '‹', '›', 'Preview', 'Code', 'Changes'])
+  expect(buttons(view).map((b) => b.label)).toEqual(['← This space', '‹', '›'])
+  expect(nodeOf(view, 'segmented')).toMatchObject({
+    label: 'Show',
+    value: 'preview',
+    action: 'tab',
+    options: [{ value: 'preview', label: 'Preview' }, { value: 'code', label: 'Code' }, { value: 'changes', label: 'Changes' }],
+  })
   // The rarer actions are in ⋯; the dock is beside the chat already.
-  expect(menuLabels(view)).toEqual([['Open in browser', 'Rename', 'Delete']])
+  expect(menuLabels(view)).toEqual([['Open in browser', 'Rename…', 'Delete']])
 
   view = await panel(app, { name: 'tab', value: 'changes' })
   expect(texts(view)).toContain('v1 → v2: 1 added, 1 removed')
@@ -328,7 +244,7 @@ it('steps through versions, shows the code and what changed, restores one, and r
   expect(nodeOf(view, 'form')!.fields[0]).toMatchObject({ name: 'title', value: 'Mock' })
   view = await panel(app, { name: 'rename', value: { title: 'Final mock' } })
   expect(nodeOf(view, 'heading')!.text).toBe('Final mock')
-  expect(nodeOf(view, 'form')).toBeUndefined()
+  expect(nodes(view).some((n) => n.type === 'form' && n.fields[0]?.name === 'title')).toBe(false)
   // A refused action shows its error, and the panel stays as it was.
   expect(nodeOf(await panel(app, { name: 'rename', value: { title: ' ' } }), 'heading')!.text).toBe('Final mock')
   expect(JSON.stringify(messages)).toContain('An artifact needs a title')
@@ -348,7 +264,7 @@ it('lists and searches only this space’s artifacts beside the chat, a worker�
 
   let view = await panel(app, { name: 'list', value: true })
   expect(listed(view)).toEqual(['Notes', 'Sales chart'])
-  expect(buttons(view).map((b) => b.label)).toEqual(['Back'])
+  expect(buttons(view).map((b) => b.label)).toEqual(['← Back'])
   view = await panel(app, { name: 'search', value: 'chart' })
   expect(listed(view)).toEqual(['Sales chart'])
   view = await panel(app, { name: 'search', value: 'nothing like it' })
@@ -374,14 +290,20 @@ it('keeps a library of every space’s artifacts in a popup, filtered by space a
   await tool(app, 'create_artifact', { title: 'Sales chart', type: 'html', content: '<p/>' })
   await tool(other, 'create_artifact', { title: 'Other chart', type: 'svg', content: '<svg/>' })
 
-  // Two columns: every space's, the newest first and open, with their space's name.
+  // Two columns, on this space's at first.
   let view = await library(app)
   expect(view.type).toBe('split')
+  expect(listed(view)).toEqual(['Sales chart'])
+  expect(nodeOf(view, 'heading')!.text).toBe('App')
+
+  // Every space's, the newest first with their space's name, the open one still open.
+  view = await library(app, { name: 'space', value: null })
   expect(listed(view)).toEqual(['Other chart', 'Sales chart'])
-  expect(nodeOf(view, 'list')!.items[0]).toMatchObject({ detail: expect.stringMatching(/^Other · /), selected: true })
+  expect(nodeOf(view, 'list')!.items[0]).toMatchObject({ detail: expect.stringMatching(/^Other · /), selected: false })
+  expect(nodeOf(view, 'list')!.items[1]).toMatchObject({ selected: true })
   expect(nodeOf(view, 'list')!.items[0]!.badges).toBeUndefined()
   expect(nodeOf(view, 'search')).toMatchObject({ autofocus: true, submit: 'go' })
-  expect(texts(view)).toContain('All spaces')
+  expect(texts(view)).toContain('All artifacts')
   // The space filter: All, then each space (Home keeps none, so isn't one).
   expect(menuLabels(view)[0]).toEqual(['All spaces', 'App', 'Other'])
 
@@ -396,10 +318,11 @@ it('keeps a library of every space’s artifacts in a popup, filtered by space a
   expect(texts(view)).toContain('Sales chart')
   view = await library(app, { name: 'search', value: '' })
 
-  // Clicking one opens it in the popup, with Open beside chat first among its rarer actions.
+  // Clicking one opens it in the popup, with Open beside chat as a button and the rarer actions in ⋯.
   view = await library(app, { name: 'open', value: { space: other, slug: 'other-chart' } })
   expect(texts(view)).toContain('Other chart')
-  expect(menuLabels(view).at(-1)).toEqual(['Open beside chat', 'Open in browser', 'Rename', 'Delete'])
+  expect(button(view, 'Open beside chat')).toMatchObject({ action: { name: 'beside', value: { space: other, slug: 'other-chart' } } })
+  expect(menuLabels(view).at(-1)).toEqual(['Open in browser', 'Rename…', 'Delete'])
   expect(nodeOf(view, 'html')).toBeDefined()
 
   // Open beside chat: the popup closes, and the dock opens to it beside this chat, though it's another space's.
@@ -417,7 +340,7 @@ it('keeps a library of every space’s artifacts in a popup, filtered by space a
   // In Home: the library, but nothing opens beside it.
   view = await library('main')
   expect(listed(view)).toEqual(['Other chart', 'Sales chart'])
-  expect(menuLabels(view).at(-1)).not.toContain('Open beside chat')
+  expect(button(view, 'Open beside chat')).toBeUndefined()
   await library('main', { name: 'beside', value: { space: other, slug: 'other-chart' } })
   expect(JSON.stringify(messages)).toContain('Artifacts open beside a chat in a space')
 
@@ -432,8 +355,8 @@ it('keeps a library of every space’s artifacts in a popup, filtered by space a
 it('says the library is empty only when no space has any', async () => {
   const { library } = await start()
   const view = await library('main')
-  expect(nodeOf(view, 'list')!.empty).toBe('No artifacts yet.')
-  expect(texts(view).join(' ')).toContain('Ask an agent in a space')
+  expect(nodeOf(view, 'list')).toBeUndefined()
+  expect(nodeOf(view, 'empty')).toMatchObject({ title: 'No artifacts yet', text: expect.stringContaining('Artifacts are made in spaces') })
 })
 
 it('shows a page’s error and sends it to the agent that made that version to fix', async () => {
@@ -445,7 +368,10 @@ it('shows a page’s error and sends it to the agent that made that version to f
   view = await panel(app, { name: errors, value: 'ReferenceError: chart is not defined' })
   const card = nodeOf(view, 'card')!
   expect(card.title).toBe('This page hit an error')
-  expect(nodeOf(card, 'code')!.text).toBe('ReferenceError: chart is not defined')
+  expect(nodeOf(card, 'text')!.text).toBe('ReferenceError: chart is not defined')
+  const details = nodeOf(card, 'section')!
+  expect(details).toMatchObject({ title: 'Details', open: false })
+  expect(nodeOf(details, 'code')!.text).toBe('ReferenceError: chart is not defined')
   const prompts = sessions.length
   view = await panel(app, { name: 'fix', value: 1 })
   expect(nodeOf(view, 'card')!.title).toBe('Sent to the agent to fix')

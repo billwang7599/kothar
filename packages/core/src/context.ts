@@ -7,7 +7,7 @@ import { hasNoCommits } from './checkouts.ts'
 import type { Settings } from './chat-store.ts'
 import type { openFolderCopies } from './folder-copies.ts'
 import { blockedWhy, checkMode, modeOf } from './folder-modes.ts'
-import { GLOBAL_CONTEXT, looksBinary, type ChatInfo, type ContextItem, type ContextSection, type CoreMessage } from './shared.ts'
+import { GLOBAL_CONTEXT, looksBinary, type ChatInfo, type ContextItem, type ContextRestore, type ContextSection, type CoreMessage } from './shared.ts'
 import { readBytes } from './util.ts'
 
 export type ContextDeps = {
@@ -27,6 +27,15 @@ export type ContextDeps = {
   extensionsOf: (chat: Chat) => CoreMessage
   /** The copies of folders set to Work on a copy, kept per space (folder-copies.ts). */
   copies: Pick<ReturnType<typeof openFolderCopies<Chat>>, 'savedCopy' | 'changesOf' | 'copyBack'>
+}
+
+/** An AGENTS.md save refused because the file changed since the edit began; current is what it says now. */
+export class AgentsChanged extends Error {
+  readonly current: string
+  constructor(current: string) {
+    super('Changed outside Kothar')
+    this.current = current
+  }
 }
 
 export function openContext(deps: ContextDeps) {
@@ -58,14 +67,16 @@ export function openContext(deps: ContextDeps) {
           ],
     )
     const seen = new Set<string>()
-    return [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...owned].flatMap((item) => {
+    return [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...owned].flatMap((item): ContextItem[] => {
       if (seen.has(item.path)) return []
       seen.add(item.path)
+      const enabled = switchOf(chat, item)
+      if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, enabled, text: '', missing: true }]
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
       const text = binary ? '' : bytes.toString('utf8')
       const folder = item.section === 'folders' ? folderOf(chat, item.path) : {}
-      return [{ ...item, enabled: switchOf(chat, item), text, ...(binary && { binary }), ...folder }]
+      return [{ ...item, enabled, text, ...(binary && { binary }), ...folder }]
     })
   }
 
@@ -75,7 +86,7 @@ export function openContext(deps: ContextDeps) {
     const repo = existsSync(join(path, '.git'))
     const unborn = repo && hasNoCommits(path)
     if (repo && !unborn) return { git: true as const }
-    const blocked = blockedWhy(path, garage)
+    const blocked = blockedWhy(path, garage, home)
     const nearestFirst = chainOf(chat).map((c) => c.info).reverse()
     const mode = modeOf(nearestFirst, path)
     const copy = mode === 'copy' ? copies.savedCopy(chainOf(chat)[0]!, path)?.path : undefined
@@ -127,14 +138,28 @@ export function openContext(deps: ContextDeps) {
     if (chat.info.extension) throw new Error(`${chat.info.name} keeps no folders, files or AGENTS.md of its own`)
   }
 
-  const addContext = (chat: Chat, section: 'folders' | 'files', rawPath: unknown) => {
+  // restore: a removed item coming back at its place in the list, with the switch and mode it had.
+  const addContext = (chat: Chat, section: 'folders' | 'files', rawPath: unknown, restore?: ContextRestore) => {
     checkActive(chat)
     checkOwnsContext(chat)
     const path = checkPath(rawPath, section, home)
     if (contextItems(chat).some((item) => item.path === path)) {
       throw new Error(`${path} is already in this chat's context`)
     }
-    updateChat(chat, { [section]: [...chat.info[section], path] })
+    const list = [...chat.info[section]]
+    const at = typeof restore?.index === 'number' && Number.isInteger(restore.index) ? restore.index : list.length
+    list.splice(Math.max(0, Math.min(at, list.length)), 0, path)
+    const mode = section === 'folders' && restore?.mode !== undefined ? checkMode(restore.mode) : undefined
+    const nearestFirst = chainOf(chat).map((c) => c.info).reverse()
+    const ownMode = mode !== undefined && mode !== modeOf(nearestFirst.slice(1), path)
+    updateChat(chat, {
+      [section]: list,
+      ...(ownMode && { folderModes: { ...chat.info.folderModes, [path]: mode } }),
+    })
+    if (typeof restore?.enabled === 'boolean' && restore.enabled !== switchOf(chat, { section, path, from: chat.info.id })) {
+      chat.context = { ...chat.context, [path]: restore.enabled }
+      saveChat(chat)
+    }
     broadcastContext(chat)
   }
 
@@ -150,16 +175,21 @@ export function openContext(deps: ContextDeps) {
     broadcastContext(chat)
   }
 
-  const writeAgentsFile = (path: string, text: string) => {
+  // base: the text the edit started from; a file that no longer says it was changed elsewhere and isn't written over.
+  const writeAgentsFile = (path: string, text: string, base?: string) => {
+    if (base !== undefined) {
+      const current = readBytes(path).toString('utf8')
+      if (current !== base) throw new AgentsChanged(current)
+    }
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, text)
     broadcast({ type: 'context.file', path, text })
   }
 
-  const writeContext = (chat: Chat, text: string) => {
+  const writeContext = (chat: Chat, text: string, base?: string) => {
     checkActive(chat)
     checkOwnsContext(chat)
-    writeAgentsFile(join(chat.dir, 'AGENTS.md'), text)
+    writeAgentsFile(join(chat.dir, 'AGENTS.md'), text, base)
   }
 
   const setContextDefault = (section: ContextSection, enabled: boolean) => {
@@ -180,7 +210,18 @@ export function openContext(deps: ContextDeps) {
     broadcastContext,
     writeContext,
     setContextDefault,
-    writeInstructions: (text: string) => writeAgentsFile(globalAgentsFile, text),
+    writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
+  }
+}
+
+// Whether a context folder or file is still there, as the kind it was added as.
+const onDisk = (path: string, section: 'folders' | 'files') => {
+  try {
+    const stat = statSync(path, { throwIfNoEntry: false })
+    return section === 'folders' ? stat?.isDirectory() === true : stat?.isFile() === true
+  } catch {
+    // Kothar can't look (no permission on a folder above): it may be there.
+    return true
   }
 }
 
@@ -189,8 +230,8 @@ export const checkPath = (rawPath: unknown, section: 'folders' | 'files', home: 
   const path = String(rawPath).trim().replace(/^~(?=$|\/)/, home)
   if (!isAbsolute(path)) throw new Error(`The path must be absolute: ${rawPath}`)
   const stat = existsSync(path) ? statSync(path) : undefined
-  if (section === 'folders' ? !stat?.isDirectory() : !stat?.isFile()) {
-    throw new Error(`Not a ${section === 'folders' ? 'folder' : 'file'}: ${rawPath}`)
-  }
+  if (!stat) throw new Error(`${rawPath} doesn't exist.`)
+  if (section === 'folders' && !stat.isDirectory()) throw new Error(`${rawPath} is a file, not a folder.`)
+  if (section === 'files' && !stat.isFile()) throw new Error(`${rawPath} is a folder, not a file.`)
   return realpathSync(path)
 }

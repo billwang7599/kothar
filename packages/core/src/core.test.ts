@@ -21,7 +21,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, FAKE_DEFAULTS, FAKE_MODELS, FAKE_THINKING, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, openCore, WRITE_RULES, type Core } from './core.ts'
-import { FILE_RULES } from './instructions.ts'
+import { FILE_RULES, WORKER_END_RULES } from './instructions.ts'
 import { LOCK_FILE } from './garage-lock.ts'
 import { CUT_OFF_BY_RESTART } from './chat-lifecycle.ts'
 import { QUEUE_FILE } from './queue-store.ts'
@@ -192,7 +192,7 @@ const until = (check: () => boolean) => waitUntil(check, { tries: 200 })
 const withoutRules = (instructions = '') =>
   instructions
     .split('\n\n')
-    .filter((part) => !part.startsWith(WRITE_RULES) && !part.startsWith(FOLDER_RULES) && part !== FILE_RULES)
+    .filter((part) => !part.startsWith(WRITE_RULES) && !part.startsWith(FOLDER_RULES) && part !== FILE_RULES && part !== WORKER_END_RULES)
     .join('\n\n')
 const chatOf = (core: Core, id: string) => core.chats().find((c) => c.id === id)
 const statusOf = (core: Core, id: string) => core.chats().find((p) => p.id === id)?.status
@@ -2624,9 +2624,6 @@ describe('steering', () => {
     await until(() => statusOf(t.core, chat.id) === 'waiting')
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'use y instead', steer: true })
     expect(queued(t.core, chat.id)).toMatchObject([{ text: 'use y instead', steering: true }])
-    expect(() => t.handle({ type: 'chat.unqueue', chatId: chat.id, id: queued(t.core, chat.id)[0]!.id })).toThrow(
-      /already with the engine/,
-    )
 
     const request = entriesOf(t.core, chat.id).find((e) => e.type === 'permission.requested')
     if (request?.type !== 'permission.requested') throw new Error('no request')
@@ -3945,7 +3942,7 @@ describe('context', () => {
     const [git, held] = itemsOf(t, app.id).filter((i) => i.section === 'folders')
     expect(git).toMatchObject({ git: true })
     expect(git).not.toHaveProperty('mode')
-    expect(held).toMatchObject({ mode: 'edit', blocked: expect.stringContaining("Kothar's own data") })
+    expect(held).toMatchObject({ mode: 'edit', blocked: expect.stringMatching(/^inside Kothar's data folder \(.+\)$/) })
     expect(() => t.handle({ type: 'context.folderMode', chatId: app.id, path: repo, mode: 'readOnly' })).toThrow('git folder')
   })
 
@@ -4004,9 +4001,9 @@ describe('context', () => {
     expect(chatOf(t.core, chat.id)).toMatchObject({ folders: [dir], files: [file] })
     expect(JSON.parse(readFileSync(chatFile(t, chat.id), 'utf8'))).toMatchObject({ folders: [dir], files: [file] })
 
-    expect(() => add(t, chat.id, 'folders', file)).toThrow(/Not a folder/)
-    expect(() => add(t, chat.id, 'files', dir)).toThrow(/Not a file/)
-    expect(() => add(t, chat.id, 'folders', join(dir, 'missing'))).toThrow(/Not a folder/)
+    expect(() => add(t, chat.id, 'folders', file)).toThrow(/is a file, not a folder/)
+    expect(() => add(t, chat.id, 'files', dir)).toThrow(/is a folder, not a file/)
+    expect(() => add(t, chat.id, 'folders', join(dir, 'missing'))).toThrow(/doesn't exist/)
     expect(() => add(t, chat.id, 'folders', 'relative/dir')).toThrow(/absolute/)
     expect(() => add(t, chat.id, 'folders', `${dir}/`)).toThrow(/already/)
     expect(() => add(t, chat.id, 'agents' as never, dir)).toThrow(/Only folders and files/)

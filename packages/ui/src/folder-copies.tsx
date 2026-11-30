@@ -30,15 +30,19 @@ const COPY_HINT =
   'Agents write only in this copy, in the work folder. Copy changes back shows what they changed and copies your ' +
   'pick into the folder.'
 
+/** A change's checkbox name: its path first, then what happened to it. */
+const changeName = (change: CopyChange) =>
+  `${change.path}, ${KIND_LABELS[change.kind].toLowerCase()}${change.conflict ? ', original changed' : ''}`
+
 type Props = { chatId: string; path: string; copy?: string; disabled: boolean; send: (m: ClientMessage) => void }
 
 /** Where a folder's copy is, and the button that reviews and copies its changes back. */
 export function CopyRow({ chatId, path, copy, disabled, send }: Props) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="flex items-center gap-8 pt-4 text-xs text-muted">
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-2 pt-4 text-xs text-muted">
       <Hint text={COPY_HINT} align="start">
-        <span className="min-w-0 flex-1 leading-[normal] wrap-anywhere">
+        <span className="min-w-[min(180px,100%)] flex-1 leading-[normal] wrap-anywhere">
           {copy ? (
             <>
               Copy at <span className="font-mono">{copy}</span>
@@ -101,7 +105,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-panel p-16 pt-14 text-text shadow-overlay"
                 {...MOTION.pop}
               >
                 <Dialog.Title className="display text-[16px] leading-[1.2]">Copy changes back</Dialog.Title>
@@ -111,7 +115,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
                 ) : !changes.length ? (
                   <p className="text-sm text-muted">The copy has no changes to copy back.</p>
                 ) : (
-                  <ul className="flex flex-col gap-2" aria-label="Changes">
+                  <ul className="-mr-14 -ml-4 flex min-h-0 flex-col gap-2 scroll-inset scroll-inset-tight overflow-y-auto py-2 pl-4" aria-label="Changes">
                     {changes.map((change) => (
                       <li key={change.path}>
                         <label className="flex items-center gap-8 py-2 text-sm">
@@ -119,6 +123,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
                             type="checkbox"
                             checked={picked.includes(change.path)}
                             onChange={() => toggle(change.path)}
+                            aria-label={changeName(change)}
                           />
                           <span className="w-60 shrink-0 text-xs text-muted">{KIND_LABELS[change.kind]}</span>
                           <span className="min-w-0 flex-1 font-mono text-xs wrap-anywhere">{change.path}</span>
@@ -145,7 +150,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
                     Copied back {current.copied} {current.copied === 1 ? 'file' : 'files'}.
                   </p>
                 )}
-                <div className="flex justify-end gap-8">
+                <div className="flex shrink-0 justify-end gap-8" data-dialog-buttons>
                   <Dialog.Close asChild>
                     <Button type="button">Close</Button>
                   </Dialog.Close>

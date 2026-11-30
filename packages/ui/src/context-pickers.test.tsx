@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
 import { ContextPanel, droppedPaths, type Pickers } from './context-panel.tsx'
+import { contextReplied } from './context-saves.ts'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -51,6 +52,12 @@ function pickers(over: Partial<Pickers> = {}): Pickers {
   }
 }
 
+function answer(message: ClientMessage) {
+  const { requestId, ...asked } = message as ClientMessage & { requestId?: string }
+  sent.push(asked as ClientMessage)
+  if (requestId) contextReplied({ type: 'context.reply', requestId })
+}
+
 function render(given?: Pickers, readOnly = false) {
   act(() =>
     root.render(
@@ -64,7 +71,7 @@ function render(given?: Pickers, readOnly = false) {
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               readOnly={readOnly}
               connected
-              send={(m) => sent.push(m)}
+              send={answer}
               pickers={given}
             />
           </Tooltip.Provider>

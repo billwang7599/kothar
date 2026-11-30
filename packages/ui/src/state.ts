@@ -1,4 +1,6 @@
-import type { ExtensionAction, ExtensionNoteCard, ExtensionView } from '@kothar/extension-api'
+import type { ToastItem, ToastRequest } from './controls.tsx'
+import { kotharToolName } from './tool-labels.ts'
+import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
 import { bySpaceOrder, CORE_MODEL_ROLES, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
   RestartState,
@@ -13,6 +15,7 @@ import type {
   ChatState,
   ChatStatus,
   CommandInfo,
+  StatusLineInfo,
   MessageActionInfo,
   MessageDetailInfo,
   NoteViewInfo,
@@ -47,12 +50,16 @@ export type Permission = {
   toolKind: ToolKind
   summary: string
   input: unknown
+  // The edit's or read's path and the command, as the engine gave them, for the card's lead line.
+  path?: string
+  command?: string
   outcome: 'pending' | 'allowed' | 'denied' | 'cancelled'
   auto?: true
   // The SSH server the card offers to always allow (the core's sshHost on the request).
   sshHost?: { host: string; key?: string }
   // The card's own labels for Approve and Deny (forget's Forget and Cancel); such a card asks in its name's words.
-  buttons?: { allow: string; deny: string }
+  // danger: the yes can't be undone, so it's red.
+  buttons?: { allow: string; deny: string; danger?: boolean }
 }
 
 // entry: where a message (the user's, a report or a reply) is in the chat's log, for extensions' message actions and
@@ -84,7 +91,8 @@ export type Item =
       outcome: 'pending' | 'answered' | 'skipped' | 'cancelled'
       answers?: Answers
     }
-  | { kind: 'error'; text: string }
+  // errorKind: why it failed, when the entry says (error-words.ts reads the text otherwise).
+  | { kind: 'error'; text: string; errorKind?: TurnErrorKind; entry?: number }
   // extension and panel: clicking the note opens that extension's panel, then sends it action. card: drawn as a card,
   // kept in view when the turn's steps fold.
   // view: a live card the extension draws (ExtensionNoteView).
@@ -105,6 +113,7 @@ export type ChatView = ChatInfo & {
   // What the chat runs now, as the core picked it; absent when nothing can run.
   run?: Run
   status: ChatStatus
+  steers?: true
   items: Item[]
   // The part of the log loaded so far (the latest page, and older ones as the view scrolls up), where it starts in
   // the log, and how many items older pages have added in front, so the items shown before keep their place.
@@ -176,7 +185,7 @@ export type State = {
   detailViews: Record<string, PanelView>
   // Why Open in Terminal last failed, by terminalKey; a later success clears it.
   terminalErrors: Record<string, string>
-  toasts: { id: number; message: string }[]
+  toasts: ToastItem[]
   nextToastId: number
 }
 
@@ -184,6 +193,7 @@ export type ExtensionUi = {
   chatId: string
   panels: PanelTab[]
   commands: CommandInfo[]
+  statusLines?: StatusLineInfo[]
   messageActions?: MessageActionInfo[]
   messageDetails?: MessageDetailInfo[]
   toggles?: ComposerToggleInfo[]
@@ -197,6 +207,7 @@ export type Action =
   | CoreMessage
   | { type: 'connection'; connected: boolean; rejected?: boolean }
   | { type: 'select'; chatId: string }
+  | { type: 'toast'; toast: ToastRequest }
   | { type: 'toast.dismiss'; id: number }
 
 export const initialState: State = {
@@ -225,6 +236,12 @@ export const initialState: State = {
   toasts: [],
   nextToastId: 1,
 }
+
+const withToast = (state: State, toast: ToastRequest): State => ({
+  ...state,
+  toasts: [...state.toasts, { kind: 'error', ...toast, id: state.nextToastId }],
+  nextToastId: state.nextToastId + 1,
+})
 
 const cancel = <P extends { outcome: string }>(p: P): P => (p.outcome === 'pending' ? { ...p, outcome: 'cancelled' } : p)
 
@@ -288,13 +305,15 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           : i,
       )
     case 'permission.requested': {
-      const { requestId, name, kind: toolKind, summary, input, toolId, sshHost, buttons } = entry
+      const { requestId, name, kind: toolKind, summary, input, toolId, sshHost, buttons, path, command } = entry
       const permission: Permission = {
         requestId,
         name,
         toolKind,
         summary,
         input,
+        ...(path !== undefined && { path }),
+        ...(command !== undefined && { command }),
         outcome: 'pending',
         ...(sshHost && { sshHost }),
         ...(buttons && { buttons }),
@@ -322,7 +341,11 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     case 'question.asked': {
       const { requestId, questions, toolId } = entry
       const asked: Item = { kind: 'question', requestId, questions, outcome: 'pending' }
-      const own = items.findIndex((i) => i.kind === 'tool' && i.toolId === toolId)
+      // Kothar's own ask_user names no tool: its card takes the place of the agent's running ask_user call.
+      const own =
+        toolId === undefined
+          ? items.findLastIndex((i) => i.kind === 'tool' && i.state === 'running' && kotharToolName(i.name) === 'ask_user')
+          : items.findIndex((i) => i.kind === 'tool' && i.toolId === toolId)
       return own < 0 ? [...items, asked] : items.with(own, asked)
     }
     case 'question.resolved': {
@@ -343,7 +366,8 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
             ? cancel(i)
             : i,
       )
-      return entry.error ? [...settled, { kind: 'error', text: entry.error }] : settled
+      if (!entry.error) return settled
+      return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }), ...at }]
     }
     case 'extension.note': {
       const { text, extension, panel, action, card, view } = entry
@@ -400,7 +424,8 @@ function withOlder(chat: ChatView, page: Extract<CoreMessage, { type: 'chat.hist
   return { ...chat, entries, items, from: page.from, shift: (chat.shift ?? 0) + items.length - chat.items.length }
 }
 
-type ShownItem = { at: number; item: Item }
+// step: one of several steps of a turn shown unfolded, drawn as a quiet one-line row.
+type ShownItem = { at: number; item: Item; step?: true }
 type TranscriptRow = ShownItem | { at: number; steps: Item[] }
 
 const waiting = (item: Item) =>
@@ -409,24 +434,33 @@ const waiting = (item: Item) =>
 
 const asking = (item: Item) => item.kind === 'question' && item.outcome === 'pending'
 
-// The last turn folds too unless `unfoldLast`; it never folds while a permission request in it waits. A question
-// waiting for an answer is never folded away: it shows after the folded steps, like the reply. Answered ones fold.
+// A question or permission request the user was shown, answered or not.
+const askedUser = (item: Item) =>
+  item.kind === 'question' ||
+  (item.kind === 'permission' && !item.auto) ||
+  (item.kind === 'tool' && !!item.permission && !item.permission.auto)
+
 const carded = (item: Item) => item.kind === 'note' && (item.card !== undefined || item.view !== undefined)
+
+/** Whether a step failed: a tool call that ended in an error. */
+export const failedStep = (item: Item) => item.kind === 'tool' && item.state === 'error'
 
 /** The key a live transcript card's view is kept under in state.detailViews (beside message details'). */
 export const noteViewKey = (chatId: string, extension: string, view: string, key: string) => `${chatId}/note/${extension}/${view}/${key}`
 
-export function foldSteps(items: Item[], unfoldLast: boolean): TranscriptRow[] {
+// Folds each turn's steps into one row. The last turn stays unfolded with `unfoldLast`, while a request in it waits,
+// and while it's `live` once it has asked the user anything; waiting questions and extensions' cards stay in view.
+export function foldSteps(items: Item[], unfoldLast: boolean, live = false): TranscriptRow[] {
   const rows: TranscriptRow[] = []
   let turn: ShownItem[] = []
-  const endTurn = (live: boolean) => {
+  const endTurn = (open: boolean) => {
     let end = turn.length
     while (turn[end - 1]?.item.kind === 'error' || turn[end - 1]?.item.kind === 'note') end--
     if (turn[end - 1]?.item.kind === 'text') end--
     const steps = turn.slice(0, end).filter((s) => !asking(s.item) && !carded(s.item))
-    if (live || steps.length < 2) rows.push(...turn)
+    if (steps.length < 2) rows.push(...turn)
+    else if (open) rows.push(...turn.map((s, i) => (i < end && steps.includes(s) ? { ...s, step: true as const } : s)))
     else {
-      // Questions, and an extension's card (such as an artifact made), stay in view.
       const kept = turn.slice(0, end).filter((s) => asking(s.item) || carded(s.item))
       rows.push({ at: steps[0]!.at, steps: steps.map((s) => s.item) }, ...kept, ...turn.slice(end))
     }
@@ -439,7 +473,11 @@ export function foldSteps(items: Item[], unfoldLast: boolean): TranscriptRow[] {
       rows.push({ at, item })
     }
   })
-  endTurn(unfoldLast || turn.some((s) => waiting(s.item)))
+  endTurn(
+    unfoldLast ||
+      turn.some((s) => waiting(s.item) || asking(s.item)) ||
+      (live && turn.some((s) => askedUser(s.item))),
+  )
   return rows
 }
 
@@ -602,7 +640,7 @@ function reduceAll(state: State, action: Action): State {
         ...(c.entries && { entries: withThinking(c.entries, action.text) }),
       }))
     case 'chat.status':
-      return updateChat(state, action.chatId, (c) => ({ ...c, status: action.status }))
+      return updateChat(state, action.chatId, ({ steers: _, ...c }) => ({ ...c, status: action.status, ...(action.steers && { steers: true }) }))
     case 'chat.queue':
       return updateChat(state, action.chatId, (c) => ({ ...c, queue: action.queue }))
     case 'chat.usage': {
@@ -619,11 +657,12 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, contexts, ...(chatId === state.selectedId && { context: { chatId, items } }) }
     }
     case 'chat.extensions': {
-      const { chatId, panels, commands, messageActions, messageDetails, toggles, noteViews } = action
+      const { chatId, panels, commands, statusLines, messageActions, messageDetails, toggles, noteViews } = action
       const extensionUi = {
         chatId,
         panels,
         commands,
+        ...(statusLines && { statusLines }),
         ...(messageActions && { messageActions }),
         ...(messageDetails && { messageDetails }),
         ...(toggles && { toggles }),
@@ -726,15 +765,14 @@ function reduceAll(state: State, action: Action): State {
     case 'files.checked':
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
+    case 'context.reply':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }
     case 'error':
-      return {
-        ...state,
-        toasts: [...state.toasts, { id: state.nextToastId, message: action.message }],
-        nextToastId: state.nextToastId + 1,
-      }
+      return withToast(state, { message: action.message, kind: 'error' })
+    case 'toast':
+      return withToast(state, action.toast)
     case 'connection':
       return { ...state, connected: action.connected, rejected: action.rejected ?? false }
     case 'select':
@@ -799,7 +837,7 @@ export function lineOf(chats: ChatView[], chat: ChatView): ChatView[] {
   return parent ? [chat, ...lineOf(chats, parent)] : [chat]
 }
 
-const pendingIn = (chat: ChatView): Permission[] =>
+export const pendingIn = (chat: ChatView): Permission[] =>
   chat.status !== 'waiting'
     ? []
     : chat.items.flatMap((i) =>

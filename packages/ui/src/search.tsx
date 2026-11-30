@@ -50,6 +50,14 @@ export function ago(iso: string, now = Date.now()) {
 
 type Result = { key: string; chat: ChatView; hit?: SearchHit }
 
+const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store']
+
+/** Whether a query asks for the Marketplace: each word starts one of its words, three letters or more in all. */
+export function asksForMarketplace(query: string) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return words.join('').length >= 3 && words.every((w) => MARKETPLACE_WORDS.some((m) => m.startsWith(w)))
+}
+
 /**
  * What the palette lists: with no query, recent chats (the open one last, so Enter goes back to the one before);
  * otherwise chats whose name matches, then the core's message matches. Home and spaces only, never workers.
@@ -89,13 +97,16 @@ type PaletteProps = {
   connected: boolean
   send: (m: ClientMessage) => void
   select: (chatId: string) => void
+  /** Opens the Marketplace, for the row a query like "extensions" adds first. */
+  openMarketplace?: () => void
 }
 
 /** Search across Home and every space: ⌘O by default. Arrows move, Enter opens, Esc closes. */
-export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select }: PaletteProps) {
+export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select, openMarketplace }: PaletteProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const requestId = useRef(0)
+  const input = useRef<HTMLInputElement>(null)
   // The latest request sent, so render can tell its answer from an older one.
   const [latest, setLatest] = useState(0)
   const focus = useReturnFocus()
@@ -125,7 +136,9 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const hits = search && search.id === latest && search.query === trimmed ? search.hits : undefined
   const searching = !!trimmed && connected && !hits
   const results = paletteResults(chats, selectedId, query, hits)
-  const at = Math.min(active, Math.max(0, results.length - 1))
+  const market = openMarketplace && asksForMarketplace(query) ? 1 : 0
+  const count = results.length + market
+  const at = Math.min(active, Math.max(0, count - 1))
 
   const choose = (result: Result | undefined) => {
     if (!result) return
@@ -134,16 +147,22 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
     close()
   }
 
+  const chooseMarketplace = () => {
+    close()
+    openMarketplace?.()
+  }
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       e.stopPropagation()
-      if (!results.length) return
+      if (!count) return
       const by = e.key === 'ArrowDown' ? 1 : -1
-      setActive((at + by + results.length) % results.length)
+      setActive((at + by + count) % count)
     } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      choose(results[at])
+      if (market && at === 0) chooseMarketplace()
+      else choose(results[at - market])
     }
   }
 
@@ -151,14 +170,15 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
     document.querySelector(`[data-palette-index="${at}"]`)?.scrollIntoView?.({ block: 'nearest' })
   }, [at])
 
-  const firstMessage = results.findIndex((r) => r.hit)
+  const firstHit = results.findIndex((r) => r.hit)
+  const firstMessage = firstHit < 0 ? -1 : firstHit + market
   const status = !trimmed
     ? undefined
     : !connected
       ? 'Disconnected from the core, so only names are searched'
       : searching
         ? 'Searching messages…'
-        : results.length === 0
+        : count === 0
           ? 'Nothing matches'
           : undefined
 
@@ -174,7 +194,11 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
               forceMount
               asChild
               aria-describedby={undefined}
-              onOpenAutoFocus={focus.remember}
+              onOpenAutoFocus={(e) => {
+                focus.remember()
+                e.preventDefault()
+                input.current?.focus()
+              }}
               onCloseAutoFocus={focus.restore}
             >
               <m.div
@@ -184,14 +208,14 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
                 <Dialog.Title className="sr-only">Search</Dialog.Title>
                 <div className="flex items-center gap-8 border-b px-14">
                   <input
-                    autoFocus
+                    ref={input}
                     className="h-44 min-w-0 flex-1 border-0 bg-transparent px-0 text-body shadow-none outline-none focus:shadow-none"
                     placeholder="Search spaces and messages"
                     aria-label="Search"
                     role="combobox"
                     aria-expanded
                     aria-controls="palette-results"
-                    aria-activedescendant={results[at] ? `palette-${at}` : undefined}
+                    aria-activedescendant={count ? `palette-${at}` : undefined}
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value)
@@ -203,14 +227,36 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
                 </div>
                 <ul id="palette-results" role="listbox" aria-label="Results" className="min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
                   {!trimmed && results.length > 0 && <li className="px-8 pt-4 pb-2 text-xs text-faint">Recent</li>}
+                  {market > 0 && (
+                    <>
+                      <li className="px-8 pt-4 pb-2 text-xs text-faint">Open</li>
+                      <li
+                        id="palette-0"
+                        data-palette-index={0}
+                        role="option"
+                        aria-selected={at === 0}
+                        className={`flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6 ${at === 0 ? 'bg-raised' : ''}`}
+                        onPointerMove={() => setActive(0)}
+                        onClick={chooseMarketplace}
+                      >
+                        <span className="truncate">Marketplace</span>
+                        <span className="truncate text-sm text-muted">Themes and extensions</span>
+                        {keys.marketplace && (
+                          <span className="ml-auto shrink-0">
+                            <Keys binding={keys.marketplace} />
+                          </span>
+                        )}
+                      </li>
+                    </>
+                  )}
                   {results.map((result, i) => (
                     <PaletteRow
                       key={result.key}
-                      index={i}
+                      index={i + market}
                       result={result}
-                      active={i === at}
-                      heading={i === firstMessage ? 'Messages' : undefined}
-                      hover={() => setActive(i)}
+                      active={i + market === at}
+                      heading={i + market === firstMessage ? 'Messages' : undefined}
+                      hover={() => setActive(i + market)}
                       choose={() => choose(result)}
                     />
                   ))}

@@ -1,13 +1,8 @@
----
-title: FAQ and troubleshooting
-description: Answers to common questions, and what to do when an extension won't load or behave.
----
-
 # FAQ and troubleshooting
 
 ## My extension is on, but nothing happens
 
-- Is the **Community extensions** switch on, in **Settings → Community hub**? While it's off, no community extension
+- Is the **Community extensions** switch on, in **Settings → Extensions**, under **Community**? While it's off, no community extension
   runs.
 - Did you restart Kothar? Extensions load when Kothar starts. The row says **Starts when Kothar restarts** until you do.
 - Does the extension's row show **Couldn't load**? It says why. See below.
@@ -62,7 +57,7 @@ what each session gets at its start. See the [Introduction](introduction.md#what
 ## Can an extension add a worker under a space?
 
 Yes. `host.createChat` with `parentId` makes a worker, just as `spawn_worker` does. Workers are part of Kothar, so it
-needs no other extension. It counts toward the user's limit in Settings → Workers, and one over it waits for a slot. See
+needs no other extension. It counts toward the user's limit in Settings → Agents → Workers, and one over it waits for a slot. See
 [Child chats](reference/host.md#start-a-worker).
 
 ## GitHub says the request limit is used up

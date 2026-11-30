@@ -4,6 +4,12 @@ import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionHost
 import {
   backlinksOf,
   bodyOf,
+  DAILY_DIR,
+  dayName,
+  fillTemplate,
+  parseQuery,
+  passesFilters,
+  templatesIn,
   chainOf,
   filesIn,
   find,
@@ -27,7 +33,7 @@ import {
   notesFor,
   noteToDelete,
   oneLine,
-  parseNote,
+  parsedAt,
   relink,
   relinkEverywhere,
   removeNote,
@@ -42,6 +48,7 @@ import {
   sortNotes,
   spaceDir,
   tagsIn,
+  tagsOf,
   wordCount,
   wordRanges,
 } from './store.ts'
@@ -66,8 +73,22 @@ const SORT_LABELS: Record<NoteSort, string> = { edited: 'Edited', created: 'Crea
 // A new note's name while it has none of its own; its first line names it as the user types.
 const UNTITLED = 'Untitled'
 const MAX_TITLE = 60
+// How many tags show above the list before the rest fold behind "+N more".
+const MAX_TAGS = 6
+// Actions that work on the open note: once the user takes one, the note is no longer one the popup opened by itself.
+const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', 'link-mention', 'rename', 'cancel', 'renamed', 'pin', 'move', 'context', 'reveal']
+// Actions the editor sends by itself, such as a save as it closes, which aren't the user moving on.
+const EDITOR_SENT = ['write', 'keep', 'picture']
+// Actions that only change what the list shows, which leave the Undo line and the notice in place.
+const LOOKING = ['search', 'tag', 'tags', 'sort', 'rows']
+// How many notes a list section draws before a Show all button, so a big folder opens at once; search reaches the rest.
+export const MAX_LISTED = 200
 // A note with this many headings gets an outline to jump by.
 const OUTLINE_MIN_HEADINGS = 3
+// How many templates the ⋯ menu lists.
+const MAX_TEMPLATES = 10
+// The template a daily note starts from, when there's one with this name.
+const DAILY_TEMPLATE = 'daily'
 // A pasted picture's bytes, base64 (the editor sends at most 10 MB).
 const MAX_PICTURE_BASE64 = Math.ceil((10 * 1024 * 1024 * 4) / 3) + 4
 
@@ -143,8 +164,8 @@ type PopupState = {
   renaming?: { error?: string }
   // The open note was made here and is still named Untitled: its first line names it.
   auto?: string
-  // The last note deleted here, to bring back.
-  deleted?: { name: string; scope: NoteScope; spaceId?: string; file: string; text: string }
+  // The last note deleted here, to bring back, and the notes still linking to it.
+  deleted?: { name: string; scope: NoteScope; spaceId?: string; file: string; text: string; linkedFrom: string[] }
   // A line about the last thing done that's worth saying (an import, a conflict, an undo), with its tone.
   notice?: { text: string; tone: 'muted' | 'warning' | 'error' }
   importing?: boolean
@@ -152,11 +173,34 @@ type PopupState = {
   quiet?: boolean
   // A heading picked in the outline, for the editor to jump to: a new key per pick.
   jump?: { key: string; line: number }
+  // Every tag shows, not just the most used.
+  allTags?: boolean
+  // Each list section draws every note, not just the first MAX_LISTED.
+  allRows?: boolean
+  // How many times the popup was opened from its launcher or keys, so each opening's search box starts empty.
+  opens?: number
 }
 
 const listedNote = (note: Note) => ({ name: note.name, description: note.description, scope: note.scope, path: note.path })
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+// The Undo line's text: the note deleted, and up to two notes whose [[links]] to it now lead nowhere.
+export function deletedLine(name: string, linkedFrom: string[]) {
+  const quoted = linkedFrom.map((n) => `“${n}”`)
+  if (!quoted.length) return `Deleted “${name}”`
+  const who = quoted.length <= 2 ? quoted.join(' and ') : `${quoted.slice(0, 2).join(', ')} and ${quoted.length - 2} more`
+  return `Deleted “${name}”. ${who} still ${quoted.length === 1 ? 'links' : 'link'} to it`
+}
+
+// The tags shown above the list: all of them when there are few, else the most used (and the one picked), A to Z.
+export function shownTags(counts: Map<string, number>, picked: string | undefined, all: boolean): string[] {
+  const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b))
+  if (all || tags.length <= MAX_TAGS + 1) return tags
+  const top = [...tags].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b)).slice(0, MAX_TAGS)
+  if (picked && counts.has(picked) && !top.includes(picked)) top.push(picked)
+  return top.sort((a, b) => a.localeCompare(b))
+}
 
 // A note's title from its first line, as Apple Notes and Bear name a note: its text without Markdown marks.
 export function titleFrom(body: string): string {
@@ -249,7 +293,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       notes.map((note) => {
         let extra: string[] | undefined
         try {
-          extra = parseNote(readFileSync(note.path, 'utf8'), note.file).extra
+          extra = parsedAt(note.path, note.file).extra
         } catch {
           // Gone meanwhile.
         }
@@ -261,33 +305,47 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b))
     // A tag no note has any more stops filtering.
     if (state.tag && !counts.has(state.tag)) delete state.tag
-    const searching = !!state.query.trim()
-    const matched = searchNotes(notes, state.query, (note) => bodies.get(note.key)!, true).filter(
-      (note) => !state.tag || tagged.get(note.key)!.includes(state.tag),
+    const visibleTags = shownTags(counts, state.tag, !!state.allTags)
+    const folded = tags.length - visibleTags.length
+    const parsed = parseQuery(state.query)
+    const searching = !!parsed.text
+    const matched = searchNotes(notes, parsed.text, (note) => bodies.get(note.key)!, true).filter(
+      (note) => (!state.tag || tagged.get(note.key)!.includes(state.tag)) && passesFilters(note, tagged.get(note.key)!, parsed),
     )
     // While searching, best matches first; otherwise the order picked.
     const shown = searching ? matched : sortNotes(matched, sort)
     // The line of text a search matched, for a note whose name doesn't hold every word.
     const snippet = (note: Note) => {
       if (!searching) return undefined
-      const words = state.query.toLowerCase().split(/\s+/).filter(Boolean)
+      const words = parsed.text.toLowerCase().split(/\s+/).filter(Boolean)
       if (words.every((w) => note.name.toLowerCase().includes(w))) return undefined
-      return snippetOf(bodies.get(note.key)!, state.query)
+      return snippetOf(bodies.get(note.key)!, parsed.text)
     }
-    const filtered = searching || !!state.tag
+    const filtered = searching || !!state.tag || !!parsed.tags.length || !!parsed.paths.length
     const pinned = filtered ? [] : shown.filter((note) => note.pinned)
     const section = (title: string, hint: string, scope: NoteScope, empty: string): ExtensionView[] => {
       const listed = shown.filter((note) => note.scope === scope && !pinned.includes(note))
       // While a search or a tag finds notes, a section with none of them is left out rather than saying so.
       if (!listed.length && filtered && shown.length) return []
+      const drawn = state.allRows ? listed : listed.slice(0, MAX_LISTED)
       return [
         { type: 'heading', text: title, hint },
-        { type: 'list', label: title, items: listed.map((note) => row(note, state.open, sort, snippet(note), state.query)), empty: filtered ? 'Nothing matches' : empty },
+        { type: 'list', label: title, items: drawn.map((note) => row(note, state.open, sort, snippet(note), parsed.text)), empty: filtered ? 'Nothing matches' : empty },
+        ...(drawn.length < listed.length
+          ? [
+              {
+                type: 'row' as const,
+                children: [{ type: 'button' as const, label: `Show all ${listed.length.toLocaleString('en-US')}`, variant: 'ghost' as const, action: { name: 'rows', value: true }, hint: 'Or search to find one' }],
+              },
+            ]
+          : []),
       ]
     }
     const query = oneLine(state.query)
-    // Typing a name no note has offers to make it, as a quick switcher does.
-    const offerNew = query && query.length <= MAX_NAME && !notes.some((note) => note.name.toLowerCase() === query.toLowerCase())
+    // Typing a name no note has offers to make it, as a quick switcher does; a search with filters only finds.
+    const offerNew =
+      query && query === oneLine(parsed.text) && query.length <= MAX_NAME && !notes.some((note) => note.name.toLowerCase() === query.toLowerCase())
+    const templates = templatesIn(notes)
     const scopeFor: NoteScope = spaceNotes ? 'space' : 'global'
     const into = spaceNotes ? 'this space' : 'global notes'
     // The list's rarer actions, out of sight until asked for.
@@ -296,6 +354,12 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       label: 'More note actions',
       items: [
         ...(spaceNotes ? [{ label: 'New global note', action: { name: 'new', value: 'global' }, hint: 'A note for every space' }, { type: 'divider' as const }] : []),
+        ...templates.slice(0, MAX_TEMPLATES).map((t) => ({
+          label: `New from “${t.name}”`,
+          action: { name: 'template', value: t.key },
+          hint: `A new note in ${spaceNotes ? 'this space' : 'global notes'} from the template in ${t.folder}/`,
+        })),
+        ...(templates.length ? [{ type: 'divider' as const }] : []),
         ...SORTS.map((s) => ({ label: `Sort by ${SORT_LABELS[s].toLowerCase()}`, action: { name: 'sort', value: s }, checked: s === sort })),
         { type: 'divider' as const },
         {
@@ -317,20 +381,26 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           justify: 'between',
           children: [
             {
-              type: 'button',
-              label: 'New note',
-              variant: 'primary',
-              action: { name: 'new', value: scopeFor },
-              ...(spaceNotes && { hint: 'In this space. A global note, for every space, is in ⋯' }),
+              type: 'row',
+              children: [
+                {
+                  type: 'button',
+                  label: 'New note',
+                  variant: offerNew ? 'normal' : 'primary',
+                  action: { name: 'new', value: scopeFor },
+                  ...(spaceNotes && { hint: 'In this space. A global note, for every space, is in ⋯' }),
+                },
+                { type: 'button', label: 'Today', variant: 'ghost', action: { name: 'today' }, hint: `Today’s note, in ${DAILY_DIR}/ ${spaceNotes ? 'in this space' : 'in global notes'}` },
+              ],
             },
             more,
           ],
         },
         {
           type: 'search',
-          key: chat.id,
+          key: `${chat.id}:${state.opens ?? 0}`,
           value: state.query,
-          placeholder: 'Search or make a note',
+          placeholder: 'Search, tag:x, path:x, or make a note',
           action: 'search',
           submit: 'go',
           // Opening the popup goes to the search box, unless a note was opened for typing (a link, a new note).
@@ -342,7 +412,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               {
                 type: 'button' as const,
                 label: `New note “${query}”`,
-                variant: (matched.length ? 'ghost' : 'primary') as 'ghost' | 'primary',
+                variant: 'primary' as const,
                 action: { name: 'create', value: { name: query, scope: scopeFor } },
               },
             ]
@@ -353,8 +423,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 type: 'row' as const,
                 justify: 'between' as const,
                 children: [
-                  { type: 'text' as const, text: `Deleted “${state.deleted.name}”`, tone: 'muted' as const, small: true },
-                  { type: 'button' as const, label: 'Undo', variant: 'ghost' as const, action: { name: 'undo' } },
+                  { type: 'text' as const, text: deletedLine(state.deleted.name, state.deleted.linkedFrom), tone: 'muted' as const, small: true },
+                  { type: 'button' as const, label: 'Undo', variant: 'ghost' as const, action: { name: 'undo' }, hint: `Brings “${state.deleted.name}” back` },
                 ],
               },
             ]
@@ -363,17 +433,27 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         ...(tags.length
           ? [
               {
-                type: 'row' as const,
-                children: tags.map(
-                  (tag): ExtensionView => ({
-                    type: 'button',
-                    label: `#${tag}`,
-                    variant: tag === state.tag ? 'primary' : 'ghost',
-                    action: { name: 'tag', value: tag === state.tag ? '' : tag },
-                    hint: `${counts.get(tag)} ${counts.get(tag) === 1 ? 'note' : 'notes'}`,
-                  }),
-                ),
+                type: 'segmented' as const,
+                label: 'Show notes tagged',
+                value: state.tag ?? '',
+                action: 'tag',
+                options: [
+                  { value: '', label: 'All' },
+                  ...visibleTags.map((tag) => ({ value: tag, label: `#${tag}`, hint: `${counts.get(tag)} ${counts.get(tag) === 1 ? 'note' : 'notes'}` })),
+                ],
               },
+              ...(folded || state.allTags
+                ? [
+                    {
+                      type: 'row' as const,
+                      children: [
+                        state.allTags
+                          ? { type: 'button' as const, label: 'Fewer tags', variant: 'ghost' as const, action: { name: 'tags', value: false }, hint: 'Show only the most used tags' }
+                          : { type: 'button' as const, label: `+${folded} more`, variant: 'ghost' as const, action: { name: 'tags', value: true }, hint: `Show all ${tags.length} tags` },
+                      ],
+                    },
+                  ]
+                : []),
             ]
           : []),
         ...(pinned.length
@@ -457,7 +537,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                   },
                 ]),
             { label: note.pinned ? 'Unpin' : 'Pin', action: { name: 'pin', value: note.key } },
-            { label: 'Rename', action: { name: 'rename' } },
+            { label: 'Rename…', action: { name: 'rename' } },
             ...(spaceNotes
               ? [
                   {
@@ -484,7 +564,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               { name: 'name', label: 'Name', value: note.name },
               { name: 'description', label: 'Description', value: note.description, placeholder: 'One line, optional' },
             ],
-            submit: { label: 'Save', action: 'renamed' },
+            submit: { label: 'Rename', action: 'renamed' },
             cancel: { label: 'Cancel', action: { name: 'cancel' } },
           },
         ]
@@ -690,6 +770,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       {
         id: 'notes',
         title: 'Notes',
+        icon: 'note',
         placement: 'popup',
         shortcut: 'Mod+Shift+N',
         launcher: true,
@@ -713,7 +794,26 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             delete state.renaming
             delete state.auto
           }
-          return { type: 'split', side: side(chat, host, notes, state), main: main(host, chat, open, state, notes) }
+          return {
+            type: 'split',
+            side: side(chat, host, notes, state),
+            main: main(host, chat, open, state, notes),
+            // A note the popup reopened by itself (quiet) leaves the list first when narrow.
+            open: !!open && !state.quiet,
+          }
+        },
+        // Opened from its launcher or keys: the search starts empty and the last note shows quietly, as on a first look.
+        onOpen(chat) {
+          const state = stateOf(chat.id)
+          state.query = ''
+          state.opens = (state.opens ?? 0) + 1
+          delete state.deleted
+          delete state.notice
+          delete state.renaming
+          delete state.importing
+          delete state.allTags
+          delete state.allRows
+          if (state.open) state.quiet = true
         },
         async onAction(action: ExtensionAction, chat, { host }) {
           const notes = notesFor(host, chat.id)
@@ -726,8 +826,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           const spaceNotes = hasSpaceNotes(chainOf(host, chat.id)[0])
           // An action before the first look picks what's open itself.
           delete state.fresh
-          // Most actions leave the notice from before behind.
-          if (!['write', 'search', 'tag', 'sort'].includes(action.name)) delete state.notice
+          // Most actions leave the notice and the Undo line from before behind.
+          if (!['write', ...LOOKING].includes(action.name)) delete state.notice
+          if (![...LOOKING, ...EDITOR_SENT, 'undo'].includes(action.name)) delete state.deleted
+          if (NOTE_ACTIONS.includes(action.name)) delete state.quiet
           switch (action.name) {
             case 'search':
               state.query = String(action.value ?? '')
@@ -740,14 +842,45 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               const query = oneLine(action.value)
               state.query = String(action.value ?? '')
               if (!query) return
-              const best = searchNotes(notes, query, safeBody, true).find((note) => !state.tag || tagsIn(safeBody(note)).includes(state.tag))
+              const parsed = parseQuery(query)
+              const best = searchNotes(notes, parsed.text, safeBody, true).find(
+                (note) => (!state.tag || tagsOf(note).includes(state.tag)) && passesFilters(note, tagsOf(note), parsed),
+              )
               if (best) {
                 openNote(state, best.key)
                 return
               }
+              if (query !== oneLine(parsed.text)) return
               const made = saveNote(host, chat.id, { name: query, body: '', scope: spaceNotes ? 'space' : 'global' }, undefined, 'refuse', true)
               openNote(state, made.key)
               state.query = ''
+              break
+            }
+            // Today's note: opened if it's there, else made in Daily/, from Templates/Daily when there's one.
+            case 'today': {
+              const scope: NoteScope = spaceNotes ? 'space' : 'global'
+              const day = dayName(now())
+              const found = notes.find((n) => n.scope === scope && n.folder === DAILY_DIR && n.name === day)
+              if (found) {
+                openNote(state, found.key)
+                return
+              }
+              const template = templatesIn(notes).find((t) => t.name.toLowerCase() === DAILY_TEMPLATE)
+              const body = template ? fillTemplate(safeBody(template), day, now()) : `# ${day}\n\n`
+              const made = saveNote(host, chat.id, { name: day, body, scope, folder: DAILY_DIR }, undefined, 'refuse', true)
+              openNote(state, made.key)
+              state.query = ''
+              break
+            }
+            // A new note from a template, named after it and the day, with its {{title}} and {{date}} filled in.
+            case 'template': {
+              const template = noteOf(action.value)
+              const scope: NoteScope = spaceNotes ? 'space' : 'global'
+              const name = freeName(notes, scope, `${template.name} ${dayName(now())}`.slice(0, MAX_NAME))
+              const made = saveNote(host, chat.id, { name, body: fillTemplate(safeBody(template), name, now()), scope }, undefined, 'refuse', true)
+              openNote(state, made.key)
+              state.query = ''
+              delete state.tag
               break
             }
             case 'new':
@@ -888,6 +1021,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               if (action.value) state.tag = String(action.value).replace(/^#/, '')
               else delete state.tag
               return
+            case 'tags':
+              if (action.value) state.allTags = true
+              else delete state.allTags
+              return
+            case 'rows':
+              state.allRows = !!action.value
+              return
             case 'sort': {
               const sort = SORTS.includes(action.value as NoteSort) ? action.value : 'edited'
               host.storage.write(PREFS, JSON.stringify({ sort }))
@@ -936,7 +1076,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             }
             case 'delete': {
               const note = noteOf(action.value)
-              state.deleted = { name: note.name, scope: note.scope, spaceId: note.spaceId, file: note.file, text: readFileSync(note.path, 'utf8') }
+              const linkedFrom = backlinksOf(notes, note, safeBody).map((n) => n.name)
+              state.deleted = { name: note.name, scope: note.scope, spaceId: note.spaceId, file: note.file, text: readFileSync(note.path, 'utf8'), linkedFrom }
               removeNote(host, note)
               if (state.open === action.value) {
                 delete state.open

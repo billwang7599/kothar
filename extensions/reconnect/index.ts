@@ -67,6 +67,10 @@ type Pending = {
   maxWaitMs: number
 }
 
+// When the next check is, and when the wait ends, as the bar says them: "in 40 s", "6:30 PM".
+const inTime = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : minutes(ms))
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+
 const minutes = (ms: number) => {
   const m = Math.round(ms / 60_000)
   return m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${Math.max(1, m)} min`
@@ -80,10 +84,18 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
   // Continuations sent for each chat's current message.
   const tries = new Map<string, number>()
 
-  const waitText = (reason: Reason) =>
-    reason === 'network'
-      ? 'Offline: will continue when the connection is back'
-      : 'The engine’s service is unavailable: will try again shortly'
+  const waitText = (reason: Reason, delay: number, endsAt: number) =>
+    `${reason === 'network' ? 'Offline' : 'The engine’s service is unavailable'}. Checking again in ${inTime(delay)} (gives up at ${clock(endsAt)})`
+
+  // The bar's buttons stay the same; its text says when the next check is.
+  const showWait = (chatId: string, wait: Pending, delay: number) =>
+    wait.host.wait(chatId, {
+      text: waitText(wait.reason, delay, wait.since + wait.maxWaitMs),
+      buttons: [
+        { id: 'now', label: 'Try now', primary: true },
+        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is. A worker reports the error to its lead.' },
+      ],
+    })
 
   const drop = (chatId: string) => {
     const wait = pending.get(chatId)
@@ -139,6 +151,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
   const schedule = (chatId: string, wait: Pending) => {
     const left = Math.max(0, wait.since + wait.maxWaitMs - now())
     const delay = Math.min(delayOf(wait.attempt++, first, cap), left)
+    showWait(chatId, wait, delay)
     wait.timer = setTimeout(() => void check(chatId).catch((error) => wait.host.error(String(error))), delay)
   }
 
@@ -182,15 +195,8 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       const maxWaitMs = Math.max(1, Number(values.maxWait) || 120) * 60_000
       const wait: Pending = { reason, engine: chat.engine, since: now(), attempt: 0, host, maxWaitMs }
       pending.set(chat.id, wait)
-      host.wait(chat.id, {
-        text: waitText(reason),
-        buttons: [
-          { id: 'now', label: 'Try now', primary: true },
-          { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is. A worker reports the error to its lead.' },
-        ],
-      })
-      host.note(chat.id, reason === 'network' ? 'The connection dropped' : 'The engine’s service was unavailable')
       schedule(chat.id, wait)
+      host.note(chat.id, reason === 'network' ? 'The connection dropped' : 'The engine’s service was unavailable')
     },
     onWaitAction(chat, answer, { host }) {
       if (!pending.has(chat.id)) return host.endWait(chat.id)

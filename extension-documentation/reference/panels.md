@@ -1,13 +1,8 @@
----
-title: Panels and commands
-description: Add tabs to the right sidebar and actions to a chat's General tab.
----
-
 # Panels and commands
 
 ## Panels
 
-`panels` adds tabs to the right sidebar, beside **General** and **Context**, or popups over the chat. A panel's code runs in Kothar's core, not
+`panels` adds tabs to the right sidebar, beside **General** and **Context**, or popups over the chat. Each sidebar has a row of icons: its tabs, which show a panel in the sidebar, then a hairline, then its launchers, which open a popup or a dock. The first icon is fixed (**Spaces** on the left, **General** on the right), and so is the left row's **Inbox**, first among its launchers. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
 in the window. It returns its UI as data, a **view**, and Kothar draws it with its own controls. So a panel looks like
 the rest of Kothar in every theme, and runs no code in the window.
 
@@ -59,23 +54,60 @@ A `ExtensionPanel` has:
 | Field | What it is |
 |---|---|
 | `id` | The panel's id, unique within the extension. |
-| `title` | The tab's label. |
+| `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
+| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'` or `'gauge'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
-| `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel shows the error. |
-| `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. |
+| `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
+| `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
+| `onOpen(chat, context)` | Optional, popups and docks. The user opened the panel from its launcher or its keys: start where a fresh look starts, such as the list, rather than the item open last. Called before it draws; a throw shows as an error and the panel still draws. It isn't called when your extension opens the panel ([`host.showPanel`](host.md)), nor for a button's, a row's or a note's popup, whose action came first and picked what it shows. See [Opening fresh](#opening-fresh). |
 | `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
-| `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the right sidebar. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
-| `launcher` | Optional. `true` also shows a launcher for the panel in the left sidebar; the panel is always a tab in the right panel. Launchers sit at the top, under Home, unless the user moves them to the bottom or hides them in **Settings → Appearance**. |
+| `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → General → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
+| `launcher` | Optional. `true` gives a popup or a tab-less dock an icon in the left sidebar's row, among the launchers after the hairline, that opens it. (A tab already has an icon.) The user can keep launchers as rows at the bottom, above Settings, or hide them, in **Settings → Appearance → Extension launchers**. |
 
 When the panel redraws:
 
-- When the user opens the tab.
+- When the user opens the tab, popup or dock (after `onOpen`, if they opened it from its launcher or keys).
 - After each `onAction` finishes. Kothar waits for its promise, then calls `render` again.
 - When the extension calls [`host.refresh(chatId)`](host.md#refresh). Call it when what the panel shows changes on its
   own, such as when a process prints output. `refresh` also asks `shown` again, so a tab can appear or disappear.
 
 List `panels` in the manifest's `uses`.
+
+### Opening fresh
+
+What a popup shows is yours to keep between opens, such as the item being read. When the user opens it from its
+launcher or keys, they're starting over: `onOpen` is where to forget it, so the popup shows its list. A button's or a
+row's `popup`, a note, and `host.showPanel` don't call it, so what they picked stays picked.
+
+```ts
+import type { ExtensionPanel } from '@kothar/extension-api'
+
+// What each chat's popup has open.
+const reading = new Map<string, string>()
+
+const library: ExtensionPanel = {
+  id: 'library',
+  title: 'Library',
+  placement: 'popup',
+  launcher: true,
+  render: (chat) => {
+    const open = reading.get(chat.id)
+    return {
+      type: 'split',
+      open: open !== undefined,
+      side: { type: 'list', items: [{ key: 'a', label: 'A page', action: { name: 'read', value: 'a' } }] },
+      main: open ? { type: 'text', text: open } : { type: 'empty', text: 'Pick a page' },
+    }
+  },
+  onAction: (action, chat) => {
+    if (action.name === 'read') reading.set(chat.id, String(action.value))
+  },
+  onOpen: (chat) => {
+    reading.delete(chat.id)
+  },
+}
+```
 
 ### Actions
 
@@ -104,36 +136,56 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
-| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?` | A button. With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button isn't drawn, so offer another way too, such as a form for a typed path. |
+| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?` | A button. With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?` | Code or output. See below. |
+| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?`, `annotations?`, `annotationButton?`, `jump?`, `viewed?` | A unified diff (git diff's text) the user can review and comment on. See below. |
 | `divider` | none | A line. |
-| `form` | `fields`, `submit`, `cancel?`, `key?` | Text fields the user fills in. See below. |
-| `empty` | `text` | A quiet placeholder, such as "No processes". |
+| `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
+| `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
+| `segmented` | `label`, `value`, `action`, `options` | A segmented control: one of a few options chosen, for switching what a view shows or filtering it. See below. |
 | `switch` | `setting`, `label?`, `hint?`, `disabled?` | A switch for one of the extension's boolean `spaceSettings`. See below. |
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
-| `split` | `side`, `main` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. In a narrow panel `side` sits above `main`. |
+| `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
 | `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
-| `html` | `html`, `label`, `web?`, `height?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
+| `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
 
-`hint` is an explanation shown on hover. Keep labels short and put explanations in hints.
+`hint` is an explanation shown on hover. Keep labels short and put explanations in hints. A button whose label is only
+symbols, such as `‹` or `›`, takes its `hint` as its name for screen readers ("Earlier version"), so give it one.
 
 ### Forms
 
 A `form` takes text from the user, such as a note to save. Each field is
-`{ name, label, value?, placeholder?, rows?, mono?, hint? }`: `value` is its starting text, and `rows` above 1 makes it a
-multi-line box. Kothar keeps what's typed in the window until the user submits, then sends your `onAction` the action
-`{ name: submit.action, value: { [field name]: text } }`. `cancel: { label, action }` adds a button that sends its action
-as any button does. A form whose `key` or starting values change starts over, so give an edit form the key of what it
+`{ name, label, value?, placeholder?, rows?, mono?, hint?, error? }`: `value` is its starting text, and `rows` above 1
+makes it a multi-line box. Kothar keeps what's typed in the window until the user submits, then sends your `onAction` the action
+`{ name: submit.action, value: { [field name]: text } }`. `cancel: { label, action, confirm? }` adds a button that sends its action
+as any button does. Its `confirm: { text, body?, ok?, danger? }` asks first, but only once a field differs from its
+starting value: with nothing typed, the button acts at once. Esc on the form asks the same. A form whose `key` or starting values change starts over, so give an edit form the key of what it
 edits.
 
+**Errors** show by the form, not in a notice above the message box. If your `onAction` throws for a form's submit, Kothar
+draws the panel again with the error's message above the form's buttons. Give the thrown error a `field` property
+naming one of the fields, and the message shows under that field instead. What the user typed is kept, and a field's
+error hides once they type in it. You can also set `error` on the form, or on a field, yourself.
+
 ```ts
-{
+import type { ExtensionAction } from '@kothar/extension-api'
+
+function save(action: ExtensionAction) {
+  const { name } = (action.value ?? {}) as { name?: string }
+  if (!name?.trim()) throw Object.assign(new Error('A note needs a name.'), { field: 'name' })
+}
+```
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const newNote: ExtensionView = {
   type: 'form',
   key: 'new-note',
   fields: [
@@ -145,12 +197,194 @@ edits.
 }
 ```
 
+A form can also come with its errors set, such as when a check runs before the form is drawn:
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const rename: ExtensionView = {
+  type: 'form',
+  key: 'rename-deploys',
+  fields: [{ name: 'name', label: 'Name', value: 'deploys', error: 'A note called deploys already exists.' }],
+  submit: { label: 'Rename', action: 'rename' },
+  error: 'Nothing was renamed.',
+}
+```
+
+### Empty states
+
+An `empty` view is one quiet sentence. Give it a short `title` and the one thing to do about it as `action`, a
+`button` view (drawn as a quiet button, whatever its `variant`):
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const noPlan: ExtensionView = {
+  type: 'empty',
+  title: 'No plan yet',
+  text: 'Ask for a change with Plan first on, and the agent proposes a plan for you to approve.',
+  action: { type: 'button', label: 'Use Plan first', action: { name: 'planFirst' } },
+}
+```
+
+### Segmented controls
+
+Use a `segmented` view for choices that switch or filter a view, such as **Preview / Code / Changes** or **All / This
+space**, and keep `primary` buttons for the view's one real action. The chosen option is drawn pressed, and screen
+readers hear each as a pressed or unpressed button. Picking another sends `{ name: action, value: option.value }`.
+Each option is `{ value, label, hint?, disabled? }`; `label` names the group for screen readers.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const show: ExtensionView = {
+  type: 'segmented',
+  label: 'Show',
+  value: 'preview',
+  action: 'tab',
+  options: [
+    { value: 'preview', label: 'Preview' },
+    { value: 'code', label: 'Code' },
+  ],
+}
+```
+
+### Splits in a narrow window
+
+A `split` is side by side when there's room. When it's narrow (under about 560 px, a popup in a small window), set
+`open` and it shows one pane at a time: with `open: true` (something is picked), `main` with a **Back** button above
+it, named for `side`'s first heading when that's short (**‹ All research**); with `open: false`, only `side`. Back shows `side` again and sends `back`, if you give one, such as an action that
+closes the open item. Picking a row in `side` shows `main` again. Without `open`, a narrow split shows `side` above
+`main`. Kothar keeps where `main` was scrolled for each thing it has shown, so a report opened again comes back where it
+was read to.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const openNote: string | undefined = 'deploys'
+
+const notes: ExtensionView = {
+  type: 'split',
+  open: openNote !== undefined,
+  back: { name: 'close' },
+  side: {
+    type: 'list',
+    items: [
+      { key: 'deploys', label: 'Deploys', selected: openNote === 'deploys', action: { name: 'open', value: 'deploys' } },
+    ],
+  },
+  main: openNote ? { type: 'text', text: `# ${openNote}` } : { type: 'empty', text: 'Pick a note' },
+}
+```
+
 **Tones** colour text, badges and dots: `normal`, `muted`, `faint`, `accent`, `success`, `warning`, `error`. They follow
 the user's theme.
 
-**Code:** `language: 'diff'` colours added and removed lines; other languages are shown plain. For output that grows,
+**Code:** `language: 'diff'` colours added and removed lines. These languages get syntax colours, by name or file
+extension: `javascript` (`js`, `mjs`, `cjs`), `jsx`, `typescript` (`ts`, `mts`, `cts`), `tsx`, `html` (`htm`, `svg`,
+`xml`), `css`, `scss`, `sass`, `json`, `python` (`py`, `pyi`), `go` and `yaml` (`yml`). Others are shown plain, and so
+is any text over 300,000 characters. For output that grows,
 such as a log, set `follow: true`. Then `maxLines` keeps the last lines instead of the first, and the view stays
 scrolled to the end as lines arrive, unless the user scrolls up.
+
+### Diffs
+
+A `diff` draws git diff's text with its lines coloured and numbered from the hunk headers, wrapping instead of
+scrolling sideways. Each file's code gets syntax colours by its name's extension, from the same languages as a
+[code view](#views), and where a removed line and the added line that replaced it still share at least half their text,
+the words that changed are marked. With `comment`, the user can comment on a line or a range: saving sends
+`{ name: comment, value: { start, end, text } }` (line indexes from 0, as `text.split('\n')` counts them), or
+`{ id, text }` for an edit, and `remove` gets the id of one deleted. `comments` are drawn under their end line; a new
+`key` drops a half-written one. Deleting a comment shows a toast with **Undo**, which sends `comment` with `{ id, text }`
+of the deleted one: put it back where it was.
+
+A long run of unchanged lines folds to one row, such as **⋯ 42 unchanged lines**, keeping three lines
+beside each change; clicking the row, or Enter on it, opens it. A run with a comment in it stays open. So you can get
+the diff with plenty of context (`git diff -U25`) and it still reads short.
+
+With `open`, each line's number opens that line in the user's editor: it sends `{ name: open, value: { line } }`, the
+line's number in the new file (for a removed line, the line after where it was). Call
+[`host.openInEditor`](host.md#openineditor) from your `onAction` with the file's path and that line:
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const DIFF = 'diff --git a/src/cart.ts b/src/cart.ts\n--- a/src/cart.ts\n+++ b/src/cart.ts\n@@ -1 +1 @@\n-old\n+new\n'
+
+const extension: Extension = {
+  id: 'review',
+  name: 'Review',
+  description: 'One diff to review, its lines opening in your editor.',
+  enabledByDefault: false,
+  panels: [
+    {
+      id: 'diff',
+      title: 'Diff',
+      render: () => ({ type: 'diff', key: 'cart', text: DIFF, open: 'edit' }),
+      async onAction(action, chat, { host }) {
+        if (action.name !== 'edit') return
+        const line = (action.value as { line?: number } | null)?.line
+        await host.openInEditor(chat.id, '/work/app/src/cart.ts', line)
+      },
+    },
+  ],
+}
+
+export default extension
+```
+
+`annotations` are problems a checker found in the file, for a diff of one file. Each has a `line` (and an optional
+`column`) in the new file, counted from 1, a `severity` (`'error'`, `'warning'` or `'info'`), a `message`, its
+`source` (the tool, such as ESLint), and an optional `rule` and `id`. One is drawn under the line it names, its severity
+shown as an icon and a word as well as a colour, with the tool and rule. One inside a folded run is counted on the fold's
+row (**⋯ 22 unchanged lines · 1 problem**), and one on a line the diff doesn't show is listed under the diff, by its
+line number, which opens it in the editor when the diff has `open`. Kothar leaves out malformed ones. With
+`annotationButton` (`{ label, action, hint? }`), each annotation that has an `id` gets a small button sending
+`{ name: action, value: id }`, such as to make it a review comment. **N** moves to the next annotation and **Shift+N** to
+the one before, opening folds on the way; past the last (or before the first) it sends `{ name: jump, value: { by } }`,
+`by` being 1 or -1, so you can open the next file with problems, whose diff then starts on its first (or last) one.
+
+With `viewed`, **V** anywhere in the diff (outside a text field) sends `{ name: viewed }`, with no value, such as to
+tick the file off as viewed, or untick it. Say so in the hint of the button that does the same.
+
+Annotations go with the text they were found in: once the file changed, line numbers may have moved, so leave them out
+rather than draw them under lines they may no longer belong to.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const DIFF = 'diff --git a/src/cart.ts b/src/cart.ts\n--- a/src/cart.ts\n+++ b/src/cart.ts\n@@ -1 +1 @@\n-old\n+new\n'
+
+const extension: Extension = {
+  id: 'lint-review',
+  name: 'Lint review',
+  description: 'One diff with the linter’s problems under their lines.',
+  enabledByDefault: false,
+  panels: [
+    {
+      id: 'diff',
+      title: 'Diff',
+      render: () => ({
+        type: 'diff',
+        key: 'cart',
+        text: DIFF,
+        annotations: [{ line: 1, column: 1, severity: 'error', message: 'Missing semicolon', source: 'ESLint', rule: 'semi', id: 'p1' }],
+        annotationButton: { label: 'Comment', action: 'note-problem' },
+      }),
+      onAction(action, chat, { host }) {
+        if (action.name === 'note-problem') host.note(chat.id, `Problem ${String(action.value)} noted`)
+      },
+    },
+  ],
+}
+
+export default extension
+```
+
+From the keyboard the diff is one Tab stop: ↑ and ↓ move between lines and folds, Shift+↑ or Shift+↓ takes a range, C
+or Enter starts a comment (Enter on a fold opens it), O opens the line in the editor, N and Shift+N move between annotations, ⌘Enter saves a comment, and Esc
+backs out one step. A diff longer than 800 lines (or `maxLines`) shows the
+first part with **Showing 800 of N lines · Show more**.
 
 ### Editor
 
@@ -167,7 +401,11 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   follows them, so a plain click still places the cursor.
 
 ```ts
-{ type: 'editor', key: note.path, text: note.body, change: 'save', links: 'open-link', tags: 'filter-tag' }
+import type { ExtensionView } from '@kothar/extension-api'
+
+const note = { path: 'notes/deploys.md', body: '# Deploys\n\nShip on Fridays. See [[Checklist]]. #ops' }
+
+const editor: ExtensionView = { type: 'editor', key: note.path, text: note.body, change: 'save', links: 'open-link', tags: 'filter-tag' }
 ```
 
 ### HTML
@@ -185,11 +423,31 @@ Its scripts run, but it can't reach Kothar:
   library from a CDN. `fetch`, XHR and WebSockets stay blocked. Let the user choose this, say with a
   [switch](#switches-and-pickers).
 
+- **`send`: asking to send a message.** With `send: '<action>'`, the page gets `kothar.send(text)`. Kothar shows the
+  text under the frame with **Send** and **Dismiss**, and only the user's **Send** passes it on, as the action named
+  `send` with `value`: the text (trimmed, at most 2000 characters). The page can't press either button, and a newer
+  request replaces an older one. What Send does is up to you, usually `host.send(chatId, value)`. This is how an
+  inline widget, such as a picker an agent made, answers back in the chat.
+
 Without a `height`, the frame takes the room it's given, such as the main column of a popup's `split`, and the stacks
 around it grow to give it that room. `label` names the frame for screen readers.
 
 ```ts
-{ type: 'html', html: page, label: 'Sales chart' }
+import type { ExtensionView } from '@kothar/extension-api'
+
+const page = '<h1>Sales</h1><canvas id="chart"></canvas>'
+
+const chart: ExtensionView = { type: 'html', html: page, label: 'Sales chart' }
+```
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const picker = `<button onclick="kothar.send('Use the blue theme')">Blue</button>
+<button onclick="kothar.send('Use the green theme')">Green</button>`
+
+// In the note view's (or panel's) onAction: if (action.name === 'pick') context.host.send(chat.id, String(action.value))
+const themes: ExtensionView = { type: 'html', html: picker, label: 'Theme picker', height: 120, send: 'pick' }
 ```
 
 ### Switches and pickers
@@ -210,8 +468,9 @@ Each item in a `list` has:
 | Field | What it is |
 |---|---|
 | `key` | Unique within the list. |
-| `label` | The row's main text. |
-| `detail` | A second, quieter line or column. |
+| `label` | The row's main text. It's cut to one line when the row is short of room, whole on hover. |
+| `wrap` | The label wraps onto as many lines as it needs instead, for rows that are prose, such as a plan's steps. |
+| `detail` | A second, quieter column, for something short such as a count. The label wins: the detail takes at most about a third of the row, and in a row under about 360 px it goes under the label instead. |
 | `since` | A live time since this moment (epoch ms), shown in place of `detail`, such as `5s`, `2m 5s` or `1h 2m`. |
 | `mono` | Show the label in a monospace font. |
 | `badges` | `{ text, tone?, hint? }[]` |
@@ -219,7 +478,7 @@ Each item in a `list` has:
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
 | `selected` | Show the row as selected. |
 | `action` | Clicking the row sends this action. |
-| `hint` | Shown on hover. |
+| `hint` | Shown on hover. A row with a hint has no tooltip of its own, so when its label or detail is cut short, the hint starts with them, whole. |
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -242,6 +501,12 @@ const processes: ExtensionView = {
       action: { name: 'open', value: 'web' },
     },
   ],
+}
+
+const steps: ExtensionView = {
+  type: 'list',
+  label: 'Steps',
+  items: [{ key: '1', label: 'Move the settings page into its own file, and keep its tests passing', wrap: true }],
 }
 ```
 
@@ -284,6 +549,48 @@ export default summarize
 
 List `commands` in the manifest's `uses`. This example also calls `host.send`, so it lists `sendMessages` too.
 
+## Status line
+
+`statusLine` puts one short line about what your extension does for a chat in the chat's **General** tab. The line
+starts with your extension's name, which opens its page in Settings. Memory uses it to say which mode a chat's memory
+is in and how many older messages are summarized.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const counter: Extension = {
+  id: 'counter',
+  name: 'Counter',
+  description: 'Says how long the chat is.',
+  enabledByDefault: false,
+  statusLine(chat, { host }) {
+    const count = host.messages(chat.id).length
+    if (!count) return undefined
+    return { text: `${count} messages so far`, hint: 'Counted from the chat’s log.' }
+  },
+  onTurnCompleted({ chat }, { host }) {
+    host.refresh(chat.id)
+  },
+}
+
+export default counter
+```
+
+`statusLine(chat, context)` returns an `ExtensionStatusLine`, or nothing for no line:
+
+| Field | What it is |
+|---|---|
+| `text` | The line, after your extension's name. Keep it to a few words. |
+| `tone` | Optional. The text's tone (`normal`, `muted`, `faint`, `accent`, `success`, `warning` or `error`): `muted` by default. |
+| `hint` | Optional. Shown on hover. |
+
+It's asked whenever the chat's commands are: when the chat opens, when your extension is turned on or off, and on
+[`host.refresh`](host.md#refresh). Call `host.refresh(chatId)` when what it says changes. Keep it quick and
+synchronous. A throw shows as an error and leaves no line. Each extension has at most one line per chat.
+
+List `commands` in the manifest's `uses`. This example also reads the chat and listens for turns, so it lists
+`readChats` and `events` too.
+
 ## Message actions
 
 `messageActions` adds a small button to each message in the transcript, beside **Copy**: the user's messages,
@@ -291,6 +598,8 @@ workers' reports and the agent's replies. It shows on hover or keyboard focus. A
 button in view, filled, as a mark (a pin, say), and the button then reads `activeLabel`.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const pins = new Set<number>()
 
 const pinMessages: Extension = {
@@ -317,7 +626,7 @@ const pinMessages: Extension = {
 |---|---|
 | `id` | Unique within the extension. |
 | `label`, `activeLabel?` | The button's name, and its name on a marked message (defaults to `label`). |
-| `icon` | `pin`, `bookmark` or `star`. |
+| `icon` | `pin`, `bookmark`, `star` or `eye`. |
 | `hint?`, `activeHint?` | Shown on hover, unmarked and marked. |
 | `kinds?` | Which messages get it: `user`, `work` (a worker's report), `talk` (a reply). All three without it. |
 | `shown(chat, context)` | Optional. Whether this chat gets the action. |
@@ -341,6 +650,8 @@ open, on [`host.refresh`](host.md#refresh). It stays folded whatever the user's 
 doesn't draw them all.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const wordCount: Extension = {
   id: 'word-count',
   name: 'Word count',
@@ -379,6 +690,8 @@ plan, its progress with Stop, then a link to the report. Put one in a chat with
 shows (a run's id, say), 1 to 200 characters.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const jobs = new Map<string, { done: number; total: number }>()
 
 const batch: Extension = {
@@ -454,6 +767,8 @@ A mode can change its message in two ways, and you can use both:
   read only or run it on another model list, `instructions`, or a tool. Plan first works this way.
 
 ```ts
+import type { Extension } from '@kothar/extension-api'
+
 const shout: Extension = {
   id: 'shout',
   name: 'Shout',

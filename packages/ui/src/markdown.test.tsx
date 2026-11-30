@@ -22,8 +22,8 @@ const render = (text: string) => renderToStaticMarkup(markdown(text))
 test('renders emphasis, fenced code and GFM tables', () => {
   const html = render('Some **bold** text.\n\n```ts\nconst x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |')
   expect(html).toContain('<strong>bold</strong>')
-  expect(html).toMatch(/<pre><code[^>]*>const x = 1\n<\/code><\/pre>/)
-  expect(html).toContain('<table>')
+  expect(html).toMatch(/<pre[^>]*><code[^>]*>const x = 1\n<\/code><\/pre>/)
+  expect(html).toMatch(/<table[ >]/)
 })
 
 test('opens links outside the app', () => {
@@ -122,7 +122,7 @@ test('a copy that fails says so on the button instead of throwing', async () => 
 test('renders display math in both styles', () => {
   for (const text of ['$$\nx^2 + y^2\n$$', '\\[\nx^2 + y^2\n\\]', '$$x^2 + y^2$$']) {
     const html = render(text)
-    expect(html).toContain('class="katex-display"')
+    expect(html).toContain('class="katex-display edge-fade"')
     expect(html).not.toContain('$$')
   }
 })
@@ -181,17 +181,17 @@ test('draws a tight task list with themed, read-only checkboxes and no gap befor
   const html = render('- [ ] **Old flow** or new\n- [x] done')
   expect(html).not.toContain('<input')
   expect(html).toContain(
-    '<li class="task-list-item"><span class="task-check" role="checkbox" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
+    '<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="Old flow or new" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
   )
-  expect(html).toMatch(/<span class="task-check" role="checkbox" aria-checked="true" aria-readonly="true" data-checked="true"><svg[^>]*>.*?<\/svg><\/span>done<\/li>/)
+  expect(html).toMatch(/<span class="task-check" role="checkbox" aria-label="done" aria-checked="true" aria-readonly="true" data-checked="true"><svg[^>]*>.*?<\/svg><\/span>done<\/li>/)
 })
 
 test('draws a loose task list the same way, with the checkbox inside the first paragraph', () => {
   const html = render('- [ ] first\n\n- [x] second\n  - [ ] nested')
   expect(html).not.toContain('<input')
-  expect(html).toContain('<li class="task-list-item">\n<p><span class="task-check" role="checkbox" aria-checked="false" aria-readonly="true"></span>first</p>')
+  expect(html).toContain('<li class="task-list-item">\n<p><span class="task-check" role="checkbox" aria-label="first" aria-checked="false" aria-readonly="true"></span>first</p>')
   expect(html).toMatch(/<p><span class="task-check"[^>]*data-checked="true"><svg[^>]*>.*?<\/svg><\/span>second<\/p>/)
-  expect(html).toContain('<li class="task-list-item"><span class="task-check" role="checkbox" aria-checked="false" aria-readonly="true"></span>nested</li>')
+  expect(html).toContain('<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="nested" aria-checked="false" aria-readonly="true"></span>nested</li>')
 })
 
 test('leaves plain list items and text starting with a space alone', () => {

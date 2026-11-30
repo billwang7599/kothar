@@ -224,6 +224,12 @@ export function openEngineTools({
     },
 
     /** The tool options a session of this engine starts with; nothing for an engine whose tools can't be switched. */
+    /** Whether the engine's own question tool (capability questions) is on, so Kothar's ask_user isn't offered too. */
+    asksItself(engine: string, provided: Provided) {
+      if (!(allEnabled() && engineEnabled(engine))) return false
+      return rowsOf(engine, provided).some((row) => row.capability === 'questions' && row.on)
+    },
+
     sessionFor(engine: string, provided: Provided): Pick<SessionOptions, 'tools' | 'noTools'> {
       const adapter = adapterFor(engine)
       if (!adapter?.tools) return {}

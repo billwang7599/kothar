@@ -3,12 +3,13 @@
 import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ExtensionInfo, ModelLists } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Hint, MOTION } from '../controls.tsx'
+import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
 import { engineName, listNameOf, type ChatView, type State } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
 import { PermissionPrompt } from './permission.tsx'
+import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 type Send = (m: ClientMessage) => void
 type Engine = State['engines'][number]
@@ -61,7 +62,7 @@ export function EngineNote({ chat, offers, noEngineOn, modelLists, extensions, c
   )
 }
 
-/** Messages waiting for the turn to end (or, when steering, for its next step). */
+/** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back. */
 export function QueuedMessages({ chat, connected, send }: { chat: ChatView; connected: boolean; send: Send }) {
   return (
     <AnimatePresence initial={false}>
@@ -73,7 +74,7 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
                 <m.li key={q.id} {...MOTION.collapse}>
                   <div className="mb-4 flex items-center gap-8 rounded border border-dashed py-2 pr-4 pl-10 text-muted">
                     <span className="flex min-w-0 flex-1 items-center gap-6" title={q.text}>
-                      {q.steering && <span className="shrink-0 text-faint">At the next step:</span>}
+                      {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
                       {q.report && <span className="shrink-0 text-faint">Worker {q.report.name} reported:</span>}
                       {q.text && <span className="truncate">{q.text}</span>}
                       {q.attachments && (
@@ -83,16 +84,21 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
                         </span>
                       )}
                     </span>
-                    {!q.steering && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Remove from queue"
-                        disabled={!connected}
-                        onClick={() => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id })}
-                      >
-                        ×
-                      </Button>
+                    {q.steering && !q.takeBack ? (
+                      <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
+                    ) : (
+                      <Hint text={q.steering ? 'Take back' : 'Remove queued message'}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0"
+                          aria-label={q.steering ? 'Take back' : 'Remove queued message'}
+                          disabled={!connected}
+                          onClick={() => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id })}
+                        >
+                          ×
+                        </Button>
+                      </Hint>
                     )}
                   </div>
                 </m.li>
@@ -141,9 +147,11 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
     <ul className="mx-auto mb-8 flex max-w-column flex-col gap-8" aria-label="Waiting for you">
       {shown.map((item) => {
         const { chat: of, wait } = item
+        const lands = wait.buttons.findIndex((b) => b.primary)
         return (
           <li
             key={`${of.id}-${wait.extension}`}
+            {...{ [WAITING_CARD]: '' }}
             className="flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised"
           >
             <span className="min-w-0 flex-1 text-body">
@@ -154,13 +162,15 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
               )}
               {wait.text}
             </span>
-            {wait.buttons.map((button) => (
+            {wait.buttons.map((button, n) => (
               <Hint key={button.id} text={button.hint}>
                 <Button
+                  {...(n === Math.max(lands, 0) && { [CARD_FOCUS]: '' })}
                   size="small"
                   variant={button.primary ? 'primary' : 'default'}
                   disabled={!connected}
-                  onClick={() => {
+                  onClick={async () => {
+                    if (button.confirm && !(await confirm(button.confirm))) return
                     if (button.closes) setAnswered((before) => new Set(before).add(keyOf(item)))
                     send({ type: 'extension.wait.answer', chatId: of.id, extension: wait.extension, button: button.id })
                   }}
@@ -193,7 +203,7 @@ export function WorkerBar({ chat, parentName, busy, connected, stop }: WorkerBar
           <Button
             variant="danger"
             size="small"
-            className={chat.status === 'stopping' ? 'enabled:animate-[blink_1.4s_ease-in-out_infinite]' : ''}
+            className={chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}
             disabled={!connected}
             onClick={stop}
           >

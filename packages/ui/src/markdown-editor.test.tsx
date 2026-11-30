@@ -278,15 +278,16 @@ test('code is coloured: languages Kothar parses as code views colour them, other
     ]),
   )
   expect(kinds('x = 42 # why', 'python')).toContainEqual(['tok-comment', '# why'])
+  expect(kinds('func main() {} // go', 'go')).toContainEqual(['tok-comment', '// go'])
   // Not parsed: the simple rules.
-  expect(kinds('func main() { return 1 } // go', 'go')).toEqual([
-    ['cm-tok-keyword', 'func'],
+  expect(kinds('fn main() { return 1 } // rs', 'rust')).toEqual([
+    ['cm-tok-keyword', 'fn'],
     ['cm-tok-keyword', 'return'],
     ['cm-tok-number', '1'],
-    ['cm-tok-comment', '// go'],
+    ['cm-tok-comment', '// rs'],
   ])
   expect(kinds('x = 1 # why', 'ruby')).toContainEqual(['cm-tok-comment', '# why'])
-  expect(kinds('color #fff', 'scss')).toEqual([])
+  expect(kinds('color #fff', 'less')).toEqual([])
 })
 
 test('a code block is coloured as one run, so a parsed string or comment can span lines', () => {

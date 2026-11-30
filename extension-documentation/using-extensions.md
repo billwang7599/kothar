@@ -1,20 +1,16 @@
----
-title: Using extensions
-description: Turn built-in extensions on and off, install community extensions from the Marketplace, update them, and
-know the risks. ---
-
 # Using extensions
 
 Kothar has two kinds of extensions:
 
-- **Built-in extensions** ship with Kothar. You turn them on and off in **Settings → Built-in extensions**.
+- **Built-in extensions** ship with Kothar. You turn them on and off in **Settings → Extensions**, under **Built-in**.
 - **Community extensions** are written by other people. You install them from the Marketplace or from a folder, and
-  manage them in **Settings → Community hub**.
+  manage them in **Settings → Extensions**, under **Community**.
 
 ## Built-in extensions
 
-Open **Settings → Built-in extensions** and flip an extension's switch. A built-in extension switches on or off without
-a restart. Chats pick up the change at their next message.
+Open **Settings → Extensions** and flip an extension's switch. A built-in extension switches on or off without
+a restart. Chats pick up the change at their next message. **Options…** on its row opens its own settings, whether it's
+on or off; **‹ Extensions** goes back.
 
 An extension with settings, a setup step or prompts gets a page of its own under **Extensions** in Settings, as in
 Obsidian; one with none of those has no page. Each page starts with what the extension is (built-in, or a community
@@ -28,17 +24,18 @@ The built-in extensions today:
 | Home | Yes | A pinned chat beside your spaces, your personal assistant. It can see every space and make new ones. |
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Off, a fresh session sees only the latest messages that fit. |
 | Workers | Yes | Leads can hand a task to a worker chat, which reports back when it ends. |
-| Processes | Yes | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. |
-| Browser | No | Agents browse the web in the background with Kothar's own browser tools, one browser per space, on a profile of Kothar's own or in your own Chrome through the Kothar extension. When a page needs you, or the agent wants to show you something, it opens in a window and the agent carries on when you click Done. |
-| Git | No | A Changes tab for spaces with git folders: branches, changed files, diffs and pull requests, kept current while agents work. |
+| Processes | Yes | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
+| Browser | Yes | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a blue tab group per space, its tabs opened in the background. Until the extension is connected, an agent's browser calls fail and say so. When a page needs you (a sign-in, a CAPTCHA, a payment), or the agent wants to show you something, its tab comes to the front and the agent carries on when you click Done. See [Browser: your own Chrome](#browser-your-own-chrome). |
+| Git | Yes | A Changes tab for spaces with git folders: branches, changed files, diffs and pull requests, kept current while agents work. |
+| Pins | No | Pin messages, yours or the agent's, and find them again in the **Pinned** tab. Agents don't see your pins. |
 | Account rotation | No | When an account hits its usage limit, switch to the next saved account and carry on. |
 | Notes | Yes | Your own Markdown notes, as in Obsidian, global or per space, in a popup over the chat (⌘⇧N). Agents reach them with tools when you ask. |
 | Artifacts | Yes | What agents make for you, such as pages, small apps, diagrams, documents and code files, kept per space with every version, shown sandboxed beside the chat, and all in a library popup (⌘⇧A). |
 | Plan | Yes | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Deep Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work; the Plan tab ticks steps off as the agent goes. Its page in Settings hides the chip, and can stop requiring a tests step. |
 | Reconnect | Yes | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
-| Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. Its page in Settings lists them, turns each on or off, and imports more from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi. Skills from GitHub start off, so you can read them first. |
+| Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. Its page in Settings lists them, each folding out its SKILL.md, with any that agents can't use marked **Invalid** and why, turns each on or off, and imports more from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi, each saying how many skills are new. Skills from GitHub start off, so you can read them first. |
 | Inspector | Yes | A folded **What was sent** row under each of your messages: everything Kothar handed the engine for that turn, labelled. Its **Activity** tab lists what Kothar and extensions did on their own. Its page in Settings sets how many turns each chat keeps. See [Inspector](#inspector). |
-| Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
+| Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
 | MCP servers | Yes | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in its page in Settings; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory keeps its summaries, and cleaning up
@@ -65,19 +62,22 @@ a copy button and **Show in Finder**, and how much disk each mode's summaries ta
 ### Notes
 
 Notes are yours, as in Obsidian: Markdown files you write and keep, global or per space. They open in a popup over the
-chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → Shortcuts**) or **Notes** in the sidebar. Esc
+chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → General → Shortcuts**) or **Notes** in the sidebar. Esc
 closes it.
 
 - **The popup** lists the notes on the left, this space's and global ones, with a search box that searches names,
   descriptions and text. The open note is on the right in a live-preview editor: the Markdown is drawn as it reads, and
-  its marks show only on the line you're editing. It saves as you type.
+  its marks show only on the line you're editing. It saves as you type. Opening the popup from its icon or keys starts
+  with an empty search, with the note you edited last beside the list.
 - **Links:** `[[Another note]]` links to a note by name (`[[Name|shown text]]` shows other text). Click it to open
   that note, or to make it if there's none yet; on the line you're editing, ⌘-click. A note in this space wins over a
   global one of the same name. Under the editor, **Linked from** lists the notes that link to the open one.
-- **Tags:** `#tag` anywhere in a note's text (not in code) tags it. The tags show as a row above the list: click one,
-  or a tag in the editor, to list only the notes that have it, and click it again to show them all.
+- **Tags:** `#tag` anywhere in a note's text (not in code) tags it. The tags show as a row above the list, the six most
+  used with **+N more** for the rest: click one, or a tag in the editor, to list only the notes that have it, and click
+  it again to show them all.
 - **New note** makes an `Untitled` note in this space (**New global** for every space) and asks for its name.
-  **Rename** changes its name and its one-line description; **Delete** asks first.
+  **Rename…** changes its name and its one-line description. **Delete** deletes it at once and offers **Undo**, naming
+  any notes that still link to it, until you do something else or close the popup.
 - **Add to context** puts the open note in this space's **Context → Files**, so the space's agents get it in full
   from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
 - **Global notes** are in `<data folder>/extensions/notes/<name>.md`. **A space's notes** are in
@@ -91,7 +91,8 @@ closes it.
   that name, the agent must say which.
 
 Notes are plain files: you can also open either folder as an Obsidian vault, edit them in any editor, or add a `.md`
-file. A file without the `---` front matter is named after the file. An open popup shows such changes within a couple
+file. A file with no name in its `---` front matter is named after the file, or after its first heading when the file
+name is a slug such as `supplier-call.md`. An open popup shows such changes within a couple
 of seconds.
 
 ### Artifacts
@@ -101,22 +102,26 @@ component, an SVG, a Mermaid diagram, a Markdown document or a code file. Ask fo
 up the settings page") and the agent makes it with a tool instead of pasting it into its reply.
 
 - **Beside the chat:** when an agent makes or updates an artifact, it opens in a panel beside the chat, and a card in
-  the chat opens it again. The panel is also the **Artifacts** tab in the right sidebar. It shows only this space's
-  artifacts (a worker's are its space's); **‹** goes to their list, searchable.
+  the chat opens it again. It shows only this space's artifacts (a worker's are its space's); **← This space** goes to
+  their list, searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
-  Shortcuts**), opens every space's artifacts in a popup over the chat, from any chat, Home too. **⋯** beside the
-  heading picks one space; search finds one by title, description or type. Click one to see it there, and its **⋯ →
-  Open beside chat** moves it into the panel beside the chat you're in.
+  General → Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
+  which keeps none, it opens on all spaces. The heading says which. **⋯** beside it picks **All spaces** or any one
+  space; search finds one by title, description or type. Opened from its icon or keys, it always starts on this space's list.
+  Click one to see it there, and **Open beside chat** moves it into the panel beside the chat you're in.
 - **One artifact:** **Preview** draws it, **Code** shows its source, **Changes** what its latest version changed.
-  **Copy** and **Download** take it out. Its **⋯** has **Open in browser**, **Rename** and **Delete** (every version,
+  **Copy** and **Download** take it out. Its **⋯** has **Open in browser**, **Rename…** and **Delete** (every version,
   after asking).
 - **Versions:** an agent changing an artifact saves a new version and keeps the old ones. **‹ ›** step through them;
   hover the version for what changed and when. **Restore this version** saves an old one as the newest.
+- **Errors:** when a page's script fails, a card above it says so in one line, with the stack trace folded under
+  **Details**. **Fix** sends the error to the agent that made that version; **Dismiss** hides it.
 - **Sandboxed:** an artifact's scripts run, but in a frame of its own. It can't reach Kothar, your token or your
-  files, and it can't load anything from the internet. **Load files from the internet**, under this space's list, lets
-  this space's artifacts load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from
-  a CDN. They still can't fetch data or open WebSockets, but each site they load from sees the request, and a page's
-  script could put data in the addresses it loads.
+  files, and it can't load anything from the internet. **Load files from the internet** lets this space's artifacts
+  load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from a CDN. It's under the
+  library's heading while the library shows this space, and under this space's list beside the chat. Artifacts still
+  can't fetch data or open WebSockets, but each site they load from sees the request, and a page's script could put
+  data in the addresses it loads.
 - **Open in browser** opens the file in your default browser, outside Kothar's sandbox, where it can reach the web as any
   local page can.
 - **Files:** a space's artifacts are in `<data folder>/chats/<space id>/artifacts/<name>/`: `v1.html`, `v2.html`…
@@ -154,7 +159,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   extension names all of its hidden text as prompts, including what it sends models outside your turn (Memory's
   summarizer, Deep Research's planner, workers and writer), so its page lists all of it.
 - **Where it's kept:** in each chat's folder, so it goes when the chat is deleted. Each chat keeps its latest 30 turns
-  (Settings → Inspector → Turns to keep), and text that repeats from turn to turn, such as the instructions, is stored
+  (Settings → Extensions → Inspector → Turns to keep), and text that repeats from turn to turn, such as the instructions, is stored
   once.
 - **Activity:** the **Activity** tab lists what Kothar and its extensions did on their own, outside the agent's tool
   calls, newest first, each labelled with who did it and when:
@@ -184,13 +189,13 @@ Deep Research answers a question from many web sources and writes a report with 
 
 - **Starting one:** turn on the **Deep research** chip beside Attach in a chat's composer. It's off in each chat until you
   turn it on, and stays on until you turn it off: each message you send then goes to research (a plain "thanks" is just
-  answered). Or open **New research** (left sidebar, or **⌘⇧D**) and type a question, or ask the agent to research
-  something in depth; agents have a `deep_research` tool.
+  answered). Or open **Research** (left sidebar, or **⌘⇧D**), click **New research** and type a question, or ask the
+  agent to research something in depth; agents have a `deep_research` tool.
 - **The plan:** first it drafts 3 to 8 sub-questions and the kinds of sources to check, and waits: **Start**, **Edit**
-  (change the sub-questions in the **Research** tab) or **Cancel**. Nothing is searched until you start. Turn off **Ask
+  (change the sub-questions in its card in the chat) or **Cancel**. Nothing is searched until you start. Turn off **Ask
   before starting research** in **Settings → Extensions → Deep Research** to skip this.
 - **The research:** each sub-question goes to a worker, listed under the space while it runs, on your **Searching**
-  models (Settings → Models, a list Deep Research adds) unless you pick another list. Planning models are used only
+  models (Settings → Engines → Models, a list Deep Research adds) unless you pick another list. Planning models are used only
   while Plan is on, since that list is Plan's. Workers use web search and fetch first, and a browser only
   when a page needs one. Each returns findings: a claim, the exact quote that supports it, and the page. Kothar then
   fetches each page itself and keeps a finding only if the quote is on it. A review step then looks for gaps and
@@ -200,10 +205,19 @@ Deep Research answers a question from many web sources and writes a report with 
   kept finding; anything the writer says without one is left out, and the report says how much was. It's saved as an
   artifact if Artifacts is on, else as a note if Notes is on, else as a file in the space's folder, and a card in the chat
   opens it.
-- **The Research tab** lists each space's research, newest first, with its phase ("Researching 2 of 5"), sources read
-  and time so far. **Stop** ends one early, and you still get a report from what was found, marked partial. A finished
-  one opens its report beside the chat in one click; **⋯** shows the evidence (every finding, kept or dropped, with its
-  quote) or deletes it.
+- **Research** in the left sidebar, or **⌘⇧D** (Ctrl+Shift+D elsewhere), opens a popup over the chat on this space's
+  research, newest first, with each one's status and date; **All spaces** lists every space's and Home's, and Home
+  always shows them all. Click a finished one to read its report beside the list, and **Beside chat** keeps it open
+  next to the chat while you go on. A running, failed or stopped one opens its chat at its card. Opened from its icon
+  or keys, it always starts on this space's list; a report you open again comes back where you were reading. Hover a row for its whole question. In a narrow window the popup shows the list, then the report with
+  **‹** and the list's name (**‹ All research**) above it to go back.
+- **New research** says which chat it runs in, where its card shows. Each one starts at the depth set in its settings
+  (**Default in Settings**), as the chip and the agent's tool do; pick another for this one beside it.
+- **Its card** in the chat follows a run: the plan, then its phase ("Researching 2 of 5"), sources read and time so far.
+  **Stop** ends one early, and you still get a report from what was found, marked partial. A finished one's **Open
+  report** opens it beside the chat; **⋯** shows the evidence (every finding, kept or dropped, with its quote) or
+  deletes it. A failed or stopped one has **Run again**, which researches the same question at the same depth with a
+  card of its own (its row in Research has it too); when the error names a place in Settings, a link opens it.
 - **Limits:** depth sets how far it goes: Quick (about 3 sub-questions, up to 4 workers and 12 sources), Standard (4 to 6,
   10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Workers per research** and **Sources per
   research** in its settings lower those limits for every depth (left empty, each depth keeps its own; a number above a
@@ -216,8 +230,9 @@ Deep Research answers a question from many web sources and writes a report with 
 
 Engines retry short drops on their own. When a drop lasts longer, the turn ends with an error, and Reconnect takes over:
 
-- The chat shows **waiting**, with "Offline: will continue when the connection is back" above the composer. A
-  worker's bar shows in its space too, and the worker doesn't report to its lead yet.
+- The chat shows **waiting**, with a bar above the composer that says when it checks again and when it gives up, such
+  as "Offline. Checking again in 40 s (gives up at 6:30 PM)". A worker's bar shows in its space too, and the worker
+  doesn't report to its lead yet.
 - Kothar checks whether the engine's API answers after 5 seconds, then twice as long each time, up to every 5 minutes.
   Once it answers, the chat continues the turn where it stopped, with its memory.
 - An overloaded or unavailable service (errors like 529 or 503) waits the same way, without the network check.
@@ -238,7 +253,7 @@ or the address of a remote server (Streamable HTTP, or SSE for an address ending
 - **Kothar is the only MCP client.** Kothar starts or reaches each server itself, and offers its tools to the chat's
   agent through Kothar's own MCP server, named `<server>__<tool>` (such as `github__create_issue`). Claude Code,
   Codex, OpenCode and pi all get them the same way, and none of them is handed the server or its keys.
-- **Off until you turn it on.** A server runs nothing until you switch it on. A server that runs on your Mac shows the
+- **Off until you turn it on.** A server runs nothing until you switch it on: **Add** says so beside it. A server that runs on your Mac shows the
   exact command and who publishes it (**official**, or **community** for one its maker didn't publish) and asks before
   it's turned on.
 - **Keys** (API keys and tokens) are kept in `extensions/mcp/secrets.json` in your garage, readable by you only. They're
@@ -251,15 +266,18 @@ or the address of a remote server (Streamable HTTP, or SSE for an address ending
   uses PKCE, a resource indicator and a state check. The sign-in is kept with your keys in `secrets.json` and refreshed
   before it expires. If the server refuses a refresh, the card says **Needs sign-in**. **Sign out** forgets it. A server
   that doesn't let other apps register (as GitHub's and Slack's don't) says so: use a token for it instead.
-- **Permissions.** Each call to a server's tool shows Kothar's permission card in the chat. A server's **⋯** menu can
-  let its read-only tools run without asking, or all its tools; the Activity records which rule answered. A read-only
+- **Permissions.** Each call to a server's tool shows Kothar's permission card in the chat. A server's **Ask before
+  calls** picker (**Every call**, **All but read-only**, **Never**) can let its read-only tools run without asking, or
+  all its tools; the Activity records which rule answered. A read-only
   turn (Plan) refuses tools that aren't marked read-only.
-- **Where it's on.** Each server is on for all spaces or the ones you tick in its **⋯** menu. A chat's **MCP** tab turns
-  one off for that chat alone. Changes count from the chat's next message, since the engine lists tools once per
+- **Where it's on.** Each server's **Spaces** picker puts it in all spaces, or in the chosen spaces listed under it. A
+  chat's **MCP** tab turns one off for that chat alone, and a failing server there says what failed, with **Fix in
+  Settings**. Changes count from the chat's next message, since the engine lists tools once per
   message; a tool switched off is refused at once.
 - **Running.** A server starts the first time it's needed and stops after it's been idle a while (10 minutes; change it
   on the page). If it crashes, the next call starts it again after a short pause; after 5 crashes in a row it stays
-  stopped until you press **Restart**. **Test connection** starts it, lists its tools and stops it.
+  stopped until you press **Restart**. **Test connection** starts it, lists its tools and stops it; what it found
+  shows in the server's card, by the button.
 - **Activity.** The Inspector's Activity lists each server start, stop, crash and failure, and each tool call with its
   server, input, result and time, and each sign-in started, finished, failed, refreshed or signed out (never a token).
 - **Many tools cost tokens.** Every tool's description is sent with every message. Past 60 tools across your servers,
@@ -318,8 +336,8 @@ certificate errors, asks you with a card showing the command. Uploading a file a
 Community extensions have a master switch, and it starts **off**. While it's off, no community extension runs, whatever
 its own switch says.
 
-1. Open **Settings → Community hub**.
-2. Turn on the **Community extensions** switch.
+1. Open **Settings → Extensions**.
+2. Under **Community**, turn on the **Community extensions** switch.
 3. Kothar shows what that means. Read it, then confirm.
 
 You can still browse and install extensions while the switch is off. They just won't run.
@@ -328,8 +346,11 @@ You can still browse and install extensions while the switch is off. They just w
 
 The **Marketplace** opens in its own window. To open it:
 
-- Click **Browse…** in **Settings → Community hub** or **Settings → Appearance**. It always opens on **All**.
-- Or give it a shortcut in **Settings → Shortcuts**. It has none by default.
+- Press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux). Change it in **Settings → General → Shortcuts**.
+- Or type "marketplace", "extensions" or "themes" in **⌘O** search and press Enter.
+- Or click **Browse…** in **Settings → Extensions**, beside the Marketplace switch, or in **Settings → Appearance**.
+
+It always opens on **All**.
 
 The window has a search box and filters at the top: **All**, **Themes** or **Extensions**, and **Everything**,
 **Installed** or **Updates available**. Pick an entry in the list to see its details on the right: its versions, its
@@ -342,9 +363,12 @@ computer" or "Reads your chats". If you confirm, it downloads the extension from
 
 ### Turn an extension on
 
-1. In **Settings → Community hub**, flip the extension's own switch.
-2. Kothar shows where the extension comes from and what it says it uses. Confirm.
-3. A notice appears: **Restart Kothar to apply**, with a **Restart** button. Click it.
+1. In the Marketplace, pick the extension and click **Turn on…**. Or, in **Settings → Extensions**, under **Community**,
+   flip its own switch.
+2. Kothar shows where the extension comes from and what it says it uses. If **Community extensions** is off, the same
+   confirm says so and turns it on too. Confirm.
+3. The Marketplace says **Starts when Kothar restarts**, beside a **Restart** button, and Settings shows **Restart Kothar
+   to apply**. Click **Restart**.
 
 Extensions load when Kothar starts, so turning one on, turning it off, or updating it takes a restart. If chats are
 running, Kothar asks before restarting, since a restart stops them. When Kothar runs from source (`npm run dev`), it
@@ -380,7 +404,7 @@ Extensions that were already on when Kothar started keeping approvals are approv
 
 ### Install from a folder
 
-**Install from folder…**, in the Marketplace window, copies an extension or a theme from a folder on your computer,
+**Install from folder…**, under **⋯** in the Marketplace window's header, copies an extension or a theme from a folder on your computer,
 without publishing anything. It's how you try your own extension before you share it.
 
 - **An extension:** a folder with `manifest.json` and a built `main.mjs`.
@@ -391,7 +415,7 @@ your extension, build it again and press **Reinstall** to copy it again, then re
 
 ### Uninstall
 
-Click **Uninstall** on the extension's row in **Settings → Community hub**, or on its entry in the Marketplace. Kothar
+Click **Uninstall** on the extension's row in **Settings → Extensions**, or on its entry in the Marketplace. Kothar
 deletes the extension's code. Files the extension saved for itself stay in your garage, in `extensions/<id>/`.
 
 ## The risks

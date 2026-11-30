@@ -18,6 +18,7 @@ import {
   type ChatInfo,
   type ClientMessage,
   type ContextItem,
+  type ContextRestore,
   type ContextSection,
   type CopyChange,
   type CoreMessage,
@@ -30,6 +31,8 @@ import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { messageOf } from './util.ts'
+import { AgentsChanged } from './context.ts'
+import { plainFsError } from './fs-errors.ts'
 import type { Workers } from './workers.ts'
 import type { GroupActions, Groups } from './groups.ts'
 import type { EngineTools } from './engine-tools.ts'
@@ -64,6 +67,7 @@ export type ProtocolDeps = {
 
   // Turns
   sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean) => void
+  retryFailed: (chat: Chat, entry: number) => void
   deleteMessage: (chat: Chat, entry: unknown) => void
   editMessage: (chat: Chat, entry: unknown, text: unknown) => void
   undoMessage: (chat: Chat, entry: unknown) => CoreMessage
@@ -74,7 +78,7 @@ export type ProtocolDeps = {
 
   // Context
   contextItems: (chat: Chat) => ContextItem[]
-  addContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
+  addContext: (chat: Chat, section: 'folders' | 'files', path: unknown, restore?: ContextRestore) => void
   removeContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
   setContext: (chat: Chat, path: unknown, enabled: boolean) => void
   setFolderMode: (chat: Chat, path: unknown, mode: unknown) => void
@@ -82,8 +86,8 @@ export type ProtocolDeps = {
   copyBack: (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => Promise<number>
   // A worker's changes, waiting on its space: Merge, Squash, Discard or Keep (worker-checkouts.ts).
   reviewWorker: (space: Chat, workerId: string, action: ReviewAction) => Promise<string>
-  writeContext: (chat: Chat, text: string) => void
-  writeInstructions: (text: string) => void
+  writeContext: (chat: Chat, text: string, base?: string) => void
+  writeInstructions: (text: string, base?: string) => void
   setContextDefault: (section: ContextSection, enabled: boolean) => void
 
   // Settings
@@ -108,7 +112,7 @@ export type ProtocolDeps = {
   // Extensions
   extensionFor: (id: string) => Extension
   extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
-  openPanel: (chat: Chat, extensionId: unknown, panelId: unknown) => void
+  openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
   panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
   panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
   setSpaceValue: (extension: Extension, chat: Chat, key: string, value: unknown) => void
@@ -165,7 +169,12 @@ export function openProtocol(deps: ProtocolDeps) {
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>
       deps.moveChat(chatFor(message.chatId), message.pinned === true, message.index, message.group),
-    'group.create': (message) => void deps.groupActions.create(message.name, message.chatId),
+    'group.create': (message) =>
+      void deps.groupActions.create(message.name, message.chatId, message.restore && {
+        id: message.restore.id,
+        index: message.restore.index,
+        chatIds: Array.isArray(message.restore.chatIds) ? message.restore.chatIds : [],
+      }),
     'group.rename': (message) => deps.groups.rename(message.groupId, message.name),
     'group.move': (message) => deps.groups.move(message.groupId, message.index),
     'group.delete': (message) => deps.groupActions.remove(message.groupId),
@@ -232,7 +241,11 @@ export function openProtocol(deps: ProtocolDeps) {
       const chat = chatFor(message.chatId)
       const removed = chat.queue.find((q) => q.id === message.id)
       if (!removed) return
-      if (removed.steering) throw new Error('That message is already with the engine, so it can no longer be taken back')
+      if (removed.steering) {
+        if (!removed.takeBack || !chat.session?.unsteer) throw new Error('That message is already with the engine, so it can no longer be taken back')
+        ;(chat.takenBack ??= new Map()).set(removed.id, removed)
+        return chat.session.unsteer(removed.id)
+      }
       for (const { path } of removed.attachments ?? []) rmSync(path, { force: true })
       return deps.setQueue(chat, chat.queue.filter((q) => q !== removed))
     },
@@ -240,6 +253,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'chat.editMessage': (message) => deps.editMessage(chatFor(message.chatId), message.entry, message.text),
     'chat.undoMessage': (message, reply) => reply(deps.undoMessage(chatFor(message.chatId), message.entry)),
     'chat.interrupt': (message) => deps.interrupt(chatFor(message.chatId), message.force === true),
+    'chat.retry': (message) => deps.retryFailed(chatFor(message.chatId), Number(message.entry)),
     'permission.respond': (message) =>
       deps.respond(chatFor(message.chatId), message.requestId, message.allow === true, message.trustHost),
     'question.respond': (message) => deps.answer(chatFor(message.chatId), message.requestId, message.answers),
@@ -250,7 +264,8 @@ export function openProtocol(deps: ProtocolDeps) {
       reply({ type: 'chat.context', chatId: chat.info.id, items: deps.contextItems(chat) })
       return reply(deps.extensionsOf(chat))
     },
-    'context.add': (message) => deps.addContext(chatFor(message.chatId), addable(message.section), message.path),
+    'context.add': (message, reply) =>
+      answered(message.requestId, reply, () => deps.addContext(chatFor(message.chatId), addable(message.section), message.path, message.restore)),
     'context.remove': (message) => deps.removeContext(chatFor(message.chatId), addable(message.section), message.path),
     'context.set': (message) => deps.setContext(chatFor(message.chatId), message.path, message.enabled === true),
     'context.folderMode': (message) => deps.setFolderMode(chatFor(message.chatId), message.path, message.mode),
@@ -274,14 +289,16 @@ export function openProtocol(deps: ProtocolDeps) {
         },
       )
     },
-    'context.write': (message) => {
-      if (typeof message.text !== 'string') throw new Error('Context text is missing')
-      return deps.writeContext(chatFor(message.chatId), message.text)
-    },
-    'instructions.write': (message) => {
-      if (typeof message.text !== 'string') throw new Error('Instructions text is missing')
-      return deps.writeInstructions(message.text)
-    },
+    'context.write': (message, reply) =>
+      answered(message.requestId, reply, () => {
+        if (typeof message.text !== 'string') throw new Error('Context text is missing')
+        deps.writeContext(chatFor(message.chatId), message.text, optionalString(message.base))
+      }),
+    'instructions.write': (message, reply) =>
+      answered(message.requestId, reply, () => {
+        if (typeof message.text !== 'string') throw new Error('Instructions text is missing')
+        deps.writeInstructions(message.text, optionalString(message.base))
+      }),
     'context.setDefault': (message) => {
       if (!CONTEXT_SECTIONS.includes(message.section)) {
         throw new Error(`Unknown context section "${message.section}"`)
@@ -290,7 +307,7 @@ export function openProtocol(deps: ProtocolDeps) {
     },
 
     // Extensions in a chat
-    'extension.panel.get': (message) => deps.openPanel(chatFor(message.chatId), message.extension, message.panel),
+    'extension.panel.get': (message) => deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true),
     'extension.panel.action': (message) => {
       const chat = chatFor(message.chatId)
       deps.panelOf(chat, message.extension, message.panel)
@@ -325,7 +342,14 @@ export function openProtocol(deps: ProtocolDeps) {
       await deps.acpAgents.save(message.agent)
     },
     'acpAgent.remove': (message) => deps.acpAgents.remove(String(message.engine)),
-    'workFolder.set': (message) => deps.setWorkFolder(message.path),
+    'workFolder.set': (message) => {
+      try {
+        deps.setWorkFolder(message.path)
+      } catch (error) {
+        const plain = plainFsError(error, String(message.path))
+        throw plain ? new Error(`${plain} Pick a folder Kothar can write to.`) : error
+      }
+    },
     'permission.setDefault': (message) => deps.setPermissionDefault(message.name, message.enabled === true),
     'permission.setSshHosts': (message) => deps.setSshHostsDefault(message.hosts),
     'terminal.set': (message) => deps.setTerminal(message.terminal),
@@ -494,7 +518,19 @@ export function openProtocol(deps: ProtocolDeps) {
 }
 
 const optionalText = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+const optionalString = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
+// With a requestId, the sender hears context.reply (done, or the error) instead of a thrown global error.
+function answered(requestId: unknown, reply: Reply, run: () => void) {
+  if (typeof requestId !== 'string' || !requestId) return run()
+  try {
+    run()
+  } catch (error) {
+    const current = error instanceof AgentsChanged ? { current: error.current } : {}
+    return reply({ type: 'context.reply', requestId, error: messageOf(error), ...current })
+  }
+  reply({ type: 'context.reply', requestId })
+}
 
 const addable = (section: unknown) => {
   if (section !== 'folders' && section !== 'files') {
@@ -504,4 +540,4 @@ const addable = (section: unknown) => {
 }
 
 // What the Marketplace's handlers answer while its switch is off.
-const MARKETPLACE_OFF = 'The Marketplace is off. Turn it on in Settings → Community hub or in Get started.'
+const MARKETPLACE_OFF = 'The Marketplace is off. Turn it on in Settings → Community extensions or in Get started.'

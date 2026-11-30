@@ -6,6 +6,7 @@ import { useEffect } from 'react'
 import type { ExtensionAction } from '@kothar/extension-api'
 import type { ClientMessage, NoteViewInfo } from '@kothar/core/shared'
 import { ExtensionViewer } from '../extension-view.tsx'
+import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
 import { noteViewKey, type PanelView } from '../state.ts'
 
 type Props = {
@@ -23,6 +24,7 @@ type Props = {
 const BOX = 'w-full max-w-560 min-w-0 rounded-lg border bg-bg px-12 py-10 text-left shadow-raised'
 
 export function NoteView({ chatId, extension, view, text, offered, views, connected, send }: Props) {
+  const icon = useExtensionIcon(extension)
   const drawn = offered?.some((v) => v.extension === extension && v.id === view.id) === true
   const { id, key } = view
   useEffect(() => {
@@ -39,8 +41,21 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
   const shown = views?.[noteViewKey(chatId, extension, id, key)]
   const act = (action: ExtensionAction) => send({ type: 'extension.noteView.action', chatId, extension, noteView: id, key, action })
   return (
-    <div className={BOX} data-note-view={`${extension}:${id}`}>
-      <ExtensionViewer view={shown?.view} error={shown?.error} act={act} extension={extension} />
+    <div className={`${BOX} flex items-start gap-10`} data-note-view={`${extension}:${id}`}>
+      {icon && (
+        <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
+          <PanelIcon icon={icon} title={extension} />
+        </span>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ExtensionViewer
+          view={shown?.view}
+          error={shown?.error}
+          act={act}
+          extension={extension}
+          retry={() => send({ type: 'extension.noteView.get', chatId, extension, noteView: id, key })}
+        />
+      </div>
     </div>
   )
 }

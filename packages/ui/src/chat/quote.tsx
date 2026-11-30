@@ -1,9 +1,11 @@
 // Quote: selecting text in the transcript shows a small Quote button above it; clicking puts the text in the message
 // box as a Markdown blockquote, to reply to that part.
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { m } from 'motion/react'
 import { MOTION } from '../controls.tsx'
+import { Keys } from '../shortcuts-page.tsx'
+import { isMac, useBindings, useShortcuts } from '../shortcuts.ts'
 
 // Gap between the selection and the button, and the least the button keeps from the window's edges.
 const GAP_PX = 6
@@ -56,19 +58,40 @@ function selectedIn(within: HTMLElement | null) {
   const text = selection.toString()
   if (!text.trim()) return undefined
   const range = selection.getRangeAt(0)
+  const endsOnLink = !!elementOf(range.endContainer)?.closest('[data-file-link]')
   const rects = typeof range.getClientRects === 'function' ? [...range.getClientRects()].filter((r) => r.width || r.height) : []
   const box = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : undefined
-  return { text, first: rects[0] ?? box, last: rects.at(-1) ?? box, box }
+  return { text, first: rects[0] ?? box, last: rects.at(-1) ?? box, box, endsOnLink }
 }
 
-/** Above the selection's first line, centred on it; below its last line when there's no room above. Kept in the window. */
+const DIALOG = '[role="dialog"], [role="alertdialog"]'
+const dialogShown = () => typeof document !== 'undefined' && !!document.querySelector(DIALOG)
+
+const watchDialogs = (changed: () => void) => {
+  const observer = new MutationObserver(changed)
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role'] })
+  return () => observer.disconnect()
+}
+const watchNothing = () => () => {}
+
+/** Whether a dialog or popup is open over the window, watched as they mount into the page while watch is on. */
+function useDialogShown(watch: boolean) {
+  return useSyncExternalStore(watch ? watchDialogs : watchNothing, () => watch && dialogShown(), () => false)
+}
+
+/**
+ * Above the selection's first line, centred on it; below its last line when there's no room above, or when asked
+ * (a selection ending on a file link, whose hint shows above it). Kept in the window.
+ */
 export function placeQuote(
   first: { top: number; left: number; width: number },
   last: { bottom: number; left: number; width: number },
   size: { width: number; height: number },
   view: { top: number; width: number; height: number },
+  preferBelow = false,
 ): Place {
-  const below = first.top - GAP_PX - size.height < view.top + EDGE_PX
+  const roomBelow = last.bottom + GAP_PX + size.height <= view.height - EDGE_PX
+  const below = (preferBelow && roomBelow) || first.top - GAP_PX - size.height < view.top + EDGE_PX
   const line = below ? last : first
   const half = size.width / 2
   const x = Math.min(Math.max(line.left + line.width / 2, EDGE_PX + half), view.width - EDGE_PX - half)
@@ -94,7 +117,10 @@ type Props = {
   quote: (text: string) => void
 }
 
-/** The floating Quote button. Lives in a portal, fixed to the window, so the transcript's transforms can't move it. */
+/**
+ * The floating Quote button, and the Quote shortcut while it shows. Lives in a portal, fixed to the window, so the
+ * transcript's transforms can't move it. Hidden while a dialog or popup is open.
+ */
 export function QuoteSelection({ within, enabled, quote }: Props) {
   const [found, setFound] = useState<ReturnType<typeof selectedIn>>()
   const [size, setSize] = useState(GUESS)
@@ -159,11 +185,20 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
   const view = { top: list?.top ?? 0, bottom: list?.bottom ?? window.innerHeight }
   // The selection scrolled out of the transcript: no button until it's back.
   const outOfView = !!(found?.box && list && list.height && (found.box.bottom < view.top || found.box.top > view.bottom))
-  const shown = enabled && found && !outOfView
+  const covered = useDialogShown(!!(enabled && found))
+  const shown = enabled && found && !outOfView && !covered
   const place =
     shown && found.first && found.last
-      ? placeQuote(found.first, found.last, size, { top: view.top, width: window.innerWidth, height: window.innerHeight })
+      ? placeQuote(found.first, found.last, size, { top: view.top, width: window.innerWidth, height: window.innerHeight }, found.endsOnLink)
       : { x: EDGE_PX + size.width / 2, y: EDGE_PX, below: false }
+  const keys = useBindings().quote ?? null
+  const quoteNow = () => {
+    const text = selectedIn(within.current)?.text ?? found?.text
+    setFound(undefined)
+    window.getSelection()?.removeAllRanges()
+    if (text) quote(text)
+  }
+  useShortcuts({ quote: shown ? quoteNow : undefined })
 
   // It fades in but goes at once: it never lingers over text the user has moved on to.
   return createPortal(
@@ -177,17 +212,14 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
         data-below={place.below || undefined}
         // Keeps the selection (and the focus) where they are, so the click still has the text.
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          const text = selectedIn(within.current)?.text ?? found.text
-          setFound(undefined)
-          window.getSelection()?.removeAllRanges()
-          quote(text)
-        }}
+        aria-keyshortcuts={keys ? keys.replace('Mod', isMac() ? 'Meta' : 'Control') : undefined}
+        onClick={quoteNow}
         initial={MOTION.pop.initial}
         animate={MOTION.pop.animate}
       >
         <QuoteIcon />
         Quote
+        {keys && <Keys binding={keys} />}
       </m.button>
     ),
     document.body,

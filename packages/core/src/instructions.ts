@@ -26,6 +26,12 @@ export const WORKER_CHECKOUT_RULES =
   "changes aren't in the space's branch until they're reviewed and merged after your report. Commit your work there " +
   "with clear messages; anything left uncommitted is committed for you when it's merged."
 
+// A worker's chat closes once its lead has its reply, so a worker that ends its turn to wait is never woken.
+export const WORKER_END_RULES =
+  'Your reply at the end of this turn is your report to your lead, and then this chat closes. Nothing wakes it ' +
+  'again: not a process ending, not CI finishing, not a message. So wait for tests, builds and checks in the ' +
+  'foreground, and end your turn only when your report is final.'
+
 export const NO_COMMITS_RULES =
   "These git folders have no commits yet, so Kothar hasn't checked them out: use them as the folder modes below " +
   'say. Each is checked out in your work folder from the first message after its first commit:'
@@ -59,6 +65,8 @@ export type InstructionParts = {
   memory: string[]
   // A worker's view of its parent's memory, frozen at launch.
   parentView?: string
+  // A chat below another, for one task.
+  worker?: boolean
   setup?: { name: string; instructions?: string }
   // The chat's context items, in order; only enabled ones count.
   items: ContextItem[]
@@ -88,7 +96,7 @@ export type InstructionSection = {
 }
 
 export const instructionSections = (parts: InstructionParts): InstructionSection[] => {
-  const { role, workDir, checkouts, folders, toolbox, extensions, workers, memory, parentView, setup, items } = parts
+  const { role, workDir, checkouts, folders, toolbox, extensions, workers, memory, parentView, worker, setup, items } = parts
   const core = (label: string, text: string): InstructionSection => ({ source: 'core', label, text })
   const from = (extension: string | undefined, label: string, text: string): InstructionSection =>
     extension ? { source: 'extension', label, text, extension } : core(label, text)
@@ -120,6 +128,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
       ? [{ ...core('Workers: when to start workers', workers), settings: `${WORKERS_PROMPT.page}#prompt-${WORKERS_PROMPT.page}-${WORKERS_PROMPT.id}` }]
       : []),
     ...memory.map((text) => from(parts.sources?.memory, 'How to read the memory', text)),
+    ...(worker ? [core('When your turn ends', WORKER_END_RULES)] : []),
     ...(parentView ? [core("Parent chat's memory at launch", `Your parent chat's memory when it started you:\n\n${parentView}`)] : []),
     // The setup's instructions come just before the context items, so the user's own AGENTS.md files read last.
     ...(setup?.instructions

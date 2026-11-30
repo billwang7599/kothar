@@ -114,7 +114,7 @@ describe('the tool row', () => {
     )
   const open = () => act(() => container.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
 
-  test('a Kothar tool shows its label, its real name, and when open its full arguments and output', () => {
+  test('a Kothar tool shows its label, and when open its real name, full arguments and output', () => {
     render({
       kind: 'tool',
       toolId: 't1',
@@ -127,8 +127,9 @@ describe('the tool row', () => {
     const row = container.querySelector('button[aria-expanded]')!
     expect(row.textContent).toContain('Sent message to Fix login')
     expect(row.textContent).toContain('Rebase please')
-    expect(container.querySelector('[data-testid="tool-real-name"]')?.textContent).toBe('mcp__kothar__send_message')
+    expect(row.textContent).not.toContain('mcp__kothar__send_message')
     if (row.getAttribute('aria-expanded') !== 'true') open()
+    expect(container.querySelector('[data-testid="tool-real-name"]')?.textContent).toBe('mcp__kothar__send_message')
     expect(container.querySelector('[data-testid="tool-arguments"]')?.textContent).toBe(
       '{\n  "chatId": "w1",\n  "text": "Rebase please"\n}',
     )

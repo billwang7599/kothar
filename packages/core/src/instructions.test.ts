@@ -25,7 +25,7 @@ describe('buildInstructions', () => {
       folders: [
         { path: '/docs', mode: 'edit' },
         { path: '/ref', mode: 'readOnly' },
-        { path: '/garage/x', mode: 'readOnly', blocked: "it holds Kothar's own data" },
+        { path: '/garage/x', mode: 'readOnly', blocked: "inside Kothar's data folder (~/garage)" },
       ],
       extensions: ['EXTENSION ONE', 'EXTENSION TWO'],
       workers: 'WORKERS',
@@ -39,7 +39,7 @@ describe('buildInstructions', () => {
       `${WRITE_RULES}\nYour work folder: /work/space\n${BROWSER_LAUNCH_RULES}`,
       `${CHECKOUT_RULES}\n- /code/a: /work/space/a (branch space/a)\n- /code/b: /work/space/b (branch space/b)`,
       `${FOLDER_RULES}\n- /docs: Edit in place. Write in it directly.\n- /ref: Read only.\n` +
-        "- /garage/x: Read only, since it holds Kothar's own data.",
+        "- /garage/x: Read only: inside Kothar's data folder (~/garage).",
       FILE_RULES,
       'EXTENSION ONE',
       'EXTENSION TWO',

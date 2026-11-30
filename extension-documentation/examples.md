@@ -1,8 +1,3 @@
----
-title: Examples
-description: How three built-in extensions - Home, Processes and Account rotation - plus Browser use the extension API.
----
-
 # Examples
 
 Kothar's built-in extensions use only the public extension API, the same one community extensions use. So they're good
@@ -73,9 +68,12 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
   `host.space(caller.id)`, so a lead and its workers share one list.
 - **`host.spawn`** with `chat` set runs each command sandboxed as the space's own commands are. `onOutput` collects
   the output; `onExit` records how it ended and writes a `host.note` that opens the panel.
-- **`panels`**: a Processes tab. `shown` hides it until the space has run something. `render` builds a `list` of
-  processes, each with a status `dot`, an uptime in `since` and a link to its address, plus a `code` view of the
-  selected one's output with `follow: true`. Buttons send `stop`, `restart` and `terminal` actions to `onAction`.
+- **`panels`**: a Processes tab and a `placement: 'popup'` panel for one process's output. `shown` hides the tab
+  until the space has run something. Its `render` builds a `list` of processes, each with a status `dot`, an uptime in
+  `since` and a link to its address; a row's `popup` opens the output panel, a `code` view with `follow: true`. Both
+  send the same `stop`, `restart` and `terminal` actions to one `onAction`.
+- **`onStop`** marks what Kothar's quitting stopped and saves the list; **`onStart`** reads it back, so after a restart
+  the tab lists those processes with **Run again** and one note per space says so. Nothing starts again on its own.
 - **`host.refresh`**, throttled, redraws the panel as output arrives.
 - **`host.storage.dir`** holds each process's log file.
 - **`onChatArchived`** and **`onChatRemoved`** stop a space's processes when it's archived or deleted.
@@ -87,8 +85,9 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
 
 [Source](https://github.com/billwang7599/kothar/blob/main/extensions/account-rotation/index.ts)
 
-Account rotation switches to the next saved account when a turn hits its usage limit. It's one setting and one hook,
-`onLimitReached`:
+Account rotation switches to the next saved account when a turn hits its usage limit. Its Settings page
+(`settingsView`) lists `host.accounts` for each engine, and keeps which ones are on and their order in
+`host.storage`. The work is one hook, `onLimitReached`:
 
 1. `host.accounts(limit.engine)` lists the engine's saved accounts.
 2. It picks the next account that isn't limited, and calls `host.useAccount`. On engines where each account signs in
@@ -145,7 +144,7 @@ through a Chrome extension of Kothar's, a tab group per space. Parts worth copyi
   (`safety.ts`): browser-wide and cookie commands are refused, page reads and interaction run, and the rest ask the
   user with [`host.requestPermission`](reference/host.md), which shows the method and its parameters.
 - **A tool that waits for the user.** `ask_user_in_browser` brings the agent's tab to the front in the user's Chrome,
-  then calls [`host.wait`](reference/host.md#waiting-for-the-user) with **Show tab** and **Done** buttons and waits.
+  then calls [`host.wait`](reference/host.md#waiting-for-the-user-wait) with **Show tab** and **Done** buttons and waits.
   The user signs in there themselves; `onWaitAction` ends the wait and the tool returns the open tabs. Hand-offs in a
   space queue, so the user is asked one thing at a time.
 - **A settings page that walks through setup.** `settingsView` shows whether the Chrome extension is connected, the

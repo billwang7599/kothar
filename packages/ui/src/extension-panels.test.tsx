@@ -99,13 +99,13 @@ function render(
   )
 }
 
-const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name) as HTMLElement
+const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.getAttribute('aria-label') === name) as HTMLElement
 const button = (name: string) =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name)) as HTMLButtonElement
 
 test("an extension's panel is a tab beside Kothar's own, and asks the core for its view when opened", () => {
   render()
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual([
     'General',
     'Context',
     'Changes',
@@ -139,7 +139,7 @@ test('the view is drawn with Kothar controls, and its actions go back to the ext
 test("a render error shows in the panel; a tab the chat doesn't have falls back to Context", () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
   render({ [panelKey('space', 'git', 'changes')]: { error: 'git is missing' } })
-  expect(host.querySelector('[role="tabpanel"]')!.textContent).toBe('git is missing')
+  expect(host.querySelector('[role="tabpanel"]')!.textContent).toBe('ChangesCouldn’t show Changes.Detailsgit is missingRetry')
   localStorage.setItem('kothar.panelTab', 'extension:gone/panel')
   render()
   expect(tab('Context').getAttribute('aria-selected')).toBe('true')
@@ -157,7 +157,7 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
     commands: [],
   }).extensionUi
   render({}, leftOut)
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['General', 'Context'])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
   expect(tab('Context').getAttribute('aria-selected')).toBe('true')
   act(() => tab('General').click())
   expect(button('Refresh')).toBeUndefined()

@@ -1,0 +1,239 @@
+// @vitest-environment jsdom
+import { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ClientMessage, PanelTab } from '@kothar/core/shared'
+import { PermissionPrompt } from './chat/permission.tsx'
+import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
+import { INBOX_ID, INBOX_TARGET, inboxEntries, inboxLabel, openNotice, toggleInbox } from './inbox.ts'
+import { LeftSidebar } from './left-sidebar.tsx'
+import { reloadLaunchers } from './launchers.ts'
+import { deliver } from './notifications.ts'
+import { reloadSides } from './panel-sides.ts'
+import { currentPopup, openPopup } from './panel-tab.ts'
+import { reloadShortcuts, shortcutActions, useShortcuts } from './shortcuts.ts'
+import type { ChatView, Permission } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+const chat = (id: string, over: Partial<ChatView> = {}): ChatView => ({
+  id,
+  name: id,
+  folders: [],
+  files: [],
+  engine: 'fake',
+  archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  status: 'idle',
+  items: [],
+  draft: '',
+  queue: [],
+  ...over,
+})
+const ask = (requestId: string, outcome: Permission['outcome'] = 'pending'): Permission => ({
+  requestId,
+  name: 'Bash',
+  toolKind: 'shell',
+  summary: 'ls -la',
+  input: {},
+  outcome,
+})
+const waiting = (id: string, requestId: string, name = id) =>
+  chat(id, { name, status: 'waiting', items: [{ kind: 'text', text: 'Listing first.' }, { kind: 'permission', ...ask(requestId) }] })
+const answered = (c: ChatView, outcome: Permission['outcome']): ChatView => ({
+  ...c,
+  status: 'running',
+  items: c.items.map((i) => (i.kind === 'permission' ? { ...i, outcome } : i)),
+})
+
+let root: Root
+let host: HTMLDivElement
+let sent: ClientMessage[]
+
+beforeEach(() => {
+  localStorage.clear()
+  reloadSides()
+  reloadLaunchers()
+  reloadShortcuts()
+  openPopup(null)
+  sent = []
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+})
+
+const wrap = (node: React.ReactNode) => (
+  <LazyMotion features={domAnimation} strict>
+    <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
+      <Tooltip.Provider delayDuration={0}>{node}</Tooltip.Provider>
+    </MotionConfig>
+  </LazyMotion>
+)
+
+// The app in small: the open chat's card where the chat shows it, and the Inbox over it.
+function App({ chats, start }: { chats: ChatView[]; start: string }) {
+  const [selected, select] = useState(start)
+  const open = chats.find((c) => c.id === selected)!
+  const card = open.items.find((i) => i.kind === 'permission')
+  return wrap(
+    <>
+      <button type="button">Opener</button>
+      <main data-testid="chat" data-open={selected}>
+        {card?.kind === 'permission' && (
+          <PermissionPrompt permission={card} chat={open} connected send={(m) => sent.push(m)} />
+        )}
+      </main>
+      <InboxPopup chats={chats} selectedId={selected} connected send={(m) => sent.push(m)} select={select} />
+    </>,
+  )
+}
+const render = (chats: ChatView[], start = chats[0]!.id) => act(() => root.render(<App chats={chats} start={start} />))
+const popup = () => document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)
+const inChat = () => host.querySelector<HTMLElement>('[data-testid="chat"]')!
+// Lets a closing popup's exit finish.
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+const buttonIn = (el: ParentNode, name: string) =>
+  [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name)
+
+test('answering in the Inbox resolves the chat’s card too, with one respond sent', () => {
+  vi.useFakeTimers()
+  const a = waiting('a', 'r1', 'Payments')
+  render([a])
+  act(() => openPopup(INBOX_ID))
+  act(() => buttonIn(popup()!, 'Approve')!.click())
+  expect(sent).toEqual([{ type: 'permission.respond', chatId: 'a', requestId: 'r1', allow: true }])
+  render([answered(a, 'allowed')])
+  expect(buttonIn(inChat(), 'Approve')).toBeUndefined()
+  expect(popup()!.querySelector('[data-inbox-entry]')).toBeNull()
+  const folded = popup()!.querySelector('[data-inbox-folded]')!
+  expect(folded.textContent).toContain('Approved')
+  expect(folded.closest('section')!.querySelector('h3')!.textContent).toBe('Payments')
+  act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
+  expect(popup()!.querySelector('[data-inbox-folded]')).toBeNull()
+  expect(popup()!.textContent).toContain('Nothing needs you.')
+})
+
+test('answering in the chat takes the card out of the Inbox, with one respond sent', () => {
+  const a = waiting('a', 'r1')
+  render([a])
+  act(() => openPopup(INBOX_ID))
+  act(() => buttonIn(inChat(), 'Deny')!.click())
+  expect(sent).toEqual([{ type: 'permission.respond', chatId: 'a', requestId: 'r1', allow: false }])
+  render([answered(a, 'denied')])
+  expect(popup()!.querySelector('[data-inbox-entry]')).toBeNull()
+  expect(popup()!.querySelector('[data-inbox-folded]')!.textContent).toContain('Denied')
+})
+
+test('the empty state', () => {
+  render([chat('a')])
+  act(() => openPopup(INBOX_ID))
+  expect(popup()!.textContent).toContain('Nothing needs you.')
+})
+
+test('Open switches to the card’s space and puts focus on its card there', async () => {
+  render([chat('here'), waiting('there', 'r2', 'Website')])
+  act(() => openPopup(INBOX_ID))
+  const entry = popup()!.querySelector('[data-inbox-entry]')!
+  expect(entry.textContent).toContain('Website')
+  expect(entry.textContent).toContain('Listing first.')
+  act(() => buttonIn(entry, 'Open')!.click())
+  await settle()
+  await settle()
+  expect(popup()).toBeNull()
+  expect(inChat().dataset.open).toBe('there')
+  await vi.waitFor(() => expect(document.activeElement).toBe(buttonIn(inChat(), 'Approve')))
+})
+
+test('Tab moves from one card to the next', () => {
+  render([waiting('a', 'r1'), waiting('b', 'r2')])
+  act(() => openPopup(INBOX_ID))
+  const entries = [...popup()!.querySelectorAll('[data-inbox-entry]')]
+  expect(entries).toHaveLength(2)
+  const reachable = [...popup()!.querySelectorAll<HTMLElement>('button, summary, [tabindex="0"]')].filter(
+    (el) => !(el as HTMLButtonElement).disabled,
+  )
+  const lastOfFirst = [...entries[0]!.querySelectorAll<HTMLElement>('button')].at(-1)!
+  const next = reachable[reachable.indexOf(lastOfFirst) + 1]!
+  expect(entries[1]!.contains(next)).toBe(true)
+  expect(next.textContent).toBe('Open')
+})
+
+test('the shortcut opens and closes the Inbox, and focus comes back on close', async () => {
+  function Keys() {
+    useShortcuts({ inbox: toggleInbox })
+    return null
+  }
+  act(() => root.render(wrap(<><Keys /><App chats={[waiting('a', 'r1')]} start="a" /></>)))
+  const opener = buttonIn(host, 'Opener')!
+  opener.focus()
+  // jsdom isn't a Mac, so the default is the one off macOS.
+  expect(shortcutActions().find((a) => a.id === 'inbox')!.defaultKeys).toBe('Alt+Shift+I')
+  const press = () =>
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'I', code: 'KeyI', altKey: true, shiftKey: true, bubbles: true })))
+  press()
+  expect(currentPopup()).toBe(INBOX_ID)
+  expect(popup()).not.toBeNull()
+  press()
+  await settle()
+  expect(popup()).toBeNull()
+  await vi.waitFor(() => expect(document.activeElement).toBe(opener))
+})
+
+test('the Inbox icon sits fixed under Spaces with its count, even with a saved order from before it', () => {
+  localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['extension:notes/notes', 'context'], right: [] }))
+  reloadSides()
+  const panels: PanelTab[] = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true }]
+  const chats = [waiting('a', 'r1'), waiting('b', 'r2')]
+  const count = inboxEntries(chats).length
+  act(() => root.render(wrap(<LeftSidebar panels={panels} nav={<nav />} footer={null} waiting={count} />)))
+  const row = [...host.querySelectorAll('header [role="toolbar"] button')]
+  expect(row.map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces', 'Context', inboxLabel(2), 'Notes'])
+  const inbox = row[2] as HTMLButtonElement
+  expect(inbox.getAttribute('aria-label')).toBe('Inbox, 2 waiting')
+  expect(inbox.hasAttribute('data-movable')).toBe(false)
+  expect(inbox.querySelector('[data-badge]')!.textContent).toBe('2')
+  act(() => inbox.click())
+  expect(currentPopup()).toBe(INBOX_ID)
+})
+
+test('the live region speaks when a card arrives, not when one leaves', () => {
+  render([chat('a')])
+  const region = () => document.querySelector('[data-inbox-announcer]')!
+  expect(region().getAttribute('aria-live')).toBe('polite')
+  expect(region().textContent).toBe('')
+  render([waiting('a', 'r1')])
+  expect(region().textContent).toBe('1 card needs you in the Inbox')
+  render([waiting('a', 'r1'), waiting('b', 'r2')])
+  expect(region().textContent).toBe('2 cards need you in the Inbox')
+  render([waiting('a', 'r1')])
+  expect(region().textContent).toBe('2 cards need you in the Inbox')
+})
+
+test('a merged notification opens the Inbox when clicked; a single one opens its chat', () => {
+  const shown: { onclick?: () => void }[] = []
+  class FakeNotification {
+    static permission = 'granted'
+    onclick?: () => void
+    close() {}
+    constructor() {
+      shown.push(this)
+    }
+  }
+  vi.stubGlobal('Notification', FakeNotification)
+  const opened: string[] = []
+  const open = (target: string) => openNotice(target, (id) => opened.push(id))
+  deliver({ title: '3 need you', body: 'a, b, c', open: INBOX_TARGET }, open)
+  shown[0]!.onclick!()
+  expect(currentPopup()).toBe(INBOX_ID)
+  deliver({ title: 'a', body: '', open: 'a' }, open)
+  shown[1]!.onclick!()
+  expect(opened).toEqual(['a'])
+  vi.unstubAllGlobals()
+})

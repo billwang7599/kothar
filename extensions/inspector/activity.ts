@@ -4,6 +4,7 @@
 // Drawing happens only for a chat whose Activity tab is open.
 import { createHash } from 'node:crypto'
 import type { ActivityEvent, ActivityKind, ExtensionStorage, ExtensionView } from '@kothar/extension-api'
+import { localTime } from './time.ts'
 
 export const ACTIVITY_FILE = 'inspector/activity.jsonl'
 export const ACTIVITY_TEXT_DIR = 'inspector/activity-text'
@@ -94,10 +95,10 @@ const short = (chars: number) => {
   return tokens >= 1000 ? `~${(tokens / 1000).toFixed(tokens >= 10_000 ? 0 : 1)}k` : `~${tokens}`
 }
 
-export function eventView(event: StoredEvent, text: (hash: string) => string, where?: string): ExtensionView {
+export function eventView(event: StoredEvent, text: (hash: string) => string, where?: string, now = Date.now()): ExtensionView {
   const children: ExtensionView[] = []
   const line = (value: string, tone: 'muted' | 'normal' | 'warning' = 'muted') => children.push({ type: 'text', text: value, small: true, tone })
-  line([KIND_LABELS[event.kind] ?? event.kind, ...(where ? [`in ${where}`] : []), event.at].join(' · '))
+  line([KIND_LABELS[event.kind] ?? event.kind, ...(where ? [`in ${where}`] : []), localTime(event.at, { now }).full].join(' · '))
   if (event.rule) line(`Decided by: ${event.rule}`, 'normal')
   if (event.model) line(`Model: ${event.model}`)
   if (event.detail) children.push({ type: 'code', text: event.detail, maxLines: 8 })
@@ -128,16 +129,12 @@ export function eventView(event: StoredEvent, text: (hash: string) => string, wh
       { text: event.by.name, tone: event.by.extension ? 'normal' : 'accent', hint: event.by.extension ? 'An extension' : 'Kothar itself' },
       ...(event.decision ? [{ text: event.decision === 'allowed' ? 'Allowed' : 'Denied', tone: event.decision === 'allowed' ? ('success' as const) : ('warning' as const) }] : []),
       ...(event.error ? [{ text: 'Failed', tone: 'warning' as const }] : []),
-      { text: timeOf(event.at), tone: 'faint', hint: event.at },
+      { text: localTime(event.at, { now, seconds: true, today: false }).short, tone: 'faint', hint: localTime(event.at, { now }).full },
     ],
     children: children.length ? children : [{ type: 'text', text: 'Nothing more to show.', small: true, tone: 'faint' }],
   }
 }
 
-const timeOf = (at: string) => {
-  const date = new Date(at)
-  return Number.isNaN(date.getTime()) ? at : date.toISOString().slice(11, 19)
-}
 
 export type Scope = 'chat' | 'space' | 'none'
 export const SCOPES: { scope: Scope; label: string; hint: string }[] = [
@@ -150,6 +147,7 @@ export function activityView(
   events: { event: StoredEvent; text: (hash: string) => string; where?: string }[],
   scope: Scope,
   kind: ActivityKind | 'all',
+  now = Date.now(),
 ): ExtensionView {
   const filtered = events.filter(({ event }) => kind === 'all' || event.kind === kind)
   const shown = filtered.slice(-SHOWN_EVENTS).reverse()
@@ -158,30 +156,22 @@ export function activityView(
     type: 'stack',
     gap: 'normal',
     children: [
-      { type: 'heading', text: 'Activity', hint: 'What Kothar and its extensions did on their own, outside the agent’s tool calls' },
+      { type: 'text', text: 'What Kothar and its extensions did on their own, outside the agent’s tool calls.', small: true, tone: 'muted' },
       {
-        type: 'row',
-        children: SCOPES.map(({ scope: s, label, hint }) => ({
-          type: 'button',
-          label,
-          hint,
-          variant: s === scope ? 'primary' : 'ghost',
-          action: { name: 'scope', value: s },
-        })),
+        type: 'segmented',
+        label: 'Whose activity',
+        value: scope,
+        action: 'scope',
+        options: SCOPES.map(({ scope: s, label, hint }) => ({ value: s, label, hint })),
       },
       ...(kinds.length > 1
         ? [
             {
-              type: 'row' as const,
-              children: [
-                { type: 'button' as const, label: 'All', variant: kind === 'all' ? ('primary' as const) : ('ghost' as const), action: { name: 'kind', value: 'all' } },
-                ...kinds.map((k) => ({
-                  type: 'button' as const,
-                  label: KIND_LABELS[k] ?? k,
-                  variant: k === kind ? ('primary' as const) : ('ghost' as const),
-                  action: { name: 'kind', value: k },
-                })),
-              ],
+              type: 'segmented' as const,
+              label: 'Kind of activity',
+              value: kind,
+              action: 'kind',
+              options: [{ value: 'all', label: 'All' }, ...kinds.map((k) => ({ value: k, label: KIND_LABELS[k] ?? k }))],
             },
           ]
         : []),
@@ -189,7 +179,7 @@ export function activityView(
         ? [{ type: 'text' as const, text: `The newest ${SHOWN_EVENTS} of ${filtered.length}.`, small: true, tone: 'muted' as const }]
         : []),
       ...(shown.length
-        ? shown.map(({ event, text, where }) => eventView(event, text, where))
+        ? shown.map(({ event, text, where }) => eventView(event, text, where, now))
         : [{ type: 'empty' as const, text: 'Nothing yet. Model calls, permission answers and what extensions do on their own show here.' }]),
     ],
   }

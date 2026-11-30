@@ -165,7 +165,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     else stopExtension(extension)
     if (enabled) family.toReversed().forEach((chat) => broadcast({ type: 'chat.added', chat: shownState(chat) }))
     else family.forEach((chat) => broadcast({ type: 'chat.removed', chatId: chat.info.id }))
-    if (extension.panels?.length || extension.commands?.length || extension.messageActions?.length || extension.composerToggles?.length || extension.noteViews?.length) shownChats().forEach((chat) => broadcast(extensionsOf(chat)))
+    if (extension.panels?.length || extension.commands?.length || extension.statusLine || extension.messageActions?.length || extension.composerToggles?.length || extension.noteViews?.length) shownChats().forEach((chat) => broadcast(extensionsOf(chat)))
   }
   const familyOfExtension = (extension: Extension) =>
     (extension.chats ?? []).flatMap(({ id }) => {
@@ -244,9 +244,9 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       broadcast({
         type: 'error',
         message: added.length
-          ? `${extension.name} was turned off: its update also ${more}. Turn it on again in Community hub to allow that.`
+          ? `${extension.name} was turned off: its update also ${more}. Turn it on again in Settings → Community extensions to allow that.`
           : `${extension.name} was turned off: ${install.manifest.version} isn't the version you turned on. ` +
-            'Read the changes, then turn it on again in Community hub.',
+            'Read the changes, then turn it on again in Settings → Community extensions.',
       })
     }
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })

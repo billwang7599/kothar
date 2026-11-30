@@ -66,12 +66,20 @@ export type ParsedNote = {
   tight?: true
 }
 
+// The name of a note whose front matter gives none: its first heading when the file is named like a slug
+// (meeting-notes.md) and the heading isn't a template's {{placeholder}}, else the file's name as it is.
+export function nameFromFile(file: string, body: string): string {
+  const base = baseOf(file)
+  if (!/^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/.test(base)) return base
+  const heading = oneLine(headingsIn(body)[0]?.text)
+  return heading && heading.length <= MAX_NAME && slugOf(heading) && !heading.includes('{{') ? heading : base
+}
+
 // The front matter's name, description and pin, the lines it has besides, and the body after it (and after the blank
-// line noteText puts there). A file without front matter, or without a name in it, is named by its file.
+// line noteText puts there). A file without front matter, or without a name in it, is named by nameFromFile.
 export function parseNote(text: string, file: string): ParsedNote {
-  const fallback = baseOf(file)
   const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
-  if (!match) return { name: fallback, description: '', body: text, frontMatter: false }
+  if (!match) return { name: nameFromFile(file, text), description: '', body: text, frontMatter: false }
   const fields: Record<string, string> = {}
   const extra: string[] = []
   // A line that starts with a space or "- " continues the key above it (a YAML list or block); it goes where its key
@@ -90,10 +98,11 @@ export function parseNote(text: string, file: string): ParsedNote {
   }
   const rest = text.slice(match[0].length)
   const gap = /^\r?\n/.exec(rest)
+  const body = gap ? rest.slice(gap[0].length) : rest
   return {
-    name: fields.name || fallback,
+    name: fields.name || nameFromFile(file, body),
     description: fields.description ?? '',
-    body: gap ? rest.slice(gap[0].length) : rest,
+    body,
     ...(extra.length && { extra }),
     ...(fields.pinned === 'true' && { pinned: true }),
     ...(fields.name === undefined && { noName: true }),
@@ -150,11 +159,14 @@ export function filesIn(dir: string): string[] {
     } catch {
       return
     }
+    // A folder's own notes come before its sub-folders', so a big sub-folder can't push them past MAX_FILES.
     for (const entry of entries) {
       if (found.length >= MAX_FILES) return
-      if (entry.name.startsWith('.')) continue
-      if (entry.isFile() && /\.md$/i.test(entry.name)) found.push(prefix + entry.name)
-      else if (entry.isDirectory() && depth < MAX_DEPTH && !SKIPPED_DIRS.has(entry.name)) {
+      if (!entry.name.startsWith('.') && entry.isFile() && /\.md$/i.test(entry.name)) found.push(prefix + entry.name)
+    }
+    for (const entry of entries) {
+      if (found.length >= MAX_FILES) return
+      if (!entry.name.startsWith('.') && entry.isDirectory() && depth < MAX_DEPTH && !SKIPPED_DIRS.has(entry.name)) {
         walk(join(at, entry.name), `${prefix}${entry.name}/`, depth + 1)
       }
     }
@@ -163,13 +175,28 @@ export function filesIn(dir: string): string[] {
   return found
 }
 
+// Each note file read lately, by path, with the stat it was read at: a file whose stat hasn't changed isn't read or
+// parsed again, so drawing thousands of notes reads only the ones that changed. Writes change the stat.
+const reads = new Map<string, { stamp: string; parsed: ParsedNote; file: string }>()
+const MAX_READS = 20_000
+
+/** A note file's parsed text, read again only when its size, times or inode changed since the last read. */
+export function parsedAt(path: string, file: string, stat = statSync(path)): ParsedNote {
+  const stamp = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}`
+  const cached = reads.get(path)
+  if (cached && cached.stamp === stamp && cached.file === file) return cached.parsed
+  const parsed = parseNote(readFileSync(path, 'utf8'), file)
+  if (reads.size >= MAX_READS) reads.clear()
+  reads.set(path, { stamp, parsed, file })
+  return parsed
+}
+
 export function notesIn(dir: string, scope: NoteScope, owner: string): Note[] {
   return filesIn(dir).flatMap((file) => {
     const path = join(dir, ...file.split('/'))
     try {
-      const text = readFileSync(path, 'utf8')
       const stat = statSync(path)
-      const { name, description, pinned } = parseNote(text, file)
+      const { name, description, pinned } = parsedAt(path, file, stat)
       const folder = folderOf(file)
       return [
         {
@@ -217,7 +244,7 @@ export function notesFor(host: ExtensionHost, chatId: string): Note[] {
 // Every space that keeps notes, for a change to global notes that reaches them all.
 export const spacesWithNotes = (host: ExtensionHost) => host.chats().filter((chat) => chat.parentId === undefined && hasSpaceNotes(chat))
 
-export const bodyOf = (note: Note) => parseNote(readFileSync(note.path, 'utf8'), note.file).body
+export const bodyOf = (note: Note) => parsedAt(note.path, note.file).body
 
 // A note's body, or nothing if it went meanwhile.
 export const safeBody = (note: Note) => {
@@ -246,7 +273,7 @@ export function find(notes: Note[], name: unknown) {
 export function saveNote(
   host: ExtensionHost,
   chatId: string,
-  input: { name?: unknown; description?: unknown; body?: unknown; scope?: unknown; pinned?: boolean },
+  input: { name?: unknown; description?: unknown; body?: unknown; scope?: unknown; pinned?: boolean; folder?: string },
   replacing?: Note,
   sameName: 'replace' | 'refuse' = 'replace',
   exact = false,
@@ -267,7 +294,7 @@ export function saveNote(
   const target = replacing ?? (sameName === 'replace' ? notes.find((n) => n.scope === scope && n.name.toLowerCase() === name.toLowerCase()) : undefined)
   const sameScope = target?.scope === scope
   const keepsFile = sameScope && target!.name === name
-  const folder = sameScope ? (target!.folder ?? '') : ''
+  const folder = sameScope ? (target!.folder ?? '') : folderName(input.folder)
   const file = keepsFile ? target!.file : `${folder ? `${folder}/` : ''}${slug}.md`
   const key = `${scope === 'global' ? 'global' : space.id}:${file}`
   const existing = notes.find((note) => note.key === key)
@@ -282,8 +309,8 @@ export function saveNote(
   const shape: NoteShape = {
     ...before,
     pinned: input.pinned ?? target?.pinned ?? false,
-    // The name line stays left out only while the file still names the note.
-    noName: !!before?.noName && baseOf(file) === name,
+    // The name line stays left out only while the file (or its heading) still names the note.
+    noName: !!before?.noName && (baseOf(file) === name || (keepsFile && target!.name === name)),
   }
   const text = noteText(name, description, String(input.body ?? ''), exact, shape)
   const storage = scope === 'global' ? host.storage : host.chatStorage(space.id)
@@ -292,6 +319,13 @@ export function saveNote(
   const saved = notesFor(host, chatId).find((note) => note.key === key)
   if (!saved) throw new Error('The note was saved but can\'t be read back')
   return saved
+}
+
+// A sub-folder a new note may be made in: plain names joined by /, nothing hidden or climbing out.
+function folderName(folder: string | undefined): string {
+  const parts = (folder ?? '').split('/').map((part) => part.trim()).filter(Boolean)
+  if (parts.some((part) => part.startsWith('.') || /[\\:]/.test(part))) throw new Error(`"${folder}" isn't a folder a note can be made in`)
+  return parts.join('/')
 }
 
 // How a note's file is laid out, to keep when it's saved again.
@@ -466,16 +500,39 @@ export function frontMatterTags(extra: string[] | undefined): string[] {
   return found
 }
 
+type LinkIndex = { byName: Map<string, number[]>; byFile: Map<string, number[]>; byBase: Map<string, number[]> }
+// The lookup tables resolveLink builds once per list of notes, so resolving every link in a list stays linear.
+const indexes = new WeakMap<Note[], LinkIndex>()
+
+function linkIndexOf(notes: Note[]): LinkIndex {
+  let index = indexes.get(notes)
+  if (index) return index
+  index = { byName: new Map(), byFile: new Map(), byBase: new Map() }
+  const add = (map: Map<string, number[]>, key: string, i: number) => {
+    const list = map.get(key)
+    if (list) list.push(i)
+    else map.set(key, [i])
+  }
+  notes.forEach((note, i) => {
+    const own = note.file.toLowerCase()
+    add(index!.byName, note.name.toLowerCase(), i)
+    add(index!.byFile, own, i)
+    add(index!.byBase, baseOf(own), i)
+  })
+  indexes.set(notes, index)
+  return index
+}
+
 // The note a link names, among the notes a chat reaches: by name or file (letter case aside), this space's first, as
-// the closest note wins in Obsidian. A link may name a file in a sub-folder by its path or by its name alone.
+// the closest note wins in Obsidian. A link may name a file in a sub-folder by its path or by its name alone. The list
+// is indexed on first use, so it mustn't change after.
 export function resolveLink(notes: Note[], target: string): Note | undefined {
   const wanted = target.trim().toLowerCase()
-  const file = `${slugOf(target)}.md`
-  const matches = (note: Note) => {
-    const own = note.file.toLowerCase()
-    return note.name.toLowerCase() === wanted || own === `${wanted}.md` || own === file || baseOf(own) === wanted
-  }
-  return notes.find((note) => note.scope === 'space' && matches(note)) ?? notes.find(matches)
+  const { byName, byFile, byBase } = linkIndexOf(notes)
+  const hits = [...(byName.get(wanted) ?? []), ...(byFile.get(`${wanted}.md`) ?? []), ...(byFile.get(`${slugOf(target)}.md`) ?? []), ...(byBase.get(wanted) ?? [])]
+  if (!hits.length) return undefined
+  hits.sort((a, b) => a - b)
+  return notes[hits.find((i) => notes[i]!.scope === 'space') ?? hits[0]!]
 }
 
 // The notes that link to a note, by name.
@@ -560,6 +617,62 @@ export function mentionsOf(notes: Note[], to: Note, body: (note: Note) => string
       return false
     }
   })
+}
+
+export type NoteQuery = { text: string; tags: string[]; paths: string[] }
+
+/** A search split into its words and its filters: tag:x (or #x) and path:x, as Obsidian's search reads them. */
+export function parseQuery(query: string): NoteQuery {
+  const parsed: NoteQuery = { text: '', tags: [], paths: [] }
+  const words: string[] = []
+  for (const word of query.split(/\s+/).filter(Boolean)) {
+    const filter = /^(tag|path):(.+)$/i.exec(word)
+    if (filter) (filter[1]!.toLowerCase() === 'tag' ? parsed.tags : parsed.paths).push(filter[2]!.replace(/^#/, '').toLowerCase())
+    else if (/^#[\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*$/u.test(word)) parsed.tags.push(word.slice(1).toLowerCase())
+    else words.push(word)
+  }
+  parsed.text = words.join(' ')
+  return parsed
+}
+
+/** Whether a note passes a query's filters: every tag (or a tag under it, as #a covers #a/b) and every path part. */
+export function passesFilters(note: Note, tags: string[], query: NoteQuery): boolean {
+  const own = tags.map((t) => t.toLowerCase())
+  const file = note.file.toLowerCase()
+  return (
+    query.tags.every((tag) => own.some((t) => t === tag || t.startsWith(`${tag}/`))) &&
+    query.paths.every((path) => file.includes(path))
+  )
+}
+
+/** A note's tags: its front matter's and its text's #tags, without repeats. */
+export function tagsOf(note: Note): string[] {
+  try {
+    const parsed = parsedAt(note.path, note.file)
+    return [...new Set([...frontMatterTags(parsed.extra), ...tagsIn(parsed.body)])]
+  } catch {
+    return []
+  }
+}
+
+// Where daily notes and templates live in a notes folder, as Obsidian's defaults name them.
+export const DAILY_DIR = 'Daily'
+export const TEMPLATES_DIR = 'Templates'
+
+/** A day as a daily note names it: 2026-11-29, in local time. */
+export const dayName = (at: number) => {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** The notes kept in a Templates/ folder, by name. */
+export const templatesIn = (notes: Note[]) => notes.filter((note) => note.folder === TEMPLATES_DIR || note.folder?.startsWith(`${TEMPLATES_DIR}/`)).sort(byName)
+
+/** A template's text for a new note: {{title}}, {{date}} and {{time}} filled in, as Obsidian's templates do. */
+export function fillTemplate(text: string, title: string, at: number): string {
+  const d = new Date(at)
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return text.replace(/\{\{\s*(title|date|time)\s*\}\}/gi, (_, key: string) => ({ title, date: dayName(at), time })[key.toLowerCase() as 'title'])
 }
 
 // The lines of a note that hold a word of the query, for search_notes.

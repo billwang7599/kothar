@@ -17,7 +17,7 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {} }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('max-width'), addEventListener: () => {} }))
   localStorage.clear()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
@@ -103,23 +103,24 @@ const answer = async (ok: boolean) => {
 }
 const extensionSwitch = (name = 'Counter') => document.querySelector(`[role="switch"][aria-label="${name}"]`) as HTMLButtonElement
 
-test('Community hub lists only community extensions, with the warning, what each uses and where it came from', () => {
+test('the Community part of Extensions lists only community extensions, with the warning, what each uses and where it came from', () => {
   settings([builtIn, counter()])
   const dialog = document.querySelector('[role="dialog"]')!
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs.indexOf('Community hub')).toBe(tabs.indexOf('Built-in extensions') + 1)
+  expect(tabs).toContain('Extensions')
+  expect(tabs).not.toContain('Community extensions')
   const text = dialog.textContent!
   expect(text).toContain('runs code on your computer with your permissions')
   expect(text).toContain('Counter')
   expect(text).toContain('1.0.0 by Someone')
   expect(text).toContain('Runs programs on your computer')
   expect(text).toContain('Adds panels')
-  expect(text).toContain('Off. Turn it on in Community hub.')
-  expect(text).not.toContain('Your assistant.')
+  expect(text).toContain('Off.')
+  expect(dialog.querySelector('#section-community-hub')!.textContent).not.toContain('Your assistant.')
   expect(dialog.querySelector('a[href="https://github.com/someone/counter"]')).toBeTruthy()
 })
 
-test('an always-on extension (Home) has no switch: it is not among the built-in extensions, and its page sits under Options', () => {
+test('an always-on extension (Home) has no switch: it is not among the built-in extensions, and its prompts are in Agents', () => {
   const home: ExtensionInfo = {
     ...builtIn,
     alwaysOn: true,
@@ -133,13 +134,11 @@ test('an always-on extension (Home) has no switch: it is not among the built-in 
   expect(dialog.querySelector('[role="switch"][aria-label="Home"]')).toBeNull()
   expect(dialog.textContent).not.toContain('Your assistant.')
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs.indexOf('Home')).toBeGreaterThan(-1)
-  expect(tabs.indexOf('Home')).toBeLessThan(tabs.indexOf('Built-in extensions'))
+  expect(tabs).not.toContain('Home')
 
   const sent = settings([home, other], [], { communityExtensions: true }, 'extension:home')
   dialog = document.querySelector('[role="dialog"]')!
-  expect(dialog.querySelector('[role="switch"]')).toBeNull()
-  expect(dialog.querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Part of Kothar')
+  expect(dialog.querySelector('h2:not(.sr-only)')?.textContent).toBe('Agents')
   const role = dialog.querySelector('textarea[aria-label="Home’s role"]') as HTMLTextAreaElement
   expect(role.value).toBe('Be Home.')
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
@@ -256,7 +255,11 @@ test('turning an extension off, uninstalling it, and an extension that failed to
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Couldn't load: boom")
   await act(async () => extensionSwitch().click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: false }])
-  act(() => buttons('Uninstall')[0]!.click())
+  await act(async () => buttons('Uninstall')[0]!.click())
+  expect(confirmText()).toContain('Uninstall Counter?')
+  expect(confirmText()).toContain('its settings and saved data stay')
+  expect(sent.at(-1)).toEqual({ type: 'extension.setEnabled', extensionId: 'counter', enabled: false })
+  await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'extension', id: 'counter' })
 })
 
@@ -306,7 +309,7 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   expect(row.textContent).toContain('A community extension runs code on your computer')
   await act(async () => buttons('Install')[0]!.click())
   expect(confirmText()).toContain('Install Counter?')
-  expect(confirmText()).toContain('It stays off until you turn it on in Community hub.')
+  expect(confirmText()).toContain('It stays off until you turn it on.')
   expect(confirmText()).toContain('• Adds panels')
   await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter' })
@@ -315,7 +318,7 @@ test('the Marketplace lists extensions with what they use and the warning, and a
 test('the Marketplace says an installed extension is off, and offers its update', () => {
   market({ catalog: { entries: [entry] }, installed: [installed], extensions: [counter()] })
   const row = detail('Counter')
-  expect(row.textContent).toContain('Off. Turn it on in Community hub.')
+  expect(row.textContent).toContain('Off.')
   market({
     catalog: { entries: [{ ...entry, latest: { ...entry.latest!, version: '2.0.0' } }] },
     installed: [installed],
@@ -357,7 +360,7 @@ test('updating an extension that is on asks first, says it turns off, and links 
   detail('Counter')
   await act(async () => buttons('Update to 2.0.0')[0]!.click())
   expect(confirmText()).toContain('Update Counter to 2.0.0?')
-  expect(confirmText()).toContain('It turns off until you turn it on again in Community hub')
+  expect(confirmText()).toContain('It turns off until you turn it on again')
   expect(confirmText()).toContain('https://github.com/someone/counter/compare/v1.0.0...v2.0.0')
   await answer(false)
   expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
@@ -373,47 +376,6 @@ test('the state adds a newly installed extension and drops an uninstalled one', 
   expect(state.extensions.find((m) => m.id === 'counter')!.enabled).toBe(true)
   state = reduce(state, { type: 'extension.removed', extensionId: 'counter' })
   expect(state.extensions.map((m) => m.id)).toEqual(['home'])
-})
-
-test('Install from folder: a browser tab types a path; the answer shows inline', () => {
-  const sent = market({ catalog: { entries: [] } })
-  const input = document.querySelector('input[aria-label="Install from a folder by path"]') as HTMLInputElement
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '/Users/me/my-extension')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  act(() => buttons('Install from folder')[0]!.click())
-  expect(sent.at(-1)).toEqual({ type: 'market.installLocal', path: '/Users/me/my-extension' })
-  expect(document.body.textContent).toContain('Installing…')
-
-  const local: InstalledItem = { kind: 'extension', id: 'mine', name: 'Mine', version: '0.1.0', source: 'local', path: '/Users/me/my-extension' }
-  const answered = { path: '/Users/me/my-extension', kind: 'extension' as const, ids: ['mine'], count: 1 }
-  market({ catalog: { entries: [] }, installed: [local], localInstall: answered }, sent)
-  expect(document.body.textContent).toContain('Installed Mine from /Users/me/my-extension. Turn it on in Community hub.')
-})
-
-test('Install from folder: the desktop picker comes first, and a failure shows why', async () => {
-  const sent: ClientMessage[] = []
-  const pickFolder = vi.fn(async () => '/Users/me/broken')
-  render(<MarketplaceDialog open close={() => {}} market={{ marketFailures: {}, themes: [], installed: [], catalog: { entries: [] } }} connected send={(x) => sent.push(x)} pickFolder={pickFolder} />)
-  expect(document.querySelector('input[aria-label="Install from a folder by path"]')).toBeNull()
-  await act(async () => buttons('Install from folder…')[0]!.click())
-  expect(pickFolder).toHaveBeenCalledWith('Install from folder')
-  expect(sent.at(-1)).toEqual({ type: 'market.installLocal', path: '/Users/me/broken' })
-  const failed = { path: '/Users/me/broken', error: '/Users/me/broken has no main.mjs. Build the extension first.', count: 1 }
-  render(
-    <MarketplaceDialog
-      open
-      close={() => {}}
-      market={{ marketFailures: {}, themes: [], installed: [], catalog: { entries: [] }, localInstall: failed }}
-      connected
-      send={(x) => sent.push(x)}
-      pickFolder={pickFolder}
-    />,
-  )
-  expect(document.body.textContent).toContain('has no main.mjs. Build the extension first.')
-  act(() => buttons('Type a path')[0]!.click())
-  expect(document.querySelector('input[aria-label="Install from a folder by path"]')).toBeTruthy()
 })
 
 test('a local install is marked Local, offers Reinstall from its folder, and never an update', () => {

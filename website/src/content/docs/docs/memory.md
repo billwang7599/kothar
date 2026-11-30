@@ -14,7 +14,7 @@ full, and older ones as short summaries. A short chat goes in whole.
 Summaries are written in the background by a cheap model, through your own engine login, so no extra API key is
 needed.
 
-**Settings → Built-in extensions → Memory → Older messages** picks how older messages are kept:
+**Settings → Extensions → Memory → Older messages** picks how older messages are kept:
 
 | Mode | What it does |
 |---|---|
@@ -22,6 +22,10 @@ needed.
 | **Summary tree (zoomable)** | A line per message and per block, finer toward the present. Agents can zoom back into any line to read the original messages. More detail, many more summary calls. |
 
 With Memory off, a fresh session sees only the latest messages that fit.
+
+Each chat's **General** tab, in the right sidebar, says which mode its memory uses and how many older messages are
+summarized so far, such as "Rolling summary · 32 older messages summarized". Click **Memory** there to open its
+settings.
 
 ## Zoom and date
 

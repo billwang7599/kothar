@@ -1,15 +1,16 @@
-import { memo } from 'react'
+import { memo, useState, type ComponentProps } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
-import { CopyBlock } from './controls.tsx'
+import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
+import { shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
 
 // Agents often write `<br>` for a line break, mostly inside table cells where Markdown has no other way to break a
 // line. Raw HTML stays text (agent output is untrusted), so turn just that one tag into a real break. Code spans and
@@ -68,6 +69,13 @@ const remarkPlugins: PluggableList = [remarkGfm, [remarkMath, { singleDollarText
 // the list is loose, followed by a space. The space would push the first line's text right of the wrapped lines, so it
 // goes; the checkbox itself hangs in the list's indent (styles.css, .task-check).
 type HastEl = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastEl[] }
+// A task item's own words, without its nested lists, to name its checkbox.
+const itemText = (node: HastEl): string =>
+  node.tagName === 'ul' || node.tagName === 'ol'
+    ? ''
+    : node.type === 'text'
+      ? (node.value ?? '')
+      : (node.children ?? []).map(itemText).join('').replace(/\s+/g, ' ').trim()
 const isCheckbox = (node: HastEl | undefined) => node?.tagName === 'input' && node.properties?.type === 'checkbox'
 const trimTaskItems = (node: HastEl) => {
   for (const child of node.children ?? []) {
@@ -79,6 +87,7 @@ const trimTaskItems = (node: HastEl) => {
       const at = kids.findIndex(isCheckbox)
       const next = kids[at + 1]
       if (at >= 0 && next?.type === 'text') next.value = next.value!.replace(/^\s+/, '')
+      if (at >= 0) kids[at]!.properties = { ...kids[at]!.properties, ariaLabel: itemText(child) }
     }
     trimTaskItems(child)
   }
@@ -88,18 +97,46 @@ const rehypeTaskItems = () => trimTaskItems
 // KATEX_OPTIONS: a bad formula shows its source in red, and trust stays off (no \href from agent output).
 const rehypePlugins: PluggableList = [[rehypeKatex, KATEX_OPTIONS], rehypeTaskItems]
 
-// A task's checkbox, read-only as in the source, drawn like the question card's (ChoiceMark) rather than as a native
-// input, which the app's input styles would size like a text field.
-function TaskCheck({ checked }: { checked: boolean }) {
+const TICK = (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true">
+    <path d="M2 5.2 4.2 7.4 8 3" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+// A task's checkbox, drawn like the question card's (ChoiceMark) rather than as a native input, which the app's input
+// styles would size like a text field. Read-only as in the source, except an open task in a reply the user can answer
+// by ticking (ReplyActions.ticks).
+function TaskCheck({ checked, label }: { checked: boolean; label?: string }) {
+  const { ticks } = useReplyActions()
+  if (ticks && !checked && label) {
+    const on = ticks.ticked.has(label)
+    return (
+      <button
+        type="button"
+        className="task-check task-tick"
+        role="checkbox"
+        aria-label={label}
+        aria-checked={on}
+        data-checked={on || undefined}
+        onClick={() => ticks.toggle(label)}
+      >
+        {on && TICK}
+      </button>
+    )
+  }
   return (
-    <span className="task-check" role="checkbox" aria-checked={checked} aria-readonly="true" data-checked={checked || undefined}>
-      {checked && (
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true">
-          <path d="M2 5.2 4.2 7.4 8 3" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
+    <span className="task-check" role="checkbox" aria-label={label} aria-checked={checked} aria-readonly="true" data-checked={checked || undefined}>
+      {checked && TICK}
     </span>
   )
+}
+
+// The language a fenced block names (```sh), from its code element's class.
+const languageOf = (node: ExtraProps['node']) => {
+  const code = node?.children.find((child) => child.type === 'element' && child.tagName === 'code')
+  const classes = code && 'properties' in code ? code.properties.className : undefined
+  const named = Array.isArray(classes) ? classes.find((c) => typeof c === 'string' && c.startsWith('language-')) : undefined
+  return typeof named === 'string' ? named.slice('language-'.length).toLowerCase() : undefined
 }
 
 const numberOf = (value: unknown) => (value === undefined || value === '' ? undefined : Number(value) || undefined)
@@ -120,11 +157,12 @@ const components: Components = {
     return <a {...props} target="_blank" rel="noreferrer" />
   },
   input: ({ node: _node, ...props }) =>
-    props.type === 'checkbox' ? <TaskCheck checked={Boolean(props.checked)} /> : <input {...props} />,
+    props.type === 'checkbox' ? <TaskCheck checked={Boolean(props.checked)} label={props['aria-label']} /> : <input {...props} />,
   img: ({ src, alt }) => (typeof src === 'string' && src ? <MarkdownImage src={src} alt={alt ?? ''} /> : null),
   span: ({ node: _node, ...props }) => {
     const { 'data-file-ref': path, 'data-line': line, 'data-col': col, ...rest } = props as typeof props & Record<`data-${string}`, unknown>
-    if (typeof path !== 'string') return <span {...rest} />
+    if (typeof path !== 'string')
+      return typeof rest.className === 'string' && rest.className.split(' ').includes('katex-display') ? <FadingMath {...rest} /> : <span {...rest} />
     return (
       <FileLink path={path} line={numberOf(line)} col={numberOf(col)}>
         {rest.children}
@@ -132,11 +170,63 @@ const components: Components = {
     )
   },
   // The renderer ends every code block with a newline the fence never had.
-  pre: ({ node, ...props }) => (
-    <CopyBlock className="code-block" label="Copy code" text={node ? textOf(node).replace(/\n$/, '') : ''}>
-      <pre {...props} />
-    </CopyBlock>
-  ),
+  pre: ({ node, ...props }) => <CodeBlock text={node ? textOf(node).replace(/\n$/, '') : ''} language={languageOf(node)} {...props} />,
+  table: ({ node: _node, ...props }) => <FadingTable {...props} />,
+}
+
+function FadingTable(props: ComponentProps<'table'>) {
+  const [ref] = useEdgeFade<HTMLTableElement>()
+  return <table {...props} ref={ref} className="edge-fade" />
+}
+
+/** A display formula, which scrolls sideways on its own when it's wider than the column. */
+function FadingMath(props: ComponentProps<'span'>) {
+  const [ref] = useEdgeFade<HTMLSpanElement>()
+  return <span {...props} ref={ref} className={`${props.className} edge-fade`} />
+}
+
+/**
+ * A fenced code block: scrolls sideways with an edge fade, and offers Wrap lines while a line is too long to fit.
+ * Wrap lines comes before Copy code in the DOM, so Tab reaches them in the order they sit, left to right.
+ */
+function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text: string; language?: string }) {
+  const [ref, overflows] = useEdgeFade<HTMLPreElement>()
+  const [wrap, setWrap] = useState(false)
+  const { run } = useReplyActions()
+  const command = run && shellCommandOf(language, text)
+  return (
+    <div className="code-block relative" data-runs={command ? '' : undefined}>
+      {command && (
+        <Hint text="Sends the agent this command to run, with its usual approvals">
+          <button
+            className={`absolute top-6 grid size-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
+            aria-label="Ask the agent to run this"
+            onClick={() => run(command)}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5Z" />
+            </svg>
+          </button>
+        </Hint>
+      )}
+      {(overflows || wrap) && (
+        <Hint text="Wrap lines">
+          <button
+            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-panel shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : `text-muted ${COPY_REVEAL}`}`}
+            aria-label="Wrap lines"
+            aria-pressed={wrap}
+            onClick={() => setWrap(!wrap)}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+              <path d="M2.5 4h11M2.5 8h9a2 2 0 0 1 0 4H8m1.5-1.6L7.9 12l1.6 1.6M2.5 12h3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </Hint>
+      )}
+      {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-panel shadow-floating" />}
+      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined} />
+    </div>
+  )
 }
 
 /** Rendered Markdown. Memoized: parsing is the costliest part of a transcript, and most texts never change. */

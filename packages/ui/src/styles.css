@@ -368,6 +368,26 @@
     box-shadow: var(--shadow-sunken);
   }
 
+  .markdown .task-tick {
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .markdown .task-tick::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+
+  .markdown .task-tick:hover:not([data-checked]) {
+    border-color: var(--accent);
+  }
+
+  .markdown .task-tick:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   .markdown .task-check[data-checked] {
     border-color: var(--accent);
     background: var(--accent);
@@ -405,15 +425,53 @@
     box-decoration-break: clone;
   }
 
+  /* The frame sits on the wrapper, so the edge fade on the scrolling pre fades the code and not the border. */
+  .markdown .code-block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  /* The fade's mask gives the pre its own layer, which would paint over Copy code and Wrap lines. */
+  .markdown .code-block > button {
+    z-index: 1;
+  }
+
   .markdown pre {
     white-space: pre;
     word-break: normal;
     overflow-x: auto;
     padding: 10px 12px;
     font-size: 12.5px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+  }
+
+  .markdown pre[data-wrap] {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* A sideways scroller fades out on each side where there's more to see (useEdgeFade sets the attributes). */
+  .edge-fade {
+    --fade-size: 32px;
+  }
+
+  .edge-fade[data-fade-start] {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-size));
+  }
+
+  .edge-fade[data-fade-end] {
+    mask-image: linear-gradient(to left, transparent, #000 var(--fade-size));
+  }
+
+  .edge-fade[data-fade-start][data-fade-end] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-size),
+      #000 calc(100% - var(--fade-size)),
+      transparent
+    );
   }
 
   .markdown pre code {
@@ -524,7 +582,9 @@
     )::after {
     content: '▍';
     color: var(--accent);
-    animation: blink 1s steps(2) infinite;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: blink 1s steps(2) infinite;
+    }
   }
 }
 
@@ -681,6 +741,29 @@
 .tok-punctuation,
 .tok-operator {
   color: var(--muted);
+}
+/* Code on an added or removed diff line: each colour pulled 30% toward the text, so it keeps 4.5:1 on the line's tint
+   and on a changed word's stronger one, in every theme. */
+.diff-tinted :is(.tok-keyword, .tok-operatorKeyword, .tok-modifier, .tok-controlKeyword) {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+}
+.diff-tinted :is(.tok-string, .tok-string2, .tok-regexp, .tok-inserted) {
+  color: color-mix(in srgb, var(--green) 70%, var(--text));
+}
+.diff-tinted :is(.tok-number, .tok-bool, .tok-atom, .tok-literal, .tok-attributeName, .tok-meta) {
+  color: color-mix(in srgb, var(--amber) 70%, var(--text));
+}
+.diff-tinted :is(.tok-tagName, .tok-deleted, .tok-invalid) {
+  color: color-mix(in srgb, var(--red) 70%, var(--text));
+}
+.diff-tinted .tok-comment {
+  color: color-mix(in srgb, var(--faint) 70%, var(--text));
+}
+.diff-tinted :is(.tok-punctuation, .tok-operator) {
+  color: color-mix(in srgb, var(--muted) 70%, var(--text));
+}
+.diff-tinted {
+  color: color-mix(in srgb, currentColor 70%, var(--text));
 }
 .markdown-editor .cm-md-link[data-url] {
   cursor: pointer;

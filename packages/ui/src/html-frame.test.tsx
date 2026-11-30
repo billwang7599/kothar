@@ -165,7 +165,9 @@ test('a plain page draws on white; a themed one on the panel, in Kothar’s sche
 test('a page loads only the libraries Kothar serves, each by its exact URL, before its own scripts', () => {
   const origin = location.origin
   const csp = frameCsp(false, ['react', 'tailwind'])
-  expect(csp).toContain(`script-src 'unsafe-inline' ${origin}/frame/react.js ${origin}/frame/tailwind.js;`)
+  expect(csp).toContain(
+    `script-src 'unsafe-inline' ${origin}/frame/react.js ${origin}/frame/tailwind.js ${origin}/frame/recharts.js ${origin}/frame/lucide.js;`,
+  )
   // Still nothing that connects, and no other path of Kothar's.
   expect(csp).toContain("connect-src 'none'")
   expect(csp).not.toContain(`${origin}/ `)

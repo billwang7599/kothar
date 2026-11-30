@@ -1,8 +1,3 @@
----
-title: The manifest and uses
-description: The fields of manifest.json, and what each extension field and host call needs listed in uses.
----
-
 # The manifest and `uses`
 
 Every community extension ships a `manifest.json` beside its `main.mjs`. Kothar reads it before installing, so it can
@@ -64,8 +59,8 @@ extension and before you turn it on, and holds the extension to it:
 | `tools` | Gives agents tools, and uses other extensions' tools | `tools`, `toolsFor`, `host.callTool` |
 | `events` | Watches chats as they run | `onEvent`, `onTurnStarted`, `onTurnCompleted`, `onStatusChanged`, `onSessionEnded`, `onChatCreated`, `onChatRemoved`, `onChatArchived`, `onMessagesRemoved`, `onSpaceRemoved`, `onLimitReached`, `onStart`, `onStop`, `onDependencyChanged` |
 | `chats` | Adds chats of its own | `chats` |
-| `panels` | Adds panels | `panels`, `messageDetails`, `processes`, `onProcessAction`, `onProcessesChanged`, `onWaitAction`, `host.wait`, `host.endWait`, `host.processes`, `host.processAction`, `host.processesChanged` |
-| `commands` | Adds commands | `commands`, `messageActions`, `composerToggles`, `host.toggled`, `host.setToggle` |
+| `panels` | Adds panels | `panels`, `messageDetails`, `processes`, `onProcessAction`, `onProcessesChanged`, `onWaitAction`, `host.wait`, `host.endWait`, `host.askUser`, `host.processes`, `host.processAction`, `host.processesChanged` |
+| `commands` | Adds commands | `commands`, `statusLine`, `messageActions`, `composerToggles`, `host.toggled`, `host.setToggle` |
 | `settings` | Has settings | `settings`, `spaceSettings`, `settingsVersion`/`migrateSettings`, `settingsView`, `onSettingsChanged`, `host.spaceValues`, `host.setSpaceValue` |
 
 `host.note`, `host.error`, `host.notify`, `host.storage` and `host.refresh` need nothing listed. Any other host call

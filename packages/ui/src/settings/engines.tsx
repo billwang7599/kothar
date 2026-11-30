@@ -1,16 +1,18 @@
-// Settings → Engines: Get started, each engine's switch and status with the ACP agents the user added (Edit, Remove,
-// Add ACP agent), the accounts of the engines that are on, the model lists, then (under Advanced) each engine's
+// Settings → Engines: Get started until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
+// Add ACP agent), the accounts of the engines that are on with Account rotation's state, the model lists, then (under Advanced) each engine's
 // built-in tools.
 import { useState } from 'react'
-import type { EngineInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, GROUP, Switch } from '../controls.tsx'
-import { engineProblem } from '../state.ts'
+import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
+import { Button, CHAT_NOUN, confirm, GROUP, Switch } from '../controls.tsx'
+import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain } from '../engine-state.tsx'
+import { setUpDone } from '../get-started.tsx'
+import { engineName, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF, EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
-import { ANCHORS, settingAnchor } from './search.ts'
+import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 const ACCOUNTS_HINT =
@@ -23,14 +25,16 @@ const MODELS_HINT =
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, connected, send, openGetStarted }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, chats = [], connected, send, openGetStarted, openPage }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
+  const check = useCheckAgain(engines, send)
   const anyOn = engines.some((e) => e.enabled)
   const shownAccounts = engines.flatMap((e) => (e.enabled ? accounts.filter((a) => a.engine === e.id) : []))
+  const rotation = extensions?.find((e) => e.id === ACCOUNT_ROTATION)
   return (
     <>
-      {openGetStarted && (
+      {openGetStarted && !setUpDone(engines, accounts, chats) && (
         <div className={GROUP}>
           <SettingRow id={ANCHORS.getStarted} name="Get started" description="Install and sign in to an engine, then make your first space.">
             <Button onClick={openGetStarted}>Open…</Button>
@@ -44,10 +48,13 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
             <EngineRow
               key={engine.id}
               engine={engine}
+              accounts={accounts.find((a) => a.engine === engine.id)}
+              check={check}
               connected={connected}
               send={send}
               editing={editing === engine.id}
               setEditing={(on) => setEditing(on ? engine.id : undefined)}
+              turnOff={() => turnOff(engine, { engines, chats, chatList: modelLists.chat })}
             />
           ))}
         </div>
@@ -57,9 +64,36 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
       </Section>
       <Section id={ANCHORS.accounts} title="Accounts" hint={ACCOUNTS_HINT} plain>
         {shownAccounts.length ? (
-          shownAccounts.map((a) => <EngineAccountsSection key={a.engine} accounts={a} connected={connected} send={send} />)
+          shownAccounts.map((a) => (
+            <EngineAccountsSection
+              key={a.engine}
+              accounts={a}
+              engineName={engineName(engines.find((e) => e.id === a.engine)) || a.engine}
+              connected={connected}
+              send={send}
+            />
+          ))
         ) : (
           <p className="text-sm text-muted">Turn on an engine to manage its accounts.</p>
+        )}
+        {rotation && (
+          <div className={`${GROUP} mt-12`}>
+            <SettingRow
+              id={ANCHORS.accountRotation}
+              name="Account rotation"
+              description={
+                rotation.enabled
+                  ? 'On. At a usage limit, the engine moves to the next account you picked in Options.'
+                  : 'Off. A turn that hits a usage limit stops.'
+              }
+            >
+              {openPage && (
+                <Button size="small" aria-label="Account rotation options" onClick={() => openPage(`extension:${ACCOUNT_ROTATION}`)}>
+                  Options…
+                </Button>
+              )}
+            </SettingRow>
+          </div>
         )}
       </Section>
       <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} plain>
@@ -83,41 +117,92 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
 
 type RowProps = {
   engine: EngineInfo
+  accounts?: EngineAccounts
+  check: ReturnType<typeof useCheckAgain>
   connected: boolean
   send: PageProps['send']
   editing: boolean
   setEditing: (on: boolean) => void
+  // Resolves true when the engine may go off: at once, or once the user confirms.
+  turnOff: () => Promise<boolean>
 }
 
-function EngineRow({ engine, connected, send, editing, setEditing }: RowProps) {
-  const problem = engineProblem(engine)
+type InUse = { engines: EngineInfo[]; chats: ChatView[]; chatList: ModelRow[] }
+
+const offers = (engines: EngineInfo[], row: ModelRow, without?: string) =>
+  row.engine !== without && !!engines.find((e) => e.id === row.engine && e.enabled && e.models?.some((m) => m.id === row.model))
+
+/** The first model the Chat list runs once `without` is off: its label, or undefined when none is left. */
+function nextModel({ engines, chatList }: InUse, without: string) {
+  const row = chatList.find((r) => offers(engines, r, without))
+  if (!row) return undefined
+  const engine = engines.find((e) => e.id === row.engine)
+  const model = engine?.models?.find((m) => m.id === row.model)
+  return `${model?.label ?? row.model} on ${engineName(engine)}`
+}
+
+const listed = (names: string[]) =>
+  names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+
+/**
+ * Turning off an engine asks first only when it's in use: chats are running on it, or it runs the Chat list's first
+ * model. Running turns finish; after that, chats following their list move to its next model.
+ */
+async function turnOff(engine: EngineInfo, use: InUse) {
+  const running = use.chats.filter((c) => c.engine === engine.id && c.status !== 'idle')
+  const leads = use.chatList.find((r) => offers(use.engines, r))?.engine === engine.id
+  if (!running.length && !leads) return true
+  const name = engineName(engine)
+  const next = nextModel(use, engine.id)
+  const body = [
+    ...(running.length
+      ? [`${listed(running.map((c) => `“${c.name}”`))} ${running.length === 1 ? 'is' : 'are'} running on it. Their turns finish first.`]
+      : []),
+    next
+      ? `Chats that follow the Chat model list use ${next} next. A chat set to a ${name} model of its own can't send until you pick another.`
+      : `No other model in the Chat list is on, so chats can't send until you turn an engine on or add a model.`,
+  ].join('\n')
+  return confirm({ text: `Turn off ${name}?`, body, ok: 'Turn off', danger: true })
+}
+
+function EngineRow({ engine, accounts, check, connected, send, editing, setEditing, turnOff }: RowProps) {
   const { acp } = engine
+  const name = acp?.name ?? engineName(engine)
+  const state = readiness(engine, accounts)
+  const missing = state === 'missing'
   return (
     <SettingRow
       id={settingAnchor('engine', engine.id)}
       name={
-        acp ? (
-          <span>
-            {acp.name} <span className="font-mono text-sm text-muted">{engine.id}</span>
-          </span>
-        ) : (
-          <span className="font-mono">{engine.id}</span>
-        )
-      }
-      description={
-        <span className={`block first-letter:uppercase ${problem ? 'text-amber' : 'text-green'}`}>
-          {problem ?? 'Ready'}
-          {engine.detail && ` · ${engine.detail}`}
+        <span>
+          {name}
+          {name !== engine.id && <span className="ml-6 font-mono text-sm text-faint">{engine.id}</span>}
         </span>
       }
-      below={acp && editing ? <AcpAgentForm agent={acp} connected={connected} send={send} done={() => setEditing(false)} /> : undefined}
+      description={<EngineStatus state={state} detail={engine.detail} />}
+      below={
+        acp && editing ? (
+          <AcpAgentForm agent={acp} connected={connected} send={send} done={() => setEditing(false)} />
+        ) : missing ? (
+          <div className="flex flex-wrap items-center gap-8">
+            {engine.install && (
+              <div className="min-w-[min(260px,100%)] flex-1">
+                <InstallCommand engine={engine} />
+              </div>
+            )}
+            <CheckAgainButton check={check} connected={connected} />
+          </div>
+        ) : undefined
+      }
     >
       {acp && <AcpAgentActions agent={acp} connected={connected} send={send} edit={() => setEditing(true)} />}
       <Switch
-        label={`${engine.id} on`}
+        label={`${name} on`}
         checked={engine.enabled}
         disabled={!connected}
-        onChange={(enabled) => send({ type: 'engine.setEnabled', engine: engine.id, enabled })}
+        onChange={async (enabled) => {
+          if (enabled || (await turnOff())) send({ type: 'engine.setEnabled', engine: engine.id, enabled })
+        }}
       />
     </SettingRow>
   )

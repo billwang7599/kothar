@@ -282,7 +282,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       'space in the window you last used, its tabs opened in the background so nothing takes focus. When a page needs ' +
       'you (a sign-in, CAPTCHA, payment) or the agent wants to show you something, its tab comes to the front, you do ' +
       'it there, and the agent carries on when you click Done.',
-    enabledByDefault: false,
+    enabledByDefault: true,
     prompts: [
       { id: 'browser', label: 'How to use the browser', text: BROWSER_INSTRUCTIONS, where: 'instructions' },
       { id: 'your-chrome', label: 'Your own Chrome', text: YOUR_CHROME_INSTRUCTIONS, where: 'instructions' },
@@ -314,16 +314,6 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       onAction(action) {
         if (action.name === 'repair') relay?.repair()
       },
-    },
-
-    setup: {
-      description: 'Agents use your own Chrome through the Kothar extension: load it into Chrome and pair it below.',
-      // Always ready, so the tools are offered and say what's wrong while the extension isn't connected.
-      async check() {
-        return { ready: true, message: relay?.connected ? 'Your Chrome is connected' : 'Your Chrome isn’t connected yet: see the steps below' }
-      },
-      // Nothing Kothar installs: the extension goes into the user's Chrome by hand (Settings shows how).
-      async install() {},
     },
 
     // Sessions that take MCP servers get the browser, so they get this too.

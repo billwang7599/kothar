@@ -1,8 +1,3 @@
----
-title: The extension object
-description: Every field of the Extension type, with links to the page that covers it.
----
-
 # The extension object
 
 An extension is an object of type `Extension`, the default export of its module. This page lists every field. The pages
@@ -21,7 +16,7 @@ after it cover each group in detail.
 
 | Field | What it adds | Page |
 |---|---|---|
-| `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. It isn't listed under Built-in extensions, its page sits under Options, and a saved "off" is ignored. Home sets it. A community extension's is ignored | — |
+| `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. It isn't listed on the Extensions page, its page has an entry in the Settings nav, and a saved "off" is ignored. Home sets it. A community extension's is ignored | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |
 | `settingsVersion`, `migrateSettings` | Updating saved settings once when their shape changes | [Settings and setup](settings.md#migrating-saved-settings) |
@@ -34,12 +29,13 @@ after it cover each group in detail.
 | `instructions` | Text added to each session's instructions | [Tools, MCP servers, instructions and memory](agents.md#instructions) |
 | `panels` | Tabs in the right sidebar | [Panels and commands](panels.md#panels) |
 | `commands` | Actions in a chat's General tab | [Panels and commands](panels.md#commands) |
+| `statusLine` | One line about the chat in its General tab, such as Memory's mode | [Panels and commands](panels.md#status-line) |
 | `messageActions` | Buttons on each message in the transcript, such as Pin | [Panels and commands](panels.md#message-actions) |
 | `messageDetails` | Folded rows under messages in the transcript, drawn when opened, such as What was sent | [Panels and commands](panels.md#message-details) |
 | `noteViews` | Live cards in the transcript, drawn and updated by the extension, such as a research run's progress | [Panels and commands](panels.md#live-cards) |
 | `composerToggles` | Modes in the composer's mode picker, such as Deep research: one at a time, for the next message | [Panels and commands](panels.md#composer-modes) |
 | `chats` | Chats of the extension's own | [Chats](#chats), below |
-| `modelRoles` | Model lists of its own in Settings → Models, for the workers it starts and the turns it runs | [Model roles](#model-roles), below |
+| `modelRoles` | Model lists of its own in Settings → Engines → Models, for the workers it starts and the turns it runs | [Model roles](#model-roles), below |
 | `memory` | What each session sees of its chat's history | [Tools, MCP servers, instructions and memory](agents.md#memory) |
 | `optionalDependencies`, `requires`, `onDependencyChanged` | Working with another extension: features that turn on with it, or not running without it | [Depending on other extensions](dependencies.md) |
 | `provides` | Capability names it shares an API under, for others to get with `host.use` | [Capabilities](dependencies.md#capabilities-provide-and-use) |
@@ -51,7 +47,7 @@ after it cover each group in detail.
 | `onUsage` | What engines reported each turn and one-shot call used | [Events and hooks](events.md#onusage) |
 | `turnOptions` | Makes a turn read only, or runs it on another model list | [Events and hooks](events.md#turnoptions) |
 | `transformMessage`, `transformOutput` | Rewrites of messages and replies | [Events and hooks](events.md#transforms) |
-| `onWaitAction` | The user's answer to the extension's wait on a chat | [The host](host.md#waiting-for-the-user) |
+| `onWaitAction` | The user's answer to the extension's wait on a chat | [The host](host.md#waiting-for-the-user-wait) |
 | `processes`, `onProcessAction`, `onProcessesChanged` | Rows of the extension's own in the Processes tab | [The host](host.md#processes-rows) |
 
 ## Chats
@@ -96,9 +92,9 @@ List `chats` in the manifest's `uses`.
 
 ## Model roles
 
-Kothar has two model lists of its own in **Settings → Models**: Chat, and Workers (every worker no other list is for).
+Kothar has two model lists of its own in **Settings → Engines → Models**: Chat, and Workers (every worker no other list is for).
 An extension adds more with `modelRoles`, each `{ id, label, description? }`. While the extension is on, each shows as
-a list in Settings → Models, under its `label` with its `description`, and its `id` can be named:
+a list in Settings → Engines → Models, under its `label` with its `description`, and its `id` can be named:
 
 - as `role` in [`host.createChat`](host.md#start-a-worker) with a `parentId`, for the workers it starts;
 - as `role` in [`turnOptions`](events.md#turnoptions), for a turn of a chat it's on for;
@@ -108,11 +104,12 @@ A role whose list is empty runs on the Chat list. While the extension is off, it
 declares is refused where one is given, and a chat already on one runs on the Chat list.
 
 ```ts
-const plan: Extension = {
-  // …
+import type { Extension } from '@kothar/extension-api'
+
+const plan = {
   modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and workers started to plan.' }],
   turnOptions: (chat, { host }) => (host.toggled(chat.id, 'plan') ? { readOnly: true, role: 'planning' } : undefined),
-}
+} satisfies Partial<Extension>
 ```
 
 - An `id` is lowercase letters, digits and dashes, starting with a letter. It can't be `chat` or `workers`.
@@ -130,7 +127,7 @@ List `sendMessages` in the manifest's `uses`.
 - Kothar doesn't wait for async hooks, except `onPermissionRequested`, a tool's `run`, and a panel's `render` and
   `onAction`.
 - Extensions are called in load order: built-in extensions first, then community extensions.
-- A chat's setup (Settings → Setups) can leave an extension that's on out of that chat's sessions. For those chats
+- A chat's setup (Settings → Agents → Setups) can leave an extension that's on out of that chat's sessions. For those chats
   Kothar doesn't call its `mcpServers`, `instructions`, `memory`, `transformMessage`, `transformOutput` or
   `onPermissionRequested`, the Kothar MCP server doesn't offer its `tools`, and the chat doesn't show its `panels` or
   `commands`. An extension's own chat always keeps it. Hooks that only report what happened

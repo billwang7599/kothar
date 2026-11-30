@@ -169,6 +169,28 @@ test('a kothar:settings link opens that Settings page at its anchor, and is plai
   expect(host.querySelector('a')?.getAttribute('href')).toBe('https://example.com')
 })
 
+test("a list row's kothar:settings link opens Settings too, as Fix in Settings on a failing MCP server does", () => {
+  const opened: unknown[][] = []
+  const view: ExtensionView = {
+    type: 'list',
+    items: [{ key: 'linear', label: 'Linear', description: 'Failed: no key', link: { text: 'Fix in Settings', url: 'kothar:settings/extension:mcp' } }],
+  }
+  act(() =>
+    root.render(
+      <SettingsLinkContext.Provider value={(page, anchor) => opened.push([page, anchor])}>
+        <Tooltip.Provider>
+          <ExtensionViewer view={view} act={() => {}} />
+        </Tooltip.Provider>
+      </SettingsLinkContext.Provider>,
+    ),
+  )
+  expect(host.querySelector('a')).toBeNull()
+  const fix = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Fix in Settings')!
+  expect(fix.className).toContain('min-h-24')
+  act(() => fix.click())
+  expect(opened).toEqual([['extension:mcp', undefined]])
+})
+
 test("a card's long title wraps instead of being cut short, and its badges wrap under it in a narrow panel", () => {
   const title = 'Permission answered for a command that reaches the network: curl https://example.com/a/long/path'
   show({ type: 'card', title, open: false, badges: [{ text: 'Kothar' }, { text: 'Allowed' }, { text: '12:00:00' }], children: [] })

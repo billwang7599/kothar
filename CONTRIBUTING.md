@@ -27,7 +27,9 @@ CI (`.github/workflows/ci.yml`) runs these on Linux for every PR. Run them befor
 
 ```sh
 npm run lint        # oxlint
-npm run typecheck   # tsc for core, cli, ui, desktop, extensions and bench
+npm run typecheck   # tsc for core, cli, ui, desktop, extensions, bench and the website's worker
+npm run check:doc-samples      # the extension docs' TypeScript samples compile, and every page has a wiki description
+npm run check:settings-names   # every Settings path the docs name exists in the app
 npm test            # vitest, every package and extension
 npx vitest run packages/core/src/memory.test.ts   # one file
 ```
@@ -135,7 +137,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
   sign-in and meant signing in twice. Don't bring back a second browser mode.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
-- **Fresh installs start lean** (Deep Research and Pins off). The Marketplace has its own switch, on by default.
+- **Fresh installs start with Browser, Deep Research and Git on;** Account rotation and Pins start off. The Marketplace has its own switch, on by default.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
@@ -178,8 +180,9 @@ Rules:
 
 ## Writing an extension
 
-[extension-documentation/](extension-documentation/index.md) has the guide and full API reference; the
-[examples page](extension-documentation/examples.md) walks through three built-ins.
+The [extension documentation](https://kothar.sh/docs/writing-an-extension/) has the guide and full API reference; the
+[examples page](https://kothar.sh/docs/build/examples/) walks through four built-ins. Its pages live in
+`extension-documentation/`, and the wiki loads them in place.
 
 - A built-in is `extensions/<id>/index.ts`, default-exporting an `Extension` whose `id` is the folder name, with tests
   beside it and a `package.json` named `@kothar/extension-<id>`.
@@ -195,7 +198,7 @@ Rules:
 Themes and community extensions live outside this repo: start from
 [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) or
 [kothar-themes](https://github.com/billwang7599/kothar-themes#make-your-own-theme), then
-[submit to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-mod).
+[submit to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
 ## Old names
 
@@ -219,7 +222,7 @@ installed copies skip. **Actions → Release → Run workflow** is a dry run tha
 
 ### Secrets (one time)
 
-Under Settings → Secrets and variables → Actions. The job names any that are missing. The repo has them all (the
+Under the repo's Settings → Secrets and variables → Actions. The job names any that are missing. The repo has them all (the
 certificate, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`), and a dry run on `main` passed, so a pushed
 tag does the whole release.
 

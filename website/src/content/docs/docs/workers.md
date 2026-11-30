@@ -11,14 +11,20 @@ while the work runs. Extensions start workers for their own work too, such as De
 - The lead starts a worker with a task. The worker shows nested under its space in the sidebar, and you can open it to
   watch.
 - When the worker finishes, its report joins the lead's queue and wakes it. Nothing polls.
+- A worker's reply at the end of its turn is its report, and then the worker closes. Each worker is told so, and told to
+  wait for tests, builds and checks before it ends its turn.
 - Workers get the same tools as their lead.
 
-**Settings → Workers** sets:
+**Settings → Agents → Workers** sets:
 
 - **Let agents start workers**.
 - **Max running per chat**: every worker counts, an extension's too. More wait for a slot.
 - **Own worktree per worker** (see below).
-- **Prompts**: what agents are told about workers. **Reset** puts back the default.
+
+**Worker models**, just below, is the list of models workers run, the same list as in **Settings → Engines → Models**.
+
+What agents are told about workers is under **Settings → Agents → Advanced → Prompts**. **Reset** puts back the
+default.
 
 ## A worktree for each worker
 
@@ -28,7 +34,7 @@ from the space's checkout. Workers running side by side never edit the same file
 - A space's **Worker setup script** (its **General** tab) runs in each new worktree first, such as `npm ci`. If it
   fails, the worker stops and its lead is told.
 - An agent can start a worker with a shared checkout for a task that only reads.
-- **Own worktree per worker** in Settings → Workers turns this off for every new worker.
+- **Own worktree per worker** in Settings → Agents → Workers turns this off for every new worker.
 
 ## Review a worker's changes
 
@@ -45,7 +51,41 @@ review, right under it:
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A worker that changed nothing leaves no branch behind.
 
-The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's.
+The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's. Pick a file to read its
+diff in a large view:
+
+- Long runs of unchanged lines fold to one row, such as **⋯ 42 unchanged lines**. Click it to open it.
+- Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start
+  folded, with their counts. **Show diff** opens one.
+- **Hide whitespace changes** leaves out lines whose only change is spaces or tabs. The space remembers it.
+- **Mark as viewed** ticks a file off (or press V in its diff); the heading counts them ("3 of 7 viewed"). A tick
+  clears if the file changes again, or once the file is no longer in the list.
+- **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
+  open the file at that line.
+- **Deleting a comment** you haven't sent shows **Undo** for a few seconds.
+
+**Run checks** runs the repo's own linters and type checkers in its checkout and shows what they find on the diff:
+
+- It runs ESLint, Biome and `tsc` for JavaScript and TypeScript, Ruff, mypy and Pyright for Python, `cargo clippy` for
+  Rust and `go vet` for Go, each only when the repo is set up for it (its config file, or its entry in `package.json`
+  or `pyproject.toml`) and the tool is installed, in the repo's `node_modules` or virtualenv or on your `PATH`. Kothar
+  never installs anything; a tool the repo uses but you haven't installed is listed as not run. Add your own commands,
+  such as `npm run lint`, under **Settings → Extensions → Git → Custom check commands**: any `path:line:col` in what
+  they print becomes a problem.
+- Checks run only when you click, unless you turn on **Run checks after each turn** there. **Stop checks** ends a run;
+  what it found so far is kept. Each tool has a time limit, and one that fails shows its own error, with its output
+  under **Details**, while the others' results still show.
+- A problem on a line of the diff shows under that line, with the tool and its rule. One inside a folded run is counted
+  on the fold's row, and one elsewhere in a changed file is listed under its diff. File rows count them ("2 errors,
+  1 warning"), and so does the repo's heading. Press N in a diff to go to the next problem, or Shift+N to the previous
+  one, across files.
+- Problems in files the change didn't touch are listed after the files, under **In files this change didn't touch**.
+  Kothar doesn't run the checks on the base too, so it can't tell whether the change caused them. Click one to open it
+  in your editor at its line.
+- **Comment** on a problem, **Comment on all** of a file's, or **Add all as comments** makes them review comments on
+  their lines. **Send** then sends them with your other comments; nothing is sent by itself.
+- Once files change after a run, its results stay but say **From before the latest change**, with **Run again**. Lines
+  may have moved, so the problems are listed, not shown under lines.
 
 ## After a restart
 

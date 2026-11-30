@@ -30,6 +30,13 @@ export type Skill = {
   source: string
 }
 
+// A folder in the library that isn't a skill agents can use, and why.
+export type InvalidSkill = { id: string; dir: string; error: string }
+
+// What an engine's skills folder holds: whether it's there, its skills the library doesn't have, and how many it has
+// that the library does.
+export type FolderScan = { exists: boolean; fresh: string[]; have: number }
+
 export type ImportResult = { source: string; imported: string[]; skipped: { name: string; why: string }[] }
 
 type State = { off: string[]; sources: Record<string, { from: string; at: string }> }
@@ -65,25 +72,40 @@ export function createLibrary(storage: ExtensionStorage) {
   }
   const save = (next: State) => storage.write(STATE, `${JSON.stringify(next, null, 2)}\n`)
 
+  const folders = () =>
+    existsSync(root)
+      ? readdirSync(root, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+          .map((entry) => entry.name)
+          .sort((a, b) => a.localeCompare(b))
+      : []
+
+  const read = (id: string) => {
+    const file = join(root, id, 'SKILL.md')
+    if (!existsSync(file)) return { error: 'it has no SKILL.md' }
+    try {
+      return parseSkill(readFileSync(file, 'utf8'))
+    } catch {
+      return { error: "its SKILL.md can't be read" }
+    }
+  }
+
   // Every skill in the library whose SKILL.md reads, by name.
   const list = (): Skill[] => {
-    if (!existsSync(root)) return []
     const { off, sources } = state()
-    return readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
-      .flatMap((entry) => {
-        const dir = join(root, entry.name)
-        try {
-          const parsed = parseSkill(readFileSync(join(dir, 'SKILL.md'), 'utf8'))
-          if ('error' in parsed) return []
-          const id = entry.name
-          return [{ id, name: parsed.name, description: parsed.description, dir, on: !off.includes(id), source: sources[id]?.from ?? 'Added by hand' }]
-        } catch {
-          return []
-        }
-      })
-      .sort((a, b) => a.id.localeCompare(b.id))
+    return folders().flatMap((id) => {
+      const parsed = read(id)
+      if ('error' in parsed) return []
+      return [{ id, name: parsed.name, description: parsed.description, dir: join(root, id), on: !off.includes(id), source: sources[id]?.from ?? 'Added by hand' }]
+    })
   }
+
+  // The library's folders agents never see because their SKILL.md is missing or doesn't read.
+  const invalid = (): InvalidSkill[] =>
+    folders().flatMap((id) => {
+      const parsed = read(id)
+      return 'error' in parsed ? [{ id, dir: join(root, id), error: parsed.error }] : []
+    })
 
   const get = (id: string) => list().find((skill) => skill.id === skillId(id) || skill.name === id)
 
@@ -96,7 +118,7 @@ export function createLibrary(storage: ExtensionStorage) {
 
   const remove = (id: string) => {
     const dir = join(root, id)
-    if (skillId(id) !== id || !existsSync(dir)) throw new Error(`There is no skill named ${id}`)
+    if (!folders().includes(id)) throw new Error(`There is no skill named ${id}`)
     rmSync(dir, { recursive: true, force: true })
     const next = state()
     next.off = next.off.filter((other) => other !== id)
@@ -160,19 +182,25 @@ export function createLibrary(storage: ExtensionStorage) {
     return found
   }
 
-  // What a folder holds that the library doesn't have yet: the ids of its skills not in the library.
-  const newIn = (dir: string) => {
-    if (!isDir(dir)) return []
+  const scan = (dir: string): FolderScan => {
+    if (!isDir(dir)) return { exists: false, fresh: [], have: 0 }
     const have = new Set(list().map((skill) => skill.id))
-    return findSkills(dir, true).flatMap((path) => {
+    const result: FolderScan = { exists: true, fresh: [], have: 0 }
+    for (const path of findSkills(dir, true)) {
       try {
         const parsed = parseSkill(readFileSync(join(path, 'SKILL.md'), 'utf8'))
-        return 'error' in parsed || have.has(skillId(parsed.name)) ? [] : [skillId(parsed.name)]
+        if ('error' in parsed) continue
+        if (have.has(skillId(parsed.name))) result.have++
+        else result.fresh.push(skillId(parsed.name))
       } catch {
-        return []
+        // Unreadable: neither new nor had.
       }
-    })
+    }
+    return result
   }
+
+  // What a folder holds that the library doesn't have yet: the ids of its skills not in the library.
+  const newIn = (dir: string) => scan(dir).fresh
 
   // Copies every skill found in dir into the library, under its name's id. One already there (or twice in the import)
   // is skipped with a reason, as is one that isn't valid; the rest still come in. on: whether they start on.
@@ -299,7 +327,7 @@ export function createLibrary(storage: ExtensionStorage) {
     return real
   }
 
-  return { root, list, get, setOn, remove, newIn, importDir, importEntries, create, filesOf, fileOf, scratch }
+  return { root, list, invalid, get, setOn, remove, newIn, scan, importDir, importEntries, create, filesOf, fileOf, scratch }
 }
 
 export type Library = ReturnType<typeof createLibrary>

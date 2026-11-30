@@ -108,9 +108,10 @@ export function createPinsExtension(): Extension {
       {
         id: 'pinned',
         title: 'Pinned',
+        icon: 'pin',
         render(chat: ChatDetail, { host }) {
           const found = store(host, chat.id).live()
-          if (!found.length) return { type: 'empty', text: 'No pinned messages. Pin one from the buttons beside Copy.' }
+          if (!found.length) return { type: 'empty', title: 'No pinned messages', text: 'Pin one from the buttons beside a message’s Copy.' }
           return { type: 'stack', gap: 'normal', children: found.map(({ pin, message }) => pinView(pin, message)) }
         },
         onAction(action, chat, { host }) {

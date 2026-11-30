@@ -9,6 +9,9 @@ OpenCode and pi, or any agent that speaks the Agent Client Protocol (ACP). Kotha
 Kothar keeps a small core and does the rest with **extensions**. An extension is written once and works with every
 engine.
 
+**New to Kothar?** [Getting started](/docs/getting-started/) takes you from the download to a first reply in nine
+steps, each with a screenshot of what you'll see.
+
 ## Words used in these docs
 
 | Word | Meaning |
@@ -17,16 +20,21 @@ engine.
 | **Space** | A named chat with its own folders, files and `AGENTS.md`. Most work happens in a space. |
 | **Chat** | A conversation. Each space is a chat, and so are Home and workers. Chats never run out and survive restarts. |
 | **Home** | Your personal assistant: one chat that sees every space and can make new ones. |
+| **Lead** | The agent behind a space. It does small tasks itself and hands bigger ones to workers. |
 | **Worker** | A chat an agent starts to handle one task beside it. Its report comes back to the agent that started it. |
+| **Worktree** | A git checkout of its own, on its own branch, in your work folder. Agents work in one, so your own checkout stays untouched. |
+| **Setup** | A saved model, thinking level, extensions and instructions for a kind of job. Pick one for a space in its **General** tab. |
+| **MCP** | The [Model Context Protocol](https://modelcontextprotocol.io): how agents reach outside tools and services, such as GitHub or Linear, through an MCP server. |
 | **Extension** | Adds panels, commands, tools or rules to Kothar, for every engine at once. |
 | **Garage** | The folder where Kothar keeps settings, accounts and every chat, as plain files. |
 
 ## Where to go next
 
-- [Getting started](/docs/getting-started/): install Kothar and make your first space.
+- [Getting started](/docs/getting-started/): from the download to a first reply.
 - [Engines](/docs/engines/): turn on an engine and sign in.
 - [Permissions](/docs/permissions/): decide what agents may do without asking.
-- [Writing an extension](/docs/writing-an-extension/): build your own.
+- [Writing an extension](/docs/writing-an-extension/): build your own, with the full API reference.
+- [Contribute](/docs/contribute/): run Kothar from source and send a pull request.
 
 Kothar is in early development. It runs on macOS. The core and UI also run on Linux from source, but without the
 sandbox.

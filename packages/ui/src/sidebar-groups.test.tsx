@@ -233,11 +233,11 @@ test('a collapsed group counts the spaces in its top status, from two up', () =>
   const E = chat({ id: 'e', name: 'Epsilon', order: 2, group: 'g1' })
   const counted = () => groupRow('Work').querySelector('[data-group-needing]')?.textContent ?? null
   const label = () => groupRow('Work').querySelector('[role="img"]')?.getAttribute('aria-label') ?? null
-  // One waiting: just the dot.
+  // One waiting: just the dot, named in words.
   render([{ ...A, status: 'waiting' }, { ...B, status: 'running' }, E])
   expect(groupRow('Work').querySelector('[data-group-dot]')?.getAttribute('data-status')).toBe('waiting')
   expect(counted()).toBeNull()
-  expect(label()).toBeNull()
+  expect(label()).toBe('waiting on you')
   // Two waiting (one through its worker), one running: "2 waiting".
   const asking = chat({
     ...WORKER,

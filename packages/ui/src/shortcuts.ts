@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
- * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → Shortcuts.
+ * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → General → Shortcuts.
  *
  * A binding is a string such as `Mod+Shift+O`: modifiers in a fixed order, then one key. `Mod` is ⌘ on macOS and
  * Ctrl elsewhere, so the defaults travel between platforms; `Ctrl` on macOS is the Control key. Keys are named from
@@ -33,9 +33,11 @@ type Modifier = (typeof MODIFIERS)[number]
 export const isMac = () =>
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
+
 const JUMPS: ShortcutAction[] = Array.from({ length: 9 }, (_, i) => ({
   id: `jump${i + 1}`,
-  label: `Go to entry ${i + 1}`,
+  label: `Go to the ${ORDINALS[i]} item in the sidebar`,
   defaultKeys: `Mod+${i + 1}`,
 }))
 
@@ -50,9 +52,18 @@ const actions: ShortcutAction[] = [
   { id: 'newSpace', label: 'New space', defaultKeys: 'Mod+N', menu: true },
   { id: 'newSpaceFromFolder', label: 'New space from folder', defaultKeys: 'Mod+Shift+O', desktopOnly: true, menu: true },
   { id: 'settings', label: 'Settings', defaultKeys: 'Mod+,', menu: true },
-  { id: 'toggleSidebar', label: 'Show or hide the sidebar', defaultKeys: 'Mod+[', menu: true },
-  { id: 'toggleContextPanel', label: 'Show or hide the context panel', defaultKeys: 'Mod+]', menu: true },
-  { id: 'marketplace', label: 'Marketplace', defaultKeys: null },
+  { id: 'shortcuts', label: 'Keyboard shortcuts', defaultKeys: 'Mod+/', menu: true },
+  { id: 'toggleSidebar', label: 'Show or hide the left sidebar', defaultKeys: 'Mod+[', menu: true },
+  { id: 'toggleContextPanel', label: 'Show or hide the right sidebar', defaultKeys: 'Mod+]', menu: true },
+  // Off macOS, Ctrl+Shift+I opens the developer tools.
+  { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Alt+Shift+I' },
+  // Only moves focus; approving takes Enter after it. The message box and the browsers leave ⌘⇧↩ (Ctrl+Shift+Enter) free.
+  { id: 'waitingCard', label: 'Go to the card waiting for you', defaultKeys: 'Mod+Shift+Enter' },
+  // Apple Mail's key for quoting.
+  { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
+  { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
+  // VS Code's key for extensions. Off macOS, Firefox's Ctrl+Shift+X flips text direction.
+  { id: 'marketplace', label: 'Marketplace', defaultKeys: isMac() ? 'Mod+Shift+X' : 'Alt+Shift+X', menu: true },
   { id: 'getStarted', label: 'Get started', defaultKeys: null },
 ]
 
@@ -214,7 +225,8 @@ const KEY_NAMES: Record<string, [mac: string, other: string]> = {
   ArrowDown: ['↓', 'Down'],
   ArrowLeft: ['←', 'Left'],
   ArrowRight: ['→', 'Right'],
-  Enter: ['↩', 'Enter'],
+  // U+FE0E keeps ↩ a text glyph; without it Chromium draws a colour emoji.
+  Enter: ['↩\uFE0E', 'Enter'],
   Escape: ['⎋', 'Esc'],
   Backspace: ['⌫', 'Backspace'],
   Delete: ['⌦', 'Delete'],
@@ -280,15 +292,37 @@ export function panelShortcuts({ covered, chatOpen, toggleSidebar, toggleContext
   return { toggleSidebar, ...(chatOpen && { toggleContextPanel: toggleContext }) }
 }
 
+const TEXT_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Backspace', 'Delete']
+const NOT_TEXT_INPUTS = ['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color']
+
+/**
+ * Whether a key press moves through or deletes the text of the field it's typed in, with any modifiers, so no shortcut
+ * takes it. An empty field has no text to move through, so there the key can still run a shortcut.
+ */
+export function editsText(e: Pick<KeyboardEvent, 'key' | 'target'>): boolean {
+  if (!TEXT_KEYS.includes(e.key)) return false
+  const field = e.target
+  if (field instanceof HTMLTextAreaElement) return field.value !== ''
+  if (field instanceof HTMLInputElement) return !NOT_TEXT_INPUTS.includes(field.type) && field.value !== ''
+  if (field instanceof HTMLElement && field.isContentEditable) return (field.textContent ?? '') !== ''
+  return false
+}
+
 /** The action a key press runs, if it has a handler. */
 export function actionFor(e: KeyLike, handlers: ShortcutHandlers, all = current, mac = isMac()) {
   return actions.find((a) => handlers[a.id] && matches(e, all[a.id] ?? null, mac))?.id
 }
 
+const runners = new Set<(id: string) => void>()
+
+/** Runs an action as its keys would, for a button that offers the same action. */
+export const runShortcut = (id: string) => runners.forEach((run) => run(id))
+
 /**
  * Runs the handlers for shortcuts pressed anywhere in the window. A key press something else already handled (the
- * key recorder in Settings, a menu) is left alone. In the desktop app, the menu's items for the same actions also
- * arrive here, so a shortcut works the same whether the page or the menu sees the key first.
+ * key recorder in Settings, a menu), or one that edits a field's text (editsText), is left alone. In the desktop app,
+ * the menu's items for the same actions also arrive here, so a shortcut works the same whether the page or the menu
+ * sees the key first.
  */
 export function useShortcuts(handlers: ShortcutHandlers) {
   const latest = useRef(handlers)
@@ -305,15 +339,18 @@ export function useShortcuts(handlers: ShortcutHandlers) {
       latest.current[id]?.()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return
+      if (e.defaultPrevented || e.isComposing || editsText(e)) return
       const id = actionFor(e, latest.current)
       if (!id) return
       e.preventDefault()
       run(id, 'page')
     }
+    const direct = (id: string) => latest.current[id]?.()
+    runners.add(direct)
     addEventListener('keydown', onKeyDown)
     const offMenu = window.kothar?.onShortcut?.((id) => run(id, 'menu'))
     return () => {
+      runners.delete(direct)
       removeEventListener('keydown', onKeyDown)
       offMenu?.()
     }

@@ -18,6 +18,7 @@ import { messageActionInfo, messageAt, messageDetailInfo } from './message-actio
 import type {
   ChatInfo,
   CommandInfo,
+  StatusLineInfo,
   ComposerToggleInfo,
   CoreMessage,
   MessageActionInfo,
@@ -26,6 +27,63 @@ import type {
   PanelTab,
 } from './shared.ts'
 import { messageOf } from './util.ts'
+
+type Failed = { action: string; message: string; field?: string }
+
+// Puts a failed action's message into the form whose submit sent it, under the field the error names if any.
+// placed: whether some form sends that action.
+export function withFormError(view: ExtensionView, failed: Failed): { view: ExtensionView; placed: boolean } {
+  let placed = false
+  const walk = (node: ExtensionView): ExtensionView => {
+    if (placed) return node
+    switch (node.type) {
+      case 'form': {
+        if (node.submit.action !== failed.action) return node
+        placed = true
+        if (failed.field && node.fields.some((f) => f.name === failed.field)) {
+          return { ...node, fields: node.fields.map((f) => (f.name === failed.field ? { ...f, error: failed.message } : f)) }
+        }
+        return { ...node, error: failed.message }
+      }
+      case 'stack':
+      case 'row':
+      case 'card':
+      case 'section':
+        return { ...node, children: node.children.map(walk) }
+      case 'split':
+        return { ...node, side: walk(node.side), main: walk(node.main) }
+      default:
+        return node
+    }
+  }
+  const result = walk(view)
+  return { view: result, placed }
+}
+
+type Annotation = NonNullable<Extract<ExtensionView, { type: 'diff' }>['annotations']>[number]
+const SEVERITIES = new Set(['error', 'warning', 'info'])
+export const MAX_ANNOTATIONS = 2000
+
+// A diff's annotations with the malformed ones left out: a line that isn't a whole number from 1, an unknown severity,
+// or a message or source that isn't text. At most MAX_ANNOTATIONS.
+export function checkedAnnotations(annotations: unknown): Annotation[] {
+  if (!Array.isArray(annotations)) return []
+  const whole = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1
+  const text = (t: unknown) => typeof t === 'string' && t.length > 0
+  return annotations
+    .filter((a: Partial<Annotation> | null) => {
+      if (!a || typeof a !== 'object' || !whole(a.line) || !SEVERITIES.has(a.severity as string)) return false
+      if (!text(a.message) || !text(a.source)) return false
+      if (a.column !== undefined && !whole(a.column)) return false
+      return (a.rule === undefined || typeof a.rule === 'string') && (a.id === undefined || typeof a.id === 'string')
+    })
+    .slice(0, MAX_ANNOTATIONS)
+}
+
+const fieldOf = (error: unknown) => {
+  const field = (error as { field?: unknown } | null)?.field
+  return typeof field === 'string' ? field : undefined
+}
 
 export type PanelDeps = {
   extensions: readonly Extension[]
@@ -91,6 +149,17 @@ export function openPanels(deps: PanelDeps) {
         offeredBy(extension, c, chat) ? [{ extension: extension.id, id: c.id, label: c.label, ...(c.hint && { hint: c.hint }) }] : [],
       ),
     )
+    const statusLines = on.flatMap((extension): StatusLineInfo[] => {
+      if (!extension.statusLine) return []
+      try {
+        const line = extension.statusLine(detailOf(chat), contextOf(extension))
+        if (!line || typeof line.text !== 'string' || !line.text.trim()) return []
+        return [{ extension: extension.id, text: line.text, ...(line.tone && { tone: line.tone }), ...(line.hint && { hint: line.hint }) }]
+      } catch (error) {
+        extensionError(extension, error)
+        return []
+      }
+    })
     const messageActions = on.flatMap((extension) =>
       (extension.messageActions ?? []).flatMap((a): MessageActionInfo[] => {
         if (!offeredBy(extension, a, chat)) return []
@@ -131,6 +200,7 @@ export function openPanels(deps: PanelDeps) {
       ...(noteViews.length && { noteViews }),
       panels,
       commands,
+      ...(statusLines.length && { statusLines }),
       ...(messageActions.length && { messageActions }),
       ...(messageDetails.length && { messageDetails }),
       ...(toggles.length && { toggles }),
@@ -159,6 +229,7 @@ export function openPanels(deps: PanelDeps) {
     if (view.type === 'split') {
       return { ...view, side: withControls(extension, chat, view.side), main: withControls(extension, chat, view.main) }
     }
+    if (view.type === 'diff' && view.annotations !== undefined) return { ...view, annotations: checkedAnnotations(view.annotations) }
     if (view.type !== 'switch' && view.type !== 'picker') return view
     const setting = extension.spaceSettings?.find((s) => s.key === view.setting)
     const kind = view.type === 'switch' ? 'boolean' : 'select'
@@ -169,26 +240,44 @@ export function openPanels(deps: PanelDeps) {
     const options = setting.type === 'select' ? setting.options : []
     return { ...view, label, value: value as string | number, options }
   }
-  const renderPanel = async (chat: Chat, extension: Extension, panel: ExtensionPanel) => {
+  // failed: an action that just threw, shown in the form that sent it, or else as a notice.
+  const renderPanel = async (chat: Chat, extension: Extension, panel: ExtensionPanel, failed?: Failed & { error: unknown }) => {
     const key = `${chat.info.id}\n${extension.id}\n${panel.id}`
     const turn = (renders.get(key) ?? 0) + 1
     renders.set(key, turn)
     const base = { type: 'extension.panel' as const, chatId: chat.info.id, extension: extension.id, panel: panel.id }
     let shownView: Extract<CoreMessage, { type: 'extension.panel' }>
     try {
-      shownView = { ...base, view: withControls(extension, chat, await panel.render(detailOf(chat), contextOf(extension))) }
+      let view = withControls(extension, chat, await panel.render(detailOf(chat), contextOf(extension)))
+      if (failed) {
+        const shown = withFormError(view, failed)
+        if (shown.placed) view = shown.view
+        else extensionError(extension, failed.error)
+      }
+      shownView = { ...base, view }
     } catch (error) {
+      if (failed) extensionError(extension, failed.error)
       shownView = { ...base, error: messageOf(error) }
     }
     // An older render that finishes late doesn't replace a newer one.
     if (renders.get(key) === turn && chats.has(chat.info.id)) broadcast(shownView)
   }
-  const openPanel = (chat: Chat, extensionId: unknown, panelId: unknown) => {
+  // opened: the user opened it from its launcher or keys, which onOpen hears before it draws.
+  const openPanel = (chat: Chat, extensionId: unknown, panelId: unknown, opened = false) => {
     const { extension, panel } = panelOf(chat, extensionId, panelId)
     const open = openPanels.get(chat.info.id) ?? new Set()
     open.add(`${extension.id}\n${panel.id}`)
     openPanels.set(chat.info.id, open)
-    void renderPanel(chat, extension, panel)
+    const hear = opened && panel.onOpen && (panel.placement === 'popup' || panel.placement === 'dock')
+    if (!hear) return renderPanel(chat, extension, panel)
+    return (async () => {
+      try {
+        await panel.onOpen!(detailOf(chat), contextOf(extension))
+      } catch (error) {
+        extensionError(extension, error)
+      }
+      await renderPanel(chat, extension, panel)
+    })()
   }
   const refreshExtension = (extension: Extension, chatId?: string) => {
     if (chatId === undefined) settingsViewChanged(extension)
@@ -205,12 +294,14 @@ export function openPanels(deps: PanelDeps) {
   const panelAction = async (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => {
     const { extension, panel } = panelOf(chat, extensionId, panelId)
     if (typeof action?.name !== 'string') throw new Error('A panel action needs a name')
+    let failed: (Failed & { error: unknown }) | undefined
     try {
       await panel.onAction?.(action, detailOf(chat), contextOf(extension))
     } catch (error) {
-      extensionError(extension, error)
+      failed = { action: action.name, message: messageOf(error), field: fieldOf(error), error }
     }
-    if (chats.has(chat.info.id)) await renderPanel(chat, extension, panel)
+    if (chats.has(chat.info.id)) await renderPanel(chat, extension, panel, failed)
+    else if (failed) extensionError(extension, failed.error)
   }
   const answerWait = (chat: Chat, extensionId: string, answer: ExtensionWaitAnswer) => {
     const wait = chat.waits.get(extensionId)
@@ -229,12 +320,13 @@ export function openPanels(deps: PanelDeps) {
     }
     return {
       text: wait.text,
-      buttons: wait.buttons.map(({ id, label, primary, hint, closes }) => ({
+      buttons: wait.buttons.map(({ id, label, primary, hint, closes, confirm }) => ({
         id,
         label,
         ...(primary && { primary }),
         ...(hint && { hint }),
         ...(closes && { closes }),
+        ...(typeof confirm?.text === 'string' && { confirm }),
       })),
     }
   }

@@ -1,14 +1,14 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the Context panel beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { draftOf, saveDraft } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
+  failedTurn,
   levelsOf,
   type ThinkingLevel,
-  type ChatStatus,
   type ClientMessage,
   type ContextItem,
   type ContextSection,
@@ -35,6 +35,7 @@ import {
   type Item,
   type State,
   lineOf,
+  pendingIn,
   waitsBelow,
   workerRequests,
 } from './state.ts'
@@ -45,30 +46,75 @@ import { ChatHeader } from './chat/header.tsx'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
-import { Composer } from './chat/composer.tsx'
-import { Dots, Row } from './chat/parts.tsx'
-import { ItemView, StreamingText } from './chat/transcript-items.tsx'
+import { Composer, lostText } from './chat/composer.tsx'
+import { EmptyChat } from './chat/empty-chat.tsx'
+import { Dots, InSteps } from './chat/parts.tsx'
+import { ItemView, MESSAGE_KINDS, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
+import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
 import { QuoteSelection } from './chat/quote.tsx'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
+import { errorReason } from './chat/error-words.ts'
+import { announcement, focusCard, waitingCard } from './chat/waiting-card.ts'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
-const PLACEHOLDERS: Record<ChatStatus, string> = {
-  idle: 'Message',
-  running: 'Working… Enter queues a message',
-  waiting: 'Waiting for your approval… Enter queues a message',
-  stopping: 'Stopping… Enter queues a message',
-}
-const ANSWER_PLACEHOLDER = 'Waiting for your answer… Enter queues a message'
-// When the engine can steer, Enter hands a message to the running turn and ⌥Enter queues it.
-const STEER_PLACEHOLDERS: Partial<Record<ChatStatus, string>> = {
-  running: 'Working… Enter steers · ⌥Enter queues',
-  waiting: 'Waiting for your approval… Enter steers · ⌥Enter queues',
-}
 const SLIDER =
-  'h-12 w-96 appearance-none border-0 bg-transparent p-0 opacity-35 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-4 [&::-webkit-slider-thumb]:size-10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text'
+  'h-24 w-96 appearance-none border-0 bg-transparent p-0 opacity-50 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-4 [&::-webkit-slider-thumb]:size-10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text'
+/** Whether the Chat width slider, 120 px from the pane's right edge, sits under the message box rather than beside it. */
+export const sliderUnderBox = (columnPx: number, paneColumnPx: number) => paneColumnPx - Math.min(columnPx, paneColumnPx) < 200
+
+/**
+ * The chat's latest failed turn, and what its error offers: Try again while canRetry (one click: it hides until the
+ * turn has run again), Switch account when the engine has more than one.
+ */
+function useFailedTurn(
+  chat: ChatView,
+  accounts: EngineAccounts | undefined,
+  canRetry: boolean,
+  send: (m: ClientMessage) => void,
+  openSettings: (page?: SettingsPage) => void,
+): FailedTurnActions | undefined {
+  const [sentFor, setSentFor] = useState<number>()
+  const turn = useMemo(() => {
+    const logged = (chat.entries ?? []).filter((e) => e.type !== 'thinking.shown')
+    return failedTurn(logged, chat.from ?? 0)
+  }, [chat.entries, chat.from])
+  if (!turn) return undefined
+  const { end, resetsAt } = turn
+  const several = accounts?.engine === chat.engine && accounts.accounts.length > 1
+  const limited = chat.items.some((i) => i.kind === 'error' && i.entry === end && errorReason(i.text, i.errorKind) === 'rate_limit')
+  const retry = () => {
+    setSentFor(end)
+    send({ type: 'chat.retry', chatId: chat.id, entry: end })
+  }
+  return {
+    entry: end,
+    ...(resetsAt && { resetsAt }),
+    ...(canRetry && sentFor !== end && { retry }),
+    ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
+  }
+}
+
 export const JUMP_BELOW_PX = 240
+/** How far below the top of the transcript your message sits once sending has scrolled it up. */
+export const PIN_TOP_PX = 24
+/** The empty space a sent message needs under it to sit at the top while what's below it is short; 0 once it fills. */
+export const roomBelow = (viewPx: number, belowPx: number) => Math.max(0, Math.round(viewPx - PIN_TOP_PX - belowPx))
+
+const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Where el sits in list's scrolled content, by layout alone, so an entering item's slide doesn't count. */
+function topIn(list: HTMLElement, el: HTMLElement) {
+  let y = 0
+  for (let at: HTMLElement = el; ; ) {
+    y += at.offsetTop
+    const parent = at.offsetParent
+    if (parent === list) return y
+    if (!(parent instanceof HTMLElement) || !list.contains(parent)) return y - list.offsetTop - list.clientTop
+    at = parent
+  }
+}
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
 // Scrolled this close to the top, the view asks for the page of history before what it has.
@@ -123,13 +169,32 @@ function useHeight(ref: RefObject<HTMLElement | null>, watching: boolean) {
   return height
 }
 const NO_ACTIONS: MessageActionInfo[] = []
+// The requests the live region has spoken, so each is said once however often its chat opens or draws.
+const announced = new Set<string>()
+
+/** What the live region says: each card that starts waiting in this chat, once. */
+function useAskAnnouncement(asks: { key: string; text: string }[]) {
+  const [said, setSaid] = useState({ text: '', n: 0 })
+  const keys = asks.map((a) => a.key).join('\u0000')
+  useEffect(() => {
+    const fresh = asks.filter((a) => !announced.has(a.key))
+    if (!fresh.length) return
+    for (const a of fresh) announced.add(a.key)
+    setSaid((before) => ({ text: fresh.map((a) => a.text).join('. '), n: before.n + 1 }))
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- by the requests' keys, not each render's new array
+  }, [keys])
+  return said
+}
 // The undo each chat's composer has taken in, by its nonce, so switching back to the chat doesn't take it again.
 const takenRestores = new Map<string, number>()
+/** What a message in the feed is called: whose it is. */
+const articleLabel = (item: Item) =>
+  item.kind === 'user' ? 'Your message' : item.kind === 'report' ? `Report from ${item.name}` : 'Reply'
 const entryOf = (item: Item) => ('entry' in item && item.entry !== undefined ? [item.entry] : [])
 
 export function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
-  const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder))
+  const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
   const restored = chat.restored
@@ -150,6 +215,11 @@ export function Chat(props: ChatProps) {
   const following = useRef(true)
   // True during a jump to the bottom, so the smooth scroll's own steps don't count as scrolling up.
   const jumping = useRef(false)
+  // Your latest message, held near the top while its reply grows under it: users counts the messages before it
+  // (node is found once it shows), to is its scroll spot, landed is set once the scroll there ends, and held stays
+  // true until you scroll.
+  const pin = useRef<{ users: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
+  const roomRef = useRef<HTMLDivElement>(null)
   const [jumpShown, setJumpShown] = useState(false)
   const reduceMotion = useReducedMotion()
   const line = lineOf(props.chats, chat)
@@ -163,9 +233,28 @@ export function Chat(props: ChatProps) {
   const images = useMemo(() => ({ chatId: chat.id, send, connected }), [chat.id, send, connected])
   const viewOnly = !!chat.worker
   // Workers never ask in their own view: their requests wait in the space above them.
-  const requests = viewOnly ? [] : workerRequests(props.chats, chat.id)
+  const requests = useMemo(() => (viewOnly ? [] : workerRequests(props.chats, chat.id)), [viewOnly, props.chats, chat.id])
   // A worker's waits show in its space, where the user is; its own view shows them too.
   const waits = viewOnly ? (chat.waits ?? []).map((wait) => ({ chat, wait })) : waitsBelow(props.chats, chat.id)
+  const asks = useMemo(
+    () => [
+      ...(viewOnly ? [] : pendingIn(chat)).map((permission) => ({
+        key: `${chat.id}\u0000${permission.requestId}`,
+        text: announcement({ kind: 'permission', permission, chat }),
+      })),
+      ...requests.map((r) => ({
+        key: `${r.chat.id}\u0000${r.permission.requestId}`,
+        text: announcement({ kind: 'permission', permission: r.permission, chat: r.chat, worker: true }),
+      })),
+      ...(chat.status === 'waiting' ? chat.items : []).flatMap((item) =>
+        item.kind === 'question' && item.outcome === 'pending'
+          ? [{ key: `${chat.id}\u0000${item.requestId}`, text: announcement({ kind: 'question', item }) }]
+          : [],
+      ),
+    ],
+    [chat, viewOnly, requests],
+  )
+  const said = useAskAnnouncement(asks)
   const [paneColumnPx, setPaneColumnPx] = useState(0)
   const settled = useSettled()
   const enter = settled.current && MOTION.rise.initial
@@ -174,12 +263,41 @@ export function Chat(props: ChatProps) {
     const list = listRef.current
     if (list) list.scrollTop = list.scrollHeight
   }
-  const gapBelow = (list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight
+  const gapBelow = (list: HTMLElement) =>
+    list.scrollHeight - list.scrollTop - list.clientHeight - (roomRef.current?.offsetHeight ?? 0)
   const measure = () => {
     const list = listRef.current
     if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX)
   }
+  /** Sizes the room under the held message, and scrolls it to the top once it first shows. */
+  const keepRoom = () => {
+    const list = listRef.current
+    const room = roomRef.current
+    const held = pin.current
+    if (!list || !room || !held) return
+    const fresh = !held.node
+    if (fresh) {
+      const users = list.querySelectorAll<HTMLElement>('[data-item-kind="user"]')
+      if (users.length <= held.users) return
+      held.node = users[users.length - 1]
+    }
+    const node = held.node!
+    if (!node.isConnected) {
+      pin.current = null
+      room.style.height = '0px'
+      return
+    }
+    const top = topIn(list, node)
+    const last = contentRef.current?.lastElementChild
+    const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
+    room.style.height = `${roomBelow(list.clientHeight, end + parseFloat(getComputedStyle(list).paddingBottom) - top)}px`
+    held.to = top - PIN_TOP_PX
+    if (fresh) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    // Reading the layout above can clamp the scroll while the room is still short; put it back.
+    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) list.scrollTop = held.to
+  }
   const follow = () => {
+    keepRoom()
     if (following.current) toBottom()
     measure()
   }
@@ -188,12 +306,15 @@ export function Chat(props: ChatProps) {
     if (!list) return
     const atBottom = gapBelow(list) <= FOLLOW_PX
     if (atBottom) jumping.current = false
-    if (!jumping.current) following.current = atBottom
+    const held = pin.current
+    if (held?.held && !held.landed && held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1) held.landed = true
+    if (!jumping.current && !held?.held) following.current = atBottom
     measure()
     nearTop()
   }
   const userScrolls = () => {
     jumping.current = false
+    if (pin.current) pin.current.held = false
   }
 
   // Older history: asked for once per page (by where the loaded part starts). The view stays on the first message
@@ -289,10 +410,7 @@ export function Chat(props: ChatProps) {
   const busy = chat.status !== 'idle'
   const asking = chat.status === 'waiting' || requests.length > 0
   const questionWaits = asking && chat.items.some((i) => i.kind === 'question' && i.outcome === 'pending')
-  const steers = offers?.steering === true && (chat.status === 'running' || chat.status === 'waiting')
-  const placeholder = questionWaits
-    ? ANSWER_PLACEHOLDER
-    : ((steers ? STEER_PLACEHOLDERS[chat.status] : undefined) ?? PLACEHOLDERS[chat.status])
+  const steers = chat.steers === true
   const canQueue = connected && busy && !archived
   const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly
   const last = chat.items.at(-1)
@@ -303,14 +421,21 @@ export function Chat(props: ChatProps) {
     if (!canAttach || (text.trim() === '' && !pending.length)) return false
     const still = pending.find((p) => !uploadOf(p))
     if (still) {
-      props.notify(`${still.name} is still uploading. Send once it's done.`)
+      props.notify(still.lost ? lostText(still.name) : `${still.name} is still uploading. Send once it's done.`)
       return false
     }
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
     const steering = steer && steers
     send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }) })
-    following.current = true
-    toBottom()
+    if (chat.status === 'idle') {
+      const users = listRef.current?.querySelectorAll('[data-item-kind="user"]').length ?? 0
+      pin.current = { users, held: true }
+      following.current = false
+    } else {
+      pin.current = null
+      following.current = true
+      toBottom()
+    }
     sent(pending)
     return true
   }
@@ -335,14 +460,21 @@ export function Chat(props: ChatProps) {
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
   const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
+  const rows = foldSteps(chat.items, stepsShown, busy)
+  const messages = rows.flatMap((row) => ('item' in row && MESSAGE_KINDS.includes(row.item.kind) ? [row.item] : []))
+  // Only the loaded part's count is known while older messages wait to load.
+  const setSize = from > 0 ? -1 : messages.length
+  const articleOf = (item: Item) => ({ label: articleLabel(item), at: messages.indexOf(item) + 1 })
   const dockPanel = useOpenDock(props.extensionUi?.chatId === chat.id ? props.extensionUi.panels : NO_PANELS, chat.id)
   // One right-hand column at a time: with the right sidebar docked in front, the dock waits out of sight.
   const dockHidden = useDock(chat.id).panel && !props.contextOverlay
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
+  const failed = useFailedTurn(chat, accounts, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
   const itemProps = {
     chat,
+    ...(failed && { failed }),
     ...(!reduceMotion && { revealOf }),
     contextItems: props.contextStale ? undefined : props.contextItems,
     connected,
@@ -363,9 +495,34 @@ export function Chat(props: ChatProps) {
       const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
       if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
       if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
-      choosePanelTab(extensionTabId(extension, panel))
-      if (!props.contextOpen) props.toggleContext()
+      // The tab shows in whichever sidebar the user keeps it, which opens.
+      if (choosePanelTab(extensionTabId(extension, panel)) === 'left') {
+        if (!props.sidebarOpen) props.toggleSidebar()
+      } else if (!props.contextOpen) props.toggleContext()
     },
+  }
+
+  // The waiting card sits above the message box, so Shift+Tab out of the box goes to it first.
+  const backToCard = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab' || !e.shiftKey || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return
+    if (!(e.target instanceof HTMLTextAreaElement) || !e.target.closest('[data-composer]')) return
+    const card = waitingCard()
+    if (!card) return
+    e.preventDefault()
+    focusCard(card)
+  }
+
+  const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0
+  // The desktop app's folder picker, else the Context tab, where a path can be typed.
+  const addFolder = async () => {
+    if (window.kothar) {
+      const picked = await window.kothar.pickFolder('Add a folder')
+      if (picked && connected) send({ type: 'context.add', chatId: chat.id, section: 'folders', path: picked })
+      return
+    }
+    if (choosePanelTab('context') === 'left') {
+      if (!props.sidebarOpen) props.toggleSidebar()
+    } else if (!props.contextOpen) props.toggleContext()
   }
 
   return (
@@ -373,8 +530,12 @@ export function Chat(props: ChatProps) {
       <div className="relative flex min-h-0 min-w-0 flex-1">
       <main
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        data-chat-pane
         {...dropHandlers}
       >
+        <div aria-live="polite" aria-atomic="true" className="sr-only" data-ask-announcement>
+          <span key={said.n}>{said.text}</span>
+        </div>
         <AnimatePresence>
           {dragging && (
             <m.div
@@ -413,28 +574,37 @@ export function Chat(props: ChatProps) {
           onTouchStart={userScrolls}
           onKeyDown={userScrolls}
         >
-          <div className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10" ref={contentRef}>
+          <div
+            className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
+            ref={contentRef}
+            role="feed"
+            aria-label="Messages"
+            aria-busy={busy}
+            onKeyDown={moveInFeed}
+          >
             <ChatImages.Provider value={images}>
             <FileLinks.Provider value={fileLinks}>
             <StepsOpen.Provider value={stepsShown}>
               <ReportsOpen.Provider value={reportsShown}>
                 {chat.items.length === 0 && !chat.draft && (
-                  <div className="m-auto flex max-w-420 flex-col items-center gap-4 p-24 text-center text-muted">
-                    <strong className="text-body font-semibold text-text">
-                      Start a chat in <span className="font-mono">{chat.name}</span>
-                    </strong>
-                    <span>
-                      Each message starts {engineName(offers) || chat.engine} in {folder ?? 'a scratch folder'}
-                    </span>
-                  </div>
+                  <EmptyChat
+                    name={chat.name}
+                    home={chat.extension === 'home'}
+                    engine={engineName(offers) || chat.engine}
+                    folder={folder}
+                    canAttach={canAttach}
+                    connected={connected}
+                    addFolder={canAddFolder ? () => void addFolder() : undefined}
+                  />
                 )}
                 {loadingOlder && (
                   <div className="flex justify-center text-sm text-muted" data-loading-older>
                     <Dots label="Loading earlier messages" />
                   </div>
                 )}
-                {foldSteps(chat.items, stepsShown).map((row) => {
+                {rows.map((row) => {
                   const kind = 'item' in row ? row.item.kind : 'steps'
+                  const message = 'item' in row && MESSAGE_KINDS.includes(kind as Item['kind']) ? articleOf(row.item) : undefined
                   // Keyed from the first item loaded, so a page added in front leaves the rows already shown alone.
                   const at = row.at - shift
                   const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
@@ -445,20 +615,24 @@ export function Chat(props: ChatProps) {
                       data-entry={'item' in row ? entryOf(row.item)[0] : undefined}
                       data-entry-first={logged[0]}
                       data-entry-last={logged.at(-1)}
+                      {...(message && {
+                        role: 'article',
+                        tabIndex: -1,
+                        'aria-label': message.label,
+                        'aria-posinset': message.at,
+                        'aria-setsize': setSize,
+                        [FEED_ARTICLE]: '',
+                      })}
                       className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
                       initial={kind !== 'text' && at >= 0 && enter}
                       animate={MOTION.rise.animate}
                     >
                       {'steps' in row ? (
-                        <Row quiet summary={`${row.steps.length} steps`}>
-                          <div className="mt-4 mb-2 ml-13 flex flex-col gap-10 border-l-2 pl-12 text-text">
-                            {row.steps.map((item, i) => (
-                              <ItemView key={i} item={item} {...itemProps} />
-                            ))}
-                          </div>
-                        </Row>
+                        <TurnSteps steps={row.steps} {...itemProps} />
                       ) : (
-                        <ItemView item={row.item} at={row.at} {...itemProps} />
+                        <InSteps.Provider value={!!row.step}>
+                          <ItemView item={row.item} at={row.at} {...itemProps} />
+                        </InSteps.Provider>
                       )}
                     </m.div>
                   )
@@ -478,8 +652,9 @@ export function Chat(props: ChatProps) {
             </FileLinks.Provider>
             </ChatImages.Provider>
           </div>
+          <div ref={roomRef} className="shrink-0" aria-hidden="true" data-room />
         </div>
-        <div ref={bottomRef} className="relative shrink-0 px-24 pb-16">
+        <div ref={bottomRef} className={`relative shrink-0 px-24 ${sliderUnderBox(props.columnPx, paneColumnPx) ? 'pb-24' : 'pb-16'}`} onKeyDown={backToCard}>
           <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
             <AnimatePresence>
               {jumpShown && (
@@ -509,6 +684,7 @@ export function Chat(props: ChatProps) {
                     data-asking={asking || undefined}
                     onClick={() => {
                       const list = listRef.current
+                      if (pin.current) pin.current.held = false
                       following.current = true
                       jumping.current = true
                       list?.scrollTo({ top: list.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
@@ -564,7 +740,7 @@ export function Chat(props: ChatProps) {
               canQueue={canQueue}
               canChange={canChange}
               steers={steers}
-              placeholder={placeholder}
+              questionWaits={questionWaits}
               menu={menu}
               setModel={setModel}
               stop={stop}
@@ -574,10 +750,10 @@ export function Chat(props: ChatProps) {
               send={send}
             />
           )}
-          <Hint text="Chat width">
+          <Hint text="Chat width: drag to make the chat column wider or narrower">
             <input
               type="range"
-              className={`absolute right-24 bottom-2 ${SLIDER}`}
+              className={`absolute right-24 bottom-0 ${SLIDER}`}
               aria-label="Chat width"
               {...columnSlider(props.columnPx, paneColumnPx)}
               onChange={(e) => props.setColumnPx(Number(e.target.value))}

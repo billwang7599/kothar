@@ -65,14 +65,17 @@ test('a menu is one ⋯ button that opens its entries; picking one sends its act
   expect(items.map((i) => i.textContent)).toEqual([
     '✓(selected) Sort by edited',
     'Sort by title',
-    // Import… picks a folder, and a browser tab has no picker, so it's left out, and with it a divider.
+    'Import…',
     'Rename',
     'Locked',
     'Delete',
   ])
-  expect(document.querySelectorAll('[role="separator"]').length).toBe(1)
-  expect(items[3]!.getAttribute('aria-disabled')).toBe('true')
-  expect(items[4]!.className).toContain('text-red')
+  expect(document.querySelectorAll('[role="separator"]').length).toBe(2)
+  expect(items[2]!.getAttribute('aria-disabled')).toBe('true')
+  expect(items[4]!.getAttribute('aria-disabled')).toBe('true')
+  expect(items[5]!.className).toContain('text-red')
+  act(() => items[2]!.click())
+  expect(sent).toEqual([])
   act(() => items[1]!.click())
   expect(sent).toEqual([{ name: 'sort', value: 'title' }])
 })
@@ -86,6 +89,13 @@ test('in the desktop app a pick entry is drawn and sends the picked path', async
 })
 
 test('a menu with nothing it can show draws no button', () => {
-  show({ type: 'menu', label: 'More for Plan', items: [{ label: 'Import…', action: { name: 'import' }, pick: { kind: 'folder' } }] })
+  show({ type: 'menu', label: 'More for Plan', items: [{ type: 'divider' }] })
   expect(trigger()).toBeNull()
+})
+
+test('in a browser tab a menu of only pick entries still draws, its entries disabled', () => {
+  show({ type: 'menu', label: 'More for Plan', items: [{ label: 'Import…', action: { name: 'import' }, pick: { kind: 'folder' } }] })
+  const items = open()
+  expect(items.map((i) => i.textContent)).toEqual(['Import…'])
+  expect(items[0]!.getAttribute('aria-disabled')).toBe('true')
 })

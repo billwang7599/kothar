@@ -1,6 +1,7 @@
 # Summary
 
-The sidebar order of these pages. Each line links a page; indented lines sit under the one above.
+Every page, in order. The wiki at kothar.sh builds its Build sidebar from this list: a line that links a page is a page,
+a line without a link starts a group of the indented lines under it.
 
 - [Home](index.md)
 - [Introduction](introduction.md)

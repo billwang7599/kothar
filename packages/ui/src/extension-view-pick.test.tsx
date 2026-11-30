@@ -74,7 +74,13 @@ test('cancelling the picker sends nothing', async () => {
   expect(sent).toEqual([])
 })
 
-test('in a browser tab, with no picker, pick buttons are left out and others stay', () => {
+test('in a browser tab, with no picker, pick buttons stay in place, disabled, saying they need the desktop app', () => {
   show(pickers)
-  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Plain'])
+  const buttons = [...host.querySelectorAll('button')]
+  expect(buttons.map((b) => b.textContent)).toEqual(['Folder…', 'File…', 'Plain'])
+  expect(buttons.map((b) => b.disabled)).toEqual([true, true, false])
+  const wrappers = host.querySelectorAll('[data-needs-desktop]')
+  expect(wrappers.length).toBe(2)
+  expect(wrappers[0]!.getAttribute('tabindex')).toBe('0')
+  expect(wrappers[0]!.hasAttribute('data-hint')).toBe(true)
 })
