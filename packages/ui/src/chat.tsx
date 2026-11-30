@@ -55,7 +55,7 @@ import { QuoteSelection } from './chat/quote.tsx'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
-import { announcement, focusCard, waitingCard } from './chat/waiting-card.ts'
+import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
@@ -220,6 +220,8 @@ export function Chat(props: ChatProps) {
   // true until you scroll.
   const pin = useRef<{ users: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
   const roomRef = useRef<HTMLDivElement>(null)
+  // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
+  const shownCard = useRef<HTMLElement | null>(null)
   const [jumpShown, setJumpShown] = useState(false)
   const reduceMotion = useReducedMotion()
   const line = lineOf(props.chats, chat)
@@ -265,9 +267,16 @@ export function Chat(props: ChatProps) {
   }
   const gapBelow = (list: HTMLElement) =>
     list.scrollHeight - list.scrollTop - list.clientHeight - (roomRef.current?.offsetHeight ?? 0)
+  /** How far the bottom of the transcript's newest waiting card is below the view; 1 or less when it's in view. */
+  const cardBelow = (list: HTMLElement) => {
+    const card = [...(contentRef.current?.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`) ?? [])].at(-1)
+    if (!card) return { card, px: 0 }
+    const row = card.closest<HTMLElement>('[data-item-kind]') ?? card
+    return { card, px: topIn(list, row) + row.offsetHeight + PIN_TOP_PX - list.scrollTop - list.clientHeight }
+  }
   const measure = () => {
     const list = listRef.current
-    if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX)
+    if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX || cardBelow(list).px > 1)
   }
   /** Lets go of the held message: with nothing held there's no room under the transcript. */
   const unpin = () => {
@@ -298,8 +307,20 @@ export function Chat(props: ChatProps) {
     // Reading the layout above can clamp the scroll while the room is still short; put it back.
     else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) list.scrollTop = held.to
   }
+  /** Brings a newly waiting card's buttons into view, letting go of the held message, unless the user scrolled away. */
+  const showCard = () => {
+    const list = listRef.current
+    if (!list) return
+    const { card, px } = cardBelow(list)
+    if (!card || card === shownCard.current) return
+    shownCard.current = card
+    if (px <= 1 || !(following.current || pin.current?.held)) return
+    unpin()
+    following.current = true
+  }
   const follow = () => {
     keepRoom()
+    showCard()
     if (following.current) toBottom()
     measure()
   }
