@@ -14,6 +14,7 @@ import type {
   ChatState,
   ChatStatus,
   CommandInfo,
+  StatusLineInfo,
   MessageActionInfo,
   MessageDetailInfo,
   NoteViewInfo,
@@ -191,6 +192,7 @@ export type ExtensionUi = {
   chatId: string
   panels: PanelTab[]
   commands: CommandInfo[]
+  statusLines?: StatusLineInfo[]
   messageActions?: MessageActionInfo[]
   messageDetails?: MessageDetailInfo[]
   toggles?: ComposerToggleInfo[]
@@ -650,11 +652,12 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, contexts, ...(chatId === state.selectedId && { context: { chatId, items } }) }
     }
     case 'chat.extensions': {
-      const { chatId, panels, commands, messageActions, messageDetails, toggles, noteViews } = action
+      const { chatId, panels, commands, statusLines, messageActions, messageDetails, toggles, noteViews } = action
       const extensionUi = {
         chatId,
         panels,
         commands,
+        ...(statusLines && { statusLines }),
         ...(messageActions && { messageActions }),
         ...(messageDetails && { messageDetails }),
         ...(toggles && { toggles }),

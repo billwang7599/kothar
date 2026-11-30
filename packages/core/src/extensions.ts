@@ -82,6 +82,7 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['onLimitReached', 'events'],
   ['panels', 'panels'],
   ['commands', 'commands'],
+  ['statusLine', 'commands'],
   ['messageActions', 'commands'],
   ['messageDetails', 'panels'],
   ['noteViews', 'panels'],

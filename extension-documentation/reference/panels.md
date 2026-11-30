@@ -533,6 +533,48 @@ export default summarize
 
 List `commands` in the manifest's `uses`. This example also calls `host.send`, so it lists `sendMessages` too.
 
+## Status line
+
+`statusLine` puts one short line about what your extension does for a chat in the chat's **General** tab. The line
+starts with your extension's name, which opens its page in Settings. Memory uses it to say which mode a chat's memory
+is in and how many older messages are summarized.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const counter: Extension = {
+  id: 'counter',
+  name: 'Counter',
+  description: 'Says how long the chat is.',
+  enabledByDefault: false,
+  statusLine(chat, { host }) {
+    const count = host.messages(chat.id).length
+    if (!count) return undefined
+    return { text: `${count} messages so far`, hint: 'Counted from the chat’s log.' }
+  },
+  onTurnCompleted({ chat }, { host }) {
+    host.refresh(chat.id)
+  },
+}
+
+export default counter
+```
+
+`statusLine(chat, context)` returns an `ExtensionStatusLine`, or nothing for no line:
+
+| Field | What it is |
+|---|---|
+| `text` | The line, after your extension's name. Keep it to a few words. |
+| `tone` | Optional. The text's tone (`normal`, `muted`, `faint`, `accent`, `success`, `warning` or `error`): `muted` by default. |
+| `hint` | Optional. Shown on hover. |
+
+It's asked whenever the chat's commands are: when the chat opens, when your extension is turned on or off, and on
+[`host.refresh`](host.md#refresh). Call `host.refresh(chatId)` when what it says changes. Keep it quick and
+synchronous. A throw shows as an error and leaves no line. Each extension has at most one line per chat.
+
+List `commands` in the manifest's `uses`. This example also reads the chat and listens for turns, so it lists
+`readChats` and `events` too.
+
 ## Message actions
 
 `messageActions` adds a small button to each message in the transcript, beside **Copy**: the user's messages,

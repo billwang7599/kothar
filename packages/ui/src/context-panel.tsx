@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import {
   allowsAll,
@@ -12,6 +12,7 @@ import {
   switchedOn,
   type ClientMessage,
   type CommandInfo,
+  type StatusLineInfo,
   type ContextItem,
   type ContextSection,
   type ExtensionInfo,
@@ -32,7 +33,7 @@ import { showReportsIn, showStepsIn, useReportsShown, useStepsShown } from './st
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { PanelHeading, PanelTabs, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { revealLater } from './search.tsx'
-import { ExtensionViewer, whileStale } from './extension-view.tsx'
+import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './extension-view.tsx'
 import { SETUP_HINT } from './setups-page.tsx'
 import { SSH_HOSTS_ABOUT, SSH_HOSTS_LABEL, SshHostsEditor } from './ssh-hosts.tsx'
 import { chooseSideTab, extensionTabId, showPanelTab, showPermission, usePanelTab, usePermissionShown } from './panel-tab.ts'
@@ -1090,6 +1091,34 @@ function ExtensionCommands({ chatId, commands, names, disabled, send }: {
   })
 }
 
+/** Extensions' lines about this chat (Extension.statusLine), each after its extension's name, which opens its Settings page. */
+function StatusLines({ lines, names }: { lines: StatusLineInfo[]; names: ReadonlyMap<string, string> }) {
+  const open = useContext(SettingsLinkContext)
+  if (!lines.length) return null
+  return (
+    <section className="flex flex-col gap-4" aria-label="What extensions do here">
+      {lines.map((line) => {
+        const name = names.get(line.extension) ?? line.extension
+        const text = <span className={`min-w-0 wrap-anywhere ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
+        return (
+          <p key={line.extension} className="flex flex-wrap items-center gap-x-6">
+            {open ? (
+              <Hint text={`Open ${name} in Settings`}>
+                <button type="button" className="min-h-24 font-semibold text-accent hover:underline" onClick={() => open(`extension:${line.extension}`)}>
+                  {name}
+                </button>
+              </Hint>
+            ) : (
+              <span className="font-semibold">{name}</span>
+            )}
+            {line.hint ? <Hint text={line.hint}>{text}</Hint> : text}
+          </p>
+        )
+      })}
+    </section>
+  )
+}
+
 function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   chatId: string
   path: string
@@ -1409,6 +1438,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           <SetupPicker chat={chat} setups={props.setups ?? []} disabled={locked} send={send} openSetups={props.openSetups} />
         )}
         {shown === 'general' && chat && <ViewPickers chatId={chatId} />}
+        {shown === 'general' && chat && <StatusLines lines={extensionUi?.statusLines ?? []} names={extensionNames} />}
         {shown === 'general' && chat && (workDir || (!chat.parentId && !chat.extension)) && (
           <Advanced>
             {workDir && (

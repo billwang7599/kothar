@@ -29,6 +29,7 @@ after it cover each group in detail.
 | `instructions` | Text added to each session's instructions | [Tools, MCP servers, instructions and memory](agents.md#instructions) |
 | `panels` | Tabs in the right sidebar | [Panels and commands](panels.md#panels) |
 | `commands` | Actions in a chat's General tab | [Panels and commands](panels.md#commands) |
+| `statusLine` | One line about the chat in its General tab, such as Memory's mode | [Panels and commands](panels.md#status-line) |
 | `messageActions` | Buttons on each message in the transcript, such as Pin | [Panels and commands](panels.md#message-actions) |
 | `messageDetails` | Folded rows under messages in the transcript, drawn when opened, such as What was sent | [Panels and commands](panels.md#message-details) |
 | `noteViews` | Live cards in the transcript, drawn and updated by the extension, such as a research run's progress | [Panels and commands](panels.md#live-cards) |

@@ -11,6 +11,7 @@ import type {
   McpServer,
   ExtensionAction,
   ExtensionSetting,
+  ExtensionTone,
   ExtensionUse,
   ExtensionValues,
   ExtensionView,
@@ -769,6 +770,8 @@ export type PanelTab = {
 // One of an extension's live transcript cards (ExtensionNoteView) the chat can draw now.
 export type NoteViewInfo = { extension: string; id: string }
 export type CommandInfo = { extension: string; id: string; label: string; hint?: string }
+// An extension's line in the chat's General tab (Extension.statusLine).
+export type StatusLineInfo = { extension: string; text: string; tone?: ExtensionTone; hint?: string }
 // An extension's button on the chat's messages (ExtensionMessageAction), and the entries it marks.
 export type MessageActionInfo = {
   extension: string
@@ -1052,6 +1055,8 @@ export type CoreMessage =
       chatId: string
       panels: PanelTab[]
       commands: CommandInfo[]
+      // Absent: none.
+      statusLines?: StatusLineInfo[]
       // Absent: none.
       messageActions?: MessageActionInfo[]
       // Absent: none.

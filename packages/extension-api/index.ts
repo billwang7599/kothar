@@ -1222,6 +1222,10 @@ export type ExtensionCommand = {
   run(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
+// One short line about what the extension does for a chat, shown in the chat's General tab after the extension's name,
+// which opens its page in Settings: such as "Rolling summary · 32 older messages summarised". hint shows on hover.
+export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: string }
+
 // Text an extension sends to agents that the user can read and change: in Settings, on the extension's page (Prompts),
 // and in the Inspector, where it shows labelled in what each turn was sent. Read it with host.prompt(id), which gives
 // the user's edit or else text, and send that, such as from instructions(). The user can reset an edit to text; when
@@ -1333,6 +1337,9 @@ export type Extension = {
   setup?: ExtensionSetup
   panels?: ExtensionPanel[]
   commands?: ExtensionCommand[]
+  // Its line in the chat's General tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
+  // are, so call host.refresh(chatId) when it changes. Keep it quick and synchronous.
+  statusLine?(chat: ChatDetail, context: ExtensionContext): ExtensionStatusLine | undefined
   messageActions?: ExtensionMessageAction[]
   // Folded rows under messages, drawn only when opened (see ExtensionMessageDetail).
   messageDetails?: ExtensionMessageDetail[]
@@ -1442,7 +1449,7 @@ export type ExtensionUse =
   // panels, noteViews, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, processes,
   // processAction, processesChanged
   | 'panels'
-  // commands, messageActions, composerToggles, and host.toggled, setToggle
+  // commands, statusLine, messageActions, composerToggles, and host.toggled, setToggle
   | 'commands'
   // settings, spaceSettings, migrateSettings, settingsView, onSettingsChanged, and host.spaceValues, setSpaceValue
   | 'settings'

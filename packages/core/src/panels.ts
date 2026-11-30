@@ -18,6 +18,7 @@ import { messageActionInfo, messageAt, messageDetailInfo } from './message-actio
 import type {
   ChatInfo,
   CommandInfo,
+  StatusLineInfo,
   ComposerToggleInfo,
   CoreMessage,
   MessageActionInfo,
@@ -148,6 +149,17 @@ export function openPanels(deps: PanelDeps) {
         offeredBy(extension, c, chat) ? [{ extension: extension.id, id: c.id, label: c.label, ...(c.hint && { hint: c.hint }) }] : [],
       ),
     )
+    const statusLines = on.flatMap((extension): StatusLineInfo[] => {
+      if (!extension.statusLine) return []
+      try {
+        const line = extension.statusLine(detailOf(chat), contextOf(extension))
+        if (!line || typeof line.text !== 'string' || !line.text.trim()) return []
+        return [{ extension: extension.id, text: line.text, ...(line.tone && { tone: line.tone }), ...(line.hint && { hint: line.hint }) }]
+      } catch (error) {
+        extensionError(extension, error)
+        return []
+      }
+    })
     const messageActions = on.flatMap((extension) =>
       (extension.messageActions ?? []).flatMap((a): MessageActionInfo[] => {
         if (!offeredBy(extension, a, chat)) return []
@@ -188,6 +200,7 @@ export function openPanels(deps: PanelDeps) {
       ...(noteViews.length && { noteViews }),
       panels,
       commands,
+      ...(statusLines.length && { statusLines }),
       ...(messageActions.length && { messageActions }),
       ...(messageDetails.length && { messageDetails }),
       ...(toggles.length && { toggles }),

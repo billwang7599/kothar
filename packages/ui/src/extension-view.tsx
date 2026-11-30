@@ -18,7 +18,7 @@ import { PathLabel } from './path-label.tsx'
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
  * Kothar's own controls, so it matches every theme. Actions go back to the extension through `act`.
  */
-const TONES: Record<ExtensionTone, string> = {
+export const TONES: Record<ExtensionTone, string> = {
   normal: 'text-text',
   muted: 'text-muted',
   faint: 'text-faint',
