@@ -9,6 +9,11 @@ import { join } from 'node:path'
 
 export const LOCK_FILE = 'kothar.lock'
 
+/** The `code` on the error lockGarage throws when another live Kothar holds the garage, so callers needn't match its wording. */
+export const ALREADY_RUNNING = 'KOTHAR_ALREADY_RUNNING'
+
+const alreadyRunning = (message: string) => Object.assign(new Error(message), { code: ALREADY_RUNNING })
+
 type Holder = { pid: number; token: string }
 
 // The garages this process holds, by their lock file: the token written there, and how many cores hold it.
@@ -67,9 +72,9 @@ export function lockGarage(garage: string): () => void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
       const holder = readHolder(file)
-      if (live(file, holder)) throw new Error(`Kothar is already running on this garage: ${garage} (pid ${holder.pid})`)
+      if (live(file, holder)) throw alreadyRunning(`Kothar is already running on this main folder: ${garage} (pid ${holder.pid})`)
       // Another core took the stale lock over between our read and our write.
-      if (attempt > 0) throw new Error(`Kothar is already running on this garage: ${garage}`)
+      if (attempt > 0) throw alreadyRunning(`Kothar is already running on this main folder: ${garage}`)
       try {
         unlinkSync(file)
       } catch (error) {

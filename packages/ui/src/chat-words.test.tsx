@@ -156,19 +156,19 @@ function showPanel(items: ContextItem[], tab: 'context' | 'general' = 'context')
   )
 }
 
-test("a folder in Kothar's data folder says it's read only, why, and how to let agents write", () => {
-  const why = "inside Kothar's data folder (~/Library/Application Support/Kothar)"
+test("a folder in Kothar's main folder says it's read only, why, and how to let agents write", () => {
+  const why = "inside Kothar's main folder (~/Library/Application Support/Kothar)"
   expect(blockedText(why)).toBe(
-    "Read only: inside Kothar's data folder (~/Library/Application Support/Kothar). Move the project out to let agents write.",
+    "Read only: inside Kothar's main folder (~/Library/Application Support/Kothar). Move the project out to let agents write.",
   )
   showPanel([{ ...docs, blocked: why }])
   expect(host.textContent).toContain(blockedText(why))
   expect(host.querySelector('button[aria-label="Mode of /docs"]')).toBeNull()
 })
 
-test("a folder holding Kothar's data folder points to a folder inside it instead", () => {
-  expect(blockedText("holds Kothar's data folder (~/Library/Application Support/Kothar)")).toBe(
-    "Read only: holds Kothar's data folder (~/Library/Application Support/Kothar). Attach a project folder inside it instead to let agents write.",
+test("a folder holding Kothar's main folder points to a folder inside it instead", () => {
+  expect(blockedText("holds Kothar's main folder (~/Library/Application Support/Kothar)")).toBe(
+    "Read only: holds Kothar's main folder (~/Library/Application Support/Kothar). Attach a project folder inside it instead to let agents write.",
   )
 })
 

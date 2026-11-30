@@ -94,10 +94,10 @@ test('a folder that is not git shows its mode and sends the one picked; a git fo
   expect(sent).toEqual([{ type: 'context.folderMode', chatId: 'space', path: '/docs', mode: 'readOnly' }])
 })
 
-test("a folder in Kothar's data folder says why it stays read only, with no picker", () => {
-  render([{ ...docs, blocked: "inside Kothar's data folder (~/Library/Application Support/Kothar)" }])
+test("a folder in Kothar's main folder says why it stays read only, with no picker", () => {
+  render([{ ...docs, blocked: "inside Kothar's main folder (~/Library/Application Support/Kothar)" }])
   expect(modeSelect('/docs')).toBeNull()
-  expect(host.textContent).toContain("Read only: inside Kothar's data folder")
+  expect(host.textContent).toContain("Read only: inside Kothar's main folder")
   // The long reason takes the room left beside "Mode" and wraps there, so the label never gets squeezed under it.
   const reason = [...host.querySelectorAll('span')].find((s) => s.textContent?.startsWith('Read only: '))!
   const label = [...reason.parentElement!.children].find((s) => s.textContent === 'Mode')!

@@ -42,8 +42,8 @@ Usage:
   kothar deny <chat> [request]              deny one
 
 <chat> is a chat's id, the start of one, or a space's name. Home is "home".
-Kothar must be running; the CLI finds it through the garage (KOTHAR_GARAGE, else
-~/Library/Application Support/Kothar).
+Kothar must be running; the CLI finds it through Kothar's main folder
+(KOTHAR_GARAGE, else ~/Library/Application Support/Kothar).
 
 send --wait exits 0 when the turn ends, 1 if it failed, 3 when it stops at a
 permission request or question (the chat keeps waiting; use approve or deny, or

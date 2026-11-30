@@ -59,9 +59,9 @@ it("shows Kothar's own folders and a space's folders in Finder", async () => {
 
 it('refuses paths outside them, relative paths, paths out through .., and missing ones', async () => {
   const t = start()
-  await expect(t.host().reveal(t.elsewhere)).rejects.toThrow("isn't in Kothar's data folder")
-  await expect(t.host().reveal('chats')).rejects.toThrow("isn't in Kothar's data folder")
-  await expect(t.host().reveal(join(t.folder, '..'))).rejects.toThrow("isn't in Kothar's data folder")
+  await expect(t.host().reveal(t.elsewhere)).rejects.toThrow("isn't in Kothar's main folder")
+  await expect(t.host().reveal('chats')).rejects.toThrow("isn't in Kothar's main folder")
+  await expect(t.host().reveal(join(t.folder, '..'))).rejects.toThrow("isn't in Kothar's main folder")
   await expect(t.host().reveal(join(t.folder, 'nope'))).rejects.toThrow("doesn't exist")
   expect(t.revealed).toEqual([])
 })
@@ -73,7 +73,7 @@ it('answers the UI the same way, with an error for a refused path', async () => 
   await new Promise((r) => setTimeout(r, 10))
   expect(t.revealed).toEqual([t.folder])
   expect(t.replies.filter((r) => r.type === 'error').map((r) => (r as { message: string }).message)).toEqual([
-    `${t.elsewhere} isn't in Kothar's data folder, the work folder or a space's folders`,
+    `${t.elsewhere} isn't in Kothar's main folder, the work folder or a space's folders`,
   ])
 })
 

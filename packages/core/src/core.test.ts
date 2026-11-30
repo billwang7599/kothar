@@ -22,7 +22,7 @@ import { createFakeAdapter, FAKE_DEFAULTS, FAKE_MODELS, FAKE_THINKING, type Fake
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, openCore, WRITE_RULES, type Core } from './core.ts'
 import { FILE_RULES, WORKER_END_RULES } from './instructions.ts'
-import { LOCK_FILE } from './garage-lock.ts'
+import { ALREADY_RUNNING, LOCK_FILE } from './garage-lock.ts'
 import { CUT_OFF_BY_RESTART } from './chat-lifecycle.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { PROCESSES_FILE } from './process-records.ts'
@@ -3309,8 +3309,9 @@ describe('one core per garage', () => {
       const before = snapshot(garage)
 
       expect(() => open(garage, [adapter], adapter.id)).toThrow(
-        `Kothar is already running on this garage: ${garage} (pid ${other.pid})`,
+        `Kothar is already running on this main folder: ${garage} (pid ${other.pid})`,
       )
+      expect(() => open(garage, [adapter], adapter.id)).toThrow(expect.objectContaining({ code: ALREADY_RUNNING }))
       expect(snapshot(garage)).toEqual(before)
       expect(existsSync(join(garage, 'chats', worker.id, 'log.jsonl'))).toBe(true)
     } finally {
@@ -3943,7 +3944,7 @@ describe('context', () => {
     const [git, held] = itemsOf(t, app.id).filter((i) => i.section === 'folders')
     expect(git).toMatchObject({ git: true })
     expect(git).not.toHaveProperty('mode')
-    expect(held).toMatchObject({ mode: 'edit', blocked: expect.stringMatching(/^inside Kothar's data folder \(.+\)$/) })
+    expect(held).toMatchObject({ mode: 'edit', blocked: expect.stringMatching(/^inside Kothar's main folder \(.+\)$/) })
     expect(() => t.handle({ type: 'context.folderMode', chatId: app.id, path: repo, mode: 'readOnly' })).toThrow('git folder')
   })
 

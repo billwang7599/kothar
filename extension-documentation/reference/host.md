@@ -230,7 +230,7 @@ such as when the folder doesn't exist.
 
 ### reveal
 
-`reveal(path)` shows a file or folder in Finder, selected. It reaches only Kothar's own folders: the data folder (your
+`reveal(path)` shows a file or folder in Finder, selected. It reaches only Kothar's own folders: the main folder (your
 extension's `storage.dir` and the chats' folders are in it), the work folder, and each chat's folders, files, work folder
 and checkouts, or anything inside them. It rejects with a short message for you otherwise, or when the path doesn't
 exist. A symlink counts where it points.

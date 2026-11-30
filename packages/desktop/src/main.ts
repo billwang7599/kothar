@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, s
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
-import { envVar, startCore } from '@kothar/core/main'
+import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
 import { fixPath } from './shell-path.ts'
 import { leavesSrcdoc } from './frame-guard.ts'
 import { createUpdates, type Updates } from './updates.ts'
@@ -42,7 +42,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else
   start().catch(async (error: unknown) => {
     // Another Kothar holds the garage (npm run dev, or a copy outside this app's single-instance lock): say so plainly.
-    if (/already running on this garage/.test(errorText(error))) {
+    if ((error as { code?: unknown } | undefined)?.code === ALREADY_RUNNING) {
       await app.whenReady()
       await dialog.showMessageBox({
         type: 'warning',

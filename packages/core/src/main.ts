@@ -16,6 +16,8 @@ import { localMachine } from './machine.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
 
+export { ALREADY_RUNNING } from './garage-lock.ts'
+
 const ENGINES: Adapter[] = [claudeCode, pi, codex, opencode]
 const STOCK_EXTENSIONS_DIR = fileURLToPath(new URL('../../../extensions/', import.meta.url))
 
@@ -169,7 +171,7 @@ if (import.meta.main) {
     env.KOTHAR_TOKEN ||= randomBytes(32).toString('base64url')
     const run = await runRestartable((restart) => startCore({ env, restart }))
     const kothar = run.current()
-    console.log(`Kothar core on ws://127.0.0.1:${kothar.port} (garage ${kothar.garage})`)
+    console.log(`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`)
     console.log(`Open ${kothar.openUrl}`)
     closeOnSignals(run.close)
   } catch (error) {
