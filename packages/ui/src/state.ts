@@ -1,4 +1,5 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
+import { kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
 import { bySpaceOrder, CORE_MODEL_ROLES, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
@@ -340,7 +341,11 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     case 'question.asked': {
       const { requestId, questions, toolId } = entry
       const asked: Item = { kind: 'question', requestId, questions, outcome: 'pending' }
-      const own = items.findIndex((i) => i.kind === 'tool' && i.toolId === toolId)
+      // Kothar's own ask_user names no tool: its card takes the place of the agent's running ask_user call.
+      const own =
+        toolId === undefined
+          ? items.findLastIndex((i) => i.kind === 'tool' && i.state === 'running' && kotharToolName(i.name) === 'ask_user')
+          : items.findIndex((i) => i.kind === 'tool' && i.toolId === toolId)
       return own < 0 ? [...items, asked] : items.with(own, asked)
     }
     case 'question.resolved': {

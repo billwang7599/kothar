@@ -2,6 +2,7 @@
 // the commands it starts with host.spawn. The core passes in everything a host reaches as plain functions; nothing here
 // keeps chats or settings.
 import { checkedActivity, type Activity } from './activity.ts'
+import { questionsFrom } from './ask-user.ts'
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type {
@@ -30,7 +31,7 @@ import { guardHost } from './extensions.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
-import type { Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, WorkerReport } from './shared.ts'
+import type { Answers, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
 import { within } from './util.ts'
 
 // A note in the transcript (host.note) and its card, cut to what a line shows; its action is kept to what a click
@@ -135,6 +136,8 @@ export type HostDeps<C extends HostChat> = {
   addContextFile: (chat: C, path: string) => void
   /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn.ts). */
   requestPermission: (chat: C, request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean) => Promise<ExtensionPermissionAnswer>
+  /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn.ts). */
+  askUser: (chat: C, questions: Question[]) => Promise<Answers | undefined>
   /** Where a command an extension starts for a chat runs, and its sandbox. */
   commandPlaceOf: (chat: C) => Promise<Place>
 
@@ -528,6 +531,14 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           ...(typeof command === 'string' && { command }),
         }
         return deps.requestPermission(chat, asked, options.changes !== false)
+      },
+      askUser(chatId, questions) {
+        const chat = chatFor(String(chatId))
+        try {
+          return deps.askUser(chat, questionsFrom(questions))
+        } catch (error) {
+          return Promise.reject(error)
+        }
       },
       extensionEnabled(id, chatId) {
         const other = deps.extensions.find((m) => m.id === String(id))

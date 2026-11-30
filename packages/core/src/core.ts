@@ -797,6 +797,7 @@ function assembleCore(options: {
     stopSession,
     whenAllStopped,
     requestPermission,
+    askQuestions,
     startWaitingWorkers,
     resumeQueues,
   } = openTurns({
@@ -899,6 +900,7 @@ function assembleCore(options: {
     isOnFor: (extension, chat) => isOnFor(extension, chat),
     commandPlaceOf: (chat) => commandPlaceOf(chat),
     requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
+    askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
     accounts,
     run: () => runFor(),
@@ -1275,6 +1277,11 @@ function assembleCore(options: {
     stop: (chatId) => interrupt(chatFor(chatId), false),
     roles: (chatId) => modelRoles.for((extension) => isOnFor(extension, chats.get(chatId))),
     forget: (chatId, ids) => forget(chatFor(chatId), ids),
+    ask: (chatId, questions) => askQuestions(chatFor(chatId), questions),
+    asksItself: (chatId) => {
+      const chat = chats.get(chatId)
+      return !!chat && engineTools.asksItself(chat.info.engine, providedFor(chat))
+    },
     reviewWorker: (chatId, workerId, action) => reviewWorkerFor(chatFor(chatId), workerId, action),
     workers: (chatId: string) => {
       const chat = chats.get(chatId)

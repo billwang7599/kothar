@@ -37,6 +37,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     isQuitting: () => false,
     activity: { emit: () => {}, listening: () => false },
     requestPermission: unused,
+    askUser: unused,
     extensions: [extension],
     extensionFor: () => extension,
     isOn: () => true,

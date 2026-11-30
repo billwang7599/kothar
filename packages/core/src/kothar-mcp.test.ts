@@ -80,6 +80,8 @@ async function start(workers = { enabled: false, limit: 4 }) {
       calls.push(['reviewWorker', chatId, workerId, action])
       return `Merged worker "${workerId}"`
     },
+    ask: async () => undefined,
+    asksItself: () => true,
     async forget(chatId, ids) {
       calls.push(['forget', chatId, ids])
       return 'Forgot 1 message.'

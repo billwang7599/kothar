@@ -4,8 +4,9 @@ import type { ChatSummary, ExtensionHost, ExtensionModelRole, ExtensionTool, Ext
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
 import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
+import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
 import { reaches } from './reach.ts'
-import type { ChatInfo, ChatState, ModelRole } from './shared.ts'
+import type { Answers, ChatInfo, ChatState, ModelRole, Question } from './shared.ts'
 
 export const READ_CHAT_DEFAULT_LAST = 20
 export const WORKER_NAME_MAX_CHARS = 40
@@ -24,6 +25,10 @@ type Hub = {
   stop(chatId: string): void
   // The forget tool: asks the user (or Allow all approves it), then removes the messages from the chat (message-edits.ts forget).
   forget(chatId: string, ids: unknown): Promise<string>
+  // ask_user: the question card in the chat's running turn; undefined when it goes unanswered (turn.ts askQuestions).
+  ask(chatId: string, questions: Question[]): Promise<Answers | undefined>
+  // Whether the chat's engine has its own question tool on (Claude Code's AskUserQuestion), so ask_user isn't offered.
+  asksItself(chatId: string): boolean
   // review_worker: Keep, or Merge, Squash or Discard on the user's say (core.ts reviewWorkerFor).
   reviewWorker(chatId: string, workerId: string, action: 'merge' | 'squash' | 'discard' | 'keep'): Promise<string>
   // Whether that chat's agent may start workers (Settings → Workers, and its setup), and how many of its children may
@@ -64,7 +69,8 @@ type Context = { hub: Hub; caller: ChatState; reachable: (chatId: string) => Cha
 type Tool = {
   // all: every chat, its own chat being what it acts on.
   // review: as workers, but not for an extension's own chat (Home), whose workers never get checkouts of their own.
-  for: 'reach' | 'workers' | 'review' | 'all'
+  // asks: every chat whose engine has no question tool of its own on.
+  for: 'reach' | 'workers' | 'review' | 'all' | 'asks'
   description: string
   // Or made for each chat, as its session lists the tools, from what's on for it.
   input: z.ZodObject | ((hub: Hub, caller: ChatState) => z.ZodObject)
@@ -86,6 +92,20 @@ const TOOLS: Record<string, Tool> = {
     }),
     run({ hub, caller }: Context, { ids }: { ids: unknown }) {
       return hub.forget(caller.id, ids)
+    },
+  },
+  ask_user: {
+    for: 'asks',
+    description:
+      'Ask the user one to four multiple-choice questions and wait for the answers: when you need a decision, a ' +
+      'preference or a missing fact to go on, not for things you can find out yourself. Each question has 2 to 6 ' +
+      'options (a short label, and a description if it helps); the user can also type their own answer. multiSelect ' +
+      'lets them pick several. header: a word or two shown above the question. Returns one line per question, ' +
+      '"<question>" = <answers>, or that the user didn\'t answer (they stopped the turn); then carry on as they said.',
+    input: z.object({ questions: QUESTIONS_SCHEMA }),
+    async run({ hub, caller }: Context, { questions }: { questions: unknown }) {
+      const asked = questionsFrom(questions)
+      return answersText(asked, await hub.ask(caller.id, asked))
     },
   },
   list_chats: {
@@ -213,6 +233,7 @@ export function openKotharMcp(hub: Hub) {
   const offers = (caller: ChatState, tool: Tool) => {
     const spawns = !caller.worker && hub.workers(caller.id).enabled
     if (tool.for === 'all') return true
+    if (tool.for === 'asks') return !hub.asksItself(caller.id)
     if (tool.for === 'workers') return spawns
     if (tool.for === 'review') return spawns && !caller.extension
     return spawns || hub.seesAll(caller.id)

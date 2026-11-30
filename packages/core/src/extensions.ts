@@ -157,6 +157,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   closePanel: 'panels',
   openChat: 'panels',
   endWait: 'panels',
+  askUser: 'panels',
   processes: 'panels',
   processAction: 'panels',
   processesChanged: 'panels',

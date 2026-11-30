@@ -50,6 +50,7 @@ import {
   type EngineEvent,
   type Machine,
   type MemoryMessage,
+  type Question,
   type QueuedMessage,
   type Session,
   type SessionOptions,
@@ -559,6 +560,8 @@ export function openTurns(deps: TurnDeps) {
   const sshHostsAsked = new Map<string, SshHost>()
   // Permission requests an extension raised (host.requestPermission), by id: answered here, not by the engine.
   const extensionAsks = new Map<string, { chat: Chat; resolve: (verdict: RuledVerdict) => void }>()
+  // Questions Kothar raised itself (ask_user, host.askUser), by id: answered here, not by the engine.
+  const ownQuestions = new Map<string, { chat: Chat; resolve: (answers: Answers | undefined) => void }>()
   // Requests only the user (or Allow all) may answer (AskOptions.userOnly), by id, until they're raised.
   const userOnly = new Set<string>()
   // Each chat's live session events, for an extension's request to go through as an engine's does.
@@ -575,6 +578,11 @@ export function openTurns(deps: TurnDeps) {
       if (own.chat !== chat) continue
       extensionAsks.delete(requestId)
       own.resolve({ allow: false, message: why, rule: why })
+    }
+    for (const [requestId, own] of ownQuestions) {
+      if (own.chat !== chat) continue
+      ownQuestions.delete(requestId)
+      own.resolve(undefined)
     }
   }
   const recordPermission = (chat: Chat, request: PermissionRequest, allow: boolean, rule: string, message?: string) =>
@@ -1031,7 +1039,14 @@ export function openTurns(deps: TurnDeps) {
         extensionAsks.set(event.requestId, { chat, resolve })
         emit(event)
       })
-    return { ref, emit, ask }
+    // A question Kothar asks in this session (ask_user, host.askUser), shown as the engine's own questions are.
+    const askQuestions = (questions: Question[]) =>
+      new Promise<Answers | undefined>((resolve) => {
+        const requestId = `q-${randomBytes(6).toString('hex')}`
+        ownQuestions.set(requestId, { chat, resolve })
+        emit({ type: 'question.asked', requestId, questions })
+      })
+    return { ref, emit, ask, askQuestions }
   }
 
   // Pictures past LARGE_ATTACHMENT_BYTES aren't read in: no engine's API takes one that big, and the prompt names every
@@ -1290,7 +1305,11 @@ export function openTurns(deps: TurnDeps) {
     }
     const given = answers as Answers | undefined
     const entry = { at: now().toISOString(), type: 'question.resolved' as const, requestId }
-    settle(chat, { ...entry, ...(given && { answers: given }) }).answer?.(requestId, given)
+    const session = settle(chat, { ...entry, ...(given && { answers: given }) })
+    const own = ownQuestions.get(requestId)
+    if (!own) return session.answer?.(requestId, given)
+    ownQuestions.delete(requestId)
+    own.resolve(given)
   }
 
   // Resolves once no chat has a session, as when Kothar quits.
@@ -1306,11 +1325,21 @@ export function openTurns(deps: TurnDeps) {
     return events.ask(request, changes, options)
   }
 
+  // ask_user and host.askUser: only while the chat has a session to ask in. Resolves undefined when it goes unanswered.
+  const askQuestions = (chat: Chat, questions: Question[]) => {
+    const events = liveEvents.get(chat)
+    if (!chat.session || !events || events.ref.session !== chat.session) {
+      return Promise.reject(new Error(`${chat.info.name} has no turn running to ask in`))
+    }
+    return events.askQuestions(questions)
+  }
+
   return {
     // The SSH server a pending request's card offers to always allow, if any.
     sshHostAsked: (chat: Chat, requestId: string) =>
       chat.pendingRequests.get(requestId) === 'permission' ? sshHostsAsked.get(requestId) : undefined,
     requestPermission,
+    askQuestions,
     startWaitingWorkers,
     send,
     sendMessage,

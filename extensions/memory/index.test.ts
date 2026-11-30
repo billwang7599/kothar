@@ -286,7 +286,7 @@ describe('Memory extension off', () => {
     )
     expect(first.options.instructions).not.toContain('zoom')
     // Kothar's own forget is all it's offered: no zoom into the parent.
-    expect(await t.names(first.options.kotharMcp!.token)).toEqual(['forget'])
+    expect(await t.names(first.options.kotharMcp!.token)).toEqual(['ask_user', 'forget'])
     first.end('Checked')
   })
 })

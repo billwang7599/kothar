@@ -16,7 +16,7 @@ names the missing entry.
 | `chatStorage`, `everyChatStorage` | `memory` |
 | `home` | `files` |
 | `spaceValues`, `setSpaceValue` | `settings` |
-| `wait`, `endWait`, `processes`, `processAction`, `processesChanged` | `panels` |
+| `wait`, `endWait`, `askUser`, `processes`, `processAction`, `processesChanged` | `panels` |
 | `note`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use` | nothing |
 
 A community extension can't make any other host call, including one added in a later Kothar, until Kothar lists it here.
@@ -540,6 +540,41 @@ const createIssue: ExtensionTool = {
     })
     if (!allow) return { content: [{ type: 'text', text: message ?? 'The user said no' }], isError: true }
     return { content: [{ type: 'text', text: 'Created' }] }
+  },
+}
+```
+
+## Asking the user a question: `askUser`
+
+`askUser(chatId, questions)` asks the user one to four multiple-choice questions in the chat's running turn, on the
+same card an engine's own questions use (Claude Code's AskUserQuestion, and agents' `ask_user`). The chat shows
+waiting, and the card is in the Inbox. The user can type an answer of their own, too. It resolves with the answers
+keyed by question text, the labels picked and then any typed text (`{ "Which database?": ["SQLite"] }`), or with
+`undefined` when the turn ends or stops before the user answers.
+
+- `questions`: `{ question, header?, options, multiSelect? }[]`. Each has 2 to 6 options, `{ label, description? }`,
+  and a text of its own. `header` is a word or two shown above the question.
+- It rejects when the chat has no turn running, as from a tool's `run`, or when the questions aren't valid.
+- It's optional (`host.askUser?.(…)`): Kothar versions before it don't have it.
+
+List `panels` in the manifest's `uses`.
+
+```ts
+import type { ExtensionTool } from '@kothar/extension-api'
+
+const BRANCH = 'Which branch should the release go out from?'
+
+export const release: ExtensionTool = {
+  name: 'release',
+  description: 'Tag a release, asking the user which branch it goes out from.',
+  inputSchema: { type: 'object', properties: {} },
+  offered: () => true,
+  async run(_input, { caller, host }) {
+    const answers = await host.askUser?.(caller.id, [
+      { question: BRANCH, options: [{ label: 'main' }, { label: 'release/2.x' }] },
+    ])
+    const branch = answers?.[BRANCH]?.[0]
+    return branch ? `Releasing from ${branch}` : 'The user didn’t pick a branch'
   },
 }
 ```

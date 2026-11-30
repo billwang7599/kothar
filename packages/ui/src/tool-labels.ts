@@ -45,6 +45,12 @@ const LABELS: Record<string, Labeler> = {
   // Memory
   zoom: (a) => labeled('Opened memory', text(a.id)),
   date: (a) => labeled('Looked up date', text(a.id)),
+  ask_user: (a) => {
+    const first = Array.isArray(a.questions) ? (a.questions[0] as Args | undefined) : undefined
+    const more = Array.isArray(a.questions) && a.questions.length > 1 ? ` (+${a.questions.length - 1} more)` : ''
+    const question = text(first?.question)
+    return labeled('Asked you', question === undefined ? undefined : `${question}${more}`)
+  },
   forget: (a) => labeled('Asked to forget messages', Array.isArray(a.ids) ? a.ids.join(', ') : undefined),
   // Notes
   list_notes: () => labeled('Listed notes'),

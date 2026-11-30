@@ -574,6 +574,22 @@ export type ExtensionHost = {
   // the rule that answered. changes: it may change something, so a read-only turn refuses it (default true). Rejects
   // when the chat has no turn running; an unanswered request is denied when the turn ends.
   requestPermission(chatId: string, request: ExtensionPermissionRequest, options?: { changes?: boolean }): Promise<ExtensionPermissionAnswer>
+  // Asks the user one to four multiple-choice questions in the chat's running turn, on the same card an engine's own
+  // questions use: the chat shows waiting, the card is in the Inbox, and the user can type their own answer too. Resolves
+  // with the answers keyed by question text (the labels picked, then any typed text), or undefined when the turn ends or
+  // stops first. Rejects when the chat has no turn running, or the questions aren't valid (see ExtensionQuestion).
+  // Optional: hosts before it don't have it.
+  askUser?(chatId: string, questions: ExtensionQuestion[]): Promise<Answers | undefined>
+}
+
+// A question for host.askUser: 2 to 6 options with a short label (120 characters at most) and an optional
+// description; header, a word or two shown above it (40 characters); multiSelect lets the user pick several. Each
+// question's text is its own, since answers are keyed by it.
+export type ExtensionQuestion = {
+  question: string
+  header?: string
+  options: { label: string; description?: string }[]
+  multiSelect?: boolean
 }
 
 // Something Kothar or an extension did on its own, outside the agent's own tool calls (Extension.onActivity).
@@ -1446,8 +1462,8 @@ export type ExtensionUse =
   // onEvent, onTurnStarted, onTurnCompleted, onStatusChanged, onSessionEnded, onChatCreated, onChatRemoved,
   // onChatArchived, onMessagesRemoved, onSpaceRemoved, onLimitReached, onStart, onStop, onDependencyChanged
   | 'events'
-  // panels, noteViews, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, processes,
-  // processAction, processesChanged
+  // panels, noteViews, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, askUser,
+  // processes, processAction, processesChanged
   | 'panels'
   // commands, statusLine, messageActions, composerToggles, and host.toggled, setToggle
   | 'commands'
