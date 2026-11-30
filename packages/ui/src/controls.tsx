@@ -90,9 +90,10 @@ type HintProps = Omit<ComponentProps<typeof Tooltip.Trigger>, 'asChild'> & {
 }
 
 // Inside another Radix trigger, nest the Hint in it: wrapped around one, the tooltip's data-state would win.
+// Not hoverable: a hoverable tooltip's grace area makes neighbouring triggers ignore the pointer, so the old one stays.
 export function Hint({ text, side, align, open, onOpenChange, children, onFocus, ...props }: HintProps) {
   return (
-    <Tooltip.Root open={text ? open : false} onOpenChange={onOpenChange}>
+    <Tooltip.Root open={text ? open : false} onOpenChange={onOpenChange} disableHoverableContent>
       <Tooltip.Trigger
         asChild
         data-hint={text ? '' : undefined}
@@ -107,7 +108,7 @@ export function Hint({ text, side, align, open, onOpenChange, children, onFocus,
       <Tooltip.Portal>
         <Tooltip.Content asChild side={side} align={align} sideOffset={6} collisionPadding={8}>
           <m.div
-            className="z-50 max-w-280 rounded border bg-panel px-8 py-4 text-sm leading-[1.4] text-text shadow-floating"
+            className="pointer-events-none z-50 max-w-280 rounded border bg-panel px-8 py-4 text-sm leading-[1.4] text-text shadow-floating"
             initial={MOTION.menu.initial}
             animate={MOTION.menu.animate}
             transition={MOTION.menu.transition}
