@@ -16,6 +16,7 @@ import { GFM, type MarkdownConfig, parser as baseParser } from '@lezer/markdown'
 import katex from 'katex'
 import { Button } from './controls.tsx'
 import { highlightRanges } from './highlight.ts'
+import { formattingKeys } from './markdown-keys.ts'
 import { KATEX_OPTIONS, type KeptRanges, type MathSpan, mathSpans } from './math.ts'
 
 /**
@@ -908,6 +909,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
           keymap.of([
             { key: 'Enter', run: continueList },
             { key: 'Tab', run: indentMore, shift: indentLess },
+            ...formattingKeys,
             ...defaultKeymap,
             ...historyKeymap,
           ]),
