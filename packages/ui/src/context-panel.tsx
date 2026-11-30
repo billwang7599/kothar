@@ -1099,17 +1099,17 @@ function StatusLines({ lines, names }: { lines: StatusLineInfo[]; names: Readonl
     <section className="flex flex-col gap-4" aria-label="What extensions do here">
       {lines.map((line) => {
         const name = names.get(line.extension) ?? line.extension
-        const text = <span className={`min-w-0 wrap-anywhere ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
+        const text = <span className={`wrap-anywhere ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
         return (
-          <p key={line.extension} className="flex flex-wrap items-center gap-x-6">
+          <p key={line.extension} className="leading-24">
             {open ? (
               <Hint text={`Open ${name} in Settings`}>
-                <button type="button" className="min-h-24 font-semibold text-accent hover:underline" onClick={() => open(`extension:${line.extension}`)}>
+                <button type="button" className="mr-6 inline-flex min-h-24 items-center align-middle font-semibold text-accent hover:underline" onClick={() => open(`extension:${line.extension}`)}>
                   {name}
                 </button>
               </Hint>
             ) : (
-              <span className="font-semibold">{name}</span>
+              <span className="mr-6 font-semibold">{name}</span>
             )}
             {line.hint ? <Hint text={line.hint}>{text}</Hint> : text}
           </p>
