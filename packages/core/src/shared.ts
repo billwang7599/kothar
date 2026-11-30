@@ -787,6 +787,9 @@ export type PanelTab = {
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
   tab?: false
 }
+// The extension that shows a chat's file links in one of its popups (ExtensionFileOpener): its label says what a click
+// does.
+export type FileOpenerInfo = { extension: string; panel: string; label: string }
 // One of an extension's live transcript cards (ExtensionNoteView) the chat can draw now.
 export type NoteViewInfo = { extension: string; id: string }
 export type CommandInfo = { extension: string; id: string; label: string; hint?: string }
@@ -1009,7 +1012,8 @@ export type ClientMessage =
   | { type: 'files.check'; chatId: string; paths: string[] }
   // Opens a path files.checked found: with the editor in settings (at line and col where it can), with the system's
   // default app ('app', for a picture), or a terminal at its folder. Errors come back as an error toast.
-  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' }
+  // 'viewer': the chat's file opener (FileOpenerInfo) shows it, replying file.shown; if it doesn't, the editor opens it.
+  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' }
   // 'system' for the system's default app, 'custom' for command, or one of WorkFolder.editors by id.
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
@@ -1094,6 +1098,8 @@ export type CoreMessage =
       toggles?: ComposerToggleInfo[]
       // Absent: none.
       noteViews?: NoteViewInfo[]
+      // Absent: links open in the editor.
+      fileOpener?: FileOpenerInfo
     }
   | { type: 'extension.panel'; chatId: string; extension: string; panel: string; view?: ExtensionView; error?: string }
   | { type: 'extension.detail'; chatId: string; extension: string; detail: string; entry: number; view?: ExtensionView; error?: string }
@@ -1150,6 +1156,8 @@ export type CoreMessage =
   | { type: 'context.copyChanges'; chatId: string; path: string; changes: CopyChange[]; copied?: number; error?: string }
   // The answer to files.check: each path asked about, to its absolute path or null if it isn't there.
   | { type: 'files.checked'; chatId: string; paths: Record<string, string | null> }
+  // The answer to file.open in 'viewer', to its sender: the file opener's popup now shows the file, so open it.
+  | { type: 'file.shown'; chatId: string; extension: string; panel: string }
 
 // Themes: Default and Glass are built into the UI; any other comes from the marketplace as a plain JSON file, checked
 // strictly so a theme is only ever colours and can never carry CSS.

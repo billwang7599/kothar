@@ -2,7 +2,7 @@
 // replies. Nothing here keeps state; the core passes in what the handlers reach as plain functions.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Extension, ExtensionAction, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
+import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import type { Chat } from './chat.ts'
 import { readJson } from './chat-store.ts'
@@ -114,6 +114,7 @@ export type ProtocolDeps = {
   extensionFor: (id: string) => Extension
   extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
   openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
+  openFileIn: (chat: Chat, file: ExtensionFileSpot) => Promise<{ extension: string; panel: string } | undefined>
   panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
   panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
   setSpaceValue: (extension: Extension, chat: Chat, key: string, value: unknown) => void
@@ -531,6 +532,16 @@ export function openProtocol(deps: ProtocolDeps) {
     },
     'file.open': (message, reply) => {
       const chat = chatFor(message.chatId)
+      if (message.in === 'viewer') {
+        return void (async () => {
+          const path = deps.fileLinks.checked(chat, message.path)
+          const line = wholeFrom1(message.line)
+          const col = line === undefined ? undefined : wholeFrom1(message.col)
+          const shown = await deps.openFileIn(chat, { path, ...(line !== undefined && { line }), ...(col !== undefined && { col }) })
+          if (shown) return reply({ type: 'file.shown', chatId: chat.info.id, ...shown })
+          await deps.fileLinks.openFile(chat, message.path, message.line, message.col)
+        })().catch((error) => reply({ type: 'error', message: messageOf(error) }))
+      }
       const opened =
         message.in === 'terminal'
           ? deps.fileLinks.openTerminalAtFile(chat, message.path)
@@ -551,6 +562,7 @@ export function openProtocol(deps: ProtocolDeps) {
   }
 }
 
+const wholeFrom1 = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined)
 const optionalText = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
 const optionalString = (value: unknown) => (typeof value === 'string' ? value : undefined)
 

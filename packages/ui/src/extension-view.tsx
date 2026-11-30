@@ -217,12 +217,17 @@ function lineTone(line: string) {
 
 type CodeNode = Extract<ExtensionView, { type: 'code' }>
 
-function Code({ text, language, maxLines = MAX_CODE_LINES, follow, lineNumbers, fill }: Omit<CodeNode, 'type'>) {
+function Code({ text, language, maxLines = MAX_CODE_LINES, follow, lineNumbers, fill, goTo }: Omit<CodeNode, 'type'>) {
   const trimmed = text.replace(/\n$/, '')
   const lines = trimmed.split('\n')
-  const first = follow ? Math.max(lines.length - maxLines, 0) : 0
+  const target = goTo && Math.min(Math.max(goTo.line, 1), lines.length) - 1
+  const first = follow
+    ? Math.max(lines.length - maxLines, 0)
+    : target !== undefined && target >= maxLines
+      ? Math.min(target - Math.floor(maxLines / 2), lines.length - maxLines)
+      : 0
   const shown = lines.slice(first, first + maxLines)
-  const cut = lines.length - shown.length
+  const cut = follow ? first : lines.length - first - shown.length
   const coloured = language === 'diff' ? undefined : highlightLines(trimmed, language)
   const gutter = String(first + shown.length).length
   const pre = useRef<HTMLPreElement>(null)
@@ -231,6 +236,12 @@ function Code({ text, language, maxLines = MAX_CODE_LINES, follow, lineNumbers, 
   useLayoutEffect(() => {
     if (follow && atEnd.current && pre.current) pre.current.scrollTop = pre.current.scrollHeight
   }, [follow, text])
+  const scrolledTo = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    if (!goTo || target === undefined || scrolledTo.current === goTo.key) return
+    scrolledTo.current = goTo.key
+    pre.current?.querySelector<HTMLElement>('[data-goto]')?.scrollIntoView?.({ block: 'center' })
+  }, [goTo, target])
   const onScroll = () => {
     const el = pre.current
     if (el) atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_PX
@@ -244,8 +255,13 @@ function Code({ text, language, maxLines = MAX_CODE_LINES, follow, lineNumbers, 
       data-language={coloured ? language : undefined}
     >
       {follow && more}
+      {!follow && first > 0 && <div className="px-8 text-faint">{first} earlier lines</div>}
       {shown.map((line, i) => (
-        <div key={i} className={`flex px-8 whitespace-pre ${language === 'diff' ? lineTone(line) : coloured ? 'text-text' : 'text-muted'}`}>
+        <div
+          key={i}
+          data-goto={first + i === target || undefined}
+          className={`flex px-8 whitespace-pre ${first + i === target ? 'bg-accent/15 shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${language === 'diff' ? lineTone(line) : coloured ? 'text-text' : 'text-muted'}`}
+        >
           {lineNumbers && (
             <span aria-hidden="true" className="mr-12 shrink-0 text-right text-faint select-none" style={{ width: `${gutter}ch` }}>
               {first + i + 1}
@@ -1035,6 +1051,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           follow={node.follow}
           lineNumbers={node.lineNumbers}
           fill={node.fill}
+          goTo={node.goTo}
         />
       )
     case 'markdown':

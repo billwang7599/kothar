@@ -1,6 +1,7 @@
 // File links in a chat: a path an agent or the user mentions becomes a link once the core says it exists for the chat.
-// Click opens it in the user's editor; right-click offers a terminal at its folder, Finder and copying the path. The
-// core does the checking and the opening, so this works the same in the desktop app and a browser tab.
+// Click opens it where the chat's file opener shows files (Changes), else in the user's editor; ⌘-click shows it in
+// Finder; right-click offers the editor, a terminal at its folder, Finder and copying the path. The core does the
+// checking and the opening, so this works the same in the desktop app and a browser tab.
 import { createContext, memo, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { m } from 'motion/react'
 import { ContextMenu } from 'radix-ui'
@@ -65,8 +66,10 @@ export type FileLinkScope = {
   chatId: string
   send: (m: ClientMessage) => void
   connected: boolean
-  // What a plain click does (editorLabel), for the menu and the hint.
+  // What the editor item does (editorLabel), for the menu, and the hint when there's no viewer.
   editor: string
+  // What a plain click does when an extension shows the chat's files (FileOpenerInfo.label), such as Open in Changes.
+  viewer?: string
 }
 export const FileLinks = createContext<FileLinkScope | undefined>(undefined)
 
@@ -101,14 +104,21 @@ export function FileLink({ path, line, col, children }: LinkProps) {
   const scope = useContext(FileLinks)
   const found = useFound(scope, path)
   if (!scope || !found) return <>{children}</>
-  const { chatId, send, connected } = scope
-  const open = (where: 'editor' | 'terminal') =>
+  const { chatId, send, connected, viewer } = scope
+  const open = (where: 'editor' | 'terminal' | 'viewer') =>
     send({ type: 'file.open', chatId, path: found, ...(line && { line }), ...(col && { col }), in: where })
+  const reveal = () => send({ type: 'reveal', path: found })
+  const click = (e: { metaKey: boolean; ctrlKey: boolean }) => {
+    if (!connected) return
+    if (isMac() ? e.metaKey : e.ctrlKey) reveal()
+    else open(viewer ? 'viewer' : 'editor')
+  }
   const at = line ? `${found}:${line}${col ? `:${col}` : ''}` : found
+  const finder = isMac() ? 'Show in Finder' : 'Show in folder'
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild disabled={!connected}>
-        <Hint text={<span className="wrap-anywhere">{`${scope.editor}: ${at}. Right-click for more.`}</span>}>
+        <Hint text={<span className="wrap-anywhere">{`${viewer ?? scope.editor}: ${at}. ${isMac() ? '⌘' : 'Ctrl+'}click: ${finder}. Right-click for more.`}</span>}>
           <span
             role="link"
             tabIndex={0}
@@ -118,12 +128,12 @@ export function FileLink({ path, line, col, children }: LinkProps) {
             onClick={(e) => {
               e.stopPropagation()
               e.preventDefault()
-              if (connected) open('editor')
+              click(e)
             }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || !connected) return
               e.preventDefault()
-              open('editor')
+              click(e)
             }}
           >
             {children}
@@ -138,14 +148,19 @@ export function FileLink({ path, line, col, children }: LinkProps) {
             animate={MOTION.menu.animate}
             transition={MOTION.menu.transition}
           >
+            {viewer && (
+              <ContextMenu.Item className={ITEM} onSelect={() => open('viewer')}>
+                {viewer}
+              </ContextMenu.Item>
+            )}
             <ContextMenu.Item className={ITEM} onSelect={() => open('editor')}>
               {scope.editor}
             </ContextMenu.Item>
             <ContextMenu.Item className={ITEM} onSelect={() => open('terminal')}>
               Open folder in Terminal
             </ContextMenu.Item>
-            <ContextMenu.Item className={ITEM} onSelect={() => send({ type: 'reveal', path: found })}>
-              {isMac() ? 'Show in Finder' : 'Show in folder'}
+            <ContextMenu.Item className={ITEM} onSelect={reveal}>
+              {finder}
             </ContextMenu.Item>
             <ContextMenu.Item className={ITEM} onSelect={() => void navigator.clipboard?.writeText(found)}>
               Copy path

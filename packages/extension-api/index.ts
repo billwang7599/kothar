@@ -971,7 +971,8 @@ export type ExtensionView =
   // others are shown plain. follow: for output that
   // grows, such as a log: shows the last maxLines lines instead of the first, scrolled to the end, and stays at the end
   // as lines arrive unless the user scrolls up. lineNumbers: numbers each line in a gutter. fill: takes the room it's
-  // given (a popup's or a dock's main column) instead of at most 480 px.
+  // given (a popup's or a dock's main column) instead of at most 480 px. goTo: scrolls its line (from 1) to the middle
+  // and marks it, such as the line a file link named; each new key does it once.
   | {
       type: 'code'
       text: string
@@ -980,6 +981,7 @@ export type ExtensionView =
       follow?: boolean
       lineNumbers?: boolean
       fill?: boolean
+      goTo?: { key: string; line: number }
     }
   // Markdown, drawn as Kothar draws replies (GitHub-flavoured: tables, task lists, code blocks with Copy). Raw HTML in it
   // stays text, and links open in the browser.
@@ -1018,7 +1020,9 @@ export type ExtensionView =
   // opening folds on the way; past the last (or before the first) it sends the action named jump with value { by: 1 }
   // (or -1), such as to open the next file with problems. annotationButton: a small button on each annotation that has
   // an id, sending its action with value: that id, such as to make it a comment. viewed: V sends the action named
-  // viewed with no value, such as to tick the file off as viewed (or untick it).
+  // viewed with no value, such as to tick the file off as viewed (or untick it). goTo: scrolls the row of its line (in
+  // the new file, from 1; the nearest one the diff shows if it shows not that) to the middle, opening its fold, and
+  // marks it; each new key does it once.
   | {
       type: 'diff'
       key: string
@@ -1033,6 +1037,7 @@ export type ExtensionView =
       annotationButton?: { label: string; action: string; hint?: string }
       jump?: string
       viewed?: string
+      goTo?: { key: string; line: number }
     }
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
@@ -1265,7 +1270,27 @@ export type ExtensionPanel = {
   onOpen?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
-// Part of the extension's page in Settings, drawn below its settings: a readout or actions that aren't settings, such
+// A file the user opened from a chat: its absolute path, inside the chat's folders, checkouts or work folder, and the
+// line and column a message gave with it (path:42:7), from 1.
+export type ExtensionFileSpot = { path: string; line?: number; col?: number }
+
+// Shows the files a chat's messages link to (paths an agent or the user wrote, which Kothar found in the chat's
+// folders) in one of the extension's popup panels, such as the file's diff in Changes, instead of the user's editor.
+// The first extension that's on for the chat with one, and whose shown and panel's shown say yes, takes a link's plain
+// click; the link's menu still offers the editor. Without one, a click opens the editor.
+export type ExtensionFileOpener = {
+  // What a click on a link does, for its hint and menu, such as 'Open in Changes'.
+  label: string
+  // The popup panel (placement 'popup') the file shows in.
+  panel: string
+  // Whether this chat's links open here. Without it, every chat's do. Asked with the chat's panels, so keep it quick.
+  shown?(chat: ChatDetail, context: ExtensionContext): boolean
+  // Sets what the panel shows for the file (at its line), before the popup opens or, if it's open, draws again. Return
+  // false to leave this file to the user's editor, such as one outside any repo; an error does the same and shows.
+  open(file: ExtensionFileSpot, chat: ChatDetail, context: ExtensionContext): boolean | Promise<boolean>
+}
+
+// Part of the extension's page in Settings, drawn below its settings:a readout or actions that aren't settings, such
 // as how much disk its files take and a button to delete them. Built of the same views as a panel (no switches or
 // pickers: those are for space settings). Unlike settings, it's shown while the extension is off too, for a built-in
 // extension. render is called whenever the page opens, a setting changes, after an action, and on host.refresh()
@@ -1445,6 +1470,8 @@ export type Extension = {
   instructions?(session: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
   setup?: ExtensionSetup
   panels?: ExtensionPanel[]
+  // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
+  fileOpener?: ExtensionFileOpener
   commands?: ExtensionCommand[]
   // Its line in the chat's General tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
   // are, so call host.refresh(chatId) when it changes. Keep it quick and synchronous.

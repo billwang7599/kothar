@@ -126,6 +126,18 @@ export function foldRuns(lines: DiffLine[], end: number, kept: (i: number) => bo
   return folds
 }
 
+/** The row a diff shows for a line of the new file: its own, else the nearest one it shows. */
+export function rowOfLine(lines: DiffLine[], line: number): number | undefined {
+  let best: number | undefined
+  let gap = Infinity
+  lines.forEach((l, i) => {
+    if (l.new === undefined || Math.abs(l.new - line) >= gap) return
+    gap = Math.abs(l.new - line)
+    best = i
+  })
+  return best
+}
+
 /** The line in the new file a diff line stands at: its own, or for a removed line the next one after it. */
 export function newLineAt(lines: DiffLine[], i: number): number | undefined {
   for (let k = i; k < lines.length && lines[k]!.kind !== 'hunk' && lines[k]!.kind !== 'meta'; k++) if (lines[k]!.new !== undefined) return lines[k]!.new
@@ -457,6 +469,8 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const [cursor, setCursor] = useState<number>()
   const [range, setRange] = useState<number>()
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const goToLine = node.goTo?.line
+  const goToRow = useMemo(() => (goToLine === undefined ? undefined : rowOfLine(lines, goToLine)), [lines, goToLine])
   const [keyed, setKeyed] = useState(node.key)
   if (keyed !== node.key) {
     setKeyed(node.key)
@@ -467,7 +481,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     setLimit(page)
     setOpened(new Set())
   }
-  const reach = Math.max(-1, draft?.end ?? -1, ...(node.comments ?? []).map((c) => c.end ?? -1))
+  const reach = Math.max(-1, draft?.end ?? -1, goToRow ?? -1, ...(node.comments ?? []).map((c) => c.end ?? -1))
   // A page counts the file's own lines, not git's headers.
   let end = lines.length
   for (let i = 0, body = 0; i < lines.length; i++) if (commentable(lines[i]!) && ++body === limit) {
@@ -488,6 +502,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const paintTo = paintFor?.text === node.text ? Math.min(paintFor.to, showing) : 0
   const painted = useMemo(() => (paintTo ? paintedOf(node.text, paintTo) : NO_PAINT), [node.text, paintTo])
   const commented = (i: number) =>
+    i === goToRow ||
     (draft !== undefined && i >= draft.start && i <= draft.end) ||
     (node.comments ?? []).some((c) => c.start !== undefined && i >= c.start && i <= c.end!)
   const folds = new Map([...foldRuns(shown, shown.length, commented)].filter(([from]) => !opened.has(foldId(shown[from]!))))
@@ -537,6 +552,19 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     rows.current.get(focusing.current)?.focus()
     focusing.current = undefined
   })
+  const scrolledTo = useRef<string>(undefined)
+  useEffect(() => {
+    const key = node.goTo?.key
+    if (key === undefined || goToRow === undefined || scrolledTo.current === key) return
+    const row = rows.current.get(goToRow)
+    if (!row) return
+    scrolledTo.current = key
+    row.scrollIntoView?.({ block: 'center' })
+    if (!row.hasAttribute('tabindex')) return
+    setCursor(goToRow)
+    setFocusing(goToRow)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per goTo key, not on every draw
+  }, [node.goTo?.key, goToRow])
   const problemFocus = useRef<number>(undefined)
   useEffect(() => {
     if (problemFocus.current === undefined) return
@@ -777,7 +805,8 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
             <div key={i} role="listitem" className="min-w-0">
               <div
                 ref={ref}
-                className={`group/line relative flex min-w-0 ${TONE[line.kind]} ${marked(i) ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${takes ? 'cursor-pointer hover:brightness-125 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}
+                data-goto={i === goToRow || undefined}
+                className={`group/line relative flex min-w-0 ${TONE[line.kind]} ${i === goToRow ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${marked(i) ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${takes ? 'cursor-pointer hover:brightness-125 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}
                 data-line={i}
                 {...(takes && {
                   tabIndex: i === at ? 0 : -1,

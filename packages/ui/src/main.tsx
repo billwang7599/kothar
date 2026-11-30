@@ -112,6 +112,12 @@ function App() {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
+      // A file link the user clicked, now shown by the extension that opens the chat's files: its popup opens.
+      if (action.type === 'file.shown') {
+        const { chats, selectedId } = seenRef.current
+        if (showsFor(chats, selectedId, action.chatId)) openPopup(extensionTabId(action.extension, action.panel))
+        return
+      }
       if (action.type === 'context.reply') return contextReplied(action)
       if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
       if (action.type === 'connection' && !action.connected) {

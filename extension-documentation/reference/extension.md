@@ -28,6 +28,7 @@ after it cover each group in detail.
 | `mcpServers` | MCP servers for each session | [Tools, MCP servers, instructions and memory](agents.md#mcp-servers) |
 | `instructions` | Text added to each session's instructions | [Tools, MCP servers, instructions and memory](agents.md#instructions) |
 | `panels` | Tabs in the right sidebar | [Panels and commands](panels.md#panels) |
+| `fileOpener` | Opens file links in a chat in one of its popups, such as Changes | [Panels and commands](panels.md#opening-file-links) |
 | `commands` | Actions in a chat's General tab | [Panels and commands](panels.md#commands) |
 | `statusLine` | One line about the chat in its General tab, such as Memory's mode | [Panels and commands](panels.md#status-line) |
 | `messageActions` | Buttons on each message in the transcript, such as Pin | [Panels and commands](panels.md#message-actions) |

@@ -171,5 +171,5 @@ export function openFileLinks(deps: FileLinkDeps) {
     return { path: real, mimeType, size: stat.size }
   }
 
-  return { checkPaths, openFile, openTerminalAtFile, image }
+  return { checkPaths, checked, openFile, openTerminalAtFile, image }
 }

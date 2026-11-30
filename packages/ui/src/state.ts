@@ -19,6 +19,7 @@ import type {
   StatusLineInfo,
   MessageActionInfo,
   MessageDetailInfo,
+  FileOpenerInfo,
   NoteViewInfo,
   ComposerToggleInfo,
   ContextItem,
@@ -204,6 +205,7 @@ export type ExtensionUi = {
   messageDetails?: MessageDetailInfo[]
   toggles?: ComposerToggleInfo[]
   noteViews?: NoteViewInfo[]
+  fileOpener?: FileOpenerInfo
   stale?: true
 }
 
@@ -666,7 +668,7 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, contexts, ...(chatId === state.selectedId && { context: { chatId, items } }) }
     }
     case 'chat.extensions': {
-      const { chatId, panels, commands, statusLines, messageActions, messageDetails, toggles, noteViews } = action
+      const { chatId, panels, commands, statusLines, messageActions, messageDetails, toggles, noteViews, fileOpener } = action
       const extensionUi = {
         chatId,
         panels,
@@ -676,6 +678,7 @@ function reduceAll(state: State, action: Action): State {
         ...(messageDetails && { messageDetails }),
         ...(toggles && { toggles }),
         ...(noteViews && { noteViews }),
+        ...(fileOpener && { fileOpener }),
       }
       const extensionUis = { ...state.extensionUis, [chatId]: extensionUi }
       return { ...state, extensionUis, ...(chatId === state.selectedId && { extensionUi }) }
@@ -776,6 +779,7 @@ function reduceAll(state: State, action: Action): State {
     case 'extension.chat.open':
     // Kept by the file link cache, so a check's answer re-renders only the messages that asked.
     case 'files.checked':
+    case 'file.shown':
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
     case 'context.reply':
