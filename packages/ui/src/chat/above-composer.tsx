@@ -156,7 +156,7 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
             {...{ [WAITING_CARD]: '' }}
             className="flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised"
           >
-            <span className="min-w-0 flex-1 text-body">
+            <span className="min-w-0 flex-1 basis-240 text-body">
               {of.id !== chat.id && (
                 <>
                   Worker <strong>{of.name}</strong>:{' '}
