@@ -61,6 +61,8 @@ large view:
 - **Hide whitespace changes** leaves out lines whose only change is spaces or tabs. The space remembers it.
 - **Mark as viewed** ticks a file off (or press V in its diff); the heading counts them ("3 of 7 viewed"). A tick
   clears if the file changes again, or once the file is no longer in the list.
+- Each file's row in the Changes tab has its own **Mark viewed** button, so you can tick files off without opening
+  them; a ticked row says **✓ Viewed**, and clicking it again takes the tick off.
 - **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
   open the file at that line.
 - **Deleting a comment** you haven't sent shows **Undo** for a few seconds.
