@@ -173,17 +173,20 @@ There is no separate Features page; `/features/` sends readers to `#features`.
 
 The hero has five cards, one per engine: Claude Code, Codex, OpenCode, pi and any ACP agent. Each plays a short clip
 of a chat in the real app on a demo project (`cards.ts`), each a different moment: Claude Code stops at an approval
-card and the user approves; Codex says what it plans and is steered away from it mid-turn; OpenCode edits docs; pi's new test fails, then passes; an ACP
-agent's write outside its space is refused. The engine behind the demo is scripted; the names are the real ones.
+card and the user approves; Codex says what it plans and is steered away from it mid-turn; OpenCode edits docs; the user queues a follow-up for pi with ⌥↩, and it
+runs when the turn ends; an ACP agent's write outside its space is refused (Denied). The engine behind the demo is scripted; the names are the real ones.
 
 - **Clips:** light theme, the conversation of a 380 px window (352 × 224 CSS px, no header or composer) at 2x,
-  8–13 s. Each opens on the request, held about 2 s before anything moves, and holds the final reply about 2 s before
-  it loops. MP4 (H.264), each under 1 MB, with a WebP poster of the final frame. Re-record them with
+  7–13 s. The recording leaves out the composer's key hint ("⌥↩ to queue…"), which would sit at the crop's foot while
+  a turn runs. Nothing on a card reads as a failure. Each opens on the request, held about 2 s before anything moves,
+  and ends on the final reply. MP4 (H.264), each under 1 MB, with a WebP poster of the final frame. Re-record them with
   `site-media/tools/media.mjs engine-card-cc engine-card-cx engine-card-oc engine-card-pi engine-card-acp`, then
   `site-media/tools/trim-cards.mjs <checkout>`, which cuts the empty chat off each clip's start and copies the light
   takes here.
-- **Playing:** `clips.ts` plays a clip only while it is half in view, on a loop. The bar's button reads Pause or Play
-  and pauses or plays them all.
+- **Playing in step:** `clips.ts` starts the cards shown at this width together from 0 (hidden cards don't count),
+  each holds its last frame when it ends, and 1.5 s after the last one ends they all restart together. Scrolling the
+  row out of view pauses them; back in view restarts them from 0. The videos have no `loop`. The bar's button reads
+  Pause or Play and pauses or plays every clip on the page.
 - **Without JS, or with reduced motion (`html.still`):** nothing plays; each card shows its poster.
 - **Narrow windows:** 5 cards above 1100 px, 3 down to 640 px (CC, CX, PI), and 1 on phones (CC), full width, so its
   words stay readable. A CSS counter numbers only the cards shown.

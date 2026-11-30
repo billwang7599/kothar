@@ -50,7 +50,7 @@ export const cards: Card[] = [
     engine: 'pi',
     clip: piClip,
     poster: piPoster,
-    label: 'pi is asked to add a regression test for the double charge. The new test fails, pi fixes pay.ts, the test passes, and it replies “Red before the fix, green after.”',
+    label: 'pi is asked to add a test for the double charge. While it works, the user queues “Then add it to the changelog.”, which waits above the message box until the turn ends; pi replies that the test passes, then the queued message is sent and pi adds the line to CHANGELOG.md.',
   },
   {
     tag: 'ACP',
