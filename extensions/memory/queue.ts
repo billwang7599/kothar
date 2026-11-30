@@ -55,10 +55,24 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
     }, delayMs)
   }
 
+  // A job that throws (its chat was removed, its files can't be read) drops its chat until touched again and is
+  // reported, so one bad chat never stops the queue or, as an unhandled rejection, the core.
+  const drop = (chatId: string, error: unknown) => {
+    touched.delete(chatId)
+    backoffs.delete(chatId)
+    options.onFailure?.(error instanceof Error ? error.message : String(error))
+  }
+
   const nextJob = () => {
     for (const chatId of [...touched].reverse()) {
       if ((backoffs.get(chatId)?.retryAtMs ?? 0) > now()) continue
-      const job = options.find(chatId)
+      let job: Job | undefined
+      try {
+        job = options.find(chatId)
+      } catch (error) {
+        drop(chatId, error)
+        continue
+      }
       if (job !== undefined) return { chatId, job }
       touched.delete(chatId)
     }
@@ -76,9 +90,15 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
     running = true
     try {
       for (let next = nextJob(); next && !closed; next = nextJob()) {
-        const commit = await options.work(next.chatId, next.job)
-        if (closed) return
-        const outcome = commit()
+        let outcome: JobOutcome
+        try {
+          const commit = await options.work(next.chatId, next.job)
+          if (closed) return
+          outcome = commit()
+        } catch (error) {
+          drop(next.chatId, error)
+          continue
+        }
         if (outcome === 'drop') {
           touched.delete(next.chatId)
         } else if (outcome === 'done') {
@@ -105,6 +125,12 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
       schedule(debounceMs)
     },
     // Resolves once no touched chat has work left (a failing one keeps it waiting), or the queue is closed.
+    // Forgets a chat (it was removed): it leaves the queue without running; a job already running still commits.
+    forget(chatId: string) {
+      touched.delete(chatId)
+      backoffs.delete(chatId)
+      settleIdle()
+    },
     whenIdle() {
       const done = new Promise<void>((resolve) => idleWaiters.push(resolve))
       settleIdle()
