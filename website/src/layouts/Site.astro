@@ -59,7 +59,10 @@ const url = new URL(Astro.url.pathname, Astro.site)
     </main>
     <footer class="inked">
       <div class="w foot">
-        <span>Source-available under FSL-1.1-ALv2, which becomes Apache 2.0 two years after each release. The extension API is MIT.</span>
+        <div class="foot-notes">
+          <span>Source-available under FSL-1.1-ALv2, which becomes Apache 2.0 two years after each release. The extension API is MIT.</span>
+          <span>The name comes from Kothar-wa-Khasis, the craftsman of Ugaritic myth who built the gods’ tools.</span>
+        </div>
         <span class="foot-links">
           <a href="/docs/">Wiki</a>
           <a href={REPO} {...NEW_TAB}>GitHub</a>
@@ -122,6 +125,12 @@ const url = new URL(Astro.url.pathname, Astro.site)
     border-top: 1px solid rgb(237 236 230 / 0.18);
     font: 400 11.5px/1.5 var(--mono);
     color: var(--on-ink-muted);
+  }
+  /* The licence, then where the name comes from, one per line. */
+  .foot-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
   .foot-links {
     display: flex;
