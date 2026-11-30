@@ -245,11 +245,18 @@ export function Chat(props: ChatProps) {
         key: `${chat.id}\u0000${permission.requestId}`,
         text: announcement({ kind: 'permission', permission, chat }),
       })),
-      ...requests.map((r) => ({
-        key: `${r.chat.id}\u0000${r.permission.requestId}`,
-        text: announcement({ kind: 'permission', permission: r.permission, chat: r.chat, worker: true }),
-      })),
-      ...(chat.status === 'waiting' ? chat.items : []).flatMap((item) =>
+      ...requests.map((r) =>
+        r.kind === 'permission'
+          ? {
+              key: `${r.chat.id}\u0000${r.permission.requestId}`,
+              text: announcement({ kind: 'permission', permission: r.permission, chat: r.chat, worker: true }),
+            }
+          : {
+              key: `${r.chat.id}\u0000${r.question.requestId}`,
+              text: announcement({ kind: 'question', item: r.question, chat: r.chat, worker: true }),
+            },
+      ),
+      ...(chat.status === 'waiting' && !viewOnly ? chat.items : []).flatMap((item) =>
         item.kind === 'question' && item.outcome === 'pending'
           ? [{ key: `${chat.id}\u0000${item.requestId}`, text: announcement({ kind: 'question', item }) }]
           : [],
@@ -433,7 +440,8 @@ export function Chat(props: ChatProps) {
   const canSend = canChange && !engineOff
   const busy = chat.status !== 'idle'
   const asking = chat.status === 'waiting' || requests.length > 0
-  const questionWaits = asking && chat.items.some((i) => i.kind === 'question' && i.outcome === 'pending')
+  const questionWaits =
+    asking && (chat.items.some((i) => i.kind === 'question' && i.outcome === 'pending') || requests.some((r) => r.kind === 'question'))
   const steers = chat.steers === true
   const canQueue = connected && busy && !archived
   const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly

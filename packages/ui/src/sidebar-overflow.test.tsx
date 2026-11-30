@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { reloadCollapsed } from './collapsed-groups.ts'
-import { SidebarFooter, ChatNav, engineMark } from './sidebar.tsx'
+import { ChatNav, engineMark } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -160,18 +160,6 @@ test('deep workers stop indenting after three levels', () => {
   // Inside a group: one step further in, then capped.
   expect(indent('w2')).toBe(indent('w3'))
   expect(indent('w3')).toBe(indent('w4'))
-})
-
-test('launcher labels truncate too', () => {
-  act(() =>
-    root.render(
-      <Tooltip.Provider>
-        <SidebarFooter openSettings={() => {}} launchers={[{ key: 'notes', label: 'A launcher with a long label', open: () => {} }]} />
-      </Tooltip.Provider>,
-    ),
-  )
-  const launcher = [...container.querySelectorAll('button')].find((b) => b.textContent === 'A launcher with a long label')!
-  expect(classes(launcher.querySelector('span:last-child'))).toContain('truncate')
 })
 
 test('while labels show, every row keeps the same room for the fold and the ⋯, so engine labels end at one edge', () => {

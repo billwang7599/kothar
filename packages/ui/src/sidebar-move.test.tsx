@@ -8,7 +8,6 @@ import type { PanelTab } from '@kothar/core/shared'
 import { ContextPanel, type ContextPanelProps } from './context-panel.tsx'
 import { SECTION_LABEL } from './controls.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
-import { reloadLaunchers } from './launchers.ts'
 import { slotAt } from './panel-drag.ts'
 import { arrange, movePanel, reloadSides, sideItems, type SideItem } from './panel-sides.ts'
 import { choosePanelTab, currentPopup, openPopup } from './panel-tab.ts'
@@ -54,7 +53,6 @@ let host: HTMLDivElement
 beforeEach(() => {
   localStorage.clear()
   reloadSides()
-  reloadLaunchers()
   openPopup(null)
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -140,7 +138,7 @@ const lifted = () => document.querySelector('[data-lifted]')
 const offset = (s: 'left' | 'right', name: string) => Number(icon(s, name).closest<HTMLElement>('[data-slot]')!.dataset.offset)
 
 describe('arranging', () => {
-  const items: SideItem[] = sideItems(PANELS, true, true)
+  const items: SideItem[] = sideItems(PANELS, true)
 
   test('out of the box, tabs sit on the right and launchers on the left', () => {
     const { left, right } = arrange(items)
@@ -155,8 +153,10 @@ describe('arranging', () => {
     expect(localStorage.getItem('kothar.panelSides')).toBeNull()
   })
 
-  test('launchers kept at the bottom, or hidden, have no icon', () => {
-    expect(sideItems(PANELS, false, true).some((i) => i.kind === 'launcher')).toBe(false)
+  test('launchers keep their icon with no chat open; tabs need one', () => {
+    const items = sideItems(PANELS, false)
+    expect(items.some((i) => i.kind === 'launcher')).toBe(true)
+    expect(items.filter((i) => i.kind === 'tab').map((i) => i.id)).toEqual(['context'])
   })
 })
 

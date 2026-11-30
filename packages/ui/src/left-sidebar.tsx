@@ -4,7 +4,6 @@ import { CHAT_NOUN, PanelToggle } from './controls.tsx'
 import { PanelBody, type ContextPanelProps } from './context-panel.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { INBOX_ID, inboxLabel, openInbox } from './inbox.ts'
-import { useLauncherPlace } from './launchers.ts'
 import { arrange, FIXED, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, useSideTab } from './panel-tab.ts'
 import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
@@ -18,7 +17,7 @@ type LeftSidebarProps = {
   panels: PanelTab[]
   // The Spaces list (ChatNav): the first icon's view, fixed in place.
   nav: ReactNode
-  // Settings, and launchers kept at the bottom: always under whichever tab is open.
+  // Settings: always under whichever tab is open.
   footer: ReactNode
   // The open chat, for a tab moved here from the right sidebar; without one, only Spaces shows.
   body?: ContextPanelProps
@@ -37,7 +36,7 @@ type LeftSidebarProps = {
  */
 export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: LeftSidebarProps) {
   const tab = useSideTab('left')
-  const items = sideItems(panels, useLauncherPlace() === 'top', !!body)
+  const items = sideItems(panels, !!body)
   const arranged = arrange(items, useSides())
   const keys = useBindings()
   const here = arranged.left.filter((i) => i.kind === 'tab').map((i) => i.id)

@@ -25,13 +25,12 @@ import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
 import { openIssue } from './report-issue.ts'
-import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
 import { inboxEntries, openNotice, setWaiting, sidebarToggleLabel, toggleInbox } from './inbox.ts'
 import { InboxCountBadge } from './inbox-badge.tsx'
 import { waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
-import { placedLaunchers, useLauncherPlace } from './launchers.ts'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, setSideOpener, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { PanelTab } from '@kothar/core/shared'
@@ -379,9 +378,6 @@ function App() {
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
-  // Launchers at the top are icons in the sidebars' rows (LeftSidebar, panel-sides.ts); at the bottom, rows above
-  // Settings.
-  const launchers = placedLaunchers(useLauncherPlace(), launcherEntries(panels, keys, showTab))
   const waiting = useMemo(() => inboxEntries(state.chats).length, [state.chats])
   useEffect(() => {
     setWaiting(waiting)
@@ -437,7 +433,6 @@ function App() {
                       <SidebarFooter
                         settingsKeys={keys.settings}
                         openSettings={() => openSettings()}
-                        launchers={launchers.bottom}
                       />
                     }
                     body={

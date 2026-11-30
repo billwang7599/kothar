@@ -8,10 +8,14 @@
 import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHost, ExtensionTool, ExtensionView, McpToolResult, ToolFrameSource } from '@kothar/extension-api'
 import { forModel, openApps, type Apps } from './apps.ts'
 import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
+import { join } from 'node:path'
 import { openClients, type Clients } from './clients.ts'
+import { detectAuth } from './detect.ts'
+import { findImports, openImportChoice, type Found } from './imports.ts'
 import { openInBrowser, openOAuth, type OAuth } from './oauth.ts'
 import { marketSection, withListed } from './market.ts'
 import { relayedName } from './names.ts'
+import { openRuntimes } from './runtime.ts'
 import { pageAction, renderPage, type PageState } from './settings-view.ts'
 import { openStore, type CachedTool, type ServerConfig, type Store } from './store.ts'
 
@@ -56,6 +60,37 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
   let remoteFrom = ''
   // Servers being listed for the first time, so each starts once.
   const warming = new Set<string>()
+  const shell = options.shell ?? process.env.SHELL ?? '/bin/zsh'
+  // Whether each local server's runtime (Node.js, uv, Docker) is on this Mac, checked through the Machine.
+  const runtimes = openRuntimes({
+    run: () => host?.run,
+    // Tests run servers without a login shell (shell ''); the check still needs one to look with.
+    shell: shell || '/bin/sh',
+    dir: () => (store ? join(store.dir, 'installers') : undefined),
+    now: () => host?.now().getTime() ?? Date.now(),
+    changed: () => host?.refresh(),
+    ...(options.fetch && { fetch: options.fetch }),
+  })
+  // Servers in Claude Desktop, Claude Code and Cursor, read when a page draws (a few seconds apart at most), never at
+  // session start; and the user's "Don't ask again".
+  let scanned: { at: number; found: Found[] } | undefined
+  const importChoice = openImportChoice(() => store?.dir)
+  const imports = {
+    find() {
+      const now = Date.now()
+      if (!host) return []
+      if (!scanned || now - scanned.at > 5000) {
+        const folders = host.chats().filter((chat) => !chat.parentId && !chat.archived).flatMap((chat) => chat.folders ?? [])
+        scanned = { at: now, found: findImports(host.home, folders) }
+      }
+      return scanned.found
+    },
+    dismissed: () => importChoice.dismissed(),
+    dismiss: () => importChoice.dismiss(),
+  }
+  // What an own remote server wants before it answers, asked with the headers the user gave it.
+  const detect = (server: ServerConfig) =>
+    detectAuth(server.url!, server.transport === 'sse' ? 'sse' : 'http', options.fetch ?? fetch, { ...server.headers, ...store?.secrets(server.id).headers })
 
   const open = (context: ExtensionContext) => {
     host = context.host
@@ -74,12 +109,13 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     clients = openClients({
       authProvider: (server) => (server.auth === 'oauth' ? signIns.provider(server) : undefined),
       beforeConnect: (server) => (server.auth === 'oauth' ? signIns.refreshIfDue(server) : Promise.resolve()),
+      beforeLocalStart: (server) => runtimes.ensure(server),
       store,
       home: context.host.home,
       now: () => context.host.now().getTime(),
       record: (event) => host?.activity(event),
       idleMs: () => Math.max(1, Number(values.idleMinutes ?? 10)) * 60_000,
-      shell: options.shell ?? process.env.SHELL ?? '/bin/zsh',
+      shell,
       ...(options.sleep && { sleep: options.sleep }),
       toolsChanged: () => host?.refresh(),
       statusChanged: () => host?.refresh(),
@@ -109,7 +145,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     host?.refresh()
   }
   const catalog = () => mergedCatalog(remote)
-  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth! })
+  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect, imports })
 
   const spaceIdOf = (chatId: string) => {
     try {

@@ -8,7 +8,6 @@ import type { ClientMessage, ContextItem } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { AGENTS_EMPTY, blockedText, ContextPanel } from './context-panel.tsx'
-import { LAUNCHER_HINT } from './settings/appearance.tsx'
 import { ALLOW_ALL_HINT, EDITS_ANYWHERE_ALL_HINT, EDITS_ANYWHERE_HINT, NOT_SANDBOXED_HINT } from './chat/header.tsx'
 import { REMOVE_HOST } from './chat/permission.tsx'
 import { showPaths } from './paths.ts'
@@ -211,7 +210,3 @@ test('hints that send you to Permissions name the General tab and Settings → P
   expect(host.querySelector('section[aria-label="Permissions"] h3')!.textContent).toBe('Permissions')
 })
 
-test('the Extension launchers hint says icons move by dragging, with no right-click', () => {
-  expect(LAUNCHER_HINT).not.toMatch(/right-click/i)
-  expect(LAUNCHER_HINT).toContain('drag one along the row or onto the right sidebar')
-})

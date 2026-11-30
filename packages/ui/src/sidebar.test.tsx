@@ -4,8 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { LAUNCHER_PLACES, placedLaunchers, placeLaunchers, reloadLaunchers, useLauncherPlace, type LauncherPlace } from './launchers.ts'
-import { ChatNav, NameDialog, SidebarFooter, type Launcher, type NameRequest } from './sidebar.tsx'
+import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { reloadSides } from './panel-sides.ts'
 import { currentPopup, openPopup } from './panel-tab.ts'
@@ -149,23 +148,18 @@ test('the sidebar has one New space button, under the spaces; it opens the name 
   expect(buttonsEnding('Settings')[0]!.disabled).toBe(false)
 })
 
-const opened: string[] = []
-const NOTES: Launcher = { key: 'extension:notes/notes', label: 'Notes', keys: 'Mod+Shift+N', open: () => opened.push('notes') }
-const ARTIFACTS: Launcher = { key: 'extension:artifacts/library', label: 'Artifacts', open: () => opened.push('artifacts') }
 const PANELS: PanelTab[] = [
   { extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true },
   { extension: 'artifacts', id: 'library', title: 'Artifacts', icon: 'layers', placement: 'popup', launcher: true },
 ]
 
-// The sidebar as main.tsx puts it together: the icon row, the chats, then the footer, with launchers where the user
-// put them: icons in the row at the top, rows above Settings at the bottom.
+// The sidebar as main.tsx puts it together: the icon row, with the launchers, then the chats, then the footer.
 function WithLaunchers() {
-  const { bottom } = placedLaunchers(useLauncherPlace(), [NOTES, ARTIFACTS])
   return (
     <LeftSidebar
       panels={PANELS}
       nav={<ChatNav chats={[SPACE, HOME]} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} />}
-      footer={<SidebarFooter openSettings={() => {}} launchers={bottom} />}
+      footer={<SidebarFooter openSettings={() => {}} />}
     />
   )
 }
@@ -189,9 +183,8 @@ const launcherButton = (label: string) =>
 const launcherIcon = (label: string) => container.querySelector<HTMLButtonElement>(`header button[aria-label="${label}"]`)
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-test('launchers sit at the top by default: icons in the row after Spaces, apart from Settings; they open their popup', () => {
+test('launchers are icons in the row after Spaces, apart from Settings; they open their popup', () => {
   localStorage.clear()
-  reloadLaunchers()
   reloadSides()
   openPopup(null)
   renderLaunchers()
@@ -213,26 +206,4 @@ test('launchers sit at the top by default: icons in the row after Spaces, apart 
   act(() => artifacts.click())
   expect(currentPopup()).toBe('extension:artifacts/library')
   openPopup(null)
-})
-
-test('Bottom moves the launchers above Settings, Hidden drops them, and the choice is saved', () => {
-  localStorage.clear()
-  reloadLaunchers()
-  renderLaunchers()
-  act(() => placeLaunchers('bottom'))
-  expect(localStorage.getItem('kothar.launchers')).toBe('bottom')
-  const notes = launcherButton('Notes')!
-  expect(notes.closest('nav')).toBeNull()
-  expect(follows(notes, buttonsEnding('Settings')[0]!)).toBe(true)
-  expect(follows(launcherButton('Artifacts')!, buttonsEnding('Settings')[0]!)).toBe(true)
-  expect(launcherIcon('Notes')).toBeNull()
-  act(() => placeLaunchers('hidden'))
-  expect(launcherButton('Notes')).toBeUndefined()
-  expect(launcherButton('Artifacts')).toBeUndefined()
-  expect(launcherIcon('Notes')).toBeNull()
-  reloadLaunchers()
-  expect(LAUNCHER_PLACES.map((p) => p.value)).toEqual<LauncherPlace[]>(['top', 'bottom', 'hidden'])
-  localStorage.setItem('kothar.launchers', 'sideways')
-  act(() => reloadLaunchers())
-  expect(launcherIcon('Notes')).not.toBeNull()
 })

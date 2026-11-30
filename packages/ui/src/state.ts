@@ -871,14 +871,25 @@ export const pendingIn = (chat: ChatView): Permission[] =>
             : [],
       )
 
-export type WorkerRequest = { chat: ChatView; permission: Permission }
+/** The questions a waiting chat asks that no one has answered yet. */
+export const questionsIn = (chat: ChatView): Extract<Item, { kind: 'question' }>[] =>
+  chat.status !== 'waiting'
+    ? []
+    : chat.items.filter((i): i is Extract<Item, { kind: 'question' }> => i.kind === 'question' && i.outcome === 'pending')
 
-/** Permission requests waiting in the workers below a chat, which the user answers from that chat. */
+export type WorkerRequest =
+  | { kind: 'permission'; chat: ChatView; permission: Permission }
+  | { kind: 'question'; chat: ChatView; question: Extract<Item, { kind: 'question' }> }
+
+/** Permission requests and questions waiting in the workers below a chat, which the user answers from that chat. */
 export const workerRequests = (chats: ChatView[], chatId: string): WorkerRequest[] =>
   familyOf(chats, chatId)
     .slice(1)
     .filter((c) => c.worker && !c.archived)
-    .flatMap((chat) => pendingIn(chat).map((permission) => ({ chat, permission })))
+    .flatMap((chat): WorkerRequest[] => [
+      ...pendingIn(chat).map((permission) => ({ kind: 'permission' as const, chat, permission })),
+      ...questionsIn(chat).map((question) => ({ kind: 'question' as const, chat, question })),
+    ])
 
 /** What extensions wait on the user for in a chat and the workers below it, answered from that chat. */
 export const waitsBelow = (chats: ChatView[], chatId: string) =>

@@ -1166,41 +1166,12 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
 
 const FOOTER_ROW = 'flex h-control w-full min-w-0 items-center gap-8 px-8 text-left'
 
-/**
- * A launcher an extension panel asks for (ExtensionPanel.launcher), kept at the bottom (Settings → Appearance): a row
- * above Settings that opens the panel. At the top, it's an icon in the sidebar's row instead (left-sidebar.tsx).
- */
-export type Launcher = { key: string; label: string; keys?: Binding | null; open: () => void }
+type FooterProps = { settingsKeys?: Binding | null; openSettings: () => void }
 
-/** Launcher rows, each with its shortcut on hover. */
-function LauncherRows({ launchers }: { launchers: Launcher[] }) {
-  return launchers.map((launcher) => {
-    const row = (
-      <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={launcher.open}>
-        {/* An empty slot where a row's dot sits, so every label in the sidebar starts on one line. */}
-        <span aria-hidden="true" className="w-7 shrink-0" />
-        <span className="min-w-0 truncate">{launcher.label}</span>
-      </Button>
-    )
-    return launcher.keys ? (
-      <Hint key={launcher.key} text={<Keys binding={launcher.keys} />} side="right">
-        {row}
-      </Hint>
-    ) : (
-      <div key={launcher.key} className="contents">
-        {row}
-      </div>
-    )
-  })
-}
-
-type FooterProps = { settingsKeys?: Binding | null; openSettings: () => void; launchers?: Launcher[] }
-
-/** The sidebar's bottom: Settings with its shortcut on hover, and launchers above it when the user puts them there. */
-export function SidebarFooter({ settingsKeys, openSettings, launchers = [] }: FooterProps) {
+/** The sidebar's bottom: Settings with its shortcut on hover. */
+export function SidebarFooter({ settingsKeys, openSettings }: FooterProps) {
   return (
     <div className="flex flex-col gap-1 px-8 pb-10">
-      <LauncherRows launchers={launchers} />
       <Hint text={settingsKeys && <Keys binding={settingsKeys} />} side="right">
         <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={openSettings}>
           <span aria-hidden="true" className="flex w-7 shrink-0 justify-center">

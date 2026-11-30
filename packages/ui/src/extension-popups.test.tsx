@@ -9,7 +9,8 @@ import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { ContextPanel } from './context-panel.tsx'
 import { ExtensionViewer, SEARCH_VIEW_MS } from './extension-view.tsx'
 import { ConfirmDialog } from './controls.tsx'
-import { ExtensionPopup, launcherEntries, panelDefaultKeys, usePanelShortcuts } from './extension-popups.tsx'
+import { ExtensionPopup, panelDefaultKeys, sideEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { sideItems } from './panel-sides.ts'
 import { currentPopup, openPopup, usePanelTab } from './panel-tab.ts'
 import { reloadPopupSizes } from './popup-size.ts'
 import { reloadShortcuts, setBinding, shortcutActions } from './shortcuts.ts'
@@ -195,9 +196,10 @@ test("a panel never takes keys another shortcut has, or keys that aren't a short
 })
 
 test('panels that ask for a launcher get one, with their keys', () => {
-  const entries = launcherEntries([notes, changes], { 'extension:notes/notes': 'Mod+Shift+N' }, () => {})
+  const panels = [notes, changes]
+  const entries = sideEntries(sideItems(panels, true), panels, { 'extension:notes/notes': 'Mod+Shift+N' }).filter((e) => e.open)
   expect(entries.map(({ label, keys }) => [label, keys])).toEqual([['Notes', 'Mod+Shift+N']])
-  act(() => entries[0]!.open())
+  act(() => entries[0]!.open!())
   expect(currentPopup()).toBe('extension:notes/notes')
 })
 

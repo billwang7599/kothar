@@ -489,3 +489,60 @@ describe('messages the user deletes', () => {
     expect(t.send('aaaa0001', 'next').prompt).not.toContain(SECRET)
   })
 })
+
+// A finished worker's chat is removed right after its session ends, while its summary job is still debouncing or
+// running. The job must drop quietly: no error escapes to take the core down, and its folder isn't made again.
+describe('A chat removed while its summaries are queued', () => {
+  const oldChat = (garage: string, chatId: string, count: number) => {
+    writeLog(garage, chatId, count)
+    writeFileSync(join(garage, 'chats', chatId, 'chat.json'), JSON.stringify({ id: chatId, name: chatId, folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+  }
+  const unhandled = () => {
+    const errors: unknown[] = []
+    const listener = (error: unknown) => errors.push(error)
+    process.on('unhandledRejection', listener)
+    cleanups.push(() => void process.off('unhandledRejection', listener))
+    return errors
+  }
+
+  it.each(['tree', 'rolling'] as const)('%s: before the debounce fires', async (mode) => {
+    const errors = unhandled()
+    const garage = tempGarage()
+    oldChat(garage, 'aaaa0001', 40)
+    const memory = createMemoryExtension({ debounceMs: 50 })
+    const t = await start({ garage, mode, memory })
+    t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await memory.whenIdle()
+    expect(errors).toEqual([])
+    expect(t.completions).toEqual([])
+    expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
+    expect(existsSync(join(garage, 'chats', 'aaaa0001'))).toBe(false)
+  })
+
+  it.each(['tree', 'rolling'] as const)('%s: while the summary call is running', async (mode) => {
+    const errors = unhandled()
+    const garage = tempGarage()
+    oldChat(garage, 'aaaa0001', 40)
+    let reply = (_text: string) => {}
+    const memory = createMemoryExtension({ debounceMs: 0, retryBaseMs: 10 })
+    const t = await start({
+      garage,
+      mode,
+      memory,
+      complete: (_machine, request) =>
+        new Promise((resolve) => {
+          const keys = [...request.prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => key)
+          reply = () => resolve(keys.length ? JSON.stringify({ summaries: keys.map((key) => ({ key, text: `s ${key}` })) }) : 'rolled')
+        }),
+    })
+    await until(() => t.completions.length === 1)
+    t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
+    reply('')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await memory.whenIdle()
+    expect(errors).toEqual([])
+    expect(t.completions).toHaveLength(1)
+    expect(existsSync(join(garage, 'chats', 'aaaa0001'))).toBe(false)
+  })
+})

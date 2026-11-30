@@ -173,14 +173,16 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     return openRollingCompactor({
       ...shared,
       chat(chatId) {
+        // A removed chat (a finished worker) has no messages: nothing to do, and its storage would throw.
         const messages = messagesOf(host, chatId)
-        if (messages) checkRolling(host, chatId, messages)
+        if (!messages) return undefined
+        checkRolling(host, chatId, messages)
         const storage = host.chatStorage(chatId)
         const write = (name: string, text: string) => {
           storage.write(name, text)
           redraw(host, chatId)
         }
-        return messages && { messages, storage: { read: (name: string) => storage.read(name), write } }
+        return { messages, storage: { read: (name: string) => storage.read(name), write } }
       },
     }) as NonNullable<typeof compactors>[M]
   }
@@ -355,6 +357,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       touch(chat.id)
     },
     onChatRemoved(chat) {
+      compactors?.tree.forget(chat.id)
+      compactors?.rolling.forget(chat.id)
       trees.delete(chat.id)
       rollingChecked.delete(chat.id)
     },

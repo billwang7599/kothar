@@ -38,7 +38,6 @@ import { SETUP_HINT } from './setups-page.tsx'
 import { SSH_HOSTS_ABOUT, SSH_HOSTS_LABEL, SshHostsEditor } from './ssh-hosts.tsx'
 import { chooseSideTab, extensionTabId, showPanelTab, showPermission, usePanelTab, usePermissionShown } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
-import { useLauncherPlace } from './launchers.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
@@ -1230,7 +1229,7 @@ export function ContextPanel(props: ContextPanelProps) {
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   const panels = extensionUi?.panels ?? []
   // The icons that sit on this side (panel-sides.ts): General first and fixed, then the rest as the user arranged them.
-  const items = sideItems(panels, useLauncherPlace() === 'top', !!chat)
+  const items = sideItems(panels, !!chat)
   const arranged = arrange(items, useSides())
   const keys = useBindings()
   const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)

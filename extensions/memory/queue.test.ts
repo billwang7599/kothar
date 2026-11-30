@@ -144,6 +144,59 @@ describe('openJobQueue', () => {
     expect(idle).toBe(true)
   })
 
+  // A chat removed between the touch and the job (host.chatStorage throws "Unknown chat") must never take the core down.
+  it.each(['find', 'work', 'commit'] as const)('drops a chat whose %s throws, reports it once, and runs the others', async (step) => {
+    const clock = fakeClock()
+    const failures: string[] = []
+    const ran: string[] = []
+    const calls = { find: 0, work: 0 }
+    const boom = () => {
+      throw new Error('Unknown chat "a"')
+    }
+    const queue = openJobQueue<string>({
+      find(chatId) {
+        if (chatId === 'a') calls.find++
+        if (chatId === 'a' && step === 'find') boom()
+        return ran.includes(chatId) ? undefined : 'job'
+      },
+      async work(chatId) {
+        if (chatId === 'a') calls.work++
+        if (chatId === 'a' && step === 'work') boom()
+        return () => {
+          if (chatId === 'a' && step === 'commit') boom()
+          ran.push(chatId)
+          return 'done'
+        }
+      },
+      onFailure: (reason) => failures.push(reason),
+      debounceMs: 0,
+      retryBaseMs: 10,
+      retryMaxMs: 10,
+      now: clock.now,
+      timers: clock.timers,
+    })
+    queue.touch('b')
+    queue.touch('a')
+    await clock.advance(10_000)
+    expect(failures).toEqual(['Unknown chat "a"'])
+    expect(ran).toEqual(['b'])
+    expect(calls).toEqual({ find: 1, work: step === 'find' ? 0 : 1 })
+    await queue.whenIdle()
+  })
+
+  it('forgets a removed chat: it never runs, even while backing off, and whenIdle resolves', async () => {
+    const { clock, queue, ran } = scriptedQueue({ a: [{ failed: 'down' }, 'done'], b: ['done'] }, { debounceMs: 50 })
+    queue.touch('a')
+    queue.touch('b')
+    queue.forget('b')
+    await clock.advance(50)
+    expect(ran.map((r) => r.chatId)).toEqual(['a'])
+    queue.forget('a')
+    await clock.advance(10_000)
+    expect(ran).toHaveLength(1)
+    await queue.whenIdle()
+  })
+
   it('never commits after close, and close releases waiters and timers', async () => {
     const clock = fakeClock()
     let finish = () => {}

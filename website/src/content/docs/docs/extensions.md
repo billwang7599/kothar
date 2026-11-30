@@ -64,3 +64,42 @@ keeps every community extension off until you turn it on.
 A theme is a small JSON file of colours, so it can't change anything else. Kothar ships with **Default** and **Glass**.
 
 Want to build one? See [Writing an extension](/docs/writing-an-extension/).
+
+## Your own MCP servers
+
+To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools** (it's also under
+**Add a server** in **Settings → Extensions → MCP servers**). Paste any of these and click **Check**:
+
+- its address, such as `https://mcp.example.com/mcp` (one ending in `/sse` is added as an SSE server);
+- the JSON from its README: `{"mcpServers": {…}}`, a bare `"name": {…}`, or one server's `{"command": …}` or
+  `{"url": …}`. A snippet with several servers adds them all;
+- the command that runs it: `npx -y …`, `uvx …`, `docker run …`, or a `claude mcp add …` line.
+
+Kothar shows what it will add, named from the snippet, the package or the address, and **Edit details** changes the
+name, environment or headers. Values whose names hold KEY, TOKEN or SECRET, and an `Authorization` header, go in the
+secrets file, not your settings. A server you add starts off until you turn it on.
+
+After adding a remote server, Kothar asks it what it needs. If it wants you to sign in, its row shows **Sign in**,
+which opens its own sign-in page in your browser. If it wants a token, paste it under **Authorization**. If it can't be
+reached, its row says why.
+
+A server that runs on your Mac needs its runtime: Node.js for `npx`, uv for `uvx`, Docker for `docker`. Kothar checks
+when you add the server and when you turn it on. If the runtime is missing, the row says **Needs Node.js** (or uv, or
+Docker) and Kothar won't start the server. **Install** sets up Node.js or uv with Homebrew if you have it, or with
+their official installers otherwise. For Docker, the row links to its download.
+
+### Import from apps you already use
+
+If Claude Desktop, Claude Code or Cursor already has MCP servers set up, the first row of **Tools** offers them once,
+such as "Import 4 servers from Claude Desktop, Cursor?". The same offer shows above the paste box in Settings. Open it
+to see each server, with what it runs and where it came from. All are ticked except ones you've already added
+(marked **Already added**). Click **Import**. Imported servers go through the same checks as pasted ones, so they get
+**Sign in** or **Needs Node.js** too.
+
+Importing is a one-time copy. Kothar never changes those apps' files and doesn't read them again: sessions still start
+clean. Environment values and headers are copied too, and ones that look like keys go in Kothar's secrets file.
+**Don't ask again** hides the offer. **Import from other apps…** stays under **Add your own server** and in
+Settings.
+
+Kothar looks in `~/Library/Application Support/Claude/claude_desktop_config.json`, `~/.claude.json` (its own servers
+and each project's), `~/.cursor/mcp.json`, and the `.mcp.json` and `.cursor/mcp.json` in your spaces' folders.

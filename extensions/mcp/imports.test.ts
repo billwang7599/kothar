@@ -1,0 +1,155 @@
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ExtensionContext, ExtensionHost } from '@kothar/extension-api'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BUNDLED } from './catalog.ts'
+import { openClients } from './clients.ts'
+import { appsOf, findImports, openImportChoice } from './imports.ts'
+import { marketSection } from './market.ts'
+import { pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
+import { openStore } from './store.ts'
+
+const now = new Date('2026-11-30T00:00:00.000Z')
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+const temp = (prefix: string) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+const write = (file: string, value: unknown) => {
+  mkdirSync(join(file, '..'), { recursive: true })
+  writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value))
+}
+
+// A temp HOME with each app's config, and a project folder with its own.
+function fixtures() {
+  const home = temp('kothar-mcp-home-')
+  const project = temp('kothar-mcp-project-')
+  write(join(home, 'Library/Application Support/Claude/claude_desktop_config.json'), {
+    mcpServers: { memory: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'] }, github: { command: 'npx', args: ['-y', 'gh-mcp'], env: { GITHUB_TOKEN: 'ghp_secret123' } } },
+  })
+  write(join(home, '.claude.json'), {
+    numStartups: 3,
+    mcpServers: { linear: { type: 'http', url: 'https://mcp.linear.app/mcp' } },
+    projects: { '/Users/x/site': { mcpServers: { sentry: { type: 'sse', url: 'https://mcp.sentry.dev/sse' } } }, '/Users/x/empty': {} },
+  })
+  write(join(home, '.cursor/mcp.json'), { mcpServers: { 'memory-again': { command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'] }, broken: { args: [] } } })
+  write(join(project, '.mcp.json'), { mcpServers: { db: { command: 'uvx', args: ['db-mcp'] } } })
+  write(join(project, '.cursor/mcp.json'), '{ not json')
+  return { home, project }
+}
+
+describe('finding servers in other apps', () => {
+  it('reads each app, both Claude Code shapes and project files, once per server', () => {
+    const { home, project } = fixtures()
+    const found = findImports(home, [project])
+    expect(found.map((f) => [f.app, f.draft.name, f.draft.transport])).toEqual([
+      ['Claude Desktop', 'memory', 'stdio'],
+      ['Claude Desktop', 'github', 'stdio'],
+      ['Claude Code', 'linear', 'http'],
+      ['Claude Code', 'sentry', 'sse'],
+      ['Claude Code', 'db', 'stdio'],
+    ])
+    expect(found[1]!.draft.env).toEqual({ GITHUB_TOKEN: 'ghp_secret123' })
+    expect(appsOf(found)).toBe('Claude Desktop, Claude Code')
+  })
+
+  it('skips missing and malformed files without errors, and never writes to them', () => {
+    const empty = temp('kothar-mcp-none-')
+    expect(findImports(empty, [join(empty, 'nowhere')])).toEqual([])
+    write(join(empty, '.claude.json'), '{"mcpServers": ')
+    write(join(empty, '.cursor/mcp.json'), { mcpServers: 'nope' })
+    expect(findImports(empty, [])).toEqual([])
+    const { home, project } = fixtures()
+    const before = readFileSync(join(home, '.claude.json'), 'utf8')
+    findImports(home, [project])
+    expect(readFileSync(join(home, '.claude.json'), 'utf8')).toBe(before)
+  })
+
+  it('remembers Don’t ask again', () => {
+    const dir = temp('kothar-mcp-choice-')
+    const choice = openImportChoice(() => join(dir, 'mcp'))
+    expect(choice.dismissed()).toBe(false)
+    choice.dismiss()
+    expect(openImportChoice(() => join(dir, 'mcp')).dismissed()).toBe(true)
+  })
+})
+
+function page(home: string, folders: string[]) {
+  const dir = temp('kothar-mcp-import-')
+  const store = openStore(dir)
+  const clients = openClients({ store, home: tmpdir(), now: () => Date.now(), record: () => {}, idleMs: () => 60_000 })
+  cleanups.push(() => clients.stopAll())
+  const host = { now: () => now, refresh: () => {}, chats: () => [] } as unknown as ExtensionHost
+  const choice = openImportChoice(() => dir)
+  const imports = { find: () => findImports(home, folders), dismissed: choice.dismissed, dismiss: choice.dismiss }
+  const deps: PageDeps = { store, clients, catalog: () => BUNDLED, host, imports, detect: async () => ({ kind: 'oauth' }) }
+  const state: PageState = { query: '' }
+  const view = () => JSON.stringify(renderPage(state, deps))
+  const act = (name: string, value?: unknown) => pageAction({ name, ...(value !== undefined && { value: value as never }) }, state, deps)
+  return { store, state, deps, view, act }
+}
+
+describe('importing', () => {
+  it('offers new servers once, lists each ticked except ones already added, and copies the chosen ones', async () => {
+    const { home, project } = fixtures()
+    const p = page(home, [project])
+    p.store.put({ id: 'memory', name: 'Memory', enabled: false, transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'], approval: 'ask', spaces: 'all', addedAt: '' })
+    expect(p.view()).toContain('Import 4 servers from Claude Desktop, Claude Code?')
+    await p.act('importOpen')
+    const listed = p.view()
+    expect(listed).toContain('"text":"Already added"')
+    expect(listed).toContain('Import 4 servers')
+    expect(listed).toContain('copied too')
+    const sentry = findImports(home, [project]).find((f) => f.draft.name === 'sentry')!
+    await p.act('importToggle', sentry.key)
+    expect(p.view()).toContain('Import 3 servers')
+    await p.act('importRun')
+    expect(p.store.servers().map((s) => [s.id, s.publisher, s.enabled])).toEqual([
+      ['memory', undefined, false],
+      ['github', 'Claude Desktop', false],
+      ['linear', 'Claude Code', false],
+      ['db', 'Claude Code', false],
+    ])
+    // Keys go to the secrets file, never servers.json; an own remote server got Sign in from PR 1's detection.
+    expect(p.store.secrets('github').env).toEqual({ GITHUB_TOKEN: 'ghp_secret123' })
+    expect(p.store.server('github')).toMatchObject({ env: {}, secretEnv: ['GITHUB_TOKEN'] })
+    expect(p.store.server('linear')!.auth).toBe('oauth')
+    expect(p.state.message?.text).toContain('Imported 3 servers.')
+    // Sentry is still new, so the offer stays until Don't ask again; then only the quiet button is left.
+    expect(p.view()).toContain('Import 1 server from Claude Code?')
+    await p.act('importDismiss')
+    expect(p.view()).not.toContain('from Claude Code?')
+    expect(p.view()).toContain('Import from other apps…')
+  })
+
+  it('says so when no app has any server', async () => {
+    const p = page(temp('kothar-mcp-empty-'), [])
+    expect(p.view()).toContain('Import from other apps…')
+    await p.act('importOpen')
+    expect(p.view()).toContain('No MCP servers found in Claude Desktop, Claude Code or Cursor.')
+  })
+
+  it('shows the offer as the first row of the Tools tab, until dismissed', async () => {
+    const { home, project } = fixtures()
+    const p = page(home, [project])
+    const context = { host: p.deps.host, values: {} } as ExtensionContext
+    const section = marketSection(() => p.deps)
+    expect(section.items([], context).slice(0, 2).map((item) => item.name)).toEqual(['Import 5 servers from Claude Desktop, Claude Code?', 'Add your own server'])
+    expect(JSON.stringify(await section.render('import', context))).toContain('Import 5 servers')
+    // Importing from this pane leaves the Add your own pane as it was, with the new servers' cards under it.
+    await section.onAction!({ name: 'importRun' }, 'import', context)
+    expect(p.store.servers()).toHaveLength(5)
+    const own = JSON.stringify(await section.render('add-own', context))
+    expect(own).toContain('Import from other apps…')
+    expect(own).not.toContain('Leave out')
+    expect(section.items([], context)[0]!.id).toBe('add-own')
+    await section.onAction!({ name: 'importDismiss' }, 'import', context)
+    expect(section.items([], context)[0]!.id).toBe('add-own')
+    expect(JSON.stringify(await section.render('add-own', context))).toContain('Import from other apps…')
+  })
+})

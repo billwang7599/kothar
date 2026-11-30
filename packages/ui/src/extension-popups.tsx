@@ -9,7 +9,6 @@ import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, usePopup } from './panel-tab.ts'
 import { clampPopup, type PopupSize, POPUP_DEFAULT_WIDTH, POPUP_MIN, POPUP_MARGIN, POPUP_STEP, POPUP_TOP, resetPopupSize, setPopupSize, usePopupSize } from './popup-size.ts'
 import { conflictsOf, normalize, parseBinding, refusal, registerShortcut, shortcutActions, type ShortcutHandlers } from './shortcuts.ts'
-import type { Launcher } from './sidebar.tsx'
 import type { TabEntry } from './panel-tabs.tsx'
 import type { Side, SideItem } from './panel-sides.ts'
 import { panelKey, type State } from './state.ts'
@@ -91,20 +90,8 @@ export function usePanelShortcuts(panels: PanelTab[], showTab: (side: Side) => v
   )
 }
 
-/** The left sidebar's launchers for the open chat's panels that ask for one. */
-export function launcherEntries(panels: PanelTab[], keys: Record<string, string | null>, showTab: (side: Side) => void): Launcher[] {
-  return panels
-    .filter((p) => p.launcher)
-    .map((panel) => {
-      const id = extensionTabId(panel.extension, panel.id)
-      return {
-        key: id,
-        label: panel.title,
-        keys: keys[id] ?? null,
-        open: opener(panel, showTab, false),
-      }
-    })
-}
+/** Opens a panel as its launcher does, so it knows the user opened it. */
+export const openFromLauncher = (panel: PanelTab) => opener(panel, () => {}, false)()
 
 /**
  * A sidebar's movable icons as its tab row draws them: a tab shows its panel; a launcher opens its panel (a popup), with
@@ -119,7 +106,7 @@ export function sideEntries(items: SideItem[], panels: PanelTab[], keys: Record<
       ...(item.icon && { icon: item.icon }),
       movable: true,
       // A launcher opens a popup or a dock, never a tab, so no sidebar needs showing.
-      ...(panel && { open: opener(panel, () => {}, false), keys: keys[item.id] ?? null }),
+      ...(panel && { open: () => openFromLauncher(panel), keys: keys[item.id] ?? null }),
     }
   })
 }

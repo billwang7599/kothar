@@ -76,10 +76,10 @@ it('shows an Add error under its form, and says beside Add that a new server sta
   expect(form.submit.label).toBe('Add')
   expect(form.error).toBeTruthy()
   expect(JSON.stringify(card)).toContain('It stays off until you turn it on.')
-  await p.act('custom')
-  const custom = JSON.stringify(flat(p.view()).find((v) => v.view.type === 'card' && v.view.title === 'Add a custom server')!.view)
-  expect(custom).toContain('"label":"Add"')
-  expect(custom).toContain('It stays off until you turn it on.')
+  await p.act('pastePreview', { text: 'npx -y some-mcp' })
+  const shown = JSON.stringify(p.view())
+  expect(shown).toContain('"label":"Add","variant":"primary"')
+  expect(shown.match(/It stays off until you turn it on\./g)?.length).toBe(2)
 })
 
 it('has two pickers on each server, Ask before calls and Spaces, and keeps only Remove in ⋯', async () => {
