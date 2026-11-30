@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
 import { envVar, startCore } from '@kothar/core/main'
 import { fixPath } from './shell-path.ts'
+import { leavesSrcdoc } from './frame-guard.ts'
 import { createUpdates, type Updates } from './updates.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
@@ -310,6 +311,10 @@ async function start() {
     if (new URL(url).origin === kothar.uiUrl) return
     event.preventDefault()
     openOutside(url)
+  })
+  // A sandboxed page (an extension's HTML, drawn from srcdoc) stays itself: it can't navigate its frame to the network.
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame && leavesSrcdoc(event.frame?.url, event.url)) event.preventDefault()
   })
   await window.loadURL(kothar.openUrl)
 }

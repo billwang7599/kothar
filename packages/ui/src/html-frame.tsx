@@ -14,6 +14,9 @@ import { FRAME_ERROR_KEY } from './frame/report.ts'
  *   policy can only be tightened by later ones, so nothing the page writes loosens it. The frame's csp attribute asks
  *   the browser for the same policy where it supports that (Chromium, so the desktop app).
  * - srcdoc, not a URL: the HTML never passes through the core's server, so nothing is served from Kothar's origin.
+ * - The page can't leave itself: a guard script stops its links (an http(s) one is shown under the frame for the user to
+ *   open), the desktop app refuses any other navigation of the frame, and in a browser tab a frame that loads a second
+ *   time gets its page back (that request has gone out by then; CSP has no rule for navigation).
  */
 const BASE_POLICY = [
   "default-src 'none'",
@@ -75,6 +78,14 @@ const SEND_KEY = 'kotharSend'
 // Gives the page kothar.send(text), its one way to ask for a message in the chat. postMessage carries only the string.
 const SEND_BRIDGE = `<script>window.kothar=Object.freeze({send:(text)=>{try{parent.postMessage({${SEND_KEY}:String(text)},'*')}catch(e){}}})</script>`
 
+// A link the page's user clicked, at most this long. The window shows it; only the user's Open passes it to a browser.
+export const FRAME_LINK_CHARS = 2000
+const LINK_KEY = 'kotharLink'
+
+// Runs first in every page: a click on a link never navigates the frame. A real click on an http(s) link posts its URL
+// up; javascript: and #fragment links are left to the page.
+const LINK_GUARD = `<script>addEventListener('click',(e)=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;const h=(a.getAttribute('href')||'').trim();if(!h||h[0]==='#'||/^javascript:/i.test(h))return;e.preventDefault();if(!e.isTrusted)return;try{const u=new URL(h,document.baseURI);if(u.protocol==='http:'||u.protocol==='https:')parent.postMessage({${LINK_KEY}:u.href},'*')}catch(x){}},true)</script>`
+
 type FrameOptions = { web?: boolean; errors?: boolean; send?: boolean; theme?: boolean; libraries?: readonly FrameLibrary[] }
 
 /**
@@ -91,7 +102,7 @@ export function sandboxedDocument(html: string, options: boolean | FrameOptions 
     .join('')
   const scheme = theme ? '<meta name="color-scheme" content="light dark">' : ''
   const lead = LEAD.exec(html)?.[0] ?? ''
-  return `${lead}${meta}${scheme}${errors ? ERROR_REPORTER : ''}${send ? SEND_BRIDGE : ''}${scripts}${html.slice(lead.length)}`
+  return `${lead}${meta}${scheme}${errors ? ERROR_REPORTER : ''}${send ? SEND_BRIDGE : ''}${LINK_GUARD}${scripts}${html.slice(lead.length)}`
 }
 
 /** The error a message from a frame carries, cut to size, or undefined if it isn't one from the reporter. */
@@ -104,6 +115,18 @@ export function frameErrorOf(data: unknown): string | undefined {
 export function frameSendOf(data: unknown): string | undefined {
   const text = (data as Record<string, unknown> | null)?.[SEND_KEY]
   return typeof text === 'string' && text.trim() ? text.trim().slice(0, FRAME_SEND_CHARS) : undefined
+}
+
+/** The http(s) URL a page's link click posted, cut to size, or undefined if the message isn't one. */
+export function frameLinkOf(data: unknown): string | undefined {
+  const text = (data as Record<string, unknown> | null)?.[LINK_KEY]
+  if (typeof text !== 'string' || text.length > FRAME_LINK_CHARS) return undefined
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined
+  } catch {
+    return undefined
+  }
 }
 
 type HtmlFrameProps = {
@@ -132,15 +155,21 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
   const errors = !!onError
   const send = !!onSend
   const [request, setRequest] = useState<{ doc: string; text: string }>()
+  const [link, setLink] = useState<{ doc: string; url: string }>()
+  // Bumped when the frame loads a second time, so a page that navigated itself away is drawn again.
+  const [restored, setRestored] = useState(0)
+  const loads = useRef(0)
   const doc = sandboxedDocument(html, { web, errors, send, theme, ...(libraries && { libraries }) })
   const asked = request?.doc === doc ? request.text : undefined
+  const linked = link?.doc === doc ? link.url : undefined
   useEffect(() => {
-    if (!errors && !send) return
     // Counted per page: a new document (a new version, the same one reloaded) starts again.
     let count = 0
     const onMessage = (e: MessageEvent) => {
       // Only this frame's own page; any other window's message is ignored.
       if (!frame.current || e.source !== frame.current.contentWindow) return
+      const url = frameLinkOf(e.data)
+      if (url !== undefined) return setLink({ doc, url })
       const text = send ? frameSendOf(e.data) : undefined
       if (text !== undefined) return setRequest({ doc, text })
       const error = errors ? frameErrorOf(e.data) : undefined
@@ -150,11 +179,19 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
     addEventListener('message', onMessage)
     return () => removeEventListener('message', onMessage)
   }, [errors, send, doc])
+  // A new page or a new frame loads once; another load means the page navigated (or reloaded) itself.
+  useEffect(() => {
+    loads.current = 0
+  }, [doc, csp, restored])
+  const onLoad = () => {
+    if (++loads.current > 1) setRestored((n) => n + 1)
+  }
   const iframe = (
     <iframe
       ref={frame}
-      // A frame's csp attribute is read when it's made, so a new policy needs a new frame.
-      key={csp}
+      // A frame's csp attribute is read when it's made, so a new policy needs a new frame; restored: a fresh page.
+      key={`${csp}#${restored}`}
+      onLoad={onLoad}
       title={label}
       sandbox="allow-scripts"
       srcDoc={doc}
@@ -171,11 +208,21 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
       }}
     />
   )
-  if (!send) return iframe
   return (
     <>
       {iframe}
       <div aria-live="polite" className="contents">
+        {linked !== undefined && (
+          <LinkRequest
+            label={label}
+            url={linked}
+            open={() => {
+              setLink(undefined)
+              window.open(linked, '_blank', 'noopener,noreferrer')
+            }}
+            dismiss={() => setLink(undefined)}
+          />
+        )}
         {asked !== undefined && (
           <SendRequest
             label={label}
@@ -189,6 +236,26 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
         )}
       </div>
     </>
+  )
+}
+
+/** A link clicked in a frame's page, shown under it: the frame never navigates, and only Open takes it to a browser. */
+function LinkRequest({ label, url, open, dismiss }: { label: string; url: string; open: () => void; dismiss: () => void }) {
+  return (
+    <div role="group" aria-label={`${label} links to another page`} className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-8 gap-y-6 rounded border bg-raised px-10 py-8 text-sm" data-frame-link>
+      <span className="text-muted">Link to</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-xs" title={url}>
+        {url}
+      </span>
+      <div className="flex gap-8">
+        <Button size="small" variant="primary" onClick={open}>
+          Open in browser
+        </Button>
+        <Button size="small" variant="ghost" onClick={dismiss}>
+          Dismiss
+        </Button>
+      </div>
+    </div>
   )
 }
 
