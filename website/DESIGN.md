@@ -172,17 +172,21 @@ There is no separate Features page; `/features/` sends readers to `#features`.
 ### Engine cards (`components/cards/`)
 
 The hero has five cards, one per engine: Claude Code, Codex, OpenCode, pi and any ACP agent. Each plays a short clip
-of a chat in the real app on a demo project (`cards.ts`): the request, its tool calls, the reply streaming. The
-engine behind the demo is scripted; the names are the real ones.
+of a chat in the real app on a demo project (`cards.ts`), each a different moment: Claude Code stops at an approval
+card and the user approves; Codex says what it plans and is steered away from it mid-turn; OpenCode edits docs; pi's new test fails, then passes; an ACP
+agent's write outside its space is refused. The engine behind the demo is scripted; the names are the real ones.
 
 - **Clips:** light theme, the conversation of a 380 px window (352 × 224 CSS px, no header or composer) at 2x,
-  6–10 s, holding about a second on the final frame before they loop. MP4 (H.264), each under 1 MB, with a WebP poster of the final frame. Re-record them with
-  `site-media/tools/media.mjs engine-card-cc engine-card-cx engine-card-oc engine-card-pi engine-card-acp`.
+  8–13 s. Each opens on the request, held about 2 s before anything moves, and holds the final reply about 2 s before
+  it loops. MP4 (H.264), each under 1 MB, with a WebP poster of the final frame. Re-record them with
+  `site-media/tools/media.mjs engine-card-cc engine-card-cx engine-card-oc engine-card-pi engine-card-acp`, then
+  `site-media/tools/trim-cards.mjs <checkout>`, which cuts the empty chat off each clip's start and copies the light
+  takes here.
 - **Playing:** `clips.ts` plays a clip only while it is half in view, on a loop. The bar's button reads Pause or Play
   and pauses or plays them all.
 - **Without JS, or with reduced motion (`html.still`):** nothing plays; each card shows its poster.
-- **Narrow windows:** 5 cards above 1100 px, 3 down to 640 px (CC, CX, PI), and 2 on phones (CC, PI). A CSS counter
-  numbers only the cards shown.
+- **Narrow windows:** 5 cards above 1100 px, 3 down to 640 px (CC, CX, PI), and 1 on phones (CC), full width, so its
+  words stay readable. A CSS counter numbers only the cards shown.
 
 ### Screenshots (`.fig`, `.shot`)
 
@@ -210,6 +214,27 @@ engine behind the demo is scripted; the names are the real ones.
   renders the app's PNG and ICNS and copies the favicons into `website/public/` (`favicon.svg`, `favicon.png`,
   `apple-touch-icon.png`). Edit the sources and rerun it; don't edit the copies.
 - If `--field` or `--ink` changes, change the icon's hex values with it.
+
+## Every visual earns its place
+
+Each image or clip on the homepage has to prove the claim it sits next to, at the size a visitor sees it, within a few
+seconds. A visual that only shows a screen exists doesn't pass. The audit of 2026-11-30, at 1400 px and 420 px:
+
+| Visual | Claim beside it | What a visitor sees | Proves it? | Verdict |
+|---|---|---|---|---|
+| Hero cards, as a group | "Switch agents. Keep everything." | Five engines in the same chat, each doing something different | Every engine runs the same app; not the switching | Keep; the proof of switching goes in Fig. 01 |
+| Card CC | Claude Code | Push stops at an approval card; Approve; PR opened | Yes | Keep. Fig. 05 showed the same card, so Fig. 05 changes |
+| Card CX | Codex | Codex says it'll use the browser's timezone; the user steers mid-turn | Partly: the plan it's steered away from folds into "2 steps" within a second | Re-record: hold the plan until the steer lands |
+| Card OC | OpenCode | Reads code, edits `docs/checkout.md`, says what the section says | Yes | Keep |
+| Card PI | pi | New test fails, code fixed, test passes | Yes | Keep |
+| Card ACP | Any ACP agent | Edits 4 files; the edit outside the space is refused | Yes | Keep |
+| Cards at 420 px | | Two cards side by side, about 180 px each: the text is about 4 px | No | One card per row on phones |
+| Fig. 01 Engines | "Claude Code, Codex, OpenCode and pi, each signed in with your own account." | Settings list of three engines, Ready, with versions; no Codex | Proves "installed", not switching, and nothing on the page proves the headline | Make it a clip: one chat switches from Claude Code to Codex, and Codex picks up from the earlier messages |
+| Fig. 02 Extensions | "Write an extension once and it works with every engine." | Settings → Extensions with its sidebar; at 420 px the rows are unreadable | Proves "built in, each with its switch" | Recrop to the list, so the rows are bigger |
+| Fig. 03 Spaces and memory | "…every chat remembers its whole conversation." | A long streaming reply beside the Context panel; unreadable at 420 px; no memory in it | No | Re-shoot: an agent looks back into an older part of the chat with `zoom` and builds on it |
+| Fig. 04 Workers | "Hand a task to a worker and keep talking to the lead." | A worker report with Merge, Squash, Keep and Discard | Yes | Keep |
+| Fig. 05 Approvals | "Agents work inside a sandboxed folder. Anything outside it waits for you." | The same `git push` approval card as card CC | Yes, but twice on one page | Re-shoot: the chat's permissions (sandboxed, what asks), set per space |
+| Fig. 06 Usage | "See what each chat and its workers cost…" | The usage popover, with cut-off words of the blurred chat around it | Yes; the stray words look broken | Recrop to the popover |
 
 ## Motion
 
@@ -247,7 +272,7 @@ The design is checked at **1440, 900 and 430 px**. Breakpoints:
 |---|---|
 | ≤ 1100 px | 3 engine cards |
 | ≤ 1000 px | Numbered sections and the closing story stack; 4 column lines |
-| ≤ 640 px | Phone: 2 cards, 2 column lines, 16 px gutter, a short nav. The hero's facts line moves under the buttons |
+| ≤ 640 px | Phone: 1 card, 2 column lines, 16 px gutter, a short nav. The hero's facts line moves under the buttons |
 
 **Nothing may scroll sideways, at any width.** `overflow-x: clip` on `html` and `body` is only a safety net. The
 real rule is that nothing is wider than the window: the wordmark is an SVG sized to the content, grid children use

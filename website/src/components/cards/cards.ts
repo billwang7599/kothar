@@ -1,5 +1,5 @@
-// The homepage's engine cards: one short clip each of a chat in the app on a demo project, recorded with
-// site-media/tools/flows/engine-card-*.mjs. The poster is the clip's final frame.
+// The homepage's engine cards: one short clip each of a chat in the app on a demo project, each a different moment,
+// recorded with site-media/tools/flows/engine-card-*.mjs. The poster is the clip's final frame.
 import ccClip from '../../assets/cards/cc.mp4?url'
 import ccPoster from '../../assets/cards/cc.webp?url'
 import cxClip from '../../assets/cards/cx.mp4?url'
@@ -29,34 +29,34 @@ export const cards: Card[] = [
     engine: 'Claude Code',
     clip: ccClip,
     poster: ccPoster,
-    label: 'Claude Code is asked “Pay charges twice on a double click.”, runs Grep, Edit and Bash, and replies that a double click now charges once and 4 tests pass.',
+    label: 'Claude Code is asked to push the double-charge fix and open a PR. It stops at an approval card for git push, the user clicks Approve, and it replies that it pushed fix/double-charge and opened PR #214.',
   },
   {
     tag: 'CX',
     engine: 'Codex',
     clip: cxClip,
     poster: cxPoster,
-    label: 'Codex is asked “Receipts show UTC times.”, reads and edits the receipt formatter, runs the tests, and replies that it now uses the store’s timezone and 12 tests pass.',
+    label: 'Codex is asked “Receipts show UTC times.”, reads the receipt formatter and says it will switch to the browser’s timezone. While that plan is on screen the user sends “Use the store’s timezone, not the browser’s.”, it lands mid-turn, and Codex uses each store’s timezone instead.',
   },
   {
     tag: 'OC',
     engine: 'OpenCode',
     clip: ocClip,
     poster: ocPoster,
-    label: 'OpenCode is asked to document the new idempotency key, reads the checkout code, edits docs/checkout.md, and replies with what it added.',
+    label: 'OpenCode is asked to document the new idempotency key, reads the checkout code, edits docs/checkout.md, and replies with the three points the new Idempotency section makes.',
   },
   {
     tag: 'PI',
     engine: 'pi',
     clip: piClip,
     poster: piPoster,
-    label: 'pi is asked to add a regression test for the double charge, writes the test, runs it, and replies that all 6 checkout tests pass.',
+    label: 'pi is asked to add a regression test for the double charge. The new test fails, pi fixes pay.ts, the test passes, and it replies “Red before the fix, green after.”',
   },
   {
     tag: 'ACP',
     engine: 'Any ACP agent',
     clip: acpClip,
     poster: acpPoster,
-    label: 'Gemini CLI, an ACP agent, is asked to rename API_URL to PAYMENTS_URL, searches and edits 4 files, and leaves .env, outside its folder, for the user.',
+    label: 'Gemini CLI, an ACP agent, is asked to rename API_URL to PAYMENTS_URL. It edits 4 files; its edit to deploy/.env, outside the space, is refused by the sandbox, and it says to change that one by hand.',
   },
 ]
