@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, MessageDetailInfo } from '@kothar/core/shared'
-import { Chevron, MOTION } from '../controls.tsx'
+import { Chevron, Hint, MOTION } from '../controls.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import type { PanelView } from '../state.ts'
 
@@ -40,17 +40,18 @@ function MessageDetail({ detail, chatId, entry, connected, send, view }: DetailP
   }, [open, connected, chatId, extension, id, entry, send, detail])
   return (
     <div className={`text-muted ${open ? 'w-full' : 'self-end'}`} data-message-detail={`${extension}:${id}`}>
-      <button
-        type="button"
-        className="group ml-auto flex h-24 items-center gap-6 rounded pr-8 pl-6 text-left text-sm transition-colors hover:bg-raised"
-        aria-expanded={open}
-        data-open={open || undefined}
-        title={detail.hint}
-        onClick={() => setOpen(!open)}
-      >
-        <Chevron />
-        {detail.label}
-      </button>
+      <Hint text={detail.hint}>
+        <button
+          type="button"
+          className="group ml-auto flex h-24 items-center gap-6 rounded pr-8 pl-6 text-left text-sm transition-colors hover:bg-raised"
+          aria-expanded={open}
+          data-open={open || undefined}
+          onClick={() => setOpen(!open)}
+        >
+          <Chevron />
+          {detail.label}
+        </button>
+      </Hint>
       <AnimatePresence initial={false}>
         {open && (
           <m.div {...MOTION.collapse}>

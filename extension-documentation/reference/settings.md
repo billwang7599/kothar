@@ -40,9 +40,8 @@ const reminders: Extension = {
 export default reminders
 ```
 
-Every setting has a `key`, a `label` and an optional `description`, plus one of these types. Settings shows the
-description's first sentence under the label and the whole of it on hover, so lead with what the setting does; a
-description with a link (`https://…`) shows whole.
+Every setting has a `key`, a `label` and an optional `description`, plus one of these types. Settings shows the whole
+description under the label, so keep it short and lead with what the setting does.
 
 | `type` | Extra fields | Value |
 |---|---|---|

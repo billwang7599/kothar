@@ -159,9 +159,11 @@ export function Composer(props: ComposerProps) {
     <div data-composer className="mx-auto max-w-column">
       <AnimatePresence initial={false}>
         {teach && (
-          <m.p key="teach" {...MOTION.collapse} className="truncate px-12 text-sm text-faint" title={teach} data-composer-teach>
-            <span className="block pb-4">{teach}</span>
-          </m.p>
+          <Hint key="teach" text={teach} whenCut>
+            <m.p {...MOTION.collapse} className="truncate px-12 text-sm text-faint" data-composer-teach>
+              <span className="block pb-4">{teach}</span>
+            </m.p>
+          </Hint>
         )}
       </AnimatePresence>
       <div
@@ -402,24 +404,28 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
         {pending.map((p) => (
           <li key={p.id} className="relative min-w-0">
             {p.preview ? (
-              <div className="relative size-48" title={p.name}>
-                <img src={p.preview} alt={p.name} className="block size-48 rounded-lg border object-cover shadow-raised" />
-                <span
-                  className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
-                  data-size
-                >
-                  {p.lost ? 'Not uploaded' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
-                </span>
-              </div>
-            ) : (
-              <div className={`${FILE_CHIP} h-48 bg-bg pr-20 shadow-raised`} title={p.name}>
-                <span className="flex min-w-0 flex-col leading-[1.35]">
-                  <span className="truncate text-ui">{p.name}</span>
-                  <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
-                    {sizeText(p)}
+              <Hint text={p.name}>
+                <div className="relative size-48">
+                  <img src={p.preview} alt={p.name} className="block size-48 rounded-lg border object-cover shadow-raised" />
+                  <span
+                    className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
+                    data-size
+                  >
+                    {p.lost ? 'Not uploaded' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
                   </span>
-                </span>
-              </div>
+                </div>
+              </Hint>
+            ) : (
+              <Hint text={p.name} whenCut>
+                <div className={`${FILE_CHIP} h-48 bg-bg pr-20 shadow-raised`}>
+                  <span className="flex min-w-0 flex-col leading-[1.35]">
+                    <span className="truncate text-ui">{p.name}</span>
+                    <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
+                      {sizeText(p)}
+                    </span>
+                  </span>
+                </div>
+              </Hint>
             )}
             <Hint text="Remove">
               <button

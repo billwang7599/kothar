@@ -366,7 +366,11 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
   }
   return (
     <div className="flex min-w-0 flex-col gap-2 border-y border-accent/30 bg-accent/5 px-8 py-6 font-sans text-sm text-text" data-comment={comment.id}>
-      {comment.label && <span className="min-w-0 truncate text-xs text-faint" title={comment.label}>{comment.label}</span>}
+      {comment.label && (
+        <Hint text={comment.label} whenCut>
+          <span className="min-w-0 truncate text-xs text-faint">{comment.label}</span>
+        </Hint>
+      )}
       <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{comment.text}</p>
       {(node.comment || node.remove) && (
         <div className="flex items-center gap-4">
@@ -726,9 +730,11 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
           if (hidden.has(i)) {
             const text = said.get(i)
             return text ? (
-              <div key={i} role="listitem" className="min-w-0 truncate px-8 py-2 font-sans text-faint" title={text} data-header={i}>
-                {text}
-              </div>
+              <Hint key={i} text={text} whenCut>
+                <div role="listitem" className="min-w-0 truncate px-8 py-2 font-sans text-faint" data-header={i}>
+                  {text}
+                </div>
+              </Hint>
             ) : null
           }
           const takes = can(i)

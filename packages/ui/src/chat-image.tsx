@@ -6,7 +6,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage } from '@kothar/core/shared'
 import { windowChatImageUrl } from './connection.ts'
-import { Button, MOTION } from './controls.tsx'
+import { Button, Hint, MOTION } from './controls.tsx'
 import { useFound } from './file-links.tsx'
 import { isMac } from './shortcuts.ts'
 
@@ -108,7 +108,6 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
         <img
           src={url}
           alt={alt || path}
-          title={alt || path}
           decoding="async"
           className={loaded ? IMAGE : 'hidden'}
           onLoad={() => setLoaded(true)}
@@ -126,10 +125,12 @@ function WebImage({ url, alt }: { url: string; alt: string }) {
   if (!shown) {
     return (
       <span className={NOTE} data-web-image={url}>
-        <span className="min-w-0 truncate" title={url}>
-          {alt ? `${alt}: ` : 'Image: '}
-          {url}
-        </span>
+        <Hint text={url} whenCut>
+          <span className="min-w-0 truncate">
+            {alt ? `${alt}: ` : 'Image: '}
+            {url}
+          </span>
+        </Hint>
         <Button size="small" onClick={() => setShown(true)}>
           Load image
         </Button>
@@ -144,7 +145,7 @@ function WebImage({ url, alt }: { url: string; alt: string }) {
         aria-label={`Open ${alt || url} full size`}
         onClick={() => setOpen(true)}
       >
-        <img src={url} alt={alt || url} title={url} referrerPolicy="no-referrer" className={IMAGE} />
+        <img src={url} alt={alt || url} referrerPolicy="no-referrer" className={IMAGE} />
       </button>
       <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={alt || url} />
     </Figure>
@@ -181,7 +182,6 @@ function ToolThumbnail({ path }: { path: string }) {
         <img
           src={url}
           alt={name}
-          title={name}
           decoding="async"
           className="block h-64 max-w-160 rounded-lg border bg-raised object-cover"
           onError={() => setFailed(true)}

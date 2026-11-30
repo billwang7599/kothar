@@ -68,9 +68,9 @@ function render(chats: ChatView[], selected: string[] = []) {
 }
 
 const spaces = () => container.querySelector('[role="group"][aria-labelledby="spaces-label"]')!
-const names = (el: Element) => [...el.querySelectorAll('button[title]')].map((b) => b.textContent)
+const names = (el: Element) => [...el.querySelectorAll('button[aria-description]')].map((b) => b.textContent)
 const rowOf = (name: string) =>
-  [...container.querySelectorAll('button[title]')].find((b) => b.textContent === name) as HTMLButtonElement
+  [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent === name) as HTMLButtonElement
 
 test('Home sits above the spaces, outside their section, and still selects; Home and workers get no row menu', () => {
   const selected: string[] = []

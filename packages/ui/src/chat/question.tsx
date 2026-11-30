@@ -227,11 +227,9 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
               </Button>
             </span>
           </Hint>
-          <Hint text="Tell the agent you'd rather not answer">
-            <Button variant="ghost" data-action disabled={!connected || sent} onClick={skip}>
-              Skip
-            </Button>
-          </Hint>
+          <Button variant="ghost" data-action disabled={!connected || sent} onClick={skip}>
+            Skip
+          </Button>
         </div>
       ) : (
         <div className="text-sm text-muted">{unansweredWords(chat.status, 'an answer')}</div>

@@ -59,7 +59,7 @@ describe('an extension setting row', () => {
   const row = (setting: ExtensionSetting, value: string | boolean = '', saved: unknown[] = []) =>
     show(<ExtensionSettingRow setting={setting} value={value} disabled={false} save={(v) => saved.push(v)} />)
 
-  test('shows its description’s first sentence, and the whole of it on hover', () => {
+  test('shows its whole description under its label, with no tooltip', () => {
     row({
       key: 'cleanup',
       label: 'Remove merged checkouts',
@@ -69,8 +69,8 @@ describe('an extension setting row', () => {
     })
     const text = container.textContent!
     expect(text).toContain('Deletes a space’s checkout and its local branch once merged; never one with uncommitted changes.')
-    expect(text).not.toContain('Checks every hour.')
-    expect(container.querySelector('[data-hint]')?.textContent).toBe('Remove merged checkouts')
+    expect(text).toContain('Checks every hour.')
+    expect(container.querySelector('[data-hint]')).toBeNull()
   })
 
   test('a one-sentence description has no hover', () => {

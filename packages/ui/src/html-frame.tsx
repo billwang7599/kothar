@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from './controls.tsx'
+import { Button, Hint } from './controls.tsx'
 import { useAppearance } from './themes.tsx'
 import { FRAME_ADDONS } from './frame/addons.ts'
 import { FRAME_ERROR_KEY } from './frame/report.ts'
@@ -244,9 +244,11 @@ function LinkRequest({ label, url, open, dismiss }: { label: string; url: string
   return (
     <div role="group" aria-label={`${label} links to another page`} className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-8 gap-y-6 rounded border bg-raised px-10 py-8 text-sm" data-frame-link>
       <span className="text-muted">Link to</span>
-      <span className="min-w-0 flex-1 truncate font-mono text-xs" title={url}>
-        {url}
-      </span>
+      <Hint text={url} whenCut>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+          {url}
+        </span>
+      </Hint>
       <div className="flex gap-8">
         <Button size="small" variant="primary" onClick={open}>
           Open in browser
@@ -264,9 +266,11 @@ function SendRequest({ label, text, send, dismiss }: { label: string; text: stri
   return (
     <div role="group" aria-label={`${label} wants to send a message`} className="flex min-w-0 shrink-0 flex-col gap-6 rounded border bg-raised px-10 py-8 text-sm" data-frame-send>
       <span className="text-muted">{label} wants to send:</span>
-      <p className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap" title={text}>
-        {text}
-      </p>
+      <Hint text={text} whenCut>
+        <p className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap">
+          {text}
+        </p>
+      </Hint>
       <div className="flex flex-wrap gap-8">
         <Button size="small" variant="primary" onClick={send}>
           Send

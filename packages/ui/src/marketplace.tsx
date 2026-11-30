@@ -156,9 +156,7 @@ function Swatches({ preview, name }: { preview?: ThemePreview; name: string }) {
 function Source({ item }: { item: InstalledItem }) {
   if (item.source === 'local') {
     return (
-      <Hint text={`Installed from ${item.path ?? 'a folder'}`}>
-        <span className="text-xs text-amber">Local</span>
-      </Hint>
+      <span className="text-xs text-amber">Local</span>
     )
   }
   return <span className="text-xs text-green">Installed {item.version}</span>
@@ -428,10 +426,10 @@ const SKELETON_ROWS = 6
 // (Grid), or one line each (Compact). The choice is kept in localStorage.
 export type MarketView = 'list' | 'grid' | 'compact'
 const VIEW_KEY = 'kothar.marketplaceView'
-const VIEWS: { value: MarketView; label: string; hint: string }[] = [
-  { value: 'list', label: 'List', hint: 'Each entry with its description, in a column beside the details' },
-  { value: 'grid', label: 'Grid', hint: 'Cards side by side, to browse many at once' },
-  { value: 'compact', label: 'Compact', hint: 'One line per entry, to see the most at a time' },
+const VIEWS: { value: MarketView; label: string }[] = [
+  { value: 'list', label: 'List' },
+  { value: 'grid', label: 'Grid' },
+  { value: 'compact', label: 'Compact' },
 ]
 
 function savedView(): MarketView {
@@ -674,16 +672,15 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                   </div>
                   <div className="flex rounded border bg-panel p-2" role="group" aria-label="View">
                     {VIEWS.map((v) => (
-                      <Hint key={v.value} text={v.hint}>
-                        <button
-                          type="button"
-                          aria-pressed={view === v.value}
-                          className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
-                          onClick={() => chooseView(v.value)}
-                        >
-                          {v.label}
-                        </button>
-                      </Hint>
+                      <button
+                        key={v.value}
+                        type="button"
+                        aria-pressed={view === v.value}
+                        className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                        onClick={() => chooseView(v.value)}
+                      >
+                        {v.label}
+                      </button>
                     ))}
                   </div>
                   <Select

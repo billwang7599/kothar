@@ -69,9 +69,9 @@ function render(chats: ChatView[], connected = true) {
 }
 
 const group = (label: string) => container.querySelector(`[role="group"][aria-labelledby="${label}-label"]`)
-const names = (el: Element | null) => [...(el?.querySelectorAll('button[title]') ?? [])].map((b) => b.textContent)
+const names = (el: Element | null) => [...(el?.querySelectorAll('button[aria-description]') ?? [])].map((b) => b.textContent)
 const rowOf = (name: string) =>
-  [...container.querySelectorAll('button[title]')].find((b) => b.textContent?.startsWith(name)) as HTMLButtonElement
+  [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent?.startsWith(name)) as HTMLButtonElement
 const fire = (el: Element, type: string, clientY = 0) =>
   act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY })))
 const key = (el: Element, k: string, altKey = true) =>

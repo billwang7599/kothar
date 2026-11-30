@@ -235,7 +235,7 @@ test('a change waiting for a restart shows with a Restart button that warns abou
   // A Kothar that can't restart itself says what to do instead.
   settings([counter({ enabled: true })], sent, { communityExtensions: true, restart: { ...restart, canRestart: false } })
   expect(buttons('Restart')).toHaveLength(0)
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Restart the dev server')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('stop the dev server and start it again')
 
   settings([counter({ enabled: true })], sent, { communityExtensions: true, restart: { changes: [], canRestart: true } })
   expect(document.querySelector('[role="dialog"] [role="status"]')).toBeNull()

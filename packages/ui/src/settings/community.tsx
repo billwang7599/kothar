@@ -1,7 +1,7 @@
 // The Extensions page's Marketplace row, and its Community part: the master switch for community extensions and each
 // installed one.
 import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
-import { Button, confirm, ErrorText, GROUP, Hint, Switch } from '../controls.tsx'
+import { Button, confirm, ErrorText, GROUP, Switch } from '../controls.tsx'
 import { EXTENSION_WARNING, extensionStatus, turnOnExtension, uninstallQuestion, UsesList } from '../marketplace.tsx'
 import { RestartNotice } from '../restart.tsx'
 import { hasPage, OptionsButton } from './extensions.tsx'
@@ -33,13 +33,9 @@ export function MarketplaceRow({ connected, send, marketplace = true, openMarket
         description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. The Marketplace doesn't open; what's installed stays."}
       >
         {openMarketplace && (
-          <Hint text={marketplace ? undefined : 'Turn on the Marketplace first.'}>
-            <span tabIndex={marketplace ? undefined : 0} className="inline-flex rounded">
-              <Button disabled={!marketplace} onClick={() => openMarketplace()}>
-                Browse…
-              </Button>
-            </span>
-          </Hint>
+          <Button disabled={!marketplace} onClick={() => openMarketplace()}>
+            Browse…
+          </Button>
         )}
         <Switch
           label="Marketplace"
@@ -89,7 +85,7 @@ export function CommunitySection(props: PageProps) {
       {community.length > 0 && (
         <div className={`${GROUP} transition-opacity ${communityExtensions ? '' : 'opacity-60'}`} aria-disabled={!communityExtensions}>
           {community.map((m) => {
-            const { version, author, uses, source, repo, path } = m.community!
+            const { version, author, uses, source, repo } = m.community!
             const status = extensionStatus(m, communityExtensions)
             return (
               <SettingRow
@@ -102,9 +98,7 @@ export function CommunitySection(props: PageProps) {
                       {version} by {author}
                     </span>
                     {source === 'local' && (
-                      <Hint text={`Installed from ${path ?? 'a folder'}`}>
-                        <span className="text-xs text-amber">Local</span>
-                      </Hint>
+                      <span className="text-xs text-amber">Local</span>
                     )}
                   </span>
                 }

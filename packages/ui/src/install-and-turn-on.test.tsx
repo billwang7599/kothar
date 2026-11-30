@@ -201,7 +201,7 @@ test("where Kothar can't restart itself, the detail says what to do instead", ()
   market({ installed: [installed], extensions: [counter({ enabled: true })], communityExtensions: true }, [], { restart: { changes: [], canRestart: false } })
   const row = detail('Counter')
   expect(row.textContent).toContain('Starts when Kothar restarts.')
-  expect(row.textContent).toContain('Restart the dev server')
+  expect(row.textContent).toContain('stop the dev server and start it again')
   expect(buttons('Restart')).toHaveLength(0)
 })
 

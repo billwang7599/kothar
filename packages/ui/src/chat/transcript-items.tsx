@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
-import { Button, Chevron, CopyBlock, CopyButton, ErrorText, MOTION } from '../controls.tsx'
+import { Button, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION } from '../controls.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
 import { splitByRefs } from '../file-refs.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
@@ -184,9 +184,11 @@ function NoteCard({ card, text, extension, open }: { card: ExtensionNoteCard; te
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex min-w-0 items-center gap-6">
-          <span className="min-w-0 truncate font-semibold" title={card.title}>
-            {card.title}
-          </span>
+          <Hint text={card.title} whenCut>
+            <span className="min-w-0 truncate font-semibold">
+              {card.title}
+            </span>
+          </Hint>
           {card.badge && <span className="shrink-0 rounded-full bg-raised px-8 py-1 text-xs text-muted">{card.badge}</span>}
           {card.detail && <span className="shrink-0 font-mono text-xs text-faint">{card.detail}</span>}
         </span>

@@ -6,7 +6,6 @@ import { AlertDialog } from 'radix-ui'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
 import { Button, ErrorText, GROUP, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
-import { firstSentence } from '../get-started.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, Section, SettingRow } from './rows.tsx'
@@ -51,10 +50,9 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
           key={m.id}
           id={settingAnchor('extension', m.id)}
           name={m.name}
-          hint={firstSentence(m.description) !== m.description.trim() ? m.description : undefined}
           description={
             <>
-              {firstSentence(m.description)}
+              {m.description.trim()}
               {m.enabled && m.setup?.status === 'missing' && <span className="block text-amber">{setupTitle(m)}</span>}
               {m.blocked && <BlockedLine text={m.blocked} />}
             </>
@@ -340,7 +338,7 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
         <span className="text-sm font-medium">{prompt.label}</span>
         {prompt.edited && <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>}
         {prompt.updatedDefault && (
-          <span className="rounded-full bg-amber/14 px-6 py-1 text-xs text-amber" title="The default changed since you edited this. Reset to use the new one.">
+          <span className="rounded-full bg-amber/14 px-6 py-1 text-xs text-amber">
             Updated default
           </span>
         )}
@@ -408,16 +406,14 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
   }
   const text = setting.description?.trim()
   const withLink = !!text && HAS_LINK.test(text)
-  const short = text && !withLink ? firstSentence(text) : undefined
   const row = (control: ReactNode, below?: ReactNode) => (
     <SettingRow
       id={id}
       name={setting.label}
-      hint={short && short !== text ? text : undefined}
       description={
         (text || blocked) && (
           <>
-            {withLink ? linked(text) : short}
+            {withLink ? linked(text) : text}
             {blocked && <BlockedLine text={blocked} />}
           </>
         )

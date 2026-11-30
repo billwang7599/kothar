@@ -155,8 +155,10 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
 
-`hint` is an explanation shown on hover. Keep labels short and put explanations in hints. A button whose label is only
-symbols, such as `‹` or `›`, takes its `hint` as its name for screen readers ("Earlier version"), so give it one.
+`hint` is a tooltip. Give one only where it earns it: a button of symbols or an icon (its name), a disabled button
+whose reason isn't on screen, or a consequence that isn't obvious and doesn't fit the label. Don't repeat the label or
+explain what's already beside it. A button whose label is only symbols, such as `‹` or `›`, takes its `hint` as its
+name for screen readers ("Earlier version"), so give it one.
 
 ### Forms
 
@@ -482,7 +484,7 @@ Each item in a `list` has:
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
 | `selected` | Show the row as selected. |
 | `action` | Clicking the row sends this action. |
-| `hint` | Shown on hover. A row with a hint has no tooltip of its own, so when its label or detail is cut short, the hint starts with them, whole. |
+| `hint` | Shown on hover. When the row's label, detail or description is cut short, its tooltip starts with them, whole, with or without a hint. |
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'

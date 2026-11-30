@@ -159,17 +159,18 @@ function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   )
 }
 
+const overflows = (el: Element) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1
+
 /**
- * A row's hint on hover or focus, led by whatever of the row is cut short (its label, its detail), whole: a row with a
- * hint has no title of its own, so the hint is where a cut title reads in full.
+ * A row's tooltip on hover or focus: whatever of the row is cut short (its label, detail, description), whole, then its
+ * hint. A row with neither shows none.
  */
 function RowHint({ hint, children }: { hint?: string; children: ReactElement }) {
   const [cut, setCut] = useState<string[]>([])
-  if (!hint) return children
   const measure = (e: { currentTarget: Element }) => {
-    const parts = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row-label], [data-detail], [data-detail-under]')]
-      .filter((el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth)
-      .map((el) => el.textContent ?? '')
+    const parts = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row-label], [data-path], [data-detail], [data-detail-under], [data-description]')]
+      .filter((el) => el.offsetParent !== null && [el, ...el.querySelectorAll('[data-path-dir], [data-path-name]')].some(overflows))
+      .map((el) => (el.textContent ?? '').replaceAll('\u200e', ''))
     if (parts.join('\n') !== cut.join('\n')) setCut(parts)
   }
   const text = cut.length ? (
@@ -179,7 +180,7 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
           {part}
         </span>
       ))}
-      <span className="text-muted">{hint}</span>
+      {hint && <span className="text-muted">{hint}</span>}
     </span>
   ) : (
     hint
@@ -194,7 +195,7 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
 function Badges({ badges }: { badges?: ExtensionListItem['badges'] }) {
   return badges?.map((badge, i) => (
     <Hinted key={i} hint={badge.hint}>
-      <span className={`${BADGE} ${TONES[badge.tone ?? 'muted']}`} title={badge.hint ? undefined : badge.text}>
+      <span className={`${BADGE} ${TONES[badge.tone ?? 'muted']}`}>
         {badge.text}
       </span>
     </Hinted>
@@ -306,7 +307,7 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
       onClick={() => setOpen(!open)}
     >
       <Chevron />
-      <span className="min-w-0 truncate" title={node.hint ? undefined : node.title}>
+      <span className="min-w-0 truncate">
         {node.title}
       </span>
     </button>
@@ -314,13 +315,9 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
   return (
     <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
       <div className="flex min-w-0 items-center gap-4">
-        {node.hint ? (
-          <Hint text={node.hint} align="start">
-            {title}
-          </Hint>
-        ) : (
-          title
-        )}
+        <Hint text={node.hint ?? node.title} whenCut={!node.hint} align="start">
+          {title}
+        </Hint>
         {node.buttons?.length ? (
           <span className="flex shrink-0 items-center gap-2" data-section-buttons>
             {node.buttons.map((child, i) => (
@@ -451,7 +448,6 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 ) : (
                   <span
                     className={`min-w-0 max-w-full ${item.wrap ? '[overflow-wrap:anywhere]' : 'truncate'} ${item.mono ? 'font-mono text-xs' : ''}`}
-                    title={item.wrap || item.hint ? undefined : item.label}
                     data-row-label
                   >
                     <Marked text={item.label} marks={item.marks} />
@@ -464,7 +460,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 ) : null}
               </span>
               {item.detail && item.since === undefined && (
-                <span className="hidden min-w-0 truncate text-xs text-faint @max-[360px]:block" title={item.hint ? undefined : item.detail} data-detail-under>
+                <span className="hidden min-w-0 truncate text-xs text-faint @max-[360px]:block" data-detail-under>
                   {item.detail}
                 </span>
               )}
@@ -474,7 +470,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 </span>
               )}
               {item.description && (
-                <span className="line-clamp-2 min-w-0 text-sm text-muted [overflow-wrap:anywhere]" title={item.description} data-description>
+                <span className="line-clamp-2 min-w-0 text-sm text-muted [overflow-wrap:anywhere]" data-description>
                   {item.description}
                 </span>
               )}
@@ -485,7 +481,6 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
               item.detail && (
                 <span
                   className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden"
-                  title={item.hint ? undefined : item.detail}
                   data-detail
                 >
                   {item.detail}
@@ -1131,7 +1126,7 @@ function QuotedMessage({ node, act }: { node: Extract<ExtensionView, { type: 'me
     <span className="flex min-w-0 items-baseline gap-6">
       <span className="min-w-0 truncate font-medium">{node.author}</span>
       {short && (
-        <time className="shrink-0 text-xs text-faint" dateTime={node.at} title={full}>
+        <time className="shrink-0 text-xs text-faint" dateTime={node.at}>
           {short}
         </time>
       )}
@@ -1145,7 +1140,7 @@ function QuotedMessage({ node, act }: { node: Extract<ExtensionView, { type: 'me
     >
       <div className="flex min-w-0 items-center gap-4">
         {show ? (
-          <Hint text={node.hint ?? 'Show in the chat'} align="start">
+          <Hint text={node.hint ?? full} align="start">
             <button
               type="button"
               className="-mx-4 flex min-w-0 flex-1 rounded px-4 text-left"
@@ -1156,7 +1151,9 @@ function QuotedMessage({ node, act }: { node: Extract<ExtensionView, { type: 'me
             </button>
           </Hint>
         ) : (
-          <div className="flex min-w-0 flex-1">{head}</div>
+          <Hint text={full} align="start">
+            <div className="flex min-w-0 flex-1">{head}</div>
+          </Hint>
         )}
         {node.buttons?.map((child, i) => (
           <Node key={i} node={child} act={act} />

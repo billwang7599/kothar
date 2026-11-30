@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { Button, CopyButton } from './controls.tsx'
+import { Button, CopyButton, Hint } from './controls.tsx'
 import { engineName } from './state.ts'
 
 // How long Check again waits for the core before it lets the user press it again.
@@ -39,9 +39,11 @@ export function InstallCommand({ engine }: { engine: EngineInfo }) {
   if (!engine.install) return null
   return (
     <div className="flex min-w-0 items-center gap-6 rounded border bg-panel py-2 pr-2 pl-8">
-      <code className="min-w-0 flex-1 truncate font-mono text-sm" title={engine.install}>
-        {engine.install}
-      </code>
+      <Hint text={engine.install} whenCut>
+        <code className="min-w-0 flex-1 truncate font-mono text-sm">
+          {engine.install}
+        </code>
+      </Hint>
       <CopyButton text={engine.install} label={`Copy the command that installs ${engineName(engine)}`} className="opacity-100!" />
     </div>
   )

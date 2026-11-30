@@ -81,15 +81,15 @@ const SPACES = [
   chat({ id: 'calm', name: 'Quiet' }),
 ]
 
-test("each row's name and title carry its status in words; an idle, read row says nothing extra", () => {
+test("each row's name and description carry its status in words; an idle, read row says nothing extra", () => {
   nav(SPACES)
   expect(spoken(row('run'))).toBe('Kothar, running')
   expect(spoken(row('ask'))).toBe('Website, waiting on you')
   expect(spoken(row('stop'))).toBe('Docs, stopping')
   expect(spoken(row('new'))).toBe('Notes, unread')
   expect(spoken(row('calm'))).toBe('Quiet')
-  expect(row('ask').title).toMatch(/ · waiting on you$/)
-  expect(row('calm').title).not.toContain('·  ·')
+  expect(row('ask').getAttribute('aria-description')).toMatch(/ · waiting on you$/)
+  expect(row('calm').getAttribute('aria-description')).not.toContain('·  ·')
   expect(row('run').querySelector('[data-status-words]')!.className).toContain('sr-only')
 })
 

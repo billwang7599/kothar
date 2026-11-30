@@ -247,7 +247,7 @@ test('a collapsed group counts the spaces in its top status, from two up', () =>
   render([A, { ...B, status: 'waiting' }, { ...E, status: 'running' }, asking])
   expect(counted()).toBe('2')
   expect(label()).toBe('2 waiting')
-  expect(groupRow('Work').querySelector('[role="img"]')?.getAttribute('title')).toBe('2 waiting')
+  expect(groupRow('Work').querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('2 waiting')
   // Nothing busy, three unread: "3 unread".
   const done = { doneAt: '2026-02-01T00:00:00.000Z' }
   render([{ ...A, ...done }, { ...B, ...done }, { ...E, ...done }])

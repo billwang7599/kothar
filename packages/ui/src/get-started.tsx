@@ -142,15 +142,13 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     </ul>
                     <div className="flex flex-wrap items-center gap-8">
                       <CheckAgainButton check={check} connected={connected} primary={!engineReady && !primaryEngine} />
-                      <Hint text="Any agent that speaks the Agent Client Protocol (ACP) can run in Kothar.">
-                        <Button
-                          variant="ghost"
-                          size="small"
-                          onClick={() => actions.openSettings('engines', 'add-acp-agent')}
-                        >
-                          Add another agent…
-                        </Button>
-                      </Hint>
+                      <Button
+                        variant="ghost"
+                        size="small"
+                        onClick={() => actions.openSettings('engines', 'add-acp-agent')}
+                      >
+                        Add another agent…
+                      </Button>
                     </div>
                   </Step>
                   <Step
@@ -173,7 +171,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Step
                     n={3}
                     title="Built-in extensions"
-                    hint="Extensions that ship with Kothar. Turn on what you want; each one with settings has a page in Settings."
+                    about="Extensions that ship with Kothar. Turn on what you want; each one with settings has a page in Settings."
                     optional
                   >
                     <CoreExtensions
@@ -186,7 +184,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Step
                     n={4}
                     title="Marketplace"
-                    hint="Themes and community extensions made by other people. Turn a community extension on from its page in the Marketplace."
+                    about="Themes and community extensions made by other people. Turn a community extension on from its page in the Marketplace."
                     optional
                   >
                     <div className="flex flex-wrap items-center gap-x-16 gap-y-8">
@@ -204,14 +202,9 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                           Open the Marketplace…
                         </Button>
                       ) : (
-                        <Hint text="Enable the Marketplace first.">
-                          {/* A disabled button gets no pointer events, so its wrapper shows the tooltip. */}
-                          <span tabIndex={0} className="inline-flex rounded">
-                            <Button size="small" disabled>
-                              Open the Marketplace…
-                            </Button>
-                          </span>
-                        </Hint>
+                        <Button size="small" disabled>
+                          Open the Marketplace…
+                        </Button>
                       )}
                     </div>
                   </Step>
@@ -234,7 +227,6 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
 type StepProps = {
   n: number
   title: string
-  hint?: string
   /** What the step is for, in a few words, shown under its title. */
   about?: string
   done?: boolean
@@ -243,7 +235,7 @@ type StepProps = {
 }
 
 /** A step of the checklist. A finished one folds to its title line, which opens it again. */
-function Step({ n, title, hint, about, done = false, optional = false, children }: StepProps) {
+function Step({ n, title, about, done = false, optional = false, children }: StepProps) {
   const [opened, setOpened] = useState(false)
   const bodyId = useId()
   const folded = done && !opened
@@ -272,7 +264,7 @@ function Step({ n, title, hint, about, done = false, optional = false, children 
           </button>
         ) : (
           <div className="flex items-baseline gap-8">
-            {hint ? <Hint text={hint}>{heading}</Hint> : heading}
+            {heading}
             {optional && <span className="text-sm text-muted">Optional</span>}
           </div>
         )}
@@ -379,8 +371,11 @@ function ExtensionLine({ extension, connected, toggle, openPage }: ExtensionLine
           {status === 'installing' && <span className="text-sm text-muted">Installing…</span>}
           {status === 'checking' && <span className="text-sm text-muted">Checking…</span>}
         </span>
-        {/* A narrow window cuts even the first sentence short, so the whole description is always in the tooltip. */}
-        {short && <Hint text={description}>{line}</Hint>}
+        {short && (
+          <Hint text={description} whenCut>
+            {line}
+          </Hint>
+        )}
         {blocked && !enabled && <span className="text-sm text-muted wrap-anywhere">{blocked}</span>}
         {loadError && <span className="text-sm text-red wrap-anywhere">Couldn't load: {loadError}</span>}
       </div>

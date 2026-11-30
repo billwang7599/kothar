@@ -752,7 +752,7 @@ export function Chat(props: ChatProps) {
               send={send}
             />
           )}
-          <Hint text="Chat width: drag to make the chat column wider or narrower">
+          <Hint text="Chat width">
             <input
               type="range"
               className={`absolute right-24 bottom-0 ${SLIDER}`}

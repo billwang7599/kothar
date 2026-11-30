@@ -24,7 +24,7 @@ import {
   setAllowAll,
   switchesShown,
 } from '../context-panel.tsx'
-import { Button, CHAT_NOUN, ErrorText, GROUP, Hint, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
@@ -191,7 +191,7 @@ function EditorRow({ workFolder, connected, send }: Pick<PageProps, 'workFolder'
       hint={EDITOR_ABOUT}
       below={
         choice === 'custom' && (
-          <Hint text={COMMAND_HINT} side="bottom" align="start">
+          <div className="flex flex-col gap-4">
             <input
               className="w-full font-mono text-sm"
               aria-label="Command to open files"
@@ -203,7 +203,8 @@ function EditorRow({ workFolder, connected, send }: Pick<PageProps, 'workFolder'
               onBlur={save}
               onKeyDown={(e) => e.key === 'Enter' && save()}
             />
-          </Hint>
+            <p className="text-xs text-muted">{COMMAND_HINT}</p>
+          </div>
         )
       }
     >

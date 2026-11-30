@@ -382,12 +382,14 @@ function Lifted({ drag }: { drag: Drag }) {
 /**
  * The open tab's name, as the first line of the panel body, in the left sidebar's section-label style (SECTION_LABEL),
  * so it scrolls with the content like any other heading there. It never shares the icons' row, so it never takes their
- * room; on an extremely narrow panel it truncates (the full name in `title`). The body's gap-18 is tightened under it.
+ * room; on an extremely narrow panel it truncates (the full name in a tooltip). The body's gap-18 is tightened under it.
  */
 export function PanelHeading({ title }: { title: string }) {
   return (
-    <h2 className={`${SECTION_LABEL} -mb-10 shrink-0 pr-12`} title={title}>
-      <span className="min-w-0 truncate">{title}</span>
+    <h2 className={`${SECTION_LABEL} -mb-10 shrink-0 pr-12`}>
+      <Hint text={title} whenCut>
+        <span className="min-w-0 truncate">{title}</span>
+      </Hint>
     </h2>
   )
 }
