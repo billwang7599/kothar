@@ -1085,6 +1085,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           theme={node.theme}
           libraries={node.libraries}
           onError={node.errors ? (error) => act({ name: node.errors!, value: error }) : undefined}
+          onSend={node.send ? (text) => act({ name: node.send!, value: text }) : undefined}
         />
       )
     case 'message':

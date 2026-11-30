@@ -1095,7 +1095,9 @@ export type ExtensionView =
   // Kothar's light or dark scheme (prefers-color-scheme inside matches it, and there's no white sheet behind it), for
   // pages made to follow it; without it a page draws on white, as in a browser. libraries: libraries Kothar ships and
   // serves itself, offline, loaded before the page's own scripts (and allowed by the policy, which stays closed to the
-  // network otherwise): see HtmlLibrary.
+  // network otherwise): see HtmlLibrary. send: the page gets kothar.send(text), its one way to ask for a message in the
+  // chat; the text (at most 2000 characters) shows under the frame with Send and Dismiss, and only the user's Send
+  // sends it to the extension as the action named send with value: the text. What it does then is the extension's.
   | {
       type: 'html'
       html: string
@@ -1103,6 +1105,7 @@ export type ExtensionView =
       web?: boolean
       height?: number
       errors?: string
+      send?: string
       theme?: boolean
       libraries?: HtmlLibrary[]
     }

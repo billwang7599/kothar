@@ -150,7 +150,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
 | `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
-| `html` | `html`, `label`, `web?`, `height?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
+| `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
@@ -423,6 +423,12 @@ Its scripts run, but it can't reach Kothar:
   library from a CDN. `fetch`, XHR and WebSockets stay blocked. Let the user choose this, say with a
   [switch](#switches-and-pickers).
 
+- **`send`: asking to send a message.** With `send: '<action>'`, the page gets `kothar.send(text)`. Kothar shows the
+  text under the frame with **Send** and **Dismiss**, and only the user's **Send** passes it on, as the action named
+  `send` with `value`: the text (trimmed, at most 2000 characters). The page can't press either button, and a newer
+  request replaces an older one. What Send does is up to you, usually `host.send(chatId, value)`. This is how an
+  inline widget, such as a picker an agent made, answers back in the chat.
+
 Without a `height`, the frame takes the room it's given, such as the main column of a popup's `split`, and the stacks
 around it grow to give it that room. `label` names the frame for screen readers.
 
@@ -432,6 +438,16 @@ import type { ExtensionView } from '@kothar/extension-api'
 const page = '<h1>Sales</h1><canvas id="chart"></canvas>'
 
 const chart: ExtensionView = { type: 'html', html: page, label: 'Sales chart' }
+```
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const picker = `<button onclick="kothar.send('Use the blue theme')">Blue</button>
+<button onclick="kothar.send('Use the green theme')">Green</button>`
+
+// In the note view's (or panel's) onAction: if (action.name === 'pick') context.host.send(chat.id, String(action.value))
+const themes: ExtensionView = { type: 'html', html: picker, label: 'Theme picker', height: 120, send: 'pick' }
 ```
 
 ### Switches and pickers

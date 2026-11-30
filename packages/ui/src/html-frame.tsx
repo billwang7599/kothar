@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Button } from './controls.tsx'
 import { useAppearance } from './themes.tsx'
 import { FRAME_ADDONS } from './frame/addons.ts'
 import { FRAME_ERROR_KEY } from './frame/report.ts'
@@ -66,7 +67,15 @@ const ERROR_KEY = FRAME_ERROR_KEY
 // postMessage is the one way out of the sandbox, and it carries only a string the window cuts to size.
 const ERROR_REPORTER = `<script>(()=>{const send=(text)=>{try{parent.postMessage({${ERROR_KEY}:String(text)},'*')}catch(e){}};addEventListener('error',(e)=>send((e.error&&e.error.stack)||(e.message+(e.lineno?' (line '+e.lineno+')':''))));addEventListener('unhandledrejection',(e)=>{const r=e.reason;send('Unhandled promise rejection: '+((r&&(r.stack||r.message))||r))})})()</script>`
 
-type FrameOptions = { web?: boolean; errors?: boolean; theme?: boolean; libraries?: readonly FrameLibrary[] }
+// A page's request to send a message to the chat: at most this long. The window only ever shows it; the user's Send
+// passes it on.
+export const FRAME_SEND_CHARS = 2000
+const SEND_KEY = 'kotharSend'
+
+// Gives the page kothar.send(text), its one way to ask for a message in the chat. postMessage carries only the string.
+const SEND_BRIDGE = `<script>window.kothar=Object.freeze({send:(text)=>{try{parent.postMessage({${SEND_KEY}:String(text)},'*')}catch(e){}}})</script>`
+
+type FrameOptions = { web?: boolean; errors?: boolean; send?: boolean; theme?: boolean; libraries?: readonly FrameLibrary[] }
 
 /**
  * The page with the policy as its first element: right after any doctype, before its own <html> or <head>. errors: the
@@ -74,7 +83,7 @@ type FrameOptions = { web?: boolean; errors?: boolean; theme?: boolean; librarie
  * default colours follow Kothar's.
  */
 export function sandboxedDocument(html: string, options: boolean | FrameOptions = {}) {
-  const { web = false, errors = false, theme = false, libraries = [] } = typeof options === 'boolean' ? { web: options } : options
+  const { web = false, errors = false, send = false, theme = false, libraries = [] } = typeof options === 'boolean' ? { web: options } : options
   const meta = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(frameCsp(web, libraries))}">`
   // After the reporter, so a library that fails to start is reported; before the page, so it can use them.
   const scripts = librariesOf(libraries)
@@ -82,13 +91,19 @@ export function sandboxedDocument(html: string, options: boolean | FrameOptions 
     .join('')
   const scheme = theme ? '<meta name="color-scheme" content="light dark">' : ''
   const lead = LEAD.exec(html)?.[0] ?? ''
-  return `${lead}${meta}${scheme}${errors ? ERROR_REPORTER : ''}${scripts}${html.slice(lead.length)}`
+  return `${lead}${meta}${scheme}${errors ? ERROR_REPORTER : ''}${send ? SEND_BRIDGE : ''}${scripts}${html.slice(lead.length)}`
 }
 
 /** The error a message from a frame carries, cut to size, or undefined if it isn't one from the reporter. */
 export function frameErrorOf(data: unknown): string | undefined {
   const text = (data as Record<string, unknown> | null)?.[ERROR_KEY]
   return typeof text === 'string' && text.trim() ? text.trim().slice(0, FRAME_ERROR_CHARS) : undefined
+}
+
+/** The text a page asks to send (kothar.send), trimmed and cut to size, or undefined if the message isn't one. */
+export function frameSendOf(data: unknown): string | undefined {
+  const text = (data as Record<string, unknown> | null)?.[SEND_KEY]
+  return typeof text === 'string' && text.trim() ? text.trim().slice(0, FRAME_SEND_CHARS) : undefined
 }
 
 type HtmlFrameProps = {
@@ -98,13 +113,15 @@ type HtmlFrameProps = {
   height?: number
   // Called with each runtime error the page reports (an uncaught error or rejection), cut to size.
   onError?: (error: string) => void
+  // Called with what the page asked to send (kothar.send), once the user clicks Send under the frame.
+  onSend?: (text: string) => void
   // The page follows Kothar's light or dark scheme: no white sheet behind it, and prefers-color-scheme inside matches.
   theme?: boolean
   // Libraries Kothar serves itself that the page loads first, such as React.
   libraries?: readonly FrameLibrary[]
 }
 
-export function HtmlFrame({ html, label, web, height, onError, theme, libraries }: HtmlFrameProps) {
+export function HtmlFrame({ html, label, web, height, onError, onSend, theme, libraries }: HtmlFrameProps) {
   const csp = frameCsp(web, libraries)
   const frame = useRef<HTMLIFrameElement>(null)
   const dark = useAppearance().dark
@@ -113,22 +130,27 @@ export function HtmlFrame({ html, label, web, height, onError, theme, libraries 
     report.current = onError
   })
   const errors = !!onError
-  const doc = sandboxedDocument(html, { web, errors, theme, ...(libraries && { libraries }) })
+  const send = !!onSend
+  const [request, setRequest] = useState<{ doc: string; text: string }>()
+  const doc = sandboxedDocument(html, { web, errors, send, theme, ...(libraries && { libraries }) })
+  const asked = request?.doc === doc ? request.text : undefined
   useEffect(() => {
-    if (!errors) return
+    if (!errors && !send) return
     // Counted per page: a new document (a new version, the same one reloaded) starts again.
     let count = 0
     const onMessage = (e: MessageEvent) => {
       // Only this frame's own page; any other window's message is ignored.
       if (!frame.current || e.source !== frame.current.contentWindow) return
-      const error = frameErrorOf(e.data)
+      const text = send ? frameSendOf(e.data) : undefined
+      if (text !== undefined) return setRequest({ doc, text })
+      const error = errors ? frameErrorOf(e.data) : undefined
       if (error === undefined || ++count > FRAME_ERRORS_PER_LOAD) return
       report.current?.(error)
     }
     addEventListener('message', onMessage)
     return () => removeEventListener('message', onMessage)
-  }, [errors, doc])
-  return (
+  }, [errors, send, doc])
+  const iframe = (
     <iframe
       ref={frame}
       // A frame's csp attribute is read when it's made, so a new policy needs a new frame.
@@ -148,5 +170,44 @@ export function HtmlFrame({ html, label, web, height, onError, theme, libraries 
         ...(theme ? { colorScheme: dark ? 'dark' : 'light', backgroundColor: 'transparent' } : { colorScheme: 'light', backgroundColor: '#fff' }),
       }}
     />
+  )
+  if (!send) return iframe
+  return (
+    <>
+      {iframe}
+      <div aria-live="polite" className="contents">
+        {asked !== undefined && (
+          <SendRequest
+            label={label}
+            text={asked}
+            send={() => {
+              setRequest(undefined)
+              onSend?.(asked)
+            }}
+            dismiss={() => setRequest(undefined)}
+          />
+        )}
+      </div>
+    </>
+  )
+}
+
+/** What a frame's page asked to send, shown in full under it for the user to send or dismiss: the page can't do either. */
+function SendRequest({ label, text, send, dismiss }: { label: string; text: string; send: () => void; dismiss: () => void }) {
+  return (
+    <div role="group" aria-label={`${label} wants to send a message`} className="flex min-w-0 shrink-0 flex-col gap-6 rounded border bg-raised px-10 py-8 text-sm" data-frame-send>
+      <span className="text-muted">{label} wants to send:</span>
+      <p className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap" title={text}>
+        {text}
+      </p>
+      <div className="flex flex-wrap gap-8">
+        <Button size="small" variant="primary" onClick={send}>
+          Send
+        </Button>
+        <Button size="small" variant="ghost" onClick={dismiss}>
+          Dismiss
+        </Button>
+      </div>
+    </div>
   )
 }
