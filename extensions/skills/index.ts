@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import type { Extension, ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type Skill } from './library.ts'
+import { parseSkill } from './skill-md.ts'
 import { engineSources, importAny, importEngine, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
 // Skills, in the open Agent Skills format: a folder with a SKILL.md (name and description in its front matter, then
@@ -14,6 +15,8 @@ export const MAX_INDEXED = 100
 export const MAX_INDEX_DESCRIPTION = 200
 // The most of one file read_skill_file returns.
 export const MAX_READ = 200 * 1024
+// The most of a SKILL.md its card in Settings shows.
+export const MAX_SHOWN = 20_000
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
@@ -47,6 +50,18 @@ export function sourceBadge(source: string) {
 }
 
 const looksBinary = (data: Buffer) => data.subarray(0, 8000).includes(0)
+
+/** A skill's SKILL.md instructions (its text after the front matter), cut at MAX_SHOWN, or undefined if unreadable. */
+export function skillBody(dir: string): string | undefined {
+  try {
+    const parsed = parseSkill(readFileSync(`${dir}/SKILL.md`, 'utf8'))
+    if ('error' in parsed) return undefined
+    const body = parsed.body.trim()
+    return body.length > MAX_SHOWN ? `${body.slice(0, MAX_SHOWN)}\n\n…` : body
+  } catch {
+    return undefined
+  }
+}
 
 // home: the user's home folder, where engines keep their skills; host.home unless a test passes its own.
 export type SkillsOptions = { home?: string; env?: Record<string, string | undefined>; fetch?: Fetch }
@@ -99,39 +114,45 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     throw new Error(`No skill named ${name || '(none)'} is on. Skills that are: ${on.join(', ') || 'none'}`)
   }
 
-  const skillCard = (skill: Skill, home: string): ExtensionView => ({
-    type: 'card',
-    title: skill.id,
-    open: false,
-    badges: [
-      ...(skill.on ? [] : [{ text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" }]),
-      { text: sourceBadge(skill.source), tone: 'muted' as const, hint: skill.source },
-    ],
-    children: [
-      { type: 'text', text: skill.description },
-      { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
-      folderRow(skill.dir, home),
-      {
-        type: 'row',
-        children: [
-          {
-            type: 'button',
-            label: skill.on ? 'Turn off' : 'Turn on',
-            variant: skill.on ? 'normal' : 'primary',
-            action: { name: skill.on ? 'off' : 'on', value: skill.id },
-            hint: skill.on ? 'Agents stop seeing it; its files stay' : 'Agents see its name and description, and read it when a task fits',
-          },
-          {
-            type: 'button',
-            label: 'Delete',
-            variant: 'ghost',
-            action: { name: 'delete', value: skill.id },
-            confirm: { text: `Delete ${skill.id}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
-          },
-        ],
-      },
-    ],
-  })
+  const skillCard = (skill: Skill, home: string): ExtensionView => {
+    const body = skillBody(skill.dir)
+    return {
+      type: 'card',
+      title: skill.id,
+      open: false,
+      badges: [
+        skill.on
+          ? { text: 'Agents see it', tone: 'success' as const, hint: 'Agents see its name and description, and read it when a task fits' }
+          : { text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" },
+        { text: sourceBadge(skill.source), tone: 'muted' as const, hint: skill.source },
+      ],
+      children: [
+        { type: 'text', text: skill.description },
+        { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
+        folderRow(skill.dir, home),
+        ...(body ? [{ type: 'card' as const, title: 'SKILL.md', open: false, children: [{ type: 'markdown' as const, text: body }] }] : []),
+        {
+          type: 'row',
+          children: [
+            {
+              type: 'button',
+              label: skill.on ? 'Turn off' : 'Turn on',
+              variant: skill.on ? 'normal' : 'primary',
+              action: { name: skill.on ? 'off' : 'on', value: skill.id },
+              hint: skill.on ? 'Agents stop seeing it; its files stay' : 'Agents see its name and description, and read it when a task fits',
+            },
+            {
+              type: 'button',
+              label: 'Delete',
+              variant: 'ghost',
+              action: { name: 'delete', value: skill.id },
+              confirm: { text: `Delete ${skill.id}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
+            },
+          ],
+        },
+      ],
+    }
+  }
 
   // A library folder agents can't use, open so its error shows, with a way to remove it.
   const invalidCard = (skill: InvalidSkill, home: string): ExtensionView => ({

@@ -78,7 +78,7 @@ const LABELS: Record<string, Labeler> = {
   update_plan_step: (a) => labeled('Updated plan step', [text(a.step), text(a.status)].filter(Boolean).join(': ') || undefined),
   read_plan: () => labeled('Read plan'),
   // Skills
-  read_skill: (a) => labeled('Read skill', text(a.name)),
+  read_skill: (a) => labeled(text(a.name) ? `Read skill ${text(a.name)}` : 'Read skill'),
   read_skill_file: (a) => labeled('Read skill file', [text(a.name), text(a.file)].filter(Boolean).join(' / ') || undefined),
   create_skill: (a) => labeled('Made skill', text(a.name)),
   // Deep research

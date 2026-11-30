@@ -49,9 +49,9 @@ it('lists an invalid skill with its error and an Invalid badge, counts it apart,
   write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
   const views = viewsIn(p.render())
   expect(views.find((v) => v.type === 'heading')).toMatchObject({ text: 'Your skills (1 skill, 2 invalid)' })
-  const cards = views.filter((v) => v.type === 'card')
+  const cards = views.filter((v) => v.type === 'card' && v.title !== 'SKILL.md')
   expect(cards.map((c) => c.type === 'card' && [c.title, c.badges?.map((b) => b.text)])).toEqual([
-    ['release-notes', ['By hand']],
+    ['release-notes', ['Agents see it', 'By hand']],
     ['changelog-style', ['Invalid']],
     ['pdf-forms', ['Invalid']],
   ])
