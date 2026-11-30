@@ -172,6 +172,38 @@ test('a row marks only states that are not done', () => {
   expect(byName('npm run dev').querySelector('[aria-label="running"]')).not.toBeNull()
 })
 
+const denied = (toolId: string, path: string, auto = false): Item =>
+  tool(toolId, 'Edit', path, 'error', {
+    output: 'Denied',
+    permission: { requestId: `r-${toolId}`, name: 'Edit', toolKind: 'edit', summary: path, input: {}, path, outcome: 'denied', ...(auto && { auto: true as const }) },
+  })
+
+test('a denied step reads as Denied, with no Failed beside it, and the fold counts it as denied', () => {
+  render([USER, tool('t1', 'Edit', '4 files in src/'), denied('t2', '~/code/deploy/.env', true), REPLY])
+  expect(visibleText(fold()!)).toBe('2 steps·1 denied')
+  expect(fold()!.querySelector('[data-failed-count]')).toBeNull()
+  const count = fold()!.querySelector('[data-denied-count]')!
+  expect(count.textContent).toBe('1 denied')
+  expect(count.className).toContain('text-red')
+  expect(failedShown()).toEqual([expect.stringContaining('deploy/.env')])
+  expect(failedShown()[0]).toContain('Denied')
+  expect(failedShown()[0]).not.toContain('Failed')
+})
+
+test('a failed step alone still counts as failed, with no denied count', () => {
+  render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Bash', 'npm test', 'error'), REPLY])
+  expect(visibleText(fold()!)).toBe('2 steps·1 failed')
+  expect(fold()!.querySelector('[data-denied-count]')).toBeNull()
+  expect(failedShown()).toEqual([expect.stringContaining('Failed')])
+})
+
+test('a turn with both counts each, failed first, and keeps both in view while folded', () => {
+  render([USER, tool('t1', 'Bash', 'npm test', 'error'), denied('t2', '../secrets.env'), tool('t3', 'Read', 'a.ts'), REPLY])
+  expect(visibleText(fold()!)).toBe('3 steps·1 failed·1 denied')
+  expect(fold()!.textContent).toBe('3 steps·, 1 failed·, 1 denied')
+  expect(failedShown()).toEqual([expect.stringContaining('npm test'), expect.stringContaining('secrets.env')])
+})
+
 test('a lone step keeps its card', () => {
   render([USER, tool('t1', 'Read', 'a.ts'), REPLY])
   expect(fold()).toBeNull()

@@ -454,7 +454,11 @@ const carded = (item: Item) =>
   (item.kind === 'note' && (item.card !== undefined || item.view !== undefined)) || (item.kind === 'tool' && item.frame !== undefined)
 
 /** Whether a step failed: a tool call that ended in an error. */
-export const failedStep = (item: Item) => item.kind === 'tool' && item.state === 'error'
+/** A step refused by a permission answer (the user, a rule or the sandbox): it reads as Denied, not as a failure. */
+export const deniedStep = (item: Item) =>
+  (item.kind === 'tool' && item.permission?.outcome === 'denied') || (item.kind === 'permission' && item.outcome === 'denied')
+/** A tool call that really failed; a denied one doesn't count. */
+export const failedStep = (item: Item) => item.kind === 'tool' && item.state === 'error' && !deniedStep(item)
 
 /** The key a live transcript card's view is kept under in state.detailViews (beside message details'). */
 export const noteViewKey = (chatId: string, extension: string, view: string, key: string) => `${chatId}/note/${extension}/${view}/${key}`

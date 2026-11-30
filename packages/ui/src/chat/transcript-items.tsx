@@ -17,13 +17,13 @@ import { rawArguments, toolLabel } from '../tool-labels.ts'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
-import { failedStep, type ChatView, type Item, type PanelView } from '../state.ts'
+import { deniedStep, failedStep, type ChatView, type Item, type PanelView } from '../state.ts'
 import { SentAttachment } from './attachments.tsx'
 import { MessageActions } from './message-actions.tsx'
 import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, type MessageMenuItem } from './message-menu.tsx'
 import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
-import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICTS } from './permission.tsx'
+import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
 import { errorWords } from './error-words.ts'
@@ -357,38 +357,52 @@ function NewestMessageKey() {
 
 const STEP_LIST = 'mt-2 mb-2 ml-13 flex flex-col gap-2 border-l-2 pl-12 text-text'
 
-/** "8 steps · 2 failed": the failures in red and in words, read as "8 steps, 2 failed". */
-function StepCounts({ total, failed }: { total: number; failed: number }) {
+/** One count after "8 steps": a dot, a comma for screen readers, and the words in their colour. */
+function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {
+  return (
+    <>
+      <span aria-hidden="true" className="text-faint">
+        ·
+      </span>
+      <span className="sr-only">, </span>
+      <span className={`${STATE_MARK} ${className}`} data-failed-count={count === 'failed' || undefined} data-denied-count={count === 'denied' || undefined}>
+        {children}
+      </span>
+    </>
+  )
+}
+
+/** "8 steps · 2 failed · 1 denied", read as "8 steps, 2 failed, 1 denied"; denied in its verdict pill's colour. */
+function StepCounts({ total, failed, denied }: { total: number; failed: number; denied: number }) {
   return (
     <span className="flex min-w-0 items-center gap-6">
       <span>{total} steps</span>
       {failed > 0 && (
-        <>
-          <span aria-hidden="true" className="text-faint">
-            ·
-          </span>
-          <span className="sr-only">, </span>
-          <span className={`${STATE_MARK} text-red`} data-failed-count>
-            {failed} failed
-          </span>
-        </>
+        <StepCount className="text-red" count="failed">
+          {failed} failed
+        </StepCount>
+      )}
+      {denied > 0 && (
+        <StepCount className={VERDICT_TEXT.denied} count="denied">
+          {denied} denied
+        </StepCount>
       )}
     </span>
   )
 }
 
-/** A turn's steps folded into one row with their counts; failed steps stay in view under it while it's folded. */
+/** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
 export function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
-  const failed = steps.flatMap((item, i) => (failedStep(item) ? [{ item, i }] : []))
+  const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
   return (
     <Row
       quiet
-      summary={<StepCounts total={steps.length} failed={failed.length} />}
+      summary={<StepCounts total={steps.length} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
       closed={
-        failed.length > 0 && (
+        pinned.length > 0 && (
           <InSteps.Provider value>
             <div className={STEP_LIST} data-failed-steps>
-              {failed.map(({ item, i }) => (
+              {pinned.map(({ item, i }) => (
                 <ItemView key={i} item={item} {...props} />
               ))}
             </div>
@@ -579,7 +593,8 @@ function ItemBody(props: ItemProps) {
               {item.state === 'running' ? (
                 <Dots label="running" className="text-sm text-green" />
               ) : (
-                item.state !== 'done' && (
+                item.state !== 'done' &&
+                !(item.state === 'error' && deniedStep(item)) && (
                   <span className={`${STATE_MARK} ${TOOL_STATES[item.state] ?? 'text-faint'}`}>{TOOL_STATE_WORDS[item.state]}</span>
                 )
               )}
