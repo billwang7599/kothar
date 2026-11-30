@@ -5,7 +5,7 @@ import type { ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionTone, 
 import { searched, serverFromEntry, serverFromForm, type CatalogEntry } from './catalog.ts'
 import type { Clients, State } from './clients.ts'
 import type { OAuth } from './oauth.ts'
-import { hint, type Approval, type AuthKind, type ServerConfig, type Store } from './store.ts'
+import { hint, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
 
 // Past this many tools across the servers that are on, the page warns: each is sent to the model every message.
 export const MANY_TOOLS = 60
@@ -205,7 +205,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
       },
     ],
   })
-  children.push(...messageAt(state, server.id), ...pickers(server, host))
+  children.push(...messageAt(state, server.id), ...pickers(server, host, tools.some((tool) => !!tool.ui?.resourceUri)))
   const secretNames = [...(server.secretEnv ?? []), ...(server.secretHeaders ?? [])]
   if (secretNames.length) {
     children.push({
@@ -235,7 +235,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
             label: tool.name,
             mono: true,
             ...(tool.description && { description: tool.description.split('\n')[0] }),
-            ...(tool.annotations?.readOnlyHint && { badges: [{ text: 'read-only', tone: 'muted' as const }] }),
+            ...(toolBadges(tool).length && { badges: toolBadges(tool) }),
           })),
         },
       ],
@@ -244,8 +244,17 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
   return { type: 'card', title: server.name, open: true, children }
 }
 
+// What the tool list says of a tool: read-only, has an MCP App page, kept for its pages alone.
+function toolBadges(tool: CachedTool) {
+  return [
+    ...(tool.annotations?.readOnlyHint ? [{ text: 'read-only', tone: 'muted' as const }] : []),
+    ...(tool.ui?.resourceUri ? [{ text: 'app', tone: 'muted' as const }] : []),
+    ...(tool.ui?.visibility && !tool.ui.visibility.includes('model') ? [{ text: 'app only', tone: 'muted' as const }] : []),
+  ]
+}
+
 // Who may call the server's tools without asking, and which spaces get it.
-function pickers(server: ServerConfig, host: ExtensionHost): ExtensionView[] {
+function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): ExtensionView[] {
   const spaces = spacesOf(host)
   const chosen = server.spaces === 'all' ? [] : server.spaces
   const views: ExtensionView[] = [
@@ -257,6 +266,21 @@ function pickers(server: ServerConfig, host: ExtensionHost): ExtensionView[] {
       action: `approval:${server.id}`,
       options: APPROVALS.map((a) => ({ value: a.value, label: a.label, hint: a.hint })),
     },
+    ...(hasApps
+      ? ([
+          { type: 'text', text: 'MCP Apps', small: true, tone: 'muted' },
+          {
+            type: 'segmented',
+            label: `Show ${server.name}'s apps in chats`,
+            value: server.apps === false ? 'hide' : 'show',
+            action: `apps:${server.id}`,
+            options: [
+              { value: 'show', label: 'Show', hint: 'Its tools that come with a page show it under their calls' },
+              { value: 'hide', label: 'Don’t show', hint: 'Its calls show only their text' },
+            ],
+          },
+        ] satisfies ExtensionView[])
+      : []),
     { type: 'text', text: 'Spaces', small: true, tone: 'muted' },
     {
       type: 'segmented',
@@ -524,6 +548,11 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (action.name.startsWith('approval:')) {
         const server = named(action.name.slice('approval:'.length))
         if (server && (value === 'ask' || value === 'reads' || value === 'all')) store.put({ ...server, approval: value })
+        return
+      }
+      if (action.name.startsWith('apps:')) {
+        const server = named(action.name.slice('apps:'.length))
+        if (server && (value === 'show' || value === 'hide')) store.put({ ...server, apps: value === 'show' })
         return
       }
       if (action.name.startsWith('spaces:')) {

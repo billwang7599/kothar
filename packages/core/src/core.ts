@@ -10,6 +10,7 @@ import { openGroupActions, openGroups } from './groups.ts'
 import { openChatLifecycle } from './chat-lifecycle.ts'
 import { openActivity } from './activity.ts'
 import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
+import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
 import type { ToolCapability } from './shared.ts'
@@ -805,6 +806,7 @@ function assembleCore(options: {
     startWaitingWorkers,
     resumeQueues,
   } = openTurns({
+    frameOf: (chat, toolId) => toolFrames.take(chat.info.id, toolId),
     liveRole: modelRoles.live,
     garage,
     home,
@@ -1265,7 +1267,21 @@ function assembleCore(options: {
     return { workDir, sandbox: jail }
   }
 
+  const toolFrames = openToolFrames({
+    chatFor: (chatId) => chats.get(chatId),
+    summaryOf: (chat) => summaryOf(chat.info),
+    toolOf: (chat, extensionId, name) => {
+      const extension = extensions.find((e) => e.id === extensionId)
+      if (!extension || !isOnFor(extension, chat)) return undefined
+      const tool = toolsOf(extension, chat).find((t) => t.name === name)
+      return tool && { tool, extension: extension.id, values: extensionValues(extension), host: hostFor(extension) }
+    },
+    extensionOf: (id) => extensions.find((e) => e.id === id),
+    error: (extension, error) => (extension ? extensionError(extension, error) : console.error('Kothar could not show a tool page:', error)),
+  })
+
   const mcp = openKotharMcp({
+    frameMade: (chatId, call, input, result) => toolFrames.made(chatId, call, input, result),
     chats: () => shownChats().map(state),
     seesAll,
     createChild,
@@ -1427,6 +1443,7 @@ function assembleCore(options: {
     runCommand,
     runMessageAction,
     renderDetail,
+    toolFrames,
     renderNoteView,
     noteViewAction,
     flipToggle,

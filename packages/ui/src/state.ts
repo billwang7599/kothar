@@ -40,6 +40,7 @@ import type {
   SearchHit,
   ThemeFile,
   ToolKind,
+  ToolFrameRef,
   WorkFolder,
   ChatWait,
   UsageTotals,
@@ -82,6 +83,8 @@ export type Item =
       output: string
       // Pictures the result carried, saved in the chat's folder: their paths.
       images?: string[]
+      // The page an extension showed under the call, such as an MCP App.
+      frame?: ToolFrameRef
       permission?: Permission
     }
   | ({ kind: 'permission' } & Permission)
@@ -305,6 +308,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
               ...(entry.images?.some((image) => image.path) && {
                 images: entry.images.flatMap((image) => (image.path ? [image.path] : [])),
               }),
+              ...(entry.frame && { frame: entry.frame }),
             }
           : i,
       )
@@ -444,7 +448,8 @@ const askedUser = (item: Item) =>
   (item.kind === 'permission' && !item.auto) ||
   (item.kind === 'tool' && !!item.permission && !item.permission.auto)
 
-const carded = (item: Item) => item.kind === 'note' && (item.card !== undefined || item.view !== undefined)
+const carded = (item: Item) =>
+  (item.kind === 'note' && (item.card !== undefined || item.view !== undefined)) || (item.kind === 'tool' && item.frame !== undefined)
 
 /** Whether a step failed: a tool call that ended in an error. */
 export const failedStep = (item: Item) => item.kind === 'tool' && item.state === 'error'
@@ -774,6 +779,8 @@ function reduceAll(state: State, action: Action): State {
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
     case 'context.reply':
+    case 'toolFrame':
+    case 'toolFrame.reply':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }

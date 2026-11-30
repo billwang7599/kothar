@@ -52,6 +52,7 @@ export default extension
 | `offered(caller)` | Whether the chat `caller` gets the tool. Return `true` to offer it everywhere. Asked as each session starts. |
 | `run(input, { caller, values, host })` | Does the work. `caller` is the chat whose agent called it. Return text, or anything else, which is sent as JSON. Throw to send the agent an error with your message. It may be async. |
 | `result` | Optional. `'mcp'`: `run` returns an `McpToolResult` (`{ content, isError? }`, as the MCP spec's tool result), passed to the agent as it is, pictures and all, instead of as text. For an extension that relays another MCP server's tools. A value that isn't one is sent as text. |
+| `frame` | Optional. A page shown under each call's row in the chat, such as an MCP App's chart or form. See [Pages under a tool call](#pages-under-a-tool-call). |
 
 - Engines run the tools on Kothar's MCP server without asking the user, so yours runs as soon as an agent calls it. If it changes
   something the user should approve, ask with [`host.requestPermission`](host.md#asking-the-users-leave-requestpermission) first.
@@ -60,6 +61,51 @@ export default extension
 - A tool that waits for the user, such as for a button, can hold the chat with [`host.wait`](host.md).
 - Another extension can call your tool with [`host.callTool`](host.md#calling-another-extensions-tool), and you can
   call theirs.
+
+### Pages under a tool call
+
+A tool with `frame` shows a page of HTML under each of its calls in the chat, as the MCP Apps standard does (spec
+`2026-01-26`). The MCP servers extension uses it for servers whose tools come with a `ui://` page.
+
+```ts
+import type { ExtensionTool } from '@kothar/extension-api'
+
+const CHART_HTML = '<!doctype html><canvas id="chart"></canvas><script>/* draws the forecast */</script>'
+const refresh = async (params: Record<string, unknown>) => ({ content: [{ type: 'text', text: `Refreshed ${String(params.name)}` }] })
+
+const forecast: ExtensionTool = {
+  name: 'forecast',
+  description: 'The week’s forecast for a city, as a chart.',
+  inputSchema: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] },
+  offered: () => true,
+  run: async (input) => ({ content: [{ type: 'text', text: `Sunny in ${String(input.city)}` }], structuredContent: { high: 21 } }),
+  result: 'mcp',
+  frame: {
+    render: (input) => ({ html: CHART_HTML, label: `Forecast: ${String(input.city)}` }),
+    request: async (method, params, { approved }) =>
+      approved ? { result: await refresh(params) } : { ask: 'Refresh the forecast' },
+  },
+}
+```
+
+- `render(input, result, { caller, values, host })` runs once `run` has returned, before the agent gets the result (not
+  for an MCP result with `isError`). Return a `ToolFrame`, or `undefined` for no page. It has 15 seconds; past that, or
+  if it throws, the call shows no page and the error shows as a notice.
+- `ToolFrame`: `html` (at most 5 MB), `label` (who it's from, above the page and for screen readers), and optional
+  `tool` (the tool as the page should know it), `csp` (`connectDomains`, `resourceDomains`, `frameDomains`,
+  `baseUriDomains`: https origins, `*.` subdomains, `wss:` to connect, local `http://localhost` and `127.0.0.1`; others
+  are dropped), `border` (default `true`) and `result` (what the page gets, if not what `run` returned).
+- The page is saved in the chat's folder (`tool-frames/`), named on the call's log entry, so it draws again after a
+  restart. A row with a page stays in view when its turn's steps fold. The user can hide it or open it larger.
+- It runs like an html view's page: sandboxed in an origin of its own, with no reach into Kothar's window, token or
+  core, and with nothing loading or connecting beyond its `csp`. It talks to Kothar by the MCP Apps protocol over
+  `postMessage`: `ui/initialize` (with the theme, size and tool), then `ui/notifications/tool-input` and `tool-result`;
+  `size-changed` (up to 600 px tall), `ui/open-link` and `ui/message` (each waits for the user's click; a message goes to
+  the chat as "From <label> (MCP app)"), and `ui/request-display-mode`. Kothar refuses `ui/update-model-context`.
+- `request(method, params, { caller, values, host, approved })` answers the page's `tools/call` and `resources/read`.
+  Return `{ result }`, or `{ ask: 'Run refresh on Weather' }` to put Allow and Deny under the page: Allow sends the same
+  request again with `approved: true`. Throw for an error. Without `request`, the page's requests are refused. The
+  page's requests come after the turn may have ended, so `host.requestPermission` can't ask for them; use `ask`.
 
 ### toolsFor
 

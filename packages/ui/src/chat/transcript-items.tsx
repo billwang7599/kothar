@@ -12,6 +12,7 @@ import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
 import { useShortcuts } from '../shortcuts.ts'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
+import { ToolFrameView } from './tool-frame.tsx'
 import { rawArguments, toolLabel } from '../tool-labels.ts'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
@@ -618,14 +619,16 @@ function ItemBody(props: ItemProps) {
           </CopyBlock>
         </Row>
       )
-      const shown = item.images?.length ? (
-        <div className="flex flex-col gap-4">
-          {row}
-          <ToolImages paths={item.images} />
-        </div>
-      ) : (
-        row
-      )
+      const shown =
+        item.images?.length || item.frame ? (
+          <div className="flex flex-col gap-4">
+            {row}
+            {!!item.images?.length && <ToolImages paths={item.images} />}
+            {item.frame && <ToolFrameView chatId={chat.id} frame={item.frame} send={send} connected={connected} running={chat.status === 'running'} />}
+          </div>
+        ) : (
+          row
+        )
       if (item.permission?.outcome !== 'pending') return shown
       return (
         <div className="flex flex-col gap-6">

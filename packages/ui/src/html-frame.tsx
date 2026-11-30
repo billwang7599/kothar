@@ -55,6 +55,44 @@ export function frameCsp(web = false, libraries: readonly FrameLibrary[] = []) {
   ].join('; ')
 }
 
+// An origin an MCP App may declare: https: (or wss: to connect), a *. subdomain wildcard allowed, or a local http one.
+const APP_ORIGIN = /^(?:https:\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?)$/i
+const APP_SOCKET = /^wss:\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?$/i
+
+export type AppCsp = { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }
+
+/** The origins of a list an MCP App declared that Kothar lets through; anything else (paths, *, other schemes) is dropped. */
+export function appOrigins(list: string[] | undefined, sockets = false) {
+  return [...new Set((list ?? []).map((item) => item.trim().replace(/\/+$/, '')).filter((item) => APP_ORIGIN.test(item) || (sockets && APP_SOCKET.test(item))))]
+}
+
+/**
+ * An MCP App's policy: inline scripts and styles, data: and blob: media, plus exactly the origins it declared (spec
+ * 2026-01-26, "Host Behavior"); with none, nothing loads or connects. Never looser than that.
+ */
+export function appCsp(csp: AppCsp = {}) {
+  const resources = appOrigins(csp.resourceDomains)
+  const from = resources.map((origin) => ` ${origin}`).join('')
+  const connect = appOrigins(csp.connectDomains, true)
+  const frames = appOrigins(csp.frameDomains)
+  const bases = appOrigins(csp.baseUriDomains)
+  return [
+    "default-src 'none'",
+    `connect-src ${connect.join(' ') || "'none'"}`,
+    `frame-src ${frames.join(' ') || "'none'"}`,
+    `base-uri ${bases.join(' ') || "'none'"}`,
+    "form-action 'none'",
+    "worker-src 'none'",
+    "object-src 'none'",
+    "manifest-src 'none'",
+    `script-src 'unsafe-inline'${from}`,
+    `style-src 'unsafe-inline'${from}`,
+    `img-src data: blob:${from}`,
+    `font-src data:${from}`,
+    `media-src data: blob:${from}`,
+  ].join('; ')
+}
+
 const escapeAttribute = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 // A doctype must stay first, or the page drops into quirks mode; comments may come before it.
@@ -86,7 +124,8 @@ const LINK_KEY = 'kotharLink'
 // up; javascript: and #fragment links are left to the page.
 const LINK_GUARD = `<script>addEventListener('click',(e)=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;const h=(a.getAttribute('href')||'').trim();if(!h||h[0]==='#'||/^javascript:/i.test(h))return;e.preventDefault();if(!e.isTrusted)return;try{const u=new URL(h,document.baseURI);if(u.protocol==='http:'||u.protocol==='https:')parent.postMessage({${LINK_KEY}:u.href},'*')}catch(x){}},true)</script>`
 
-type FrameOptions = { web?: boolean; errors?: boolean; send?: boolean; theme?: boolean; libraries?: readonly FrameLibrary[] }
+// policy: a whole policy of the caller's own (appCsp) in place of frameCsp's.
+type FrameOptions = { web?: boolean; errors?: boolean; send?: boolean; theme?: boolean; libraries?: readonly FrameLibrary[]; policy?: string }
 
 /**
  * The page with the policy as its first element: right after any doctype, before its own <html> or <head>. errors: the
@@ -94,8 +133,8 @@ type FrameOptions = { web?: boolean; errors?: boolean; send?: boolean; theme?: b
  * default colours follow Kothar's.
  */
 export function sandboxedDocument(html: string, options: boolean | FrameOptions = {}) {
-  const { web = false, errors = false, send = false, theme = false, libraries = [] } = typeof options === 'boolean' ? { web: options } : options
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(frameCsp(web, libraries))}">`
+  const { web = false, errors = false, send = false, theme = false, libraries = [], policy } = typeof options === 'boolean' ? { web: options } : options
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(policy ?? frameCsp(web, libraries))}">`
   // After the reporter, so a library that fails to start is reported; before the page, so it can use them.
   const scripts = librariesOf(libraries)
     .map((name) => `<script src="${escapeAttribute(libraryUrl(name))}"></script>`)
@@ -240,7 +279,7 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
 }
 
 /** A link clicked in a frame's page, shown under it: the frame never navigates, and only Open takes it to a browser. */
-function LinkRequest({ label, url, open, dismiss }: { label: string; url: string; open: () => void; dismiss: () => void }) {
+export function LinkRequest({ label, url, open, dismiss }: { label: string; url: string; open: () => void; dismiss: () => void }) {
   return (
     <div role="group" aria-label={`${label} links to another page`} className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-8 gap-y-6 rounded border bg-raised px-10 py-8 text-sm" data-frame-link>
       <span className="text-muted">Link to</span>
@@ -262,7 +301,7 @@ function LinkRequest({ label, url, open, dismiss }: { label: string; url: string
 }
 
 /** What a frame's page asked to send, shown in full under it for the user to send or dismiss: the page can't do either. */
-function SendRequest({ label, text, send, dismiss }: { label: string; text: string; send: () => void; dismiss: () => void }) {
+export function SendRequest({ label, text, send, dismiss }: { label: string; text: string; send: () => void; dismiss: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [scrolls, setScrolls] = useState(false)
   useLayoutEffect(() => {

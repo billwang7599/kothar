@@ -34,6 +34,7 @@ import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
 import { plainFsError } from './fs-errors.ts'
 import type { Workers } from './workers.ts'
+import type { ToolFrames } from './tool-frames.ts'
 import type { GroupActions, Groups } from './groups.ts'
 import type { EngineTools } from './engine-tools.ts'
 import type { CorePrompts } from './core-prompts.ts'
@@ -119,6 +120,7 @@ export type ProtocolDeps = {
   runCommand: (chat: Chat, extensionId: unknown, commandId: unknown) => void
   runMessageAction: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => Promise<void>
   renderDetail: (chat: Chat, extensionId: unknown, detailId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.detail' }>>
+  toolFrames: Pick<ToolFrames, 'page' | 'request'>
   renderNoteView: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown) => Promise<Extract<CoreMessage, { type: 'extension.noteView' }>>
   noteViewAction: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, action: ExtensionAction) => Promise<void>
   flipToggle: (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown) => Promise<void>
@@ -332,6 +334,24 @@ export function openProtocol(deps: ProtocolDeps) {
       deps.runMessageAction(chatFor(message.chatId), message.extension, message.action, message.entry),
     'extension.detail.get': async (message, reply) =>
       reply(await deps.renderDetail(chatFor(message.chatId), message.extension, message.detail, message.entry)),
+    'toolFrame.get': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      const frame = String(message.frame)
+      try {
+        reply({ type: 'toolFrame', chatId: chat.info.id, frame, page: deps.toolFrames.page(chat, frame) })
+      } catch (error) {
+        reply({ type: 'toolFrame', chatId: chat.info.id, frame, error: messageOf(error) })
+      }
+    },
+    'toolFrame.request': async (message, reply) => {
+      const requestId = String(message.requestId)
+      try {
+        const answer = await deps.toolFrames.request(chatFor(message.chatId), String(message.frame), String(message.method), message.params, message.approved === true)
+        reply({ type: 'toolFrame.reply', requestId, ...answer })
+      } catch (error) {
+        reply({ type: 'toolFrame.reply', requestId, error: messageOf(error) })
+      }
+    },
     'extension.noteView.get': async (message, reply) =>
       reply(await deps.renderNoteView(chatFor(message.chatId), message.extension, message.noteView, message.key)),
     'extension.noteView.action': (message) =>

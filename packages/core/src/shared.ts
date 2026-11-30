@@ -24,6 +24,7 @@ import type {
 } from '@kothar/extension-api'
 
 export type {
+  ToolFrameRef,
   ExtensionMarketItem,
   ExtensionMarketKind,
   ExtensionModelRole,
@@ -43,6 +44,18 @@ export type {
   ChatUsage,
   PanelIcon,
 } from '@kothar/extension-api'
+
+// A tool call's page as the window draws it: the extension's ToolFrame, with the call's input and the result the page gets.
+export type ToolFramePage = {
+  html: string
+  label: string
+  extension: string
+  input: Record<string, unknown>
+  result: unknown
+  tool: { name: string; description?: string; inputSchema?: Record<string, unknown> }
+  csp?: { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }
+  border?: boolean
+}
 
 // Every icon a panel can wear (ExtensionPanel.icon); the UI draws each one.
 export const PANEL_ICONS = [
@@ -899,6 +912,10 @@ export type ClientMessage =
   | { type: 'extension.message.action'; chatId: string; extension: string; action: string; entry: number }
   // Draws one of an extension's message details for the message at entry; replies with extension.detail.
   | { type: 'extension.detail.get'; chatId: string; extension: string; detail: string; entry: number }
+  // A tool call's page (ToolFrameRef.id), and a request its page made (the MCP Apps tools/call or resources/read), each
+  // answered to its sender with toolFrame or toolFrame.reply. approved: the user allowed it under the page.
+  | { type: 'toolFrame.get'; chatId: string; frame: string }
+  | { type: 'toolFrame.request'; chatId: string; frame: string; requestId: string; method: string; params?: unknown; approved?: boolean }
   | { type: 'extension.noteView.get'; chatId: string; extension: string; noteView: string; key: string }
   | { type: 'extension.noteView.action'; chatId: string; extension: string; noteView: string; key: string; action: ExtensionAction }
   // One of an extension's composer toggles, turned on or off in the chat.
@@ -1080,6 +1097,9 @@ export type CoreMessage =
     }
   | { type: 'extension.panel'; chatId: string; extension: string; panel: string; view?: ExtensionView; error?: string }
   | { type: 'extension.detail'; chatId: string; extension: string; detail: string; entry: number; view?: ExtensionView; error?: string }
+  | { type: 'toolFrame'; chatId: string; frame: string; page?: ToolFramePage; error?: string }
+  // ask: the request needs the user's leave first (ToolFrameReply).
+  | { type: 'toolFrame.reply'; requestId: string; result?: unknown; ask?: string; error?: string }
   | { type: 'extension.noteView'; chatId: string; extension: string; noteView: string; key: string; view?: ExtensionView; error?: string }
   | { type: 'context.file'; path: string; text: string }
   // The answer to a context change that carried a requestId, to its sender only.

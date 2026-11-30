@@ -198,10 +198,12 @@ export type ChatEntry = { at: string } & (
   // sshHost: set by the core when the request is a command that reaches one SSH server, and listing that server (with
   // its key) would let it run without asking. The card offers to add it to the space's or Settings' Allowed SSH hosts.
   | (PermissionRequest & { sshHost?: { host: string; key?: string } })
+  // frame: the page an extension showed under the call (ExtensionTool.frame).
+  | (Extract<EngineEvent, { type: 'tool.completed' }> & { frame?: ToolFrameRef })
   | Exclude<
       EngineEvent,
       // Usage goes in the chat's usage.jsonl (UsageRecord), not its log.
-      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' }
+      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' | 'tool.completed' }
     >
 )
 
@@ -769,7 +771,48 @@ export type ExtensionTool = {
   // 'mcp': run returns an McpToolResult, passed to the agent as it is (pictures and all) instead of as text. For an
   // extension that relays another MCP server's tools.
   result?: 'mcp'
+  // A page shown under the call's row in the chat, such as an MCP App's: see ToolFrameSource.
+  frame?: ToolFrameSource
 }
+
+// How a tool's call gets a page under its row in the chat: render runs once run has returned (not for an MCP result
+// with isError), with what it returned, before the agent gets it; undefined shows none. The page is kept with the chat,
+// so it draws again after a restart. It runs as an html view's page does (sandboxed, no reach into Kothar), and talks to
+// the window by the MCP Apps protocol (ui/initialize, tool input and result, size, links, messages). request answers the
+// page's tools/call and resources/read, with params as the page sent them: { result } goes back to it, and { ask } (what
+// it would do, in words, such as "Run refresh on Weather") shows Allow and Deny under the page; Allow sends the same
+// request again with approved true. A throw is the page's error. Without request, the page's requests are refused.
+export type ToolFrameSource = {
+  render(
+    input: Record<string, unknown>,
+    result: unknown,
+    call: { caller: ChatSummary; values: ExtensionValues; host: ExtensionHost },
+  ): ToolFrame | undefined | Promise<ToolFrame | undefined>
+  request?(
+    method: 'tools/call' | 'resources/read',
+    params: Record<string, unknown>,
+    call: { caller: ChatSummary; values: ExtensionValues; host: ExtensionHost; approved: boolean },
+  ): ToolFrameReply | Promise<ToolFrameReply>
+}
+
+// A tool call's page. label: who it's from, shown above it and to screen readers ("Weather: Forecast"). tool: the tool
+// as the page's server lists it, which the page is told it came from. csp: origins the page may load from or connect to
+// (https:, wss: for connect, http://localhost and 127.0.0.1; *.example.com for subdomains); others are dropped, and
+// without them nothing loads or connects. border: draw a border round it (default true). result: what the page gets as
+// the call's result, when it isn't what run returned.
+export type ToolFrame = {
+  html: string
+  label: string
+  tool?: { name: string; description?: string; inputSchema?: Record<string, unknown> }
+  csp?: { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }
+  border?: boolean
+  result?: unknown
+}
+
+export type ToolFrameReply = { result: unknown } | { ask: string }
+
+// A page under a tool call's row (ToolFrame), as the call's log entry names it: the extension it's from and its own id.
+export type ToolFrameRef = { id: string; extension: string; label: string }
 
 // What an MCP tool call returns (the MCP spec's CallToolResult): content blocks such as { type: 'text', text } or
 // { type: 'image', data, mimeType }, and isError for a failure the agent should see.

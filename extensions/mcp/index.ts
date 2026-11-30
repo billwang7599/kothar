@@ -5,7 +5,8 @@
 //
 // Which servers a chat gets: those switched on, on for its space (all spaces or chosen ones), and not switched off for
 // the chat. A change counts from the chat's next message, since each message's session lists its tools once.
-import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHost, ExtensionTool, ExtensionView, McpToolResult } from '@kothar/extension-api'
+import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHost, ExtensionTool, ExtensionView, McpToolResult, ToolFrameSource } from '@kothar/extension-api'
+import { forModel, openApps, type Apps } from './apps.ts'
 import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
 import { openClients, type Clients } from './clients.ts'
 import { openInBrowser, openOAuth, type OAuth } from './oauth.ts'
@@ -47,6 +48,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
   let store: Store | undefined
   let clients: Clients | undefined
   let oauth: OAuth | undefined
+  let apps: Apps | undefined
   let values: ExtensionContext['values'] = {}
   // What the Settings page shows between renders, and the remote catalog's entries once read.
   const page: PageState = { query: '' }
@@ -81,6 +83,13 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
       ...(options.sleep && { sleep: options.sleep }),
       toolsChanged: () => host?.refresh(),
       statusChanged: () => host?.refresh(),
+    })
+    apps = openApps({
+      store,
+      clients,
+      onFor: (server, caller) => serversFor(caller).some((s) => s.id === server.id),
+      appsOn: () => values.apps !== false,
+      now: () => context.host.now().getTime(),
     })
   }
 
@@ -172,12 +181,14 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
 
   const deny = (text: string): McpToolResult => ({ content: [{ type: 'text', text }], isError: true })
 
+  const withFrame = (frame: ToolFrameSource | undefined) => (frame ? { frame } : {})
   const relayed = (server: ServerConfig, tool: CachedTool): ExtensionTool => ({
     name: relayedName(server.id, tool.name),
     description: `[${server.name}] ${tool.description ?? tool.annotations?.title ?? tool.name}`,
     inputSchema: tool.inputSchema,
     offered: () => true,
     result: 'mcp',
+    ...withFrame(apps?.frameFor(server, tool)),
     async run(input, { caller }) {
       // Read again, so a server switched off or changed mid-turn isn't called with old settings.
       const current = store?.server(server.id)
@@ -210,6 +221,14 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         min: 1,
         max: 240,
         integer: true,
+      },
+      {
+        key: 'apps',
+        label: 'Show MCP Apps in chats',
+        description:
+          'A tool that comes with a page (a chart, form or map) shows it under its call, sandboxed. Each server can switch its own off.',
+        type: 'boolean',
+        default: true,
       },
       {
         key: 'catalogUrl',
@@ -282,7 +301,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
             .catch(() => {})
             .finally(() => warming.delete(server.id))
         }
-        return tools.map((tool) => relayed(server, tool))
+        return tools.filter(forModel).map((tool) => relayed(server, tool))
       })
     },
 

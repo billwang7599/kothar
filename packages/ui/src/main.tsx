@@ -1,4 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
+import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
@@ -112,7 +113,11 @@ function App() {
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
       if (action.type === 'context.reply') return contextReplied(action)
-      if (action.type === 'connection' && !action.connected) dropWaiting()
+      if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
+      if (action.type === 'connection' && !action.connected) {
+        dropWaiting()
+        dropToolFrameRequests()
+      }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current

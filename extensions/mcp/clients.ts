@@ -16,6 +16,21 @@ export const CONNECT_TIMEOUT_MS = 60_000
 export const CALL_TIMEOUT_MS = 10 * 60_000
 export const RESULT_RECORDED_CHARS = 4000
 
+// The MCP Apps extension (SEP-1865, spec 2026-01-26), which Kothar tells every server it supports.
+export const MCP_APPS_EXTENSION = 'io.modelcontextprotocol/ui'
+export const MCP_APP_MIME = 'text/html;profile=mcp-app'
+
+// A tool's MCP Apps metadata (_meta.ui, or the older _meta["ui/resourceUri"]), as CachedTool keeps it.
+export function uiOf(meta: unknown): { ui?: NonNullable<CachedTool['ui']> } {
+  const record = meta && typeof meta === 'object' ? (meta as Record<string, unknown>) : {}
+  const ui = record.ui && typeof record.ui === 'object' ? (record.ui as Record<string, unknown>) : {}
+  const uri = typeof ui.resourceUri === 'string' ? ui.resourceUri : record['ui/resourceUri']
+  const visibility = Array.isArray(ui.visibility) ? ui.visibility.filter((v): v is 'model' | 'app' => v === 'model' || v === 'app') : undefined
+  const resourceUri = typeof uri === 'string' && uri.startsWith('ui://') ? uri : undefined
+  if (!resourceUri && !visibility) return {}
+  return { ui: { ...(resourceUri && { resourceUri }), ...(visibility && { visibility }) } }
+}
+
 export type State = 'stopped' | 'starting' | 'connected' | 'failed' | 'needs-sign-in'
 export type Status = { state: State; error?: string; since?: number; crashes: number }
 
@@ -118,6 +133,7 @@ export function openClients(deps: ClientsDeps) {
           ...(tool.description !== undefined && { description: tool.description }),
           inputSchema: tool.inputSchema as CachedTool['inputSchema'],
           ...(tool.annotations && { annotations: tool.annotations as CachedTool['annotations'] }),
+          ...uiOf(tool._meta),
         })
       }
       cursor = page.nextCursor
@@ -132,7 +148,7 @@ export function openClients(deps: ClientsDeps) {
     let stderr = ''
     const pipe = (transport as { stderr?: NodeJS.ReadableStream | null }).stderr
     pipe?.on('data', (chunk: Buffer) => (stderr = (stderr + chunk.toString()).slice(-2000)))
-    const client = new Client({ name: 'kothar', version: '1.0.0' })
+    const client = new Client({ name: 'kothar', version: '1.0.0' }, { capabilities: { extensions: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME] } } } })
     try {
       await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS })
       const tools = await listAll(client)
@@ -280,6 +296,19 @@ export function openClients(deps: ClientsDeps) {
           entry.calls--
           stopIdle(entry)
         }
+      }
+    },
+    // Reads a resource (an MCP App's ui:// page), starting the server first if it isn't running.
+    async read(server: ServerConfig, uri: string, chatId: string) {
+      const entry = await ensure(server, chatId)
+      entry.calls++
+      try {
+        return (await entry.client.readResource({ uri }, { timeout: CONNECT_TIMEOUT_MS })) as { contents: Record<string, unknown>[] }
+      } catch (error) {
+        throw new Error(hide(messageOf(error)), { cause: error })
+      } finally {
+        entry.calls--
+        stopIdle(entry)
       }
     },
     // Test connection: a separate, short-lived client, so it never disturbs one in use. Saves the tools it lists.
