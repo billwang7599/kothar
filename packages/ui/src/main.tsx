@@ -370,8 +370,8 @@ function App() {
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user" transition={reduceMotion ? { duration: 0 } : TRANSITION}>
         <div
-          className="relative isolate flex h-screen"
-          style={{ minWidth: MIN_WINDOW_PX.width, minHeight: MIN_WINDOW_PX.height }}
+          className="relative isolate flex h-full"
+          style={{ minWidth: MIN_WINDOW_PX.width }}
         >
           <AnimatePresence>
             {overlay && (
