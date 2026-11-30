@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppearance } from './themes.tsx'
+import { FRAME_ADDONS } from './frame/addons.ts'
+import { FRAME_ERROR_KEY } from './frame/report.ts'
 /**
  * An extension's HTML, such as an artifact an agent made, drawn so its scripts can run but reach nothing of Kothar's.
  *
@@ -27,7 +29,9 @@ const BASE_POLICY = [
 export const FRAME_LIBRARIES = ['react', 'mermaid', 'tailwind'] as const
 export type FrameLibrary = (typeof FRAME_LIBRARIES)[number]
 
-const libraryUrl = (name: FrameLibrary) => new URL(`/frame/${name}.js`, location.origin).href
+const libraryUrl = (name: string) => new URL(`/frame/${name}.js`, location.origin).href
+// React's add-ons, allowed with React, since its runtime loads them when a component imports one.
+const addonUrls = (libraries: readonly FrameLibrary[]) => (libraries.includes('react') ? Object.values(FRAME_ADDONS).map(libraryUrl) : [])
 const librariesOf = (names: readonly string[] = []) => FRAME_LIBRARIES.filter((name) => names.includes(name))
 
 /**
@@ -36,7 +40,7 @@ const librariesOf = (names: readonly string[] = []) => FRAME_LIBRARIES.filter((n
  */
 export function frameCsp(web = false, libraries: readonly FrameLibrary[] = []) {
   const from = web ? ' https:' : ''
-  const own = librariesOf(libraries).map((name) => ` ${libraryUrl(name)}`).join('')
+  const own = [...librariesOf(libraries).map(libraryUrl), ...addonUrls(librariesOf(libraries))].map((url) => ` ${url}`).join('')
   return [
     ...BASE_POLICY,
     `script-src 'unsafe-inline'${own}${from}`,
@@ -56,7 +60,7 @@ const LEAD = /^﻿?\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i
 // page load (a page that throws on every frame of an animation stops there).
 export const FRAME_ERROR_CHARS = 2000
 export const FRAME_ERRORS_PER_LOAD = 20
-const ERROR_KEY = 'kotharFrameError'
+const ERROR_KEY = FRAME_ERROR_KEY
 
 // Runs first in the page, before its own scripts: tells the window about uncaught errors and unhandled rejections.
 // postMessage is the one way out of the sandbox, and it carries only a string the window cuts to size.

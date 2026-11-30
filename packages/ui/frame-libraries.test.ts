@@ -15,3 +15,14 @@ test('each library builds offline into one script', async () => {
   expect(await frameLibrary('mermaid')).toContain('securityLevel')
   expect((await frameLibrary('tailwind')).length).toBeGreaterThan(10_000)
 }, 60_000)
+
+test('each React add-on builds into one script that shares the runtime’s React and defines its module', async () => {
+  const { frameAddon } = await import('./frame-libraries.ts')
+  for (const name of ['recharts', 'lucide-react'] as const) {
+    const code = await frameAddon(name)
+    expect(code).toMatch(/__kothar\.require\(.react.\)/)
+    expect(code).toContain('__kothar.define(')
+    expect(code).not.toMatch(/\bimport\s*\(/)
+    expect(code).not.toContain('react.production')
+  }
+}, 120_000)
