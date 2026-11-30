@@ -256,7 +256,7 @@ or the address of a remote server (Streamable HTTP, or SSE for an address ending
 - **Off until you turn it on.** A server runs nothing until you switch it on: **Add** says so beside it. A server that runs on your Mac shows the
   exact command and who publishes it (**official**, or **community** for one its maker didn't publish) and asks before
   it's turned on.
-- **Keys** (API keys and tokens) are kept in `extensions/mcp/secrets.json` in your garage, readable by you only. They're
+- **Keys** (API keys and tokens) are kept in `extensions/mcp/secrets.json` in Kothar's main folder, readable by you only. They're
   never written to settings, never shown in full (only their last four characters) and never put in the Activity or the
   Inspector: anything that holds one shows `[secret]`.
 - **Signing in.** A remote server that uses sign-in (Notion, Sentry, Figma and Vercel, or Linear, Atlassian, Stripe and
@@ -392,7 +392,7 @@ the versions, anything it now also uses (such as running programs), and a link t
 The same goes for files changed any other way, such as `main.mjs` edited on disk: at the next start Kothar doesn't run
 it, turns it off and says why on its row. Reinstalling a local extension with the same files keeps it on.
 
-Kothar keeps this record as plain files in your garage:
+Kothar keeps this record as plain files in its main folder:
 
 - `community/approvals.json`: for each extension you turned on, the version, what it uses and the sha256 of its
   `manifest.json` and `main.mjs`.
@@ -416,7 +416,7 @@ your extension, build it again and press **Reinstall** to copy it again, then re
 ### Uninstall
 
 Click **Uninstall** on the extension's row in **Settings → Extensions**, or on its entry in the Marketplace. Kothar
-deletes the extension's code. Files the extension saved for itself stay in your garage, in `extensions/<id>/`.
+deletes the extension's code. Files the extension saved for itself stay in Kothar's main folder, in `extensions/<id>/`.
 
 ## The risks
 

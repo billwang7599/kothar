@@ -77,7 +77,7 @@ Each extension gets a host of its own, so its notes and files are its own.
 
 ## How Kothar loads an extension
 
-1. **Install.** Kothar downloads `manifest.json` and `main.mjs` into the garage's `community/<id>/` folder. It runs
+1. **Install.** Kothar downloads `manifest.json` and `main.mjs` into `community/<id>/` in Kothar's main folder. It runs
    nothing.
 2. **Start.** When Kothar starts, it imports `main.mjs` for each community extension that's turned on, while the
    **Community extensions** switch is on too.

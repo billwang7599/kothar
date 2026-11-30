@@ -232,7 +232,7 @@ import type { Extension } from '@kothar/extension-api'
 export default {
   settingsVersion: 2,
   migrateSettings(saved, from, { spaceId }) {
-    // from: the version the garage holds; 0 when none was saved.
+    // from: the version Kothar has saved; 0 when none was saved.
     if (spaceId) return saved // a space's spaceSettings
     const { colour, ...rest } = saved
     return from < 2 && colour !== undefined ? { ...rest, tint: colour } : saved

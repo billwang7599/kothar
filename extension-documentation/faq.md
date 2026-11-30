@@ -41,7 +41,7 @@ was. A tool that throws sends the error to the agent as a failed tool call.
 
 ## Can I keep data between restarts?
 
-Yes. Use [`host.storage`](reference/host.md#storage). Files go in the garage's `extensions/<id>/` folder and stay even
+Yes. Use [`host.storage`](reference/host.md#storage). Files go in `extensions/<id>/` in Kothar's main folder and stay even
 when the extension is uninstalled.
 
 ## Can my extension use npm packages?

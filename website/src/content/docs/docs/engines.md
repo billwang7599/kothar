@@ -43,7 +43,7 @@ You can keep more than one account per engine.
    **API key**, paste the key and click **Add**.
 3. Pick which account is active for each engine.
 
-Saved accounts stay in Kothar's garage. The **Account rotation** extension (off by default) switches to the next saved
+Saved accounts stay in Kothar's main folder. The **Account rotation** extension (off by default) switches to the next saved
 account when one hits its usage limit, and carries on the turn. Its **Options…** list each engine's saved accounts:
 switch one off to leave it out, and move them up or down to set the order they're tried in.
 

@@ -47,5 +47,5 @@ own finished turns can go. A line such as "2 messages forgotten" marks the gap.
 
 ## Where it's kept
 
-Memory is plain files in the chat's folder in the garage: its log (`log.jsonl`) and its summaries. Agents and you can
+Memory is plain files in the chat's folder inside Kothar's main folder: its log (`log.jsonl`) and its summaries. Agents and you can
 read them with ordinary tools.

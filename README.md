@@ -140,8 +140,8 @@ and staples the tickets. Without those, it's ad-hoc signed, which runs on the Ma
 it until it's opened with right-click → Open. The first line of the build says which. One-time setup, other ways to
 give credentials and how to verify: [packages/desktop/README.md](packages/desktop/README.md).
 
-To try a build beside your own Kothar, run it on a throwaway garage:
-`KOTHAR_GARAGE=/tmp/k/garage KOTHAR_WORK=/tmp/k/work KOTHAR_USER_DATA=/tmp/k/data KOTHAR_PORT=4391 packages/desktop/release/mac-arm64/Kothar.app/Contents/MacOS/Kothar`.
+To try a build beside your own Kothar, give it a throwaway main folder:
+`KOTHAR_GARAGE=/tmp/k/main KOTHAR_WORK=/tmp/k/work KOTHAR_USER_DATA=/tmp/k/data KOTHAR_PORT=4391 packages/desktop/release/mac-arm64/Kothar.app/Contents/MacOS/Kothar`.
 
 ## Contributing
 
