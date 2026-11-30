@@ -546,6 +546,8 @@ function CatalogFailed({ error, listed, connected, retry }: {
 
 type DialogProps = Props & {
   open: boolean
+  /** The kind it opens on: All unless something asks for one, such as the / picker's Browse skills…. */
+  startKind?: MarketKindFilter
   close: () => void
   /** For the Restart button beside an extension that starts when Kothar restarts, and how many chats it would stop. */
   restart?: RestartState
@@ -554,7 +556,7 @@ type DialogProps = Props & {
 
 // The Marketplace: its own window over the app, like Obsidian's community plugin browser. A searchable list on the
 // left, the picked entry on the right. It always opens on All, wherever it's opened from.
-export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0 }: DialogProps) {
+export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0, startKind = 'all' }: DialogProps) {
   const focus = useReturnFocus()
   const { catalog } = market
   const { pending, start } = usePending(market)
@@ -583,7 +585,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setKind('all')
+      setKind(startKind)
       setShow('all')
       setQuery('')
       setPicked(undefined)

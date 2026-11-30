@@ -13,7 +13,8 @@ import { letGo } from './chat/use-attachments.ts'
 import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
-import { MarketplaceDialog } from './marketplace.tsx'
+import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
+import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
@@ -265,8 +266,16 @@ function App() {
     setSettingsOpen(false)
     setMarketplace(true)
   }, [marketplaceOn, openSettings, settingsOpen])
+  // The kind the Marketplace opens on: Skills from the / picker's Browse skills…, else All.
+  const [marketKind, setMarketKind] = useState<MarketKindFilter>('all')
+  const browseSkills = useCallback(() => {
+    setMarketKind('skill')
+    void openMarketplace()
+  }, [openMarketplace])
+  useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
+    setMarketKind('all')
     if (fromSettings.current) wantComposerFocus(state.selectedId)
     fromSettings.current = false
   }, [state.selectedId])
@@ -589,6 +598,7 @@ function App() {
           />
           <MarketplaceDialog
             open={marketplace}
+            startKind={marketKind}
             close={closeMarketplace}
             market={market}
             connected={connected}

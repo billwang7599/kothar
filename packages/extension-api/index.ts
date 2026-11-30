@@ -1250,13 +1250,15 @@ export type ExtensionMarketListing = {
 
 // One row in the extension's Marketplace tab. installed: the user has it (a tool added, a skill in the library); the
 // Installed filter shows these, and Uninstall shows for them while the section has uninstall. badge: a short word
-// beside the name, such as "Official" or "Off".
+// beside the name, such as "Official" or "Off". off: installed but switched off; for a skill, the composer's / picker
+// leaves it out.
 export type ExtensionMarketItem = {
   id: string
   name: string
   description?: string
   author?: string
   installed?: boolean
+  off?: boolean
   badge?: { text: string; tone?: ExtensionTone }
 }
 

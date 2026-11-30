@@ -63,6 +63,35 @@ export function skillBody(dir: string): string | undefined {
   }
 }
 
+// The skill picked with / at the start of a paragraph: its name, then a space, a new line or the end. Mode prefixes
+// (the composer's modes) come before the user's own text, so it isn't always the message's first line.
+const PICKED = /(^|\n\n)\/([a-z0-9][a-z0-9-]{0,63})(?=\s|$)/
+
+/**
+ * The message with a picked skill's SKILL.md in place of its /name, cut at MAX_READ, so the agent follows it on any
+ * engine without a read_skill call. A name that isn't a skill that's on (a path such as /usr/bin) leaves it as typed.
+ */
+export function withPickedSkill(text: string, library: Pick<Library, 'get'>) {
+  const match = PICKED.exec(text)
+  const skill = match && library.get(match[2]!)
+  if (!match || !skill?.on) return text
+  let md: string
+  try {
+    md = readFileSync(`${skill.dir}/SKILL.md`, 'utf8')
+  } catch {
+    return text
+  }
+  const cutMd = md.length > MAX_READ ? `${md.slice(0, MAX_READ)}\n\n[cut at ${MAX_READ} characters; read_skill reads it all]` : md
+  const block = [
+    `[The user picked the skill "${skill.id}" for this message. Follow it. Its SKILL.md, from ${skill.dir}, is below; read_skill_file reads a file it mentions.]`,
+    cutMd.trim(),
+    `[End of the skill "${skill.id}". The user's message follows.]`,
+  ].join('\n\n')
+  const start = match.index + match[1]!.length
+  const rest = text.slice(start + match[2]!.length + 1).replace(/^[ \t]+/, '')
+  return `${text.slice(0, start)}${block}${rest ? `\n\n${rest}` : ''}`
+}
+
 /** A listed skill's folder on GitHub, as importGitHub reads it. */
 export const gitHubUrl = (listing: ExtensionMarketListing) =>
   `https://github.com/${listing.repo}${listing.path ? `/tree/HEAD/${listing.path}` : ''}`
@@ -279,6 +308,11 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       },
     ],
 
+    // A message whose first line starts with /<skill> (the composer's / picker) gets that skill's SKILL.md in its place.
+    transformMessage(text, _chat, { host }) {
+      return withPickedSkill(text, libraryOf(host))
+    },
+
     instructions({ tools }, { host }) {
       // Without the Kothar MCP server the agent couldn't read a skill, so the list would only cost room.
       if (!tools) return undefined
@@ -420,6 +454,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           name: skill.id,
           description: skill.description,
           installed: true,
+          ...(!skill.on && { off: true }),
           badge: skill.on ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'warning' },
         }))
         const have = new Set(mine.map((item) => item.id))
