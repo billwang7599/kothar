@@ -16,7 +16,7 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 | `src/components/Nav.astro` | The homepage's sticky nav |
 | `src/components/StarlightHeader.astro` | The Wiki's header, matched to the nav |
 | `src/components/Spec.astro` | One numbered section |
-| `src/components/replay/` | The engine cards: `Session.astro`, `sessions.ts` (scripts), `replay.ts` (player), `replay.css` |
+| `src/components/cards/` | The engine cards: `cards.ts` (clips, posters, labels), `clips.ts` (player); clips in `src/assets/cards/` |
 | `src/scripts/site.ts` | Reveals and smooth in-page jumps, the (K) mark's scroll to the top included |
 | `src/pages/index.astro` | The homepage and its own layout rules |
 | `src/pages/features.astro` | Sends the old `/features/` address to `/#features` (and `/features/#x` to `/#x`) |
@@ -169,26 +169,20 @@ There is no separate Features page; `/features/` sends readers to `#features`.
 - Links in running copy, `.fine` and the footer are always underlined. The line thickens on hover.
 - `.more`: "Read more →" links. The arrow steps 4 px right on hover.
 
-### Engine cards (`components/replay/`)
+### Engine cards (`components/cards/`)
 
-The hero has five cards, one per engine: Claude Code, Codex, OpenCode, pi and any ACP agent. Each one replays a
-short scripted session from `sessions.ts`. They're written by hand, not recorded, and the bar above the cards says
-so. Keep that label.
+The hero has five cards, one per engine: Claude Code, Codex, OpenCode, pi and any ACP agent. Each plays a short clip
+of a chat in the real app on a demo project (`cards.ts`): the request, its tool calls, the reply streaming. The
+engine behind the demo is scripted; the names are the real ones.
 
-- **First frame:** `Session.astro` renders every step, and marks the steps after the first `first` (default 2) with
-  `data-later`.
-  - When JS runs and motion is welcome, CSS hides those steps before the first paint. A still frame always shows the
-    request and its first tool call. It is never an empty card.
-  - Without JS, or with reduced motion (`html.still`), the card shows its final frame.
-- **Replay:** `replay.ts` starts each card once, when it is half in view, after its `offset` (0–1000 ms, so the
-  cards don't move in lockstep).
-  - New steps rise in over 450 ms. Text types in, and tools go running → done.
-  - An approval card goes waiting → pressed → allowed.
-  - The card then **stops on its final frame. It never loops.**
-  - The bar's button reads Pause or Resume while cards play, and Replay once they've all finished.
-- **Overflow:** a session pins to the bottom of its 212 px card. Once it no longer fits, the oldest lines fade out
-  through the top (`.over`).
-- **Narrow windows:** 5 cards above 1100 px, 3 down to 640 px (CC, CX, PI), and 2 on phones (CC, PI).
+- **Clips:** light theme, the conversation of a 380 px window (352 × 224 CSS px, no header or composer) at 2x,
+  6–10 s, holding about a second on the final frame before they loop. MP4 (H.264), each under 1 MB, with a WebP poster of the final frame. Re-record them with
+  `site-media/tools/media.mjs engine-card-cc engine-card-cx engine-card-oc engine-card-pi engine-card-acp`.
+- **Playing:** `clips.ts` plays a clip only while it is half in view, on a loop. The bar's button reads Pause or Play
+  and pauses or plays them all.
+- **Without JS, or with reduced motion (`html.still`):** nothing plays; each card shows its poster.
+- **Narrow windows:** 5 cards above 1100 px, 3 down to 640 px (CC, CX, PI), and 2 on phones (CC, PI). A CSS counter
+  numbers only the cards shown.
 
 ### Screenshots (`.fig`, `.shot`)
 
@@ -226,10 +220,9 @@ so. Keep that label.
 | Press | `--fast`: 150 ms | site.css |
 | Hover, focus, colour | `--base`: 220 ms | site.css |
 | Reveals | `--slow`: 500 ms, staggered 80 ms per child (`--i`) | site.css, `site.ts` |
-| Card steps | 450 ms rise | replay.css |
 | Smooth jumps | 300–600 ms, longer for longer distances | `site.ts` |
 
-- **Everything lasts 150–600 ms. Nothing loops.**
+- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips.**
 - **Reveals:** a block marked `data-reveal` fades in and rises 16 px, child by child, the first time it scrolls
   into view (`.in`). This applies to hero lines, cards, sections and the closing band. The hidden state exists only
   under `html.motion`. If `site.ts` doesn't run within 2.5 s, `Site.astro` drops `.motion`, so nothing stays hidden.
@@ -239,8 +232,8 @@ so. Keep that label.
   - Any wheel, touch or key input stops the jump.
   - Without JS, `scroll-behavior: smooth` takes over.
   - The Wiki uses the browser's own smooth scroll (`theme.css`).
-- **Reduced motion:** the head script adds `html.still`. Nothing reveals or replays, the cards show their final
-  frame, jumps are instant, and every transition is 0 ms. Check this in any new code.
+- **Reduced motion:** the head script adds `html.still`. Nothing reveals or plays, the cards show their posters,
+  jumps are instant, and every transition is 0 ms. Check this in any new code.
 - **Panes keep their scroll:** the Wiki's sidebar (the menu on narrow screens) and its right-hand contents have
   `overscroll-behavior: contain` (theme.css), so reaching their end never scrolls the page behind them.
 - **No overscroll:** `html, body { overscroll-behavior: none }`, in both site.css and theme.css. There's no

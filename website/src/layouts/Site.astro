@@ -1,6 +1,6 @@
 ---
 // Shell for the homepage: head and social tags, the self-hosted fonts, the sticky nav, the footer and the
-// page scripts (site.ts for reveals and smooth jumps, replay.ts for the engine cards, the star count).
+// page scripts (site.ts for reveals and smooth jumps, clips.ts for the engine cards, the star count).
 // The look is written down in website/DESIGN.md.
 import '@fontsource-variable/archivo/wdth.css'
 import '@fontsource/ibm-plex-mono/400.css'
@@ -38,8 +38,8 @@ const url = new URL(Astro.url.pathname, Astro.site)
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <script is:inline>
-      // Before the first paint: .js lets the engine cards show their first frame instead of their last. With reduced
-      // motion, .still keeps every card on its final frame and nothing moves. Otherwise .motion hides what will
+      // Before the first paint: .js marks that scripts run. With reduced motion, .still keeps the engine cards on their
+      // posters and nothing moves. Otherwise .motion hides what will
       // reveal; if site.ts never runs, it is dropped after a moment so nothing stays hidden.
       {
         const root = document.documentElement
@@ -73,7 +73,7 @@ const url = new URL(Astro.url.pathname, Astro.site)
 
     <script>
       import '../scripts/site'
-      import '../components/replay/replay'
+      import '../components/cards/clips'
     </script>
 
     <script>
