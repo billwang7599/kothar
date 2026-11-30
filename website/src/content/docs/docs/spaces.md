@@ -58,6 +58,8 @@ messages are saved and sent when Kothar starts again.
 
 ## Reading the chat
 
+- When you send a message, it moves near the top and stays put while the reply arrives under it. Once the reply
+  passes the bottom, a button jumps to the latest. Scroll yourself and the chat stops holding your message.
 - Select text in the chat and press **⌘'** (**Ctrl+'** on Windows and Linux), or click **Quote**, to quote it in the
   message box.
 - **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
