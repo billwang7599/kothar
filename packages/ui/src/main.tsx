@@ -28,6 +28,7 @@ import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-
 import { inboxEntries, openNotice, setWaiting, sidebarToggleLabel, toggleInbox } from './inbox.ts'
 import { InboxCountBadge } from './inbox-badge.tsx'
 import { waitingCardKeys } from './chat/waiting-card.ts'
+import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
 import { placedLaunchers, useLauncherPlace } from './launchers.ts'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, setSideOpener, showPanelTab, showsFor, useDock } from './panel-tab.ts'
@@ -363,6 +364,7 @@ function App() {
     ...(!settingsOpen && !marketplace && !getStarted && panelKeys),
     ...(!settingsOpen && !marketplace && !getStarted && { inbox: toggleInbox }),
     ...waitingCardKeys(settingsOpen || marketplace || getStarted, state.chats),
+    ...(!settingsOpen && !marketplace && !getStarted && { replyActions: goToReplyActions }),
   }
   useShortcuts(shortcuts)
   const keys = useBindings()

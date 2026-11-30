@@ -59,6 +59,8 @@ const actions: ShortcutAction[] = [
   { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Alt+Shift+I' },
   // Only moves focus; approving takes Enter after it. The message box and the browsers leave ⌘⇧↩ (Ctrl+Shift+Enter) free.
   { id: 'waitingCard', label: 'Go to the card waiting for you', defaultKeys: 'Mod+Shift+Enter' },
+  // Only moves focus, as waitingCard does: Enter runs, Space ticks. Off macOS, Ctrl+Shift+K opens Firefox's console.
+  { id: 'replyActions', label: "Go to the newest reply's Run buttons and tasks", defaultKeys: isMac() ? 'Mod+Shift+K' : 'Alt+Shift+K' },
   // Apple Mail's key for quoting.
   { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },

@@ -10,7 +10,8 @@ import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
-import { shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
+import { onTaskKey, REPLY_ACTION, shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
+import { formatBinding, useBindings } from './shortcuts.ts'
 
 // Agents often write `<br>` for a line break, mostly inside table cells where Markdown has no other way to break a
 // line. Raw HTML stays text (agent output is untrusted), so turn just that one tag into a real break. Code spans and
@@ -118,7 +119,9 @@ function TaskCheck({ checked, label }: { checked: boolean; label?: string }) {
         aria-label={label}
         aria-checked={on}
         data-checked={on || undefined}
+        {...{ [REPLY_ACTION]: '' }}
         onClick={() => ticks.toggle(label)}
+        onKeyDown={(e) => onTaskKey(e, label, ticks.send)}
       >
         {on && TICK}
       </button>
@@ -192,22 +195,32 @@ function FadingMath(props: ComponentProps<'span'>) {
 function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text: string; language?: string }) {
   const [ref, overflows] = useEdgeFade<HTMLPreElement>()
   const [wrap, setWrap] = useState(false)
-  const { run } = useReplyActions()
+  const { run, ran } = useReplyActions()
+  const keys = useBindings().replyActions
   const command = run && shellCommandOf(language, text)
+  const outcome = command && ran?.command === command ? ran.outcome : undefined
   return (
     <div className="code-block relative" data-runs={command ? '' : undefined}>
       {command && (
-        <Hint text="Sends the agent this command to run, with its usual approvals">
+        <Hint text={`Sends the agent this command to run, with its usual approvals${keys ? `. ${formatBinding(keys)} brings you here` : ''}`}>
           <button
-            className={`absolute top-6 grid size-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
+            className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
             aria-label="Ask the agent to run this"
+            {...{ [REPLY_ACTION]: '' }}
             onClick={() => run(command)}
           >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-              <path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5Z" />
-            </svg>
+            {outcome ?? (
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                <path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5Z" />
+              </svg>
+            )}
           </button>
         </Hint>
+      )}
+      {command && (
+        <span role="status" className="sr-only">
+          {outcome}
+        </span>
       )}
       {(overflows || wrap) && (
         <Hint text="Wrap lines">

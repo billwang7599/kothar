@@ -24,7 +24,7 @@ import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
-import { ReplyActionsScope, replyMessage } from './reply-actions.tsx'
+import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
 import { errorWords } from './error-words.ts'
 
 const INTERRUPTED = 'Interrupted'
@@ -491,7 +491,10 @@ function ItemBody(props: ItemProps) {
             <ReplyActionsScope
               canSend={connected && !chat.archived && !chat.worker}
               latest={isLatestReply(chat, item)}
-              sendText={(text) => send(replyMessage(chat, text))}
+              sendText={(text) => {
+                send(replyMessage(chat, text))
+                return replyOutcome(chat)
+              }}
             >
               <Revealed item={item} revealOf={revealOf}>
                 {(text) => <Markdown className={ASSISTANT} text={text} />}

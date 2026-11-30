@@ -50,10 +50,13 @@ export function composerWords(
   const waitingOn = questionWaits ? 'Waiting for your answer…' : WAITING_ON[status]
   if (status === 'stopping') return { placeholder: `${waitingOn} Enter queues it for the next turn`, button: 'Queue' }
   const interrupt = formatBinding('Mod+Enter', mac)
+  const cardWaits = steers && (questionWaits || status === 'waiting')
   const teach =
     !typed && queued > 0
       ? `Enter in the empty box stops the turn and sends what's queued`
-      : steers
+      : cardWaits
+        ? `The turn is paused until you answer the ${questionWaits ? 'question' : 'card'} above`
+        : steers
         ? `${formatBinding('Alt+Enter', mac)} to queue it for after this turn instead`
         : `${interrupt} to interrupt and send instead`
   return steers

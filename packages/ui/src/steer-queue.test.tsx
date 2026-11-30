@@ -104,7 +104,7 @@ describe('composerWords', () => {
     })
     expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toMatchObject({
       placeholder: 'Waiting for your answer… Enter steers it in at the next step',
-      teach: 'Alt+Enter to queue it for after this turn instead',
+      teach: 'The turn is paused until you answer the question above',
     })
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true)).toEqual({
       placeholder: 'Waiting for your approval… Enter queues it for after this turn',
