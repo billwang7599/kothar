@@ -27,7 +27,9 @@ CI (`.github/workflows/ci.yml`) runs these on Linux for every PR. Run them befor
 
 ```sh
 npm run lint        # oxlint
-npm run typecheck   # tsc for core, cli, ui, desktop, extensions and bench
+npm run typecheck   # tsc for core, cli, ui, desktop, extensions, bench and the website's worker
+npm run check:doc-samples      # the extension docs' TypeScript samples compile, and every page has a wiki description
+npm run check:settings-names   # every Settings path the docs name exists in the app
 npm test            # vitest, every package and extension
 npx vitest run packages/core/src/memory.test.ts   # one file
 ```

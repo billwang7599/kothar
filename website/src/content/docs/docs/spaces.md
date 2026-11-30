@@ -105,7 +105,7 @@ use their space's setup.
 - It can make new spaces for you.
 - It keeps no folders of its own. For ongoing work in a folder, it offers to make a space.
 
-Its role prompt is editable in **Settings → Agents → Prompts**.
+Its role prompt is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.
 
 ## In the chat
 

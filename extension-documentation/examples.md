@@ -68,9 +68,12 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
   `host.space(caller.id)`, so a lead and its workers share one list.
 - **`host.spawn`** with `chat` set runs each command sandboxed as the space's own commands are. `onOutput` collects
   the output; `onExit` records how it ended and writes a `host.note` that opens the panel.
-- **`panels`**: a Processes tab. `shown` hides it until the space has run something. `render` builds a `list` of
-  processes, each with a status `dot`, an uptime in `since` and a link to its address, plus a `code` view of the
-  selected one's output with `follow: true`. Buttons send `stop`, `restart` and `terminal` actions to `onAction`.
+- **`panels`**: a Processes tab and a `placement: 'popup'` panel for one process's output. `shown` hides the tab
+  until the space has run something. Its `render` builds a `list` of processes, each with a status `dot`, an uptime in
+  `since` and a link to its address; a row's `popup` opens the output panel, a `code` view with `follow: true`. Both
+  send the same `stop`, `restart` and `terminal` actions to one `onAction`.
+- **`onStop`** marks what Kothar's quitting stopped and saves the list; **`onStart`** reads it back, so after a restart
+  the tab lists those processes with **Run again** and one note per space says so. Nothing starts again on its own.
 - **`host.refresh`**, throttled, redraws the panel as output arrives.
 - **`host.storage.dir`** holds each process's log file.
 - **`onChatArchived`** and **`onChatRemoved`** stop a space's processes when it's archived or deleted.

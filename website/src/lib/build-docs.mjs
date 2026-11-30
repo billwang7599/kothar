@@ -1,5 +1,5 @@
 // @ts-check
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -36,13 +36,31 @@ export const DESCRIPTIONS = {
   'reference/agents.md':
     "Give agents tools to call, MCP servers to start, text for their instructions, and a view of the chat's history.",
   'reference/events.md': 'React to chats and turns, answer permission requests, and rewrite messages and replies.',
-  'reference/panels.md': "Add tabs to the right sidebar and actions to a chat's General tab.",
+  'reference/panels.md': "Add tabs to the sidebars, popups and docks over the chat, and actions and a status line to a chat's General tab.",
   'reference/settings.md': 'Give an extension settings the user can change, and a setup step that installs what it needs.',
   'reference/host.md':
     'Every call an extension can make through host - chats, messages, accounts, programs, storage and more.',
   'reference/dependencies.md':
     "optionalDependencies, requires, a setting's requires, host.extensionEnabled, onDependencyChanged, and sharing an API with provides, host.provide and host.use.",
   'reference/types.md': 'The data types extensions receive - chats, spaces, log entries and engine events.',
+}
+
+/**
+ * What's out of step between the extension docs' pages and DESCRIPTIONS: pages with no description, and descriptions
+ * of pages that don't exist. Empty when they match.
+ * @param {string} [docs] the folder to check, extension-documentation/ unless a test passes its own
+ * @param {Record<string, string>} [descriptions]
+ */
+export function descriptionDrift(docs = EXTENSION_DOCS, descriptions = DESCRIPTIONS) {
+  const pages = readdirSync(docs, { recursive: true, encoding: 'utf8' })
+    .map((path) => path.split(sep).join('/'))
+    .filter((path) => path.endsWith('.md') && path !== 'SUMMARY.md')
+  return [
+    ...pages.filter((page) => !descriptions[page]).map((page) => `${page} has no entry in DESCRIPTIONS`),
+    ...Object.keys(descriptions)
+      .filter((page) => !pages.includes(page))
+      .map((page) => `DESCRIPTIONS names ${page}, which doesn't exist`),
+  ]
 }
 
 /**

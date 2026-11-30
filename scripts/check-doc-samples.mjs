@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
+import { descriptionDrift } from '../website/src/lib/build-docs.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const docs = join(root, 'extension-documentation')
@@ -68,6 +69,12 @@ if (drift.length) {
   process.exit(1)
 }
 
+const missing = descriptionDrift()
+if (missing.length) {
+  console.error(`${missing.join('\n')}\nFAIL every extension docs page needs a wiki description in website/src/lib/build-docs.mjs`)
+  process.exit(1)
+}
+
 const dir = mkdtempSync(join(tmpdir(), 'kothar-doc-samples-'))
 try {
   samples.forEach((sample, n) => {
@@ -109,7 +116,7 @@ try {
     console.error(`FAIL ${errors.length} errors in the extension docs' TypeScript samples`)
     process.exit(1)
   }
-  console.log(`ok   ${samples.length} TypeScript samples type-check; ${skipped} marked as excerpts skipped; the icon lists match the renderer`)
+  console.log(`ok   ${samples.length} TypeScript samples type-check; ${skipped} marked as excerpts skipped; the icon lists match the renderer; every page has a description`)
   for (const page of UNCHECKED) console.log(`note ${page} isn't checked yet`)
 } finally {
   rmSync(dir, { recursive: true, force: true })

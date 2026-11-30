@@ -39,8 +39,10 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
 
 - **Engines:** Claude Code, Codex, OpenCode and pi, with saved accounts for each, plus any agent that speaks the
   [Agent Client Protocol](https://agentclientprotocol.com), added in Settings → Engines.
-- **Spaces:** a folder becomes a space. Its lead agent streams replies, tool calls and permission requests. Chats
-  survive a restart, and quitting or crashing loses no queued messages or workers.
+- **Spaces:** a space is a chat with its own folders, files and `AGENTS.md`; a folder is optional. Its lead agent
+  streams replies, tool calls and permission requests. Chats survive a restart, and quitting or crashing loses no
+  queued messages or workers.
+- **Inbox:** every permission request and question waiting on you, from every space and worker, in one popup (⌘⇧I).
 - **Home:** the main chat, a personal assistant that sees every space and can make new ones.
 - **Workers:** a lead runs tasks in parallel, each on its own branch and worktree. Their changes come back with their
   report for you to review.
@@ -84,7 +86,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Account rotation | Switches to your next saved account when one hits its usage limit | No |
 | Pins | Pin messages and find them again in the Pinned tab | No |
 
-Community extensions and themes install from the **Marketplace** (Settings → Extensions → Marketplace → Browse…). It has its own
+Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions). It has its own
 switch there and in Get started, on unless you turn it off; while it's off, it doesn't open and nothing installs from it.
 Each item lists what it uses through the API, Kothar shows that list before you install it, and every community
 extension stays off until you click **Turn on…** in the Marketplace and confirm.
