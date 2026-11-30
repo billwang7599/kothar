@@ -9,7 +9,7 @@ const startsTurn = (entry: ChatEntry) => entry.type === 'user.message' || (entry
 
 // Where the page that ends just before `before` starts: back a page's worth, then on back to the start of that turn
 // so a turn isn't cut in two, unless its start is more than another page's worth back. `to`: start no later than this
-// entry (and its turn), however far back it is.
+// entry (and its turn), however far back it is. Messages a queue logged together at a turn's start stay on one page.
 export function pageStart(entries: readonly ChatEntry[], before: number, to?: number): number {
   const end = Math.max(0, Math.min(before, entries.length))
   let start = end
@@ -27,7 +27,9 @@ export function pageStart(entries: readonly ChatEntry[], before: number, to?: nu
     snapped--
     snapChars += JSON.stringify(entries[snapped]).length
   }
-  return snapped === 0 || startsTurn(entries[snapped]!) ? snapped : start
+  if (snapped > 0 && !startsTurn(entries[snapped]!)) return start
+  while (snapped > 0 && startsTurn(entries[snapped - 1]!) && entries[snapped - 1]!.at === entries[snapped]!.at) snapped--
+  return snapped
 }
 
 // The page of entries that ends just before `before` (the whole log's end by default), and where it starts.
