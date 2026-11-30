@@ -16,13 +16,19 @@ ask before they run.
 
 ## Is there a released build?
 
-Yes. Signed and notarized builds for macOS 13+ on Apple silicon are on
+Yes. Builds for macOS 13+ on Apple silicon are on
 [GitHub Releases](https://github.com/billwang7599/kothar/releases), and
 [this link](https://kothar.sh/download) always downloads the
 newest one. Kothar tells you when a new version is out and installs it only if you click Update; if you click Not now,
 you'll find it in Settings → General → Updates. v0.1.0 came before the updater, so if you have it, download the newest
 release by hand once. You can also
 [run it from source](/docs/getting-started/#run-from-source).
+
+## Where do I report a bug or ask for a feature?
+
+On GitHub: [open an issue](https://github.com/billwang7599/kothar/issues/new/choose) and pick **Report a bug** or
+**Request a feature**. You need a GitHub account. Issues are public, so leave out API keys, tokens and code you can't
+share. Kothar is a work in progress, so reports help.
 
 ## Where does Kothar keep my data?
 

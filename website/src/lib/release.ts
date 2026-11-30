@@ -5,6 +5,7 @@
 
 export const REPO = 'https://github.com/billwang7599/kothar'
 export const RELEASES = `${REPO}/releases`
+export const ISSUES = `${REPO}/issues/new/choose`
 export const DOWNLOAD = '/download'
 
 /** Spread on links to GitHub so they open in a new tab and leave the site open. */

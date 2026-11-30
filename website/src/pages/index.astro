@@ -5,7 +5,7 @@ import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
 import Session from '../components/replay/Session.astro'
 import { sessions } from '../components/replay/sessions'
-import { latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
+import { ISSUES, latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
 import { starIcon } from '../lib/icons'
 import engines from '../assets/home/engines.png'
 import extensions from '../assets/home/extensions.webp'
@@ -169,7 +169,7 @@ const specs: SpecItem[] = [
           to drive them all.
         </p>
         <p>
-          It’s early and it has rough edges. If something breaks or is missing, <a href={`${REPO}/issues`} {...NEW_TAB}>open an issue
+          It’s early and it has rough edges. If something breaks or is missing, <a href={ISSUES} {...NEW_TAB}>open an issue
           on GitHub</a>. The code is source-available, so you can read exactly what it does.
         </p>
         <p>

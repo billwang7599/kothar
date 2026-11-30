@@ -13,8 +13,11 @@ Run Claude Code, Codex, OpenCode and pi side by side, with extensions you write 
   <a href="LICENSE.md"><img alt="Licence: FSL-1.1-ALv2" src="https://img.shields.io/badge/licence-FSL--1.1--ALv2-blue"></a>
 </p>
 
+<p align="center">Kothar is a work in progress, so expect rough edges. Found a bug or want something?
+<a href="https://github.com/billwang7599/kothar/issues/new/choose">Open an issue</a>.</p>
+
 <p align="center">
-  <a href="https://github.com/billwang7599/kothar/releases/latest"><strong>Download for macOS</strong></a> (Apple silicon, signed and notarized)
+  <a href="https://github.com/billwang7599/kothar/releases/latest"><strong>Download for macOS</strong></a> (Apple silicon)
   · <a href="https://kothar.sh">kothar.sh</a>
   · <a href="https://kothar.sh/docs/">Docs</a>
 </p>
@@ -121,8 +124,8 @@ you'd have clicked Approve on all of them anyway. Ctrl+C leaves the turn running
 
 ## Status
 
-Kothar is in early development. [The newest release](https://github.com/billwang7599/kothar/releases/latest) is a
-signed and notarized DMG for Macs with Apple silicon, and Kothar tells you when a new one is out. v0.1.0 had no
+[The newest release](https://github.com/billwang7599/kothar/releases/latest) is a DMG for Macs with Apple silicon,
+and Kothar tells you when a new one is out. v0.1.0 had no
 updater, so if you have it, download the newest release by hand once. It also runs from source, in a browser tab or as the
 desktop app; see [Running from source](CONTRIBUTING.md#running-from-source).
 
@@ -142,8 +145,9 @@ To try a build beside your own Kothar, run it on a throwaway garage:
 
 ## Contributing
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers running from source, the checks,
-the repo layout, design rules and how to add an engine or an extension. The website and user docs live in
+Pull requests are welcome. For bugs and ideas, [open an issue](https://github.com/billwang7599/kothar/issues/new/choose).
+[CONTRIBUTING.md](CONTRIBUTING.md) covers running from source, the checks, the repo layout, design rules and how to add
+an engine or an extension. The website and user docs live in
 [website/](website/README.md).
 
 ## Licence

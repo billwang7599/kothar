@@ -1,0 +1,39 @@
+name: Request a feature
+description: Something you'd like Kothar to do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public, so leave out API keys, tokens, passwords and code you can't share.
+  - type: textarea
+    id: want
+    attributes:
+      label: What you'd like
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What it would help with
+      description: The job you're trying to get done, and what gets in the way today.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Optional. Sketches, links, or how another app does it.
+  - type: input
+    id: version
+    attributes:
+      label: Kothar version
+      placeholder: "0.2.0"
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.5"
+  - type: input
+    id: engine
+    attributes:
+      label: Engine
+      placeholder: Claude Code, Codex, OpenCode, pi, another ACP agent, or not engine-related
