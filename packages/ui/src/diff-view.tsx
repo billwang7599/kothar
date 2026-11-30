@@ -806,7 +806,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
               <div
                 ref={ref}
                 data-goto={i === goToRow || undefined}
-                className={`group/line relative flex min-w-0 ${TONE[line.kind]} ${i === goToRow ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${marked(i) ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${takes ? 'cursor-pointer hover:brightness-125 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}
+                className={`group/line relative flex min-w-0 ${TONE[line.kind]} ${i === goToRow ? `shadow-[inset_3px_0_0_var(--color-accent)] ${line.kind === 'context' ? 'bg-accent/15' : ''}` : ''} ${marked(i) ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${takes ? 'cursor-pointer hover:brightness-125 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}
                 data-line={i}
                 {...(takes && {
                   tabIndex: i === at ? 0 : -1,
