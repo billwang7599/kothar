@@ -23,7 +23,7 @@ On and off apply from the next message.
 | **Memory** | On | Every chat remembers its whole conversation. See [Memory](/docs/memory/). |
 | **Notes** | On | Your Markdown notes, global or per space, in a popup over the chat (⌘⇧N), with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
 | **Plan** | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. You approve, edit or cancel it, and the **Plan** tab ticks off its steps. |
-| **Processes** | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. |
+| **Processes** | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
 | **Reconnect** | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
 | **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. |
 | **Account rotation** | Off | When a turn hits its account's usage limit, switches to the next saved account and carries on. |
