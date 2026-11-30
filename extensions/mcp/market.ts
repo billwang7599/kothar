@@ -2,13 +2,16 @@
 // tool entries), and the user's own servers, each added and managed with the same cards as the Settings page.
 import type { ExtensionContext, ExtensionMarketItem, ExtensionMarketListing, ExtensionMarketSection, ExtensionView } from '@kothar/extension-api'
 import { checkedEntry, type CatalogEntry } from './catalog.ts'
-import { addCard, pageAction, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
+import { appsOf } from './imports.ts'
+import { addCard, importList, newImports, pageAction, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
 import type { ServerConfig } from './store.ts'
 
 // A server the user added by hand, or from an entry the catalog no longer lists, is its own row.
 const OWN = 'server:'
 // The first row: the paste box for a server of the user's own.
 export const ADD_OWN = 'add-own'
+// The offer to import servers from other apps, above it while there's something new and it isn't dismissed.
+export const IMPORT = 'import'
 const ADD_OWN_ITEM: ExtensionMarketItem = {
   id: ADD_OWN,
   name: 'Add your own server',
@@ -77,15 +80,28 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     kind: 'tool',
     items(given, context) {
       listed = given
-      const { store, catalog } = ready(context)
-      return [ADD_OWN_ITEM, ...marketItems(catalog(), store.servers())]
+      const page = ready(context)
+      const fresh = page.imports && !page.imports.dismissed() ? newImports(page) : []
+      const offer: ExtensionMarketItem[] = fresh.length
+        ? [{ id: IMPORT, name: `Import ${fresh.length} server${fresh.length === 1 ? '' : 's'} from ${appsOf(fresh)}?`, description: 'A one-time copy of servers you set up in other apps. Pick which ones.', author: 'You' }]
+        : []
+      return [...offer, ADD_OWN_ITEM, ...marketItems(page.catalog(), page.store.servers())]
     },
     render(item, context) {
       const page = ready(context)
+      // What the last Add or Import made shows under it, so its Sign in or Install is right there.
+      const added = () => (state.justAdded ?? []).flatMap((id) => page.store.servers().filter((server) => server.id === id)).map((server) => serverCard(server, { ...state, open: server.id }, page))
+      if (item === IMPORT) {
+        // This pane is the list itself, open without anyone pressing Review; the shared state stays as it was.
+        return { type: 'stack', children: [...importList({ ...state, importing: state.importing ?? { picked: {} } }, page, false), ...added()] }
+      }
       if (item === ADD_OWN) {
-        // What the last Add made shows under the box, so its Sign in or Install is right there.
-        const added = (state.justAdded ?? []).flatMap((id) => page.store.servers().filter((server) => server.id === id))
-        return { type: 'stack', children: [...pasteBox(state, page), ...added.map((server) => serverCard(server, { ...state, open: server.id }, page))] }
+        const imports: ExtensionView[] = !page.imports
+          ? []
+          : state.importing
+            ? [{ type: 'card', title: 'Import from other apps', open: true, children: importList(state, page) }]
+            : [{ type: 'button', label: 'Import from other apps…', variant: 'ghost', action: { name: 'importOpen' } }]
+        return { type: 'stack', children: [...pasteBox(state, page), ...imports, ...added()] }
       }
       const servers = serversOf(item, page.store.servers())
       const entry = page.catalog().find((e) => e.id === item)
@@ -100,7 +116,8 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     },
     async onAction(action, item, context) {
       const page = ready(context)
-      if (action.name === 'pastePreview') state.justAdded = undefined
+      if (action.name === 'pastePreview' || action.name === 'importOpen') state.justAdded = undefined
+      if (item === IMPORT && (action.name === 'importToggle' || action.name === 'importRun')) state.importing ??= { picked: {} }
       if (action.name === 'pick' || action.name === 'add') {
         const entry = page.catalog().find((e) => e.id === item)
         if (entry && state.adding?.entry !== entry.id) state.adding = { entry: entry.id, auth: entry.auth.kinds[0]! }

@@ -11,6 +11,7 @@ import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
 import { join } from 'node:path'
 import { openClients, type Clients } from './clients.ts'
 import { detectAuth } from './detect.ts'
+import { findImports, openImportChoice, type Found } from './imports.ts'
 import { openInBrowser, openOAuth, type OAuth } from './oauth.ts'
 import { marketSection, withListed } from './market.ts'
 import { relayedName } from './names.ts'
@@ -70,6 +71,23 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     changed: () => host?.refresh(),
     ...(options.fetch && { fetch: options.fetch }),
   })
+  // Servers in Claude Desktop, Claude Code and Cursor, read when a page draws (a few seconds apart at most), never at
+  // session start; and the user's "Don't ask again".
+  let scanned: { at: number; found: Found[] } | undefined
+  const importChoice = openImportChoice(() => store?.dir)
+  const imports = {
+    find() {
+      const now = Date.now()
+      if (!host) return []
+      if (!scanned || now - scanned.at > 5000) {
+        const folders = host.chats().filter((chat) => !chat.parentId && !chat.archived).flatMap((chat) => chat.folders ?? [])
+        scanned = { at: now, found: findImports(host.home, folders) }
+      }
+      return scanned.found
+    },
+    dismissed: () => importChoice.dismissed(),
+    dismiss: () => importChoice.dismiss(),
+  }
   // What an own remote server wants before it answers, asked with the headers the user gave it.
   const detect = (server: ServerConfig) =>
     detectAuth(server.url!, server.transport === 'sse' ? 'sse' : 'http', options.fetch ?? fetch, { ...server.headers, ...store?.secrets(server.id).headers })
@@ -127,7 +145,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     host?.refresh()
   }
   const catalog = () => mergedCatalog(remote)
-  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect })
+  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect, imports })
 
   const spaceIdOf = (chatId: string) => {
     try {

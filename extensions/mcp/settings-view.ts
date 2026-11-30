@@ -6,6 +6,7 @@ import type { ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionTone, 
 import { searched, serverFromEntry, type CatalogEntry } from './catalog.ts'
 import type { Clients, State } from './clients.ts'
 import type { Detected } from './detect.ts'
+import { appsOf, type Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
 import { EXPECTED, kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
@@ -23,6 +24,8 @@ export type PageState = {
   pasteKey?: number
   // The servers the last Add made, for a pane that shows them where they were added (the Marketplace's).
   justAdded?: string[]
+  // The import list while it's open: the servers the user ticked or unticked (the rest follow their default).
+  importing?: { picked: Record<string, boolean> }
   // at: what the message is about (a server's id, 'add', 'paste' or 'pasteDetails'), so it shows beside that action.
   message?: { tone: ExtensionTone; text: string; at: string }
   busy?: string
@@ -39,6 +42,8 @@ export type PageDeps = {
   runtimes?: Pick<Runtimes, 'status' | 'check' | 'recheck' | 'install'>
   // What a remote server the user added wants before it answers (detect.ts).
   detect?: (server: ServerConfig) => Promise<Detected>
+  // Servers set up in Claude Desktop, Claude Code and Cursor, and whether the user said "Don't ask again" (imports.ts).
+  imports?: { find: () => Found[]; dismissed: () => boolean; dismiss: () => void }
 }
 
 const TONES: Record<State, ExtensionTone> = { connected: 'success', starting: 'accent', stopped: 'faint', failed: 'error', 'needs-sign-in': 'warning' }
@@ -106,6 +111,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
 
   children.push({ type: 'divider' })
   children.push({ type: 'heading', text: 'Add a server' })
+  children.push(...importOffer(state, deps))
   children.push(...pasteBox(state, deps))
   children.push({ type: 'search', key: 'catalog', value: state.query, placeholder: 'Search GitHub, Linear, Notion…', action: 'search', label: 'Search the catalog' })
   const adding = state.adding && deps.catalog().find((entry) => entry.id === state.adding!.entry)
@@ -231,6 +237,82 @@ export function pasteBox(state: PageState, deps: Pick<PageDeps, 'store'>): Exten
     ],
   })
   return views
+}
+
+// The servers found in other apps that the user doesn't have yet.
+export const newImports = (deps: Pick<PageDeps, 'store' | 'imports'>) => {
+  const servers = deps.store.servers()
+  return (deps.imports?.find() ?? []).filter((one) => !servers.some((server) => sameServer(one.draft, server)))
+}
+
+// Above the paste box: once, "Import 4 servers from Claude Desktop, Cursor?" with Review and Don't ask again; after
+// that (or with nothing new) a quiet Import from other apps… button; while open, the list itself.
+export function importOffer(state: PageState, deps: Pick<PageDeps, 'store' | 'imports'>): ExtensionView[] {
+  if (!deps.imports) return []
+  if (state.importing) return [{ type: 'card', title: 'Import from other apps', open: true, children: importList(state, deps) }]
+  const fresh = newImports(deps)
+  if (!fresh.length || deps.imports.dismissed()) return [{ type: 'button', label: 'Import from other apps…', variant: 'ghost', action: act('importOpen') }]
+  return [
+    {
+      type: 'row',
+      children: [
+        { type: 'text', small: true, text: `Import ${fresh.length} server${fresh.length === 1 ? '' : 's'} from ${appsOf(fresh)}?` },
+        { type: 'button', label: 'Review…', action: act('importOpen') },
+        { type: 'button', label: 'Don’t ask again', variant: 'ghost', action: act('importDismiss') },
+      ],
+    },
+  ]
+}
+
+// The import list: each server found, ticked unless the user already has it, and Import, Cancel, Don't ask again.
+export function importList(state: PageState, deps: Pick<PageDeps, 'store' | 'imports'>, closes = true): ExtensionView[] {
+  const found = deps.imports?.find() ?? []
+  if (!found.length) {
+    return [
+      { type: 'empty', text: 'No MCP servers found in Claude Desktop, Claude Code or Cursor.' },
+      ...(closes ? [{ type: 'button' as const, label: 'Close', variant: 'ghost' as const, action: act('importClose') }] : []),
+    ]
+  }
+  const servers = deps.store.servers()
+  const picked = state.importing?.picked ?? {}
+  const chosen = found.filter((one) => picked[one.key] ?? !servers.some((server) => sameServer(one.draft, server)))
+  return [
+    {
+      type: 'list',
+      label: 'Servers found',
+      items: found.map((one): ExtensionListItem => {
+        const dup = servers.find((server) => sameServer(one.draft, server))
+        const on = chosen.includes(one)
+        return {
+          key: one.key,
+          label: one.draft.name,
+          dot: on ? 'success' : 'faint',
+          detail: kindOf(one.draft),
+          description: one.draft.transport === 'stdio' ? [one.draft.command, ...(one.draft.args ?? [])].join(' ') : one.draft.url!,
+          badges: [
+            { text: one.app, tone: 'muted' as const, hint: one.file },
+            ...(dup ? [{ text: 'Already added', tone: 'warning' as const, hint: `Same as your ${dup.name}` }] : []),
+          ],
+          button: { label: on ? 'Leave out' : 'Include', action: act('importToggle', one.key) },
+        }
+      }),
+    },
+    {
+      type: 'text',
+      small: true,
+      tone: 'muted',
+      text: 'A one-time copy: Kothar never changes these apps’ files and doesn’t read them again. Environment values and headers are copied too; ones that look like keys go in Kothar’s secrets file, readable only by you.',
+    },
+    {
+      type: 'row',
+      children: [
+        { type: 'button', label: chosen.length === 1 ? 'Import 1 server' : `Import ${chosen.length} servers`, variant: 'primary', disabled: !chosen.length, action: act('importRun') },
+        ...(closes ? [{ type: 'button' as const, label: 'Cancel', variant: 'ghost' as const, action: act('importClose') }] : []),
+        ...(deps.imports && !deps.imports.dismissed() ? [{ type: 'button' as const, label: 'Don’t ask again', variant: 'ghost' as const, action: act('importDismiss') }] : []),
+      ],
+    },
+    { type: 'text', text: OFF_NOTE, small: true, tone: 'muted' },
+  ]
 }
 
 // A local server's runtime, in its card: missing (Install, or Download), installing (what it's doing), or nothing.
@@ -632,6 +714,52 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         await settle(one.server, added)
         // Only the first server's outcome is the message; the others show theirs on their rows.
         if (one !== first) state.message = before
+      }
+      return
+    }
+    case 'importOpen':
+      state.importing = { picked: {} }
+      return
+    case 'importClose':
+      state.importing = undefined
+      return
+    case 'importDismiss':
+      deps.imports?.dismiss()
+      state.importing = undefined
+      return
+    case 'importToggle': {
+      if (!state.importing || !id || !deps.imports) return
+      const one = deps.imports.find().find((f) => f.key === id)
+      if (!one) return
+      const dup = store.servers().some((server) => sameServer(one.draft, server))
+      state.importing.picked[id] = !(state.importing.picked[id] ?? !dup)
+      return
+    }
+    case 'importRun': {
+      if (!state.importing || !deps.imports) return
+      const picked = state.importing.picked
+      const before = store.servers()
+      const chosen = deps.imports.find().filter((one) => picked[one.key] ?? !before.some((server) => sameServer(one.draft, server)))
+      if (!chosen.length) return
+      const made = chosen.map((one) => {
+        const made = serverFromDraft(one.draft, store.servers().map((s) => s.id), host.now())
+        // Kept as where it came from, so the row says so.
+        made.server.publisher = one.app
+        store.put(made.server)
+        if (made.secrets.env || made.secrets.headers) store.setSecrets(made.server.id, made.secrets)
+        return made
+      })
+      state.importing = undefined
+      state.justAdded = made.map((one) => one.server.id)
+      state.open = made[0]!.server.id
+      const unset = made.flatMap((one) => one.unset)
+      const added = `Imported ${made.length === 1 ? `${made[0]!.server.name}` : `${made.length} servers`}.${unset.length ? ` Set ${unset.join(', ')} under their keys.` : ''}`
+      state.message = { tone: 'normal', at: made[0]!.server.id, text: `${added} ${OFF_NOTE}` }
+      host.refresh()
+      for (const one of made) {
+        const kept: PageState['message'] = state.message
+        await settle(one.server, added)
+        if (one !== made[0]) state.message = kept
       }
       return
     }

@@ -45,7 +45,9 @@ config stay untouched. Other folders follow their mode: **Edit in place**, **Wor
 ## Why don't my engine's plugins, hooks or MCP servers load?
 
 Sessions start clean on purpose, so every engine sees exactly what Kothar gives it. Add MCP servers with the
-**MCP servers** extension and skills with **Skills**, and they work on every engine.
+**MCP servers** extension and skills with **Skills**, and they work on every engine. Servers you already set up in
+Claude Desktop, Claude Code or Cursor can be copied over once: see
+[Import from apps you already use](/docs/extensions/#import-from-apps-you-already-use).
 
 ## Why is there a cost on my subscription?
 
