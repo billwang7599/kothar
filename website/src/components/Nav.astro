@@ -1,6 +1,7 @@
 ---
 // The homepage's sticky top bar. It is clear over the blue field at the top of the page and turns to paper with a
-// hairline once the page scrolls under it. The Wiki's header (StarlightHeader.astro) matches it.
+// hairline once the page scrolls under it. The Wiki's header (StarlightHeader.astro) puts the same mark and links in the
+// same places, so keep the two in step.
 import { latestRelease, REPO } from '../lib/release'
 
 const release = latestRelease()
@@ -43,7 +44,9 @@ const release = latestRelease()
     background: var(--field);
     border-bottom-color: transparent;
   }
+  /* Full width, not the page's 1360 px column, like the Wiki's header, which spans the window above its sidebar. */
   .bar {
+    width: calc(100% - 2 * var(--gutter));
     display: flex;
     justify-content: space-between;
     align-items: center;

@@ -74,6 +74,19 @@ header.header {
   background-color: var(--sl-color-black);
   border-bottom: 1px solid var(--sl-color-gray-5);
 }
+/* The homepage nav's inset (its 20 px page margin plus 10 px; 16 px on phones, as Starlight has it), so the mark and
+   links don't move when you go between the homepage and the Wiki. The right side keeps Starlight's padding until the
+   menu button goes away. */
+@media (min-width: 641px) {
+  header.header {
+    padding-inline-start: 30px;
+  }
+}
+@media (min-width: 50rem) {
+  header.header {
+    padding-inline-end: 30px;
+  }
+}
 
 /* Headings: Archivo, heavy and slightly wide; the page title in capitals like the homepage's. */
 .sl-markdown-content :is(h1, h2, h3, h4) {
