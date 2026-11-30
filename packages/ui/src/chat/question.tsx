@@ -26,7 +26,7 @@ function ChoiceMark({ multi, on }: { multi: boolean; on: boolean }) {
   )
 }
 
-export function QuestionCard({ item, chat, connected, send }: { item: QuestionItem } & Omit<PromptProps, 'permission'>) {
+export function QuestionCard({ item, chat, connected, send, space, select, fromWorker }: { item: QuestionItem } & Omit<PromptProps, 'permission'>) {
   const { questions } = item
   const [shown, setShown] = useState(0)
   const [picked, setPicked] = useState<string[][]>(() => questions.map(() => []))
@@ -35,7 +35,9 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
   const [sent, setSent] = useState(false)
   if (sent && !connected) setSent(false)
   const cardRef = useRef<HTMLDivElement>(null)
-  const asking = chat.status === 'waiting'
+  const waiting = chat.status === 'waiting'
+  // A worker's question is answered in its space; its own view only points there, as its permission cards do.
+  const asking = waiting && !space
   const live = asking && connected && !sent
   const question = questions[shown]!
   const otherAt = question.options.length
@@ -150,6 +152,11 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
       )}
       <div className="flex flex-col gap-2">
         <div id={questionId} className="text-body leading-[1.5]">
+          {fromWorker && (
+            <>
+              Worker <strong>{chat.name}</strong>:{' '}
+            </>
+          )}
           {question.question}
         </div>
         <div id={pickId} className="text-sm text-muted" data-pick>
@@ -230,6 +237,15 @@ export function QuestionCard({ item, chat, connected, send }: { item: QuestionIt
           <Button variant="ghost" data-action disabled={!connected || sent} onClick={skip}>
             Skip
           </Button>
+        </div>
+      ) : space && waiting ? (
+        <div className="flex items-center gap-8 text-sm text-muted" data-waiting-in={space.id}>
+          <span className="flex-1">Waiting for an answer in {space.name}</span>
+          {select && (
+            <Button size="small" onClick={() => select(space.id)}>
+              Go to {space.name}
+            </Button>
+          )}
         </div>
       ) : (
         <div className="text-sm text-muted">{unansweredWords(chat.status, 'an answer')}</div>

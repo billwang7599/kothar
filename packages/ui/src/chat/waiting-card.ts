@@ -79,8 +79,15 @@ export function askWords(p: Permission, chat: ChatView): AskWords {
 export const askText = ({ what, code, where }: AskWords) => [what, code, where].filter(Boolean).join(' ')
 
 /** What the live region says for a newly waiting card. */
-export function announcement(entry: { kind: 'permission'; permission: Permission; chat: ChatView; worker?: boolean } | { kind: 'question'; item: Extract<Item, { kind: 'question' }> }) {
-  if (entry.kind === 'question') return `Question: ${entry.item.questions[0]?.question ?? ''}`
+export function announcement(
+  entry:
+    | { kind: 'permission'; permission: Permission; chat: ChatView; worker?: boolean }
+    | { kind: 'question'; item: Extract<Item, { kind: 'question' }>; chat?: ChatView; worker?: boolean },
+) {
+  if (entry.kind === 'question') {
+    const question = entry.item.questions[0]?.question ?? ''
+    return entry.worker && entry.chat ? `Question from worker ${entry.chat.name}: ${question}` : `Question: ${question}`
+  }
   const words = askText(askWords(entry.permission, entry.chat))
   return entry.worker ? `Approval needed for worker ${entry.chat.name}: ${words}` : `Approval needed: ${words}`
 }

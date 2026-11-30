@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ExtensionInfo, ModelLists } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
-import { engineName, listNameOf, type ChatView, type State } from '../state.ts'
+import { engineName, listNameOf, type ChatView, type State, type WorkerRequest } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
 import { PermissionPrompt } from './permission.tsx'
+import { QuestionCard } from './question.tsx'
 import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 type Send = (m: ClientMessage) => void
@@ -114,18 +115,20 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
   )
 }
 
-type WorkerRequest = { chat: ChatView; permission: Parameters<typeof PermissionPrompt>[0]['permission'] }
-
-/** Permission requests from the workers below this chat, answered here. */
+/** Permission requests and questions from the workers below this chat, answered here. */
 export function WorkerRequests({ requests, connected, send }: { requests: WorkerRequest[]; connected: boolean; send: Send }) {
   return (
     <ul
       className="mx-auto mb-8 flex max-h-[50vh] max-w-column flex-col gap-8 overflow-y-auto"
       aria-label="Worker requests"
     >
-      {requests.map(({ chat: below, permission }) => (
-        <li key={`${below.id}-${permission.requestId}`}>
-          <PermissionPrompt permission={permission} chat={below} connected={connected} send={send} fromWorker />
+      {requests.map((r) => (
+        <li key={`${r.chat.id}-${r.kind === 'permission' ? r.permission.requestId : r.question.requestId}`}>
+          {r.kind === 'permission' ? (
+            <PermissionPrompt permission={r.permission} chat={r.chat} connected={connected} send={send} fromWorker />
+          ) : (
+            <QuestionCard item={r.question} chat={r.chat} connected={connected} send={send} fromWorker />
+          )}
         </li>
       ))}
     </ul>

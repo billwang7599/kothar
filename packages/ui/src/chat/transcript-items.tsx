@@ -654,7 +654,7 @@ function ItemBody(props: ItemProps) {
     }
     case 'question': {
       if (item.outcome === 'pending') {
-        return <QuestionCard key={item.requestId} item={item} chat={chat} connected={connected} send={send} />
+        return <QuestionCard key={item.requestId} item={item} {...promptProps} />
       }
       const answerOf = (question: string) => item.answers?.[question]?.join(', ')
       return (

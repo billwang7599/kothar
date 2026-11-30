@@ -1195,6 +1195,39 @@ test("a worker's own view shows where its request waits, with a way to the space
   expect(select).toHaveBeenCalledWith('p1')
 })
 
+test("a worker's question waits in its space, labelled with the worker, and answering it there resolves it", () => {
+  const sent: ClientMessage[] = []
+  const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY] }
+  const asking = worker({ items: [USER, question({ questions: [QUESTIONS[0]!] })] })
+  render(space, (m) => sent.push(m), { chats: [asking] })
+  const inSpace = () => container.querySelector('[aria-label="Worker requests"] [data-question]')
+  expect(inSpace()!.textContent).toContain(`Worker Fix tests: ${FORMAT}`)
+  scrollTo(0)
+  grow(JUMP_BELOW_PX * 3)
+  expect(container.querySelector('[aria-label="Scroll to the question"]')!.className).toContain('text-amber')
+
+  press('2')
+  act(() => buttonNamed('Submit').click())
+  expect(sent.filter((m) => m.type === 'question.respond')).toEqual([
+    { type: 'question.respond', chatId: 's1', requestId: 'q1', answers: { [FORMAT]: ['Detailed'] } },
+  ])
+
+  // Answered (here, in the Inbox or anywhere else), it leaves the space.
+  render(space, () => {}, { chats: [worker({ status: 'running', items: [USER, question({ outcome: 'answered' })] })] })
+  expect(inSpace()).toBeNull()
+})
+
+test("a worker's own view shows where its question waits, with a way to the space instead of Submit", () => {
+  const select = vi.fn()
+  render(worker({ items: [USER, question()] }), () => {}, { chats: [SPACE], select })
+  expect(card()!.textContent).toContain('Waiting for an answer in Space')
+  expect(card()!.hasAttribute('data-waiting-card')).toBe(false)
+  expect(container.querySelector('button[role="radio"]:enabled')).toBeNull()
+  expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Submit')).toBe(false)
+  act(() => buttonNamed('Go to Space').click())
+  expect(select).toHaveBeenCalledWith('p1')
+})
+
 test("a worker without its own choice shows thinking and tool calls the way its space does", () => {
   const steps: Item[] = [tool('done', 'a.txt'), { kind: 'text', text: 'Installing them.' }, tool('done', '', { toolId: 't2' })]
   const sub = worker({ status: 'idle', items: [USER, ...steps, { kind: 'text', text: 'All set' }] })
@@ -1228,6 +1261,11 @@ test("the sidebar shows a space as waiting while a worker below it waits for app
   expect(dot('Space')).toBe('waiting')
   expect(dot('Fix tests')).toBe('waiting')
   nav([SPACE, worker({ status: 'running', items: [USER, pendingTool('allowed')] })])
+  expect(dot('Space')).toBe('idle')
+  // A worker's question counts the same as its permission request.
+  nav([SPACE, worker({ items: [USER, question()] })])
+  expect(dot('Space')).toBe('waiting')
+  nav([SPACE, worker({ status: 'running', items: [USER, question({ outcome: 'answered' })] })])
   expect(dot('Space')).toBe('idle')
 })
 
