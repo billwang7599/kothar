@@ -70,6 +70,12 @@ messages are saved and sent when Kothar starts again.
 - When a turn ends, its steps fold into one row that counts them, such as **8 steps · 2 failed**. Failed steps stay in
   view under the folded row; click the row to see every step.
 - Click a tool call's row to unfold it. The paths inside it open in your editor.
+- A shell command in a reply has a **Run** button, which asks the agent to run it with its usual approvals. In the
+  latest reply, you can tick its open tasks and click **Reply with N ticked**, or press **⌘↩︎** (**Ctrl+Enter**) on a
+  task. For a moment afterwards, Run (or a line under the reply) says **Sent**, **Steered** or **Queued**,
+  whichever happened.
+- **⌘⇧K** (**Alt+Shift+K** on Windows and Linux) goes to the newest reply's first Run button or task. **Enter** runs,
+  **Space** ticks and Tab goes on to the next one.
 - Change any of these keys in **Settings → General → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
 ## Context
