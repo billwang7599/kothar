@@ -69,7 +69,7 @@ messages are saved and sent when Kothar starts again.
   last. The message box and other text fields keep their arrow keys.
 - When a turn ends, its steps fold into one row that counts them, such as **8 steps · 2 failed**. Failed steps stay in
   view under the folded row; click the row to see every step.
-- Click a tool call's row to unfold it. The paths inside it open in your editor.
+- Click a tool call's row to unfold it. The paths inside it are file links (see [In the chat](#in-the-chat)).
 - A shell command in a reply has a **Run** button, which asks the agent to run it with its usual approvals. In the
   latest reply, you can tick its open tasks and click **Reply with N ticked**, or press **⌘↩︎** (**Ctrl+Enter**) on a
   task. For a moment afterwards, Run (or a line under the reply) says **Sent**, **Steered** or **Queued**,
@@ -119,8 +119,11 @@ Its role prompt is editable in **Settings → Agents → Advanced → Prompts**,
 
 ## In the chat
 
-- A path to a file in the chat's folders is a link. Click opens it in your editor (**Settings → General → Open
-  files with**); right-click shows more.
+- A path to a file in the chat's folders is a link. With the Git extension on and the file in one of the chat's git
+  folders, click (or Enter) opens the **Changes** pop-out at that line: its diff if the file changed, or the file
+  itself, marked **No changes**, with **Open in editor**. Otherwise click opens it in your editor (**Settings →
+  General → Open files with**). ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the
+  rest: Changes, your editor, Terminal, Finder and **Copy path**.
 - Images an agent writes as `![caption](path)` show inline.
 - Replies render math with KaTeX, bundled so nothing loads from the web.
 - A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
