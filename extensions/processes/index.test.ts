@@ -461,7 +461,7 @@ describe('the Processes tab', () => {
     expect(rows(await t.panel({ name: 'undo-clear' })).map((r) => r.label)).toEqual(['web'])
   })
 
-  it('lists each process with a status dot, its live uptime and its address', async () => {
+  it('lists each process with a status dot, its live uptime and its address under its name', async () => {
     const t = await start()
     const before = Date.now()
     await t.tool('start_process', { command: 'echo "Local: http://localhost:5173/"; sleep 300', name: 'web' })
@@ -471,7 +471,7 @@ describe('the Processes tab', () => {
       expect.objectContaining({
         label: 'web',
         dot: 'success',
-        link: { text: 'localhost:5173', url: 'http://localhost:5173/' },
+        description: 'localhost:5173',
         selected: false,
       }),
       expect.objectContaining({ label: 'broken', dot: 'error', badges: [expect.objectContaining({ text: 'exit 2' })] }),
@@ -542,9 +542,9 @@ describe('the Processes tab', () => {
     await t.panel({ name: 'open', value: 'p1' })
     // The row opened the popup, which asks for its view, as the window does.
     await t.panel(undefined, undefined, OUTPUT)
-    const stopped = await t.panel({ name: 'stop', value: 'p1' }, undefined, OUTPUT)
+    await t.panel({ name: 'stop', value: 'p1' }, undefined, OUTPUT)
     await until(() => t.made.processes(t.spaceId)[0]?.status === 'stopped')
-    expect(buttons(stopped)).toContain('Restart')
+    await until(() => buttons(t.lastView(t.spaceId, OUTPUT)).includes('Run again'))
     await t.panel({ name: 'restart', value: 'p1' }, undefined, OUTPUT)
     await until(() => (code(t.lastView(t.spaceId, OUTPUT)) as { text?: string } | undefined)?.text?.split('run ').length === 3)
     const [proc] = t.made.processes(t.spaceId)
