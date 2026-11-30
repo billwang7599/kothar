@@ -26,6 +26,14 @@ export function shellCommandOf(language: string | undefined, code: string): stri
 /** The message Run sends: the agent runs it with its own shell tool, so its approvals and Kothar's rules apply. */
 export const runMessage = (command: string) => `Run this command:\n\n${command}`
 
+/** What Run or a ticked reply sends: steered into a running turn, as the composer's Enter does, when the engine takes it. */
+export const replyMessage = (chat: { id: string; status: string; steers?: boolean }, text: string) => ({
+  type: 'chat.send' as const,
+  chatId: chat.id,
+  text,
+  ...(chat.steers === true && chat.status !== 'idle' && { steer: true }),
+})
+
 /** The message that answers a reply's task list with the tasks the user ticked, in the order they were ticked. */
 export const tickedMessage = (tasks: readonly string[]) => `Go ahead with:\n\n${tasks.map((task) => `- ${task}`).join('\n')}`
 

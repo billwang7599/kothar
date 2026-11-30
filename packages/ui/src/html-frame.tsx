@@ -263,14 +263,29 @@ function LinkRequest({ label, url, open, dismiss }: { label: string; url: string
 
 /** What a frame's page asked to send, shown in full under it for the user to send or dismiss: the page can't do either. */
 function SendRequest({ label, text, send, dismiss }: { label: string; text: string; send: () => void; dismiss: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [scrolls, setScrolls] = useState(false)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el) setScrolls(el.scrollHeight > el.clientHeight + 1)
+  }, [text])
+  const lines = text.split('\n').length
   return (
     <div role="group" aria-label={`${label} wants to send a message`} className="flex min-w-0 shrink-0 flex-col gap-6 rounded border bg-raised px-10 py-8 text-sm" data-frame-send>
       <span className="text-muted">{label} wants to send:</span>
-      <Hint text={text} whenCut>
-        <p className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap">
-          {text}
-        </p>
-      </Hint>
+      <div
+        ref={box}
+        className="max-h-[calc(4lh)] min-w-0 overflow-y-auto break-words whitespace-pre-wrap"
+        {...(scrolls && { tabIndex: 0, role: 'region', 'aria-label': 'The whole message' })}
+        data-frame-send-text
+      >
+        {text}
+      </div>
+      {scrolls && (
+        <span className="text-xs text-amber" data-frame-send-more>
+          {lines > 4 ? `${lines} lines. ` : ''}Scroll to read it all before you send it.
+        </span>
+      )}
       <div className="flex flex-wrap gap-8">
         <Button size="small" variant="primary" onClick={send}>
           Send
