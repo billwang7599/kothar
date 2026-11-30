@@ -7,6 +7,9 @@ export const REPO = 'https://github.com/billwang7599/kothar'
 export const RELEASES = `${REPO}/releases`
 export const DOWNLOAD = '/download'
 
+/** Spread on links to GitHub so they open in a new tab and leave the site open. */
+export const NEW_TAB = { target: '_blank', rel: 'noopener' }
+
 export interface Release {
   /** The newest release's DMG. */
   href: string

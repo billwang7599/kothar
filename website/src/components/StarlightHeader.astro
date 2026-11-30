@@ -5,7 +5,7 @@
 // Colours come from theme.css.
 import Search from 'virtual:starlight/components/Search'
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
-import { latestRelease, REPO } from '../lib/release'
+import { latestRelease, NEW_TAB, REPO } from '../lib/release'
 
 const release = latestRelease()
 ---
@@ -17,7 +17,7 @@ const release = latestRelease()
     <span class="theme"><ThemeSelect /></span>
     <nav class="links" aria-label="Site">
       <a class="ul" href="/docs/" aria-current="page">Wiki</a>
-      <a class="ul" href={REPO}>GitHub</a>
+      <a class="ul" href={REPO} {...NEW_TAB}>GitHub</a>
       <a class="dl" href={release.href} data-download>Download</a>
     </nav>
   </div>

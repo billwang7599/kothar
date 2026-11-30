@@ -2,14 +2,14 @@
 // The Wiki's mobile menu footer: the homepage's links (GitHub and Download), since the header hides them on narrow
 // screens.
 import Default from '@astrojs/starlight/components/MobileMenuFooter.astro'
-import { latestRelease, REPO } from '../lib/release'
+import { latestRelease, NEW_TAB, REPO } from '../lib/release'
 
 const release = await latestRelease()
 ---
 
 <nav class="site" aria-label="Site">
   <a href="/">Home</a>
-  <a href={REPO}>GitHub</a>
+  <a href={REPO} {...NEW_TAB}>GitHub</a>
   <a class="dl" href={release.href} data-download>Download for Mac</a>
 </nav>
 <Default />

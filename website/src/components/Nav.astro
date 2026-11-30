@@ -2,7 +2,7 @@
 // The homepage's sticky top bar. It is clear over the blue field at the top of the page and turns to paper with a
 // hairline once the page scrolls under it. The Wiki's header (StarlightHeader.astro) puts the same mark and links in the
 // same places, so keep the two in step.
-import { latestRelease, REPO } from '../lib/release'
+import { latestRelease, NEW_TAB, REPO } from '../lib/release'
 
 const release = latestRelease()
 ---
@@ -12,7 +12,7 @@ const release = latestRelease()
     <a class="mark" href="/#top" aria-label="Kothar, back to top">(K)</a>
     <nav class="links" aria-label="Site">
       <a class="ul" href="/docs/">Wiki</a>
-      <a class="ul" href={REPO}>GitHub</a>
+      <a class="ul" href={REPO} {...NEW_TAB}>GitHub</a>
       <a class="dl" href={release.href} data-download>Download</a>
     </nav>
   </div>

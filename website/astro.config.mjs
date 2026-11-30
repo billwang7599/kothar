@@ -3,7 +3,7 @@ import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
 import starlightLinksValidator from 'starlight-links-validator'
 import { satteri } from '@astrojs/markdown-satteri'
-import { buildSidebar, repoPagesPlugin } from './src/lib/build-docs.mjs'
+import { buildSidebar, newTabPlugin, repoPagesPlugin } from './src/lib/build-docs.mjs'
 
 export default defineConfig({
   // Used for canonical URLs and the sitemap.
@@ -13,7 +13,7 @@ export default defineConfig({
   trailingSlash: 'ignore',
   // No dev toolbar over the pages while working on them.
   devToolbar: { enabled: false },
-  markdown: { processor: satteri({ mdastPlugins: [repoPagesPlugin] }) },
+  markdown: { processor: satteri({ mdastPlugins: [repoPagesPlugin], hastPlugins: [newTabPlugin] }) },
   integrations: [
     starlight({
       title: 'Kothar',
@@ -35,6 +35,8 @@ export default defineConfig({
       components: {
         Header: './src/components/StarlightHeader.astro',
         MobileMenuFooter: './src/components/StarlightMobileMenuFooter.astro',
+        EditLink: './src/components/StarlightEditLink.astro',
+        SocialIcons: './src/components/StarlightSocialIcons.astro',
       },
       // Heading anchors and asides for the repo pages the Build section loads, CONTRIBUTING.md included.
       markdown: { processedDirs: ['..'] },

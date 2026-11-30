@@ -7,7 +7,7 @@ import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/600.css'
 import '../styles/site.css'
 import Nav from '../components/Nav.astro'
-import { REPO, RELEASES } from '../lib/release'
+import { NEW_TAB, REPO, RELEASES } from '../lib/release'
 
 interface Props {
   title: string
@@ -62,8 +62,8 @@ const url = new URL(Astro.url.pathname, Astro.site)
         <span>Source-available under FSL-1.1-ALv2, which becomes Apache 2.0 two years after each release. The extension API is MIT.</span>
         <span class="foot-links">
           <a href="/docs/">Wiki</a>
-          <a href={REPO}>GitHub</a>
-          <a href={RELEASES}>Releases</a>
+          <a href={REPO} {...NEW_TAB}>GitHub</a>
+          <a href={RELEASES} {...NEW_TAB}>Releases</a>
           <a href="/docs/faq/">FAQ</a>
           <a class="top-link" href="#top">Back to top <span aria-hidden="true">↑</span></a>
         </span>

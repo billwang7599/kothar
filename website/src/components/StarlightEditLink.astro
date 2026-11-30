@@ -1,0 +1,30 @@
+---
+// Starlight's "Edit page" link, opening GitHub in a new tab like the site's other GitHub links.
+import { Icon } from '@astrojs/starlight/components'
+import { NEW_TAB } from '../lib/release'
+
+const { editUrl } = Astro.locals.starlightRoute
+---
+
+{
+  editUrl && (
+    <a href={editUrl} class="sl-flex print:hidden" {...NEW_TAB}>
+      <Icon name="pencil" size="1.2em" />
+      {Astro.locals.t('page.editLink')}
+    </a>
+  )
+}
+
+<style>
+  @layer starlight.core {
+    a {
+      gap: 0.5rem;
+      align-items: center;
+      text-decoration: none;
+      color: var(--sl-color-gray-3);
+    }
+    a:hover {
+      color: var(--sl-color-white);
+    }
+  }
+</style>
