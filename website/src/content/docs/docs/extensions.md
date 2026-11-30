@@ -15,6 +15,9 @@ On and off apply from the next message.
 | Extension | Starts | What it does |
 |---|---|---|
 | **Artifacts** | On | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A), and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. |
+| **Browser** | On | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. |
+| **Deep Research** | On | Turns a question into a cited report: a plan you approve, workers that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) lists this space's research or every space's, and reads a finished report in place. A failed or stopped run has **Run again**. |
+| **Git** | On | A **Changes** tab for spaces with git folders: each checkout's branch, the files changed with their diffs, and its pull request if `gh` is signed in. Read only. |
 | **Inspector** | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, workers, retries. |
 | **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. |
 | **Memory** | On | Every chat remembers its whole conversation. See [Memory](/docs/memory/). |
@@ -24,9 +27,6 @@ On and off apply from the next message.
 | **Reconnect** | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
 | **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. |
 | **Account rotation** | Off | When a turn hits its account's usage limit, switches to the next saved account and carries on. |
-| **Browser** | Off | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. |
-| **Deep Research** | Off | Turns a question into a cited report: a plan you approve, workers that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) lists this space's research or every space's, and reads a finished report in place. A failed or stopped run has **Run again**. |
-| **Git** | Off | A **Changes** tab for spaces with git folders: each checkout's branch, the files changed with their diffs, and its pull request if `gh` is signed in. Read only. |
 | **Pins** | Off | Pin messages and find them again in the **Pinned** tab. Agents don't see your pins. |
 
 Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents combine them on their

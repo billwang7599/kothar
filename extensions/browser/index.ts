@@ -282,7 +282,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       'space in the window you last used, its tabs opened in the background so nothing takes focus. When a page needs ' +
       'you (a sign-in, CAPTCHA, payment) or the agent wants to show you something, its tab comes to the front, you do ' +
       'it there, and the agent carries on when you click Done.',
-    enabledByDefault: false,
+    enabledByDefault: true,
     prompts: [
       { id: 'browser', label: 'How to use the browser', text: BROWSER_INSTRUCTIONS, where: 'instructions' },
       { id: 'your-chrome', label: 'Your own Chrome', text: YOUR_CHROME_INSTRUCTIONS, where: 'instructions' },

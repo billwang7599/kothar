@@ -25,8 +25,8 @@ The built-in extensions today:
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Off, a fresh session sees only the latest messages that fit. |
 | Workers | Yes | Leads can hand a task to a worker chat, which reports back when it ends. |
 | Processes | Yes | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. |
-| Browser | No | Agents browse the web in the background with Kothar's own browser tools, one browser per space, on a profile of Kothar's own or in your own Chrome through the Kothar extension. When a page needs you, or the agent wants to show you something, it opens in a window and the agent carries on when you click Done. |
-| Git | No | A Changes tab for spaces with git folders: branches, changed files, diffs and pull requests, kept current while agents work. |
+| Browser | Yes | Agents browse the web in the background with Kothar's own browser tools, one browser per space, on a profile of Kothar's own or in your own Chrome through the Kothar extension. When a page needs you, or the agent wants to show you something, it opens in a window and the agent carries on when you click Done. |
+| Git | Yes | A Changes tab for spaces with git folders: branches, changed files, diffs and pull requests, kept current while agents work. |
 | Account rotation | No | When an account hits its usage limit, switch to the next saved account and carry on. |
 | Notes | Yes | Your own Markdown notes, as in Obsidian, global or per space, in a popup over the chat (⌘⇧N). Agents reach them with tools when you ask. |
 | Artifacts | Yes | What agents make for you, such as pages, small apps, diagrams, documents and code files, kept per space with every version, shown sandboxed beside the chat, and all in a library popup (⌘⇧A). |

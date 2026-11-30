@@ -70,6 +70,9 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Extension | What it does | On by default |
 |---|---|---|
 | Artifacts | Pages, small apps, diagrams and documents agents make, kept per space with every version | Yes |
+| Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
+| Deep Research | Long, multi-source research that ends in a cited report | Yes |
+| Git | A Changes tab with each checkout's branch, diffs and pull request | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
 | Memory | Summaries that let every chat remember its whole conversation | Yes |
@@ -79,9 +82,6 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Reconnect | Carries a turn on when the connection or the engine's service comes back | Yes |
 | Skills | Agent Skills (`SKILL.md` folders) on every engine | Yes |
 | Account rotation | Switches to your next saved account when one hits its usage limit | No |
-| Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | No |
-| Deep Research | Long, multi-source research that ends in a cited report | No |
-| Git | A Changes tab with each checkout's branch, diffs and pull request | No |
 | Pins | Pin messages and find them again in the Pinned tab | No |
 
 Community extensions and themes install from the **Marketplace** (Settings → Extensions → Marketplace → Browse…). It has its own
