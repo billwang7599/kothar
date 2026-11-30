@@ -23,6 +23,10 @@ needed.
 
 With Memory off, a fresh session sees only the latest messages that fit.
 
+Each chat's **General** tab, in the right sidebar, says which mode its memory uses and how many older messages are
+summarized so far, such as "Rolling summary · 32 older messages summarized". Click **Memory** there to open its
+settings.
+
 ## Zoom and date
 
 Agents get two memory tools:

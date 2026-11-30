@@ -60,6 +60,27 @@ const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) 
 
 const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'tree' ? 'tree' : 'rolling')
 
+// Draws the chat's General tab line again (all chats without one); a host without refresh (a test's) skips it.
+const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
+  if (typeof host?.refresh === 'function') host.refresh(chatId)
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** The chat's line in its General tab: the mode, and how many messages its summaries cover. */
+export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
+  if (mode === 'rolling') {
+    return {
+      text: `Rolling summary · ${summarized ? `${plural(summarized, 'older message')} summarized` : 'nothing summarized yet'}`,
+      hint: 'Agents see one summary of the older messages, then the latest ones in full.',
+    }
+  }
+  return {
+    text: `Summary tree · ${summarized ? `${summarized} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
+    hint: 'Agents see older messages as summary lines they can zoom back into.',
+  }
+}
+
 // Options for tests and the bench; Kothar loads the default export.
 export type MemoryExtensionOptions = { debounceMs?: number; retryBaseMs?: number; minChars?: number }
 
@@ -90,7 +111,14 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   const treeOf = (host: ExtensionHost, chatId: string) => {
     let summaries = trees.get(chatId)
     if (!summaries) {
-      summaries = openSummaries(summaryFileOf(host.chatStorage(chatId)))
+      const file = summaryFileOf(host.chatStorage(chatId))
+      summaries = openSummaries({
+        ...file,
+        append(text) {
+          file.append(text)
+          redraw(host, chatId)
+        },
+      })
       const messages = messagesOf(host, chatId)
       if (messages) summaries.drop((summary) => isStale(messages, summary))
       trees.set(chatId, summaries)
@@ -118,6 +146,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       storage.remove(ROLLING_FILE)
     }
     if (compactors) catchUp(host)
+    redraw(host, chatId)
   }
   const touch = (chatId: string) => compactors?.[modeOf(values)].touch(chatId)
 
@@ -146,7 +175,12 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       chat(chatId) {
         const messages = messagesOf(host, chatId)
         if (messages) checkRolling(host, chatId, messages)
-        return messages && { messages, storage: host.chatStorage(chatId) }
+        const storage = host.chatStorage(chatId)
+        const write = (name: string, text: string) => {
+          storage.write(name, text)
+          redraw(host, chatId)
+        }
+        return messages && { messages, storage: { read: (name: string) => storage.read(name), write } }
       },
     }) as NonNullable<typeof compactors>[M]
   }
@@ -277,6 +311,14 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         ].join('\n\n')
       },
     },
+    statusLine(chat, context) {
+      const host = remember(context)
+      const messages = messagesOf(host, chat.id) ?? []
+      const mode = modeOf(context.values)
+      if (mode === 'rolling') return statusLineOf(mode, readRolling(host.chatStorage(chat.id), messages)?.upTo ?? 0, messages.length)
+      const tree = treeOf(host, chat.id)
+      return statusLineOf(mode, messages.filter((message, id) => tree.get(id, 1)?.at === message.at).length, messages.length)
+    },
     settingsView: {
       render(context) {
         remember(context)
@@ -293,7 +335,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     // The old mode's queue is dropped: its summaries aren't used now.
     onSettingsChanged({ key, previous }, context) {
       const host = remember(context)
-      if (key !== 'mode' || !compactors) return
+      if (key !== 'mode') return
+      redraw(host)
+      if (!compactors) return
       reopen(host, previous === 'tree' ? 'tree' : 'rolling')
       catchUp(host)
     },
