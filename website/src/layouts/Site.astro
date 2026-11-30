@@ -1,5 +1,5 @@
 ---
-// Shell for Overview and Features: head and social tags, the self-hosted fonts, the sticky nav, the footer and the
+// Shell for the homepage: head and social tags, the self-hosted fonts, the sticky nav, the footer and the
 // page scripts (site.ts for reveals and smooth jumps, replay.ts for the engine cards, the star count).
 // The look is written down in website/DESIGN.md.
 import '@fontsource-variable/archivo/wdth.css'
@@ -12,9 +12,8 @@ import { REPO, RELEASES } from '../lib/release'
 interface Props {
   title: string
   description: string
-  current: 'overview' | 'features'
 }
-const { title, description, current } = Astro.props
+const { title, description } = Astro.props
 const url = new URL(Astro.url.pathname, Astro.site)
 ---
 
@@ -54,7 +53,7 @@ const url = new URL(Astro.url.pathname, Astro.site)
     </script>
   </head>
   <body>
-    <Nav current={current} />
+    <Nav />
     <main>
       <slot />
     </main>

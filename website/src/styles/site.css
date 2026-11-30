@@ -1,4 +1,4 @@
-/* The marketing pages (Overview, Features): the "specimen" look. A flat muted-blue field, paper and ink, thin paired
+/* The homepage: the "specimen" look. A flat muted-blue field, paper and ink, thin paired
    column lines, numbered sections and an edge-to-edge KOTHAR wordmark. Every token, rule and component here is
    written down in website/DESIGN.md; change the two together. The Wiki gets the same palette from theme.css. */
 
@@ -378,22 +378,6 @@ a {
   border-top: 1px solid rgb(14 16 22 / 0.2);
   font: 400 11px/1.4 var(--mono);
   color: var(--ink-muted);
-}
-
-/* ── Page head (Features) ── */
-.page-head {
-  overflow: hidden;
-  padding: 56px 0 0;
-}
-.page-head h1 {
-  font: 900 clamp(26px, 3.1vw, 46px)/1.02 var(--display);
-  font-stretch: 112%;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
-}
-.page-head .lede {
-  max-width: 36em;
-  margin-top: 16px;
 }
 
 /* ── The wordmark ── */

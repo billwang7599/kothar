@@ -20,7 +20,7 @@
   --sl-color-black: #0e1016;
   --kothar-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* One flat page, like Overview and Features: the sidebar sits on the page colour instead of a tinted panel, and
+  /* One flat page, like the homepage: the sidebar sits on the page colour instead of a tinted panel, and
      every hairline (header, sidebar edge, the sidebar's rail, the mobile contents bar) is the same gray-5 line.
      Starlight's own defaults make the sidebar's edge the page colour, so it vanished in dark. */
   --sl-color-bg-sidebar: var(--sl-color-black);

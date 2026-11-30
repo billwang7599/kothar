@@ -1,9 +1,10 @@
-// Page motion for Overview and Features. The rules are in DESIGN.md, "Motion".
+// Page motion for the homepage. The rules are in DESIGN.md, "Motion".
 //
 // - Reveals: each [data-reveal] block gets .in the first time it scrolls into view, and site.css fades and lifts its
 //   children in (500ms, staggered by --i). Blocks already on screen at load reveal at once.
 // - Smooth jumps: clicks on same-page #links scroll there in 300–600ms (ease-in-out), stopping below the sticky nav
-//   (html's scroll-padding-top). The target then takes focus for keyboards and screen readers.
+//   (html's scroll-padding-top). The target then takes focus for keyboards and screen readers. #top (the (K) mark,
+//   Back to top) scrolls to the top and leaves no hash in the address.
 // - Reduced motion (html.still): no reveals and instant jumps.
 
 const root = document.documentElement
@@ -58,7 +59,8 @@ document.addEventListener('click', (e) => {
   const pad = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0
   const y = target === root ? 0 : target.getBoundingClientRect().top + scrollY - pad
   scrollToY(y)
-  history.pushState(null, '', id === 'top' ? location.pathname : `#${id}`)
+  if (target !== root) history.pushState(null, '', `#${id}`)
+  else if (location.hash) history.pushState(null, '', location.pathname + location.search)
   if (target !== root) {
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
     target.focus({ preventScroll: true })

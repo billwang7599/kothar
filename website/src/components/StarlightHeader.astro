@@ -1,6 +1,6 @@
 ---
-// The Wiki's header, matched to the Overview and Features nav (Nav.astro): the (K) mark, mono capital tabs, GitHub
-// and an ink Download button, plus Starlight's search and theme menu. Colours come from theme.css.
+// The Wiki's header, matched to the homepage's nav (Nav.astro): the (K) mark (to the homepage), mono capital tabs,
+// GitHub and an ink Download button, plus Starlight's search and theme menu. Colours come from theme.css.
 import Search from 'virtual:starlight/components/Search'
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
 import { latestRelease, REPO } from '../lib/release'
@@ -9,10 +9,9 @@ const release = latestRelease()
 ---
 
 <div class="kh">
-  <a class="mark" href="/" aria-label="Kothar overview">(K)</a>
+  <a class="mark" href="/" aria-label="Kothar home">(K)</a>
   <nav class="tabs" aria-label="Site">
-    <a href="/">Overview</a>
-    <a href="/features/">Features</a>
+    <a href="/#features">Features</a>
     <a href="/docs/" aria-current="page">Wiki</a>
   </nav>
   <div class="search print:hidden"><Search /></div>

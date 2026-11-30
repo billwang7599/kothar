@@ -1,6 +1,6 @@
 ---
-// Overview: the specimen homepage. A blue field with the hero, five engine cards replaying scripted sessions and the
-// KOTHAR wordmark; a sheet of five numbered sections; the builder's story on ink. See DESIGN.md.
+// The specimen homepage, the site's one page. A blue field with the hero, five engine cards replaying scripted sessions
+// and the KOTHAR wordmark; the features as six numbered sections; the builder's story on ink. See DESIGN.md.
 import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
 import Session from '../components/replay/Session.astro'
@@ -11,6 +11,7 @@ import engines from '../assets/home/engines.png'
 import extensions from '../assets/home/extensions.webp'
 import approval from '../assets/home/approval.png'
 import worker from '../assets/home/worker.png'
+import context from '../assets/screenshots/context.webp'
 import usage from '../assets/home/usage.webp'
 
 const release = latestRelease()
@@ -43,16 +44,16 @@ const specs: SpecItem[] = [
     where: 'Settings → Built-in extensions',
   },
   {
-    id: 'approvals',
-    tag: 'APR',
+    id: 'spaces',
+    tag: 'SPC',
     n: '03',
-    label: 'Approvals',
-    title: 'Agents work inside a sandboxed folder. Anything outside it waits for you.',
-    body: 'A push, a write somewhere else, a network call: each shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it. The sandbox is macOS’s own.',
-    link: { href: '/docs/permissions/', label: 'Permissions' },
-    img: approval,
-    alt: 'A Bash tool row for git push -u origin fix/double-charge, waiting for approval, above a card asking Allow Bash? with Approve and Deny buttons',
-    where: 'Chat · approval card',
+    label: 'Spaces and memory',
+    title: 'A space for each project, and every chat remembers its whole conversation.',
+    body: 'Replies and tool calls stream in live. Each space keeps its own AGENTS.md and folders in the Context panel, and a chat’s memory carries across restarts.',
+    link: { href: '/docs/spaces/', label: 'Spaces' },
+    img: context,
+    alt: 'A space with a reply streaming in after Read and Grep tool calls, beside the Context panel with its AGENTS.md and folders',
+    where: 'A space · Context panel',
   },
   {
     id: 'workers',
@@ -67,9 +68,21 @@ const specs: SpecItem[] = [
     where: 'Chat · worker report',
   },
   {
+    id: 'approvals',
+    tag: 'APR',
+    n: '05',
+    label: 'Approvals',
+    title: 'Agents work inside a sandboxed folder. Anything outside it waits for you.',
+    body: 'A push, a write somewhere else, a network call: each shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it. The sandbox is macOS’s own.',
+    link: { href: '/docs/permissions/', label: 'Permissions' },
+    img: approval,
+    alt: 'A Bash tool row for git push -u origin fix/double-charge, waiting for approval, above a card asking Allow Bash? with Approve and Deny buttons',
+    where: 'Chat · approval card',
+  },
+  {
     id: 'usage',
     tag: 'USE',
-    n: '05',
+    n: '06',
     label: 'Usage',
     title: 'See what each chat and its workers cost, as the engines report it.',
     body: 'Tokens in and out, cache reads and writes, and cost per chat, with workers on their own line. A subscription is billed its own way, and the popover says so.',
@@ -82,7 +95,7 @@ const specs: SpecItem[] = [
 ]
 ---
 
-<Site title="Kothar: Switch agents. Keep everything." description={facts} current="overview">
+<Site title="Kothar: Switch agents. Keep everything." description={facts}>
   <!-- ───────────── Hero ───────────── -->
   <header class="hero field lines">
     <div class="w intro" data-reveal>
@@ -93,7 +106,7 @@ const specs: SpecItem[] = [
         <a class="btn solid" href={release.href} data-download>Download for Mac</a>
         <a class="btn line" href={REPO}><Fragment set:html={starIcon.replace('<svg', '<svg class="star"')} />Star on GitHub<span class="count" data-stars></span></a>
       </div>
-      <p class="fine" style="--i: 4"><span>macOS 13+ · Apple silicon</span> · <span>signed and notarized</span> · <a href={RELEASES}>all releases</a></p>
+      <p class="fine" style="--i: 4"><span>macOS 13+ · Apple silicon</span> · <a href={RELEASES}>all releases</a></p>
     </div>
 
     <div class="w bench">
@@ -123,10 +136,10 @@ const specs: SpecItem[] = [
     </svg>
   </header>
 
-  <!-- ───────────── Specimen sheet ───────────── -->
-  <div class="sheet lines">
-    <nav class="w toc" aria-label="On this page">
-      <span class="k">Contents</span>
+  <!-- ───────────── Features ───────────── -->
+  <section class="sheet lines" id="features" aria-label="Features">
+    <nav class="w toc" aria-label="Features">
+      <span class="k">Features</span>
       {
         specs.map((s) => (
           <a class="ul" href={`#${s.id}`}>
@@ -134,22 +147,18 @@ const specs: SpecItem[] = [
           </a>
         ))
       }
-      <a class="ul" href="#maker"><b>[06]</b> Who makes this</a>
+      <a class="ul" href="#maker"><b>[07]</b> Who makes this</a>
     </nav>
 
     {specs.map((s) => <Spec spec={s} />)}
-
-    <div class="w all">
-      <a class="more" href="/features/">Every feature, one at a time <span aria-hidden="true">→</span></a>
-    </div>
-  </div>
+  </section>
 
   <!-- ───────────── Closing: who makes this ───────────── -->
   <section class="close inked lines" id="maker" aria-labelledby="maker-h">
     <div class="w story" data-reveal>
       <div class="num" style="--i: 0">
         <span class="k">[MKR]</span>
-        <span class="big" aria-hidden="true">06</span>
+        <span class="big" aria-hidden="true">07</span>
       </div>
       <div class="copy" style="--i: 1">
         <span class="k">Who makes this</span>
@@ -303,10 +312,7 @@ const specs: SpecItem[] = [
 
   /* ── Sheet ── */
   .sheet {
-    padding: 28px 0 0;
-  }
-  .all {
-    padding: 28px 10px 56px;
+    padding: 28px 0 56px;
   }
 
   /* ── Closing ── */
