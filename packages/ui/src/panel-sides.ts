@@ -85,10 +85,9 @@ export const sideOf = (id: string, home: Side = 'right', saved: Saved = current)
 
 /**
  * The movable icons of the open chat: Context, its extension tabs (as the right sidebar has always shown them), and
- * its launchers when the user keeps them at the top (Settings → Appearance; Bottom keeps them as rows above Settings,
- * Hidden drops them).
+ * its launchers.
  */
-export function sideItems(panels: PanelTab[], launchersInRow: boolean, hasChat: boolean): SideItem[] {
+export function sideItems(panels: PanelTab[], hasChat: boolean): SideItem[] {
   const items: SideItem[] = [{ id: 'context', label: 'Context', icon: 'book', kind: 'tab', home: 'right' }]
   for (const p of panels) {
     const id = extensionTabId(p.extension, p.id)
@@ -97,7 +96,7 @@ export function sideItems(panels: PanelTab[], launchersInRow: boolean, hasChat: 
     if (p.placement !== 'popup' && p.tab !== false) {
       if (hasChat) items.push({ id, label: p.title, icon: p.icon, kind: 'tab', home: 'right' })
     }
-    else if (p.launcher && launchersInRow) items.push({ id, label: p.title, icon: p.icon, kind: 'launcher', home: 'left' })
+    else if (p.launcher) items.push({ id, label: p.title, icon: p.icon, kind: 'launcher', home: 'left' })
   }
   return items
 }

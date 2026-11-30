@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
-import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { ExtensionPopup, openFromLauncher, usePanelShortcuts } from './extension-popups.tsx'
 import { openDock, openPopup, resetDocks } from './panel-tab.ts'
 import { reloadShortcuts } from './shortcuts.ts'
 
@@ -64,7 +64,7 @@ const press = (id: string) => act(() => (host.querySelector(`[data-run="${id}"]`
 
 test('a popup opened from its launcher or its keys says so as it asks for its view', () => {
   show()
-  act(() => launcherEntries([research], {}, () => {})[0]!.open())
+  act(() => openFromLauncher(research))
   expect(asked('history')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'deep-research', panel: 'history', opened: true }])
   act(() => openPopup(null))
   press('extension:deep-research/history')
@@ -87,7 +87,7 @@ test('closing with the keys leaves no mark for the next open', () => {
 
 test('a dock opened from its launcher says so; one the extension opens doesn’t', () => {
   show()
-  act(() => launcherEntries([viewer], {}, () => {})[0]!.open())
+  act(() => openFromLauncher(viewer))
   expect(asked('beside')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'viewer', panel: 'beside', opened: true }])
   act(() => openDock(null))
   act(() => openDock('extension:viewer/beside'))

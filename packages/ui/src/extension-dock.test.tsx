@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
-import { launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { openFromLauncher, usePanelShortcuts } from './extension-popups.tsx'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, selectDockChat, showsFor, widenDock } from './panel-tab.ts'
 import { reloadShortcuts } from './shortcuts.ts'
 import { panelKey, type State } from './state.ts'
@@ -188,9 +188,8 @@ test('its shortcut opens and closes it, and its sidebar entry opens it', () => {
   expect(currentDock().open).toBe('extension:artifacts/artifacts')
   act(() => got.handlers['extension:artifacts/artifacts']!())
   expect(currentDock().open).toBeNull()
-  const [entry] = launcherEntries([artifacts, changes], {}, () => {})
-  act(() => entry!.open())
-  act(() => entry!.open())
+  act(() => openFromLauncher(artifacts))
+  act(() => openFromLauncher(artifacts))
   expect(currentDock().open).toBe('extension:artifacts/artifacts')
 })
 
@@ -217,8 +216,7 @@ test('docks are kept per chat, open in front of the right sidebar, and swap with
   // A launcher or shortcut for a dock behind the sidebar brings it to the front instead of closing it.
   selectDockChat('a')
   act(() => panelOverDock(true))
-  const [entry] = launcherEntries([artifacts], {}, () => {})
-  act(() => entry!.open())
+  act(() => openFromLauncher(artifacts))
   expect(currentDock('a')).toMatchObject({ open: 'extension:artifacts/artifacts', panel: false })
 })
 

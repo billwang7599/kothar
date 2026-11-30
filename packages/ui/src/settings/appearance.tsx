@@ -1,30 +1,17 @@
 // Settings → Appearance: the theme and how things show; where file paths show is under Advanced.
 // These live in this window, not the garage.
-import { CHAT_NOUN, Select, Switch } from '../controls.tsx'
-import { LAUNCHER_PLACES, placeLaunchers, useLauncherPlace, type LauncherPlace } from '../launchers.ts'
+import { CHAT_NOUN, Switch } from '../controls.tsx'
 import { showPaths, usePathsShown } from '../paths.ts'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
 import { Appearance } from '../themes.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
-export const LAUNCHER_HINT =
-  'Buttons that open extensions such as Notes and Artifacts. Top makes them icons in the sidebar\'s top row, where you can drag one along the row or onto the right sidebar; Bottom makes them rows above Settings. Hidden or not, each still opens from its shortcut.'
-
 function Display() {
-  const place = useLauncherPlace()
   const steps = useStepsDefault()
   const reports = useReportsDefault()
   return (
     <Section id={ANCHORS.display} title="Display">
-      <SettingRow id={settingAnchor('launchers')} name="Extension launchers" hint={LAUNCHER_HINT}>
-        <Select
-          label="Extension launchers"
-          value={place}
-          options={LAUNCHER_PLACES}
-          onChange={(picked) => placeLaunchers(picked as LauncherPlace)}
-        />
-      </SettingRow>
       <SettingRow
         id={settingAnchor('steps')}
         name="Thinking and tool calls unfolded"

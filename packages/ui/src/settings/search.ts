@@ -114,7 +114,6 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: SSH_HOSTS_ABOUT, advanced: true },
   // Appearance
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
-  { page: 'appearance', anchor: settingAnchor('launchers'), section: 'Display', label: 'Extension launchers', text: 'sidebar buttons notes artifacts top bottom hidden' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
   { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Worker reports unfolded', text: 'fold report' },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },

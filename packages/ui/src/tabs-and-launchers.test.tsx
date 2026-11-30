@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { PanelTab } from '@kothar/core/shared'
 import { ContextPanel, type ContextPanelProps } from './context-panel.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
-import { reloadLaunchers } from './launchers.ts'
 import { gapsFor, HAIRLINE, layout, nearestGap, SLOT, type RowIcon } from './panel-drag.ts'
 import { reloadSides } from './panel-sides.ts'
 import { openPopup } from './panel-tab.ts'
@@ -56,7 +55,6 @@ let host: HTMLDivElement
 beforeEach(() => {
   localStorage.clear()
   reloadSides()
-  reloadLaunchers()
   openPopup(null)
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)

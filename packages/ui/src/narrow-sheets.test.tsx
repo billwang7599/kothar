@@ -6,7 +6,6 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { confirm, ConfirmDialog, Select, SidePanel } from './controls.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
-import { reloadLaunchers } from './launchers.ts'
 import { reloadSides } from './panel-sides.ts'
 import { useSheetEscape } from './sheet.ts'
 import { reloadShortcuts, useShortcuts } from './shortcuts.ts'
@@ -21,7 +20,6 @@ let confirmed: boolean[]
 beforeEach(() => {
   localStorage.clear()
   reloadSides()
-  reloadLaunchers()
   reloadShortcuts()
   picked = []
   confirmed = []

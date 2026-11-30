@@ -9,7 +9,6 @@ import { PermissionPrompt } from './chat/permission.tsx'
 import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
 import { INBOX_ID, INBOX_TARGET, inboxEntries, inboxLabel, openNotice, toggleInbox } from './inbox.ts'
 import { LeftSidebar } from './left-sidebar.tsx'
-import { reloadLaunchers } from './launchers.ts'
 import { deliver } from './notifications.ts'
 import { reloadSides } from './panel-sides.ts'
 import { currentPopup, openPopup } from './panel-tab.ts'
@@ -55,7 +54,6 @@ let sent: ClientMessage[]
 beforeEach(() => {
   localStorage.clear()
   reloadSides()
-  reloadLaunchers()
   reloadShortcuts()
   openPopup(null)
   sent = []
