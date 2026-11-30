@@ -32,6 +32,7 @@ after it cover each group in detail.
 | `statusLine` | One line about the chat in its General tab, such as Memory's mode | [Panels and commands](panels.md#status-line) |
 | `messageActions` | Buttons on each message in the transcript, such as Pin | [Panels and commands](panels.md#message-actions) |
 | `messageDetails` | Folded rows under messages in the transcript, drawn when opened, such as What was sent | [Panels and commands](panels.md#message-details) |
+| `marketplace` | A tab of the Marketplace it fills, Tools or Skills: what it lists, and each row's pane | [Panels and commands](panels.md#a-marketplace-tab) |
 | `noteViews` | Live cards in the transcript, drawn and updated by the extension, such as a research run's progress | [Panels and commands](panels.md#live-cards) |
 | `composerToggles` | Modes in the composer's mode picker, such as Deep research: one at a time, for the next message | [Panels and commands](panels.md#composer-modes) |
 | `chats` | Chats of the extension's own | [Chats](#chats), below |

@@ -408,6 +408,9 @@ function assembleCore(options: {
     extensionInfo,
     settingsViewChanged,
     settingsViewAction,
+    marketView,
+    marketAction,
+    marketUninstall,
     saveExtension,
     runFor,
     checkSetup,
@@ -439,6 +442,7 @@ function assembleCore(options: {
     promptsOf: prompts.infoOf,
     needs: neededBy,
     switchedOn,
+    marketListed: (kind) => marketplace.listedFor(kind),
   })
   const saveChat = ({ info, dir, context }: Chat) => saveChatFile(dir, info, context)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
@@ -1438,6 +1442,10 @@ function assembleCore(options: {
     cancelInstall,
     settingsViewChanged,
     settingsViewAction,
+    marketView,
+    marketAction,
+    marketUninstall,
+    marketListedChanged: () => extensions.filter((extension) => extension.marketplace).forEach(settingsViewChanged),
     setCommunityExtensions,
     marketplaceOn,
     setMarketplace,

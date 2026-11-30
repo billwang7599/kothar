@@ -86,6 +86,8 @@ export function openMarketplace(options: {
   const releases = new Map<string, { at: number; release: Promise<Release> }>()
   // Bytes of release assets by download URL; a tag's assets don't change, so these never go stale.
   const assets = new Map<string, Buffer>()
+  // The tools and skills the catalog listed when last read, for the extensions that fill those tabs.
+  let listedForExtensions: CatalogEntry[] = []
 
   async function download(from: string, max: number, what: string, headers?: Record<string, string>) {
     let response: Response
@@ -192,8 +194,11 @@ export function openMarketplace(options: {
   // The catalog with each entry's latest release, read in parallel; an entry that can't be read says why.
   async function listing(): Promise<MarketEntry[]> {
     const entries = await catalog()
+    listedForExtensions = entries.filter((entry) => entry.kind === 'tool' || entry.kind === 'skill')
     return Promise.all(
       entries.map(async (entry): Promise<MarketEntry> => {
+        // A tool or skill has no release to read: the extension that fills its tab adds it.
+        if (entry.kind === 'tool' || entry.kind === 'skill') return entry
         try {
           if (entry.kind === 'extension') {
             const { release, manifest } = await latestExtension(entry)
@@ -370,6 +375,7 @@ export function openMarketplace(options: {
   return {
     url,
     catalog,
+    listedFor: (kind: 'tool' | 'skill') => listedForExtensions.filter((entry) => entry.kind === kind),
     installLocal,
     listing,
     themes: () => installedThemes().map(({ theme }) => theme),

@@ -130,6 +130,11 @@ export type ProtocolDeps = {
   cancelInstall: (extension: Extension) => void
   settingsViewChanged: (extension: Extension) => void
   settingsViewAction: (extension: Extension, action: ExtensionAction) => Promise<void>
+  marketView: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  marketAction: (extension: Extension, item: string, action: ExtensionAction) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  marketUninstall: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  // The catalog's tools and skills were read again: the extensions filling those tabs list them.
+  marketListedChanged?: () => void
   setCommunityExtensions: (enabled: boolean) => void
   marketplaceOn: () => boolean
   setMarketplace: (enabled: boolean) => void
@@ -399,6 +404,12 @@ export function openProtocol(deps: ProtocolDeps) {
     'extension.settingsView.get': (message) => deps.settingsViewChanged(deps.extensionFor(String(message.extensionId))),
     'extension.settingsView.action': (message) =>
       deps.settingsViewAction(deps.extensionFor(String(message.extensionId)), message.action),
+    'extension.market.view': (message, reply) =>
+      void deps.marketView(deps.extensionFor(String(message.extensionId)), String(message.item)).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
+    'extension.market.action': (message, reply) =>
+      void deps.marketAction(deps.extensionFor(String(message.extensionId)), String(message.item), message.action).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
+    'extension.market.uninstall': (message, reply) =>
+      void deps.marketUninstall(deps.extensionFor(String(message.extensionId)), String(message.item)).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
     'extension.cancelInstall': (message) => deps.cancelInstall(deps.extensionFor(String(message.extensionId))),
     'communityExtensions.setEnabled': (message) => deps.setCommunityExtensions(message.enabled === true),
     'marketplace.setEnabled': (message) => deps.setMarketplace(message.enabled === true),
@@ -430,7 +441,10 @@ export function openProtocol(deps: ProtocolDeps) {
     'marketplace.list': (_message, reply) => {
       if (!deps.marketplaceOn()) return reply({ type: 'marketplace.catalog', error: MARKETPLACE_OFF })
       return void marketplace.listing().then(
-        (entries) => reply({ type: 'marketplace.catalog', entries }),
+        (entries) => {
+          reply({ type: 'marketplace.catalog', entries })
+          deps.marketListedChanged?.()
+        },
         (error) => reply({ type: 'marketplace.catalog', error: messageOf(error) }),
       )
     },

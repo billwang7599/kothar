@@ -40,14 +40,14 @@ The built-in extensions today:
 
 ### Where Memory keeps its summaries, and cleaning up
 
-Memory writes its summaries into each chat's own folder, beside the chat's log, in Kothar's data folder:
+Memory writes its summaries into each chat's own folder, beside the chat's log, in Kothar's main folder:
 
 | Mode (Settings → Extensions → Memory → Older messages) | File |
 |---|---|
-| Rolling summary (the default) | `<data folder>/chats/<chat id>/rolling.json` |
-| Summary tree | `<data folder>/chats/<chat id>/summaries.jsonl` |
+| Rolling summary (the default) | `<main folder>/chats/<chat id>/rolling.json` |
+| Summary tree | `<main folder>/chats/<chat id>/summaries.jsonl` |
 
-On a Mac the data folder is `~/Library/Application Support/Kothar/`. Memory's page in Settings shows the real path, with
+On a Mac the main folder is `~/Library/Application Support/Kothar/`. Memory's page in Settings shows the real path, with
 a copy button and **Show in Finder**, and how much disk each mode's summaries take.
 
 - **Switching modes deletes nothing.** Kothar summarizes every chat in the new mode right away, reusing what that mode
@@ -80,8 +80,8 @@ closes it.
   any notes that still link to it, until you do something else or close the popup.
 - **Add to context** puts the open note in this space's **Context → Files**, so the space's agents get it in full
   from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
-- **Global notes** are in `<data folder>/extensions/notes/<name>.md`. **A space's notes** are in
-  `<data folder>/chats/<space id>/notes/<name>.md`, so they go when the space is deleted. Home keeps no notes of its
+- **Global notes** are in `<main folder>/extensions/notes/<name>.md`. **A space's notes** are in
+  `<main folder>/chats/<space id>/notes/<name>.md`, so they go when the space is deleted. Home keeps no notes of its
   own: it sees global ones.
 - **Agents** get nothing from your notes in their prompts unless you add one to context. When you ask ("put that in my notes", "what did I write
   about X"), they use `search_notes`, `list_notes`, `read_note`, `write_note` and `delete_note`. A note's file is named
@@ -124,7 +124,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   data in the addresses it loads.
 - **Open in browser** opens the file in your default browser, outside Kothar's sandbox, where it can reach the web as any
   local page can.
-- **Files:** a space's artifacts are in `<data folder>/chats/<space id>/artifacts/<name>/`: `v1.html`, `v2.html`…
+- **Files:** a space's artifacts are in `<main folder>/chats/<space id>/artifacts/<name>/`: `v1.html`, `v2.html`…
   (each type with its own extension) and `artifact.json` (title, type, description, versions). They go when the space
   is deleted. Home keeps none.
 - **Agents** make one only when you ask for it ("make an artifact", "make me a page I can open"), and change one only
@@ -222,7 +222,7 @@ Deep Research answers a question from many web sources and writes a report with 
   10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Workers per research** and **Sources per
   research** in its settings lower those limits for every depth (left empty, each depth keeps its own; a number above a
   depth's limit changes nothing for it). Reaching a cap ends the research with a partial report.
-- **Files:** each run's plan, findings and sources are in `<data folder>/extensions/deep-research/runs/<space id>/`, so
+- **Files:** each run's plan, findings and sources are in `<main folder>/extensions/deep-research/runs/<space id>/`, so
   you can check where a claim came from later. They go when the space is deleted.
 - **What it can't check:** some sites refuse plain page fetches, and their findings are dropped. PDFs aren't read.
 
@@ -352,9 +352,17 @@ The **Marketplace** opens in its own window. To open it:
 
 It always opens on **All**.
 
-The window has a search box and filters at the top: **All**, **Themes** or **Extensions**, and **Everything**,
-**Installed** or **Updates available**. Pick an entry in the list to see its details on the right: its versions, its
-release notes, and for an extension, the list of what it uses.
+The window has a search box and filters at the top. The kinds are **All**, **Extensions**, **Tools**, **Themes** and
+**Skills**, and the show filter is **Everything**, **Installed** or **Updates available**. Search looks through every
+kind while **All** is picked. Pick an entry in the list to see its details on the right: its versions, its release
+notes, and for an extension, the list of what it uses.
+
+- **Tools** are MCP servers, from the MCP servers extension's catalog. Adding one there does the same as adding it in
+  **Settings → Extensions → MCP servers**, with the same card: its key or sign-in, **Turn on** and **Test
+  connection**. See [MCP servers](#mcp-servers).
+- **Skills** are your skills library, from the Skills extension, plus any the catalog lists. A listed skill shows its
+  `SKILL.md` before you install it, since agents read that text as written. Once installed it starts on.
+- While the MCP servers or Skills extension is off, its tab says so and has a button to turn it on.
 
 Click **Install**. For an extension, Kothar first shows what the extension says it uses, such as "Runs programs on your
 computer" or "Reads your chats". If you confirm, it downloads the extension from its author's latest GitHub release.

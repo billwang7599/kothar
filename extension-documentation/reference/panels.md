@@ -516,6 +516,58 @@ const steps: ExtensionView = {
 }
 ```
 
+## A Marketplace tab
+
+The Marketplace sorts what can be added into Extensions, Tools, Themes and Skills. Kothar installs extensions and
+themes itself. Tools and Skills come from extensions: `marketplace` fills one of those tabs. MCP servers fills Tools
+from its catalog, and Skills fills Skills from your library. The tab lists rows, and the picked row's pane is a
+[view](#views) the extension draws, so it can add the row however it needs to. That could be a form for a key, a
+sign-in, or a file to read first.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const added = new Set<string>()
+
+export default {
+  marketplace: {
+    kind: 'tool',
+    empty: 'Nothing to add yet.',
+    items: (listed) => [
+      { id: 'weather', name: 'Weather', description: 'Forecasts', installed: added.has('weather') },
+      ...listed.map((entry) => ({ id: entry.id, name: entry.name, author: entry.author, installed: added.has(entry.id) })),
+    ],
+    render: (item) =>
+      added.has(item)
+        ? { type: 'text', text: 'Added. Chats get it from their next message.' }
+        : { type: 'button', label: 'Add', variant: 'primary', action: { name: 'add' } },
+    onAction(action, item) {
+      if (action.name === 'add') added.add(item)
+    },
+    uninstall(item) {
+      added.delete(item)
+    },
+  },
+} satisfies Partial<Extension>
+```
+
+- `kind` is `'tool'` or `'skill'`: the tab it fills.
+- `items(listed, context)` returns the rows (`ExtensionMarketItem`): `id`, `name`, and optionally `description`,
+  `author`, `installed` and a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
+  catalog lists of this kind (`ExtensionMarketListing`: `id`, `name`, `author`, `description`, `repo`, and a skill's
+  `path` in the repo or a tool's `server`), so a catalog entry can be offered without a release of its own.
+- `render(item, context)` draws the picked row's pane, below the name, its state and Uninstall, which Kothar draws. It
+  may be async, for something read over the network first.
+- `onAction(action, item, context)` gets the pane's actions. Kothar draws the pane and the rows again afterwards, and
+  whenever you call `host.refresh()` without a chat.
+- `uninstall(item, context)` backs the Marketplace's own **Uninstall** button, shown on installed rows. Kothar asks the
+  user first. Leave it out if the pane has its own way to remove the row.
+- `empty` is what the tab says when `items` returns nothing, such as where else to add some.
+- While the extension is off, its tab says so and offers to turn it on. Kothar asks for the rows each time the
+  Marketplace opens.
+
+`marketplace` needs `panels` listed in the manifest's `uses`.
+
 ## Commands
 
 `commands` adds actions to a chat's **General** tab. A command is a button with a label. It runs your code and shows

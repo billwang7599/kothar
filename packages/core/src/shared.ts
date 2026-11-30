@@ -10,6 +10,8 @@ import type {
   EngineEvent,
   McpServer,
   ExtensionAction,
+  ExtensionMarketItem,
+  ExtensionMarketKind,
   ExtensionSetting,
   ExtensionTone,
   ExtensionUse,
@@ -22,6 +24,8 @@ import type {
 } from '@kothar/extension-api'
 
 export type {
+  ExtensionMarketItem,
+  ExtensionMarketKind,
   ExtensionModelRole,
   Answers,
   ChatEntry,
@@ -554,6 +558,9 @@ export type ExtensionInfo = {
   setup?: SetupState
   // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be.
   settingsView?: { view?: ExtensionView; error?: string }
+  // The Marketplace tab it fills (Extension.marketplace): its kind always, and its rows while it runs, or why they
+  // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows.
+  market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true }
   loadError?: string
   // It has a chat of its own (Home). A setup can't leave it out of that chat, so setup forms don't list it.
   ownsChat?: boolean
@@ -933,6 +940,11 @@ export type ClientMessage =
   // Draws the extension's settings view again (the page opened), answered with extension.updated.
   | { type: 'extension.settingsView.get'; extensionId: string }
   | { type: 'extension.settingsView.action'; extensionId: string; action: ExtensionAction }
+  // The pane of one row in an extension's Marketplace tab (Extension.marketplace), answered with extension.marketView;
+  // an action on it is answered the same way, and with extension.updated for the tab's rows.
+  | { type: 'extension.market.view'; extensionId: string; item: string }
+  | { type: 'extension.market.action'; extensionId: string; item: string; action: ExtensionAction }
+  | { type: 'extension.market.uninstall'; extensionId: string; item: string }
   // The master switch for community extensions (off by default): while it's off, none loads, whatever its own switch
   // says.
   | { type: 'communityExtensions.setEnabled'; enabled: boolean }
@@ -1100,6 +1112,7 @@ export type CoreMessage =
   | { type: 'market.installFailed'; kind: MarketKind; id: string; error: string }
   | { type: 'market.localInstalled'; path: string; kind: MarketKind; ids: string[] }
   | { type: 'market.localFailed'; path: string; error: string }
+  | { type: 'extension.marketView'; extensionId: string; item: string; view?: ExtensionView; error?: string }
   | { type: 'search.results'; id: number; query: string; hits: SearchHit[] }
   | { type: 'error'; message: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
@@ -1156,16 +1169,22 @@ export const PREVIEW_TOKENS = ['accent', 'bg', 'panel', 'text'] as const satisfi
 export type ThemePreview = Record<'dark' | 'light', Record<(typeof PREVIEW_TOKENS)[number], string>>
 
 export type MarketKind = 'theme' | 'extension'
+// What a catalog entry can be: something Kothar installs itself (MarketKind), or a tool or skill that the extension
+// filling that Marketplace tab adds (ExtensionMarketKind).
+export type CatalogKind = MarketKind | ExtensionMarketKind
 
 // One entry of the marketplace's catalog.json: a pointer to the author's own GitHub repo, whose latest release carries
 // what installs (a theme: <id>.json; an extension: manifest.json and main.mjs).
 export type CatalogEntry = {
   id: string
-  kind: MarketKind
+  kind: CatalogKind
   name: string
   author: string
   description: string
   repo: string
+  // A skill's folder in the repo; a tool's server, read by the extension that adds it.
+  path?: string
+  server?: Record<string, unknown>
 }
 
 // A catalog entry with what its repo's latest release carries, or why that couldn't be read (problem). notes: the start of

@@ -2,7 +2,7 @@
 // manifests. Each check throws, saying why, unless the value has exactly the known fields. The core uses them when it
 // installs or loads; the UI uses checkTheme on a theme it kept in localStorage.
 import type { ExtensionManifest, ExtensionUse } from '@kothar/extension-api'
-import { type CatalogEntry, isExtensionUse, sortUses, THEME_TOKENS, type ThemeFile } from './shared.ts'
+import { type CatalogEntry, type CatalogKind, isExtensionUse, sortUses, THEME_TOKENS, type ThemeFile } from './shared.ts'
 
 export const MAX_THEME_BYTES = 64 * 1024
 
@@ -94,18 +94,28 @@ export const isRepo = (repo: unknown): repo is string => typeof repo === 'string
 
 // Throws, saying why, unless value is a marketplace catalog: { version: 2, entries: CatalogEntry[] } with unique ids per
 // kind.
+const CATALOG_KINDS: readonly CatalogKind[] = ['theme', 'extension', 'tool', 'skill']
+const isCatalogKind = (kind: unknown): kind is CatalogKind => CATALOG_KINDS.includes(kind as CatalogKind)
+// A folder inside a repo: plain names joined by /, never .. or a leading /.
+const isRepoPath = (path: unknown) =>
+  typeof path === 'string' && path.length <= 200 && path.split('/').every((part) => /^[A-Za-z0-9._-]+$/.test(part) && part !== '..' && part !== '.')
+
 export function checkCatalog(value: unknown): CatalogEntry[] {
   const catalog = onlyKeys(value, 'The marketplace catalog', ['entries'], ['version'])
   if (catalog.version !== 2) throw new Error('The marketplace catalog is for another version of Kothar')
   if (!Array.isArray(catalog.entries)) throw new Error('The marketplace catalog entries must be a list')
   const entries = catalog.entries.map((raw, i): CatalogEntry => {
     const what = `Marketplace entry ${i + 1}`
-    const entry = onlyKeys(raw, what, ['id', 'kind', 'name', 'author', 'description', 'repo'])
+    const kindOf = isRecord(raw) ? raw.kind : undefined
+    const extra = kindOf === 'skill' ? ['path'] : kindOf === 'tool' ? ['server'] : []
+    const entry = onlyKeys(raw, what, ['id', 'kind', 'name', 'author', 'description', 'repo'], extra)
     if (!isItemId(entry.id)) throw new Error(`${what} id must be lowercase letters, digits and dashes`)
     // Extensions were mods, and catalogs written then still say "mod".
     const kind = entry.kind === 'mod' ? 'extension' : entry.kind
-    if (kind !== 'theme' && kind !== 'extension') throw new Error(`Marketplace entry "${entry.id}" is a "${entry.kind}"`)
+    if (!isCatalogKind(kind)) throw new Error(`Marketplace entry "${entry.id}" is a "${entry.kind}"`)
     if (!isRepo(entry.repo)) throw new Error(`Marketplace entry "${entry.id}" repo must be owner/name`)
+    if (entry.path !== undefined && !isRepoPath(entry.path)) throw new Error(`Marketplace entry "${entry.id}" path must be a folder in its repo`)
+    if (entry.server !== undefined && !isRecord(entry.server)) throw new Error(`Marketplace entry "${entry.id}" server must be an object`)
     return {
       id: entry.id,
       kind,
@@ -113,6 +123,8 @@ export function checkCatalog(value: unknown): CatalogEntry[] {
       author: text(entry.author, `${what} author`, 60),
       description: text(entry.description, `${what} description`, 200),
       repo: entry.repo,
+      ...(entry.path !== undefined && { path: entry.path as string }),
+      ...(entry.server !== undefined && { server: entry.server as Record<string, unknown> }),
     }
   })
   const keys = entries.map((entry) => `${entry.kind} ${entry.id}`)

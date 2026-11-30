@@ -471,7 +471,7 @@ export type ExtensionHost = {
   // with a short message for the user when it can't (no such folder, the terminal app is missing).
   openTerminal(path: string): Promise<void>
   // Shows a file or folder in Finder (on macOS; the file manager elsewhere), selected. Only inside Kothar's own folders:
-  // the data folder (the garage), the work folder, and each chat's folders, files, work folder and checkouts. Rejects
+  // the main folder, the work folder, and each chat's folders, files, work folder and checkouts. Rejects
   // with a short message for the user otherwise, or when the path doesn't exist.
   reveal(path: string): Promise<void>
   // Opens a file in the user's editor (the one picked in Settings), at line where the editor can. Only inside chatId's
@@ -1232,6 +1232,49 @@ export type ExtensionSettingsView = {
   onAction?(action: ExtensionAction, context: ExtensionContext): void | Promise<void>
 }
 
+// The Marketplace tabs an extension can fill (ExtensionMarketSection): 'tool' for Tools, 'skill' for Skills.
+export type ExtensionMarketKind = 'tool' | 'skill'
+
+// An entry of this kind in the Marketplace's own catalog (kothar-marketplace's catalog.json), handed to items() so the
+// extension can offer it: repo is the author's GitHub repo; path a folder in it (a skill); server what to add (a tool),
+// as the extension reads it. Kothar checks only id, name, author, description and repo.
+export type ExtensionMarketListing = {
+  id: string
+  name: string
+  author: string
+  description: string
+  repo: string
+  path?: string
+  server?: Record<string, unknown>
+}
+
+// One row in the extension's Marketplace tab. installed: the user has it (a tool added, a skill in the library); the
+// Installed filter shows these, and Uninstall shows for them while the section has uninstall. badge: a short word
+// beside the name, such as "Official" or "Off".
+export type ExtensionMarketItem = {
+  id: string
+  name: string
+  description?: string
+  author?: string
+  installed?: boolean
+  badge?: { text: string; tone?: ExtensionTone }
+}
+
+// A tab of the Marketplace that this extension fills, beside Extensions and Themes: what it lists, and the picked row's
+// pane, drawn of the same views as a panel. The pane does the installing (a button, a form, a preview to read first),
+// through onAction; uninstall backs the Marketplace's own Uninstall button, which asks first. items and render are
+// asked while the extension is on, when the Marketplace opens, after an action, and on host.refresh() without a chat;
+// keep items quick and synchronous. While the extension is off, its tab says so and offers to turn it on.
+export type ExtensionMarketSection = {
+  kind: ExtensionMarketKind
+  items(listed: ExtensionMarketListing[], context: ExtensionContext): ExtensionMarketItem[]
+  render(item: string, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
+  onAction?(action: ExtensionAction, item: string, context: ExtensionContext): void | Promise<void>
+  uninstall?(item: string, context: ExtensionContext): void | Promise<void>
+  // What the tab says when items is empty, such as where else to add some.
+  empty?: string
+}
+
 // An action listed in the chat's General tab.
 export type ExtensionCommand = {
   id: string
@@ -1338,6 +1381,8 @@ export type Extension = {
   // used: on the global values and on each space's, as saved (no defaults filled in). What it returns replaces them
   // and the new version is saved. If it throws, the error shows, nothing is saved, and it runs again next launch.
   settingsView?: ExtensionSettingsView
+  // Its tab in the Marketplace (ExtensionMarketSection), such as MCP servers' Tools.
+  marketplace?: ExtensionMarketSection
   settingsVersion?: number
   migrateSettings?(saved: Record<string, unknown>, from: number, where: { spaceId?: string }): Record<string, unknown>
   // One of the extension's global settings changed in Settings, while it's on (and, with an onStart, once that has
@@ -1465,7 +1510,7 @@ export type ExtensionUse =
   // onEvent, onTurnStarted, onTurnCompleted, onStatusChanged, onSessionEnded, onChatCreated, onChatRemoved,
   // onChatArchived, onMessagesRemoved, onSpaceRemoved, onLimitReached, onStart, onStop, onDependencyChanged
   | 'events'
-  // panels, noteViews, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, askUser,
+  // panels, noteViews, marketplace, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, askUser,
   // processes, processAction, processesChanged
   | 'panels'
   // commands, statusLine, messageActions, composerToggles, and host.toggled, setToggle

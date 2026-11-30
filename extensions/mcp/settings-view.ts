@@ -120,7 +120,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   return { type: 'stack', children }
 }
 
-function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): ExtensionView {
+export function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): ExtensionView {
   const { clients, store, host } = deps
   const status = clients.status(server.id)
   const tools = clients.tools(server.id)
@@ -290,7 +290,7 @@ function pickers(server: ServerConfig, host: ExtensionHost): ExtensionView[] {
   return views
 }
 
-function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView {
+export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView {
   const children: ExtensionView[] = [
     { type: 'row', children: [{ type: 'badge', text: `${entry.publisher} · ${entry.official ? 'official' : 'community'}`, tone: entry.official ? 'success' : 'warning' }] },
     { type: 'text', text: entry.description },

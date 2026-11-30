@@ -251,7 +251,7 @@ test('Install from folder in the desktop app opens the picker from ⋯, and a fa
 test('the Marketplace filters are 24 px controls', () => {
   market({})
   const kinds = document.querySelectorAll('[role="group"][aria-label="Kind"] button')
-  expect(kinds.length).toBe(3)
+  expect(kinds.length).toBe(5)
   kinds.forEach((b) => expect(b.className).toContain('h-24'))
 })
 

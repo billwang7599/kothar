@@ -38,10 +38,15 @@ Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
    search, or click **Browse…** in **Settings → Extensions**.
-2. Pick an extension and click **Install**.
+2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
+   them together. Pick an extension and click **Install**.
 3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
    **Community extensions** too if they're off.
 4. Click **Restart**. Extensions load when Kothar starts.
+
+**Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
+extension's Settings page, key or sign-in included. A skill from the catalog shows its `SKILL.md` before you install
+it, and starts on once installed.
 
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.

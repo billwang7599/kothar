@@ -10,6 +10,7 @@ import type {
   InstalledItem,
   MarketEntry,
   MarketKind,
+  CatalogKind,
   ChatEntry,
   ChatInfo,
   ChatState,
@@ -160,6 +161,8 @@ export type State = {
   // marketKey), counted so the same error twice still reads as a new answer.
   catalog?: { entries?: MarketEntry[]; error?: string }
   marketFailures: Record<string, { error: string; count: number }>
+  // The pane of each row in an extension's Marketplace tab, as last drawn, by `${extension id}:${item}`.
+  marketViews: Record<string, { view?: ExtensionView; error?: string }>
   // The master switch for community extensions, and the community extension changes that wait for a restart.
   communityExtensions: boolean
   // The Marketplace's switch: while it's off the Marketplace doesn't open.
@@ -225,6 +228,7 @@ export const initialState: State = {
   groups: [],
   workFolder: { defaultPath: '', canSandbox: true },
   marketFailures: {},
+  marketViews: {},
   communityExtensions: false,
   marketplace: true,
   restart: { changes: [], canRestart: false },
@@ -737,6 +741,10 @@ function reduceAll(state: State, action: Action): State {
       )
       return { ...state, installed: action.items, marketFailures }
     }
+    case 'extension.marketView': {
+      const { extensionId, item, view, error } = action
+      return { ...state, marketViews: { ...state.marketViews, [`${extensionId}:${item}`]: { view, error } } }
+    }
     case 'marketplace.catalog':
       return { ...state, catalog: { entries: action.entries, error: action.error } }
     case 'market.localInstalled':
@@ -961,4 +969,4 @@ export const previewText = (bytes: Uint8Array) =>
   looksBinary(bytes) ? undefined : new TextDecoder().decode(bytes.subarray(0, MAX_PREVIEW_BYTES), { stream: true })
 
 // One key per installable thing: a theme and an extension may share an id.
-export const marketKey = (kind: MarketKind, id: string) => `${kind}:${id}`
+export const marketKey = (kind: CatalogKind, id: string) => `${kind}:${id}`

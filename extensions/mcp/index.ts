@@ -9,6 +9,7 @@ import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHos
 import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
 import { openClients, type Clients } from './clients.ts'
 import { openInBrowser, openOAuth, type OAuth } from './oauth.ts'
+import { marketSection, withListed } from './market.ts'
 import { relayedName } from './names.ts'
 import { pageAction, renderPage, type PageState } from './settings-view.ts'
 import { openStore, type CachedTool, type ServerConfig, type Store } from './store.ts'
@@ -230,6 +231,10 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         context.host.refresh()
       },
     },
+    marketplace: marketSection((listed, context) => {
+      open(context)
+      return { ...pageDeps(), catalog: () => withListed(catalog(), listed) }
+    }),
     panels: [
       {
         id: 'servers',

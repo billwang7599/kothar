@@ -239,10 +239,10 @@ function App() {
   const signedIn = activeAccount?.signedIn ?? engine?.signedIn
 
   const connected = state.connected
-  const { catalog, themes, installed, marketFailures, extensions, localInstall, communityExtensions, marketplace: marketplaceOn } = state
+  const { catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions, marketplace: marketplaceOn } = state
   const market = useMemo(
-    () => ({ catalog, themes, installed, marketFailures, extensions, localInstall, communityExtensions }),
-    [catalog, themes, installed, marketFailures, extensions, localInstall, communityExtensions],
+    () => ({ catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions }),
+    [catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions],
   )
   // What a restart would stop.
   const running = state.chats.filter((c) => c.status !== 'idle').length

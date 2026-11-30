@@ -2,7 +2,7 @@
 // and its setup (checked, installed, cancelled). The core passes in its extensions, settings and chats as plain
 // functions; what's installing and each setup's state are kept here.
 import type { ModelRoles } from './model-roles.ts'
-import type { Extension, ExtensionAction, ExtensionContext, ExtensionRun } from '@kothar/extension-api'
+import type { Extension, ExtensionAction, ExtensionContext, ExtensionMarketKind, ExtensionMarketListing, ExtensionRun } from '@kothar/extension-api'
 import type { Approval } from './approvals.ts'
 import type { Chat } from './chat.ts'
 import type { Settings } from './chat-store.ts'
@@ -41,6 +41,8 @@ export type ExtensionSettingsDeps = {
   switchedOn: (extension: Extension) => boolean
   /** The model roles each extension declares, and why any were left out (model-roles.ts). */
   modelRoles: Pick<ModelRoles, 'of' | 'problems'>
+  /** The Marketplace catalog's tools or skills, as last read, for the extension that fills that tab. */
+  marketListed?: (kind: ExtensionMarketKind) => ExtensionMarketListing[]
 }
 
 export function openExtensionSettings(deps: ExtensionSettingsDeps) {
@@ -80,6 +82,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     const settingsError = [settingsErrors.get(id), deps.modelRoles.problems.get(id)].filter(Boolean).join('. ')
     const modelRoles = deps.isOn(extension) ? deps.modelRoles.of(extension) : []
     const view = settingsViewOf(extension)
+    const market = marketOf(extension)
     const prompts = deps.promptsOf(extension)
     const fixedInstructions =
       !!(extension.instructions || extension.memory?.instructions) && !prompts.some((prompt) => prompt.where === 'instructions')
@@ -99,6 +102,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       settings: declared,
       values,
       ...(view && { settingsView: view }),
+      ...(market && { market }),
       ...(settingsError && { loadError: settingsError }),
       ...(extension.chats?.length && { ownsChat: true }),
       ...(extension.alwaysOn && !community.has(id) && { alwaysOn: true as const }),
@@ -146,8 +150,57 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       return { error: messageOf(error) }
     }
   }
+  // An extension's Marketplace tab: its kind always, its rows only while it runs.
+  const marketOf = (extension: Extension): ExtensionInfo['market'] => {
+    const section = extension.marketplace
+    if (!section) return undefined
+    const about = { kind: section.kind, ...(section.empty && { empty: section.empty }), ...(section.uninstall && { uninstall: true as const }) }
+    if (!isOn(extension)) return about
+    try {
+      const items = section.items(deps.marketListed?.(section.kind) ?? [], contextOf(extension))
+      if (!Array.isArray(items)) throw new Error('A Marketplace section lists its items synchronously')
+      return { ...about, items }
+    } catch (error) {
+      return { ...about, error: messageOf(error) }
+    }
+  }
   const settingsViewChanged = (extension: Extension) => {
-    if (extension.settingsView) broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+    if (extension.settingsView || extension.marketplace) broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+  }
+  const marketSection = (extension: Extension) => {
+    if (!extension.marketplace || !isOn(extension)) throw new Error(`${extension.name} has no Marketplace tab running`)
+    return extension.marketplace
+  }
+  // The pane of one row in the extension's Marketplace tab, drawn now, or why it couldn't be.
+  const marketView = async (extension: Extension, item: string) => {
+    const base = { type: 'extension.marketView' as const, extensionId: extension.id, item }
+    try {
+      return { ...base, view: await marketSection(extension).render(item, contextOf(extension)) }
+    } catch (error) {
+      return { ...base, error: messageOf(error) }
+    }
+  }
+  const marketAction = async (extension: Extension, item: string, action: ExtensionAction) => {
+    const section = marketSection(extension)
+    if (typeof action?.name !== 'string') throw new Error('A Marketplace action needs a name')
+    try {
+      await section.onAction?.(action, item, contextOf(extension))
+    } catch (error) {
+      extensionError(extension, error)
+    }
+    settingsViewChanged(extension)
+    return marketView(extension, item)
+  }
+  const marketUninstall = async (extension: Extension, item: string) => {
+    const section = marketSection(extension)
+    if (!section.uninstall) throw new Error(`${extension.name} can't uninstall from the Marketplace`)
+    try {
+      await section.uninstall(item, contextOf(extension))
+    } catch (error) {
+      extensionError(extension, error)
+    }
+    settingsViewChanged(extension)
+    return marketView(extension, item)
   }
   const settingsViewAction = async (extension: Extension, action: ExtensionAction) => {
     if (!extension.settingsView || (community.has(extension.id) && !isOn(extension))) {
@@ -256,6 +309,9 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     extensionInfo,
     settingsViewChanged,
     settingsViewAction,
+    marketView,
+    marketAction,
+    marketUninstall,
     saveExtension,
     runFor,
     checkSetup,

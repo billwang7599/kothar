@@ -86,6 +86,7 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['messageActions', 'commands'],
   ['messageDetails', 'panels'],
   ['noteViews', 'panels'],
+  ['marketplace', 'panels'],
   ['composerToggles', 'commands'],
   ['settings', 'settings'],
   ['spaceSettings', 'settings'],
