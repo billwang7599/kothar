@@ -159,11 +159,14 @@ export function filesIn(dir: string): string[] {
     } catch {
       return
     }
+    // A folder's own notes come before its sub-folders', so a big sub-folder can't push them past MAX_FILES.
     for (const entry of entries) {
       if (found.length >= MAX_FILES) return
-      if (entry.name.startsWith('.')) continue
-      if (entry.isFile() && /\.md$/i.test(entry.name)) found.push(prefix + entry.name)
-      else if (entry.isDirectory() && depth < MAX_DEPTH && !SKIPPED_DIRS.has(entry.name)) {
+      if (!entry.name.startsWith('.') && entry.isFile() && /\.md$/i.test(entry.name)) found.push(prefix + entry.name)
+    }
+    for (const entry of entries) {
+      if (found.length >= MAX_FILES) return
+      if (!entry.name.startsWith('.') && entry.isDirectory() && depth < MAX_DEPTH && !SKIPPED_DIRS.has(entry.name)) {
         walk(join(at, entry.name), `${prefix}${entry.name}/`, depth + 1)
       }
     }
@@ -172,13 +175,28 @@ export function filesIn(dir: string): string[] {
   return found
 }
 
+// Each note file read lately, by path, with the stat it was read at: a file whose stat hasn't changed isn't read or
+// parsed again, so drawing thousands of notes reads only the ones that changed. Writes change the stat.
+const reads = new Map<string, { stamp: string; parsed: ParsedNote; file: string }>()
+const MAX_READS = 20_000
+
+/** A note file's parsed text, read again only when its size, times or inode changed since the last read. */
+export function parsedAt(path: string, file: string, stat = statSync(path)): ParsedNote {
+  const stamp = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}`
+  const cached = reads.get(path)
+  if (cached && cached.stamp === stamp && cached.file === file) return cached.parsed
+  const parsed = parseNote(readFileSync(path, 'utf8'), file)
+  if (reads.size >= MAX_READS) reads.clear()
+  reads.set(path, { stamp, parsed, file })
+  return parsed
+}
+
 export function notesIn(dir: string, scope: NoteScope, owner: string): Note[] {
   return filesIn(dir).flatMap((file) => {
     const path = join(dir, ...file.split('/'))
     try {
-      const text = readFileSync(path, 'utf8')
       const stat = statSync(path)
-      const { name, description, pinned } = parseNote(text, file)
+      const { name, description, pinned } = parsedAt(path, file, stat)
       const folder = folderOf(file)
       return [
         {
@@ -226,7 +244,7 @@ export function notesFor(host: ExtensionHost, chatId: string): Note[] {
 // Every space that keeps notes, for a change to global notes that reaches them all.
 export const spacesWithNotes = (host: ExtensionHost) => host.chats().filter((chat) => chat.parentId === undefined && hasSpaceNotes(chat))
 
-export const bodyOf = (note: Note) => parseNote(readFileSync(note.path, 'utf8'), note.file).body
+export const bodyOf = (note: Note) => parsedAt(note.path, note.file).body
 
 // A note's body, or nothing if it went meanwhile.
 export const safeBody = (note: Note) => {
@@ -475,16 +493,39 @@ export function frontMatterTags(extra: string[] | undefined): string[] {
   return found
 }
 
+type LinkIndex = { byName: Map<string, number[]>; byFile: Map<string, number[]>; byBase: Map<string, number[]> }
+// The lookup tables resolveLink builds once per list of notes, so resolving every link in a list stays linear.
+const indexes = new WeakMap<Note[], LinkIndex>()
+
+function linkIndexOf(notes: Note[]): LinkIndex {
+  let index = indexes.get(notes)
+  if (index) return index
+  index = { byName: new Map(), byFile: new Map(), byBase: new Map() }
+  const add = (map: Map<string, number[]>, key: string, i: number) => {
+    const list = map.get(key)
+    if (list) list.push(i)
+    else map.set(key, [i])
+  }
+  notes.forEach((note, i) => {
+    const own = note.file.toLowerCase()
+    add(index!.byName, note.name.toLowerCase(), i)
+    add(index!.byFile, own, i)
+    add(index!.byBase, baseOf(own), i)
+  })
+  indexes.set(notes, index)
+  return index
+}
+
 // The note a link names, among the notes a chat reaches: by name or file (letter case aside), this space's first, as
-// the closest note wins in Obsidian. A link may name a file in a sub-folder by its path or by its name alone.
+// the closest note wins in Obsidian. A link may name a file in a sub-folder by its path or by its name alone. The list
+// is indexed on first use, so it mustn't change after.
 export function resolveLink(notes: Note[], target: string): Note | undefined {
   const wanted = target.trim().toLowerCase()
-  const file = `${slugOf(target)}.md`
-  const matches = (note: Note) => {
-    const own = note.file.toLowerCase()
-    return note.name.toLowerCase() === wanted || own === `${wanted}.md` || own === file || baseOf(own) === wanted
-  }
-  return notes.find((note) => note.scope === 'space' && matches(note)) ?? notes.find(matches)
+  const { byName, byFile, byBase } = linkIndexOf(notes)
+  const hits = [...(byName.get(wanted) ?? []), ...(byFile.get(`${wanted}.md`) ?? []), ...(byFile.get(`${slugOf(target)}.md`) ?? []), ...(byBase.get(wanted) ?? [])]
+  if (!hits.length) return undefined
+  hits.sort((a, b) => a - b)
+  return notes[hits.find((i) => notes[i]!.scope === 'space') ?? hits[0]!]
 }
 
 // The notes that link to a note, by name.

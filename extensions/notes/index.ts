@@ -27,7 +27,7 @@ import {
   notesFor,
   noteToDelete,
   oneLine,
-  parseNote,
+  parsedAt,
   relink,
   relinkEverywhere,
   removeNote,
@@ -73,7 +73,9 @@ const NOTE_ACTIONS = ['write', 'keep', 'jump', 'picture', 'link-mention', 'renam
 // Actions the editor sends by itself, such as a save as it closes, which aren't the user moving on.
 const EDITOR_SENT = ['write', 'keep', 'picture']
 // Actions that only change what the list shows, which leave the Undo line and the notice in place.
-const LOOKING = ['search', 'tag', 'tags', 'sort']
+const LOOKING = ['search', 'tag', 'tags', 'sort', 'rows']
+// How many notes a list section draws before a Show all button, so a big folder opens at once; search reaches the rest.
+export const MAX_LISTED = 200
 // A note with this many headings gets an outline to jump by.
 const OUTLINE_MIN_HEADINGS = 3
 // A pasted picture's bytes, base64 (the editor sends at most 10 MB).
@@ -162,6 +164,8 @@ type PopupState = {
   jump?: { key: string; line: number }
   // Every tag shows, not just the most used.
   allTags?: boolean
+  // Each list section draws every note, not just the first MAX_LISTED.
+  allRows?: boolean
   // How many times the popup was opened from its launcher or keys, so each opening's search box starts empty.
   opens?: number
 }
@@ -278,7 +282,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       notes.map((note) => {
         let extra: string[] | undefined
         try {
-          extra = parseNote(readFileSync(note.path, 'utf8'), note.file).extra
+          extra = parsedAt(note.path, note.file).extra
         } catch {
           // Gone meanwhile.
         }
@@ -311,9 +315,18 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       const listed = shown.filter((note) => note.scope === scope && !pinned.includes(note))
       // While a search or a tag finds notes, a section with none of them is left out rather than saying so.
       if (!listed.length && filtered && shown.length) return []
+      const drawn = state.allRows ? listed : listed.slice(0, MAX_LISTED)
       return [
         { type: 'heading', text: title, hint },
-        { type: 'list', label: title, items: listed.map((note) => row(note, state.open, sort, snippet(note), state.query)), empty: filtered ? 'Nothing matches' : empty },
+        { type: 'list', label: title, items: drawn.map((note) => row(note, state.open, sort, snippet(note), state.query)), empty: filtered ? 'Nothing matches' : empty },
+        ...(drawn.length < listed.length
+          ? [
+              {
+                type: 'row' as const,
+                children: [{ type: 'button' as const, label: `Show all ${listed.length.toLocaleString('en-US')}`, variant: 'ghost' as const, action: { name: 'rows', value: true }, hint: 'Or search to find one' }],
+              },
+            ]
+          : []),
       ]
     }
     const query = oneLine(state.query)
@@ -773,6 +786,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           delete state.renaming
           delete state.importing
           delete state.allTags
+          delete state.allRows
           if (state.open) state.quiet = true
         },
         async onAction(action: ExtensionAction, chat, { host }) {
@@ -953,6 +967,9 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             case 'tags':
               if (action.value) state.allTags = true
               else delete state.allTags
+              return
+            case 'rows':
+              state.allRows = !!action.value
               return
             case 'sort': {
               const sort = SORTS.includes(action.value as NoteSort) ? action.value : 'edited'
