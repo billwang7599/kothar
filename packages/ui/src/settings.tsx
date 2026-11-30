@@ -23,7 +23,7 @@ const PAGES = [
     body: (props: PageProps) => (
       <>
         <GeneralPage {...props} />
-        <Section id={ANCHORS.shortcuts} title="Shortcuts" hint="Click an action’s keys, then press new ones." plain>
+        <Section id={ANCHORS.shortcuts} title="Shortcuts" hint="Click an action’s keys, then press new ones. Esc cancels, Delete clears." plain>
           <ShortcutsPage />
         </Section>
       </>

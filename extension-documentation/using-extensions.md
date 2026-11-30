@@ -31,23 +31,23 @@ The built-in extensions today:
 | Account rotation | No | When an account hits its usage limit, switch to the next saved account and carry on. |
 | Notes | Yes | Your own Markdown notes, as in Obsidian, global or per space, in a popup over the chat (⌘⇧N). Agents reach them with tools when you ask. |
 | Artifacts | Yes | What agents make for you, such as pages, small apps, diagrams, documents and code files, kept per space with every version, shown sandboxed beside the chat, and all in a library popup (⌘⇧A). |
-| Plan | Yes | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Deep Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work; the Plan tab ticks steps off as the agent goes. Its page in Settings hides the chip, and can stop requiring a tests step. |
+| Plan | Yes | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Deep Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work; the Plan tab ticks steps off as the agent goes. **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |
 | Reconnect | Yes | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
-| Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. Its page in Settings lists them, each folding out its SKILL.md, with any that agents can't use marked **Invalid** and why, turns each on or off, and imports more from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi, each saying how many skills are new. Skills from GitHub start off, so you can read them first. |
+| Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. Its page in Settings lists them, each folding out its SKILL.md, with any that agents can't use marked **Invalid** and why, turns each on or off, and imports more from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi, each saying how many skills are new. Skills from GitHub start off, so you can read them first. Type `/` at the start of a message to pick a skill that's on: the list filters as you type, ↑ and ↓ move, Enter or Tab picks it, and Esc closes it. On send, the skill's `SKILL.md` goes to the agent with your message, the same on every engine. `/` followed by anything else, such as `/usr/bin`, is sent as you typed it. |
 | Inspector | Yes | A folded **What was sent** row under each of your messages: everything Kothar handed the engine for that turn, labelled. Its **Activity** tab lists what Kothar and extensions did on their own. Its page in Settings sets how many turns each chat keeps. See [Inspector](#inspector). |
 | Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
 | MCP servers | Yes | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in its page in Settings; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory keeps its summaries, and cleaning up
 
-Memory writes its summaries into each chat's own folder, beside the chat's log, in Kothar's data folder:
+Memory writes its summaries into each chat's own folder, beside the chat's log, in Kothar's main folder:
 
 | Mode (Settings → Extensions → Memory → Older messages) | File |
 |---|---|
-| Rolling summary (the default) | `<data folder>/chats/<chat id>/rolling.json` |
-| Summary tree | `<data folder>/chats/<chat id>/summaries.jsonl` |
+| Rolling summary (the default) | `<main folder>/chats/<chat id>/rolling.json` |
+| Summary tree | `<main folder>/chats/<chat id>/summaries.jsonl` |
 
-On a Mac the data folder is `~/Library/Application Support/Kothar/`. Memory's page in Settings shows the real path, with
+On a Mac the main folder is `~/Library/Application Support/Kothar/`. Memory's page in Settings shows the real path, with
 a copy button and **Show in Finder**, and how much disk each mode's summaries take.
 
 - **Switching modes deletes nothing.** Kothar summarizes every chat in the new mode right away, reusing what that mode
@@ -80,8 +80,8 @@ closes it.
   any notes that still link to it, until you do something else or close the popup.
 - **Add to context** puts the open note in this space's **Context → Files**, so the space's agents get it in full
   from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
-- **Global notes** are in `<data folder>/extensions/notes/<name>.md`. **A space's notes** are in
-  `<data folder>/chats/<space id>/notes/<name>.md`, so they go when the space is deleted. Home keeps no notes of its
+- **Global notes** are in `<main folder>/extensions/notes/<name>.md`. **A space's notes** are in
+  `<main folder>/chats/<space id>/notes/<name>.md`, so they go when the space is deleted. Home keeps no notes of its
   own: it sees global ones.
 - **Agents** get nothing from your notes in their prompts unless you add one to context. When you ask ("put that in my notes", "what did I write
   about X"), they use `search_notes`, `list_notes`, `read_note`, `write_note` and `delete_note`. A note's file is named
@@ -124,7 +124,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   data in the addresses it loads.
 - **Open in browser** opens the file in your default browser, outside Kothar's sandbox, where it can reach the web as any
   local page can.
-- **Files:** a space's artifacts are in `<data folder>/chats/<space id>/artifacts/<name>/`: `v1.html`, `v2.html`…
+- **Files:** a space's artifacts are in `<main folder>/chats/<space id>/artifacts/<name>/`: `v1.html`, `v2.html`…
   (each type with its own extension) and `artifact.json` (title, type, description, versions). They go when the space
   is deleted. Home keeps none.
 - **Agents** make one only when you ask for it ("make an artifact", "make me a page I can open"), and change one only
@@ -222,7 +222,7 @@ Deep Research answers a question from many web sources and writes a report with 
   10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Workers per research** and **Sources per
   research** in its settings lower those limits for every depth (left empty, each depth keeps its own; a number above a
   depth's limit changes nothing for it). Reaching a cap ends the research with a partial report.
-- **Files:** each run's plan, findings and sources are in `<data folder>/extensions/deep-research/runs/<space id>/`, so
+- **Files:** each run's plan, findings and sources are in `<main folder>/extensions/deep-research/runs/<space id>/`, so
   you can check where a claim came from later. They go when the space is deleted.
 - **What it can't check:** some sites refuse plain page fetches, and their findings are dropped. PDFs aren't read.
 
@@ -256,7 +256,7 @@ or the address of a remote server (Streamable HTTP, or SSE for an address ending
 - **Off until you turn it on.** A server runs nothing until you switch it on: **Add** says so beside it. A server that runs on your Mac shows the
   exact command and who publishes it (**official**, or **community** for one its maker didn't publish) and asks before
   it's turned on.
-- **Keys** (API keys and tokens) are kept in `extensions/mcp/secrets.json` in your garage, readable by you only. They're
+- **Keys** (API keys and tokens) are kept in `extensions/mcp/secrets.json` in Kothar's main folder, readable by you only. They're
   never written to settings, never shown in full (only their last four characters) and never put in the Activity or the
   Inspector: anything that holds one shows `[secret]`.
 - **Signing in.** A remote server that uses sign-in (Notion, Sentry, Figma and Vercel, or Linear, Atlassian, Stripe and
@@ -352,9 +352,20 @@ The **Marketplace** opens in its own window. To open it:
 
 It always opens on **All**.
 
-The window has a search box and filters at the top: **All**, **Themes** or **Extensions**, and **Everything**,
-**Installed** or **Updates available**. Pick an entry in the list to see its details on the right: its versions, its
-release notes, and for an extension, the list of what it uses.
+The window has a search box and filters at the top. The kinds are **All**, **Extensions**, **Tools**, **Themes** and
+**Skills**, and the show filter is **Everything**, **Installed** or **Updates available**. Search looks through every
+kind while **All** is picked. Pick an entry in the list to see its details on the right: its versions, its release
+notes, and for an extension, the list of what it uses.
+
+- **Tools** are MCP servers, from the MCP servers extension's catalog. Adding one there does the same as adding it in
+  **Settings → Extensions → MCP servers**, with the same card: its key or sign-in, **Turn on** and **Test
+  connection**. See [MCP servers](#mcp-servers).
+- **Skills** are your skills library, from the Skills extension, then a small catalog of well-known skills that
+  Kothar ships (PDF, Word, spreadsheets, slides, web app testing, debugging and others, each from its author's GitHub
+  repo, pinned to a commit Kothar checked, under a licence anyone may use), plus any the Marketplace's catalog lists.
+  A listed skill shows its `SKILL.md`, licence and source before you install it, since agents read that text as
+  written. Once installed it starts on. Nothing is downloaded until you open a skill or install it.
+- While the MCP servers or Skills extension is off, its tab says so and has a button to turn it on.
 
 Click **Install**. For an extension, Kothar first shows what the extension says it uses, such as "Runs programs on your
 computer" or "Reads your chats". If you confirm, it downloads the extension from its author's latest GitHub release.
@@ -392,7 +403,7 @@ the versions, anything it now also uses (such as running programs), and a link t
 The same goes for files changed any other way, such as `main.mjs` edited on disk: at the next start Kothar doesn't run
 it, turns it off and says why on its row. Reinstalling a local extension with the same files keeps it on.
 
-Kothar keeps this record as plain files in your garage:
+Kothar keeps this record as plain files in its main folder:
 
 - `community/approvals.json`: for each extension you turned on, the version, what it uses and the sha256 of its
   `manifest.json` and `main.mjs`.
@@ -416,7 +427,7 @@ your extension, build it again and press **Reinstall** to copy it again, then re
 ### Uninstall
 
 Click **Uninstall** on the extension's row in **Settings → Extensions**, or on its entry in the Marketplace. Kothar
-deletes the extension's code. Files the extension saved for itself stay in your garage, in `extensions/<id>/`.
+deletes the extension's code. Files the extension saved for itself stay in Kothar's main folder, in `extensions/<id>/`.
 
 ## The risks
 

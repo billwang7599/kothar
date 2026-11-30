@@ -10,6 +10,7 @@ import type {
   InstalledItem,
   MarketEntry,
   MarketKind,
+  CatalogKind,
   ChatEntry,
   ChatInfo,
   ChatState,
@@ -18,6 +19,7 @@ import type {
   StatusLineInfo,
   MessageActionInfo,
   MessageDetailInfo,
+  FileOpenerInfo,
   NoteViewInfo,
   ComposerToggleInfo,
   ContextItem,
@@ -39,6 +41,7 @@ import type {
   SearchHit,
   ThemeFile,
   ToolKind,
+  ToolFrameRef,
   WorkFolder,
   ChatWait,
   UsageTotals,
@@ -81,6 +84,8 @@ export type Item =
       output: string
       // Pictures the result carried, saved in the chat's folder: their paths.
       images?: string[]
+      // The page an extension showed under the call, such as an MCP App.
+      frame?: ToolFrameRef
       permission?: Permission
     }
   | ({ kind: 'permission' } & Permission)
@@ -160,6 +165,8 @@ export type State = {
   // marketKey), counted so the same error twice still reads as a new answer.
   catalog?: { entries?: MarketEntry[]; error?: string }
   marketFailures: Record<string, { error: string; count: number }>
+  // The pane of each row in an extension's Marketplace tab, as last drawn, by `${extension id}:${item}`.
+  marketViews: Record<string, { view?: ExtensionView; error?: string }>
   // The master switch for community extensions, and the community extension changes that wait for a restart.
   communityExtensions: boolean
   // The Marketplace's switch: while it's off the Marketplace doesn't open.
@@ -198,6 +205,7 @@ export type ExtensionUi = {
   messageDetails?: MessageDetailInfo[]
   toggles?: ComposerToggleInfo[]
   noteViews?: NoteViewInfo[]
+  fileOpener?: FileOpenerInfo
   stale?: true
 }
 
@@ -225,6 +233,7 @@ export const initialState: State = {
   groups: [],
   workFolder: { defaultPath: '', canSandbox: true },
   marketFailures: {},
+  marketViews: {},
   communityExtensions: false,
   marketplace: true,
   restart: { changes: [], canRestart: false },
@@ -301,6 +310,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
               ...(entry.images?.some((image) => image.path) && {
                 images: entry.images.flatMap((image) => (image.path ? [image.path] : [])),
               }),
+              ...(entry.frame && { frame: entry.frame }),
             }
           : i,
       )
@@ -440,10 +450,15 @@ const askedUser = (item: Item) =>
   (item.kind === 'permission' && !item.auto) ||
   (item.kind === 'tool' && !!item.permission && !item.permission.auto)
 
-const carded = (item: Item) => item.kind === 'note' && (item.card !== undefined || item.view !== undefined)
+const carded = (item: Item) =>
+  (item.kind === 'note' && (item.card !== undefined || item.view !== undefined)) || (item.kind === 'tool' && item.frame !== undefined)
 
 /** Whether a step failed: a tool call that ended in an error. */
-export const failedStep = (item: Item) => item.kind === 'tool' && item.state === 'error'
+/** A step refused by a permission answer (the user, a rule or the sandbox): it reads as Denied, not as a failure. */
+export const deniedStep = (item: Item) =>
+  (item.kind === 'tool' && item.permission?.outcome === 'denied') || (item.kind === 'permission' && item.outcome === 'denied')
+/** A tool call that really failed; a denied one doesn't count. */
+export const failedStep = (item: Item) => item.kind === 'tool' && item.state === 'error' && !deniedStep(item)
 
 /** The key a live transcript card's view is kept under in state.detailViews (beside message details'). */
 export const noteViewKey = (chatId: string, extension: string, view: string, key: string) => `${chatId}/note/${extension}/${view}/${key}`
@@ -657,7 +672,7 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, contexts, ...(chatId === state.selectedId && { context: { chatId, items } }) }
     }
     case 'chat.extensions': {
-      const { chatId, panels, commands, statusLines, messageActions, messageDetails, toggles, noteViews } = action
+      const { chatId, panels, commands, statusLines, messageActions, messageDetails, toggles, noteViews, fileOpener } = action
       const extensionUi = {
         chatId,
         panels,
@@ -667,6 +682,7 @@ function reduceAll(state: State, action: Action): State {
         ...(messageDetails && { messageDetails }),
         ...(toggles && { toggles }),
         ...(noteViews && { noteViews }),
+        ...(fileOpener && { fileOpener }),
       }
       const extensionUis = { ...state.extensionUis, [chatId]: extensionUi }
       return { ...state, extensionUis, ...(chatId === state.selectedId && { extensionUi }) }
@@ -737,6 +753,10 @@ function reduceAll(state: State, action: Action): State {
       )
       return { ...state, installed: action.items, marketFailures }
     }
+    case 'extension.marketView': {
+      const { extensionId, item, view, error } = action
+      return { ...state, marketViews: { ...state.marketViews, [`${extensionId}:${item}`]: { view, error } } }
+    }
     case 'marketplace.catalog':
       return { ...state, catalog: { entries: action.entries, error: action.error } }
     case 'market.localInstalled':
@@ -763,9 +783,12 @@ function reduceAll(state: State, action: Action): State {
     case 'extension.chat.open':
     // Kept by the file link cache, so a check's answer re-renders only the messages that asked.
     case 'files.checked':
+    case 'file.shown':
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
     case 'context.reply':
+    case 'toolFrame':
+    case 'toolFrame.reply':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }
@@ -961,4 +984,4 @@ export const previewText = (bytes: Uint8Array) =>
   looksBinary(bytes) ? undefined : new TextDecoder().decode(bytes.subarray(0, MAX_PREVIEW_BYTES), { stream: true })
 
 // One key per installable thing: a theme and an extension may share an id.
-export const marketKey = (kind: MarketKind, id: string) => `${kind}:${id}`
+export const marketKey = (kind: CatalogKind, id: string) => `${kind}:${id}`

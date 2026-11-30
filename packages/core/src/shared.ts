@@ -10,6 +10,8 @@ import type {
   EngineEvent,
   McpServer,
   ExtensionAction,
+  ExtensionMarketItem,
+  ExtensionMarketKind,
   ExtensionSetting,
   ExtensionTone,
   ExtensionUse,
@@ -22,6 +24,9 @@ import type {
 } from '@kothar/extension-api'
 
 export type {
+  ToolFrameRef,
+  ExtensionMarketItem,
+  ExtensionMarketKind,
   ExtensionModelRole,
   Answers,
   ChatEntry,
@@ -39,6 +44,18 @@ export type {
   ChatUsage,
   PanelIcon,
 } from '@kothar/extension-api'
+
+// A tool call's page as the window draws it: the extension's ToolFrame, with the call's input and the result the page gets.
+export type ToolFramePage = {
+  html: string
+  label: string
+  extension: string
+  input: Record<string, unknown>
+  result: unknown
+  tool: { name: string; description?: string; inputSchema?: Record<string, unknown> }
+  csp?: { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }
+  border?: boolean
+}
 
 // Every icon a panel can wear (ExtensionPanel.icon); the UI draws each one.
 export const PANEL_ICONS = [
@@ -554,6 +571,9 @@ export type ExtensionInfo = {
   setup?: SetupState
   // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be.
   settingsView?: { view?: ExtensionView; error?: string }
+  // The Marketplace tab it fills (Extension.marketplace): its kind always, and its rows while it runs, or why they
+  // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows.
+  market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true }
   loadError?: string
   // It has a chat of its own (Home). A setup can't leave it out of that chat, so setup forms don't list it.
   ownsChat?: boolean
@@ -767,6 +787,9 @@ export type PanelTab = {
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
   tab?: false
 }
+// The extension that shows a chat's file links in one of its popups (ExtensionFileOpener): its label says what a click
+// does.
+export type FileOpenerInfo = { extension: string; panel: string; label: string }
 // One of an extension's live transcript cards (ExtensionNoteView) the chat can draw now.
 export type NoteViewInfo = { extension: string; id: string }
 export type CommandInfo = { extension: string; id: string; label: string; hint?: string }
@@ -892,6 +915,10 @@ export type ClientMessage =
   | { type: 'extension.message.action'; chatId: string; extension: string; action: string; entry: number }
   // Draws one of an extension's message details for the message at entry; replies with extension.detail.
   | { type: 'extension.detail.get'; chatId: string; extension: string; detail: string; entry: number }
+  // A tool call's page (ToolFrameRef.id), and a request its page made (the MCP Apps tools/call or resources/read), each
+  // answered to its sender with toolFrame or toolFrame.reply. approved: the user allowed it under the page.
+  | { type: 'toolFrame.get'; chatId: string; frame: string }
+  | { type: 'toolFrame.request'; chatId: string; frame: string; requestId: string; method: string; params?: unknown; approved?: boolean }
   | { type: 'extension.noteView.get'; chatId: string; extension: string; noteView: string; key: string }
   | { type: 'extension.noteView.action'; chatId: string; extension: string; noteView: string; key: string; action: ExtensionAction }
   // One of an extension's composer toggles, turned on or off in the chat.
@@ -933,6 +960,11 @@ export type ClientMessage =
   // Draws the extension's settings view again (the page opened), answered with extension.updated.
   | { type: 'extension.settingsView.get'; extensionId: string }
   | { type: 'extension.settingsView.action'; extensionId: string; action: ExtensionAction }
+  // The pane of one row in an extension's Marketplace tab (Extension.marketplace), answered with extension.marketView;
+  // an action on it is answered the same way, and with extension.updated for the tab's rows.
+  | { type: 'extension.market.view'; extensionId: string; item: string }
+  | { type: 'extension.market.action'; extensionId: string; item: string; action: ExtensionAction }
+  | { type: 'extension.market.uninstall'; extensionId: string; item: string }
   // The master switch for community extensions (off by default): while it's off, none loads, whatever its own switch
   // says.
   | { type: 'communityExtensions.setEnabled'; enabled: boolean }
@@ -980,7 +1012,8 @@ export type ClientMessage =
   | { type: 'files.check'; chatId: string; paths: string[] }
   // Opens a path files.checked found: with the editor in settings (at line and col where it can), with the system's
   // default app ('app', for a picture), or a terminal at its folder. Errors come back as an error toast.
-  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' }
+  // 'viewer': the chat's file opener (FileOpenerInfo) shows it, replying file.shown; if it doesn't, the editor opens it.
+  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' }
   // 'system' for the system's default app, 'custom' for command, or one of WorkFolder.editors by id.
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
@@ -1065,9 +1098,14 @@ export type CoreMessage =
       toggles?: ComposerToggleInfo[]
       // Absent: none.
       noteViews?: NoteViewInfo[]
+      // Absent: links open in the editor.
+      fileOpener?: FileOpenerInfo
     }
   | { type: 'extension.panel'; chatId: string; extension: string; panel: string; view?: ExtensionView; error?: string }
   | { type: 'extension.detail'; chatId: string; extension: string; detail: string; entry: number; view?: ExtensionView; error?: string }
+  | { type: 'toolFrame'; chatId: string; frame: string; page?: ToolFramePage; error?: string }
+  // ask: the request needs the user's leave first (ToolFrameReply).
+  | { type: 'toolFrame.reply'; requestId: string; result?: unknown; ask?: string; error?: string }
   | { type: 'extension.noteView'; chatId: string; extension: string; noteView: string; key: string; view?: ExtensionView; error?: string }
   | { type: 'context.file'; path: string; text: string }
   // The answer to a context change that carried a requestId, to its sender only.
@@ -1100,6 +1138,7 @@ export type CoreMessage =
   | { type: 'market.installFailed'; kind: MarketKind; id: string; error: string }
   | { type: 'market.localInstalled'; path: string; kind: MarketKind; ids: string[] }
   | { type: 'market.localFailed'; path: string; error: string }
+  | { type: 'extension.marketView'; extensionId: string; item: string; view?: ExtensionView; error?: string }
   | { type: 'search.results'; id: number; query: string; hits: SearchHit[] }
   | { type: 'error'; message: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
@@ -1117,6 +1156,8 @@ export type CoreMessage =
   | { type: 'context.copyChanges'; chatId: string; path: string; changes: CopyChange[]; copied?: number; error?: string }
   // The answer to files.check: each path asked about, to its absolute path or null if it isn't there.
   | { type: 'files.checked'; chatId: string; paths: Record<string, string | null> }
+  // The answer to file.open in 'viewer', to its sender: the file opener's popup now shows the file, so open it.
+  | { type: 'file.shown'; chatId: string; extension: string; panel: string }
 
 // Themes: Default and Glass are built into the UI; any other comes from the marketplace as a plain JSON file, checked
 // strictly so a theme is only ever colours and can never carry CSS.
@@ -1156,16 +1197,22 @@ export const PREVIEW_TOKENS = ['accent', 'bg', 'panel', 'text'] as const satisfi
 export type ThemePreview = Record<'dark' | 'light', Record<(typeof PREVIEW_TOKENS)[number], string>>
 
 export type MarketKind = 'theme' | 'extension'
+// What a catalog entry can be: something Kothar installs itself (MarketKind), or a tool or skill that the extension
+// filling that Marketplace tab adds (ExtensionMarketKind).
+export type CatalogKind = MarketKind | ExtensionMarketKind
 
 // One entry of the marketplace's catalog.json: a pointer to the author's own GitHub repo, whose latest release carries
 // what installs (a theme: <id>.json; an extension: manifest.json and main.mjs).
 export type CatalogEntry = {
   id: string
-  kind: MarketKind
+  kind: CatalogKind
   name: string
   author: string
   description: string
   repo: string
+  // A skill's folder in the repo; a tool's server, read by the extension that adds it.
+  path?: string
+  server?: Record<string, unknown>
 }
 
 // A catalog entry with what its repo's latest release carries, or why that couldn't be read (problem). notes: the start of

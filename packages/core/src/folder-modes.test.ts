@@ -42,7 +42,7 @@ describe('modeOf', () => {
 
 describe('blockedWhy', () => {
   it("blocks the garage, folders in it and folders holding it, nothing else", () => {
-    const data = "Kothar's data folder (~/Library/Application Support/Kothar)"
+    const data = "Kothar's main folder (~/Library/Application Support/Kothar)"
     expect(blockedWhy(garage, garage, home)).toBe(`it's ${data}`)
     expect(blockedWhy(join(garage, 'chats'), garage, home)).toBe(`inside ${data}`)
     expect(blockedWhy(home, garage, home)).toBe(`holds ${data}`)

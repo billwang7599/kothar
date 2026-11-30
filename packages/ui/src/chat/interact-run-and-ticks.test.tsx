@@ -30,7 +30,7 @@ function render(text: string, scope?: { canSend?: boolean; latest?: boolean }) {
     root.render(
       <Tooltip.Provider>
         {scope ? (
-          <ReplyActionsScope canSend={scope.canSend ?? true} latest={scope.latest ?? true} sendText={(t) => sent.push(t)}>
+          <ReplyActionsScope canSend={scope.canSend ?? true} latest={scope.latest ?? true} sendText={(t) => (sent.push(t), 'Sent')}>
             {body}
           </ReplyActionsScope>
         ) : (

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
+import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
@@ -13,7 +14,8 @@ import { letGo } from './chat/use-attachments.ts'
 import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
-import { MarketplaceDialog } from './marketplace.tsx'
+import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
+import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
@@ -27,6 +29,7 @@ import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-
 import { inboxEntries, openNotice, setWaiting, sidebarToggleLabel, toggleInbox } from './inbox.ts'
 import { InboxCountBadge } from './inbox-badge.tsx'
 import { waitingCardKeys } from './chat/waiting-card.ts'
+import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
 import { placedLaunchers, useLauncherPlace } from './launchers.ts'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, setSideOpener, showPanelTab, showsFor, useDock } from './panel-tab.ts'
@@ -109,8 +112,18 @@ function App() {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
+      // A file link the user clicked, now shown by the extension that opens the chat's files: its popup opens.
+      if (action.type === 'file.shown') {
+        const { chats, selectedId } = seenRef.current
+        if (showsFor(chats, selectedId, action.chatId)) openPopup(extensionTabId(action.extension, action.panel))
+        return
+      }
       if (action.type === 'context.reply') return contextReplied(action)
-      if (action.type === 'connection' && !action.connected) dropWaiting()
+      if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
+      if (action.type === 'connection' && !action.connected) {
+        dropWaiting()
+        dropToolFrameRequests()
+      }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
@@ -239,10 +252,10 @@ function App() {
   const signedIn = activeAccount?.signedIn ?? engine?.signedIn
 
   const connected = state.connected
-  const { catalog, themes, installed, marketFailures, extensions, localInstall, communityExtensions, marketplace: marketplaceOn } = state
+  const { catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions, marketplace: marketplaceOn } = state
   const market = useMemo(
-    () => ({ catalog, themes, installed, marketFailures, extensions, localInstall, communityExtensions }),
-    [catalog, themes, installed, marketFailures, extensions, localInstall, communityExtensions],
+    () => ({ catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions }),
+    [catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions],
   )
   // What a restart would stop.
   const running = state.chats.filter((c) => c.status !== 'idle').length
@@ -265,8 +278,16 @@ function App() {
     setSettingsOpen(false)
     setMarketplace(true)
   }, [marketplaceOn, openSettings, settingsOpen])
+  // The kind the Marketplace opens on: Skills from the / picker's Browse skills…, else All.
+  const [marketKind, setMarketKind] = useState<MarketKindFilter>('all')
+  const browseSkills = useCallback(() => {
+    setMarketKind('skill')
+    void openMarketplace()
+  }, [openMarketplace])
+  useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
+    setMarketKind('all')
     if (fromSettings.current) wantComposerFocus(state.selectedId)
     fromSettings.current = false
   }, [state.selectedId])
@@ -354,6 +375,7 @@ function App() {
     ...(!settingsOpen && !marketplace && !getStarted && panelKeys),
     ...(!settingsOpen && !marketplace && !getStarted && { inbox: toggleInbox }),
     ...waitingCardKeys(settingsOpen || marketplace || getStarted, state.chats),
+    ...(!settingsOpen && !marketplace && !getStarted && { replyActions: goToReplyActions }),
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
@@ -589,6 +611,7 @@ function App() {
           />
           <MarketplaceDialog
             open={marketplace}
+            startKind={marketKind}
             close={closeMarketplace}
             market={market}
             connected={connected}

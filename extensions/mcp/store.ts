@@ -29,6 +29,8 @@ export type ServerConfig = {
   headers?: Record<string, string>
   secretHeaders?: string[]
   approval: Approval
+  // false: its MCP Apps pages don't show in chats (the call's text still does).
+  apps?: boolean
   // On in every space, or only in these (space ids).
   spaces: 'all' | string[]
   auth?: AuthKind
@@ -46,6 +48,8 @@ export type CachedTool = {
   description?: string
   inputSchema: { type: 'object'; [keyword: string]: unknown }
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; title?: string }
+  // MCP Apps: the ui:// page its results show in, and who may call it ("model", the agent; "app", a page of its server).
+  ui?: { resourceUri?: string; visibility?: ('model' | 'app')[] }
 }
 
 export const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,19}$/
@@ -104,6 +108,7 @@ export function checkedServer(value: unknown): ServerConfig | undefined {
     ...(typeof value.catalogId === 'string' && { catalogId: value.catalogId }),
     ...(typeof value.publisher === 'string' && { publisher: value.publisher }),
     ...(typeof value.official === 'boolean' && { official: value.official }),
+    ...(value.apps === false && { apps: false }),
     addedAt: typeof value.addedAt === 'string' ? value.addedAt : new Date(0).toISOString(),
   }
 }

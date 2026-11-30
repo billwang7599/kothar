@@ -73,7 +73,7 @@ export function openFolderAccess(deps: FolderAccessDeps) {
     const path = typeof rawPath === 'string' ? rawPath : ''
     const real = realOr(path)
     if (!isAbsolute(path) || !revealRoots().map(realOr).some((root) => within(real, root))) {
-      throw new Error(`${path || 'That'} isn't in Kothar's data folder, the work folder or a space's folders`)
+      throw new Error(`${path || 'That'} isn't in Kothar's main folder, the work folder or a space's folders`)
     }
     if (!existsSync(real)) throw new Error(`${path} doesn't exist`)
     if (deps.reveal) return deps.reveal(real)

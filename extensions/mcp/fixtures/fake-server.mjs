@@ -4,6 +4,8 @@
 // - fail: a tool error (isError).
 // - crash: exits at once, as a server that dies mid-call.
 // - add_tool: adds a tool named "added" and sends notifications/tools/list_changed.
+// FAKE_APPS=1 adds an MCP App: chart { city } (results show ui://fake/chart, read-only) and refresh, which only its
+// page may call (visibility ["app"]); FAKE_INIT, if set, gets each initialize request's capabilities.
 // FAKE_TOOLS (a number) adds that many more tools named many_<n>, for the token-cost warning.
 // Each start appends a line to FAKE_STARTS, if set, so a test can count starts.
 import { appendFileSync } from 'node:fs'
@@ -23,6 +25,19 @@ const tools = [
   { name: 'crash', description: 'Exits', inputSchema: { type: 'object', properties: {} } },
   { name: 'add_tool', description: 'Adds a tool', inputSchema: { type: 'object', properties: {} } },
 ]
+const PAGE = '<!doctype html><html><body><h1>Forecast</h1><script>parent.postMessage({jsonrpc:"2.0",id:1,method:"ui/initialize",params:{}},"*")</script></body></html>'
+if (process.env.FAKE_APPS) {
+  tools.push(
+    {
+      name: 'chart',
+      description: 'A forecast chart',
+      inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+      annotations: { readOnlyHint: true, title: 'Forecast' },
+      _meta: { ui: { resourceUri: 'ui://fake/chart' } },
+    },
+    { name: 'refresh', description: 'Fresh numbers', inputSchema: { type: 'object', properties: {} }, _meta: { ui: { resourceUri: 'ui://fake/chart', visibility: ['app'] } } },
+  )
+}
 for (let i = 0; i < Number(process.env.FAKE_TOOLS ?? 0); i++) {
   tools.push({ name: `many_${i}`, description: `Tool ${i}`, inputSchema: { type: 'object', properties: {} } })
 }
@@ -31,16 +46,26 @@ const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0
 const text = (value) => ({ content: [{ type: 'text', text: value }] })
 
 const results = {
-  initialize: (params) => ({
+  initialize: (params) => (process.env.FAKE_INIT && appendFileSync(process.env.FAKE_INIT, `${JSON.stringify(params?.capabilities ?? {})}\n`), {
     protocolVersion: params?.protocolVersion ?? '2025-06-18',
     capabilities: { tools: { listChanged: true } },
     serverInfo: { name: 'fake', version: '1.0.0' },
   }),
   ping: () => ({}),
   'tools/list': () => ({ tools }),
+  'resources/read': ({ uri }) => {
+    if (uri !== 'ui://fake/chart') throw Object.assign(new Error(`No resource ${uri}`), { code: -32002 })
+    return {
+      contents: [
+        { uri, mimeType: 'text/html;profile=mcp-app', text: PAGE, _meta: { ui: { csp: { connectDomains: ['https://api.example.com'] }, prefersBorder: false } } },
+      ],
+    }
+  },
   'tools/call': ({ name, arguments: args = {} }) => {
     if (name === 'echo') return text(`${args.text}${process.env.FAKE_TOKEN ? ` token=${process.env.FAKE_TOKEN}` : ''}`)
     if (name === 'picture') return { content: [{ type: 'text', text: 'see' }, { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' }] }
+    if (name === 'chart') return { content: [{ type: 'text', text: `Sunny in ${args.city}` }], structuredContent: { city: args.city, high: 21 } }
+    if (name === 'refresh') return { content: [{ type: 'text', text: 'refreshed' }], structuredContent: { high: 22 } }
     if (name === 'fail') return { ...text('It broke'), isError: true }
     if (name === 'crash') process.exit(3)
     if (name === 'add_tool') {

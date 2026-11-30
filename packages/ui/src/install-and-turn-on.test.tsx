@@ -201,7 +201,7 @@ test("where Kothar can't restart itself, the detail says what to do instead", ()
   market({ installed: [installed], extensions: [counter({ enabled: true })], communityExtensions: true }, [], { restart: { changes: [], canRestart: false } })
   const row = detail('Counter')
   expect(row.textContent).toContain('Starts when Kothar restarts.')
-  expect(row.textContent).toContain('Restart the dev server')
+  expect(row.textContent).toContain('stop the dev server and start it again')
   expect(buttons('Restart')).toHaveLength(0)
 })
 
@@ -251,7 +251,7 @@ test('Install from folder in the desktop app opens the picker from ⋯, and a fa
 test('the Marketplace filters are 24 px controls', () => {
   market({})
   const kinds = document.querySelectorAll('[role="group"][aria-label="Kind"] button')
-  expect(kinds.length).toBe(3)
+  expect(kinds.length).toBe(5)
   kinds.forEach((b) => expect(b.className).toContain('h-24'))
 })
 
@@ -289,12 +289,13 @@ test('⌘O lists the Marketplace first for words like extensions, and Enter open
   typeInto(input, 'extensions')
   const first = document.querySelector('[role="option"]')!
   expect(first.textContent).toContain('Marketplace')
+  expect(first.textContent).toContain('Extensions, tools, themes and skills')
   expect(first.getAttribute('aria-selected')).toBe('true')
   act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect(close).toHaveBeenCalled()
   expect(openMarketplace).toHaveBeenCalledTimes(1)
   typeInto(input, 'website')
-  expect(document.body.textContent).not.toContain('Themes and extensions')
+  expect(document.body.textContent).not.toContain('Extensions, tools, themes and skills')
 })
 
 test('the Marketplace row answers its own words and nothing else', () => {

@@ -15,7 +15,7 @@ const LRM = '\u200e'
 export function PathLabel({ path, className = '' }: { path: string; className?: string }) {
   const { dir, name } = splitPath(path)
   return (
-    <span className={`flex min-w-0 font-mono text-xs ${className}`} title={path} data-path>
+    <span className={`flex min-w-0 font-mono text-xs ${className}`} data-path>
       {dir && (
         <span className="min-w-0 shrink-[1000] truncate text-left text-muted [direction:rtl]" data-path-dir>
           {LRM + dir + LRM}

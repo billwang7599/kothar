@@ -13,8 +13,8 @@ npm run dev       # core on ws://127.0.0.1:4317, UI on http://localhost:4318, in
 npm run desktop   # builds the UI, then opens the Electron app
 ```
 
-`npm run dev` uses your real garage (`~/Library/Application Support/Kothar/`). Keep it apart with
-`KOTHAR_GARAGE=/tmp/k/garage KOTHAR_WORK=/tmp/k/work npm run dev`. The desktop app uses the same ports, so quit Kothar
+`npm run dev` uses your real main folder (`~/Library/Application Support/Kothar/`). Keep it apart with
+`KOTHAR_GARAGE=/tmp/k/main KOTHAR_WORK=/tmp/k/work npm run dev`. The desktop app uses the same ports, so quit Kothar
 or move the dev copy with `KOTHAR_PORT`, `KOTHAR_UI_PORT`, `KOTHAR_UI_ORIGIN` and `VITE_KOTHAR_CORE_URL`. Other
 variables are read in `packages/core/src/main.ts`. The fake engine (scripted replies, no model) appears only with
 `KOTHAR_DEV` (set by `npm run dev`) or `KOTHAR_ENGINE=fake`.
@@ -46,7 +46,7 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 ```
 packages/
   core/            one Node process that drives engines and owns chats (@kothar/core)
-    src/main.ts          startup: environment, garage, adapters, extensions
+    src/main.ts          startup: environment, main folder, adapters, extensions
     src/core.ts          wires the core together from the modules beside it
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed
@@ -78,7 +78,7 @@ changes need a restart; on/off and settings apply from the next message.
 | Home | The main chat (id `main`), always on, written as an extension (`extensions/home`, `alwaysOn`). |
 | Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
-| Garage | Kothar's folder of plain files: settings, accounts, setups, every chat. |
+| Main folder | Kothar's folder of plain files: settings, accounts, setups, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
 | Machine | Where processes run. Only the local machine exists today. |
 
 A **tool** is something an agent calls. Never call an extension a tool.
@@ -94,7 +94,7 @@ A **tool** is something an agent calls. Never call an extension a tool.
 5. **Engine-specific code stays in its adapter.** Shared types get no engine-only fields.
 6. **Adapters never start processes themselves.** They go through a `Machine`.
 7. **Kothar owns the context.** Each session sees only what Kothar gives it.
-8. **State is plain files** in the garage, not a database.
+8. **State is plain files** in the main folder, not a database.
 9. **Pass dependencies in.** Core modules take home folder, environment, clock and machine as arguments; only startup
    reads `os.homedir()`, `process.env` or `Date.now()`.
 10. **Checkouts are made in code**, as worktrees in the space's work folder, never by agent instructions.

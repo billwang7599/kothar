@@ -17,6 +17,8 @@ export interface SpecItem {
   where: string
   /** A small popover: shown near its real size on a dark mat rather than stretched. */
   narrow?: boolean
+  /** A short looping clip shown instead of img, which stays its poster (the final frame) under reduced motion. */
+  clip?: { src: string; width: number; height: number }
 }
 
 interface Props {
@@ -42,8 +44,19 @@ const { spec: s } = Astro.props
       <span>{s.where}</span>
     </div>
     <div class:list={['shot', { narrow: s.narrow }]}>
-      <Image src={s.img} alt={s.alt} widths={[600, 1000, 1300]} sizes="(max-width: 1000px) 92vw, 640px" />
+      {
+        s.clip ? (
+          <video data-clip muted loop playsinline preload="metadata" poster={s.img.src} width={s.clip.width} height={s.clip.height} aria-label={s.alt}>
+            <source src={s.clip.src} type="video/mp4" />
+          </video>
+        ) : (
+          <Image src={s.img} alt={s.alt} widths={[600, 1000, 1300]} sizes="(max-width: 1000px) 92vw, 640px" />
+        )
+      }
     </div>
-    <figcaption>Screenshot of Kothar on a demo project.</figcaption>
+    <figcaption>
+      {s.clip ? 'Recording of Kothar on a demo project.' : 'Screenshot of Kothar on a demo project.'}
+      {s.clip && <button type="button" class="fig-toggle" data-clips-toggle aria-pressed="false" hidden>Pause</button>}
+    </figcaption>
   </figure>
 </section>

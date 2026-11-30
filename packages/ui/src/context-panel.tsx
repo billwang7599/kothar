@@ -53,7 +53,8 @@ export const SECTIONS: Record<ContextSection, { label: string; about: string; in
     label: 'Folders',
     about:
       'Each folder’s AGENTS.md is read in. A git folder is checked out in the work folder on a branch of its own, ' +
-      'and agents work there; for any other folder, its mode sets whether agents write in it',
+      'from its last commit, so changes you haven’t committed aren’t in it, and agents work and commit there; for any ' +
+      'other folder, its mode sets whether agents write in it',
     inherited: `The folders of the ${CHAT_NOUN.many} above, with their AGENTS.md`,
   },
   files: {
@@ -164,9 +165,6 @@ const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere
 const CHAT_INTRO = 'Each message gets the items that are on, the global AGENTS.md first.'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
 const NOT_FOUND = 'ml-6 shrink-0 self-center rounded-full bg-amber/10 px-8 py-2 text-xs font-normal text-amber'
-const CHECKOUT_HINT =
-  'A git worktree made from the folder’s last commit, so changes you haven’t committed aren’t in it. Agents work ' +
-  'and commit there; the branch stays when the space is deleted.'
 const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
   edit: {
     label: 'Edit in place',
@@ -428,7 +426,7 @@ function AgentsCard({ item, chatId, source, readOnly, send, worker }: ItemProps 
       </div>
       <CardBody collapsed={collapsed} className="gap-6 pt-6">
         {paths.context && (
-          <span className="font-mono text-xs leading-[normal] wrap-anywhere text-faint" title={item.path}>
+          <span className="font-mono text-xs leading-[normal] wrap-anywhere text-faint">
             {item.path}
           </span>
         )}
@@ -515,9 +513,11 @@ function PathCard({
               <CardToggle name={name} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
-          <span className={`${PILL} max-w-[50%] truncate`} title={sourceWords(item, chatId, source)} data-source-pill>
-            {sourceWords(item, chatId, source)}
-          </span>
+          <Hint text={sourceWords(item, chatId, source)} whenCut>
+            <span className={`${PILL} max-w-[50%] truncate`} data-source-pill>
+              {sourceWords(item, chatId, source)}
+            </span>
+          </Hint>
           {item.missing && (
             <Hint text="Kothar can't find this path. Agents don't get it until it's back.">
               <span className={`relative ${NOT_FOUND}`}>Not found</span>
@@ -560,18 +560,16 @@ function PathCard({
       {folder && <TerminalError chatId={chatId} path={item.path} errors={terminalErrors} />}
       <CardBody collapsed={collapsed} className="gap-4 pt-4">
         {paths.context && (
-          <span className="font-mono text-xs leading-[normal] wrap-anywhere text-faint" title={item.path}>
+          <span className="font-mono text-xs leading-[normal] wrap-anywhere text-faint">
             {item.path}
           </span>
         )}
         {worktree && (
           <div className="flex items-center gap-4">
-            <Hint text={CHECKOUT_HINT} align="start">
-              <span className="min-w-0 text-xs leading-[normal] wrap-anywhere text-muted">
-                Checked out at <span className="font-mono">{worktree.path}</span> on{' '}
-                <span className="font-mono">{worktree.branch}</span>
-              </span>
-            </Hint>
+            <span className="min-w-0 text-xs leading-[normal] wrap-anywhere text-muted">
+              Checked out at <span className="font-mono">{worktree.path}</span> on{' '}
+              <span className="font-mono">{worktree.branch}</span>
+            </span>
             <TerminalButton
               chatId={chatId}
               path={worktree.path}
@@ -584,9 +582,7 @@ function PathCard({
         {worktree && <TerminalError chatId={chatId} path={worktree.path} errors={terminalErrors} />}
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
           {item.section === 'files' && !item.missing && (
-            <Hint text={item.binary && 'Not text, so the engine gets its path and opens it'}>
-              <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
-            </Hint>
+            <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
           )}
           {item.binary || item.missing ? null : item.text.trim() ? (
             <details className="group min-w-0 flex-1">
@@ -735,11 +731,9 @@ function AddPath({ section, chatId, disabled, send, pickers }: {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-6">
-        <Hint text={`Or drag ${section} from your file manager onto this panel`} align="start">
-          <Button type="button" disabled={disabled} onClick={() => void pick()}>
-            {section === 'folders' ? 'Add folder…' : 'Add files…'}
-          </Button>
-        </Hint>
+        <Button type="button" disabled={disabled} onClick={() => void pick()}>
+          {section === 'folders' ? 'Add folder…' : 'Add files…'}
+        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -1096,11 +1090,14 @@ function StatusLines({ lines, names }: { lines: StatusLineInfo[]; names: Readonl
         return (
           <p key={line.extension} className="leading-24">
             {open ? (
-              <Hint text={`Open ${name} in Settings`}>
-                <button type="button" className="mr-6 inline-flex min-h-24 items-center align-middle font-semibold text-accent hover:underline" onClick={() => open(`extension:${line.extension}`)}>
-                  {name}
-                </button>
-              </Hint>
+              <button
+                type="button"
+                className="mr-6 inline-flex min-h-24 items-center align-middle font-semibold text-accent hover:underline"
+                aria-label={`Open ${name} in Settings`}
+                onClick={() => open(`extension:${line.extension}`)}
+              >
+                {name}
+              </button>
             ) : (
               <span className="mr-6 font-semibold">{name}</span>
             )}

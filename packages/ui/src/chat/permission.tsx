@@ -10,7 +10,13 @@ import { askWords, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
 export const PILL = 'shrink-0 rounded-full px-6 text-xs leading-[1.6]'
-export const VERDICT_COLORS = { allowed: 'bg-green/10 text-green', denied: 'bg-red/10 text-red', cancelled: 'bg-raised text-muted' }
+/** Each verdict's text colour, which its pill and the steps fold's count share. */
+export const VERDICT_TEXT = { allowed: 'text-green', denied: 'text-red', cancelled: 'text-muted' }
+export const VERDICT_COLORS = {
+  allowed: `bg-green/10 ${VERDICT_TEXT.allowed}`,
+  denied: `bg-red/10 ${VERDICT_TEXT.denied}`,
+  cancelled: `bg-raised ${VERDICT_TEXT.cancelled}`,
+}
 const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, string>>> = {
   allowed: {
     edit: 'An edit inside the work folder or a folder set to Edit in place, so Kothar allowed it without asking',

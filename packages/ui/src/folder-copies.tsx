@@ -26,9 +26,6 @@ const subscribe = (listener: () => void) => {
 
 const KIND_LABELS: Record<CopyChange['kind'], string> = { added: 'Added', changed: 'Changed', deleted: 'Deleted' }
 const CONFLICT_HINT = 'The original changed too since the copy was made, so copying this back overwrites that change'
-const COPY_HINT =
-  'Agents write only in this copy, in the work folder. Copy changes back shows what they changed and copies your ' +
-  'pick into the folder.'
 
 /** A change's checkbox name: its path first, then what happened to it. */
 const changeName = (change: CopyChange) =>
@@ -41,17 +38,15 @@ export function CopyRow({ chatId, path, copy, disabled, send }: Props) {
   const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-2 pt-4 text-xs text-muted">
-      <Hint text={COPY_HINT} align="start">
-        <span className="min-w-[min(180px,100%)] flex-1 leading-[normal] wrap-anywhere">
-          {copy ? (
-            <>
-              Copy at <span className="font-mono">{copy}</span>
-            </>
-          ) : (
-            'Copied into the work folder at the chat’s next message'
-          )}
-        </span>
-      </Hint>
+      <span className="min-w-[min(180px,100%)] flex-1 leading-[normal] wrap-anywhere">
+        {copy ? (
+          <>
+            Copy at <span className="font-mono">{copy}</span>
+          </>
+        ) : (
+          'Copied into the work folder at the chat’s next message'
+        )}
+      </span>
       {copy && (
         <Button size="small" variant="ghost" disabled={disabled} onClick={() => setOpen(true)}>
           Copy changes back…

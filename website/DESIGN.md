@@ -16,7 +16,7 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 | `src/components/Nav.astro` | The homepage's sticky nav |
 | `src/components/StarlightHeader.astro` | The Wiki's header, matched to the nav |
 | `src/components/Spec.astro` | One numbered section |
-| `src/components/replay/` | The engine cards: `Session.astro`, `sessions.ts` (scripts), `replay.ts` (player), `replay.css` |
+| `src/components/cards/` | The engine cards: `cards.ts` (clips, posters, labels), `clips.ts` (player); clips in `src/assets/cards/` |
 | `src/scripts/site.ts` | Reveals and smooth in-page jumps, the (K) mark's scroll to the top included |
 | `src/pages/index.astro` | The homepage and its own layout rules |
 | `src/pages/features.astro` | Sends the old `/features/` address to `/#features` (and `/features/#x` to `/#x`) |
@@ -169,26 +169,27 @@ There is no separate Features page; `/features/` sends readers to `#features`.
 - Links in running copy, `.fine` and the footer are always underlined. The line thickens on hover.
 - `.more`: "Read more →" links. The arrow steps 4 px right on hover.
 
-### Engine cards (`components/replay/`)
+### Engine cards (`components/cards/`)
 
-The hero has five cards, one per engine: Claude Code, Codex, OpenCode, pi and any ACP agent. Each one replays a
-short scripted session from `sessions.ts`. They're written by hand, not recorded, and the bar above the cards says
-so. Keep that label.
+The hero has five cards, one per engine: Claude Code, Codex, OpenCode, pi and any ACP agent. Each plays a short clip
+of a chat in the real app on a demo project (`cards.ts`), each a different moment: Claude Code stops at an approval
+card and the user approves; Codex says what it plans and is steered away from it mid-turn; OpenCode edits docs; the user queues a follow-up for pi with ⌥↩, and it
+runs when the turn ends; an ACP agent's write outside its space is refused (Denied). The engine behind the demo is scripted; the names are the real ones.
 
-- **First frame:** `Session.astro` renders every step, and marks the steps after the first `first` (default 2) with
-  `data-later`.
-  - When JS runs and motion is welcome, CSS hides those steps before the first paint. A still frame always shows the
-    request and its first tool call. It is never an empty card.
-  - Without JS, or with reduced motion (`html.still`), the card shows its final frame.
-- **Replay:** `replay.ts` starts each card once, when it is half in view, after its `offset` (0–1000 ms, so the
-  cards don't move in lockstep).
-  - New steps rise in over 450 ms. Text types in, and tools go running → done.
-  - An approval card goes waiting → pressed → allowed.
-  - The card then **stops on its final frame. It never loops.**
-  - The bar's button reads Pause or Resume while cards play, and Replay once they've all finished.
-- **Overflow:** a session pins to the bottom of its 212 px card. Once it no longer fits, the oldest lines fade out
-  through the top (`.over`).
-- **Narrow windows:** 5 cards above 1100 px, 3 down to 640 px (CC, CX, PI), and 2 on phones (CC, PI).
+- **Clips:** light theme, the conversation of a 380 px window (352 × 224 CSS px, no header or composer) at 2x,
+  7–13 s. The recording leaves out the composer's key hint ("⌥↩ to queue…"), which would sit at the crop's foot while
+  a turn runs. Nothing on a card reads as a failure. Each opens on the request, held about 2 s before anything moves,
+  and ends on the final reply. MP4 (H.264), each under 1 MB, with a WebP poster of the final frame. Re-record them with
+  `site-media/tools/media.mjs engine-card-cc engine-card-cx engine-card-oc engine-card-pi engine-card-acp`, then
+  `site-media/tools/trim-cards.mjs <checkout>`, which cuts the empty chat off each clip's start and copies the light
+  takes here.
+- **Playing in step:** `clips.ts` starts the cards shown at this width together from 0 (hidden cards don't count),
+  each holds its last frame when it ends, and 1.5 s after the last one ends they all restart together. Scrolling the
+  row out of view pauses them; back in view restarts them from 0. The videos have no `loop`. The bar's button reads
+  Pause or Play and pauses or plays every clip on the page.
+- **Without JS, or with reduced motion (`html.still`):** nothing plays; each card shows its poster.
+- **Narrow windows:** 5 cards above 1100 px, 3 down to 640 px (CC, CX, PI), and 1 on phones (CC), full width, so its
+  words stay readable. A CSS counter numbers only the cards shown.
 
 ### Screenshots (`.fig`, `.shot`)
 
@@ -197,6 +198,13 @@ so. Keep that label.
 - Crop to what the section is about. Paint out any stray text at the crop's edge, and never show a real account or
   email.
 - A small popover (`narrow: true`) sits near its real size on the dark mat instead of being stretched.
+- Where motion is the point, a figure is a clip (`clip` on the section): Fig. 01 records one chat switching from Claude
+  Code to Codex (`site-media/tools/flows/engine-switch.mjs`, dark take, ≤15 s, under 1 MB). Its `img` is the poster,
+  the final frame. `clips.ts` plays it like the cards, and its caption has its own Pause button, which pauses every
+  clip. Fig. 02 records the Plan extension on two engines (`fig02-plan.mjs`, the same rules): Claude Code ticks off
+  two steps, the chat switches to Codex, and Codex finishes the plan in the same tab. Its Plan tab sits in the left
+  sidebar, so it docks beside the chat in a 700 px window. Fig. 03 and Fig. 05 are stills from `memory-recall.mjs` and
+  `permissions-panel.mjs`.
 - Write an `alt` that says what's on screen.
 
 ### The wordmark (`.word`)
@@ -217,6 +225,27 @@ so. Keep that label.
   `apple-touch-icon.png`). Edit the sources and rerun it; don't edit the copies.
 - If `--field` or `--ink` changes, change the icon's hex values with it.
 
+## Every visual earns its place
+
+Each image or clip on the homepage has to prove the claim it sits next to, at the size a visitor sees it, within a few
+seconds. A visual that only shows a screen exists doesn't pass. The audit of 2026-11-30, at 1400 px and 420 px:
+
+| Visual | Claim beside it | What a visitor sees | Proves it? | Verdict |
+|---|---|---|---|---|
+| Hero cards, as a group | "Switch agents. Keep everything." | Five engines in the same chat, each doing something different | Every engine runs the same app; not the switching | Keep; the proof of switching goes in Fig. 01 |
+| Card CC | Claude Code | Push stops at an approval card; Approve; PR opened | Yes | Keep. Fig. 05 showed the same card, so Fig. 05 changes |
+| Card CX | Codex | Codex says it'll use the browser's timezone; the user steers mid-turn | Partly: the plan it's steered away from folds into "2 steps" within a second | Re-record: hold the plan until the steer lands |
+| Card OC | OpenCode | Reads code, edits `docs/checkout.md`, says what the section says | Yes | Keep |
+| Card PI | pi | New test fails, code fixed, test passes | Yes | Keep |
+| Card ACP | Any ACP agent | Edits 4 files; the edit outside the space is refused | Yes | Keep |
+| Cards at 420 px | | Two cards side by side, about 180 px each: the text is about 4 px | No | One card per row on phones |
+| Fig. 01 Engines | "Claude Code, Codex, OpenCode and pi, each signed in with your own account." | Settings list of three engines, Ready, with versions; no Codex | Proves "installed", not switching, and nothing on the page proves the headline | Make it a clip: one chat switches from Claude Code to Codex, and Codex picks up from the earlier messages |
+| Fig. 02 Extensions | "Write an extension once and it works with every engine." | Settings → Extensions with its sidebar; at 420 px the rows are unreadable | Proves "built in, each with its switch" | Re-shoot (2026-11-30): a clip of Plan on Claude Code, then Codex finishing the same plan |
+| Fig. 03 Spaces and memory | "…every chat remembers its whole conversation." | A long streaming reply beside the Context panel; unreadable at 420 px; no memory in it | No | Re-shoot: an agent looks back into an older part of the chat with `zoom` and builds on it |
+| Fig. 04 Workers | "Hand a task to a worker and keep talking to the lead." | A worker report with Merge, Squash, Keep and Discard | Yes | Keep |
+| Fig. 05 Approvals | "Agents work inside a sandboxed folder. Anything outside it waits for you." | The same `git push` approval card as card CC | Yes, but twice on one page | Re-shoot: the chat's permissions (sandboxed, what asks), set per space |
+| Fig. 06 Usage | "See what each chat and its workers cost…" | The usage popover, with cut-off words of the blurred chat around it | Yes; the stray words look broken | Recrop to the popover |
+
 ## Motion
 
 | Rule | Value | Where |
@@ -226,10 +255,9 @@ so. Keep that label.
 | Press | `--fast`: 150 ms | site.css |
 | Hover, focus, colour | `--base`: 220 ms | site.css |
 | Reveals | `--slow`: 500 ms, staggered 80 ms per child (`--i`) | site.css, `site.ts` |
-| Card steps | 450 ms rise | replay.css |
 | Smooth jumps | 300–600 ms, longer for longer distances | `site.ts` |
 
-- **Everything lasts 150–600 ms. Nothing loops.**
+- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips and Fig. 01's.**
 - **Reveals:** a block marked `data-reveal` fades in and rises 16 px, child by child, the first time it scrolls
   into view (`.in`). This applies to hero lines, cards, sections and the closing band. The hidden state exists only
   under `html.motion`. If `site.ts` doesn't run within 2.5 s, `Site.astro` drops `.motion`, so nothing stays hidden.
@@ -239,8 +267,8 @@ so. Keep that label.
   - Any wheel, touch or key input stops the jump.
   - Without JS, `scroll-behavior: smooth` takes over.
   - The Wiki uses the browser's own smooth scroll (`theme.css`).
-- **Reduced motion:** the head script adds `html.still`. Nothing reveals or replays, the cards show their final
-  frame, jumps are instant, and every transition is 0 ms. Check this in any new code.
+- **Reduced motion:** the head script adds `html.still`. Nothing reveals or plays, the cards show their posters,
+  jumps are instant, and every transition is 0 ms. Check this in any new code.
 - **Panes keep their scroll:** the Wiki's sidebar (the menu on narrow screens) and its right-hand contents have
   `overscroll-behavior: contain` (theme.css), so reaching their end never scrolls the page behind them.
 - **No overscroll:** `html, body { overscroll-behavior: none }`, in both site.css and theme.css. There's no
@@ -254,7 +282,7 @@ The design is checked at **1440, 900 and 430 px**. Breakpoints:
 |---|---|
 | ≤ 1100 px | 3 engine cards |
 | ≤ 1000 px | Numbered sections and the closing story stack; 4 column lines |
-| ≤ 640 px | Phone: 2 cards, 2 column lines, 16 px gutter, a short nav. The hero's facts line moves under the buttons |
+| ≤ 640 px | Phone: 1 card, 2 column lines, 16 px gutter, a short nav. The hero's facts line moves under the buttons |
 
 **Nothing may scroll sideways, at any width.** `overflow-x: clip` on `html` and `body` is only a safety net. The
 real rule is that nothing is wider than the window: the wordmark is an SVG sized to the content, grid children use

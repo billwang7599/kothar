@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, DropdownMenu } from 'radix-ui'
-import type { ExtensionUse } from '@kothar/extension-api'
+import type { ExtensionMarketKind, ExtensionTone, ExtensionUse } from '@kothar/extension-api'
 import {
   changesUrl,
   EXTENSION_USES,
   previewOf,
+  type CatalogKind,
   type ClientMessage,
   type InstalledItem,
   type MarketEntry,
@@ -16,13 +17,14 @@ import {
   type ThemePreview,
 } from '@kothar/core/shared'
 import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, useReturnFocus, type ConfirmRequest } from './controls.tsx'
+import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 
 export type Market = Pick<State, 'catalog' | 'themes' | 'installed' | 'marketFailures'> &
-  Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions'>>
+  Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions' | 'marketViews'>>
 
 type Props = {
   market: Market
@@ -33,7 +35,7 @@ type Props = {
 }
 
 type Row = {
-  kind: MarketKind
+  kind: CatalogKind
   id: string
   name: string
   author?: string
@@ -49,7 +51,37 @@ type Row = {
   listed: boolean
   installed?: InstalledItem
   theme?: ThemeFile
+  // A tool or skill: the extension whose Marketplace tab lists it, whether the user has it, and its badge.
+  section?: { extension: string; installed: boolean; badge?: { text: string; tone?: ExtensionTone } }
 }
+
+// Each kind's name, as a label beside an entry and in what the list says.
+const KIND_WORDS: Record<CatalogKind, { one: string; many: string }> = {
+  extension: { one: 'Extension', many: 'extensions' },
+  tool: { one: 'Tool', many: 'tools' },
+  theme: { one: 'Theme', many: 'themes' },
+  skill: { one: 'Skill', many: 'skills' },
+}
+
+/** The extensions that fill a Marketplace tab (Extension.marketplace), whether or not they run. */
+export const sectionsOf = (market: Market, kind: ExtensionMarketKind) => (market.extensions ?? []).filter((info) => info.market?.kind === kind)
+
+// A tab's rows, from each extension filling it that runs.
+function sectionRows(market: Market, kind: ExtensionMarketKind): Row[] {
+  return sectionsOf(market, kind).flatMap((info) =>
+    (info.market?.items ?? []).map((item): Row => ({
+      kind,
+      id: item.id,
+      name: item.name,
+      ...(item.author && { author: item.author }),
+      ...(item.description && { description: item.description }),
+      listed: true,
+      section: { extension: info.id, installed: item.installed === true, ...(item.badge && { badge: item.badge }) },
+    })),
+  )
+}
+
+const isInstalled = (row: Row) => !!row.installed || !!row.section?.installed
 
 // Catalog entries of the kind first, in its order, then what's installed that the catalog doesn't list (or can't, while
 // offline).
@@ -104,12 +136,16 @@ const outdated = (row: Row) =>
 
 // Beside Update: GitHub's compare view from the installed release to the latest, with the latest's notes on hover.
 /** What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. */
-export function uninstallQuestion({ kind, name, local, inUse }: { kind: MarketKind; name: string; local?: boolean; inUse?: boolean }) {
+export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogKind; name: string; local?: boolean; inUse?: boolean }) {
   const again = local ? 'Reinstalling copies it from its folder again.' : 'Installing it again downloads it afresh.'
   const body =
     kind === 'extension'
       ? `It's turned off, and its panels, tools and commands go. Its files are deleted; its settings and saved data stay. ${again}`
-      : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Its files are deleted. ${again}`
+      : kind === 'tool'
+        ? 'Chats stop getting its tools from their next message. Its settings and saved keys are deleted.'
+        : kind === 'skill'
+          ? 'Agents stop seeing it. Its folder and everything in it are deleted.'
+          : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Its files are deleted. ${again}`
   return { text: `Uninstall ${name}?`, body, ok: 'Uninstall', danger: true }
 }
 
@@ -156,9 +192,7 @@ function Swatches({ preview, name }: { preview?: ThemePreview; name: string }) {
 function Source({ item }: { item: InstalledItem }) {
   if (item.source === 'local') {
     return (
-      <Hint text={`Installed from ${item.path ?? 'a folder'}`}>
-        <span className="text-xs text-amber">Local</span>
-      </Hint>
+      <span className="text-xs text-amber">Local</span>
     )
   }
   return <span className="text-xs text-green">Installed {item.version}</span>
@@ -173,7 +207,8 @@ function usePending(market: Market) {
     // oxlint-disable-next-line react/set-state-in-effect -- drops installs the core has answered; deriving it instead would bring a finished install back as pending once it's outdated again
     setPending((was) => {
       const still = Object.entries(was).filter(([key, failures]) => {
-        const [kind, id] = key.split(':') as [MarketKind, string]
+        const [kind, id] = key.split(':') as [CatalogKind, string]
+        if (kind === 'tool' || kind === 'skill') return false
         const row = rowsOf(market, kind).find((r) => r.id === id)
         const done = row?.installed && !outdated(row)
         return !done && (marketFailures[key]?.count ?? 0) === failures
@@ -409,13 +444,16 @@ function InstallFromFolder({ market, connected, local, typing, close }: {
   )
 }
 
-export type MarketKindFilter = 'all' | MarketKind
+export type MarketKindFilter = 'all' | CatalogKind
 type ShowFilter = 'all' | 'installed' | 'updates'
 
+const KINDS: CatalogKind[] = ['extension', 'tool', 'theme', 'skill']
 const KIND_FILTERS: { value: MarketKindFilter; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'theme', label: 'Themes' },
   { value: 'extension', label: 'Extensions' },
+  { value: 'tool', label: 'Tools' },
+  { value: 'theme', label: 'Themes' },
+  { value: 'skill', label: 'Skills' },
 ]
 const SHOW_FILTERS: { value: ShowFilter; label: string }[] = [
   { value: 'all', label: 'Everything' },
@@ -428,10 +466,10 @@ const SKELETON_ROWS = 6
 // (Grid), or one line each (Compact). The choice is kept in localStorage.
 export type MarketView = 'list' | 'grid' | 'compact'
 const VIEW_KEY = 'kothar.marketplaceView'
-const VIEWS: { value: MarketView; label: string; hint: string }[] = [
-  { value: 'list', label: 'List', hint: 'Each entry with its description, in a column beside the details' },
-  { value: 'grid', label: 'Grid', hint: 'Cards side by side, to browse many at once' },
-  { value: 'compact', label: 'Compact', hint: 'One line per entry, to see the most at a time' },
+const VIEWS: { value: MarketView; label: string }[] = [
+  { value: 'list', label: 'List' },
+  { value: 'grid', label: 'Grid' },
+  { value: 'compact', label: 'Compact' },
 ]
 
 function savedView(): MarketView {
@@ -466,10 +504,10 @@ const matches = (row: Row, query: string) => {
 
 // What the list shows: catalog entries and installed items of the kinds picked, that pass the filter and the search.
 export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilter, query: string): Row[] {
-  const kinds: MarketKind[] = kind === 'all' ? ['theme', 'extension'] : [kind]
+  const kinds = kind === 'all' ? KINDS : [kind]
   return kinds
-    .flatMap((k) => rowsOf(market, k))
-    .filter((row) => (show === 'installed' ? !!row.installed : show === 'updates' ? outdated(row) && row.listed : true))
+    .flatMap((k) => (k === 'tool' || k === 'skill' ? sectionRows(market, k) : rowsOf(market, k)))
+    .filter((row) => (show === 'installed' ? isInstalled(row) : show === 'updates' ? outdated(row) && row.listed : true))
     .filter((row) => matches(row, query))
 }
 
@@ -508,6 +546,8 @@ function CatalogFailed({ error, listed, connected, retry }: {
 
 type DialogProps = Props & {
   open: boolean
+  /** The kind it opens on: All unless something asks for one, such as the / picker's Browse skills…. */
+  startKind?: MarketKindFilter
   close: () => void
   /** For the Restart button beside an extension that starts when Kothar restarts, and how many chats it would stop. */
   restart?: RestartState
@@ -516,7 +556,7 @@ type DialogProps = Props & {
 
 // The Marketplace: its own window over the app, like Obsidian's community plugin browser. A searchable list on the
 // left, the picked entry on the right. It always opens on All, wherever it's opened from.
-export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0 }: DialogProps) {
+export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0, startKind = 'all' }: DialogProps) {
   const focus = useReturnFocus()
   const { catalog } = market
   const { pending, start } = usePending(market)
@@ -545,7 +585,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setKind('all')
+      setKind(startKind)
       setShow('all')
       setQuery('')
       setPicked(undefined)
@@ -571,6 +611,12 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
     setFolder('pick')
     local.install(path)
   }
+  // The tabs extensions fill list their rows afresh each time it opens.
+  const sectionIds = (market.extensions ?? []).filter((info) => info.market).map((info) => info.id).join(' ')
+  useEffect(() => {
+    if (!open || !connected) return
+    for (const id of sectionIds.split(' ').filter(Boolean)) send({ type: 'extension.settingsView.get', extensionId: id })
+  }, [open, connected, sectionIds, send])
   // Each time it opens: asked once, and again after a failure.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- asking marks the shown catalog as being replaced, once per open or reconnect
@@ -607,7 +653,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
     }
     start(marketKey(row.kind, row.id))
     if (use) applyOnceInstalled(marketKey(row.kind, row.id))
-    send({ type: 'market.install', kind: row.kind, id: row.id })
+    send({ type: 'market.install', kind: row.kind as MarketKind, id: row.id })
   }
 
   // Up and Down step through the list; in the grid they move a row of cards, and Left and Right (on the list itself,
@@ -651,7 +697,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                   <input
                     type="search"
                     className="h-control min-w-160 flex-1 rounded border bg-panel px-8"
-                    placeholder="Search themes and extensions"
+                    placeholder="Search everything"
                     aria-label="Search the marketplace"
                     value={query}
                     autoFocus
@@ -659,31 +705,17 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={move}
                   />
-                  <div className="flex rounded border bg-panel p-2" role="group" aria-label="Kind">
-                    {KIND_FILTERS.map((f) => (
-                      <button
-                        key={f.value}
-                        type="button"
-                        aria-pressed={kind === f.value}
-                        className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
-                        onClick={() => setKind(f.value)}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
                   <div className="flex rounded border bg-panel p-2" role="group" aria-label="View">
                     {VIEWS.map((v) => (
-                      <Hint key={v.value} text={v.hint}>
-                        <button
-                          type="button"
-                          aria-pressed={view === v.value}
-                          className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
-                          onClick={() => chooseView(v.value)}
-                        >
-                          {v.label}
-                        </button>
-                      </Hint>
+                      <button
+                        key={v.value}
+                        type="button"
+                        aria-pressed={view === v.value}
+                        className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                        onClick={() => chooseView(v.value)}
+                      >
+                        {v.label}
+                      </button>
                     ))}
                   </div>
                   <Select
@@ -708,6 +740,21 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                   </Hint>
                   <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
                 </header>
+                <div className="flex shrink-0 overflow-x-auto border-b px-16 py-6">
+                  <div className="flex shrink-0 rounded border bg-panel p-2" role="group" aria-label="Kind">
+                    {KIND_FILTERS.map((f) => (
+                      <button
+                        key={f.value}
+                        type="button"
+                        aria-pressed={kind === f.value}
+                        className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                        onClick={() => setKind(f.value)}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 {folder && (
                   <InstallFromFolder market={market} connected={connected} local={local} typing={folder === 'type'} close={() => setFolder(null)} />
                 )}
@@ -745,9 +792,10 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                       ))}
                       {loading &&
                         Array.from({ length: rows.length ? 2 : SKELETON_ROWS }, (_, i) => <SkeletonRow key={i} view={view} />)}
-                      {!loading && !rows.length && (
+                      {(kind === 'tool' || kind === 'skill') && <SectionState market={market} kind={kind} connected={connected} send={send} />}
+                      {!(loading && kind !== 'tool' && kind !== 'skill') && !rows.length && sectionRunning(market, kind) && (
                         <p className="col-span-full px-8 py-12 text-sm text-muted">
-                          {emptyText(query, kind, show, catalog?.entries !== undefined)}
+                          {emptyText(query, kind, show, catalog?.entries !== undefined, sectionEmpty(market, kind))}
                         </p>
                       )}
                     </div>
@@ -755,7 +803,9 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                   <div
                     className={`min-h-0 min-w-0 scroll-inset overflow-y-auto pt-20 pr-10 pb-24 pl-24 max-[720px]:pr-2 max-[720px]:pl-16 ${view === 'grid' ? 'w-360 shrink-0 max-[720px]:w-auto max-[720px]:flex-1' : 'flex-1'}`}
                   >
-                    {selected ? (
+                    {selected?.section ? (
+                      <SectionDetail key={marketKey(selected.kind, selected.id)} row={selected} market={market} connected={connected} send={send} />
+                    ) : selected ? (
                       <Detail
                         key={marketKey(selected.kind, selected.id)}
                         {...{ market, connected, send, install, restart, running }}
@@ -778,12 +828,103 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
 
 const optionId = (row: Row) => `market-${row.kind}-${row.id}`
 
-function emptyText(query: string, kind: MarketKindFilter, show: ShowFilter, listed: boolean) {
-  const what = kind === 'theme' ? 'themes' : kind === 'extension' ? 'extensions' : 'themes or extensions'
+function emptyText(query: string, kind: MarketKindFilter, show: ShowFilter, listed: boolean, empty?: string) {
+  const what = kind === 'all' ? 'extensions, tools, themes or skills' : KIND_WORDS[kind].many
   if (query.trim()) return `Nothing matches “${query.trim()}”.`
   if (show === 'updates') return 'Everything installed is up to date.'
   if (show === 'installed') return `No ${what} installed.`
-  return listed ? `No ${what} in the marketplace yet.` : `No ${what} to show.`
+  if (empty) return empty
+  return listed || kind === 'tool' || kind === 'skill' ? `No ${what} in the marketplace yet.` : `No ${what} to show.`
+}
+
+// Whether the tab's own empty line should show: always, except for a Tools or Skills tab no running extension fills,
+// which says so instead (SectionState).
+const sectionRunning = (market: Market, kind: MarketKindFilter) =>
+  (kind !== 'tool' && kind !== 'skill') || sectionsOf(market, kind).some((info) => info.enabled && info.market?.items)
+
+const sectionEmpty = (market: Market, kind: MarketKindFilter) =>
+  kind === 'tool' || kind === 'skill' ? sectionsOf(market, kind).find((info) => info.market?.empty)?.market?.empty : undefined
+
+// Above a Tools or Skills tab's rows: why it lists nothing while the extension filling it is off (with a way to turn
+// it on), or couldn't list.
+function SectionState({ market, kind, connected, send }: { market: Market; kind: ExtensionMarketKind; connected: boolean; send: (m: ClientMessage) => void }) {
+  const sections = sectionsOf(market, kind)
+  const what = KIND_WORDS[kind].many
+  const failed = sections.filter((info) => info.market?.error)
+  if (!sections.length) {
+    return <p className="col-span-full px-8 py-12 text-sm text-muted">No extension adds {what} here.</p>
+  }
+  if (sections.some((info) => info.enabled && info.market?.items)) {
+    return failed.map((info) => (
+      <ErrorText key={info.id}>
+        {info.name} couldn’t list its {what}: {info.market!.error}
+      </ErrorText>
+    ))
+  }
+  const info = sections[0]!
+  const turnOn = () =>
+    info.community
+      ? void turnOnExtension(info, market.communityExtensions ?? false, send)
+      : send({ type: 'extension.setEnabled', extensionId: info.id, enabled: true })
+  return (
+    <div className="col-span-full flex flex-col items-start gap-8 px-8 py-12" role="status">
+      <p className="text-sm text-muted">
+        {info.blocked ?? `${info.name} is off, so there are no ${what} to show.`} {!info.blocked && `Turn it on to add ${what}.`}
+      </p>
+      {!info.blocked && (
+        <Button size="small" variant="primary" disabled={!connected} onClick={turnOn}>
+          Turn on {info.name}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+// A tool's or skill's pane: its name and state, Uninstall, and below them what the extension filling its tab draws for
+// it (how to add it, what it is). Asked for when picked, and again whenever that extension's rows change.
+function SectionDetail({ row, market, connected, send }: { row: Row; market: Market; connected: boolean; send: (m: ClientMessage) => void }) {
+  const { extension, installed } = row.section!
+  const info = market.extensions?.find((e) => e.id === extension)
+  const shown = market.marketViews?.[`${extension}:${row.id}`]
+  const rows = info?.market
+  useEffect(() => {
+    if (connected) send({ type: 'extension.market.view', extensionId: extension, item: row.id })
+  }, [connected, extension, row.id, rows, send])
+  const uninstall = async () => {
+    if (await confirm(uninstallQuestion({ kind: row.kind, name: row.name }))) {
+      send({ type: 'extension.market.uninstall', extensionId: extension, item: row.id })
+    }
+  }
+  return (
+    <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
+      <div className="flex flex-col gap-4">
+        <h3 className="flex flex-wrap items-baseline gap-x-10 text-[18px] font-bold [font-stretch:104%]">
+          {row.name}
+          <span className="text-sm font-normal text-faint">{KIND_WORDS[row.kind].one}</span>
+        </h3>
+        <span className="flex flex-wrap items-baseline gap-x-10 text-sm text-muted">
+          {row.author && <span>by {row.author}</span>}
+          <span className="text-faint">from {info?.name ?? extension}</span>
+        </span>
+        <span className="flex flex-wrap items-center gap-x-8 text-sm">
+          {installed ? <span className="text-xs text-green">Installed</span> : <span className="text-muted">Not installed</span>}
+          {installed && rows?.uninstall && (
+            <Button variant="ghost" size="small" disabled={!connected} onClick={() => void uninstall()}>
+              Uninstall
+            </Button>
+          )}
+        </span>
+      </div>
+      <ExtensionViewer
+        view={shown?.view}
+        error={shown?.error}
+        name={row.name}
+        extension={extension}
+        act={(action) => connected && send({ type: 'extension.market.action', extensionId: extension, item: row.id, action })}
+        reveal={(path) => connected && send({ type: 'reveal', path })}
+      />
+    </article>
+  )
 }
 
 function SkeletonRow({ view }: { view: MarketView }) {
@@ -820,7 +961,13 @@ function Icon({ row }: { row: Row }) {
   )
 }
 
+const TONE_CLASS: Partial<Record<ExtensionTone, string>> = { success: 'text-green', warning: 'text-amber', error: 'text-red', accent: 'text-accent' }
+
 function Badge({ row }: { row: Row }) {
+  if (row.section?.badge) {
+    return <span className={`text-xs ${TONE_CLASS[row.section.badge.tone ?? 'muted'] ?? 'text-faint'}`}>{row.section.badge.text}</span>
+  }
+  if (row.section?.installed) return <span className="text-xs text-green">Installed</span>
   if (outdated(row)) return <span className="text-xs text-accent">Update</span>
   if (row.installed?.source === 'local') return <span className="text-xs text-amber">Local</span>
   if (row.installed) return <span className="text-xs text-green">Installed</span>
@@ -830,7 +977,7 @@ function Badge({ row }: { row: Row }) {
 type RowProps = { row: Row; view: MarketView; selected: boolean; busy: boolean; pick: () => void }
 
 function ListRow({ row, view, selected, busy, pick }: RowProps) {
-  const kindLabel = <span className="text-xs text-faint">{row.kind === 'theme' ? 'Theme' : 'Extension'}</span>
+  const kindLabel = <span className="text-xs text-faint">{KIND_WORDS[row.kind].one}</span>
   const state = busy ? <span className="text-xs text-muted">Installing…</span> : <Badge row={row} />
   if (view === 'grid') {
     return (
@@ -849,7 +996,11 @@ function ListRow({ row, view, selected, busy, pick }: RowProps) {
             {row.author ? <span className="truncate text-xs text-faint">by {row.author}</span> : kindLabel}
           </span>
         </span>
-        {row.description && <span className="line-clamp-2 text-sm text-muted">{row.description}</span>}
+        {row.description && (
+          <Hint text={row.description} whenCut>
+            <span className="line-clamp-2 text-sm text-muted">{row.description}</span>
+          </Hint>
+        )}
         <span className="mt-auto flex items-baseline gap-8">
           {kindLabel}
           <span className="ml-auto shrink-0">{state}</span>
@@ -887,7 +1038,11 @@ function ListRow({ row, view, selected, busy, pick }: RowProps) {
         {kindLabel}
         <span className="ml-auto shrink-0">{state}</span>
       </span>
-      {row.description && <span className="truncate text-sm text-muted">{row.description}</span>}
+      {row.description && (
+        <Hint text={row.description} whenCut>
+          <span className="truncate text-sm text-muted">{row.description}</span>
+        </Hint>
+      )}
       {row.author && <span className="text-xs text-faint">by {row.author}</span>}
     </div>
   )
@@ -920,13 +1075,13 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       <div className="flex flex-col gap-4">
         <h3 className="flex flex-wrap items-baseline gap-x-10 text-[18px] font-bold [font-stretch:104%]">
           {row.name}
-          <span className="text-sm font-normal text-faint">{row.kind === 'theme' ? 'Theme' : 'Extension'}</span>
+          <span className="text-sm font-normal text-faint">{KIND_WORDS[row.kind].one}</span>
         </h3>
         <span className="flex flex-wrap items-baseline gap-x-10 text-sm text-muted">
           {row.author && <span>by {row.author}</span>}
           {row.repo && (
             <a
-              className="text-faint underline-offset-2 hover:underline"
+              className="-my-3 inline-flex min-h-24 items-center text-faint underline-offset-2 hover:underline"
               href={`https://github.com/${row.repo}`}
               target="_blank"
               rel="noreferrer"
@@ -983,7 +1138,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
             variant="ghost"
             disabled={!connected || busy}
             onClick={async () => {
-              if (await confirm(uninstallQuestion({ ...row, local: row.installed?.source === 'local', inUse: inUse === row.id }))) send({ type: 'market.uninstall', kind: row.kind, id: row.id })
+              if (await confirm(uninstallQuestion({ ...row, local: row.installed?.source === 'local', inUse: inUse === row.id }))) send({ type: 'market.uninstall', kind: row.kind as MarketKind, id: row.id })
             }}
           >
             Uninstall

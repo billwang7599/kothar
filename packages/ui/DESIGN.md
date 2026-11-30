@@ -99,3 +99,29 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 
 The app is checked at window widths **1400, 900, 650 and 450 px**, in dark and light. Nothing may scroll sideways:
 mono capitals are wider than Archivo, so anything new in `label-k` or `BUTTON_FACE` needs checking at 450 px.
+
+## When to use a tooltip
+
+A tooltip is for what can't be said on screen. Every tooltip is a `Hint` (controls.tsx), never a native `title=`, so
+all of them look and time the same and switch as the pointer moves from one control to the next.
+
+Give a control a tooltip only for one of these:
+
+- **No visible label:** an icon-only control gets its name, plus its shortcut if it has one. A text control whose
+  only tooltip is its shortcut (New space, Settings, the sidebar's launchers) keeps it.
+- **Text cut off:** truncated or line-clamped text gets its full value, with `Hint whenCut`, so the tooltip shows only
+  while the text really is cut.
+- **Disabled with no visible reason:** the reason. If the reason is already beside it (a switch, a line of status),
+  no tooltip.
+- **A consequence that isn't obvious and doesn't fit inline,** such as Merge vs Squash vs Keep, or a status pill whose
+  effect matters (Not found: agents don't get it). This is rare: be ready to say why for each.
+
+Never give one to:
+
+- a control whose tooltip repeats its visible label or `aria-label` (Close, Cancel, Save, Skip, List, Grid)
+- plain text, headings, static labels, rows and values that aren't controls
+- anything that explains what's already said next to it
+
+Labels, values, errors, warnings, status and empty states stay inline. An explanation the user needs goes inline as a
+short muted line: a Settings row's or section's `hint` draws under its name or title, a form field's under the field.
+An extension's own `hint` fields render as tooltips and follow the same rules.

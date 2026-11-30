@@ -86,17 +86,38 @@ type HintProps = Omit<ComponentProps<typeof Tooltip.Trigger>, 'asChild'> & {
   align?: 'start' | 'center' | 'end'
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Shows only while the trigger's text, or text inside it, is cut off by truncation or a line clamp. */
+  whenCut?: boolean
   children: ReactElement
+}
+
+/** Whether el, or an element inside it that clips its overflow, has more text than it shows. */
+export function isCut(el: Element | null) {
+  if (!el) return false
+  return [el, ...el.querySelectorAll('*')].some(
+    (e) =>
+      e instanceof HTMLElement &&
+      getComputedStyle(e).overflowX !== 'visible' &&
+      (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1),
+  )
 }
 
 // Inside another Radix trigger, nest the Hint in it: wrapped around one, the tooltip's data-state would win.
 // Not hoverable: a hoverable tooltip's grace area makes neighbouring triggers ignore the pointer, so the old one stays.
-export function Hint({ text, side, align, open, onOpenChange, children, onFocus, ...props }: HintProps) {
+export function Hint({ text, side, align, open, onOpenChange, whenCut, children, onFocus, ...props }: HintProps) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [cutOpen, setCutOpen] = useState(false)
   return (
-    <Tooltip.Root open={text ? open : false} onOpenChange={onOpenChange} disableHoverableContent>
+    <Tooltip.Root
+      open={!text ? false : whenCut ? cutOpen : open}
+      onOpenChange={whenCut ? (next) => setCutOpen(next && isCut(trigger.current)) : onOpenChange}
+      disableHoverableContent
+    >
       <Tooltip.Trigger
+        ref={trigger}
         asChild
-        data-hint={text ? '' : undefined}
+        data-hint={text && !whenCut ? '' : undefined}
+        data-hint-cut={text && whenCut ? '' : undefined}
         {...props}
         onFocus={(e) => {
           onFocus?.(e)

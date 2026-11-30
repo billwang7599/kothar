@@ -9,7 +9,7 @@ import {
   type Setup,
   type ThinkingLevel,
 } from '@kothar/core/shared'
-import { Button, confirm, ErrorText, GROUP, Hint, Select, Switch, useEscCancels } from './controls.tsx'
+import { Button, confirm, ErrorText, GROUP, Select, Switch, useEscCancels } from './controls.tsx'
 import { engineName, fromModelKey, modelChoices, modelKey } from './state.ts'
 
 // Select values for "nothing picked": setup ids and model keys never hold a colon.
@@ -270,18 +270,21 @@ function SetupForm({ draft, taken, engines, extensions, connected, saving, refus
         </div>
       </div>
       <div className="flex items-center justify-between gap-8">
-        <Hint text="Off: this setup's chats can't start workers themselves (no spawn_worker). Extensions can still start workers for their own work.">
+        <span className="flex flex-col gap-2">
           <span className={workers ? '' : 'text-muted'}>Agents start workers</span>
-        </Hint>
+          <span className="text-xs text-muted">
+            Off: this setup's chats can't start workers themselves. Extensions can still start workers for their own work.
+          </span>
+        </span>
         <Switch label="Agents start workers in this setup" checked={workers} disabled={!connected} onChange={setWorkers} />
       </div>
       {listed.length > 0 && (
         <fieldset className="flex flex-col gap-4">
-          <legend className="mb-4 text-muted">
-            <Hint text="Turned off here, an extension adds nothing to this setup's chats: no tools, instructions, rewrites, permission answers or memory. Extensions off in Settings stay off.">
-              <span>Extensions</span>
-            </Hint>
-          </legend>
+          <legend className="mb-4 text-muted">Extensions</legend>
+          <p className="-mt-2 mb-4 text-xs text-muted">
+            Turned off here, an extension adds nothing to this setup's chats: no tools, instructions, rewrites, permission
+            answers or memory. Extensions off in Settings stay off.
+          </p>
           {listed.map((extension) => (
             <div key={extension.id} className="flex items-center justify-between gap-8">
               <span className={off.includes(extension.id) ? 'text-muted' : ''}>{extension.name}</span>
@@ -296,9 +299,10 @@ function SetupForm({ draft, taken, engines, extensions, connected, saving, refus
         </fieldset>
       )}
       <label className="flex flex-col gap-4">
-        <Hint text="Added to every session of this setup's chats, after extensions' instructions and before AGENTS.md files.">
-          <span className="w-fit text-muted">Instructions</span>
-        </Hint>
+        <span className="w-fit text-muted">Instructions</span>
+        <span className="text-xs text-muted">
+          Added to every session of this setup's chats, after extensions' instructions and before AGENTS.md files.
+        </span>
         <textarea
           className="min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent"
           rows={5}

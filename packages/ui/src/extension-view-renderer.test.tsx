@@ -73,7 +73,7 @@ test('a row’s label is whole on hover, its detail takes at most 30% and has a 
     },
   })
   const labels = host.querySelectorAll('[data-row-label]')
-  expect(labels[0]!.getAttribute('title')).toBe('Add the refunds endpoint')
+  expect(labels[0]!.hasAttribute('title')).toBe(false)
   expect(labels[0]!.className).toContain('truncate')
   expect(labels[1]!.hasAttribute('title')).toBe(false)
   expect(labels[1]!.className).not.toContain('truncate')

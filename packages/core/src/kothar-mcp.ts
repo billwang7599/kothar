@@ -36,6 +36,8 @@ type Hub = {
   workers(chatId: string): { enabled: boolean; limit: number }
   // The tools of the extensions that shape this chat's sessions (its setup can leave some out).
   extensionTools(chatId: string): { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension?: string }[]
+  // An extension tool's call returned: its page (ExtensionTool.frame), if it has one, is made before the agent hears back.
+  frameMade?(chatId: string, call: { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension: string }, input: Record<string, unknown>, result: unknown): Promise<void>
 }
 
 const reachesFrom = (hub: Hub, caller: ChatState, chat: ChatState) => reaches(caller, chat, hub.seesAll(caller.id))
@@ -283,7 +285,11 @@ export function openKotharMcp(hub: Hub) {
       try {
         const inputSchema = fromJsonSchema<Record<string, unknown>>(tool.inputSchema as any)
         server.registerTool(tool.name, { description: tool.description, inputSchema }, (input) =>
-          answer((caller) => tool.run(input, { caller: summaryOf(caller), values, host }), tool.result === 'mcp'),
+          answer(async (caller) => {
+            const result = await tool.run(input, { caller: summaryOf(caller), values, host })
+            if (tool.frame && extension) await hub.frameMade?.(caller.id, { tool, values, host, extension }, input, result)
+            return result
+          }, tool.result === 'mcp'),
         )
         taken.add(tool.name)
       } catch (error) {

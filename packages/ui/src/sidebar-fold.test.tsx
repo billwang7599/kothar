@@ -65,7 +65,7 @@ function render(chats: ChatView[], selectedId = 'space') {
   )
 }
 
-const names = () => [...host.querySelectorAll('nav button[title]')].map((b) => b.textContent!.replace('worker', ''))
+const names = () => [...host.querySelectorAll('nav button[aria-description]')].map((b) => b.textContent!.replace('worker', ''))
 const toggle = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
 // Rows leave through an exit animation, so wait for it to finish.
 const click = async (el: Element | null | undefined) => {
@@ -73,7 +73,7 @@ const click = async (el: Element | null | undefined) => {
   await act(() => new Promise((done) => setTimeout(done, 50)))
 }
 const dotOf = (name: string) =>
-  [...host.querySelectorAll('nav button[title]')].find((b) => b.textContent!.startsWith(name))!.querySelector('span')!
+  [...host.querySelectorAll('nav button[aria-description]')].find((b) => b.textContent!.startsWith(name))!.querySelector('span')!
 
 test('only a row with workers has a fold toggle', async () => {
   render([chat('space'), sub('a'), chat('alone', { createdAt: '2025-01-01T00:00:00.000Z' })])

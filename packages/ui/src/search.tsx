@@ -149,7 +149,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const results = paletteResults(chats, selectedId, query, hits)
   const commands: Command[] = [
     ...(openMarketplace && asksForMarketplace(query)
-      ? [{ id: 'marketplace', label: 'Marketplace', detail: 'Themes and extensions', keys: keys.marketplace ?? undefined, run: openMarketplace }]
+      ? [{ id: 'marketplace', label: 'Marketplace', detail: 'Extensions, tools, themes and skills', keys: keys.marketplace ?? undefined, run: openMarketplace }]
       : []),
     ...(openIssue && asksFor(BUG_WORDS, query)
       ? [{ id: 'reportBug', label: 'Report a bug…', detail: 'Opens a form on GitHub', keys: keys.reportBug ?? undefined, run: () => openIssue('bug') }]

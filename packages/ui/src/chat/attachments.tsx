@@ -131,25 +131,22 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
           <img
             src={url}
             alt={name}
-            title={name}
             className="block max-h-160 min-h-32 max-w-240 min-w-80 rounded-lg border object-contain shadow-raised"
           />
         </button>
         {pin && (
           <span className={`absolute top-4 right-4 flex rounded border bg-panel p-2 shadow-floating ${REVEAL}`}>
-            <Hint text={pinHint}>
-              <button
-                className={FILE_ACTION}
-                disabled={!connected}
-                aria-label={`${label}: ${name}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  toggle()
-                }}
-              >
-                {label}
-              </button>
-            </Hint>
+            <button
+              className={FILE_ACTION}
+              disabled={!connected}
+              aria-label={`${label}: ${name}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                toggle()
+              }}
+            >
+              {label}
+            </button>
           </span>
         )}
         {pin === 'pinned' && <PinnedBadge />}
@@ -250,9 +247,11 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
   )
   return (
     <div className="group/file relative">
-      <div className={`${FILE_CHIP} h-40 bg-panel shadow-raised`} title={name}>
-        <FileLabel name={name} size={size} actions={<span className={`-ml-5 flex ${REVEAL}`}>{actions}</span>} />
-      </div>
+      <Hint text={name} whenCut>
+        <div className={`${FILE_CHIP} h-40 bg-panel shadow-raised`}>
+          <FileLabel name={name} size={size} actions={<span className={`-ml-5 flex ${REVEAL}`}>{actions}</span>} />
+        </div>
+      </Hint>
       {pin === 'pinned' && <PinnedBadge />}
     </div>
   )

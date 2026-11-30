@@ -2,7 +2,7 @@
 // then sits in the engine list like a built-in engine. The core checks and saves it (acp-agents.ts).
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { AcpAgent, ClientMessage } from '@kothar/core/shared'
-import { Button, confirm, Hint, useEscCancels } from '../controls.tsx'
+import { Button, confirm, useEscCancels } from '../controls.tsx'
 
 export const ACP_ABOUT =
   'Any agent that speaks the Agent Client Protocol (agentclientprotocol.com) can run here, such as Gemini CLI ' +
@@ -59,15 +59,10 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   return (
     <div className="flex flex-wrap items-start gap-x-12 gap-y-4">
       <label htmlFor={id} className="w-140 shrink-0 pt-4 text-sm">
-        {hint ? (
-          <Hint text={hint}>
-            <span className="underline decoration-dotted underline-offset-4">{label}</span>
-          </Hint>
-        ) : (
-          label
-        )}
+        {label}
       </label>
       {children(id)}
+      {hint && <p className="basis-full text-xs text-muted min-[420px]:pl-152">{hint}</p>}
     </div>
   )
 }
@@ -121,6 +116,7 @@ export function AcpAgentForm({ agent, connected, send, done }: FormProps) {
       aria-label={agent ? `Edit ${agent.name}` : 'Add ACP agent'}
       onSubmit={submit}
     >
+      {!agent && <p className="text-sm text-muted">{ACP_ABOUT}</p>}
       <Field label="Name">
         {(id) => (
           <input id={id} className="min-w-0 flex-1 text-sm" placeholder="Gemini CLI" value={name} autoFocus onChange={(e) => setName(e.target.value)} />
@@ -193,11 +189,9 @@ export function AddAcpAgent({ connected, send }: Omit<FormProps, 'agent' | 'done
   if (open) return <AcpAgentForm connected={connected} send={send} done={() => setOpen(false)} />
   return (
     <div id="add-acp-agent" className="flex">
-      <Hint text={ACP_ABOUT}>
-        <Button size="small" disabled={!connected} onClick={() => setOpen(true)}>
-          Add ACP agent
-        </Button>
-      </Hint>
+      <Button size="small" disabled={!connected} onClick={() => setOpen(true)}>
+        Add ACP agent
+      </Button>
     </div>
   )
 }

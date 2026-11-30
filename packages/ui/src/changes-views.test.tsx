@@ -47,7 +47,9 @@ test("a path row cuts its folders from the left and never pushes its counts off 
     items: [{ key: 'a', label: 'extensions/account-rotation/package.json', path: true, detail: '+12 −3' }],
   })
   const path = host.querySelector('[data-path]')!
-  expect(path.getAttribute('title')).toBe('extensions/account-rotation/package.json')
+  // Whole in the row's tooltip while cut, not in a native title.
+  expect(path.hasAttribute('title')).toBe(false)
+  expect(path.textContent!.replaceAll('\u200e', '')).toBe('extensions/account-rotation/package.json')
   const dir = path.querySelector('[data-path-dir]')!
   // Right to left, so the ellipsis is at the start and the end of the folders stays; it gives way first.
   expect(dir.className).toContain('[direction:rtl]')
@@ -76,7 +78,7 @@ test('a section is a flat header that folds, cuts its title and long badges, and
   expect(section.className).toContain('border-t')
   expect(section.className).not.toContain('rounded')
   const title = section.querySelector('button[aria-expanded] span.truncate')!
-  expect(title.getAttribute('title')).toContain('Remove the hard size limit')
+  expect(title.closest('[data-hint-cut]')!.textContent).toContain('Remove the hard size limit')
   const badge = [...section.querySelectorAll('[data-badges] span')].find((s) => s.textContent === branch)!
   expect(badge.className).toContain('truncate')
   expect(badge.className).toContain('max-w-full')

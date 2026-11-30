@@ -26,7 +26,7 @@ steps, each with a screenshot of what you'll see.
 | **Setup** | A saved model, thinking level, extensions and instructions for a kind of job. Pick one for a space in its **General** tab. |
 | **MCP** | The [Model Context Protocol](https://modelcontextprotocol.io): how agents reach outside tools and services, such as GitHub or Linear, through an MCP server. |
 | **Extension** | Adds panels, commands, tools or rules to Kothar, for every engine at once. |
-| **Garage** | The folder where Kothar keeps settings, accounts and every chat, as plain files. |
+| **Main folder** | The folder where Kothar keeps settings, accounts and every chat, as plain files: `~/Library/Application Support/Kothar/`. |
 
 ## Where to go next
 

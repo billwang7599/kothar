@@ -1,5 +1,5 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and Send, Steer, Queue or Stop.
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { AnimatePresence, m } from 'motion/react'
 import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel } from '@kothar/core/shared'
@@ -14,6 +14,7 @@ import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
 import { withQuote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
+import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } from './slash-skills.tsx'
 
 const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 const QUEUE_HINT = 'Sends it when this turn ends'
@@ -49,10 +50,13 @@ export function composerWords(
   const waitingOn = questionWaits ? 'Waiting for your answer…' : WAITING_ON[status]
   if (status === 'stopping') return { placeholder: `${waitingOn} Enter queues it for the next turn`, button: 'Queue' }
   const interrupt = formatBinding('Mod+Enter', mac)
+  const cardWaits = steers && (questionWaits || status === 'waiting')
   const teach =
     !typed && queued > 0
       ? `Enter in the empty box stops the turn and sends what's queued`
-      : steers
+      : cardWaits
+        ? `The turn is paused until you answer the ${questionWaits ? 'question' : 'card'} above`
+        : steers
         ? `${formatBinding('Alt+Enter', mac)} to queue it for after this turn instead`
         : `${interrupt} to interrupt and send instead`
   return steers
@@ -136,6 +140,10 @@ export function Composer(props: ComposerProps) {
     }
   })
   const fileInput = useRef<HTMLInputElement>(null)
+  const slash = useSlashPicker(text, (next) => {
+    caret.current = next.caret
+    setText(next.value)
+  })
   const archived = chat.archived
   const busy = chat.status !== 'idle'
   const working = busy && !archived && !text
@@ -159,9 +167,11 @@ export function Composer(props: ComposerProps) {
     <div data-composer className="mx-auto max-w-column">
       <AnimatePresence initial={false}>
         {teach && (
-          <m.p key="teach" {...MOTION.collapse} className="truncate px-12 text-sm text-faint" title={teach} data-composer-teach>
-            <span className="block pb-4">{teach}</span>
-          </m.p>
+          <Hint key="teach" text={teach} whenCut>
+            <m.p {...MOTION.collapse} className="truncate px-12 text-sm text-faint" data-composer-teach>
+              <span className="block pb-4">{teach}</span>
+            </m.p>
+          </Hint>
         )}
       </AnimatePresence>
       <div
@@ -179,9 +189,11 @@ export function Composer(props: ComposerProps) {
               <span className="@max-[480px]:hidden">{placeholder}</span>
             </span>
           )}
+          {slash.open && <SlashPicker {...slash.picker} />}
           <textarea
             ref={box}
             aria-label="Message"
+            {...slash.boxProps}
             onFocus={() => {
               touched.current = true
             }}
@@ -191,7 +203,11 @@ export function Composer(props: ComposerProps) {
             placeholder={working ? undefined : archived ? 'Archived' : placeholder}
             aria-placeholder={working ? placeholder : undefined}
             disabled={!(canSend || canQueue)}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              slash.moved(e.target.selectionStart)
+              setText(e.target.value)
+            }}
+            onSelect={(e) => slash.moved(e.currentTarget.selectionStart)}
             onPaste={(e) => {
               const { types, files } = e.clipboardData
               if (types.includes('text/plain') || !files.length) return
@@ -200,6 +216,7 @@ export function Composer(props: ComposerProps) {
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
+              if (slash.key(e)) return
               // Lists: a new line (Shift+Enter) continues one, Tab and Shift+Tab nest a list line.
               const listKey = e.key === 'Tab' ? !e.altKey && !e.metaKey && !e.ctrlKey : e.key === 'Enter' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey
               if (listKey) {
@@ -402,24 +419,28 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
         {pending.map((p) => (
           <li key={p.id} className="relative min-w-0">
             {p.preview ? (
-              <div className="relative size-48" title={p.name}>
-                <img src={p.preview} alt={p.name} className="block size-48 rounded-lg border object-cover shadow-raised" />
-                <span
-                  className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
-                  data-size
-                >
-                  {p.lost ? 'Not uploaded' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
-                </span>
-              </div>
-            ) : (
-              <div className={`${FILE_CHIP} h-48 bg-bg pr-20 shadow-raised`} title={p.name}>
-                <span className="flex min-w-0 flex-col leading-[1.35]">
-                  <span className="truncate text-ui">{p.name}</span>
-                  <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
-                    {sizeText(p)}
+              <Hint text={p.name}>
+                <div className="relative size-48">
+                  <img src={p.preview} alt={p.name} className="block size-48 rounded-lg border object-cover shadow-raised" />
+                  <span
+                    className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
+                    data-size
+                  >
+                    {p.lost ? 'Not uploaded' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
                   </span>
-                </span>
-              </div>
+                </div>
+              </Hint>
+            ) : (
+              <Hint text={p.name} whenCut>
+                <div className={`${FILE_CHIP} h-48 bg-bg pr-20 shadow-raised`}>
+                  <span className="flex min-w-0 flex-col leading-[1.35]">
+                    <span className="truncate text-ui">{p.name}</span>
+                    <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
+                      {sizeText(p)}
+                    </span>
+                  </span>
+                </div>
+              </Hint>
             )}
             <Hint text="Remove">
               <button
@@ -455,4 +476,53 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
         ))}
     </div>
   )
+}
+
+/**
+ * The `/` picker's state for the box: open while the box starts with / and a skill that's on matches, the highlighted
+ * row, and what the keys do. Esc closes it for the text as it is; typing on opens it again.
+ */
+function useSlashPicker(text: string, put: (next: { value: string; caret: number }) => void) {
+  const { skills, browse } = useSlashSkills()
+  const listId = useId().replace(/:/g, '')
+  const [caretAt, setCaretAt] = useState(text.length)
+  const [closedFor, setClosedFor] = useState<string>()
+  const [active, setActive] = useState(0)
+  const query = skills.length ? slashQuery(text, caretAt) : undefined
+  const shown = query === undefined ? [] : matchingSkills(skills, query)
+  const open = shown.length > 0 && closedFor !== text
+  const [shownFor, setShownFor] = useState(query)
+  if (query !== shownFor) {
+    setShownFor(query)
+    setActive(0)
+  }
+  const rows = shown.length + (browse ? 1 : 0)
+  const pick = (index: number) => {
+    if (index >= shown.length) return browse?.()
+    const next = withSkill(text, shown[index]!.name)
+    setCaretAt(next.caret)
+    put(next)
+  }
+  const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!open || e.altKey || e.metaKey || e.ctrlKey) return false
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setActive((at) => (at + (e.key === 'ArrowDown' ? 1 : rows - 1)) % rows)
+    else if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) pick(active)
+    else if (e.key === 'Escape') {
+      setClosedFor(text)
+      e.stopPropagation()
+    } else return false
+    e.preventDefault()
+    return true
+  }
+  return {
+    open,
+    key,
+    moved: (at: number) => setCaretAt(at),
+    picker: { shown, active, pick, browse, setActive, listId },
+    boxProps: {
+      'aria-autocomplete': 'list' as const,
+      'aria-expanded': open,
+      ...(open && { 'aria-controls': listId, 'aria-activedescendant': `${listId}-${active}` }),
+    },
+  }
 }

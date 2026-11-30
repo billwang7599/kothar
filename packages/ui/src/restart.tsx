@@ -1,5 +1,5 @@
 import type { ClientMessage, RestartChange, RestartState } from '@kothar/core/shared'
-import { Button, confirm, Hint } from './controls.tsx'
+import { Button, confirm } from './controls.tsx'
 
 const VERBS: Record<RestartChange['change'], string> = { start: 'starts', update: 'updates', stop: 'stops' }
 
@@ -26,9 +26,7 @@ type Props = { restart: RestartState; running: number; connected: boolean; send:
 export function RestartButton({ restart, running, connected, send }: Props) {
   if (!restart.canRestart) {
     return (
-      <Hint text="This Kothar can't restart itself. Stop it and start it again.">
-        <span className="text-sm whitespace-nowrap text-muted">Restart the dev server</span>
-      </Hint>
+      <span className="text-sm text-muted">This Kothar can't restart itself: stop the dev server and start it again.</span>
     )
   }
   return (

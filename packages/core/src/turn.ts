@@ -15,6 +15,7 @@ import type {
   ModelRole,
   PermissionRequest,
   PermissionVerdict,
+  ToolFrameRef,
 } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import type { Chat } from './chat.ts'
@@ -66,6 +67,8 @@ export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
 type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 
 export type TurnDeps = {
+  // The page an extension made for a tool call (tool-frames.ts), named on its tool.completed entry.
+  frameOf?: (chat: Chat, toolId: string) => ToolFrameRef | undefined
   // Whether a turn can run on this role: Kothar's own, or one an extension that's on declares (model-roles.ts).
   liveRole: (role: unknown) => boolean
   garage: string
@@ -972,6 +975,9 @@ export function openTurns(deps: TurnDeps) {
         const sshHost = trustableSshHost(event, permissionsOf())
         append(chat, { at, ...event, ...(sshHost && { sshHost }) })
         if (sshHost) sshHostsAsked.set(event.requestId, sshHost)
+      } else if (event.type === 'tool.completed') {
+        const frame = deps.frameOf?.(chat, event.toolId)
+        append(chat, { at, ...event, ...(frame && { frame }) })
       } else append(chat, { at, ...event })
       if (event.type === 'limit.reached') {
         const { message, resetsAt } = event

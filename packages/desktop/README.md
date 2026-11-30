@@ -145,7 +145,7 @@ Nothing downloads or installs until the user says so: `autoDownload` and `autoIn
 - The DMG is left out of `latest-mac.yml` (`dmg.writeUpdateInfo: false`): it's stapled after electron-builder would
   hash it, and the updater doesn't use it.
 - The declined version is saved in `updates.json` in the app's Electron folder (`~/Library/Application Support/Kothar
-  Desktop`), not the garage.
+  Desktop`), not Kothar's main folder.
 
 ## What's in the bundle
 

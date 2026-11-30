@@ -21,12 +21,12 @@ const tilde = (path: string, home: string) => (within(path, home) ? `~${path.sli
 
 /**
  * Why agents may never write in this folder whatever its mode, or undefined: it is the garage, sits in it or holds it.
- * Reads after "Read only: ", such as "inside Kothar's data folder (~/Library/Application Support/Kothar)".
+ * Reads after "Read only: ", such as "inside Kothar's main folder (~/Library/Application Support/Kothar)".
  */
 export const blockedWhy = (folder: string, garage: string, home = homedir()) => {
   const real = realPath(folder)
   const kothar = realPath(garage)
-  const data = `Kothar's data folder (${tilde(garage, home)})`
+  const data = `Kothar's main folder (${tilde(garage, home)})`
   if (real === kothar) return `it's ${data}`
   if (within(real, kothar)) return `inside ${data}`
   return within(kothar, real) ? `holds ${data}` : undefined

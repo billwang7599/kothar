@@ -103,14 +103,14 @@ test('names truncate but keep a few letters, and the engine label takes at most 
   }
 })
 
-test('a worker says so in its tooltip, not with a badge', () => {
+test('a worker says so in its description, not with a badge', () => {
   render()
   expect(row('w1').textContent).toBe(`${LONG} 1`)
-  expect(row('w1').title).toContain('(worker)')
-  expect(row('s').title).not.toContain('(worker)')
+  expect(row('w1').getAttribute('aria-description')).toContain('(worker)')
+  expect(row('s').getAttribute('aria-description')).not.toContain('(worker)')
 })
 
-test("an engine label shows only where it differs from the parent's, and the tooltip names it", () => {
+test("an engine label shows only where it differs from the parent's, and the description names it", () => {
   render()
   const engineOf = (id: string) => row(id).querySelector('[data-engine]')?.textContent
   expect(engineOf('s')).toBe('fake')
@@ -118,7 +118,7 @@ test("an engine label shows only where it differs from the parent's, and the too
   expect(engineOf('w2')).toBe('claude-code')
   expect(engineOf('w3')).toBeUndefined()
   expect(engineOf('p')).toBe('pi')
-  expect(row('w2').title).toContain('claude-code')
+  expect(row('w2').getAttribute('aria-description')).toContain('claude-code')
 })
 
 test('in a narrow sidebar the engine label gives way to a two-letter mark, so names keep the room', () => {
@@ -147,11 +147,11 @@ test('engine marks: known engines by their usual letters, others by initials', (
   expect(engineMark('x')).toBe('X')
 })
 
-test('every row names its engine in the tooltip, and workers end with "(worker)"', () => {
+test('every row names its engine in its description, and workers end with "(worker)"', () => {
   render()
-  expect(row('w1').title).toMatch(/ · fake \(worker\)$/)
-  expect(row('w2').title).toMatch(/ · claude-code \(worker\)$/)
-  expect(row('s').title).toMatch(/ · fake$/)
+  expect(row('w1').getAttribute('aria-description')).toMatch(/ · fake \(worker\)$/)
+  expect(row('w2').getAttribute('aria-description')).toMatch(/ · claude-code \(worker\)$/)
+  expect(row('s').getAttribute('aria-description')).toMatch(/ · fake$/)
 })
 
 test('deep workers stop indenting after three levels', () => {

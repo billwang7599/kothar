@@ -32,7 +32,7 @@ share. Kothar is a work in progress, so reports help.
 
 ## Where does Kothar keep my data?
 
-In the **garage**: `~/Library/Application Support/Kothar/`. Settings, accounts, the global `AGENTS.md` and every chat
+In Kothar's **main folder**: `~/Library/Application Support/Kothar/`. Settings, accounts, the global `AGENTS.md` and every chat
 with its memory are plain files there (Markdown, JSON, JSONL). Agents work in your **work folder**, picked on first
 run.
 

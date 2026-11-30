@@ -324,7 +324,7 @@ it('badges a skill by where it came from', () => {
 })
 
 it('lists only skills that are on, one short line each, capped', () => {
-  const skill = (id: string, on = true, description = `Use for ${id}`): Skill => ({ id, name: id, description, dir: '/x', on, source: 's' })
+  const skill = (id: string, on = true, description = `Use for ${id}`): Skill => ({ id, name: id, title: id, description, dir: '/x', on, source: 's' })
   expect(skillIndex([])).toBeUndefined()
   expect(skillIndex([skill('a', false)])).toBeUndefined()
   const index = skillIndex([skill('a'), skill('b', false), skill('c', true, 'y'.repeat(500))])!

@@ -230,7 +230,7 @@ such as when the folder doesn't exist.
 
 ### reveal
 
-`reveal(path)` shows a file or folder in Finder, selected. It reaches only Kothar's own folders: the data folder (your
+`reveal(path)` shows a file or folder in Finder, selected. It reaches only Kothar's own folders: the main folder (your
 extension's `storage.dir` and the chats' folders are in it), the work folder, and each chat's folders, files, work folder
 and checkouts, or anything inside them. It rejects with a short message for you otherwise, or when the path doesn't
 exist. A symlink counts where it points.
@@ -315,7 +315,7 @@ List `models` in the manifest's `uses`: each call runs on your account.
 
 Each call is listed in the Inspector's **Activity**, with your extension's name, the model, what was sent and the reply.
 Pass `chatId` (the chat the call is for, such as the chat a summary is of) to list it under that chat; without it, it's
-listed as not tied to a chat. What the call used, if the engine says, counts toward that chat's usage (or the garage's
+listed as not tied to a chat. What the call used, if the engine says, counts toward that chat's usage (or the main folder's
 own `usage.jsonl` without one) and reaches [`onUsage`](events.md#onusage) under your extension's id.
 
 ## Activity
@@ -347,7 +347,7 @@ See [Settings per space](settings.md#settings-per-space).
 
 ## Storage
 
-`storage` keeps plain files of the extension's own, in the garage's `extensions/<id>/` folder. Names are relative to
+`storage` keeps plain files of the extension's own, in `extensions/<id>/` in Kothar's main folder. Names are relative to
 that folder and can't leave it; they may include subfolders.
 
 | Member | What it does |

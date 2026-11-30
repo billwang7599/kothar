@@ -1,13 +1,13 @@
 // What every Settings page is built from: a row (label left, control right), a titled section, the collapsed Advanced
 // part each page keeps its rarely needed settings in, and plain text with its links made clickable.
 import { useState, type MouseEvent, type ReactNode } from 'react'
-import { Chevron, GROUP, Hint } from '../controls.tsx'
+import { Chevron, GROUP } from '../controls.tsx'
 
 type RowProps = {
   /** The anchor search and kothar:settings links jump to. */
   id?: string
   name: ReactNode
-  /** The explanation, shown on hover over the name. */
+  /** The explanation, a muted line under the name (after the description). */
   hint?: ReactNode
   /** One muted line under the name: a value or status, not an explanation. */
   description?: ReactNode
@@ -32,14 +32,9 @@ export function SettingRow({ id, name, hint, description, children, below }: Row
         onClick={toggleSwitch}
         data-row-name
       >
-        {hint ? (
-          <Hint text={hint}>
-            <span className="self-start">{name}</span>
-          </Hint>
-        ) : (
-          name
-        )}
+        {name}
         {description && <div className="text-sm text-muted">{description}</div>}
+        {hint && <div className="text-sm text-muted" data-row-hint>{hint}</div>}
       </div>
       {children && (
         <div data-row-controls className="flex max-w-full min-w-0 flex-wrap items-center justify-end gap-6">
@@ -68,17 +63,10 @@ export function Section({ id, title, hint, action, plain, children }: SectionPro
     <section id={id} aria-label={!plain && typeof title === 'string' ? title : undefined} className="flex scroll-mt-12 flex-col rounded pt-24 transition-colors first:pt-0">
       <div className="flex min-h-26 flex-wrap items-center gap-8 pb-8">
         {/* A mono kicker, like the website's section labels. */}
-        <h3 className="min-w-0 flex-1 label-k text-muted">
-          {hint ? (
-            <Hint text={hint}>
-              <span>{title}</span>
-            </Hint>
-          ) : (
-            title
-          )}
-        </h3>
+        <h3 className="min-w-0 flex-1 label-k text-muted">{title}</h3>
         {action}
       </div>
+      {hint && <p className="-mt-2 pb-10 text-sm text-muted" data-section-hint>{hint}</p>}
       {plain ? children : <div className={GROUP}>{children}</div>}
     </section>
   )

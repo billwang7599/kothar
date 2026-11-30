@@ -5,6 +5,7 @@ import type {
   Extension,
   ExtensionAction,
   ExtensionContext,
+  ExtensionFileSpot,
   ExtensionPanel,
   ExtensionValues,
   ExtensionView,
@@ -21,6 +22,7 @@ import type {
   StatusLineInfo,
   ComposerToggleInfo,
   CoreMessage,
+  FileOpenerInfo,
   MessageActionInfo,
   MessageDetailInfo,
   NoteViewInfo,
@@ -136,6 +138,30 @@ export function openPanels(deps: PanelDeps) {
       return false
     }
   }
+  // The first extension on for the chat whose file opener takes its links, with the popup they open in.
+  const fileOpenerOf = (chat: Chat) => {
+    for (const extension of extensions) {
+      const opener = extension.fileOpener
+      if (!opener || !isOnFor(extension, chat) || typeof opener.label !== 'string' || typeof opener.open !== 'function') continue
+      const panel = extension.panels?.find((p) => p.id === opener.panel && p.placement === 'popup')
+      if (panel && offeredBy(extension, opener, chat) && offeredBy(extension, panel, chat)) return { extension, panel, opener, label: opener.label }
+    }
+    return undefined
+  }
+  // Has the chat's file opener show a file the user clicked: the popup it's now in, or nothing if none took it.
+  const openFileIn = async (chat: Chat, file: ExtensionFileSpot) => {
+    const opener = fileOpenerOf(chat)
+    if (!opener) return undefined
+    const { extension, panel } = opener
+    try {
+      if ((await opener.opener.open(file, detailOf(chat), contextOf(extension))) !== true) return undefined
+    } catch (error) {
+      extensionError(extension, error)
+      return undefined
+    }
+    if (openPanels.get(chat.info.id)?.has(`${extension.id}\n${panel.id}`)) await renderPanel(chat, extension, panel)
+    return { extension: extension.id, panel: panel.id }
+  }
   // Only the extensions on for this chat (isOnFor): one its setup leaves out shows no panels or commands there.
   const extensionsOf = (chat: Chat): Extract<CoreMessage, { type: 'chat.extensions' }> => {
     const on = extensions.filter((extension) => isOnFor(extension, chat))
@@ -194,9 +220,12 @@ export function openPanels(deps: PanelDeps) {
       }),
     )
     const noteViews = on.flatMap((extension) => (extension.noteViews ?? []).map((v): NoteViewInfo => ({ extension: extension.id, id: v.id })))
+    const opener = fileOpenerOf(chat)
+    const fileOpener: FileOpenerInfo | undefined = opener && { extension: opener.extension.id, panel: opener.panel.id, label: opener.label }
     return {
       type: 'chat.extensions',
       chatId: chat.info.id,
+      ...(fileOpener && { fileOpener }),
       ...(noteViews.length && { noteViews }),
       panels,
       commands,
@@ -437,6 +466,7 @@ export function openPanels(deps: PanelDeps) {
     flipToggle,
     panelOf,
     openPanel,
+    openFileIn,
     panelAction,
     refreshExtension,
     answerWait,

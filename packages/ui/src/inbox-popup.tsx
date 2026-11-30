@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import type { ClientMessage } from '@kothar/core/shared'
-import { Button } from './controls.tsx'
+import { Button, Hint } from './controls.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
@@ -156,9 +156,11 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
                           </Button>
                         </div>
                         {entry.context && (
-                          <p className="truncate text-sm text-muted" title={entry.context}>
-                            {entry.context}
-                          </p>
+                          <Hint text={entry.context} whenCut>
+                            <p className="truncate text-sm text-muted">
+                              {entry.context}
+                            </p>
+                          </Hint>
                         )}
                         <InboxCard entry={entry} connected={connected} send={send} />
                       </li>

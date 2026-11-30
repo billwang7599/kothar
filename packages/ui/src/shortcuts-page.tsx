@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { Button, confirm, GROUP, Hint, showToast, useEscCancels } from './controls.tsx'
+import { Button, confirm, GROUP, showToast, useEscCancels } from './controls.tsx'
 import { settingAnchor } from './settings/search.ts'
 import {
   bindingOf,
@@ -94,22 +94,20 @@ export function ShortcutsPage() {
             >
               <div className="flex items-center gap-12">
                 <span className="min-w-0 flex-1">{action.label}</span>
-                <Hint text={isRecording ? 'Press new keys. Esc cancels, Delete clears.' : 'Change keys'}>
-                  <button
-                    type="button"
-                    aria-label={`Keys for ${action.label}`}
-                    aria-pressed={isRecording}
-                    className={`flex h-26 min-w-90 items-center justify-center rounded border px-8 transition-colors ${isRecording ? 'border-accent bg-bg text-accent' : 'bg-raised hover:bg-hover'}`}
-                    onClick={() => {
-                      setPending(null)
-                      setRecording(isRecording ? null : action.id)
-                    }}
-                    onKeyDownCapture={isRecording ? record(action.id) : undefined}
-                    onBlur={() => isRecording && setRecording(null)}
-                  >
-                    {isRecording ? <span className="text-sm">Press keys…</span> : <Keys binding={keys[action.id] ?? null} />}
-                  </button>
-                </Hint>
+                <button
+                  type="button"
+                  aria-label={`Keys for ${action.label}`}
+                  aria-pressed={isRecording}
+                  className={`flex h-26 min-w-90 items-center justify-center rounded border px-8 transition-colors ${isRecording ? 'border-accent bg-bg text-accent' : 'bg-raised hover:bg-hover'}`}
+                  onClick={() => {
+                    setPending(null)
+                    setRecording(isRecording ? null : action.id)
+                  }}
+                  onKeyDownCapture={isRecording ? record(action.id) : undefined}
+                  onBlur={() => isRecording && setRecording(null)}
+                >
+                  {isRecording ? <span className="text-sm">Press keys…</span> : <Keys binding={keys[action.id] ?? null} />}
+                </button>
                 <Button
                   variant="ghost"
                   size="small"

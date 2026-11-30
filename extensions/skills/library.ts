@@ -24,6 +24,8 @@ import type { ZipEntry } from './zip.ts'
 export type Skill = {
   id: string
   name: string
+  // What the user sees it called: the name it was installed under from a catalog, else its SKILL.md's name.
+  title: string
   description: string
   dir: string
   on: boolean
@@ -39,7 +41,7 @@ export type FolderScan = { exists: boolean; fresh: string[]; have: number }
 
 export type ImportResult = { source: string; imported: string[]; skipped: { name: string; why: string }[] }
 
-type State = { off: string[]; sources: Record<string, { from: string; at: string }> }
+type State = { off: string[]; sources: Record<string, { from: string; at: string; title?: string }> }
 
 const SKILLS_DIR = 'skills'
 const STATE = 'state.json'
@@ -96,7 +98,8 @@ export function createLibrary(storage: ExtensionStorage) {
     return folders().flatMap((id) => {
       const parsed = read(id)
       if ('error' in parsed) return []
-      return [{ id, name: parsed.name, description: parsed.description, dir: join(root, id), on: !off.includes(id), source: sources[id]?.from ?? 'Added by hand' }]
+      const title = sources[id]?.title || parsed.name
+      return [{ id, name: parsed.name, title, description: parsed.description, dir: join(root, id), on: !off.includes(id), source: sources[id]?.from ?? 'Added by hand' }]
     })
   }
 
@@ -113,6 +116,15 @@ export function createLibrary(storage: ExtensionStorage) {
     const next = state()
     next.off = next.off.filter((other) => other !== id)
     if (!on) next.off.push(id)
+    save(next)
+  }
+
+  // Keeps the name a catalog listed a skill under, for a skill whose SKILL.md names it only by its id.
+  const setTitle = (id: string, title: string) => {
+    const next = state()
+    const source = next.sources[id]
+    if (!source || !title.trim()) return
+    source.title = title.trim()
     save(next)
   }
 
@@ -327,7 +339,7 @@ export function createLibrary(storage: ExtensionStorage) {
     return real
   }
 
-  return { root, list, invalid, get, setOn, remove, newIn, scan, importDir, importEntries, create, filesOf, fileOf, scratch }
+  return { root, list, invalid, get, setOn, setTitle, remove, newIn, scan, importDir, importEntries, create, filesOf, fileOf, scratch }
 }
 
 export type Library = ReturnType<typeof createLibrary>

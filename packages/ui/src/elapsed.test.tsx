@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -28,12 +29,14 @@ afterEach(() => {
 const show = (view: ExtensionView) =>
   act(() =>
     root.render(
-      <ExtensionViewer
-        view={view}
-        act={() => {
-          renders++
-        }}
-      />,
+      <Tooltip.Provider>
+        <ExtensionViewer
+          view={view}
+          act={() => {
+            renders++
+          }}
+        />
+      </Tooltip.Provider>,
     ),
   )
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms))

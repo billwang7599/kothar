@@ -19,7 +19,7 @@ const DOTS: Record<ChatStatus, string> = {
   // Amber means only "waiting on you": a chat on its way to idle blinks grey.
   stopping: 'bg-muted motion-safe:animate-blink',
 }
-/** A row's status in words, for its name and title; an idle row says nothing unless it's unread. */
+/** A row's status in words, for its name and description; an idle row says nothing unless it's unread. */
 export function statusWords(status: ChatStatus, unread = false) {
   if (status === 'idle') return unread ? 'unread' : ''
   return status === 'waiting' ? 'waiting on you' : status
@@ -178,54 +178,57 @@ function ChatRow(props: RowProps) {
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
   const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_HOVER}` : `text-muted hover:text-text ${ROW_HOVER}`
   const words = statusWords(status, unread)
+  const described = `${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`
   return (
     <m.div
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight} ${reorder?.dragging ? 'opacity-50' : ''}`}
       {...MOTION.collapse}
       initial={animate && MOTION.collapse.initial}
     >
-      <button
-        className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-8 text-left whitespace-nowrap ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`}
-        title={`${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`}
-        onClick={select}
-        data-chat-id={chat.id}
-        draggable={reorder && row.depth === 0 ? true : undefined}
-        onDragStart={reorder?.start}
-        onDragOver={reorder?.over}
-        onDrop={reorder?.land}
-        onDragEnd={reorder?.end}
-        onKeyDown={reorder?.key}
-      >
-        <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
-        {chat.extension === 'home' && <HouseIcon />}
-        {/* The name takes what the engine label (at most a third of the row) or mark leaves, and keeps a few letters. */}
-        <span
-          className={`min-w-[2.5em] flex-1 truncate ${unread ? 'font-semibold' : ''}`}
-          data-unread={unread || undefined}
+      <Hint text={described} whenCut align="start">
+        <button
+          className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-8 text-left whitespace-nowrap ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`}
+          aria-description={described}
+          onClick={select}
+          data-chat-id={chat.id}
+          draggable={reorder && row.depth === 0 ? true : undefined}
+          onDragStart={reorder?.start}
+          onDragOver={reorder?.over}
+          onDrop={reorder?.land}
+          onDragEnd={reorder?.end}
+          onKeyDown={reorder?.key}
         >
-          {chat.name}
-        </span>
-        {words && <span className="sr-only" data-status-words>, {words}</span>}
-        {/* Always shown: the ⋯ has its own place, so nothing needs to make room for it on hover. */}
-        {showEngine && (
+          <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
+          {chat.extension === 'home' && <HouseIcon />}
+          {/* The name takes what the engine label (at most a third of the row) or mark leaves, and keeps a few letters. */}
           <span
-            className={`max-w-[33%] min-w-0 truncate text-xs text-faint ${narrowable ? ENGINE_LABEL_WIDE : ''}`}
-            data-engine
+            className={`min-w-[2.5em] flex-1 truncate ${unread ? 'font-semibold' : ''}`}
+            data-unread={unread || undefined}
           >
-            {chat.engine}
+            {chat.name}
           </span>
-        )}
-        {/* A narrow sidebar's engine mark: muted letters at the row's end, apart from the round status dot at its start. */}
-        {showEngine && narrowable && (
-          <span
-            aria-hidden
-            className={`shrink-0 font-mono text-[10px] leading-none tracking-wide text-faint ${ENGINE_MARK_WIDE}`}
-            data-engine-mark
-          >
-            {engineMark(chat.engine)}
-          </span>
-        )}
-      </button>
+          {words && <span className="sr-only" data-status-words>, {words}</span>}
+          {/* Always shown: the ⋯ has its own place, so nothing needs to make room for it on hover. */}
+          {showEngine && (
+            <span
+              className={`max-w-[33%] min-w-0 truncate text-xs text-faint ${narrowable ? ENGINE_LABEL_WIDE : ''}`}
+              data-engine
+            >
+              {chat.engine}
+            </span>
+          )}
+          {/* A narrow sidebar's engine mark: muted letters at the row's end, apart from the round status dot at its start. */}
+          {showEngine && narrowable && (
+            <span
+              aria-hidden
+              className={`shrink-0 font-mono text-[10px] leading-none tracking-wide text-faint ${ENGINE_MARK_WIDE}`}
+              data-engine-mark
+            >
+              {engineMark(chat.engine)}
+            </span>
+          )}
+        </button>
+      </Hint>
       <span className={`flex shrink-0 justify-end ${narrowable ? FOLD_SLOT_WIDE : ''}`}>
         {fold && (
           <Hint text={fold.folded ? 'Show workers' : 'Hide workers'}>
@@ -847,46 +850,42 @@ function GroupRow(props: GroupRowProps) {
           {...MOTION.collapse}
           initial={animate && MOTION.collapse.initial}
         >
-          <button
-            ref={button}
-            className="group flex h-control min-w-0 flex-1 items-center gap-8 pr-8 pl-6 text-left whitespace-nowrap"
-            aria-expanded={!collapsed}
-            data-open={collapsed ? undefined : ''}
-            data-group-id={group.id}
-            title={group.name}
-            onClick={toggle}
-            draggable={drag ? true : undefined}
-            onDragStart={drag?.start}
-            onDragOver={drag?.over}
-            onDrop={drag?.land}
-            onDragEnd={drag?.end}
-            onKeyDown={drag?.key}
-          >
-            <Chevron />
-            <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
-              {group.name}
-            </span>
-            {collapsed && (
-              <span className="shrink-0 text-xs text-faint tabular-nums" data-count>
-                {count}
+          <Hint text={group.name} whenCut align="start">
+            <button
+              ref={button}
+              className="group flex h-control min-w-0 flex-1 items-center gap-8 pr-8 pl-6 text-left whitespace-nowrap"
+              aria-expanded={!collapsed}
+              data-open={collapsed ? undefined : ''}
+              data-group-id={group.id}
+              onClick={toggle}
+              draggable={drag ? true : undefined}
+              onDragStart={drag?.start}
+              onDragOver={drag?.over}
+              onDrop={drag?.land}
+              onDragEnd={drag?.end}
+              onKeyDown={drag?.key}
+            >
+              <Chevron />
+              <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
+                {group.name}
               </span>
-            )}
-            {dot && (
-              <span
-                className="flex shrink-0 items-center gap-3"
-                role="img"
-                aria-label={dotLabel}
-                title={dotLabel}
-              >
-                {props.needing > 1 && (
-                  <span className={`text-xs font-medium tabular-nums ${NEEDING_TEXT[status]}`} aria-hidden data-group-needing>
-                    {props.needing}
-                  </span>
-                )}
-                <span aria-hidden className={`size-7 shrink-0 rounded-full ${dot}`} data-status={status} data-group-dot />
-              </span>
-            )}
-          </button>
+              {collapsed && (
+                <span className="shrink-0 text-xs text-faint tabular-nums" data-count>
+                  {count}
+                </span>
+              )}
+              {dot && (
+                <span className="flex shrink-0 items-center gap-3" role="img" aria-label={dotLabel}>
+                  {props.needing > 1 && (
+                    <span className={`text-xs font-medium tabular-nums ${NEEDING_TEXT[status]}`} aria-hidden data-group-needing>
+                      {props.needing}
+                    </span>
+                  )}
+                  <span aria-hidden className={`size-7 shrink-0 rounded-full ${dot}`} data-status={status} data-group-dot />
+                </span>
+              )}
+            </button>
+          </Hint>
           <RowMenu
             label={group.name}
             items={menu}

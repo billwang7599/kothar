@@ -55,11 +55,8 @@ export function EngineToolsMaster({ settings, connected, send }: Omit<Props, 'en
   return (
     <div className={`${GROUP} mb-16`}>
       <SettingRow
-        name={
-          <Hint text="Each engine's own built-in tools. Off, every engine runs with none of them, leaving the agent only Kothar's tools. Your choices per tool are kept.">
-            <span className="self-start">Engine tools</span>
-          </Hint>
-        }
+        name="Engine tools"
+        hint="Each engine's own built-in tools. Off, every engine runs with none of them, leaving the agent only Kothar's tools. Your choices per tool are kept."
         description={!settings.enabled && <span className="text-amber">{ENGINE_TOOLS_OFF}</span>}
       >
         <Switch
@@ -164,9 +161,7 @@ function Summary({ tools, live, offNote }: { tools: EngineToolRow[]; live: boole
         <span className="truncate text-amber">{offNote}</span>
       ) : (
         turnedOff > 0 && (
-          <Hint text="Tools that are on by default and you turned off.">
-            <span className="truncate text-amber">{turnedOff} turned off</span>
-          </Hint>
+          <span className="truncate text-amber">{turnedOff} turned off</span>
         )
       )}
     </span>
@@ -447,9 +442,7 @@ function ToolGroupFold({
       summary={
         <summary className="flex min-h-30 cursor-pointer list-none items-center gap-8 border-t py-4 text-sm [&::-webkit-details-marker]:hidden">
           <FoldChevron level="tools" />
-          <Hint text={info.hint}>
-            <span className="shrink-0 font-medium">{info.label}</span>
-          </Hint>
+          <span className="shrink-0 font-medium">{info.label}</span>
           <span className="flex min-w-0 flex-1">
             <Summary tools={tools} live={live} />
           </span>
@@ -476,6 +469,9 @@ function ToolGroupFold({
         </summary>
       }
     >
+      <p className="pb-4 pl-18 text-xs text-muted" data-group-hint>
+        {info.hint}
+      </p>
       <ul className="flex flex-col pb-4 pl-18">
         {tools.map((tool) => (
           <ToolRow key={tool.name} engine={engine} tool={tool} live={live} connected={connected} send={send} />
@@ -506,7 +502,7 @@ function ToolRow({ engine, tool, live, connected, send }: RowProps) {
       id={engineToolAnchor(engine, tool.name)}
       className="flex min-h-30 scroll-mt-12 items-center gap-8 rounded-sm py-2 transition-[background-color,box-shadow] not-first:border-t not-first:border-border/50"
     >
-      <Hint text={tool.name}>
+      <Hint text={tool.name} whenCut>
         <span className="min-w-0 shrink truncate font-mono text-[12.5px]">
           {tool.name}
         </span>

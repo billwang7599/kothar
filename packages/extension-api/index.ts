@@ -198,10 +198,12 @@ export type ChatEntry = { at: string } & (
   // sshHost: set by the core when the request is a command that reaches one SSH server, and listing that server (with
   // its key) would let it run without asking. The card offers to add it to the space's or Settings' Allowed SSH hosts.
   | (PermissionRequest & { sshHost?: { host: string; key?: string } })
+  // frame: the page an extension showed under the call (ExtensionTool.frame).
+  | (Extract<EngineEvent, { type: 'tool.completed' }> & { frame?: ToolFrameRef })
   | Exclude<
       EngineEvent,
       // Usage goes in the chat's usage.jsonl (UsageRecord), not its log.
-      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' }
+      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' | 'tool.completed' }
     >
 )
 
@@ -471,7 +473,7 @@ export type ExtensionHost = {
   // with a short message for the user when it can't (no such folder, the terminal app is missing).
   openTerminal(path: string): Promise<void>
   // Shows a file or folder in Finder (on macOS; the file manager elsewhere), selected. Only inside Kothar's own folders:
-  // the data folder (the garage), the work folder, and each chat's folders, files, work folder and checkouts. Rejects
+  // the main folder, the work folder, and each chat's folders, files, work folder and checkouts. Rejects
   // with a short message for the user otherwise, or when the path doesn't exist.
   reveal(path: string): Promise<void>
   // Opens a file in the user's editor (the one picked in Settings), at line where the editor can. Only inside chatId's
@@ -769,7 +771,48 @@ export type ExtensionTool = {
   // 'mcp': run returns an McpToolResult, passed to the agent as it is (pictures and all) instead of as text. For an
   // extension that relays another MCP server's tools.
   result?: 'mcp'
+  // A page shown under the call's row in the chat, such as an MCP App's: see ToolFrameSource.
+  frame?: ToolFrameSource
 }
+
+// How a tool's call gets a page under its row in the chat: render runs once run has returned (not for an MCP result
+// with isError), with what it returned, before the agent gets it; undefined shows none. The page is kept with the chat,
+// so it draws again after a restart. It runs as an html view's page does (sandboxed, no reach into Kothar), and talks to
+// the window by the MCP Apps protocol (ui/initialize, tool input and result, size, links, messages). request answers the
+// page's tools/call and resources/read, with params as the page sent them: { result } goes back to it, and { ask } (what
+// it would do, in words, such as "Run refresh on Weather") shows Allow and Deny under the page; Allow sends the same
+// request again with approved true. A throw is the page's error. Without request, the page's requests are refused.
+export type ToolFrameSource = {
+  render(
+    input: Record<string, unknown>,
+    result: unknown,
+    call: { caller: ChatSummary; values: ExtensionValues; host: ExtensionHost },
+  ): ToolFrame | undefined | Promise<ToolFrame | undefined>
+  request?(
+    method: 'tools/call' | 'resources/read',
+    params: Record<string, unknown>,
+    call: { caller: ChatSummary; values: ExtensionValues; host: ExtensionHost; approved: boolean },
+  ): ToolFrameReply | Promise<ToolFrameReply>
+}
+
+// A tool call's page. label: who it's from, shown above it and to screen readers ("Weather: Forecast"). tool: the tool
+// as the page's server lists it, which the page is told it came from. csp: origins the page may load from or connect to
+// (https:, wss: for connect, http://localhost and 127.0.0.1; *.example.com for subdomains); others are dropped, and
+// without them nothing loads or connects. border: draw a border round it (default true). result: what the page gets as
+// the call's result, when it isn't what run returned.
+export type ToolFrame = {
+  html: string
+  label: string
+  tool?: { name: string; description?: string; inputSchema?: Record<string, unknown> }
+  csp?: { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }
+  border?: boolean
+  result?: unknown
+}
+
+export type ToolFrameReply = { result: unknown } | { ask: string }
+
+// A page under a tool call's row (ToolFrame), as the call's log entry names it: the extension it's from and its own id.
+export type ToolFrameRef = { id: string; extension: string; label: string }
 
 // What an MCP tool call returns (the MCP spec's CallToolResult): content blocks such as { type: 'text', text } or
 // { type: 'image', data, mimeType }, and isError for a failure the agent should see.
@@ -928,7 +971,8 @@ export type ExtensionView =
   // others are shown plain. follow: for output that
   // grows, such as a log: shows the last maxLines lines instead of the first, scrolled to the end, and stays at the end
   // as lines arrive unless the user scrolls up. lineNumbers: numbers each line in a gutter. fill: takes the room it's
-  // given (a popup's or a dock's main column) instead of at most 480 px.
+  // given (a popup's or a dock's main column) instead of at most 480 px. goTo: scrolls its line (from 1) to the middle
+  // and marks it, such as the line a file link named; each new key does it once.
   | {
       type: 'code'
       text: string
@@ -937,6 +981,7 @@ export type ExtensionView =
       follow?: boolean
       lineNumbers?: boolean
       fill?: boolean
+      goTo?: { key: string; line: number }
     }
   // Markdown, drawn as Kothar draws replies (GitHub-flavoured: tables, task lists, code blocks with Copy). Raw HTML in it
   // stays text, and links open in the browser.
@@ -975,7 +1020,9 @@ export type ExtensionView =
   // opening folds on the way; past the last (or before the first) it sends the action named jump with value { by: 1 }
   // (or -1), such as to open the next file with problems. annotationButton: a small button on each annotation that has
   // an id, sending its action with value: that id, such as to make it a comment. viewed: V sends the action named
-  // viewed with no value, such as to tick the file off as viewed (or untick it).
+  // viewed with no value, such as to tick the file off as viewed (or untick it). goTo: scrolls the row of its line (in
+  // the new file, from 1; the nearest one the diff shows if it shows not that) to the middle, opening its fold, and
+  // marks it; each new key does it once.
   | {
       type: 'diff'
       key: string
@@ -990,6 +1037,7 @@ export type ExtensionView =
       annotationButton?: { label: string; action: string; hint?: string }
       jump?: string
       viewed?: string
+      goTo?: { key: string; line: number }
     }
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
@@ -1222,7 +1270,27 @@ export type ExtensionPanel = {
   onOpen?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
-// Part of the extension's page in Settings, drawn below its settings: a readout or actions that aren't settings, such
+// A file the user opened from a chat: its absolute path, inside the chat's folders, checkouts or work folder, and the
+// line and column a message gave with it (path:42:7), from 1.
+export type ExtensionFileSpot = { path: string; line?: number; col?: number }
+
+// Shows the files a chat's messages link to (paths an agent or the user wrote, which Kothar found in the chat's
+// folders) in one of the extension's popup panels, such as the file's diff in Changes, instead of the user's editor.
+// The first extension that's on for the chat with one, and whose shown and panel's shown say yes, takes a link's plain
+// click; the link's menu still offers the editor. Without one, a click opens the editor.
+export type ExtensionFileOpener = {
+  // What a click on a link does, for its hint and menu, such as 'Open in Changes'.
+  label: string
+  // The popup panel (placement 'popup') the file shows in.
+  panel: string
+  // Whether this chat's links open here. Without it, every chat's do. Asked with the chat's panels, so keep it quick.
+  shown?(chat: ChatDetail, context: ExtensionContext): boolean
+  // Sets what the panel shows for the file (at its line), before the popup opens or, if it's open, draws again. Return
+  // false to leave this file to the user's editor, such as one outside any repo; an error does the same and shows.
+  open(file: ExtensionFileSpot, chat: ChatDetail, context: ExtensionContext): boolean | Promise<boolean>
+}
+
+// Part of the extension's page in Settings, drawn below its settings:a readout or actions that aren't settings, such
 // as how much disk its files take and a button to delete them. Built of the same views as a panel (no switches or
 // pickers: those are for space settings). Unlike settings, it's shown while the extension is off too, for a built-in
 // extension. render is called whenever the page opens, a setting changes, after an action, and on host.refresh()
@@ -1230,6 +1298,51 @@ export type ExtensionPanel = {
 export type ExtensionSettingsView = {
   render(context: ExtensionContext): ExtensionView
   onAction?(action: ExtensionAction, context: ExtensionContext): void | Promise<void>
+}
+
+// The Marketplace tabs an extension can fill (ExtensionMarketSection): 'tool' for Tools, 'skill' for Skills.
+export type ExtensionMarketKind = 'tool' | 'skill'
+
+// An entry of this kind in the Marketplace's own catalog (kothar-marketplace's catalog.json), handed to items() so the
+// extension can offer it: repo is the author's GitHub repo; path a folder in it (a skill); server what to add (a tool),
+// as the extension reads it. Kothar checks only id, name, author, description and repo.
+export type ExtensionMarketListing = {
+  id: string
+  name: string
+  author: string
+  description: string
+  repo: string
+  path?: string
+  server?: Record<string, unknown>
+}
+
+// One row in the extension's Marketplace tab. installed: the user has it (a tool added, a skill in the library); the
+// Installed filter shows these, and Uninstall shows for them while the section has uninstall. badge: a short word
+// beside the name, such as "Official" or "Off". off: installed but switched off; for a skill, the composer's / picker
+// leaves it out.
+export type ExtensionMarketItem = {
+  id: string
+  name: string
+  description?: string
+  author?: string
+  installed?: boolean
+  off?: boolean
+  badge?: { text: string; tone?: ExtensionTone }
+}
+
+// A tab of the Marketplace that this extension fills, beside Extensions and Themes: what it lists, and the picked row's
+// pane, drawn of the same views as a panel. The pane does the installing (a button, a form, a preview to read first),
+// through onAction; uninstall backs the Marketplace's own Uninstall button, which asks first. items and render are
+// asked while the extension is on, when the Marketplace opens, after an action, and on host.refresh() without a chat;
+// keep items quick and synchronous. While the extension is off, its tab says so and offers to turn it on.
+export type ExtensionMarketSection = {
+  kind: ExtensionMarketKind
+  items(listed: ExtensionMarketListing[], context: ExtensionContext): ExtensionMarketItem[]
+  render(item: string, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
+  onAction?(action: ExtensionAction, item: string, context: ExtensionContext): void | Promise<void>
+  uninstall?(item: string, context: ExtensionContext): void | Promise<void>
+  // What the tab says when items is empty, such as where else to add some.
+  empty?: string
 }
 
 // An action listed in the chat's General tab.
@@ -1338,6 +1451,8 @@ export type Extension = {
   // used: on the global values and on each space's, as saved (no defaults filled in). What it returns replaces them
   // and the new version is saved. If it throws, the error shows, nothing is saved, and it runs again next launch.
   settingsView?: ExtensionSettingsView
+  // Its tab in the Marketplace (ExtensionMarketSection), such as MCP servers' Tools.
+  marketplace?: ExtensionMarketSection
   settingsVersion?: number
   migrateSettings?(saved: Record<string, unknown>, from: number, where: { spaceId?: string }): Record<string, unknown>
   // One of the extension's global settings changed in Settings, while it's on (and, with an onStart, once that has
@@ -1355,6 +1470,8 @@ export type Extension = {
   instructions?(session: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
   setup?: ExtensionSetup
   panels?: ExtensionPanel[]
+  // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
+  fileOpener?: ExtensionFileOpener
   commands?: ExtensionCommand[]
   // Its line in the chat's General tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
   // are, so call host.refresh(chatId) when it changes. Keep it quick and synchronous.
@@ -1465,7 +1582,7 @@ export type ExtensionUse =
   // onEvent, onTurnStarted, onTurnCompleted, onStatusChanged, onSessionEnded, onChatCreated, onChatRemoved,
   // onChatArchived, onMessagesRemoved, onSpaceRemoved, onLimitReached, onStart, onStop, onDependencyChanged
   | 'events'
-  // panels, noteViews, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, askUser,
+  // panels, noteViews, marketplace, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, askUser,
   // processes, processAction, processesChanged
   | 'panels'
   // commands, statusLine, messageActions, composerToggles, and host.toggled, setToggle

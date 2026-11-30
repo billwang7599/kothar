@@ -1,8 +1,9 @@
 import { readFileSync, statSync } from 'node:fs'
-import type { Extension, ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
+import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
+import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type Skill } from './library.ts'
 import { parseSkill } from './skill-md.ts'
-import { engineSources, importAny, importEngine, ON_FROM_INTERNET, type Fetch } from './sources.ts'
+import { engineSources, importAny, importEngine, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
 // Skills, in the open Agent Skills format: a folder with a SKILL.md (name and description in its front matter, then
 // instructions) and any files it bundles. Kothar keeps its own library of them and gives them to every engine the same
@@ -63,8 +64,68 @@ export function skillBody(dir: string): string | undefined {
   }
 }
 
+// The skill picked with / at the start of a paragraph: its name, then a space, a new line or the end. Mode prefixes
+// (the composer's modes) come before the user's own text, so it isn't always the message's first line.
+const PICKED = /(^|\n\n)\/([a-z0-9][a-z0-9-]{0,63})(?=\s|$)/
+
+/**
+ * The message with a picked skill's SKILL.md in place of its /name, cut at MAX_READ, so the agent follows it on any
+ * engine without a read_skill call. A name that isn't a skill that's on (a path such as /usr/bin) leaves it as typed.
+ */
+export function withPickedSkill(text: string, library: Pick<Library, 'get'>) {
+  const match = PICKED.exec(text)
+  const skill = match && library.get(match[2]!)
+  if (!match || !skill?.on) return text
+  let md: string
+  try {
+    md = readFileSync(`${skill.dir}/SKILL.md`, 'utf8')
+  } catch {
+    return text
+  }
+  const cutMd = md.length > MAX_READ ? `${md.slice(0, MAX_READ)}\n\n[cut at ${MAX_READ} characters; read_skill reads it all]` : md
+  const block = [
+    `[The user picked the skill "${skill.id}" for this message. Follow it. Its SKILL.md, from ${skill.dir}, is below; read_skill_file reads a file it mentions.]`,
+    cutMd.trim(),
+    `[End of the skill "${skill.id}". The user's message follows.]`,
+  ].join('\n\n')
+  const start = match.index + match[1]!.length
+  const rest = text.slice(start + match[2]!.length + 1).replace(/^[ \t]+/, '')
+  return `${text.slice(0, start)}${block}${rest ? `\n\n${rest}` : ''}`
+}
+
+/** A listed skill's folder on GitHub, at its pinned commit if it has one, as importGitHub reads it. */
+export const gitHubUrl = (listing: CatalogSkill) =>
+  listing.path || listing.ref ? `https://github.com/${listing.repo}/tree/${listing.ref ?? 'HEAD'}${listing.path ? `/${listing.path}` : ''}` : `https://github.com/${listing.repo}`
+
+/** A listed skill's SKILL.md instructions from GitHub, cut at MAX_SHOWN, or why they couldn't be read. */
+export async function readListedSkill(fetch: Fetch, listing: CatalogSkill): Promise<{ text: string } | { error: string }> {
+  const url = `https://raw.githubusercontent.com/${listing.repo}/${listing.ref ?? 'HEAD'}/${listing.path ? `${listing.path}/` : ''}SKILL.md`
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+    if (!response.ok) return { error: `GitHub answered ${response.status}` }
+    const parsed = parseSkill((await response.text()).slice(0, MAX_READ))
+    if ('error' in parsed) return { error: parsed.error }
+    const body = parsed.body.trim()
+    return { text: body.length > MAX_SHOWN ? `${body.slice(0, MAX_SHOWN)}\n\n…` : body }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** A bundled skill's licence, pinned commit and when Kothar checked it, in one line. */
+export const provenance = (listing: CatalogSkill) =>
+  [
+    listing.licence && `${listing.licence} licence`,
+    listing.ref && `pinned to ${listing.ref.slice(0, 7)}`,
+    listing.checked && `checked by Kothar ${listing.checked}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+    .replace(/^./, (c) => c.toUpperCase())
+
 // home: the user's home folder, where engines keep their skills; host.home unless a test passes its own.
-export type SkillsOptions = { home?: string; env?: Record<string, string | undefined>; fetch?: Fetch }
+// bundled: the skills the Skills tab offers without the Marketplace's catalog; catalog.json's unless a test passes its own.
+export type SkillsOptions = { home?: string; env?: Record<string, string | undefined>; fetch?: Fetch; bundled?: CatalogSkill[] }
 
 /** A path under the home folder as ~/…, so a card shows where it is without the user's name. */
 export const homePath = (path: string, home: string) => (path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
@@ -85,6 +146,20 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   // The Settings page's state, while Kothar runs: the last import's outcome, and one running.
   let last: ImportResult | { error: string } | undefined
   let busy: string | undefined
+  // The Marketplace catalog's skills, as last listed, and each one's SKILL.md as read to show before installing.
+  let listed: CatalogSkill[] = []
+  const previews = new Map<string, Promise<{ text: string } | { error: string }>>()
+  const previewOf = (listing: CatalogSkill) => {
+    const key = `${listing.repo}@${listing.ref ?? 'HEAD'}/${listing.path ?? ''}`
+    let preview = previews.get(key)
+    if (!preview) {
+      preview = readListedSkill(fetcher, listing)
+      previews.set(key, preview)
+      // A failure isn't kept, so opening it again asks again.
+      void preview.then((read) => 'error' in read && previews.delete(key))
+    }
+    return preview
+  }
   // One library per storage folder (a test may start more than one core).
   const libraries = new Map<string, Library>()
   const libraryOf = (host: ExtensionHost) => {
@@ -114,12 +189,12 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     throw new Error(`No skill named ${name || '(none)'} is on. Skills that are: ${on.join(', ') || 'none'}`)
   }
 
-  const skillCard = (skill: Skill, home: string): ExtensionView => {
+  const skillCard = (skill: Skill, home: string, open = false): ExtensionView => {
     const body = skillBody(skill.dir)
     return {
       type: 'card',
-      title: skill.id,
-      open: false,
+      title: skill.title,
+      open,
       badges: [
         skill.on
           ? { text: 'Agents see it', tone: 'success' as const, hint: 'Agents see its name and description, and read it when a task fits' }
@@ -128,9 +203,12 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       ],
       children: [
         { type: 'text', text: skill.description },
+        ...(skill.title !== skill.id
+          ? [{ type: 'text' as const, text: `/${skill.id}`, mono: true, small: true, tone: 'faint' as const, hint: 'What agents call it, and what to type after / to use it' }]
+          : []),
         { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
         folderRow(skill.dir, home),
-        ...(body ? [{ type: 'card' as const, title: 'SKILL.md', open: false, children: [{ type: 'markdown' as const, text: body }] }] : []),
+        ...(body ? [{ type: 'card' as const, title: 'SKILL.md', open, children: [{ type: 'markdown' as const, text: body }] }] : []),
         {
           type: 'row',
           children: [
@@ -146,7 +224,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               label: 'Delete',
               variant: 'ghost',
               action: { name: 'delete', value: skill.id },
-              confirm: { text: `Delete ${skill.id}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
+              confirm: { text: `Delete ${skill.title}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
             },
           ],
         },
@@ -245,6 +323,11 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         description: 'The list of your skills that are on follows it, one line each.',
       },
     ],
+
+    // A message whose first line starts with /<skill> (the composer's / picker) gets that skill's SKILL.md in its place.
+    transformMessage(text, _chat, { host }) {
+      return withPickedSkill(text, libraryOf(host))
+    },
 
     instructions({ tools }, { host }) {
       // Without the Kothar MCP server the agent couldn't read a skill, so the list would only cost room.
@@ -374,34 +457,100 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           ],
         }
       },
-      async onAction(action, context) {
-        const library = libraryOf(context.host)
-        const value = action.value
-        switch (action.name) {
-          case 'on':
-          case 'off':
-            return library.setOn(String(value), action.name === 'on')
-          case 'delete':
-            return library.remove(String(value))
-          case 'reveal': {
-            const dir = String(value)
-            if (dir !== library.root && !library.list().some((s) => s.dir === dir) && !library.invalid().some((s) => s.dir === dir)) {
-              throw new Error(`${homePath(dir, homeOf(context.host))} isn't in your skills`)
-            }
-            return context.host.reveal(dir)
-          }
-          case 'import': {
-            const from = typeof value === 'string' ? value : value && typeof value === 'object' && !Array.isArray(value) ? String(value.from ?? '') : ''
-            return runImport(context, from.trim() || 'nothing', () => importAny(library, fetcher, homeOf(context.host), from))
-          }
-          case 'engine': {
-            const source = engineSources(homeOf(context.host), env).find((s) => s.id === value)
-            if (!source) throw new Error(`No skills folder ${String(value)}`)
-            return runImport(context, `from ${source.label}`, () => importEngine(library, source))
-          }
+      onAction: (action, context) => act(action, context),
+    },
+    marketplace: {
+      kind: 'skill',
+      empty: 'No skills in the Marketplace yet. Import one from a folder, a .zip or a GitHub link in Settings → Extensions → Skills.',
+      items(given, { host }) {
+        listed = mergedSkills(given, options.bundled)
+        const library = libraryOf(host)
+        const mine = library.list().map((skill): ExtensionMarketItem => ({
+          id: skill.id,
+          name: skill.title,
+          description: skill.description,
+          installed: true,
+          ...(!skill.on && { off: true }),
+          badge: skill.on ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'warning' },
+        }))
+        const have = new Set(mine.map((item) => item.id))
+        const offered = listed
+          .filter((listing) => !have.has(listing.id))
+          .map((listing): ExtensionMarketItem => ({ id: listing.id, name: listing.name, description: listing.description, author: listing.author }))
+        return [...mine, ...offered]
+      },
+      async render(item, { host }) {
+        const skill = libraryOf(host).get(item)
+        if (skill) return { type: 'stack', children: [skillCard(skill, homeOf(host), true), ...outcome()] }
+        const listing = listed.find((l) => l.id === item)
+        if (!listing) return { type: 'empty', text: 'This skill is gone.' }
+        const preview = await previewOf(listing)
+        return {
+          type: 'stack',
+          children: [
+            { type: 'text', text: listing.description },
+            { type: 'link', text: `github.com/${listing.repo}${listing.path ? `/${listing.path}` : ''}`, url: gitHubUrl(listing) },
+            ...(listing.licence || listing.checked
+              ? [{ type: 'text' as const, tone: 'faint' as const, small: true, text: provenance(listing) }]
+              : []),
+            { type: 'text', tone: 'muted', small: true, text: 'Its SKILL.md goes to agents as written. Read it before installing; once installed it starts on.' },
+            'error' in preview
+              ? { type: 'text', tone: 'error', text: `Couldn't read its SKILL.md: ${preview.error}` }
+              : { type: 'card', title: 'SKILL.md', open: true, children: [{ type: 'markdown', text: preview.text }] },
+            {
+              type: 'row',
+              children: [
+                { type: 'button', label: busy ? 'Installing…' : 'Install', variant: 'primary', disabled: !!busy || 'error' in preview, action: { name: 'install' } },
+              ],
+            },
+            ...outcome(),
+          ],
         }
       },
+      async onAction(action, item, context) {
+        if (action.name !== 'install') return act(action, context)
+        const listing = listed.find((l) => l.id === item)
+        if (!listing) throw new Error(`${item} isn't in the Marketplace`)
+        const library = libraryOf(context.host)
+        await runImport(context, `${listing.name} from GitHub`, () => importGitHub(library, fetcher, gitHubUrl(listing)))
+        // The user read its SKILL.md and pressed Install, so it starts on.
+        if (last && 'imported' in last) for (const name of last.imported) library.setOn(name, true)
+        if (last && 'imported' in last && last.imported.length === 1) library.setTitle(last.imported[0]!, listing.name)
+        context.host.refresh()
+      },
+      uninstall(item, { host }) {
+        libraryOf(host).remove(item)
+      },
     },
+  }
+
+  // What the Settings page's buttons and forms do; the Marketplace's skill panes share them.
+  async function act(action: ExtensionAction, context: ExtensionContext) {
+    const library = libraryOf(context.host)
+    const value = action.value
+    switch (action.name) {
+      case 'on':
+      case 'off':
+        return library.setOn(String(value), action.name === 'on')
+      case 'delete':
+        return library.remove(String(value))
+      case 'reveal': {
+        const dir = String(value)
+        if (dir !== library.root && !library.list().some((s) => s.dir === dir) && !library.invalid().some((s) => s.dir === dir)) {
+          throw new Error(`${homePath(dir, homeOf(context.host))} isn't in your skills`)
+        }
+        return context.host.reveal(dir)
+      }
+      case 'import': {
+        const from = typeof value === 'string' ? value : value && typeof value === 'object' && !Array.isArray(value) ? String(value.from ?? '') : ''
+        return runImport(context, from.trim() || 'nothing', () => importAny(library, fetcher, homeOf(context.host), from))
+      }
+      case 'engine': {
+        const source = engineSources(homeOf(context.host), env).find((s) => s.id === value)
+        if (!source) throw new Error(`No skills folder ${String(value)}`)
+        return runImport(context, `from ${source.label}`, () => importEngine(library, source))
+      }
+    }
   }
 }
 

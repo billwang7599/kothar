@@ -19,13 +19,13 @@ On and off apply from the next message.
 | **Deep Research** | On | Turns a question into a cited report: a plan you approve, workers that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) lists this space's research or every space's, and reads a finished report in place. A failed or stopped run has **Run again**. |
 | **Git** | On | A **Changes** tab for spaces with git folders: each checkout's branch, the files changed with their diffs, and its pull request if `gh` is signed in. Read only. |
 | **Inspector** | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, workers, retries. |
-| **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. |
+| **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. |
 | **Memory** | On | Every chat remembers its whole conversation. See [Memory](/docs/memory/). |
 | **Notes** | On | Your Markdown notes, global or per space, in a popup over the chat (⌘⇧N), with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
-| **Plan** | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. You approve, edit or cancel it, and the **Plan** tab ticks off its steps. |
+| **Plan** | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. You approve, edit or cancel it, or approve only some steps with **Choose steps** and send the rest back with a note. The **Plan** tab ticks off its steps. |
 | **Processes** | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
 | **Reconnect** | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
-| **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. |
+| **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. Type `/` at the start of a message to hand the agent one yourself. |
 | **Account rotation** | Off | When a turn hits its account's usage limit, switches to the next saved account and carries on. |
 | **Pins** | Off | Pin messages and find them again in the **Pinned** tab. Agents don't see your pins. |
 
@@ -38,10 +38,17 @@ Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
    search, or click **Browse…** in **Settings → Extensions**.
-2. Pick an extension and click **Install**.
+2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
+   them together. Pick an extension and click **Install**.
 3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
    **Community extensions** too if they're off.
 4. Click **Restart**. Extensions load when Kothar starts.
+
+**Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
+extension's Settings page, key or sign-in included. **Skills** lists your own skills first, then a small catalog of
+well-known ones (PDF, Word, spreadsheets, slides, web app testing, debugging and others), each from its author's
+GitHub repo under an open licence. A skill from the catalog shows its `SKILL.md` and licence before you install it,
+and starts on once installed. Nothing is downloaded until you open one.
 
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.

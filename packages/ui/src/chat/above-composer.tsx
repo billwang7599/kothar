@@ -73,17 +73,19 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
               {chat.queue.map((q) => (
                 <m.li key={q.id} {...MOTION.collapse}>
                   <div className="mb-4 flex items-center gap-8 rounded border border-dashed py-2 pr-4 pl-10 text-muted">
-                    <span className="flex min-w-0 flex-1 items-center gap-6" title={q.text}>
-                      {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
-                      {q.report && <span className="shrink-0 text-faint">Worker {q.report.name} reported:</span>}
-                      {q.text && <span className="truncate">{q.text}</span>}
-                      {q.attachments && (
-                        <span className="flex min-w-0 shrink-0 items-center gap-4 text-faint last:shrink">
-                          <PaperclipIcon />
-                          <span className="truncate">{q.attachments.map((a) => a.name).join(', ')}</span>
-                        </span>
-                      )}
-                    </span>
+                    <Hint text={q.text} whenCut>
+                      <span className="flex min-w-0 flex-1 items-center gap-6">
+                        {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
+                        {q.report && <span className="shrink-0 text-faint">Worker {q.report.name} reported:</span>}
+                        {q.text && <span className="truncate">{q.text}</span>}
+                        {q.attachments && (
+                          <span className="flex min-w-0 shrink-0 items-center gap-4 text-faint last:shrink">
+                            <PaperclipIcon />
+                            <span className="truncate">{q.attachments.map((a) => a.name).join(', ')}</span>
+                          </span>
+                        )}
+                      </span>
+                    </Hint>
                     {q.steering && !q.takeBack ? (
                       <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
                     ) : (
@@ -154,7 +156,7 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
             {...{ [WAITING_CARD]: '' }}
             className="flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised"
           >
-            <span className="min-w-0 flex-1 text-body">
+            <span className="min-w-0 flex-1 basis-240 text-body">
               {of.id !== chat.id && (
                 <>
                   Worker <strong>{of.name}</strong>:{' '}

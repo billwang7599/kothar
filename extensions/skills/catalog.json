@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "checked": "2026-11-30",
+  "skills": [
+    {
+      "id": "pdf",
+      "name": "PDF",
+      "description": "Read, fill, merge, split and make PDF files, tables and forms included.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/pdf",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "docx",
+      "name": "Word documents",
+      "description": "Make and edit .docx files: headings, tables, tracked changes and comments.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/docx",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "xlsx",
+      "name": "Spreadsheets",
+      "description": "Open, clean up, analyse and make .xlsx and .csv files, formulas and charts included.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/xlsx",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "pptx",
+      "name": "Slide decks",
+      "description": "Make, edit and read .pptx presentations.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/pptx",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "webapp-testing",
+      "name": "Web app testing",
+      "description": "Test a local web app in a browser with Playwright: click through it, take screenshots, read its logs.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/webapp-testing",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "frontend-design",
+      "name": "Frontend design",
+      "description": "Give a new or reworked UI a clear look: type, colour and layout that don't read as defaults.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/frontend-design",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "mcp-builder",
+      "name": "MCP server builder",
+      "description": "Build an MCP server for an API or service, in TypeScript or Python, with well-shaped tools.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/mcp-builder",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "skill-creator",
+      "name": "Skill creator",
+      "description": "Write a new skill or improve one, and check that it helps.",
+      "author": "Anthropic",
+      "repo": "anthropics/skills",
+      "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "path": "skills/skill-creator",
+      "licence": "Apache-2.0",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "systematic-debugging",
+      "name": "Systematic debugging",
+      "description": "Find a bug's root cause before changing code: reproduce, trace, then fix.",
+      "author": "Jesse Vincent (Superpowers)",
+      "repo": "obra/superpowers",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "path": "skills/systematic-debugging",
+      "licence": "MIT",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "test-driven-development",
+      "name": "Test-driven development",
+      "description": "Write a failing test first, then the code that makes it pass.",
+      "author": "Jesse Vincent (Superpowers)",
+      "repo": "obra/superpowers",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "path": "skills/test-driven-development",
+      "licence": "MIT",
+      "checked": "2026-11-30"
+    },
+    {
+      "id": "verification-before-completion",
+      "name": "Verify before done",
+      "description": "Run the checks and read their output before saying work is finished.",
+      "author": "Jesse Vincent (Superpowers)",
+      "repo": "obra/superpowers",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "path": "skills/verification-before-completion",
+      "licence": "MIT",
+      "checked": "2026-11-30"
+    }
+  ]
+}

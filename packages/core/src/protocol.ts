@@ -2,7 +2,7 @@
 // replies. Nothing here keeps state; the core passes in what the handlers reach as plain functions.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Extension, ExtensionAction, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
+import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import type { Chat } from './chat.ts'
 import { readJson } from './chat-store.ts'
@@ -34,6 +34,7 @@ import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
 import { plainFsError } from './fs-errors.ts'
 import type { Workers } from './workers.ts'
+import type { ToolFrames } from './tool-frames.ts'
 import type { GroupActions, Groups } from './groups.ts'
 import type { EngineTools } from './engine-tools.ts'
 import type { CorePrompts } from './core-prompts.ts'
@@ -113,12 +114,14 @@ export type ProtocolDeps = {
   extensionFor: (id: string) => Extension
   extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
   openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
+  openFileIn: (chat: Chat, file: ExtensionFileSpot) => Promise<{ extension: string; panel: string } | undefined>
   panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
   panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
   setSpaceValue: (extension: Extension, chat: Chat, key: string, value: unknown) => void
   runCommand: (chat: Chat, extensionId: unknown, commandId: unknown) => void
   runMessageAction: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => Promise<void>
   renderDetail: (chat: Chat, extensionId: unknown, detailId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.detail' }>>
+  toolFrames: Pick<ToolFrames, 'page' | 'request'>
   renderNoteView: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown) => Promise<Extract<CoreMessage, { type: 'extension.noteView' }>>
   noteViewAction: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, action: ExtensionAction) => Promise<void>
   flipToggle: (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown) => Promise<void>
@@ -130,6 +133,11 @@ export type ProtocolDeps = {
   cancelInstall: (extension: Extension) => void
   settingsViewChanged: (extension: Extension) => void
   settingsViewAction: (extension: Extension, action: ExtensionAction) => Promise<void>
+  marketView: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  marketAction: (extension: Extension, item: string, action: ExtensionAction) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  marketUninstall: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  // The catalog's tools and skills were read again: the extensions filling those tabs list them.
+  marketListedChanged?: () => void
   setCommunityExtensions: (enabled: boolean) => void
   marketplaceOn: () => boolean
   setMarketplace: (enabled: boolean) => void
@@ -327,6 +335,24 @@ export function openProtocol(deps: ProtocolDeps) {
       deps.runMessageAction(chatFor(message.chatId), message.extension, message.action, message.entry),
     'extension.detail.get': async (message, reply) =>
       reply(await deps.renderDetail(chatFor(message.chatId), message.extension, message.detail, message.entry)),
+    'toolFrame.get': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      const frame = String(message.frame)
+      try {
+        reply({ type: 'toolFrame', chatId: chat.info.id, frame, page: deps.toolFrames.page(chat, frame) })
+      } catch (error) {
+        reply({ type: 'toolFrame', chatId: chat.info.id, frame, error: messageOf(error) })
+      }
+    },
+    'toolFrame.request': async (message, reply) => {
+      const requestId = String(message.requestId)
+      try {
+        const answer = await deps.toolFrames.request(chatFor(message.chatId), String(message.frame), String(message.method), message.params, message.approved === true)
+        reply({ type: 'toolFrame.reply', requestId, ...answer })
+      } catch (error) {
+        reply({ type: 'toolFrame.reply', requestId, error: messageOf(error) })
+      }
+    },
     'extension.noteView.get': async (message, reply) =>
       reply(await deps.renderNoteView(chatFor(message.chatId), message.extension, message.noteView, message.key)),
     'extension.noteView.action': (message) =>
@@ -399,6 +425,12 @@ export function openProtocol(deps: ProtocolDeps) {
     'extension.settingsView.get': (message) => deps.settingsViewChanged(deps.extensionFor(String(message.extensionId))),
     'extension.settingsView.action': (message) =>
       deps.settingsViewAction(deps.extensionFor(String(message.extensionId)), message.action),
+    'extension.market.view': (message, reply) =>
+      void deps.marketView(deps.extensionFor(String(message.extensionId)), String(message.item)).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
+    'extension.market.action': (message, reply) =>
+      void deps.marketAction(deps.extensionFor(String(message.extensionId)), String(message.item), message.action).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
+    'extension.market.uninstall': (message, reply) =>
+      void deps.marketUninstall(deps.extensionFor(String(message.extensionId)), String(message.item)).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
     'extension.cancelInstall': (message) => deps.cancelInstall(deps.extensionFor(String(message.extensionId))),
     'communityExtensions.setEnabled': (message) => deps.setCommunityExtensions(message.enabled === true),
     'marketplace.setEnabled': (message) => deps.setMarketplace(message.enabled === true),
@@ -430,7 +462,10 @@ export function openProtocol(deps: ProtocolDeps) {
     'marketplace.list': (_message, reply) => {
       if (!deps.marketplaceOn()) return reply({ type: 'marketplace.catalog', error: MARKETPLACE_OFF })
       return void marketplace.listing().then(
-        (entries) => reply({ type: 'marketplace.catalog', entries }),
+        (entries) => {
+          reply({ type: 'marketplace.catalog', entries })
+          deps.marketListedChanged?.()
+        },
         (error) => reply({ type: 'marketplace.catalog', error: messageOf(error) }),
       )
     },
@@ -497,6 +532,16 @@ export function openProtocol(deps: ProtocolDeps) {
     },
     'file.open': (message, reply) => {
       const chat = chatFor(message.chatId)
+      if (message.in === 'viewer') {
+        return void (async () => {
+          const path = deps.fileLinks.checked(chat, message.path)
+          const line = wholeFrom1(message.line)
+          const col = line === undefined ? undefined : wholeFrom1(message.col)
+          const shown = await deps.openFileIn(chat, { path, ...(line !== undefined && { line }), ...(col !== undefined && { col }) })
+          if (shown) return reply({ type: 'file.shown', chatId: chat.info.id, ...shown })
+          await deps.fileLinks.openFile(chat, message.path, message.line, message.col)
+        })().catch((error) => reply({ type: 'error', message: messageOf(error) }))
+      }
       const opened =
         message.in === 'terminal'
           ? deps.fileLinks.openTerminalAtFile(chat, message.path)
@@ -517,6 +562,7 @@ export function openProtocol(deps: ProtocolDeps) {
   }
 }
 
+const wholeFrom1 = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined)
 const optionalText = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
 const optionalString = (value: unknown) => (typeof value === 'string' ? value : undefined)
 

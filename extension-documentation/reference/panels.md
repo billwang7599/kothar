@@ -139,8 +139,8 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?` | A button. With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
-| `code` | `text`, `language?`, `maxLines?`, `follow?` | Code or output. See below. |
-| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?`, `annotations?`, `annotationButton?`, `jump?`, `viewed?` | A unified diff (git diff's text) the user can review and comment on. See below. |
+| `code` | `text`, `language?`, `maxLines?`, `follow?`, `lineNumbers?`, `fill?`, `goTo?` | Code or output. See below. With `goTo: { key, line }`, it scrolls that line (from 1) to the middle and marks it, moving past `maxLines` if it has to; each new `key` does it once. |
+| `diff` | `key`, `text`, `comments?`, `comment?`, `remove?`, `maxLines?`, `fill?`, `open?`, `annotations?`, `annotationButton?`, `jump?`, `viewed?`, `goTo?` | A unified diff (git diff's text) the user can review and comment on. See below. |
 | `divider` | none | A line. |
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
@@ -155,8 +155,10 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
 
-`hint` is an explanation shown on hover. Keep labels short and put explanations in hints. A button whose label is only
-symbols, such as `‹` or `›`, takes its `hint` as its name for screen readers ("Earlier version"), so give it one.
+`hint` is a tooltip. Give one only where it earns it: a button of symbols or an icon (its name), a disabled button
+whose reason isn't on screen, or a consequence that isn't obvious and doesn't fit the label. Don't repeat the label or
+explain what's already beside it. A button whose label is only symbols, such as `‹` or `›`, takes its `hint` as its
+name for screen readers ("Earlier version"), so give it one.
 
 ### Forms
 
@@ -301,6 +303,10 @@ of the deleted one: put it back where it was.
 A long run of unchanged lines folds to one row, such as **⋯ 42 unchanged lines**, keeping three lines
 beside each change; clicking the row, or Enter on it, opens it. A run with a comment in it stays open. So you can get
 the diff with plenty of context (`git diff -U25`) and it still reads short.
+
+With `goTo: { key, line }`, the diff scrolls the row of that line of the new file to the middle, opening its fold, and
+marks it; if the diff doesn't show that line, it goes to the nearest one it does. Each new `key` does it once, so give
+every jump its own, such as a counter.
 
 With `open`, each line's number opens that line in the user's editor: it sends `{ name: open, value: { line } }`, the
 line's number in the new file (for a removed line, the line after where it was). Call
@@ -482,7 +488,7 @@ Each item in a `list` has:
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
 | `selected` | Show the row as selected. |
 | `action` | Clicking the row sends this action. |
-| `hint` | Shown on hover. A row with a hint has no tooltip of its own, so when its label or detail is cut short, the hint starts with them, whole. |
+| `hint` | Shown on hover. When the row's label, detail or description is cut short, its tooltip starts with them, whole, with or without a hint. |
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -513,6 +519,113 @@ const steps: ExtensionView = {
   items: [{ key: '1', label: 'Move the settings page into its own file, and keep its tests passing', wrap: true }],
 }
 ```
+
+## Opening file links
+
+A path an agent or the user writes in a chat (`src/cart.ts:42`, or a Markdown link to a file) becomes a link once
+Kothar finds it in the chat's folders, checkouts or work folder. A click opens it in the user's editor, unless an
+extension that's on for the chat shows files itself: give it a `fileOpener`, and a plain click (or Enter) sends the file
+to it and opens one of its popup panels. The link's hint and menu say your `label`; the menu still offers the editor,
+and ⌘-click shows the file in Finder. Git uses this to open a file in Changes: its diff if it changed, else the file.
+
+| Field | What it's for |
+|---|---|
+| `label` | What a click does, for the link's hint and menu, such as `'Open in Changes'`. |
+| `panel` | The popup panel (`placement: 'popup'`) the file shows in. |
+| `shown?(chat, context)` | Whether this chat's links open here; without it, every chat's do. Keep it quick. |
+| `open(file, chat, context)` | Sets what the panel shows for `file` (`{ path, line?, col? }`, the path absolute and inside the chat's places), before the popup opens, or draws again if it's open. Return `false` to leave the file to the editor, such as one outside any repo; an error does the same and shows. |
+
+The first extension in load order whose `fileOpener` and panel are both offered for the chat takes the clicks.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+import { readFileSync } from 'node:fs'
+
+const shown = new Map<string, { path: string; line?: number; n: number }>()
+let opened = 0
+
+const extension: Extension = {
+  id: 'peek',
+  name: 'Peek',
+  description: 'Opens linked files in a popup, at their line.',
+  enabledByDefault: false,
+  panels: [
+    {
+      id: 'file',
+      title: 'File',
+      placement: 'popup',
+      render(chat) {
+        const file = shown.get(chat.id)
+        if (!file) return { type: 'empty', text: 'No file open' }
+        const goTo = file.line ? { key: String(file.n), line: file.line } : undefined
+        return { type: 'code', text: readFileSync(file.path, 'utf8'), lineNumbers: true, fill: true, ...(goTo && { goTo }) }
+      },
+    },
+  ],
+  fileOpener: {
+    label: 'Open in Peek',
+    panel: 'file',
+    open(file, chat) {
+      if (!file.path.endsWith('.md')) return false
+      shown.set(chat.id, { path: file.path, ...(file.line && { line: file.line }), n: ++opened })
+      return true
+    },
+  },
+}
+```
+
+## A Marketplace tab
+
+The Marketplace sorts what can be added into Extensions, Tools, Themes and Skills. Kothar installs extensions and
+themes itself. Tools and Skills come from extensions: `marketplace` fills one of those tabs. MCP servers fills Tools
+from its catalog, and Skills fills Skills from your library and a small catalog of its own. The tab lists rows, and the picked row's pane is a
+[view](#views) the extension draws, so it can add the row however it needs to. That could be a form for a key, a
+sign-in, or a file to read first.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const added = new Set<string>()
+
+export default {
+  marketplace: {
+    kind: 'tool',
+    empty: 'Nothing to add yet.',
+    items: (listed) => [
+      { id: 'weather', name: 'Weather', description: 'Forecasts', installed: added.has('weather') },
+      ...listed.map((entry) => ({ id: entry.id, name: entry.name, author: entry.author, installed: added.has(entry.id) })),
+    ],
+    render: (item) =>
+      added.has(item)
+        ? { type: 'text', text: 'Added. Chats get it from their next message.' }
+        : { type: 'button', label: 'Add', variant: 'primary', action: { name: 'add' } },
+    onAction(action, item) {
+      if (action.name === 'add') added.add(item)
+    },
+    uninstall(item) {
+      added.delete(item)
+    },
+  },
+} satisfies Partial<Extension>
+```
+
+- `kind` is `'tool'` or `'skill'`: the tab it fills.
+- `items(listed, context)` returns the rows (`ExtensionMarketItem`): `id`, `name`, and optionally `description`,
+  `author`, `installed`, `off` (installed but switched off: the composer's `/` picker leaves such a skill out) and
+  a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
+  catalog lists of this kind (`ExtensionMarketListing`: `id`, `name`, `author`, `description`, `repo`, and a skill's
+  `path` in the repo or a tool's `server`), so a catalog entry can be offered without a release of its own.
+- `render(item, context)` draws the picked row's pane, below the name, its state and Uninstall, which Kothar draws. It
+  may be async, for something read over the network first.
+- `onAction(action, item, context)` gets the pane's actions. Kothar draws the pane and the rows again afterwards, and
+  whenever you call `host.refresh()` without a chat.
+- `uninstall(item, context)` backs the Marketplace's own **Uninstall** button, shown on installed rows. Kothar asks the
+  user first. Leave it out if the pane has its own way to remove the row.
+- `empty` is what the tab says when `items` returns nothing, such as where else to add some.
+- While the extension is off, its tab says so and offers to turn it on. Kothar asks for the rows each time the
+  Marketplace opens.
+
+`marketplace` needs `panels` listed in the manifest's `uses`.
 
 ## Commands
 

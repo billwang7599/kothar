@@ -96,10 +96,11 @@ test('a catalog row keeps label and badges, its description and its actions apar
   expect(description.contains(badges) || badges.contains(description)).toBe(false)
   expect(actions.contains(description) || description.contains(actions) || actions.contains(badges)).toBe(false)
   expect(actions.textContent).toBe('AddDocs')
-  // The description is ordinary text, clamped to two lines, whole on hover.
+  // The description is ordinary text, clamped to two lines, whole in the row's tooltip while cut.
   expect(description.className).toContain('line-clamp-2')
   expect(description.className).not.toContain('font-mono')
-  expect(description.getAttribute('title')).toBe(long)
+  expect(description.hasAttribute('title')).toBe(false)
+  expect(description.textContent).toBe(long)
   // Nothing that holds text refuses to shrink: only the actions keep their width, and the badges wrap.
   for (const el of [head, description, li.querySelector('[data-detail]')!]) expect(el.className).not.toMatch(/\bshrink-0\b/)
   expect(badges.className).toContain('flex-wrap')
