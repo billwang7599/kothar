@@ -159,6 +159,7 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
       }
       switch (method) {
         case 'ui/initialize':
+        case 'initialize':
           return answer(id, {
             protocolVersion: MCP_APPS_VERSION,
             hostInfo: { name: 'kothar', version: '1' },

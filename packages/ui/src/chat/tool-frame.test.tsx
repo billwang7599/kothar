@@ -89,6 +89,12 @@ test('answers ui/initialize, then sends the tool input and result once the page 
   ])
 })
 
+test('answers a bare initialize the same way', async () => {
+  const { posted, fromPageRpc } = await shown()
+  await fromPageRpc({ id: 2, method: 'initialize', params: {} })
+  expect(posted[0]).toMatchObject({ id: 2, result: { protocolVersion: '2026-01-26' } })
+})
+
 test('grows with the page up to its limit, and refuses methods Kothar lacks', async () => {
   const { iframe, posted, fromPageRpc } = await shown()
   await fromPageRpc({ method: 'ui/notifications/size-changed', params: { width: 300, height: 240 } })

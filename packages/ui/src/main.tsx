@@ -1,8 +1,8 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
+import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
