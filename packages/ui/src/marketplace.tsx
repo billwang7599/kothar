@@ -996,7 +996,11 @@ function ListRow({ row, view, selected, busy, pick }: RowProps) {
             {row.author ? <span className="truncate text-xs text-faint">by {row.author}</span> : kindLabel}
           </span>
         </span>
-        {row.description && <span className="line-clamp-2 text-sm text-muted">{row.description}</span>}
+        {row.description && (
+          <Hint text={row.description} whenCut>
+            <span className="line-clamp-2 text-sm text-muted">{row.description}</span>
+          </Hint>
+        )}
         <span className="mt-auto flex items-baseline gap-8">
           {kindLabel}
           <span className="ml-auto shrink-0">{state}</span>
@@ -1034,7 +1038,11 @@ function ListRow({ row, view, selected, busy, pick }: RowProps) {
         {kindLabel}
         <span className="ml-auto shrink-0">{state}</span>
       </span>
-      {row.description && <span className="truncate text-sm text-muted">{row.description}</span>}
+      {row.description && (
+        <Hint text={row.description} whenCut>
+          <span className="truncate text-sm text-muted">{row.description}</span>
+        </Hint>
+      )}
       {row.author && <span className="text-xs text-faint">by {row.author}</span>}
     </div>
   )
@@ -1073,7 +1081,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
           {row.author && <span>by {row.author}</span>}
           {row.repo && (
             <a
-              className="text-faint underline-offset-2 hover:underline"
+              className="-my-3 inline-flex min-h-24 items-center text-faint underline-offset-2 hover:underline"
               href={`https://github.com/${row.repo}`}
               target="_blank"
               rel="noreferrer"

@@ -193,7 +193,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     const body = skillBody(skill.dir)
     return {
       type: 'card',
-      title: skill.id,
+      title: skill.title,
       open,
       badges: [
         skill.on
@@ -203,6 +203,9 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       ],
       children: [
         { type: 'text', text: skill.description },
+        ...(skill.title !== skill.id
+          ? [{ type: 'text' as const, text: `/${skill.id}`, mono: true, small: true, tone: 'faint' as const, hint: 'What agents call it, and what to type after / to use it' }]
+          : []),
         { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
         folderRow(skill.dir, home),
         ...(body ? [{ type: 'card' as const, title: 'SKILL.md', open, children: [{ type: 'markdown' as const, text: body }] }] : []),
@@ -221,7 +224,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               label: 'Delete',
               variant: 'ghost',
               action: { name: 'delete', value: skill.id },
-              confirm: { text: `Delete ${skill.id}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
+              confirm: { text: `Delete ${skill.title}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
             },
           ],
         },
@@ -464,7 +467,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const library = libraryOf(host)
         const mine = library.list().map((skill): ExtensionMarketItem => ({
           id: skill.id,
-          name: skill.id,
+          name: skill.title,
           description: skill.description,
           installed: true,
           ...(!skill.on && { off: true }),
@@ -512,6 +515,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         await runImport(context, `${listing.name} from GitHub`, () => importGitHub(library, fetcher, gitHubUrl(listing)))
         // The user read its SKILL.md and pressed Install, so it starts on.
         if (last && 'imported' in last) for (const name of last.imported) library.setOn(name, true)
+        if (last && 'imported' in last && last.imported.length === 1) library.setTitle(last.imported[0]!, listing.name)
         context.host.refresh()
       },
       uninstall(item, { host }) {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { ExtensionInfo } from '@kothar/core/shared'
 
-export type SlashSkill = { name: string; description?: string }
+/** name: what's typed after `/`; title: what the user knows it as, when that differs. */
+export type SlashSkill = { name: string; title?: string; description?: string }
 
 /** The skills `/` offers (those that are on, from extensions filling the Marketplace's Skills tab), and Browse skills…. */
 export type SlashSkills = { skills: SlashSkill[]; browse?: () => void }
@@ -33,7 +34,11 @@ export const slashSkillsOf = (extensions: readonly ExtensionInfo[]): SlashSkill[
     .filter((info) => info.enabled && info.market?.kind === 'skill')
     .flatMap((info) => info.market?.items ?? [])
     .filter((item) => item.installed && !item.off)
-    .map((item) => ({ name: item.id, ...(item.description && { description: item.description }) }))
+    .map((item) => ({
+      name: item.id,
+      ...(item.name !== item.id && { title: item.name }),
+      ...(item.description && { description: item.description }),
+    }))
 
 /** What's typed after `/` while the caret is still in the box's first word, or undefined when `/` isn't picking. */
 export function slashQuery(text: string, caret: number): string | undefined {
@@ -42,10 +47,11 @@ export function slashQuery(text: string, caret: number): string | undefined {
   return match[1]
 }
 
-/** The skills whose names start with the query first, then those that contain it, each in name order. */
+/** The skills whose names start with the query first, then those whose name or title contains it, each in name order. */
 export function matchingSkills(skills: SlashSkill[], query: string) {
   const sorted = [...skills].sort((a, b) => a.name.localeCompare(b.name))
-  return [...sorted.filter((s) => s.name.startsWith(query)), ...sorted.filter((s) => !s.name.startsWith(query) && s.name.includes(query))]
+  const contains = (s: SlashSkill) => s.name.includes(query) || !!s.title?.toLowerCase().includes(query.toLowerCase())
+  return [...sorted.filter((s) => s.name.startsWith(query)), ...sorted.filter((s) => !s.name.startsWith(query) && contains(s))]
 }
 
 /** The box's text with the picked skill as its first word, and where the caret goes. */
@@ -95,6 +101,7 @@ export function SlashPicker({ shown, active, pick, browse, setActive, listId }: 
           onClick={() => pick(i)}
         >
           <span className="shrink-0 font-mono text-sm">/{skill.name}</span>
+          {skill.title && <span className="max-w-[40%] shrink-0 truncate text-sm">{skill.title}</span>}
           {skill.description && <span className="min-w-0 truncate text-sm text-muted">{skill.description}</span>}
         </li>
       ))}
