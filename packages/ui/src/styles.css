@@ -368,6 +368,26 @@
     box-shadow: var(--shadow-sunken);
   }
 
+  .markdown .task-tick {
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .markdown .task-tick::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+
+  .markdown .task-tick:hover:not([data-checked]) {
+    border-color: var(--accent);
+  }
+
+  .markdown .task-tick:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   .markdown .task-check[data-checked] {
     border-color: var(--accent);
     background: var(--accent);

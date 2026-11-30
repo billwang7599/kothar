@@ -10,6 +10,7 @@ import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
+import { shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
 
 // Agents often write `<br>` for a line break, mostly inside table cells where Markdown has no other way to break a
 // line. Raw HTML stays text (agent output is untrusted), so turn just that one tag into a real break. Code spans and
@@ -96,18 +97,46 @@ const rehypeTaskItems = () => trimTaskItems
 // KATEX_OPTIONS: a bad formula shows its source in red, and trust stays off (no \href from agent output).
 const rehypePlugins: PluggableList = [[rehypeKatex, KATEX_OPTIONS], rehypeTaskItems]
 
-// A task's checkbox, read-only as in the source, drawn like the question card's (ChoiceMark) rather than as a native
-// input, which the app's input styles would size like a text field.
+const TICK = (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true">
+    <path d="M2 5.2 4.2 7.4 8 3" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+// A task's checkbox, drawn like the question card's (ChoiceMark) rather than as a native input, which the app's input
+// styles would size like a text field. Read-only as in the source, except an open task in a reply the user can answer
+// by ticking (ReplyActions.ticks).
 function TaskCheck({ checked, label }: { checked: boolean; label?: string }) {
+  const { ticks } = useReplyActions()
+  if (ticks && !checked && label) {
+    const on = ticks.ticked.has(label)
+    return (
+      <button
+        type="button"
+        className="task-check task-tick"
+        role="checkbox"
+        aria-label={label}
+        aria-checked={on}
+        data-checked={on || undefined}
+        onClick={() => ticks.toggle(label)}
+      >
+        {on && TICK}
+      </button>
+    )
+  }
   return (
     <span className="task-check" role="checkbox" aria-label={label} aria-checked={checked} aria-readonly="true" data-checked={checked || undefined}>
-      {checked && (
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true">
-          <path d="M2 5.2 4.2 7.4 8 3" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
+      {checked && TICK}
     </span>
   )
+}
+
+// The language a fenced block names (```sh), from its code element's class.
+const languageOf = (node: ExtraProps['node']) => {
+  const code = node?.children.find((child) => child.type === 'element' && child.tagName === 'code')
+  const classes = code && 'properties' in code ? code.properties.className : undefined
+  const named = Array.isArray(classes) ? classes.find((c) => typeof c === 'string' && c.startsWith('language-')) : undefined
+  return typeof named === 'string' ? named.slice('language-'.length).toLowerCase() : undefined
 }
 
 const numberOf = (value: unknown) => (value === undefined || value === '' ? undefined : Number(value) || undefined)
@@ -141,7 +170,7 @@ const components: Components = {
     )
   },
   // The renderer ends every code block with a newline the fence never had.
-  pre: ({ node, ...props }) => <CodeBlock text={node ? textOf(node).replace(/\n$/, '') : ''} {...props} />,
+  pre: ({ node, ...props }) => <CodeBlock text={node ? textOf(node).replace(/\n$/, '') : ''} language={languageOf(node)} {...props} />,
   table: ({ node: _node, ...props }) => <FadingTable {...props} />,
 }
 
@@ -160,11 +189,26 @@ function FadingMath(props: ComponentProps<'span'>) {
  * A fenced code block: scrolls sideways with an edge fade, and offers Wrap lines while a line is too long to fit.
  * Wrap lines comes before Copy code in the DOM, so Tab reaches them in the order they sit, left to right.
  */
-function CodeBlock({ text, ...props }: ComponentProps<'pre'> & { text: string }) {
+function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text: string; language?: string }) {
   const [ref, overflows] = useEdgeFade<HTMLPreElement>()
   const [wrap, setWrap] = useState(false)
+  const { run } = useReplyActions()
+  const command = run && shellCommandOf(language, text)
   return (
-    <div className="code-block relative">
+    <div className="code-block relative" data-runs={command ? '' : undefined}>
+      {command && (
+        <Hint text="Sends the agent this command to run, with its usual approvals">
+          <button
+            className={`absolute top-6 grid size-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
+            aria-label="Ask the agent to run this"
+            onClick={() => run(command)}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5Z" />
+            </svg>
+          </button>
+        </Hint>
+      )}
       {(overflows || wrap) && (
         <Hint text="Wrap lines">
           <button

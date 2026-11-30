@@ -24,6 +24,7 @@ import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
+import { ReplyActionsScope } from './reply-actions.tsx'
 import { errorWords } from './error-words.ts'
 
 const INTERRUPTED = 'Interrupted'
@@ -127,6 +128,13 @@ function Revealed({ item, revealOf, children }: RevealedProps) {
   const reveal = revealOf?.(item)
   const text = useReveal(reveal?.key ?? '', item.text, reveal?.from ?? 'none', !!reveal)
   return text === item.text ? children(text) : <NoFileLinks>{children(text)}</NoFileLinks>
+}
+
+/** Whether the reply is the chat's last word: its newest reply, nothing sent after it, and its turn over. */
+function isLatestReply(chat: ChatView, item: Item) {
+  if (chat.status !== 'idle') return false
+  const at = chat.items.findLastIndex((i) => i.kind === 'text')
+  return chat.items[at] === item && !chat.items.slice(at + 1).some((i) => i.kind === 'user')
 }
 
 type ItemProps = {
@@ -478,9 +486,15 @@ function ItemBody(props: ItemProps) {
         // Wraps so Copy and the extensions' buttons sit in one line under the reply, all children of what's hovered.
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <div className="w-full min-w-0">
-            <Revealed item={item} revealOf={revealOf}>
-              {(text) => <Markdown className={ASSISTANT} text={text} />}
-            </Revealed>
+            <ReplyActionsScope
+              canSend={connected && !chat.archived && !chat.worker}
+              latest={isLatestReply(chat, item)}
+              sendText={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
+            >
+              <Revealed item={item} revealOf={revealOf}>
+                {(text) => <Markdown className={ASSISTANT} text={text} />}
+              </Revealed>
+            </ReplyActionsScope>
           </div>
           {actions('talk', item.entry, undefined, 'marked')}
           <CopyButton label="Copy reply" text={item.text} />
