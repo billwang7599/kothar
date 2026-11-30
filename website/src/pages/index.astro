@@ -6,11 +6,12 @@ import Spec, { type SpecItem } from '../components/Spec.astro'
 import { cards, CLIP } from '../components/cards/cards'
 import { ISSUES, latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
 import { starIcon } from '../lib/icons'
-import engines from '../assets/home/engines.png'
+import engineSwitch from '../assets/home/engine-switch.webp'
+import engineSwitchClip from '../assets/home/engine-switch.mp4?url'
 import extensions from '../assets/home/extensions.webp'
-import approval from '../assets/home/approval.png'
+import permissions from '../assets/home/permissions.webp'
 import worker from '../assets/home/worker.png'
-import context from '../assets/screenshots/context.webp'
+import memory from '../assets/home/memory.webp'
 import usage from '../assets/home/usage.webp'
 
 const release = latestRelease()
@@ -26,9 +27,10 @@ const specs: SpecItem[] = [
     title: 'Claude Code, Codex, OpenCode and pi, each signed in with your own account.',
     body: 'Kothar drives every engine headless through its own protocol, so your subscription or API key pays for the work. Any agent that speaks the Agent Client Protocol can be added. The chat’s history lives in Kothar, not in the engine, so the next message can go to a different one.',
     link: { href: '/docs/engines/', label: 'How engines work' },
-    img: engines,
-    alt: 'Settings, Engines: Claude Code, pi and OpenCode switched on, each marked Ready with its version, and an Add ACP agent button',
-    where: 'Settings → Engines',
+    img: engineSwitch,
+    clip: { src: engineSwitchClip, width: 560, height: 440 },
+    alt: 'A chat where Claude Code fixed receipts to use each store’s timezone. The user switches the model picker from Opus 5.5 on Claude Code to gpt-5.5-codex on Codex and asks “Do the same for refund emails.” Codex edits src/refunds/email.ts and replies that it did it the same way as the receipts above, with the earlier messages still on screen.',
+    where: 'Chat · model picker',
   },
   {
     id: 'extensions',
@@ -48,11 +50,11 @@ const specs: SpecItem[] = [
     n: '03',
     label: 'Spaces and memory',
     title: 'A space for each project, and every chat remembers its whole conversation.',
-    body: 'Replies and tool calls stream in live. Each space keeps its own AGENTS.md and folders in the Context panel, and a chat’s memory carries across restarts.',
+    body: 'Replies and tool calls stream in live. Each space keeps its own AGENTS.md and folders in the Context panel, and a chat’s memory carries across restarts: weeks in, the agent can open any older part of it.',
     link: { href: '/docs/spaces/', label: 'Spaces' },
-    img: context,
-    alt: 'A space with a reply streaming in after Read and Grep tool calls, beside the Context panel with its AGENTS.md and folders',
-    where: 'A space · Context panel',
+    img: memory,
+    alt: 'The user asks “Refunds are a cent off sometimes. Round them like receipts.” The agent’s steps show Opened memory 0+2, then an edit to src/refunds/total.ts, and it replies that it used the rule settled for receipts at the start of the chat: round each line half-even, then sum.',
+    where: 'Chat · memory',
   },
   {
     id: 'workers',
@@ -72,11 +74,12 @@ const specs: SpecItem[] = [
     n: '05',
     label: 'Approvals',
     title: 'Agents work inside a sandboxed folder. Anything outside it waits for you.',
-    body: 'A push, a write somewhere else, a network call: each shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it. The sandbox is macOS’s own.',
+    body: 'A push or a network call shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it. Edits outside the work folder are refused unless you let them ask first. Each space sets these switches for itself. The sandbox is macOS’s own.',
     link: { href: '/docs/permissions/', label: 'Permissions' },
-    img: approval,
-    alt: 'A Bash tool row for git push -u origin fix/double-charge, waiting for approval, above a card asking to run it in acme-app, with Approve and Deny buttons',
-    where: 'Chat · approval card',
+    img: permissions,
+    alt: 'A space’s Permissions: Allow edits outside the work folder, asking first, Off; Run commands without asking, On; Run network commands without asking, Off; Read anywhere without asking, On',
+    where: 'Context panel · permissions',
+    narrow: true,
   },
   {
     id: 'usage',
@@ -87,7 +90,7 @@ const specs: SpecItem[] = [
     body: 'Tokens in and out, cache reads and writes, and cost per chat, with workers on their own line. A subscription is billed its own way, and the popover says so.',
     link: { href: '/docs/usage/', label: 'Usage' },
     img: usage,
-    alt: 'The chat header’s $0.32 total with its usage popover open: this chat $0.22, workers $0.097, input 53k tokens, output 4.2k tokens, cost $0.32 over 4 turns',
+    alt: 'The usage popover from the chat header: this chat $0.22, workers $0.097, input 53k tokens, output 4.2k tokens, cache reads 391k, cache writes 25k, cost $0.32 over 4 turns',
     where: 'Chat header · usage',
     narrow: true,
   },

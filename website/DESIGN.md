@@ -195,6 +195,10 @@ agent's write outside its space is refused. The engine behind the demo is script
 - Crop to what the section is about. Paint out any stray text at the crop's edge, and never show a real account or
   email.
 - A small popover (`narrow: true`) sits near its real size on the dark mat instead of being stretched.
+- Where motion is the point, a figure is a clip (`clip` on the section): Fig. 01 records one chat switching from Claude
+  Code to Codex (`site-media/tools/flows/engine-switch.mjs`, dark take, ≤15 s, under 1 MB). Its `img` is the poster,
+  the final frame. `clips.ts` plays it like the cards, and its caption has its own Pause button, which pauses every
+  clip. Fig. 03 and Fig. 05 are stills from `memory-recall.mjs` and `permissions-panel.mjs`.
 - Write an `alt` that says what's on screen.
 
 ### The wordmark (`.word`)
@@ -247,7 +251,7 @@ seconds. A visual that only shows a screen exists doesn't pass. The audit of 202
 | Reveals | `--slow`: 500 ms, staggered 80 ms per child (`--i`) | site.css, `site.ts` |
 | Smooth jumps | 300–600 ms, longer for longer distances | `site.ts` |
 
-- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips.**
+- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips and Fig. 01's.**
 - **Reveals:** a block marked `data-reveal` fades in and rises 16 px, child by child, the first time it scrolls
   into view (`.in`). This applies to hero lines, cards, sections and the closing band. The hidden state exists only
   under `html.motion`. If `site.ts` doesn't run within 2.5 s, `Site.astro` drops `.motion`, so nothing stays hidden.
