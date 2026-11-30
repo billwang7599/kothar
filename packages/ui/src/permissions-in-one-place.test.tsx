@@ -140,16 +140,16 @@ test('General puts Permissions first and folds the work folder and setup script 
   expect(advanced.querySelector('section[aria-label="Worker setup script"]')).not.toBeNull()
 })
 
-test('Default sends no value, On and Off send one, and only rows set here say so', () => {
+test('the inherited value sends no value, the other sends one, and only rows set here say so', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', autoFetch: false }
   const sent = panel([space], 'space')
-  expect(select('autoRunCommands').textContent).toBe('Default (On)')
+  expect(select('autoRunCommands').textContent).toBe('On')
   expect(row('autoRunCommands').textContent).not.toContain('Set here')
   expect(select('autoFetch').textContent).toBe('Off')
   expect(row('autoFetch').textContent).toContain('Set here')
   choose('autoRunCommands', 'Off')
   choose('autoNetworkCommands', 'On')
-  choose('autoFetch', 'Default (On)')
+  choose('autoFetch', 'On')
   expect(sent).toEqual([
     { type: 'chat.setPermission', chatId: 'space', name: 'autoRunCommands', enabled: false },
     { type: 'chat.setPermission', chatId: 'space', name: 'autoNetworkCommands', enabled: true },
@@ -176,11 +176,11 @@ test('Use Settings for all clears every row set here, and its Undo puts them bac
   expect(button('Use Settings for all')).toBeUndefined()
 })
 
-test("a worker's Default names its space when the space sets the switch", () => {
+test("a worker's row names its space when the space sets the switch", () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', autoNetworkCommands: true }
   const worker: ChatView = { ...base, id: 'sub', name: 'Image caching', parentId: 'space', worker: true, autoRead: false }
   panel([space, worker], 'sub')
-  expect(select('autoNetworkCommands').textContent).toBe('Default (On)')
+  expect(select('autoNetworkCommands').textContent).toBe('On')
   expect(row('autoNetworkCommands').textContent).toContain('From Storefront')
   expect(row('autoRunCommands').textContent).not.toContain('From')
   expect(button('Use Storefront’s for all')).toBeDefined()

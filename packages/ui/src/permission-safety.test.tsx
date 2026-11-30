@@ -130,7 +130,7 @@ test("a chat's Permissions tab turns Allow all off without asking, and lists it 
   pickInChat('Off')
   await settle()
   expect(confirmDialog()).toBeNull()
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'c1', name: 'allowAll', enabled: false }])
+  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'c1', name: 'allowAll' }])
 })
 
 test('an approval card shows Deny as a default button, not a red one', () => {

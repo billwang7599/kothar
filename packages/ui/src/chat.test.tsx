@@ -1002,22 +1002,18 @@ test('every chat, Home too, overrides each permission default in its Context pan
     for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
       const sent: ClientMessage[] = []
       render(chat, (m) => sent.push(m), { contextOpen: true })
-      expect(select().textContent).toBe(`Default (${fallback})`)
+      expect(select().textContent).toBe(fallback)
       choose(select(), (text) => text.startsWith(flipped))
       const chatId = 'id' in chat ? chat.id : 'c1'
       expect(sent.at(-1)).toEqual({ type: 'chat.setPermission', chatId, name, enabled: !PERMISSION_DEFAULTS[name] })
     }
 
     render({}, () => {}, { contextOpen: true, workFolder: { [name]: !PERMISSION_DEFAULTS[name] } })
-    expect(select().textContent).toBe(`Default (${flipped})`)
+    expect(select().textContent).toBe(flipped)
     render({ [name]: true }, () => {}, { contextOpen: true, workFolder: { [name]: false } })
     expect(select().textContent).toBe('On')
     act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual([
-      'Default (Off)',
-      'On',
-      'Off',
-    ])
+    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual(['On', 'Off'])
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   }
   localStorage.clear()
@@ -1029,7 +1025,7 @@ test('a chat turns edits anywhere off while Settings turns it on by default, its
   const amber = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === label)!.className
   localStorage.setItem('kothar.panelTab', 'general')
   render({}, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(select().textContent).toBe('Default (On)')
+  expect(select().textContent).toBe('On')
   expect(amber()).toContain('text-amber')
   render({ editAnywhere: false }, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
   expect(select().textContent).toBe('Off')

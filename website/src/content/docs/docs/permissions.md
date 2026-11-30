@@ -44,11 +44,11 @@ Each chat has these switches at the top of its **General** tab, under **Permissi
 sums them up in one line, such as "Sandboxed · writes in work folder + 2 folders · network asks"; **Change…** opens
 them.
 
-Each switch reads **Default (On)** or **Default (Off)**, **On** or **Off**. **Default** follows **Settings →
-Permissions**, or for a worker, its space; a worker's row says **From** its space when the space sets it. **On** and
-**Off** are for that chat only, and the row says **Set here**. **Use Settings for all** (for a worker, **Use** its
-space's **for all**) puts every row set here back to Default, with an **Undo**. The **More** fold says how many of
-its switches are on or set here.
+Each switch is **On** or **Off**, and shows what the chat actually gets. Until you change it, it follows **Settings →
+Permissions**, or for a worker, its space; a worker's row says **From** its space when the space sets it. Picking the
+other value sets it for that chat only, and the row says **Set here**. Picking the value it would get anyway follows
+Settings or the space again. **Use Settings for all** (for a worker, **Use** its space's **for all**) makes every row
+set here follow again, with an **Undo**. The **More** fold says how many of its switches are on or set here.
 
 | Switch | On means |
 |---|---|

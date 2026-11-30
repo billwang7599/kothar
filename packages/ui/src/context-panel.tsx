@@ -145,8 +145,8 @@ export function MoreSwitches({ on, setHere = 0, children }: { on: number; setHer
 }
 export const FOLDED_SWITCHES = `The other ${PERMISSION_SWITCHES.length - 1} switches and the allowed SSH hosts are kept, but not used while Allow all is on.`
 const PERMISSIONS_HINT =
-  'Default follows Settings → Permissions, or for a worker, its space. On and Off are for this chat only, and say Set ' +
-  'here.'
+  'Each switch follows Settings → Permissions, or for a worker, its space. Changing one here sets it for this chat only ' +
+  'and says Set here. Picking the value it would get anyway follows Settings or the space again.'
 const EMPTY_SECTION: Record<ContextSection, string> = {
   agents: '',
   folders: 'No folders.',
@@ -850,8 +850,6 @@ function ViewPickers({ chatId }: { chatId: string }) {
   )
 }
 
-type PermissionPick = 'default' | 'on' | 'off'
-
 /** Where a chat's switch comes from while it sets none: the nearest chat above it that sets one, else Settings. */
 export const defaultSource = (name: PermissionSwitch, above: ChatView[]) =>
   above.find((c) => c[name] !== undefined)?.name ?? 'Settings'
@@ -884,16 +882,15 @@ function AccessSummary({ summary, change }: { summary: ReturnType<typeof accessS
   )
 }
 
-/** One permission's row: its label, Default/On/Off, and a brief highlight when a chip or Change… brings it into view. */
-function PermissionRow({ name, value, on, inheritedOn, from, disabled, reveal, choose }: {
+/** One permission's row: its label, On/Off, where the value comes from, and a brief highlight when a chip or Change… brings it into view. */
+function PermissionRow({ name, on, setHere, from, disabled, reveal, choose }: {
   name: PermissionSwitch
-  value: PermissionPick
   on: boolean
-  inheritedOn: boolean
+  setHere: boolean
   from: string
   disabled: boolean
   reveal: boolean
-  choose: (pick: PermissionPick) => void
+  choose: (on: boolean) => void
 }) {
   const { label, amberWhileOn } = PERMISSIONS[name]
   const ref = useRef<HTMLDivElement>(null)
@@ -910,7 +907,6 @@ function PermissionRow({ name, value, on, inheritedOn, from, disabled, reveal, c
     const timer = setTimeout(() => setLit(false), 1600)
     return () => clearTimeout(timer)
   }, [lit])
-  const defaultLabel = `Default (${inheritedOn ? 'On' : 'Off'})`
   return (
     <div
       ref={ref}
@@ -920,7 +916,7 @@ function PermissionRow({ name, value, on, inheritedOn, from, disabled, reveal, c
     >
       <span className={`flex min-w-0 flex-1 flex-col gap-2 ${amberWhileOn && on ? 'text-amber' : ''}`}>
         <span>{label}</span>
-        {value !== 'default' ? (
+        {setHere ? (
           <span className={`${PILL} w-fit`}>Set here</span>
         ) : (
           from !== 'Settings' && <span className="text-xs text-muted">From {from}</span>
@@ -928,21 +924,21 @@ function PermissionRow({ name, value, on, inheritedOn, from, disabled, reveal, c
       </span>
       <Select
         label={label}
-        value={value}
+        value={on ? 'on' : 'off'}
         disabled={disabled}
         options={[
-          { value: 'default', label: defaultLabel },
           { value: 'on', label: 'On' },
           { value: 'off', label: 'Off' },
         ]}
-        onChange={(picked) => choose(picked as PermissionPick)}
+        onChange={(picked) => choose(picked === 'on')}
       />
       {name === 'allowAll' && on && <p className="basis-full text-sm text-amber">{ALLOW_ALL_ON}</p>}
     </div>
   )
 }
 
-/** The chat's permission switches, first in the General tab: Default, On or Off each, and a way back to every Default. */
+/** The chat's permission switches, first in the General tab: On or Off each. Picking what the chat would get anyway clears its
+ * own setting, so the row follows the space or Settings again. */
 export function Permissions({ chat, above, workFolder, disabled, send }: {
   chat: ChatView
   above: ChatView[]
@@ -969,20 +965,17 @@ export function Permissions({ chat, above, workFolder, disabled, send }: {
   const first = switchesShown(allowAll)[0] ?? 'allowAll'
   const row = (name: PermissionSwitch) => {
     const on = isOn(name)
-    const choose = (pick: PermissionPick) => {
-      const enabled = pick === 'default' ? undefined : pick === 'on'
-      if (name === 'allowAll' && !on && (enabled ?? inherited(name))) {
-        return void setAllowAll(true, `in ${chat.name}`, () => set(name, enabled))
-      }
-      set(name, enabled)
+    const choose = (want: boolean) => {
+      const apply = () => (want === inherited(name) ? set(name) : set(name, want))
+      if (name === 'allowAll' && !on && want) return void setAllowAll(true, `in ${chat.name}`, apply)
+      apply()
     }
     return (
       <PermissionRow
         key={name}
         name={name}
-        value={chat[name] === undefined ? 'default' : on ? 'on' : 'off'}
         on={on}
-        inheritedOn={inherited(name)}
+        setHere={chat[name] !== undefined}
         from={defaultSource(name, above)}
         disabled={disabled}
         reveal={revealing === name || (revealing === 'first' && name === first)}
