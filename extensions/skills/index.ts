@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
-import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionMarketListing, ExtensionView } from '@kothar/extension-api'
+import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
+import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type Skill } from './library.ts'
 import { parseSkill } from './skill-md.ts'
 import { engineSources, importAny, importEngine, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
@@ -92,13 +93,13 @@ export function withPickedSkill(text: string, library: Pick<Library, 'get'>) {
   return `${text.slice(0, start)}${block}${rest ? `\n\n${rest}` : ''}`
 }
 
-/** A listed skill's folder on GitHub, as importGitHub reads it. */
-export const gitHubUrl = (listing: ExtensionMarketListing) =>
-  `https://github.com/${listing.repo}${listing.path ? `/tree/HEAD/${listing.path}` : ''}`
+/** A listed skill's folder on GitHub, at its pinned commit if it has one, as importGitHub reads it. */
+export const gitHubUrl = (listing: CatalogSkill) =>
+  listing.path || listing.ref ? `https://github.com/${listing.repo}/tree/${listing.ref ?? 'HEAD'}${listing.path ? `/${listing.path}` : ''}` : `https://github.com/${listing.repo}`
 
 /** A listed skill's SKILL.md instructions from GitHub, cut at MAX_SHOWN, or why they couldn't be read. */
-export async function readListedSkill(fetch: Fetch, listing: ExtensionMarketListing): Promise<{ text: string } | { error: string }> {
-  const url = `https://raw.githubusercontent.com/${listing.repo}/HEAD/${listing.path ? `${listing.path}/` : ''}SKILL.md`
+export async function readListedSkill(fetch: Fetch, listing: CatalogSkill): Promise<{ text: string } | { error: string }> {
+  const url = `https://raw.githubusercontent.com/${listing.repo}/${listing.ref ?? 'HEAD'}/${listing.path ? `${listing.path}/` : ''}SKILL.md`
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(15_000) })
     if (!response.ok) return { error: `GitHub answered ${response.status}` }
@@ -111,8 +112,20 @@ export async function readListedSkill(fetch: Fetch, listing: ExtensionMarketList
   }
 }
 
+/** A bundled skill's licence, pinned commit and when Kothar checked it, in one line. */
+export const provenance = (listing: CatalogSkill) =>
+  [
+    listing.licence && `${listing.licence} licence`,
+    listing.ref && `pinned to ${listing.ref.slice(0, 7)}`,
+    listing.checked && `checked by Kothar ${listing.checked}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+    .replace(/^./, (c) => c.toUpperCase())
+
 // home: the user's home folder, where engines keep their skills; host.home unless a test passes its own.
-export type SkillsOptions = { home?: string; env?: Record<string, string | undefined>; fetch?: Fetch }
+// bundled: the skills the Skills tab offers without the Marketplace's catalog; catalog.json's unless a test passes its own.
+export type SkillsOptions = { home?: string; env?: Record<string, string | undefined>; fetch?: Fetch; bundled?: CatalogSkill[] }
 
 /** A path under the home folder as ~/…, so a card shows where it is without the user's name. */
 export const homePath = (path: string, home: string) => (path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
@@ -134,10 +147,10 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   let last: ImportResult | { error: string } | undefined
   let busy: string | undefined
   // The Marketplace catalog's skills, as last listed, and each one's SKILL.md as read to show before installing.
-  let listed: ExtensionMarketListing[] = []
+  let listed: CatalogSkill[] = []
   const previews = new Map<string, Promise<{ text: string } | { error: string }>>()
-  const previewOf = (listing: ExtensionMarketListing) => {
-    const key = `${listing.repo}/${listing.path ?? ''}`
+  const previewOf = (listing: CatalogSkill) => {
+    const key = `${listing.repo}@${listing.ref ?? 'HEAD'}/${listing.path ?? ''}`
     let preview = previews.get(key)
     if (!preview) {
       preview = readListedSkill(fetcher, listing)
@@ -447,7 +460,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       kind: 'skill',
       empty: 'No skills in the Marketplace yet. Import one from a folder, a .zip or a GitHub link in Settings → Extensions → Skills.',
       items(given, { host }) {
-        listed = given
+        listed = mergedSkills(given, options.bundled)
         const library = libraryOf(host)
         const mine = library.list().map((skill): ExtensionMarketItem => ({
           id: skill.id,
@@ -474,6 +487,9 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           children: [
             { type: 'text', text: listing.description },
             { type: 'link', text: `github.com/${listing.repo}${listing.path ? `/${listing.path}` : ''}`, url: gitHubUrl(listing) },
+            ...(listing.licence || listing.checked
+              ? [{ type: 'text' as const, tone: 'faint' as const, small: true, text: provenance(listing) }]
+              : []),
             { type: 'text', tone: 'muted', small: true, text: 'Its SKILL.md goes to agents as written. Read it before installing; once installed it starts on.' },
             'error' in preview
               ? { type: 'text', tone: 'error', text: `Couldn't read its SKILL.md: ${preview.error}` }

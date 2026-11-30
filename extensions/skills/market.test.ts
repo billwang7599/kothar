@@ -78,7 +78,7 @@ function skills(fetch: Fetch) {
   const storage = storageIn(temp())
   const host = { storage, home: temp(), refresh: () => {}, reveal: async () => {} } as unknown as ExtensionHost
   const context = { host, values: {} } as ExtensionContext
-  const extension = createSkillsExtension({ home: host.home, env: {}, fetch })
+  const extension = createSkillsExtension({ home: host.home, env: {}, fetch, bundled: [] })
   return { section: extension.marketplace!, context, storage }
 }
 

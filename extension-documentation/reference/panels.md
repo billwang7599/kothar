@@ -520,7 +520,7 @@ const steps: ExtensionView = {
 
 The Marketplace sorts what can be added into Extensions, Tools, Themes and Skills. Kothar installs extensions and
 themes itself. Tools and Skills come from extensions: `marketplace` fills one of those tabs. MCP servers fills Tools
-from its catalog, and Skills fills Skills from your library. The tab lists rows, and the picked row's pane is a
+from its catalog, and Skills fills Skills from your library and a small catalog of its own. The tab lists rows, and the picked row's pane is a
 [view](#views) the extension draws, so it can add the row however it needs to. That could be a form for a key, a
 sign-in, or a file to read first.
 

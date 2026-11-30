@@ -45,8 +45,10 @@ Community extensions and themes install from the Marketplace.
 4. Click **Restart**. Extensions load when Kothar starts.
 
 **Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
-extension's Settings page, key or sign-in included. A skill from the catalog shows its `SKILL.md` before you install
-it, and starts on once installed.
+extension's Settings page, key or sign-in included. **Skills** lists your own skills first, then a small catalog of
+well-known ones (PDF, Word, spreadsheets, slides, web app testing, debugging and others), each from its author's
+GitHub repo under an open licence. A skill from the catalog shows its `SKILL.md` and licence before you install it,
+and starts on once installed. Nothing is downloaded until you open one.
 
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.

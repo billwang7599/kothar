@@ -360,8 +360,11 @@ notes, and for an extension, the list of what it uses.
 - **Tools** are MCP servers, from the MCP servers extension's catalog. Adding one there does the same as adding it in
   **Settings → Extensions → MCP servers**, with the same card: its key or sign-in, **Turn on** and **Test
   connection**. See [MCP servers](#mcp-servers).
-- **Skills** are your skills library, from the Skills extension, plus any the catalog lists. A listed skill shows its
-  `SKILL.md` before you install it, since agents read that text as written. Once installed it starts on.
+- **Skills** are your skills library, from the Skills extension, then a small catalog of well-known skills that
+  Kothar ships (PDF, Word, spreadsheets, slides, web app testing, debugging and others, each from its author's GitHub
+  repo, pinned to a commit Kothar checked, under a licence anyone may use), plus any the Marketplace's catalog lists.
+  A listed skill shows its `SKILL.md`, licence and source before you install it, since agents read that text as
+  written. Once installed it starts on. Nothing is downloaded until you open a skill or install it.
 - While the MCP servers or Skills extension is off, its tab says so and has a button to turn it on.
 
 Click **Install**. For an extension, Kothar first shows what the extension says it uses, such as "Runs programs on your
