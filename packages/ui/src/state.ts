@@ -463,22 +463,37 @@ export const failedStep = (item: Item) => item.kind === 'tool' && item.state ===
 /** The key a live transcript card's view is kept under in state.detailViews (beside message details'). */
 export const noteViewKey = (chatId: string, extension: string, view: string, key: string) => `${chatId}/note/${extension}/${view}/${key}`
 
-// Folds each turn's steps into one row. The last turn stays unfolded with `unfoldLast`, while a request in it waits,
-// and while it's `live` once it has asked the user anything; waiting questions and extensions' cards stay in view.
+// Folds each run of steps in a turn into one row. A turn's text stays in view as a reply wherever it falls: only the
+// tool calls, thinking and notes between two texts fold, and a run of one step shows as it is. The last turn stays
+// unfolded with `unfoldLast`, while a request in it waits, and while it's `live` once it has asked the user anything;
+// waiting questions and extensions' cards stay in view.
 export function foldSteps(items: Item[], unfoldLast: boolean, live = false): TranscriptRow[] {
   const rows: TranscriptRow[] = []
   let turn: ShownItem[] = []
+  const isStep = (s: ShownItem) => s.item.kind !== 'text' && !asking(s.item) && !carded(s.item)
   const endTurn = (open: boolean) => {
     let end = turn.length
     while (turn[end - 1]?.item.kind === 'error' || turn[end - 1]?.item.kind === 'note') end--
-    if (turn[end - 1]?.item.kind === 'text') end--
-    const steps = turn.slice(0, end).filter((s) => !asking(s.item) && !carded(s.item))
-    if (steps.length < 2) rows.push(...turn)
-    else if (open) rows.push(...turn.map((s, i) => (i < end && steps.includes(s) ? { ...s, step: true as const } : s)))
-    else {
-      const kept = turn.slice(0, end).filter((s) => asking(s.item) || carded(s.item))
-      rows.push({ at: steps[0]!.at, steps: steps.map((s) => s.item) }, ...kept, ...turn.slice(end))
+    const body = turn.slice(0, end)
+    // An unfolded turn draws all its steps as quiet step rows, as long as it has more than one.
+    const many = body.filter(isStep).length > 1
+    let run: ShownItem[] = []
+    const endRun = () => {
+      const steps = run.filter(isStep)
+      if (open) rows.push(...run.map((s) => (many && isStep(s) ? { ...s, step: true as const } : s)))
+      else if (steps.length < 2) rows.push(...run)
+      else rows.push({ at: steps[0]!.at, steps: steps.map((s) => s.item) }, ...run.filter((s) => !isStep(s)))
+      run = []
     }
+    for (const s of body) {
+      if (s.item.kind !== 'text') run.push(s)
+      else {
+        endRun()
+        rows.push(s)
+      }
+    }
+    endRun()
+    rows.push(...turn.slice(end))
     turn = []
   }
   items.forEach((item, at) => {

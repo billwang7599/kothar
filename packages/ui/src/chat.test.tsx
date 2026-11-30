@@ -511,7 +511,7 @@ const foldButton = () => rowButtons().find((b) => /^\d+ steps$/.test(b.textConte
 const before = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 test('a turn folds its steps, while running too, into one row above the reply, which opens and closes in place', async () => {
-  const steps: Item[] = [tool('done', 'a.txt'), { kind: 'text', text: 'Installing them.' }, tool('done', '', { toolId: 't2' })]
+  const steps: Item[] = [tool('done', 'a.txt'), { kind: 'thinking', text: 'Installing them.' }, tool('done', '', { toolId: 't2' })]
   const items: Item[] = [USER, ...steps, { kind: 'text', text: 'All set' }]
   render({ status: 'running', items })
   expect(foldButton()?.textContent).toBe('3 steps')
@@ -526,15 +526,15 @@ test('a turn folds its steps, while running too, into one row above the reply, w
 
   act(() => fold.click())
   expect(fold.getAttribute('aria-expanded')).toBe('true')
-  expect(container.textContent).toContain('Installing them.')
+  expect(container.textContent).toContain('Thought')
   const chevronTurned = (b: Element) => !!b.firstElementChild!.closest('.group[data-open]')
-  expect(rowButtons().map(chevronTurned)).toEqual([true, false, false])
+  expect(rowButtons().map(chevronTurned)).toEqual([true, false, false, false])
   act(() => fold.click())
-  await vi.waitFor(() => expect(container.textContent).not.toContain('Installing them.'))
+  await vi.waitFor(() => expect(container.textContent).not.toContain('Thought'))
 })
 
 test('a turn that ended without a reply keeps its last line below the fold, and one step never folds', () => {
-  const looked: Item[] = [tool('done'), { kind: 'text', text: 'Looking.' }, tool('stopped', '', { toolId: 't2' })]
+  const looked: Item[] = [tool('done'), tool('done', 'b.txt', { toolId: 't3' }), tool('stopped', '', { toolId: 't2' })]
   render({ items: [USER, ...looked, { kind: 'error', text: 'Interrupted' }] })
   expect(foldButton()?.textContent).toBe('3 steps')
   expect(container.textContent).toContain('Interrupted')
@@ -551,7 +551,9 @@ test('thinking and tool calls show unfolded by default from Settings, and each c
   const items: Item[] = [USER, ...steps, { kind: 'text', text: 'All set' }]
   const open = () => rowButtons().map((b) => b.getAttribute('aria-expanded'))
   render({ items }, () => {}, { contextOpen: true })
-  expect(foldButton()?.textContent).toBe('3 steps')
+  // "Hm." is text, so it stays a reply outside the fold.
+  expect(foldButton()?.textContent).toBe('2 steps')
+  expect(container.textContent).toContain('Hm.')
 
   act(() => showStepsByDefault(true))
   expect(foldButton()).toBeUndefined()
@@ -571,7 +573,7 @@ test('thinking and tool calls show unfolded by default from Settings, and each c
   const folded = options.find((o) => o.textContent === 'Folded')!
   act(() => folded.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect(select().textContent).toBe('Folded')
-  expect(foldButton()?.textContent).toBe('3 steps')
+  expect(foldButton()?.textContent).toBe('2 steps')
   act(() => showStepsByDefault(true))
   expect(select().textContent).toBe('Folded')
   render({ id: 'c2', items }, () => {}, { contextOpen: true })
@@ -1229,7 +1231,7 @@ test("a worker's own view shows where its question waits, with a way to the spac
 })
 
 test("a worker without its own choice shows thinking and tool calls the way its space does", () => {
-  const steps: Item[] = [tool('done', 'a.txt'), { kind: 'text', text: 'Installing them.' }, tool('done', '', { toolId: 't2' })]
+  const steps: Item[] = [tool('done', 'a.txt'), tool('done', 'b.txt', { toolId: 't3' }), tool('done', '', { toolId: 't2' })]
   const sub = worker({ status: 'idle', items: [USER, ...steps, { kind: 'text', text: 'All set' }] })
   render(sub, () => {}, { chats: [SPACE] })
   expect(foldButton()?.textContent).toBe('3 steps')

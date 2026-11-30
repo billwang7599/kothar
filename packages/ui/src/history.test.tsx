@@ -295,13 +295,15 @@ describe('the chat view', () => {
     expect(revealed?.textContent).toContain('answer 3')
   })
 
-  test('a quoted message inside folded steps flashes the steps it is in', () => {
-    const log: ChatEntry[] = [user('go'), ...step('a'), reply('on the way'), ...step('b'), reply('done')]
+  test('a quoted reply between two folds flashes the reply itself, not a fold', () => {
+    const log: ChatEntry[] = [user('go'), ...step('a'), ...step('a2'), reply('on the way'), ...step('b'), ...step('b2'), reply('done')]
     const state = opened(log, 0)
     render(chatOf(state), () => {})
     const entry = log.findIndex((e) => e.type === 'text.completed' && e.text === 'on the way')
     act(() => revealLater({ chatId: 'c1', entry }))
     const revealed = container.querySelector<HTMLElement>('[data-revealed]')
-    expect(revealed?.dataset.itemKind).toBe('steps')
+    expect(revealed?.dataset.itemKind).toBe('text')
+    expect(revealed?.textContent).toContain('on the way')
+    expect(container.querySelectorAll('[data-item-kind="steps"]')).toHaveLength(2)
   })
 })

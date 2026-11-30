@@ -185,8 +185,10 @@ describe('reduce', () => {
       { kind: 'user', text: 'hi', entry: 7 },
     ])
     const rows = foldSteps(items(state), false)
+    // "Looking" is a reply, never a step, and the one tool call after it doesn't fold on its own.
     expect(rows.slice(1).map((row) => ('steps' in row ? 'steps' : row.item.kind))).toEqual([
-      'steps',
+      'text',
+      'tool',
       'error',
       'note',
       'user',
@@ -748,10 +750,20 @@ describe('foldSteps', () => {
     tool('t4'),
   ]
 
-  it("folds everything between a message and its turn's final reply into one row", () => {
-    expect(shown([...twoTurns, text('Ok')])).toEqual(['a', '3 steps', 'Done', 'b', '3 steps', 'Ok'])
-    const [, fold] = foldSteps(twoTurns, false)
-    expect(fold).toEqual({ at: 1, steps: [tool('t1'), text('Installing'), tool('t2')] })
+  it("folds each run of steps between a turn's replies into its own row, keeping every reply in view", () => {
+    expect(shown([...twoTurns, text('Ok')])).toEqual(['a', 't1', 'Installing', 't2', 'Done', 'b', '3 steps', 'Ok'])
+    const rows = foldSteps([user('a'), tool('t1'), tool('t2'), text('Looking'), tool('t3'), tool('t4'), text('Done')], false)
+    expect(rows.filter((r) => 'steps' in r)).toEqual([
+      { at: 1, steps: [tool('t1'), tool('t2')] },
+      { at: 4, steps: [tool('t3'), tool('t4')] },
+    ])
+  })
+
+  it('keeps text written before a tool call as a reply, never a step', () => {
+    expect(shown([user('a'), text('First'), tool('t1'), text('Then')])).toEqual(['a', 'First', 't1', 'Then'])
+    expect(shown([user('a'), text('First'), tool('t1'), tool('t2'), text('Then')])).toEqual(['a', 'First', '2 steps', 'Then'])
+    expect(shown([user('a'), text('A'), tool('t1'), tool('t2'), text('B'), tool('t3'), text('C'), tool('t4'), tool('t5'), tool('t6')]))
+      .toEqual(['a', 'A', '2 steps', 'B', 't3', 'C', '3 steps'])
   })
 
   it("starts a new turn at a worker's report, like at a message from the user", () => {
@@ -761,27 +773,53 @@ describe('foldSteps', () => {
   })
 
   it('leaves the last turn unfolded when asked and folds the finished ones above it', () => {
-    expect(shown(twoTurns, true)).toEqual(['a', '3 steps', 'Done', 'b', 't3', 'Hmm', 't4'])
+    expect(shown(twoTurns, true)).toEqual(['a', 't1', 'Installing', 't2', 'Done', 'b', 't3', 'Hmm', 't4'])
+  })
+
+  it('draws every step of an unfolded turn as a step row, and its replies never as one', () => {
+    const rows = foldSteps([user('a'), text('First'), tool('t1'), tool('t2'), text('Then'), tool('t3'), text('Done')], true)
+    expect(rows.map((r) => ('item' in r ? `${r.item.kind}${r.step ? ' step' : ''}` : 'fold'))).toEqual([
+      'user',
+      'text',
+      'tool step',
+      'tool step',
+      'text',
+      'tool step',
+      'text',
+    ])
   })
 
   it('folds the running turn as it goes, but not while a permission request in it waits', () => {
-    expect(shown(twoTurns)).toEqual(['a', '3 steps', 'Done', 'b', '3 steps'])
+    expect(shown(twoTurns)).toEqual(['a', 't1', 'Installing', 't2', 'Done', 'b', '3 steps'])
     const asking = { ...tool('t5'), state: 'waiting' } as Item
-    expect(shown([...twoTurns, asking])).toEqual(['a', '3 steps', 'Done', 'b', 't3', 'Hmm', 't4', 't5'])
+    expect(shown([...twoTurns, asking])).toEqual(['a', 't1', 'Installing', 't2', 'Done', 'b', 't3', 'Hmm', 't4', 't5'])
+    // A run waiting after a reply keeps the whole turn open, the runs before it too.
+    expect(shown([user('a'), tool('t1'), tool('t2'), text('Next'), tool('t3'), asking])).toEqual(['a', 't1', 't2', 'Next', 't3', 't5'])
   })
 
   it('leaves the last turn unfolded while a question in it waits, and folds it once answered', () => {
     const question = (outcome: 'pending' | 'answered'): Item => ({ kind: 'question', requestId: 'q1', questions: [], outcome })
-    expect(shown([...twoTurns, question('pending')])).toEqual(['a', '3 steps', 'Done', 'b', 't3', 'Hmm', 't4', 'question'])
+    expect(shown([...twoTurns, question('pending')])).toEqual(['a', 't1', 'Installing', 't2', 'Done', 'b', 't3', 'Hmm', 't4', 'question'])
     expect(shown([user('a'), tool('t1'), question('pending')])).toEqual(['a', 't1', 'question'])
-    expect(shown([...twoTurns, question('answered'), text('Ok')])).toEqual(['a', '3 steps', 'Done', 'b', '4 steps', 'Ok'])
+    expect(shown([...twoTurns, question('answered'), text('Ok')])).toEqual(['a', 't1', 'Installing', 't2', 'Done', 'b', '4 steps', 'Ok'])
+  })
+
+  it('keeps a failed step in a middle run with its own fold', () => {
+    const failed = { ...tool('t2'), state: 'error' } as Item
+    const rows = foldSteps([user('a'), text('A'), tool('t0'), tool('t1'), text('B'), tool('t9'), failed, text('C')], false)
+    expect(rows.filter((r) => 'steps' in r)).toEqual([
+      { at: 2, steps: [tool('t0'), tool('t1')] },
+      { at: 5, steps: [tool('t9'), failed] },
+    ])
   })
 
   it('folds a turn without a reply up to its error line, keeping a reply above the error', () => {
     const interrupted: Item = { kind: 'error', text: 'Interrupted' }
     expect(shown([user('a'), tool('t1'), text('Looking'), tool('t2'), interrupted])).toEqual([
       'a',
-      '3 steps',
+      't1',
+      'Looking',
+      't2',
       'Interrupted',
     ])
     expect(shown([user('a'), tool('t1'), tool('t2'), text('Partly'), interrupted])).toEqual([
