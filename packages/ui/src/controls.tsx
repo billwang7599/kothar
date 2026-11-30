@@ -309,7 +309,8 @@ const BUTTON_FACE = 'press font-mono text-[11.5px] font-semibold tracking-[0.05e
 const BUTTON_SIZES = {
   normal: 'h-control px-12',
   small: 'h-24 px-8 text-sm',
-  icon: 'size-24 text-[16px] leading-none',
+  // An icon button centres its glyph: preflight makes an svg a block, which would otherwise sit at the left edge.
+  icon: 'grid size-24 place-items-center text-[16px] leading-none',
   none: '',
 }
 
