@@ -290,7 +290,15 @@ async function start() {
           ],
         },
         { role: 'windowMenu' },
-        { role: 'help', submenu: [item('shortcuts', 'Keyboard shortcuts')] },
+        {
+          role: 'help',
+          submenu: [
+            item('shortcuts', 'Keyboard shortcuts'),
+            { type: 'separator' },
+            item('reportBug', 'Report a bug…'),
+            item('requestFeature', 'Request a feature…'),
+          ],
+        },
       ]),
     )
   }

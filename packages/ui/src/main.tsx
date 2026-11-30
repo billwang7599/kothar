@@ -22,6 +22,7 @@ import type { Side } from './panel-sides.ts'
 import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
+import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, launcherEntries, usePanelShortcuts } from './extension-popups.tsx'
 import { inboxEntries, openNotice, setWaiting, sidebarToggleLabel, toggleInbox } from './inbox.ts'
 import { InboxCountBadge } from './inbox-badge.tsx'
@@ -83,6 +84,8 @@ declare global {
       setBadge?(count: number): void
       /** The updater, only in the packaged app (updates.ts). */
       updates?: UpdatesBridge
+      /** The Mac's version, such as "15.5"; absent off macOS. */
+      macosVersion?: string
     }
   }
 }
@@ -344,6 +347,8 @@ function App() {
     search: () => setSearching((open) => !open),
     marketplace: () => (marketplace ? closeMarketplace() : openMarketplace()),
     getStarted: openGetStarted,
+    reportBug: () => void openIssue('bug', selected, state.engines),
+    requestFeature: () => void openIssue('feature', selected, state.engines),
     ...panelShortcuts({ covered: settingsOpen || marketplace || getStarted, chatOpen: !!selected, toggleSidebar, toggleContext }),
     ...(window.kothar && { newSpaceFromFolder: () => void newChatFromFolder() }),
     ...(!settingsOpen && !marketplace && !getStarted && panelKeys),
@@ -612,6 +617,7 @@ function App() {
             send={send}
             select={select}
             openMarketplace={openMarketplace}
+            openIssue={(kind) => void openIssue(kind, selected, state.engines)}
           />
           <NameDialog
             request={nameRequest}
