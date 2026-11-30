@@ -198,7 +198,10 @@ agent's write outside its space is refused. The engine behind the demo is script
 - Where motion is the point, a figure is a clip (`clip` on the section): Fig. 01 records one chat switching from Claude
   Code to Codex (`site-media/tools/flows/engine-switch.mjs`, dark take, ≤15 s, under 1 MB). Its `img` is the poster,
   the final frame. `clips.ts` plays it like the cards, and its caption has its own Pause button, which pauses every
-  clip. Fig. 03 and Fig. 05 are stills from `memory-recall.mjs` and `permissions-panel.mjs`.
+  clip. Fig. 02 records the Plan extension on two engines (`fig02-plan.mjs`, the same rules): Claude Code ticks off
+  two steps, the chat switches to Codex, and Codex finishes the plan in the same tab. Its Plan tab sits in the left
+  sidebar, so it docks beside the chat in a 700 px window. Fig. 03 and Fig. 05 are stills from `memory-recall.mjs` and
+  `permissions-panel.mjs`.
 - Write an `alt` that says what's on screen.
 
 ### The wordmark (`.word`)
@@ -234,7 +237,7 @@ seconds. A visual that only shows a screen exists doesn't pass. The audit of 202
 | Card ACP | Any ACP agent | Edits 4 files; the edit outside the space is refused | Yes | Keep |
 | Cards at 420 px | | Two cards side by side, about 180 px each: the text is about 4 px | No | One card per row on phones |
 | Fig. 01 Engines | "Claude Code, Codex, OpenCode and pi, each signed in with your own account." | Settings list of three engines, Ready, with versions; no Codex | Proves "installed", not switching, and nothing on the page proves the headline | Make it a clip: one chat switches from Claude Code to Codex, and Codex picks up from the earlier messages |
-| Fig. 02 Extensions | "Write an extension once and it works with every engine." | Settings → Extensions with its sidebar; at 420 px the rows are unreadable | Proves "built in, each with its switch" | Recrop to the list, so the rows are bigger |
+| Fig. 02 Extensions | "Write an extension once and it works with every engine." | Settings → Extensions with its sidebar; at 420 px the rows are unreadable | Proves "built in, each with its switch" | Re-shoot (2026-11-30): a clip of Plan on Claude Code, then Codex finishing the same plan |
 | Fig. 03 Spaces and memory | "…every chat remembers its whole conversation." | A long streaming reply beside the Context panel; unreadable at 420 px; no memory in it | No | Re-shoot: an agent looks back into an older part of the chat with `zoom` and builds on it |
 | Fig. 04 Workers | "Hand a task to a worker and keep talking to the lead." | A worker report with Merge, Squash, Keep and Discard | Yes | Keep |
 | Fig. 05 Approvals | "Agents work inside a sandboxed folder. Anything outside it waits for you." | The same `git push` approval card as card CC | Yes, but twice on one page | Re-shoot: the chat's permissions (sandboxed, what asks), set per space |

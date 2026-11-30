@@ -8,7 +8,8 @@ import { ISSUES, latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
 import { starIcon } from '../lib/icons'
 import engineSwitch from '../assets/home/engine-switch.webp'
 import engineSwitchClip from '../assets/home/engine-switch.mp4?url'
-import extensions from '../assets/home/extensions.webp'
+import extensionsPlan from '../assets/home/extensions-plan.webp'
+import extensionsPlanClip from '../assets/home/extensions-plan.mp4?url'
 import permissions from '../assets/home/permissions.webp'
 import worker from '../assets/home/worker.png'
 import memory from '../assets/home/memory.webp'
@@ -40,9 +41,10 @@ const specs: SpecItem[] = [
     title: 'Write an extension once and it works with every engine.',
     body: 'Extensions add tools, panels and settings through one API, which is MIT-licensed. Artifacts, Browser, Deep Research, Git, Notes, Plan, MCP servers and more ship built in, each with its own switch. Themes and community extensions install from the Marketplace.',
     link: { href: '/docs/extensions/', label: 'Extensions' },
-    img: extensions,
-    alt: 'Settings, Extensions: the Marketplace, then the built-in Account rotation, Artifacts, Browser, Deep Research and Git, each with a description, Options… and an on/off switch',
-    where: 'Settings → Extensions',
+    img: extensionsPlan,
+    clip: { src: extensionsPlanClip, width: 700, height: 440 },
+    alt: 'The Plan extension’s tab beside a chat. Claude Code’s plan for partial refunds waits for approval; the user approves it, and Claude Code ticks off steps 1 and 2 in the Plan tab. The user switches the model picker from Opus 5.5 on Claude Code to gpt-5.5-codex on Codex and says “Finish the plan.” Codex writes the refund dialog and ticks off step 3 in the same tab, which ends Done, 3 done.',
+    where: 'Chat · Plan tab',
   },
   {
     id: 'spaces',
