@@ -11,7 +11,6 @@ export type Line =
 
 export interface Session {
   tag: string
-  n: string
   engine: string
   /** Delay before this session's first loop, in ms, so the cards don't move in lockstep. */
   offset: number
@@ -21,7 +20,6 @@ export interface Session {
 export const sessions: Session[] = [
   {
     tag: 'CC',
-    n: '01',
     engine: 'Claude Code',
     offset: 0,
     lines: [
@@ -35,7 +33,6 @@ export const sessions: Session[] = [
   },
   {
     tag: 'CX',
-    n: '02',
     engine: 'Codex',
     offset: 500,
     lines: [
@@ -49,7 +46,6 @@ export const sessions: Session[] = [
   },
   {
     tag: 'OC',
-    n: '03',
     engine: 'OpenCode',
     offset: 1000,
     lines: [
@@ -61,7 +57,6 @@ export const sessions: Session[] = [
   },
   {
     tag: 'PI',
-    n: '04',
     engine: 'pi',
     offset: 250,
     lines: [
@@ -73,7 +68,6 @@ export const sessions: Session[] = [
   },
   {
     tag: 'ACP',
-    n: '05',
     engine: 'Any ACP agent',
     offset: 750,
     lines: [

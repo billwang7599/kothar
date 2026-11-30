@@ -120,7 +120,7 @@ const specs: SpecItem[] = [
             <li class="card" style={`--i: ${i}`}>
               <div class="card-h">
                 <b>[{s.tag}]</b>
-                <b>{s.n}</b>
+                <b class="card-n" aria-hidden="true" />
               </div>
               <div class="card-e">{s.engine}</div>
               <Session lines={s.lines} offset={s.offset} />
@@ -284,9 +284,11 @@ const specs: SpecItem[] = [
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: clamp(10px, 2.4vw, 40px);
+    counter-reset: card;
   }
   .card {
     min-width: 0;
+    counter-increment: card;
     padding: 10px 10px 0;
     background: var(--card);
     box-shadow: 0 1px 0 rgb(14 16 22 / 0.2);
@@ -296,6 +298,10 @@ const specs: SpecItem[] = [
     justify-content: space-between;
     font: 900 15px/1 var(--display);
     font-stretch: 112%;
+  }
+  /* Numbered by a CSS counter, which skips the cards narrow windows hide, so the numbers shown always run 01, 02, 03. */
+  .card-n::before {
+    content: counter(card, decimal-leading-zero);
   }
   .card-e {
     margin: 4px 0 8px;
