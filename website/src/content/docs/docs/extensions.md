@@ -22,7 +22,7 @@ On and off apply from the next message.
 | **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. |
 | **Memory** | On | Every chat remembers its whole conversation. See [Memory](/docs/memory/). |
 | **Notes** | On | Your Markdown notes, global or per space, in a popup over the chat (⌘⇧N), with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
-| **Plan** | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. You approve, edit or cancel it, and the **Plan** tab ticks off its steps. |
+| **Plan** | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. You approve, edit or cancel it, or approve only some steps with **Choose steps** and send the rest back with a note. The **Plan** tab ticks off its steps. |
 | **Processes** | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
 | **Reconnect** | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
 | **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. Type `/` at the start of a message to hand the agent one yourself. |

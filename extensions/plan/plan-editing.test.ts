@@ -73,7 +73,7 @@ describe('Plan editing', () => {
     const view = await t.panel(id)
     expect(t.stored(id)?.goal).toBe(PLAN.goal)
     expect(t.chatOf(id).waits).toHaveLength(1)
-    expect(buttonsOf(view)).toEqual(['Approve', 'Edit'])
+    expect(buttonsOf(view)).toEqual(['Approve', 'Edit', 'Choose steps'])
     const cancel = menuOf(view).find((item) => item.label === 'Cancel plan')
     expect(cancel).toMatchObject({ action: { name: 'cancel' }, danger: true, confirm: { ok: 'Cancel plan', danger: true } })
     expect(cancel?.confirm?.body).toContain('the agent isn’t told')
@@ -104,7 +104,7 @@ describe('Plan editing', () => {
     expect(seen.some((m) => m.type === 'error')).toBe(false)
     expect(t.chatOf(id).waits ?? []).toEqual([])
     expect(t.chatOf(id).status).toBe('idle')
-    expect(buttonsOf(await t.panel(id))).toEqual(['Approve', 'Edit'])
+    expect(buttonsOf(await t.panel(id))).toEqual(['Approve', 'Edit', 'Choose steps'])
   })
 })
 

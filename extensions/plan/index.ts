@@ -38,6 +38,10 @@ export const READ_ONLY_REASON =
   'Plan first is on, so this turn is read only: read and search to understand the change, then hand in a plan with ' +
   'submit_plan. Nothing can be edited until the user approves it.'
 
+export const PARTLY_APPROVED_PROMPT =
+  'The user approved only some steps of your plan. Do only those; the ones they sent back are marked skipped, with ' +
+  'their note. When the approved steps are done, say how you would change the sent-back steps, so the user can decide.'
+
 export const APPROVED_PROMPT =
   'The user approved your plan (it is in your instructions). Carry it out now, step by step, with your usual ' +
   'permissions. After each step, call update_plan_step with its number and done or skipped, and a short note.'
@@ -84,6 +88,13 @@ export const PROMPTS: NonNullable<Extension['prompts']> = [
   },
   { id: 'steps', label: 'Tracking steps (with Kothar’s tools)', text: STEPS_INSTRUCTIONS, where: 'instructions' },
   { id: 'approved-message', label: 'Sent to start the work on Approve', text: APPROVED_PROMPT, where: 'message' },
+  {
+    id: 'partly-approved-message',
+    label: 'Sent to start the work when only some steps are approved',
+    text: PARTLY_APPROVED_PROMPT,
+    where: 'message',
+    description: 'The step numbers approved and sent back, and the user’s note, follow it.',
+  },
   {
     id: 'read-only-reason',
     label: 'Told the agent when Plan first refuses a change',
@@ -229,6 +240,14 @@ const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.
 const waitText = (plan: Plan) =>
   `Plan ready: ${plan.goal.length > 90 ? plan.goal.slice(0, 89) + '…' : plan.goal} (${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}), in the Plan tab. Approve it?`
 
+/** The steps the user approved and sent back, by number from 1, and their note, for the partly-approved message. */
+export function partlyApprovedText(prompt: string, approved: number[], sentBack: number[], note: string): string {
+  const list = (n: number[]) => (n.length === 1 ? `step ${n[0]}` : `steps ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`)
+  const lines = [prompt, '', `Approved: ${list(approved)}.`, `Sent back: ${list(sentBack)}.`]
+  if (note) lines.push(`The user's note on them: ${note}`)
+  return lines.join('\n')
+}
+
 // Asked before a waiting plan is cancelled, from its bar or the Plan tab's menu.
 const CANCEL_CONFIRM = {
   text: 'Cancel this plan?',
@@ -246,6 +265,8 @@ export function createPlanExtension(): Extension {
   const editing = new Set<string>()
   // Chats held after their turn by the plan's bar, so a saved edit can redraw the bar.
   const held = new Set<string>()
+  // Chats whose Plan tab is choosing which steps to approve: the indexes of the steps it would send back.
+  const choosing = new Map<string, Set<number>>()
 
   const showWait = (host: ExtensionHost, chatId: string, plan: Plan) => {
     held.add(chatId)
@@ -254,6 +275,7 @@ export function createPlanExtension(): Extension {
       buttons: [
         { id: 'approve', label: 'Approve', primary: true, closes: true, hint: 'Start the work with this plan' },
         { id: 'edit', label: 'Edit', hint: 'Change the plan in the Plan tab. It keeps waiting until you approve it' },
+        { id: 'choose', label: 'Choose steps', hint: 'Approve some steps in the Plan tab and send the rest back with a note' },
         { id: 'cancel', label: 'Cancel', closes: true, hint: 'Drop this plan. The agent isn’t told', confirm: CANCEL_CONFIRM },
       ],
     })
@@ -265,6 +287,7 @@ export function createPlanExtension(): Extension {
     if (!plan || plan.status !== 'proposed') return
     plans.write({ ...plan, status: 'approved', approvedAt: host.now().toISOString() })
     editing.delete(chatId)
+    choosing.delete(chatId)
     host.setToggle(chatId, TOGGLE, false)
     host.endWait(chatId)
     host.refresh(chatId)
@@ -276,11 +299,37 @@ export function createPlanExtension(): Extension {
     }
   }
 
+  // Approves the steps the user kept and marks the rest skipped with their note, then starts the work on the kept ones.
+  const approveSome = (host: ExtensionHost, chatId: string, note: string) => {
+    const plans = store(host, chatId)
+    const plan = plans.read()
+    const back = choosing.get(chatId) ?? new Set<number>()
+    if (!plan || plan.status !== 'proposed') return
+    if (back.size === 0) return approve(host, chatId)
+    if (back.size >= plan.steps.length) throw new Error('Keep at least one step to approve, or cancel the plan.')
+    const steps = plan.steps.map((step, i): PlanStep =>
+      back.has(i) ? { ...step, status: 'skipped', note: note ? `Sent back: ${note}` : 'Sent back' } : step,
+    )
+    plans.write({ ...plan, steps, status: 'approved', approvedAt: host.now().toISOString() })
+    choosing.delete(chatId)
+    editing.delete(chatId)
+    host.setToggle(chatId, TOGGLE, false)
+    host.endWait(chatId)
+    host.refresh(chatId)
+    const numbers = (keep: boolean) => plan.steps.flatMap((_, i) => (back.has(i) === !keep ? [i + 1] : []))
+    try {
+      host.continue(chatId, partlyApprovedText(promptOf(host, 'partly-approved-message'), numbers(true), numbers(false), note))
+    } catch {
+      host.note(chatId, 'Plan partly approved. The next turn carries out the approved steps.', { panel: TAB })
+    }
+  }
+
   const cancel = (host: ExtensionHost, chatId: string) => {
     const plans = store(host, chatId)
     const plan = plans.read()
     if (plan?.status === 'proposed') plans.write({ ...plan, status: 'cancelled' })
     editing.delete(chatId)
+    choosing.delete(chatId)
     host.endWait(chatId)
     host.refresh(chatId)
   }
@@ -298,6 +347,46 @@ export function createPlanExtension(): Extension {
             text: 'Ask for a change with Plan first on, and the agent proposes a plan for you to approve.',
             action: { type: 'button', label: 'Use Plan first', action: { name: 'planFirst' }, hint: 'Turns on Plan first in the message box' },
           }
+    }
+    const back = choosing.get(owner)
+    if (back && plan.status === 'proposed' && !chat.worker) {
+      const kept = plan.steps.length - back.size
+      return {
+        type: 'stack',
+        children: [
+          { type: 'heading', text: 'Choose steps' },
+          { type: 'text', text: 'Click a step to send it back. The agent does only the approved ones.', tone: 'muted', small: true },
+          {
+            type: 'list',
+            label: 'Steps',
+            items: plan.steps.map((step, i) => ({
+              key: `${i}`,
+              label: `${back.has(i) ? GLYPHS.skipped : '✓'} ${i + 1}. ${step.text}`,
+              wrap: true,
+              badges: [back.has(i) ? { text: 'Send back', tone: 'warning' as const } : { text: 'Approve', tone: 'accent' as const }],
+              action: { name: 'toggleStep', value: i },
+              hint: back.has(i) ? 'Approve this step' : 'Send this step back',
+            })),
+          },
+          {
+            type: 'form',
+            key: `choose-${plan.createdAt}`,
+            fields: [
+              {
+                name: 'note',
+                label: 'Note on the steps you send back',
+                rows: 3,
+                placeholder: 'Such as: skip the migration, we’ll do it by hand',
+              },
+            ],
+            submit: {
+              label: back.size ? `Approve ${kept} of ${plan.steps.length}` : 'Approve all',
+              action: 'approveSome',
+            },
+            cancel: { label: 'Back', action: { name: 'stopChoosing' } },
+          },
+        ],
+      }
     }
     if (editing.has(owner) && !chat.worker) {
       return {
@@ -399,6 +488,12 @@ export function createPlanExtension(): Extension {
               children: [
                 { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' }, hint: 'Start the work with this plan' },
                 { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'Change the plan. It keeps waiting until you approve it' },
+                {
+                  type: 'button',
+                  label: 'Choose steps',
+                  action: { name: 'choose' },
+                  hint: 'Approve some steps and send the rest back with a note',
+                },
               ],
             },
           ]
@@ -499,6 +594,7 @@ export function createPlanExtension(): Extension {
           plans.write(plan)
           editing.delete(caller.id)
           handedIn.add(caller.id)
+          choosing.delete(caller.id)
           host.refresh(caller.id)
           host.showPanel(caller.id, TAB)
           return `Plan handed in (${plan.steps.length} steps). The user will approve, edit or cancel it once your turn ends. End your turn now with a short summary.`
@@ -570,7 +666,29 @@ export function createPlanExtension(): Extension {
           if (action.name === 'cancel') return cancel(host, owner)
           if (action.name === 'edit') {
             editing.add(owner)
+            choosing.delete(owner)
             return host.refresh(owner)
+          }
+          if (action.name === 'choose') {
+            choosing.set(owner, new Set())
+            editing.delete(owner)
+            return host.refresh(owner)
+          }
+          if (action.name === 'toggleStep') {
+            const back = choosing.get(owner)
+            const i = Number(action.value)
+            if (!back || !Number.isInteger(i)) return
+            if (back.has(i)) back.delete(i)
+            else back.add(i)
+            return host.refresh(owner)
+          }
+          if (action.name === 'stopChoosing') {
+            choosing.delete(owner)
+            return host.refresh(owner)
+          }
+          if (action.name === 'approveSome') {
+            const value = (action.value ?? {}) as Record<string, unknown>
+            return approveSome(host, owner, typeof value.note === 'string' ? value.note.trim() : '')
           }
           if (action.name === 'stopEditing') {
             editing.delete(owner)
@@ -579,6 +697,7 @@ export function createPlanExtension(): Extension {
           if (action.name === 'clear') {
             store(host, owner).remove()
             editing.delete(owner)
+            choosing.delete(owner)
             host.endWait(owner)
             return host.refresh(owner)
           }
@@ -617,6 +736,13 @@ export function createPlanExtension(): Extension {
       if (answer.button === 'cancel') return cancel(host, chat.id)
       if (answer.button === 'edit') {
         editing.add(chat.id)
+        choosing.delete(chat.id)
+        host.refresh(chat.id)
+        host.showPanel(chat.id, TAB)
+      }
+      if (answer.button === 'choose') {
+        choosing.set(chat.id, new Set())
+        editing.delete(chat.id)
         host.refresh(chat.id)
         host.showPanel(chat.id, TAB)
       }
@@ -630,12 +756,14 @@ export function createPlanExtension(): Extension {
       // Its chat storage (plan.json) went with the chat's folder; only memory is left to forget.
       handedIn.delete(chat.id)
       editing.delete(chat.id)
+      choosing.delete(chat.id)
       held.delete(chat.id)
     },
 
     onStop() {
       handedIn.clear()
       editing.clear()
+      choosing.clear()
       held.clear()
     },
   }
