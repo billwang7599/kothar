@@ -10,7 +10,7 @@ import { firstSentence } from '../get-started.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, Section, SettingRow } from './rows.tsx'
-import { settingAnchor } from './search.ts'
+import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 
 /** Opens an extension's sub-page; the "‹ Extensions" link there comes back to it. */
@@ -205,9 +205,9 @@ function ExtensionSettingsView({ extension, connected, send }: SetupProps) {
 
 // An extension with something to set (settings, a setup, a settings view or prompts) gets a page, as in Obsidian, reached
 // from its row's Options… whether it's on or off; a community one's while community extensions are on. An always-on
-// one's page (Home) is in the nav, as part of Kothar, with no switch.
+// one's page is in the nav, as part of Kothar, with no switch; one with only prompts has none (see promptsOnly).
 export const hasPage = (extension: ExtensionInfo) =>
-  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)
+  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length) && !promptsOnly(extension)
 
 export const extensionPages = (extensions: ExtensionInfo[], communityExtensions: boolean): Page[] =>
   extensions

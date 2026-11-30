@@ -177,6 +177,11 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
     if (!extension.alwaysOn) {
       entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section: extension.community ? 'Community extensions' : 'Built-in extensions', label: extension.name, text: extension.description })
     }
+    if (promptsOnly(extension)) {
+      for (const prompt of extension.prompts!) {
+        entries.push(promptEntry('agents', `prompt-${extension.id}-${prompt.id.replace(/[^a-z0-9-]/gi, '-')}`, prompt, extension.name))
+      }
+    }
     if (!hasPageOf(extension)) continue
     entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
     for (const setting of extension.settings) {
@@ -189,9 +194,13 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   return entries
 }
 
+/** A part of Kothar (alwaysOn) with only prompts to change, such as Home: they show in Agents › Prompts, with no page. */
+export const promptsOnly = (extension: ExtensionInfo) =>
+  !!extension.alwaysOn && !extension.setup && !extension.settings.length && !extension.settingsView && !!extension.prompts?.length
+
 // The same test as extensions.tsx's hasPage, kept here so search doesn't import the pages.
 const hasPageOf = (extension: ExtensionInfo) =>
-  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)
+  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length) && !promptsOnly(extension)
 
 const fold = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ’']/g, '')
 

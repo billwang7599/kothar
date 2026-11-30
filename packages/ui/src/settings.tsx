@@ -10,7 +10,8 @@ import { CommunitySection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
 import { Section } from './settings/rows.tsx'
-import { ANCHORS, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
+import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
+import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
@@ -97,6 +98,13 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
   return anchor ? { page: moved.page, anchor } : moved
 }
 
+/** A link to the page of an extension with only prompts (promptsOnly) goes to Agents › Prompts, where they are. */
+const withoutPage = (moved: { page: string; anchor?: string }, extensions: ExtensionInfo[]) => {
+  const id = moved.page.startsWith('extension:') ? moved.page.slice('extension:'.length) : undefined
+  const extension = id === undefined ? undefined : extensions.find((e) => e.id === id)
+  return extension && promptsOnly(extension) ? { page: 'agents', anchor: moved.anchor ?? ANCHORS.prompts } : moved
+}
+
 const NARROW = '(max-width: 600px)'
 const watchNarrow = (change: () => void) => {
   if (typeof matchMedia !== 'function') return () => {}
@@ -119,7 +127,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
   const fixed: readonly Page[] = PAGES
   const nav: readonly Page[] = [...fixed.slice(0, -1), ...home.filter((p) => !p.sub), fixed[fixed.length - 1]!]
   const pages: readonly Page[] = [...nav, ...home.filter((p) => p.sub)]
-  const moved = pageOf(page)
+  const moved = withoutPage(pageOf(page), props.extensions)
   const current = pages.find((p) => p.id === moved.page) ?? fixed[0]!
   const navId = current.sub ? 'extensions' : current.id
   const narrow = useSyncExternalStore(watchNarrow, isNarrow)

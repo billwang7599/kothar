@@ -120,7 +120,7 @@ test('the Community part of Extensions lists only community extensions, with the
   expect(dialog.querySelector('a[href="https://github.com/someone/counter"]')).toBeTruthy()
 })
 
-test('an always-on extension (Home) has no switch: it is not among the built-in extensions, and its page is in the nav', () => {
+test('an always-on extension (Home) has no switch: it is not among the built-in extensions, and its prompts are in Agents', () => {
   const home: ExtensionInfo = {
     ...builtIn,
     alwaysOn: true,
@@ -134,13 +134,11 @@ test('an always-on extension (Home) has no switch: it is not among the built-in 
   expect(dialog.querySelector('[role="switch"][aria-label="Home"]')).toBeNull()
   expect(dialog.textContent).not.toContain('Your assistant.')
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs.indexOf('Home')).toBeGreaterThan(-1)
-  expect(tabs.indexOf('Home')).toBeLessThan(tabs.indexOf('Extensions'))
+  expect(tabs).not.toContain('Home')
 
   const sent = settings([home, other], [], { communityExtensions: true }, 'extension:home')
   dialog = document.querySelector('[role="dialog"]')!
-  expect(dialog.querySelector('[role="switch"]')).toBeNull()
-  expect(dialog.querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Part of Kothar')
+  expect(dialog.querySelector('h2:not(.sr-only)')?.textContent).toBe('Agents')
   const role = dialog.querySelector('textarea[aria-label="Home’s role"]') as HTMLTextAreaElement
   expect(role.value).toBe('Be Home.')
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!

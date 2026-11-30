@@ -5,10 +5,10 @@ import { CONTEXT_SECTIONS, type ClientMessage, type PromptInfo, type WorkersSett
 import { SECTIONS } from '../context-panel.tsx'
 import { Button, CHAT_NOUN, Switch } from '../controls.tsx'
 import { SetupsPage } from '../setups-page.tsx'
-import { ExtensionSettingRow, PromptRow } from './extensions.tsx'
+import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
-import { ANCHORS, settingAnchor } from './search.ts'
+import { ANCHORS, promptsOnly, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 export const WORKERS_INTRO =
@@ -154,6 +154,17 @@ export function AgentsPage(props: PageProps) {
             />
           )}
           <CorePrompts prompts={corePrompts} connected={connected} send={send} />
+          {extensions.filter(promptsOnly).flatMap((extension) =>
+            extension.prompts!.map((prompt) => (
+              <PromptRow
+                key={`${extension.id}/${prompt.id}`}
+                prompt={prompt}
+                anchor={promptAnchor(extension.id, prompt.id)}
+                disabled={!connected}
+                save={(text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: prompt.id, ...(text !== undefined && { text }) })}
+              />
+            )),
+          )}
         </Section>
       </Advanced>
     </>
