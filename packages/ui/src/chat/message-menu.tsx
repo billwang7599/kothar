@@ -20,15 +20,17 @@ const WHAT: Record<Kind, { noun: string; body: string }> = {
 }
 
 /**
- * Where the running turn starts among the loaded items' log entries: the last message or report that started a turn.
- * A chat that isn't running has none (Infinity).
+ * Where the running turn starts among the loaded items' log entries: the first of the messages and reports that
+ * started it, side by side, as a queue sends them. A chat that isn't running has none (Infinity).
  */
 export function runningFrom(chat: Pick<ChatView, 'status' | 'items'>): number {
   if (chat.status === 'idle') return Infinity
-  const started = chat.items.flatMap((item: Item) =>
-    (item.kind === 'user' && !item.midTurn) || item.kind === 'report' ? (item.entry === undefined ? [] : [item.entry]) : [],
-  )
-  return started.length ? Math.max(...started) : 0
+  const startEntry = (item?: Item) =>
+    (item?.kind === 'user' && !item.midTurn) || item?.kind === 'report' ? item.entry : undefined
+  let first = chat.items.findLastIndex((item) => startEntry(item) !== undefined)
+  if (first < 0) return 0
+  while (startEntry(chat.items[first - 1]) !== undefined) first--
+  return startEntry(chat.items[first])!
 }
 
 /** The Delete item for the message at entry, greyed out while its turn runs. */

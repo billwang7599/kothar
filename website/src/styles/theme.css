@@ -20,7 +20,7 @@
   --sl-color-black: #0e1016;
   --kothar-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* One flat page, like Overview and Features: the sidebar sits on the page colour instead of a tinted panel, and
+  /* One flat page, like the homepage: the sidebar sits on the page colour instead of a tinted panel, and
      every hairline (header, sidebar edge, the sidebar's rail, the mobile contents bar) is the same gray-5 line.
      Starlight's own defaults make the sidebar's edge the page colour, so it vanished in dark. */
   --sl-color-bg-sidebar: var(--sl-color-black);
@@ -58,6 +58,12 @@ body {
     scroll-behavior: smooth;
   }
 }
+/* The sidebar (the menu on narrow screens) and the right-hand contents keep their scroll to themselves: reaching
+   their end doesn't start scrolling the page behind them. */
+.sidebar-pane,
+.right-sidebar {
+  overscroll-behavior: contain;
+}
 
 body {
   -webkit-font-smoothing: antialiased;
@@ -67,6 +73,19 @@ body {
 header.header {
   background-color: var(--sl-color-black);
   border-bottom: 1px solid var(--sl-color-gray-5);
+}
+/* The homepage nav's inset (its 20 px page margin plus 10 px; 16 px on phones, as Starlight has it), so the mark and
+   links don't move when you go between the homepage and the Wiki. The right side keeps Starlight's padding until the
+   menu button goes away. */
+@media (min-width: 641px) {
+  header.header {
+    padding-inline-start: 30px;
+  }
+}
+@media (min-width: 50rem) {
+  header.header {
+    padding-inline-end: 30px;
+  }
 }
 
 /* Headings: Archivo, heavy and slightly wide; the page title in capitals like the homepage's. */

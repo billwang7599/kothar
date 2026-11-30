@@ -232,10 +232,19 @@
     outline-offset: 2px;
   }
 
-  /* Overscroll never rubber-bands the window, as on the website. */
+  /* The page itself never scrolls: only the app's own panes do. A fixed, clipped #root leaves the document nothing to
+     scroll, so neither the wheel nor scrollIntoView or focus() can move the whole app. It's #root, not body, because
+     Radix's scroll lock sets body to position: relative while a menu is open. */
   html,
   body {
+    overflow: hidden;
     overscroll-behavior: none;
+  }
+
+  #root {
+    position: fixed;
+    inset: 0;
+    overflow: clip;
   }
 
   ::selection {

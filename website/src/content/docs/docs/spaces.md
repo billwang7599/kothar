@@ -51,6 +51,8 @@ messages are saved and sent when Kothar starts again.
   engines, while the turn is stopping, or while an extension holds the chat (such as the plan's Approve bar), it
   queues the message until the turn ends. The button beside Stop says which: **Steer** or **Queue**.
 - **⌥Enter** queues it until the turn ends.
+- Everything queued goes to the engine as one next turn, but each message keeps its own bubble. Editing one of them
+  runs that turn again with the messages queued before it; the ones after it go, as with any edit.
 - **⌘Enter**, or **Interrupt and send** in the **⋯** beside Stop, interrupts and sends.
 - Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
   the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).

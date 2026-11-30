@@ -65,6 +65,8 @@ const actions: ShortcutAction[] = [
   // VS Code's key for extensions. Off macOS, Firefox's Ctrl+Shift+X flips text direction.
   { id: 'marketplace', label: 'Marketplace', defaultKeys: isMac() ? 'Mod+Shift+X' : 'Alt+Shift+X', menu: true },
   { id: 'getStarted', label: 'Get started', defaultKeys: null },
+  { id: 'reportBug', label: 'Report a bug', defaultKeys: null, menu: true },
+  { id: 'requestFeature', label: 'Request a feature', defaultKeys: null, menu: true },
 ]
 
 const listeners = new Set<() => void>()

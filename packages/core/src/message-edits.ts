@@ -45,6 +45,23 @@ function turnAround(entries: readonly Entry[], entry: number): number[] {
   return taken
 }
 
+/**
+ * Where the turn that entry's message started begins: the first of the messages and reports logged with it at its
+ * turn's start, as a queue sends them. A message steered into a turn starts none.
+ */
+export function groupStart(entries: readonly Entry[], entry: number): number {
+  const found = entries[entry]
+  if (!found || !startsTurn(found)) return entry
+  let start = entry
+  for (let i = entry - 1; i >= 0 && entries[i]!.at === found.at; i--) {
+    if (startsTurn(entries[i]!)) start = i
+    else if (entries[i]!.type !== 'entry.removed') break
+  }
+  return start
+}
+
+const startsTurn = (e: Entry) => (e.type === 'user.message' && !e.midTurn) || (e.type === 'worker.report' && e.quiet !== true)
+
 /** Every entry from `entry` on that isn't gone already: what Edit and Undo take. */
 export function entriesFrom(entries: readonly Entry[], entry: number): number[] {
   const taken: number[] = []
@@ -55,9 +72,8 @@ export function entriesFrom(entries: readonly Entry[], entry: number): number[] 
 // Where the running turn starts in the log: its message, or the report that woke it. A chat that isn't running has none.
 export function runningFrom(chat: Pick<Chat, 'entries' | 'status' | 'held'>): number {
   if (chat.status === 'idle' && !chat.held) return chat.entries.length
-  const starts = (e: Entry) => (e.type === 'user.message' && !e.midTurn) || (e.type === 'worker.report' && e.quiet !== true)
-  const start = chat.entries.findLastIndex(starts)
-  return start < 0 ? 0 : start
+  const start = chat.entries.findLastIndex(startsTurn)
+  return start < 0 ? 0 : groupStart(chat.entries, start)
 }
 
 // forget: an agent removing messages from its own chat, with the user's leave each time (see CONTRIBUTING.md,
@@ -178,8 +194,9 @@ export type MessageEditsDeps = {
   stageUpload: (path: string) => { id: string; size: number }
   // Tells the extensions that are on (onMessagesRemoved).
   removed: (chat: Chat, removed: Omit<MessagesRemoved, 'chat'>) => void
-  // Queues a message as if the user had sent it (turn.ts enqueue): it runs at once on an idle chat.
-  enqueue: (chat: Chat, message: Omit<QueuedMessage, 'id'>) => void
+  // Queues a message as if the user had sent it (turn.ts enqueue): it runs at once on an idle chat, in one turn with
+  // the messages before it.
+  enqueue: (chat: Chat, message: Omit<QueuedMessage, 'id'>, before?: Omit<QueuedMessage, 'id'>[]) => void
   checkActive: (chat: Chat) => void
   // Asks the user alone, on a card in the chat's running turn (turn.ts, userOnly): no rule or extension answers it, and
   // of the switches only Allow all does.
@@ -287,14 +304,27 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       remove(chat, taken)
     },
 
-    /** Replaces the user's message at entry with text and runs it again, after removing it and everything after it. */
+    /**
+     * Replaces the user's message at entry with text and runs it again, after removing it and everything after it. A
+     * message sent in one turn with others before it (a queue) runs again with them, as that turn did.
+     */
     editMessage(chat: Chat, raw: unknown, rawText: unknown) {
       const { entry, message } = ownMessage(chat, raw)
       const text = typeof rawText === 'string' && rawText.trim() ? rawText : ''
       const attachments: Attachment[] = message.attachments ?? []
       if (!text && !attachments.length) throw new Error('Message is empty')
-      remove(chat, entriesFrom(chat.entries, entry), attachments.map((a) => a.path))
-      deps.enqueue(chat, { text, ...(attachments.length && { attachments }) })
+      const start = groupStart(chat.entries, entry)
+      const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
+        if (e.type === 'worker.report' && e.quiet !== true) {
+          const { chatId, name, error, from } = e
+          return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }]
+        }
+        if (e.type !== 'user.message') return []
+        return [{ text: e.text, ...(e.attachments && { attachments: e.attachments }) }]
+      })
+      const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
+      remove(chat, entriesFrom(chat.entries, start), kept)
+      deps.enqueue(chat, { text, ...(attachments.length && { attachments }) }, before)
     },
 
     /**

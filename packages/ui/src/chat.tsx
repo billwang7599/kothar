@@ -269,12 +269,18 @@ export function Chat(props: ChatProps) {
     const list = listRef.current
     if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX)
   }
+  /** Lets go of the held message: with nothing held there's no room under the transcript. */
+  const unpin = () => {
+    pin.current = null
+    if (roomRef.current) roomRef.current.style.height = '0px'
+  }
   /** Sizes the room under the held message, and scrolls it to the top once it first shows. */
   const keepRoom = () => {
     const list = listRef.current
     const room = roomRef.current
     const held = pin.current
-    if (!list || !room || !held) return
+    if (!list || !room) return
+    if (!held) return unpin()
     const fresh = !held.node
     if (fresh) {
       const users = list.querySelectorAll<HTMLElement>('[data-item-kind="user"]')
@@ -282,11 +288,7 @@ export function Chat(props: ChatProps) {
       held.node = users[users.length - 1]
     }
     const node = held.node!
-    if (!node.isConnected) {
-      pin.current = null
-      room.style.height = '0px'
-      return
-    }
+    if (!node.isConnected) return unpin()
     const top = topIn(list, node)
     const last = contentRef.current?.lastElementChild
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
@@ -432,7 +434,7 @@ export function Chat(props: ChatProps) {
       pin.current = { users, held: true }
       following.current = false
     } else {
-      pin.current = null
+      unpin()
       following.current = true
       toBottom()
     }

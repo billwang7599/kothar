@@ -160,3 +160,18 @@ export function repoPagesPlugin({ fileURL }) {
     definition: relink,
   }
 }
+
+/** A Sätteri HTML plugin that opens wiki links to GitHub in a new tab, like the site's own GitHub links. */
+export const newTabPlugin = {
+  name: 'kothar-new-tab',
+  element: {
+    filter: ['a'],
+    /** Returns the link with target and rel added when it points at GitHub; leaves other links alone. */
+    /** @param {any} node */
+    visit(node) {
+      const href = node.properties?.href
+      if (typeof href !== 'string' || !href.startsWith('https://github.com/')) return
+      return { ...node, properties: { ...node.properties, target: '_blank', rel: ['noopener'] } }
+    },
+  },
+}

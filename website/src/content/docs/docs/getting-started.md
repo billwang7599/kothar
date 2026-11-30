@@ -11,7 +11,7 @@ as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for
 ## 1. Download and open Kothar
 
 [Download the latest DMG](https://kothar.sh/download), open it and drag **Kothar** into **Applications**. Then open
-Kothar from Applications. Builds are signed and notarized by Apple.
+Kothar from Applications.
 
 You'll see a window with **Home** at the top of the left sidebar, and a dialog over it.
 

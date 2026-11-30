@@ -1,36 +1,20 @@
 ---
-// The sticky top bar on Overview and Features. It is clear over the blue field at the top of the page and turns to
-// paper with a hairline once the page scrolls under it. The Wiki's header (StarlightHeader.astro) matches it.
-import { latestRelease, REPO } from '../lib/release'
+// The homepage's sticky top bar. It is clear over the blue field at the top of the page and turns to paper with a
+// hairline once the page scrolls under it. The Wiki's header (StarlightHeader.astro) puts the same mark and links in the
+// same places, so keep the two in step.
+import { latestRelease, NEW_TAB, REPO } from '../lib/release'
 
-interface Props {
-  current: 'overview' | 'features'
-}
-const { current } = Astro.props
 const release = latestRelease()
-const tabs = [
-  { id: 'overview', label: 'Overview', href: '/' },
-  { id: 'features', label: 'Features', href: '/features/' },
-  { id: 'wiki', label: 'Wiki', href: '/docs/' },
-]
 ---
 
 <header class="nav top" data-nav>
   <div class="w bar">
-    <a class="mark" href="/" aria-label="Kothar overview">(K)</a>
+    <a class="mark" href="/#top" aria-label="Kothar, back to top">(K)</a>
     <nav class="links" aria-label="Site">
-      {
-        tabs.map((t) => (
-          <a class:list={['ul', { home: t.id === 'overview' }]} href={t.href} aria-current={t.id === current ? 'page' : undefined}>
-            {t.label}
-          </a>
-        ))
-      }
-    </nav>
-    <span class="end">
-      <a class="ul" href={REPO}>GitHub</a>
+      <a class="ul" href="/docs/">Wiki</a>
+      <a class="ul" href={REPO} {...NEW_TAB}>GitHub</a>
       <a class="dl" href={release.href} data-download>Download</a>
-    </span>
+    </nav>
   </div>
 </header>
 
@@ -60,9 +44,11 @@ const tabs = [
     background: var(--field);
     border-bottom-color: transparent;
   }
+  /* Full width, not the page's 1360 px column, like the Wiki's header, which spans the window above its sidebar. */
   .bar {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    width: calc(100% - 2 * var(--gutter));
+    display: flex;
+    justify-content: space-between;
     align-items: center;
     height: 100%;
     font: 600 12px/1 var(--mono);
@@ -70,7 +56,6 @@ const tabs = [
     text-transform: uppercase;
   }
   .mark {
-    justify-self: start;
     padding-left: 10px;
     font: 900 22px/1 var(--display);
     font-stretch: 125%;
@@ -81,15 +66,21 @@ const tabs = [
   .mark:hover {
     opacity: 0.7;
   }
+  /* The mark and text links take clicks across at least 24 px, without moving their underline. */
+  .mark,
+  .links .ul {
+    position: relative;
+  }
+  .mark::after,
+  .links .ul::after {
+    content: '';
+    position: absolute;
+    inset: -6px -4px;
+  }
   .links {
     display: flex;
-    gap: 28px;
-  }
-  .end {
-    justify-self: end;
-    display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 24px;
     padding-right: 10px;
   }
   .dl {
@@ -117,21 +108,16 @@ const tabs = [
   }
   @media (max-width: 640px) {
     .bar {
-      grid-template-columns: auto 1fr;
-      gap: 14px;
       font-size: 11px;
     }
     .mark {
       padding-left: 0;
     }
     .links {
-      justify-self: end;
-      gap: 14px;
+      gap: 16px;
+      padding-right: 0;
     }
-    .links .home {
-      display: none;
-    }
-    .end {
+    .dl {
       display: none;
     }
   }

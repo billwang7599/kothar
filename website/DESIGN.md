@@ -1,6 +1,6 @@
 # Website design system
 
-The look of kothar.sh: Overview (`/`), Features (`/features/`) and the Wiki (`/docs/`). We call it the **specimen**
+The look of kothar.sh: the homepage (`/`, features included) and the Wiki (`/docs/`). We call it the **specimen**
 look, after the type-specimen sheet it started from: a flat muted-blue field, paper and ink, thin paired column
 lines, numbered sections, and an edge-to-edge KOTHAR wordmark.
 
@@ -10,19 +10,20 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 
 | File | What it holds |
 |---|---|
-| `src/styles/site.css` | Tokens, base, links, buttons, numbered sections, figures, the wordmark, reveals (Overview and Features) |
+| `src/styles/site.css` | Tokens, base, links, buttons, numbered sections, figures, the wordmark, reveals (the homepage) |
 | `src/styles/theme.css` | The Wiki: Starlight's colour, font and motion variables mapped to the same palette |
 | `src/layouts/Site.astro` | Head and social tags, fonts, the pre-paint script (`.js`, `.motion`, `.still`), footer, star count |
-| `src/components/Nav.astro` | The sticky nav on Overview and Features |
+| `src/components/Nav.astro` | The homepage's sticky nav |
 | `src/components/StarlightHeader.astro` | The Wiki's header, matched to the nav |
 | `src/components/Spec.astro` | One numbered section |
 | `src/components/replay/` | The engine cards: `Session.astro`, `sessions.ts` (scripts), `replay.ts` (player), `replay.css` |
-| `src/scripts/site.ts` | Reveals and smooth in-page jumps |
-| `src/pages/index.astro`, `src/pages/features.astro` | The two pages and their own layout rules |
+| `src/scripts/site.ts` | Reveals and smooth in-page jumps, the (K) mark's scroll to the top included |
+| `src/pages/index.astro` | The homepage and its own layout rules |
+| `src/pages/features.astro` | Sends the old `/features/` address to `/#features` (and `/features/#x` to `/#x`) |
 
 ## Colour
 
-There is one scheme on Overview and Features: paper, with a blue field at the top and an ink band at the bottom.
+There is one scheme on the homepage: paper, with a blue field at the top and an ink band at the bottom.
 There's no theme switch on those pages. The Wiki has light (paper) and dark (ink), chosen by Starlight's theme menu.
 
 Tokens are in `:root` in `src/styles/site.css`.
@@ -61,7 +62,7 @@ The Wiki's palette is in `src/styles/theme.css` and uses Starlight's variables:
 | `--sl-color-accent-low` | `#d3dbec` | `#1d2a45` |
 | `--sl-color-accent-high` | `#163d87` | `#d3dbec` |
 
-The Wiki is one flat page, like Overview and Features. The header, the sidebar and the mobile "On this page" bar
+The Wiki is one flat page, like the homepage. The header, the sidebar and the mobile "On this page" bar
 all sit on `--sl-color-black` (no tinted panels), and every Starlight hairline is `--sl-color-gray-5`.
 
 **Wiki sidebar** (theme.css):
@@ -89,7 +90,6 @@ Scale (sizes in px; `clamp` ranges go from 430 px to 1440 px wide):
 |---|---|---|---|
 | Wordmark | Fills the content width (SVG `textLength`) | 900 / 125% | `.word` in site.css |
 | Hero headline | `clamp(32px, 4.4vw, 64px)`, line height 0.98, capitals | 900 / 112% | `h1` in index.astro |
-| Page title (Features) | `clamp(26px, 3.1vw, 46px)`, capitals | 900 / 112% | `.page-head h1` in site.css |
 | Section number | `clamp(56px, 7vw, 104px)`; 52 px on phones | 900 / 125% | `.big` in site.css |
 | Hero claim (subline) | `clamp(17px, 1.5vw, 21px)` | 700 / 104% | `.claim` in index.astro |
 | Section heading | `clamp(22px, 2.1vw, 30px)`, balanced wrap | 800 / 104% | `.copy h2` in site.css |
@@ -125,9 +125,10 @@ in the ratio 1 : 2 : 3:
 3. **Figure:** a frame (`.fig`) with a head row (`[ENG] Fig. 01` and where in the app it's from), the screenshot,
    and a caption.
 
-Under 1000 px the columns stack, and the number sits on one line beside its tag. Each page lists its sections at the
-top in a **contents row** (`.toc`) of `[NN] Label` links, which jump to each section. Number sections in order,
-with two digits. The homepage's closing story continues the count (`06`).
+Under 1000 px the columns stack, and the number sits on one line beside its tag. The features are one
+`<section id="features">` of these, listed at its top in a **contents row** (`.toc`) of `[NN] Label` links, which
+jump to each section. Number sections in order, with two digits. The closing story continues the count (`07`).
+There is no separate Features page; `/features/` sends readers to `#features`.
 
 ## Components
 
@@ -136,11 +137,15 @@ with two digits. The homepage's closing story continues the count (`06`).
 - Sticky, 56 px high (`--nav-h`).
 - Over the blue field at the top of the page (`.top`, under 8 px scrolled), it is the field colour. Once the page
   scrolls, it turns paper with a `--line` hairline, over 220 ms.
-- Layout: the `(K)` mark on the left, then Overview, Features and Wiki in the middle, then GitHub and an ink
-  Download button on the right.
-- The current page's tab is underlined (`aria-current`).
-- Under 640 px: the mark, Features and Wiki. Download and GitHub are in the hero.
-- The Wiki's header (`StarlightHeader.astro`) is the same, with Starlight's search and theme menu added.
+- Layout: the `(K)` mark on the left; Wiki, GitHub and an ink Download button on the right. There are no page tabs:
+  the features follow the hero on the same page.
+- The `(K)` mark links to `#top`: it smooth-scrolls to the top like any in-page jump and leaves no hash in the
+  address (instant with reduced motion).
+- Under 640 px: the mark, Wiki and GitHub. Download is in the hero.
+- The Wiki's header (`StarlightHeader.astro`) matches it, with Starlight's search and theme menu added. There the
+  mark goes to the homepage, and its tabs are Features (`/#features`) and Wiki. From 50rem it's three columns: the
+  mark and tabs, the search centred in the window (it narrows before the sides would touch it), then the theme menu,
+  GitHub and Download. Below 50rem only the mark, the search icon and the menu button show.
 
 ### Buttons (`.btn` in site.css)
 
@@ -228,7 +233,7 @@ so. Keep that label.
 - **Reveals:** a block marked `data-reveal` fades in and rises 16 px, child by child, the first time it scrolls
   into view (`.in`). This applies to hero lines, cards, sections and the closing band. The hidden state exists only
   under `html.motion`. If `site.ts` doesn't run within 2.5 s, `Site.astro` drops `.motion`, so nothing stays hidden.
-- **Smooth jumps:** clicks on same-page `#` links (contents, "Who makes this", Back to top) scroll in 300–600 ms.
+- **Smooth jumps:** clicks on same-page `#` links (contents, "Who makes this", the `(K)` mark, Back to top) scroll in 300–600 ms.
   - They stop `scroll-padding-top` (the nav's 56 px plus 16 px) below the top, so headings never land under the nav.
   - The URL hash updates, and the target takes focus.
   - Any wheel, touch or key input stops the jump.
@@ -236,6 +241,8 @@ so. Keep that label.
   - The Wiki uses the browser's own smooth scroll (`theme.css`).
 - **Reduced motion:** the head script adds `html.still`. Nothing reveals or replays, the cards show their final
   frame, jumps are instant, and every transition is 0 ms. Check this in any new code.
+- **Panes keep their scroll:** the Wiki's sidebar (the menu on narrow screens) and its right-hand contents have
+  `overscroll-behavior: contain` (theme.css), so reaching their end never scrolls the page behind them.
 - **No overscroll:** `html, body { overscroll-behavior: none }`, in both site.css and theme.css. There's no
   rubber-band past the top or bottom of a page.
 

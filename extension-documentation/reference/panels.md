@@ -422,6 +422,10 @@ Its scripts run, but it can't reach Kothar:
 - **`web: true`** also lets the page load scripts, styles, images, fonts and media from `https:` URLs, such as a chart
   library from a CDN. `fetch`, XHR and WebSockets stay blocked. Let the user choose this, say with a
   [switch](#switches-and-pickers).
+- **It stays on its page.** Clicking a link never navigates the frame. An `http:` or `https:` link shows under the
+  frame with **Open in browser** and **Dismiss**, and only the user's click opens it. `#fragment` and `javascript:`
+  links work as usual. In the desktop app any other navigation of the frame (`location = …`, a meta refresh) is
+  refused. In a browser tab Kothar can't stop that request, but it puts the page back when the frame loads again.
 
 - **`send`: asking to send a message.** With `send: '<action>'`, the page gets `kothar.send(text)`. Kothar shows the
   text under the frame with **Send** and **Dismiss**, and only the user's **Send** passes it on, as the action named

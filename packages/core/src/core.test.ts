@@ -2504,7 +2504,7 @@ describe('queue', () => {
     entriesOf(core, id).flatMap((e) => (e.type === 'user.message' ? [e.text] : []))
   const queueOf = (core: Core, id: string) => chatOf(core, id)?.queue.map((q) => q.text)
 
-  it('queues messages sent during a turn and sends them as one prompt when it ends', async () => {
+  it('queues messages sent during a turn, logs each, and sends them as one prompt when it ends', async () => {
     const t = setup(permissionScript)
     const chat = folderChat(t)
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'one' })
@@ -2519,9 +2519,9 @@ describe('queue', () => {
     const request = entriesOf(t.core, chat.id).find((e) => e.type === 'permission.requested')
     if (request?.type !== 'permission.requested') throw new Error('no request')
     t.handle({ type: 'permission.respond', chatId: chat.id, requestId: request.requestId, allow: true })
-    await until(() => userTexts(t.core, chat.id).length === 2)
+    await until(() => userTexts(t.core, chat.id).length === 3)
 
-    expect(userTexts(t.core, chat.id)).toEqual(['one', 'two\n\nthree'])
+    expect(userTexts(t.core, chat.id)).toEqual(['one', 'two', 'three'])
     expect(t.calls[1]?.prompt?.endsWith('two\n\nthree')).toBe(true)
     expect(queueOf(t.core, chat.id)).toEqual([])
     expect(t.messages).toContainEqual({ type: 'chat.queue', chatId: chat.id, queue: [] })
@@ -2596,7 +2596,7 @@ describe('queue', () => {
 
     t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'three' })
-    expect(userTexts(t.core, chat.id)).toEqual(['one', 'two\n\nthree'])
+    expect(userTexts(t.core, chat.id)).toEqual(['one', 'two', 'three'])
     expect(queueOf(t.core, chat.id)).toEqual([])
   })
 
@@ -2660,7 +2660,8 @@ describe('steering', () => {
     expect(t.calls[1]?.prompt?.endsWith('nudge\n\nlater')).toBe(true)
     expect(users(t.core, chat.id)).toEqual([
       { text: 'one', midTurn: undefined },
-      { text: 'nudge\n\nlater', midTurn: undefined },
+      { text: 'nudge', midTurn: undefined },
+      { text: 'later', midTurn: undefined },
     ])
   })
 
@@ -2943,13 +2944,13 @@ describe('attachments', () => {
     const request = entriesOf(t.core, chat.id).find((e) => e.type === 'permission.requested')
     if (request?.type !== 'permission.requested') throw new Error('no request')
     t.handle({ type: 'permission.respond', chatId: chat.id, requestId: request.requestId, allow: true })
-    await until(() => sentAttachments(t.core, chat.id).length === 2)
+    await until(() => sentAttachments(t.core, chat.id).length === 3)
 
-    const merged = entriesOf(t.core, chat.id).findLast((e) => e.type === 'user.message')
-    expect(merged).toMatchObject({ text: 'two\n\nfour' })
-    expect(sentAttachments(t.core, chat.id)[1]?.map((a) => a.path)).toEqual([
-      join(dir, 'two.png'),
-      join(dir, 'four.txt'),
+    const queued = entriesOf(t.core, chat.id).filter((e) => e.type === 'user.message').slice(1)
+    expect(queued.map((e) => e.type === 'user.message' && e.text)).toEqual(['two', 'four'])
+    expect(sentAttachments(t.core, chat.id).slice(1).map((list) => list.map((a) => a.path))).toEqual([
+      [join(dir, 'two.png')],
+      [join(dir, 'four.txt')],
     ])
     expect(t.calls[1]?.images).toEqual([{ mimeType: 'image/png', base64: PNG.toString('base64') }])
   })
@@ -4862,7 +4863,8 @@ describe('usage limits', () => {
     expect(shown).toEqual([
       'user.message: Go',
       'extension.note: Switched to Spare',
-      'user.message: Go\n\nAnd then this',
+      'user.message: Go',
+      'user.message: And then this',
     ])
     expect(entries.at(-1)).toEqual({ at: expect.any(String), type: 'turn.completed' })
     expect(basename(t.calls.at(-1)!.options.accountDir!)).toBe('spare')

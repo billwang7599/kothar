@@ -1,5 +1,5 @@
 ---
-// Shell for Overview and Features: head and social tags, the self-hosted fonts, the sticky nav, the footer and the
+// Shell for the homepage: head and social tags, the self-hosted fonts, the sticky nav, the footer and the
 // page scripts (site.ts for reveals and smooth jumps, replay.ts for the engine cards, the star count).
 // The look is written down in website/DESIGN.md.
 import '@fontsource-variable/archivo/wdth.css'
@@ -7,14 +7,13 @@ import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/600.css'
 import '../styles/site.css'
 import Nav from '../components/Nav.astro'
-import { REPO, RELEASES } from '../lib/release'
+import { ISSUES, NEW_TAB, REPO, RELEASES } from '../lib/release'
 
 interface Props {
   title: string
   description: string
-  current: 'overview' | 'features'
 }
-const { title, description, current } = Astro.props
+const { title, description } = Astro.props
 const url = new URL(Astro.url.pathname, Astro.site)
 ---
 
@@ -54,7 +53,7 @@ const url = new URL(Astro.url.pathname, Astro.site)
     </script>
   </head>
   <body>
-    <Nav current={current} />
+    <Nav />
     <main>
       <slot />
     </main>
@@ -63,9 +62,10 @@ const url = new URL(Astro.url.pathname, Astro.site)
         <span>Source-available under FSL-1.1-ALv2, which becomes Apache 2.0 two years after each release. The extension API is MIT.</span>
         <span class="foot-links">
           <a href="/docs/">Wiki</a>
-          <a href={REPO}>GitHub</a>
-          <a href={RELEASES}>Releases</a>
+          <a href={REPO} {...NEW_TAB}>GitHub</a>
+          <a href={RELEASES} {...NEW_TAB}>Releases</a>
           <a href="/docs/faq/">FAQ</a>
+          <a href={ISSUES} {...NEW_TAB}>Report a bug</a>
           <a class="top-link" href="#top">Back to top <span aria-hidden="true">↑</span></a>
         </span>
       </div>

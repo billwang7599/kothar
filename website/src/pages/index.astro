@@ -1,16 +1,17 @@
 ---
-// Overview: the specimen homepage. A blue field with the hero, five engine cards replaying scripted sessions and the
-// KOTHAR wordmark; a sheet of five numbered sections; the builder's story on ink. See DESIGN.md.
+// The specimen homepage, the site's one page. A blue field with the hero, five engine cards replaying scripted sessions
+// and the KOTHAR wordmark; the features as six numbered sections; the builder's story on ink. See DESIGN.md.
 import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
 import Session from '../components/replay/Session.astro'
 import { sessions } from '../components/replay/sessions'
-import { latestRelease, REPO, RELEASES } from '../lib/release'
+import { ISSUES, latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
 import { starIcon } from '../lib/icons'
 import engines from '../assets/home/engines.png'
 import extensions from '../assets/home/extensions.webp'
 import approval from '../assets/home/approval.png'
 import worker from '../assets/home/worker.png'
+import context from '../assets/screenshots/context.webp'
 import usage from '../assets/home/usage.webp'
 
 const release = latestRelease()
@@ -27,7 +28,7 @@ const specs: SpecItem[] = [
     body: 'Kothar drives every engine headless through its own protocol, so your subscription or API key pays for the work. Any agent that speaks the Agent Client Protocol can be added. The chat’s history lives in Kothar, not in the engine, so the next message can go to a different one.',
     link: { href: '/docs/engines/', label: 'How engines work' },
     img: engines,
-    alt: 'Settings, Engines: claude-code, pi and opencode switched on, each marked Ready with its version, and an Add ACP agent button',
+    alt: 'Settings, Engines: Claude Code, pi and OpenCode switched on, each marked Ready with its version, and an Add ACP agent button',
     where: 'Settings → Engines',
   },
   {
@@ -39,20 +40,20 @@ const specs: SpecItem[] = [
     body: 'Extensions add tools, panels and settings through one API, which is MIT-licensed. Artifacts, Browser, Deep Research, Git, Notes, Plan, MCP servers and more ship built in, each with its own switch. Themes and community extensions install from the Marketplace.',
     link: { href: '/docs/extensions/', label: 'Extensions' },
     img: extensions,
-    alt: 'Settings, Built-in extensions: Account rotation, Artifacts, Browser, Deep Research and Git, each with a description and an on/off switch',
-    where: 'Settings → Built-in extensions',
+    alt: 'Settings, Extensions: the Marketplace, then the built-in Account rotation, Artifacts, Browser, Deep Research and Git, each with a description, Options… and an on/off switch',
+    where: 'Settings → Extensions',
   },
   {
-    id: 'approvals',
-    tag: 'APR',
+    id: 'spaces',
+    tag: 'SPC',
     n: '03',
-    label: 'Approvals',
-    title: 'Agents work inside a sandboxed folder. Anything outside it waits for you.',
-    body: 'A push, a write somewhere else, a network call: each shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it. The sandbox is macOS’s own.',
-    link: { href: '/docs/permissions/', label: 'Permissions' },
-    img: approval,
-    alt: 'A Bash tool row for git push -u origin fix/double-charge, waiting for approval, above a card asking Allow Bash? with Approve and Deny buttons',
-    where: 'Chat · approval card',
+    label: 'Spaces and memory',
+    title: 'A space for each project, and every chat remembers its whole conversation.',
+    body: 'Replies and tool calls stream in live. Each space keeps its own AGENTS.md and folders in the Context panel, and a chat’s memory carries across restarts.',
+    link: { href: '/docs/spaces/', label: 'Spaces' },
+    img: context,
+    alt: 'A space with a reply streaming in after Read and Grep tool calls, beside the Context panel with its AGENTS.md and folders',
+    where: 'A space · Context panel',
   },
   {
     id: 'workers',
@@ -67,9 +68,21 @@ const specs: SpecItem[] = [
     where: 'Chat · worker report',
   },
   {
+    id: 'approvals',
+    tag: 'APR',
+    n: '05',
+    label: 'Approvals',
+    title: 'Agents work inside a sandboxed folder. Anything outside it waits for you.',
+    body: 'A push, a write somewhere else, a network call: each shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it. The sandbox is macOS’s own.',
+    link: { href: '/docs/permissions/', label: 'Permissions' },
+    img: approval,
+    alt: 'A Bash tool row for git push -u origin fix/double-charge, waiting for approval, above a card asking to run it in acme-app, with Approve and Deny buttons',
+    where: 'Chat · approval card',
+  },
+  {
     id: 'usage',
     tag: 'USE',
-    n: '05',
+    n: '06',
     label: 'Usage',
     title: 'See what each chat and its workers cost, as the engines report it.',
     body: 'Tokens in and out, cache reads and writes, and cost per chat, with workers on their own line. A subscription is billed its own way, and the popover says so.',
@@ -82,7 +95,7 @@ const specs: SpecItem[] = [
 ]
 ---
 
-<Site title="Kothar: Switch agents. Keep everything." description={facts} current="overview">
+<Site title="Kothar: Switch agents. Keep everything." description={facts}>
   <!-- ───────────── Hero ───────────── -->
   <header class="hero field lines">
     <div class="w intro" data-reveal>
@@ -91,14 +104,13 @@ const specs: SpecItem[] = [
       <p class="facts" style="--i: 2">{facts}</p>
       <div class="cta" style="--i: 3">
         <a class="btn solid" href={release.href} data-download>Download for Mac</a>
-        <a class="btn line" href={REPO}><Fragment set:html={starIcon.replace('<svg', '<svg class="star"')} />Star on GitHub<span class="count" data-stars></span></a>
+        <a class="btn line" href={REPO} {...NEW_TAB}><Fragment set:html={starIcon.replace('<svg', '<svg class="star"')} />Star on GitHub<span class="count" data-stars></span></a>
       </div>
-      <p class="fine" style="--i: 4"><span>macOS 13+ · Apple silicon</span> · <span>signed and notarized</span> · <a href={RELEASES}>all releases</a></p>
+      <p class="fine" style="--i: 4"><span>macOS 13+ · Apple silicon</span> · <a href={RELEASES} {...NEW_TAB}>all releases</a></p>
     </div>
 
     <div class="w bench">
       <div class="replay-bar">
-        <span><i aria-hidden="true"></i>Replays of demo sessions, scripted by hand, not recordings.</span>
         <button type="button" class="replay" data-replay-toggle aria-pressed="false" hidden>Pause</button>
       </div>
       <ol class="cards" data-reveal>
@@ -107,7 +119,7 @@ const specs: SpecItem[] = [
             <li class="card" style={`--i: ${i}`}>
               <div class="card-h">
                 <b>[{s.tag}]</b>
-                <b>{s.n}</b>
+                <b class="card-n" aria-hidden="true" />
               </div>
               <div class="card-e">{s.engine}</div>
               <Session lines={s.lines} offset={s.offset} />
@@ -123,10 +135,10 @@ const specs: SpecItem[] = [
     </svg>
   </header>
 
-  <!-- ───────────── Specimen sheet ───────────── -->
-  <div class="sheet lines">
-    <nav class="w toc" aria-label="On this page">
-      <span class="k">Contents</span>
+  <!-- ───────────── Features ───────────── -->
+  <section class="sheet lines" id="features" aria-label="Features">
+    <nav class="w toc" aria-label="Features">
+      <span class="k">Features</span>
       {
         specs.map((s) => (
           <a class="ul" href={`#${s.id}`}>
@@ -134,22 +146,18 @@ const specs: SpecItem[] = [
           </a>
         ))
       }
-      <a class="ul" href="#maker"><b>[06]</b> Who makes this</a>
+      <a class="ul" href="#maker"><b>[07]</b> Who makes this</a>
     </nav>
 
     {specs.map((s) => <Spec spec={s} />)}
-
-    <div class="w all">
-      <a class="more" href="/features/">Every feature, one at a time <span aria-hidden="true">→</span></a>
-    </div>
-  </div>
+  </section>
 
   <!-- ───────────── Closing: who makes this ───────────── -->
   <section class="close inked lines" id="maker" aria-labelledby="maker-h">
     <div class="w story" data-reveal>
       <div class="num" style="--i: 0">
         <span class="k">[MKR]</span>
-        <span class="big" aria-hidden="true">06</span>
+        <span class="big" aria-hidden="true">07</span>
       </div>
       <div class="copy" style="--i: 1">
         <span class="k">Who makes this</span>
@@ -160,7 +168,7 @@ const specs: SpecItem[] = [
           to drive them all.
         </p>
         <p>
-          It’s early and it has rough edges. If something breaks or is missing, <a href={`${REPO}/issues`}>open an issue
+          It’s early and it has rough edges. If something breaks or is missing, <a href={ISSUES} {...NEW_TAB}>open an issue
           on GitHub</a>. The code is source-available, so you can read exactly what it does.
         </p>
         <p>
@@ -170,7 +178,7 @@ const specs: SpecItem[] = [
       <div class="ask-star" style="--i: 2">
         <p class="ask">If you want to see where it goes, a star on GitHub helps more than you’d think.</p>
         <div class="cta">
-          <a class="btn paper" href={REPO}><Fragment set:html={starIcon.replace('<svg', '<svg class="star"')} />Star on GitHub<span class="count" data-stars></span></a>
+          <a class="btn paper" href={REPO} {...NEW_TAB}><Fragment set:html={starIcon.replace('<svg', '<svg class="star"')} />Star on GitHub<span class="count" data-stars></span></a>
           <a class="btn ghost-light" href={release.href} data-download>Download for Mac</a>
         </div>
         <p class="fine">Free. macOS 13+, Apple silicon.</p>
@@ -231,20 +239,11 @@ const specs: SpecItem[] = [
   }
   .replay-bar {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     gap: 12px;
     margin-bottom: 10px;
     font: 400 11.5px/1.3 var(--mono);
-  }
-  .replay-bar i {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-right: 8px;
-    border-radius: 50%;
-    background: var(--ink);
-    vertical-align: 1px;
   }
   .replay {
     flex: none;
@@ -275,9 +274,11 @@ const specs: SpecItem[] = [
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: clamp(10px, 2.4vw, 40px);
+    counter-reset: card;
   }
   .card {
     min-width: 0;
+    counter-increment: card;
     padding: 10px 10px 0;
     background: var(--card);
     box-shadow: 0 1px 0 rgb(14 16 22 / 0.2);
@@ -287,6 +288,10 @@ const specs: SpecItem[] = [
     justify-content: space-between;
     font: 900 15px/1 var(--display);
     font-stretch: 112%;
+  }
+  /* Numbered by a CSS counter, which skips the cards narrow windows hide, so the numbers shown always run 01, 02, 03. */
+  .card-n::before {
+    content: counter(card, decimal-leading-zero);
   }
   .card-e {
     margin: 4px 0 8px;
@@ -303,10 +308,7 @@ const specs: SpecItem[] = [
 
   /* ── Sheet ── */
   .sheet {
-    padding: 28px 0 0;
-  }
-  .all {
-    padding: 28px 10px 56px;
+    padding: 28px 0 56px;
   }
 
   /* ── Closing ── */

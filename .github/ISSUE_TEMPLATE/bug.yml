@@ -1,0 +1,49 @@
+name: Report a bug
+description: Something in Kothar doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it. Issues are public, so leave out API keys, tokens, passwords and code you can't share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, including any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a space
+        2. Send a message
+        3. …
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: input
+    id: version
+    attributes:
+      label: Kothar version
+      description: Settings → General → Updates shows it.
+      placeholder: "0.2.0"
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.5"
+  - type: input
+    id: engine
+    attributes:
+      label: Engine
+      description: The engine the chat used, if it matters.
+      placeholder: Claude Code, Codex, OpenCode, pi, another ACP agent, or not engine-related
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Drag images in here. Check logs for keys and paths before pasting them.

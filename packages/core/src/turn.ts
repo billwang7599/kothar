@@ -175,7 +175,9 @@ export type SentInput =
 
 export type AskOptions = { userOnly?: boolean; requestId?: string }
 
-type TurnInput = { text: string; attachments: Attachment[]; reports: Report[]; continuation?: string }
+// typed: the user's messages as each was sent, logged one entry each; text and attachments carry them all to the engine.
+type TurnInput = { text: string; attachments: Attachment[]; reports: Report[]; continuation?: string; typed?: Typed[] }
+type Typed = { text: string; attachments?: Attachment[] }
 
 /** A turn ready to start: what it runs on, its prompt, what its session is told, and where it may reach. */
 export type TurnPlan = {
@@ -724,12 +726,13 @@ export function openTurns(deps: TurnDeps) {
     attachments: Attachment[] = [],
     reports: Report[] = [],
     continuation?: string,
+    typed?: Typed[],
   ) => {
     const { readOnly, role, by } = turnOptionsOf(chat)
     const { run, adapter, editAnywhere, roleUsed } = checkCanStart(chat, role)
     const workDir = workDirOf(chat)
     mkdirSync(workDir, { recursive: true })
-    const { prompt, zoomable, parts, rewritten } = logTurn(chat, adapter, { text, attachments, reports, continuation })
+    const { prompt, zoomable, parts, rewritten } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
     const session = planSession(chat, workDir, zoomable, editAnywhere)
     const sent = {
       parts,
@@ -785,7 +788,7 @@ export function openTurns(deps: TurnDeps) {
 
   // Logs the turn's input and makes the prompt that carries it with the chat's memory. The chat runs from here.
   const logTurn = (chat: Chat, adapter: Adapter, input: TurnInput) => {
-    const { text, attachments, reports, continuation } = input
+    const { text, attachments, reports, continuation, typed } = input
     const rewrite = text ? transformed('transformMessage', chat, withModePrefixes(chat, text)) : text
     const message = withAttachments(rewrite, attachments)
     const zoomable = takesMcp(adapter.id)
@@ -797,9 +800,8 @@ export function openTurns(deps: TurnDeps) {
     if (!continuation) {
       chat.produced = false
       for (const { text, report } of reports) append(chat, { at, type: 'worker.report', text, ...report })
-      if (text || attachments.length || !reports.length) {
-        append(chat, { at, type: 'user.message', text, ...(attachments.length && { attachments }) })
-      }
+      const messages = typed?.length ? typed : text || attachments.length || !reports.length ? [{ text, attachments }] : []
+      for (const m of messages) append(chat, { at, type: 'user.message', text: m.text, ...(m.attachments?.length && { attachments: m.attachments }) })
     }
     chat.turn = { text: '', tools: [] }
     setStatus(chat, 'running')
@@ -1123,7 +1125,8 @@ export function openTurns(deps: TurnDeps) {
     chat.modes = modes.length ? new Set(modes) : undefined
     try {
       const text = typed.flatMap((part) => (part.text ? [part.text] : [])).join('\n\n')
-      send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports)
+      const each = typed.map(({ text, attachments }) => ({ text, ...(attachments && { attachments }) }))
+      send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports, undefined, each)
     } catch (error) {
       chat.modes = undefined
       if (queue.length) setQueue(chat, queue)
@@ -1162,12 +1165,17 @@ export function openTurns(deps: TurnDeps) {
     if (!isQuitting()) startWaitingWorkers()
   }
 
-  const enqueue = (chat: Chat, message: Omit<QueuedMessage, 'id'>) => {
+  // before: messages that go ahead of message in the same turn, as when Edit sends a turn's group again.
+  const enqueue = (chat: Chat, message: Omit<QueuedMessage, 'id'>, before: Omit<QueuedMessage, 'id'>[] = []) => {
     if (isQuitting()) throw new Error('Kothar is quitting')
     checkActive(chat)
-    if (chat.status === 'idle' && !waitsForSlot(chat)) return sendQueue(chat, message)
+    const ahead = before.map((m) => ({ id: randomBytes(4).toString('hex'), ...m }))
+    if (chat.status === 'idle' && !waitsForSlot(chat)) {
+      if (ahead.length) chat.queue = [...chat.queue, ...ahead]
+      return sendQueue(chat, message)
+    }
     const waits = chat.status === 'idle'
-    setQueue(chat, [...chat.queue, { id: randomBytes(4).toString('hex'), ...message }])
+    setQueue(chat, [...chat.queue, ...ahead, { id: randomBytes(4).toString('hex'), ...message }])
     if (waits && chat.info.parentId !== undefined) {
       const parentId = chat.info.parentId
       deps.activity?.emit(parentId, () => ({

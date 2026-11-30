@@ -120,11 +120,11 @@ test('a download view saves its text under its file name', () => {
 test('with errors, a reporter runs right after the policy, before the page’s own scripts', () => {
   const doc = sandboxedDocument('<!doctype html><script>boom()</script>', { errors: true })
   const parsed = new DOMParser().parseFromString(doc, 'text/html')
-  const [reporter, own] = [...parsed.querySelectorAll('script')]
+  const [reporter, , own] = [...parsed.querySelectorAll('script')]
   expect(reporter!.textContent).toContain('postMessage')
   expect(own!.textContent).toBe('boom()')
   expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf('postMessage'))
-  expect(sandboxedDocument('<p/>')).not.toContain('postMessage')
+  expect(sandboxedDocument('<p/>')).not.toContain('kotharFrameError')
   expect(sandboxedDocument('<p/>', { theme: true })).toContain('<meta name="color-scheme" content="light dark">')
 })
 
@@ -175,7 +175,9 @@ test('a page loads only the libraries Kothar serves, each by its exact URL, befo
   expect(frameCsp(false, unknown)).not.toContain('evil')
   const doc = sandboxedDocument('<script type="text/jsx">export default () => <p/></script>', { errors: true, libraries: ['react'] })
   const scripts = [...new DOMParser().parseFromString(doc, 'text/html').querySelectorAll('script')]
+  // The error reporter, then the link guard, then the library, then the page.
   expect(scripts.map((s) => s.getAttribute('src') ?? s.getAttribute('type') ?? 'inline')).toEqual([
+    'inline',
     'inline',
     `${origin}/frame/react.js`,
     'text/jsx',

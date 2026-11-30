@@ -675,6 +675,23 @@ export function fillTemplate(text: string, title: string, at: number): string {
   return text.replace(/\{\{\s*(title|date|time)\s*\}\}/gi, (_, key: string) => ({ title, date: dayName(at), time })[key.toLowerCase() as 'title'])
 }
 
+/** A note's text after edit_note: `old` swapped for `new` where it occurs exactly once, then `append` added on a new line. */
+export function editedBody(body: string, edit: { append?: unknown; old?: unknown; new?: unknown }): string {
+  let text = body
+  if (edit.old !== undefined) {
+    const old = String(edit.old)
+    if (!old) throw new Error('old must be some text from the note')
+    const at = text.indexOf(old)
+    if (at < 0) throw new Error('old isn’t in the note: read_note it and copy the passage exactly')
+    if (text.indexOf(old, at + 1) >= 0) throw new Error('old is in the note more than once: include more of the lines around it')
+    text = text.slice(0, at) + String(edit.new ?? '') + text.slice(at + old.length)
+  }
+  if (edit.append !== undefined && String(edit.append)) {
+    text = `${text.replace(/\n*$/, '')}${text.trim() ? '\n' : ''}${String(edit.append).replace(/\n*$/, '')}\n`
+  }
+  return text
+}
+
 // The lines of a note that hold a word of the query, for search_notes.
 export function hitsIn(note: Note, query: string, maxHits = 3, maxChars = 200) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)

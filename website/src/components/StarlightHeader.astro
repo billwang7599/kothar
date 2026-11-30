@@ -1,25 +1,25 @@
 ---
-// The Wiki's header, matched to the Overview and Features nav (Nav.astro): the (K) mark, mono capital tabs, GitHub
-// and an ink Download button, plus Starlight's search and theme menu. Colours come from theme.css.
+// The Wiki's header, laid out like the homepage's nav (Nav.astro) so moving between them feels like one site: the (K)
+// mark on the left at the same inset, and Wiki, GitHub and Download on the right in the same places. Starlight's
+// search sits in the middle and its theme menu just left of the links, the two things only the Wiki has.
+// Colours come from theme.css.
 import Search from 'virtual:starlight/components/Search'
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
-import { latestRelease, REPO } from '../lib/release'
+import { latestRelease, NEW_TAB, REPO } from '../lib/release'
 
 const release = latestRelease()
 ---
 
 <div class="kh">
-  <a class="mark" href="/" aria-label="Kothar overview">(K)</a>
-  <nav class="tabs" aria-label="Site">
-    <a href="/">Overview</a>
-    <a href="/features/">Features</a>
-    <a href="/docs/" aria-current="page">Wiki</a>
-  </nav>
+  <a class="mark" href="/" aria-label="Kothar home">(K)</a>
   <div class="search print:hidden"><Search /></div>
   <div class="end print:hidden">
     <span class="theme"><ThemeSelect /></span>
-    <a class="tab" href={REPO}>GitHub</a>
-    <a class="dl" href={release.href} data-download>Download</a>
+    <nav class="links" aria-label="Site">
+      <a class="ul" href="/docs/" aria-current="page">Wiki</a>
+      <a class="ul" href={REPO} {...NEW_TAB}>GitHub</a>
+      <a class="dl" href={release.href} data-download>Download</a>
+    </nav>
   </div>
 </div>
 
@@ -27,11 +27,12 @@ const release = latestRelease()
   .kh {
     display: flex;
     align-items: center;
-    gap: 28px;
+    gap: 24px;
     height: 100%;
   }
   .mark {
     flex: none;
+    position: relative;
     color: var(--sl-color-white);
     font: 900 22px/1 var(--sl-font);
     font-stretch: 125%;
@@ -42,28 +43,34 @@ const release = latestRelease()
   .mark:hover {
     opacity: 0.7;
   }
-  .tabs {
-    display: none;
+  .links {
+    display: flex;
+    align-items: center;
     gap: 24px;
   }
-  .tabs a,
-  .tab {
-    color: var(--sl-color-gray-3);
+  /* The same mono capitals as the homepage's links, underlined on hover and on the page you're on. */
+  .ul {
+    position: relative;
+    color: var(--sl-color-white);
     font: 600 12px/1 var(--sl-font-mono);
     letter-spacing: 0.06em;
     text-transform: uppercase;
     text-decoration: none;
     background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
     padding-bottom: 2px;
-    transition:
-      color 200ms var(--kothar-ease),
-      background-size 200ms var(--kothar-ease);
+    transition: background-size 200ms var(--kothar-ease);
   }
-  .tabs a:hover,
-  .tabs a[aria-current='page'],
-  .tab:hover {
-    color: var(--sl-color-white);
+  .ul:hover,
+  .ul:focus-visible,
+  .ul[aria-current='page'] {
     background-size: 100% 1px;
+  }
+  /* The mark and text links take clicks across at least 24 px, as on the homepage. */
+  .mark::after,
+  .ul::after {
+    content: '';
+    position: absolute;
+    inset: -6px -4px;
   }
   .search {
     display: flex;
@@ -72,7 +79,7 @@ const release = latestRelease()
   .end {
     display: none;
     align-items: center;
-    gap: 16px;
+    gap: 24px;
   }
   .dl {
     display: inline-flex;
@@ -99,17 +106,29 @@ const release = latestRelease()
     box-shadow: none;
     transition-duration: 150ms;
   }
+  /* Wide enough for the links: three columns, so the search sits mid-window; it narrows before the sides would
+     overlap it. */
   @media (min-width: 50rem) {
-    .tabs,
+    .kh {
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) minmax(8rem, 22rem) minmax(max-content, 1fr);
+      /* One row the header's height, so taller items (the search box) centre on it instead of pushing everything 6 px
+         below the homepage's line. */
+      grid-template-rows: 100%;
+    }
+    .mark {
+      justify-self: start;
+    }
     .end {
       display: flex;
+      justify-self: end;
     }
-  }
-  @media (min-width: 72rem) {
     .search {
       margin-left: 0;
-      flex: 1;
       justify-content: center;
+    }
+    .search > :global(*) {
+      width: 100%;
     }
   }
 </style>

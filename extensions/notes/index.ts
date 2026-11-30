@@ -5,6 +5,7 @@ import {
   backlinksOf,
   bodyOf,
   DAILY_DIR,
+  editedBody,
   dayName,
   fillTemplate,
   parseQuery,
@@ -181,7 +182,17 @@ type PopupState = {
   opens?: number
 }
 
-const listedNote = (note: Note) => ({ name: note.name, description: note.description, scope: note.scope, path: note.path })
+const listedNote = (note: Note) => ({ name: note.name, description: note.description, scope: note.scope, path: note.path, tags: tagsOf(note) })
+
+// The notes a list_notes or search_notes call asked for: with every tag given, and in the folder given.
+const filteredBy = (notes: Note[], input: { tag?: unknown; folder?: unknown }, query = parseQuery('')) => {
+  const tags = [...query.tags, ...(typeof input.tag === 'string' && input.tag.trim() ? [input.tag.trim().replace(/^#/, '').toLowerCase()] : [])]
+  const folder = typeof input.folder === 'string' ? input.folder.trim().replace(/^\/+|\/+$/g, '').toLowerCase() : ''
+  return notes.filter((note) => {
+    const inFolder = !folder || (note.folder ?? '').toLowerCase() === folder || (note.folder ?? '').toLowerCase().startsWith(`${folder}/`)
+    return inFolder && passesFilters(note, tagsOf(note), { ...query, tags })
+  })
+}
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -691,24 +702,31 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       {
         name: 'list_notes',
         description:
-          'Lists the user’s notes this chat can reach: global ones and its space’s, with each one’s description, scope ' +
-          'and file. Use when the user mentions their notes.',
-        inputSchema: { type: 'object', properties: {} },
+          'Lists the user’s notes this chat can reach: global ones and its space’s, with each one’s description, scope, ' +
+          'file and tags. tag and folder narrow it. Use when the user mentions their notes.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            tag: { type: 'string', description: 'Only notes with this tag (or one under it, as ops covers ops/oncall)' },
+            folder: { type: 'string', description: 'Only notes in this sub-folder of the notes folder, such as Daily' },
+          },
+        },
         offered: () => true,
-        run: (_input, { caller, host }) => notesFor(host, caller.id).map(listedNote),
+        run: (input, { caller, host }) => filteredBy(notesFor(host, caller.id), input).map(listedNote),
       },
       {
         name: 'search_notes',
         description:
           'Searches the user’s notes (global and this space’s) for words, in names, descriptions and text, and gives ' +
-          'the matching notes with a few matching lines each. read_note reads one in full.',
+          'the matching notes with a few matching lines each. tag:x (or #x) and path:x in the query filter, as in ' +
+          'Obsidian. read_note reads one in full.',
         inputSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1 } }, required: ['query'] },
         offered: () => true,
         run({ query }, { caller, host }) {
-          const q = oneLine(query)
-          return searchNotes(notesFor(host, caller.id), q)
+          const parsed = parseQuery(oneLine(query))
+          return searchNotes(filteredBy(notesFor(host, caller.id), {}, parsed), parsed.text)
             .slice(0, MAX_HIT_NOTES)
-            .map((note) => ({ ...listedNote(note), lines: hitsIn(note, q) }))
+            .map((note) => ({ ...listedNote(note), lines: parsed.text ? hitsIn(note, parsed.text) : [] }))
         },
       },
       {
@@ -727,7 +745,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         description:
           'Saves one of the user’s notes, only when the user asks. Replaces a note of the same name; a name that would ' +
           'share another note’s file is refused. scope "space" (the default) keeps it in this space; "global" for every ' +
-          'space. Home saves global notes only. description is one optional line about it.',
+          'space. Home saves global notes only. description is one optional line about it. To add to a note or change ' +
+          'part of it, use edit_note instead.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -735,6 +754,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             description: { type: 'string', maxLength: MAX_DESCRIPTION },
             body: { type: 'string' },
             scope: { type: 'string', enum: ['space', 'global'] },
+            folder: { type: 'string', description: 'A sub-folder for a new note, such as Daily; a note already there stays put' },
           },
           required: ['name', 'body'],
         },
@@ -744,6 +764,35 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           const saved = saveNote(host, caller.id, input)
           host.refresh()
           return { saved: listedNote(saved), replaced: !!before.find((note) => note.key === saved.key) }
+        },
+      },
+      {
+        name: 'edit_note',
+        description:
+          'Changes part of one of the user’s notes, only when the user asks, without rewriting the rest: old (a ' +
+          'passage copied exactly from read_note, found once) is replaced by new, and/or append is added at the end, ' +
+          'as for "add this to my log". The name must be the note’s exact name (letter case aside); scope picks one ' +
+          'when both have a note of that name.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', minLength: 1 },
+            old: { type: 'string', minLength: 1 },
+            new: { type: 'string' },
+            append: { type: 'string', minLength: 1 },
+            scope: { type: 'string', enum: ['space', 'global'] },
+          },
+          required: ['name'],
+        },
+        offered: () => true,
+        run(input, { caller, host }) {
+          if (input.old === undefined && input.append === undefined) throw new Error('Give old and new, or append')
+          if (input.old !== undefined && input.new === undefined) throw new Error('Give new: the text that replaces old')
+          const note = noteToDelete(notesFor(host, caller.id), input.name, input.scope)
+          const body = editedBody(bodyOf(note), input)
+          const saved = saveNote(host, caller.id, { name: note.name, description: note.description, body, scope: note.scope }, note, 'replace', true)
+          host.refresh()
+          return { saved: listedNote(saved) }
         },
       },
       {

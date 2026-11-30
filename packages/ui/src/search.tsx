@@ -3,6 +3,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, SearchHit } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
+import type { IssueKind } from './report-issue.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { useBindings } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
@@ -51,12 +52,20 @@ export function ago(iso: string, now = Date.now()) {
 type Result = { key: string; chat: ChatView; hit?: SearchHit }
 
 const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store']
+const BUG_WORDS = ['report', 'bug', 'issue', 'problem', 'crash', 'broken', 'feedback', 'github']
+const FEATURE_WORDS = ['request', 'feature', 'idea', 'suggest', 'suggestion', 'wish', 'feedback', 'github']
+const FILLER = new Set(['a', 'an', 'the'])
 
-/** Whether a query asks for the Marketplace: each word starts one of its words, three letters or more in all. */
-export function asksForMarketplace(query: string) {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  return words.join('').length >= 3 && words.every((w) => MARKETPLACE_WORDS.some((m) => m.startsWith(w)))
+/** Whether a query asks for one of these words' commands: each word starts one of them, three letters or more in all. */
+function asksFor(command: string[], query: string) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter((w) => w && !FILLER.has(w))
+  return words.join('').length >= 3 && words.every((w) => command.some((m) => m.startsWith(w)))
 }
+
+export const asksForMarketplace = (query: string) => asksFor(MARKETPLACE_WORDS, query)
+
+/** A row a query like "extensions" or "report bug" puts above the chats: it opens something instead of a chat. */
+type Command = { id: string; label: string; detail: string; keys?: string; run: () => void }
 
 /**
  * What the palette lists: with no query, recent chats (the open one last, so Enter goes back to the one before);
@@ -99,10 +108,12 @@ type PaletteProps = {
   select: (chatId: string) => void
   /** Opens the Marketplace, for the row a query like "extensions" adds first. */
   openMarketplace?: () => void
+  /** Opens Kothar's bug or feature form on GitHub, for the rows a query like "report bug" adds. */
+  openIssue?: (kind: IssueKind) => void
 }
 
 /** Search across Home and every space: ⌘O by default. Arrows move, Enter opens, Esc closes. */
-export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select, openMarketplace }: PaletteProps) {
+export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select, openMarketplace, openIssue }: PaletteProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const requestId = useRef(0)
@@ -136,8 +147,19 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const hits = search && search.id === latest && search.query === trimmed ? search.hits : undefined
   const searching = !!trimmed && connected && !hits
   const results = paletteResults(chats, selectedId, query, hits)
-  const market = openMarketplace && asksForMarketplace(query) ? 1 : 0
-  const count = results.length + market
+  const commands: Command[] = [
+    ...(openMarketplace && asksForMarketplace(query)
+      ? [{ id: 'marketplace', label: 'Marketplace', detail: 'Themes and extensions', keys: keys.marketplace ?? undefined, run: openMarketplace }]
+      : []),
+    ...(openIssue && asksFor(BUG_WORDS, query)
+      ? [{ id: 'reportBug', label: 'Report a bug…', detail: 'Opens a form on GitHub', keys: keys.reportBug ?? undefined, run: () => openIssue('bug') }]
+      : []),
+    ...(openIssue && asksFor(FEATURE_WORDS, query)
+      ? [{ id: 'requestFeature', label: 'Request a feature…', detail: 'Opens a form on GitHub', keys: keys.requestFeature ?? undefined, run: () => openIssue('feature') }]
+      : []),
+  ]
+  const opens = commands.length
+  const count = results.length + opens
   const at = Math.min(active, Math.max(0, count - 1))
 
   const choose = (result: Result | undefined) => {
@@ -147,9 +169,9 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
     close()
   }
 
-  const chooseMarketplace = () => {
+  const runCommand = (command: Command) => {
     close()
-    openMarketplace?.()
+    command.run()
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -161,8 +183,9 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
       setActive((at + by + count) % count)
     } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      if (market && at === 0) chooseMarketplace()
-      else choose(results[at - market])
+      const command = commands[at]
+      if (command) runCommand(command)
+      else choose(results[at - opens])
     }
   }
 
@@ -171,7 +194,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   }, [at])
 
   const firstHit = results.findIndex((r) => r.hit)
-  const firstMessage = firstHit < 0 ? -1 : firstHit + market
+  const firstMessage = firstHit < 0 ? -1 : firstHit + opens
   const status = !trimmed
     ? undefined
     : !connected
@@ -227,36 +250,35 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
                 </div>
                 <ul id="palette-results" role="listbox" aria-label="Results" className="min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
                   {!trimmed && results.length > 0 && <li className="px-8 pt-4 pb-2 text-xs text-faint">Recent</li>}
-                  {market > 0 && (
-                    <>
-                      <li className="px-8 pt-4 pb-2 text-xs text-faint">Open</li>
-                      <li
-                        id="palette-0"
-                        data-palette-index={0}
-                        role="option"
-                        aria-selected={at === 0}
-                        className={`flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6 ${at === 0 ? 'bg-raised' : ''}`}
-                        onPointerMove={() => setActive(0)}
-                        onClick={chooseMarketplace}
-                      >
-                        <span className="truncate">Marketplace</span>
-                        <span className="truncate text-sm text-muted">Themes and extensions</span>
-                        {keys.marketplace && (
-                          <span className="ml-auto shrink-0">
-                            <Keys binding={keys.marketplace} />
-                          </span>
-                        )}
-                      </li>
-                    </>
-                  )}
+                  {opens > 0 && <li className="px-8 pt-4 pb-2 text-xs text-faint">Open</li>}
+                  {commands.map((command, i) => (
+                    <li
+                      key={command.id}
+                      id={`palette-${i}`}
+                      data-palette-index={i}
+                      role="option"
+                      aria-selected={at === i}
+                      className={`flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6 ${at === i ? 'bg-raised' : ''}`}
+                      onPointerMove={() => setActive(i)}
+                      onClick={() => runCommand(command)}
+                    >
+                      <span className="shrink-0">{command.label}</span>
+                      <span className="truncate text-sm text-muted">{command.detail}</span>
+                      {command.keys && (
+                        <span className="ml-auto shrink-0">
+                          <Keys binding={command.keys} />
+                        </span>
+                      )}
+                    </li>
+                  ))}
                   {results.map((result, i) => (
                     <PaletteRow
                       key={result.key}
-                      index={i + market}
+                      index={i + opens}
                       result={result}
-                      active={i + market === at}
-                      heading={i + market === firstMessage ? 'Messages' : undefined}
-                      hover={() => setActive(i + market)}
+                      active={i + opens === at}
+                      heading={i + opens === firstMessage ? 'Messages' : undefined}
+                      hover={() => setActive(i + opens)}
                       choose={() => choose(result)}
                     />
                   ))}
