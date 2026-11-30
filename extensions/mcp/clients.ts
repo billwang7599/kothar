@@ -51,6 +51,8 @@ export type ClientsDeps = {
   authProvider?: (server: ServerConfig) => unknown
   // Runs before each connection to a remote server: refreshes a sign-in that's expired or about to (oauth.ts).
   beforeConnect?: (server: ServerConfig) => Promise<void>
+  // Runs before a local server starts: throws, in words, if what it runs (npx, uvx, docker) isn't there (runtime.ts).
+  beforeLocalStart?: (server: ServerConfig) => Promise<void>
   // A server's tool list changed (it said so, or Kothar listed it again).
   toolsChanged?: (serverId: string) => void
   // A server's status changed (running, stopped, failed, …), for the Settings page to draw again.
@@ -144,6 +146,7 @@ export function openClients(deps: ClientsDeps) {
   // A fresh client, connected and with its tools listed; stderr's tail goes into a failure's message.
   const connect = async (server: ServerConfig) => {
     if (server.transport !== 'stdio') await deps.beforeConnect?.(server)
+    else await deps.beforeLocalStart?.(server)
     const transport = transportOf(server)
     let stderr = ''
     const pipe = (transport as { stderr?: NodeJS.ReadableStream | null }).stderr

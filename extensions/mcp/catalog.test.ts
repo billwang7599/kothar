@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionHost } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BUNDLED, checkedEntry, freeId, mergedCatalog, parseCatalog, searched, serverFromEntry, serverFromForm } from './catalog.ts'
+import { BUNDLED, checkedEntry, freeId, mergedCatalog, parseCatalog, searched, serverFromEntry } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { MANY_TOOLS, pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
 import { openStore } from './store.ts'
@@ -65,15 +65,6 @@ describe('catalog', () => {
     expect(serverFromEntry(fs, { auth: 'none', folders: ['/a', '/b'] }, ['filesystem'], now).server).toMatchObject({ id: 'filesystem-2', args: ['-y', '@modelcontextprotocol/server-filesystem', '/a', '/b'] })
     expect(freeId('Some Thing!', [])).toBe('some-thing-')
   })
-
-  it('reads a custom server from the form, secrets apart', () => {
-    const local = serverFromForm({ name: 'Mine', target: 'npx -y mine', args: '--x\n--y', env: 'A=1', secretEnv: 'TOKEN=s3cret-value' }, [], now)
-    expect(local.server).toMatchObject({ transport: 'stdio', command: 'npx', args: ['-y', 'mine', '--x', '--y'], env: { A: '1' }, secretEnv: ['TOKEN'], official: false, publisher: 'You' })
-    expect(local.secrets).toEqual({ env: { TOKEN: 's3cret-value' } })
-    const sse = serverFromForm({ name: 'Old', target: 'https://x.dev/sse', secretHeaders: 'Authorization: Bearer k-123456' }, [], now)
-    expect(sse.server).toMatchObject({ transport: 'sse', secretHeaders: ['Authorization'] })
-    expect(() => serverFromForm({ name: 'Bad', target: 'x', env: 'nope' }, [], now)).toThrow('KEY=value')
-  })
 })
 
 describe('Settings page', () => {
@@ -116,8 +107,8 @@ describe('Settings page', () => {
 
   it('tests a custom server, turns it on, sets who may call it and where, and removes it', async () => {
     const p = page()
-    await p.act('custom')
-    await p.act('addCustom', { name: 'Fake', target: process.execPath, args: FAKE, secretEnv: 'FAKE_TOKEN=tok-1234567' })
+    await p.act('pastePreview', { text: `FAKE_TOKEN=tok-1234567 "${process.execPath}" "${FAKE}"` })
+    await p.act('pasteAdd')
     const id = p.store.servers()[0]!.id
     expect(p.view()).toContain('community')
     await p.act('test', id)
@@ -141,8 +132,8 @@ describe('Settings page', () => {
 
   it('warns when the servers that are on offer many tools', async () => {
     const p = page()
-    await p.act('custom')
-    await p.act('addCustom', { name: 'Many', target: process.execPath, args: FAKE, env: `FAKE_TOOLS=${MANY_TOOLS}` })
+    await p.act('pastePreview', { text: `FAKE_TOOLS=${MANY_TOOLS} "${process.execPath}" "${FAKE}"` })
+    await p.act('pasteAdd')
     const id = p.store.servers()[0]!.id
     await p.act('enable', id)
     expect(p.view()).toContain('save tokens')

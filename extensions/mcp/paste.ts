@@ -1,0 +1,334 @@
+// The "Add your own" box: one paste that may be an address, a README's JSON snippet, or a command line, read into one
+// or more servers to add. Kothar works out each one's name and kind, and keeps secret-looking values (API keys, tokens,
+// an Authorization header) for the secrets file, never servers.json.
+import { freeId } from './catalog.ts'
+import type { ServerConfig } from './store.ts'
+
+// A server read from a paste, before it's given an id and its secrets are split off.
+export type Draft = {
+  name: string
+  transport: 'stdio' | 'http' | 'sse'
+  command?: string
+  args?: string[]
+  url?: string
+  env: Record<string, string>
+  headers: Record<string, string>
+}
+
+// What the box says when it can't read a paste: what it expected instead.
+export const EXPECTED =
+  'Paste an https address (https://mcp.example.com/mcp), a config snippet ({"mcpServers": {…}}), or a command (npx -y some-mcp-server, uvx …, docker run …)'
+
+// Commands a server is commonly run with; anything else must be a path (/usr/local/bin/x, ./x, ~/x).
+const RUNNERS = ['npx', 'node', 'npm', 'pnpm', 'bunx', 'bun', 'deno', 'uvx', 'uv', 'python', 'python3', 'pipx', 'docker', 'podman']
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const stringsOf = (value: unknown) =>
+  isRecord(value) ? Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string' || typeof e[1] === 'number').map(([k, v]) => [k, String(v)])) : {}
+
+// Splits a command line into words as a shell would: quotes, backslashes, and \-newline continuations.
+export function words(line: string): string[] {
+  const out: string[] = []
+  let word = ''
+  let started = false
+  let quote: '"' | "'" | undefined
+  const text = line.replace(/\\\r?\n/g, ' ')
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!
+    if (quote) {
+      if (c === quote) quote = undefined
+      else if (c === '\\' && quote === '"' && i + 1 < text.length) word += text[++i]
+      else word += c
+    } else if (c === '"' || c === "'") {
+      quote = c
+      started = true
+    } else if (c === '\\' && i + 1 < text.length) {
+      word += text[++i]
+      started = true
+    } else if (/\s/.test(c)) {
+      if (started) out.push(word)
+      word = ''
+      started = false
+    } else {
+      word += c
+      started = true
+    }
+  }
+  if (quote) throw new Error('A quote in the command is never closed')
+  if (started) out.push(word)
+  return out
+}
+
+// A readable name from a package or image: @modelcontextprotocol/server-memory → memory, mcp-server-fetch → fetch.
+export function nameOfPackage(spec: string) {
+  const bare = spec.replace(/^(?:npm:|jsr:)/, '').replace(/(.)@[^/]*$/, '$1').replace(/:[\w.-]+$/, '')
+  const last = bare.split('/').filter(Boolean).at(-1) ?? bare
+  const cleaned = last
+    .replace(/\.(?:m?js|ts|py)$/, '')
+    .replace(/^(?:mcp-server-|server-|mcp-)/, '')
+    .replace(/(?:-mcp-server|-mcp|-server)$/, '')
+  return cleaned || last
+}
+
+// A name from an address's host: mcp.linear.app → Linear, api.githubcopilot.com → Githubcopilot.
+export function nameOfUrl(url: URL) {
+  const parts = url.hostname.split('.').filter((part) => !['mcp', 'api', 'www', 'server', 'remote'].includes(part))
+  const core = parts.length > 1 ? parts.at(-2)! : (parts[0] ?? url.hostname)
+  return core.charAt(0).toUpperCase() + core.slice(1)
+}
+
+const transportOfUrl = (url: string, type?: unknown): 'http' | 'sse' =>
+  type === 'sse' ? 'sse' : type === 'http' || type === 'streamable-http' || type === 'streamableHttp' ? 'http' : /\/sse\/?(?:\?.*)?$/.test(url) ? 'sse' : 'http'
+
+const checkUrl = (text: string) => {
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    throw new Error(`"${text.slice(0, 60)}" isn't an address`)
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`"${text.slice(0, 60)}" isn't an http or https address`)
+  return url
+}
+
+// The first word after a runner that names what it runs: the package for npx/uvx, the image for docker run.
+function packageOf(command: string, args: string[]) {
+  const base = command.split('/').at(-1)!
+  if (base === 'docker' || base === 'podman') {
+    // docker run [flags] IMAGE [args]: flags that take a value skip it.
+    const takes = new Set(['-e', '--env', '-v', '--volume', '--name', '-p', '--publish', '--network', '--env-file', '-w', '--workdir', '-u', '--user', '--entrypoint', '--mount', '--platform'])
+    for (let i = args[0] === 'run' ? 1 : 0; i < args.length; i++) {
+      const arg = args[i]!
+      if (takes.has(arg)) i++
+      else if (!arg.startsWith('-')) return arg
+    }
+    return undefined
+  }
+  const skip = new Set(['-y', '--yes', '-q', '--quiet', 'run', 'dlx', 'x', 'exec', 'tool', '--from'])
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (arg === '-p' || arg === '--package' || arg === '--from' || arg === '--with' || arg === '--python') {
+      i++
+      continue
+    }
+    if (skip.has(arg) || arg.startsWith('-')) continue
+    return arg
+  }
+  return undefined
+}
+
+// The environment a docker run passes in with -e NAME (no value): the user still has to give each one.
+function dockerEnv(args: string[]) {
+  const env: Record<string, string> = {}
+  for (let i = 0; i < args.length; i++) {
+    if ((args[i] === '-e' || args[i] === '--env') && args[i + 1]) {
+      const [name, ...value] = args[i + 1]!.split('=')
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name!)) env[name!] = value.join('=')
+      i++
+    }
+  }
+  return env
+}
+
+// One server from a command line, with leading NAME=value words as its environment.
+function fromCommand(line: string): Draft {
+  const all = words(line)
+  const env: Record<string, string> = {}
+  while (all.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(all[0]!)) {
+    const [name, ...value] = all.shift()!.split('=')
+    env[name!] = value.join('=')
+  }
+  const [command, ...args] = all
+  if (!command) throw new Error(EXPECTED)
+  if (command === 'claude' && args[0] === 'mcp' && args[1] === 'add') return fromClaudeAdd(args.slice(2))
+  const isPath = /^(?:\/|\.\.?\/|~\/)/.test(command)
+  if (!isPath && !RUNNERS.includes(command)) throw new Error(`Kothar doesn't know how to run "${command.slice(0, 40)}". ${EXPECTED}`)
+  const spec = packageOf(command, args)
+  const name = spec ? nameOfPackage(spec) : nameOfPackage(args.find((a) => !a.startsWith('-')) ?? command)
+  const docker = command === 'docker' || command === 'podman' ? dockerEnv(args) : {}
+  return { name, transport: 'stdio', command, args, env: { ...docker, ...env }, headers: {} }
+}
+
+// A README's `claude mcp add [--transport t] [-e K=v] [-H "N: v"] name <url | -- command …>`.
+function fromClaudeAdd(args: string[]): Draft {
+  let transport: string | undefined
+  const env: Record<string, string> = {}
+  const headers: Record<string, string> = {}
+  const rest: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (arg === '--') {
+      rest.push(...args.slice(i + 1))
+      break
+    }
+    if (arg === '--transport' || arg === '-t') transport = args[++i]
+    else if (arg === '--scope' || arg === '-s') i++
+    else if (arg === '--env' || arg === '-e') {
+      const [name, ...value] = (args[++i] ?? '').split('=')
+      if (name) env[name] = value.join('=')
+    } else if (arg === '--header' || arg === '-H') {
+      const header = args[++i] ?? ''
+      const at = header.indexOf(':')
+      if (at > 0) headers[header.slice(0, at).trim()] = header.slice(at + 1).trim()
+    } else rest.push(arg)
+  }
+  const [name, target, ...more] = rest
+  if (!name || !target) throw new Error('A claude mcp add line needs a name and then an address or a command')
+  if (/^https?:\/\//.test(target)) {
+    checkUrl(target)
+    return { name, transport: transportOfUrl(target, transport), url: target, env: {}, headers }
+  }
+  return { name, transport: 'stdio', command: target, args: more, env, headers: {} }
+}
+
+// One server from a JSON object: command/args/env, or url/headers (also serverUrl, httpUrl and type, as other apps write).
+export function fromObject(name: string | undefined, value: Record<string, unknown>): Draft {
+  const url = [value.url, value.serverUrl, value.httpUrl].find((u): u is string => typeof u === 'string')
+  if (url) {
+    const parsed = checkUrl(url.trim())
+    return {
+      name: name ?? nameOfUrl(parsed),
+      transport: value.httpUrl ? 'http' : transportOfUrl(url, value.type ?? value.transport),
+      url: url.trim(),
+      env: {},
+      headers: stringsOf(value.headers),
+    }
+  }
+  if (typeof value.command === 'string' && value.command.trim()) {
+    const list = Array.isArray(value.args) ? value.args.filter((a): a is string => typeof a === 'string' || typeof a === 'number').map(String) : []
+    // "command": "npx -y x" with no args is split as a shell would.
+    const [command, ...inline] = list.length ? [value.command.trim()] : words(value.command)
+    const args = [...inline, ...list]
+    const spec = packageOf(command!, args)
+    return {
+      name: name ?? nameOfPackage(spec ?? command!),
+      transport: 'stdio',
+      command: command!,
+      args,
+      env: { ...(command === 'docker' ? dockerEnv(args) : {}), ...stringsOf(value.env) },
+      headers: {},
+    }
+  }
+  throw new Error(`${name ? `"${name}"` : 'That server'} has neither a "command" nor a "url"`)
+}
+
+const looksLikeServer = (value: unknown) => isRecord(value) && ['command', 'url', 'serverUrl', 'httpUrl'].some((key) => typeof value[key] === 'string')
+
+// JSON as READMEs show it: maybe a fragment ("name": {…}), maybe with trailing commas or // comments.
+function readJson(text: string): unknown {
+  const attempts = [text, `{${text}}`]
+  const relaxed = (s: string) => s.replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*[}\]])/g, '$1')
+  let first: unknown
+  for (const attempt of attempts.flatMap((a) => [a, relaxed(a)])) {
+    try {
+      return JSON.parse(attempt)
+    } catch (error) {
+      first ??= error
+    }
+  }
+  throw new Error(`That looks like JSON but doesn't read: ${(first as Error).message}`)
+}
+
+// The servers in a JSON snippet: {"mcpServers": {…}}, VS Code's {"servers": {…}}, a bare {"name": {…}}, or one server.
+export function fromJson(text: string): Draft[] {
+  const parsed = readJson(text)
+  if (!isRecord(parsed)) throw new Error(`Expected a JSON object. ${EXPECTED}`)
+  if (looksLikeServer(parsed)) return [fromObject(undefined, parsed)]
+  const nested = isRecord(parsed.mcp) && isRecord(parsed.mcp.servers) ? parsed.mcp.servers : undefined
+  const map = isRecord(parsed.mcpServers) ? parsed.mcpServers : isRecord(parsed.servers) ? parsed.servers : (nested ?? parsed)
+  const entries = Object.entries(map).filter(([, value]) => isRecord(value))
+  if (!entries.length || !entries.every(([, value]) => looksLikeServer(value))) {
+    throw new Error(`No server in that JSON. Expected {"mcpServers": {"name": {"command": …}}} or {"url": …}`)
+  }
+  return entries.map(([name, value]) => fromObject(name, value as Record<string, unknown>))
+}
+
+// Everything a paste holds, in order. Throws with what was expected when it holds nothing Kothar can add.
+export function parsePaste(text: string): Draft[] {
+  const trimmed = text.trim()
+  if (!trimmed) throw new Error(EXPECTED)
+  if (/^[{[]/.test(trimmed) || /^"[^"\n]*"\s*:/.test(trimmed)) return fromJson(trimmed)
+  // Several addresses or commands, one a line, add several; a \-continued command is one.
+  const lines = trimmed.replace(/\\\r?\n/g, ' ').split(/\r?\n/).map((line) => line.trim().replace(/^\$\s+/, '')).filter((line) => line && !line.startsWith('#'))
+  return lines.map((line) => {
+    if (/^https?:\/\//.test(line)) {
+      if (/\s/.test(line)) throw new Error(`"${line.slice(0, 60)}" has a space in it. Put one address a line.`)
+      const url = checkUrl(line)
+      return { name: nameOfUrl(url), transport: transportOfUrl(line), url: line, env: {}, headers: {} }
+    }
+    return fromCommand(line)
+  })
+}
+
+// How the preview names a draft's kind: "remote", "remote (SSE)", "runs npx".
+export const kindOf = (draft: Pick<Draft, 'transport' | 'command'>) =>
+  draft.transport === 'stdio' ? `runs ${draft.command!.split('/').at(-1)}` : draft.transport === 'sse' ? 'remote (SSE)' : 'remote'
+
+// An environment variable or header that holds a secret by its name.
+export const secretName = (name: string) => /key|token|secret|password|passwd|credential|auth|cookie|session|pat$/i.test(name)
+// A value a README leaves for the user to fill in: <your-token>, ${API_KEY}, YOUR_API_KEY, xxx, ….
+export const placeholder = (value: string) =>
+  !value.trim() || /^<.*>$|^\$\{.*\}$|^\{\{.*\}\}$|^your[_\s-]|[_-]here$|^x{3,}$|^\.\.\.$|^…$|^(?:Bearer\s+)?(?:<.*>|\$\{.*\}|YOUR[_-].*|x{3,})$/i.test(value.trim())
+
+// A new server (off until the user turns it on) and its secrets, from a draft. Secret-looking values go to secrets;
+// ones left as placeholders aren't kept, so the Keys form shows them as "Not set".
+export function serverFromDraft(
+  draft: Draft,
+  taken: string[],
+  now: Date,
+): { server: ServerConfig; secrets: { env?: Record<string, string>; headers?: Record<string, string> }; unset: string[] } {
+  const name = draft.name.trim() || 'Server'
+  const id = freeId(name, taken)
+  const common = { id, name, enabled: false, approval: 'ask' as const, spaces: 'all' as const, publisher: 'You', official: false, addedAt: now.toISOString() }
+  const split = (values: Record<string, string>) => {
+    const plain: Record<string, string> = {}
+    const secret: Record<string, string> = {}
+    const names: string[] = []
+    const unset: string[] = []
+    for (const [key, value] of Object.entries(values)) {
+      if (!secretName(key) && !placeholder(value)) {
+        plain[key] = value
+        continue
+      }
+      names.push(key)
+      if (placeholder(value)) unset.push(key)
+      else secret[key] = value
+    }
+    return { plain, secret, names, unset }
+  }
+  if (draft.transport === 'stdio') {
+    const env = split(draft.env)
+    return {
+      server: { ...common, transport: 'stdio', command: draft.command!, args: draft.args ?? [], env: env.plain, secretEnv: env.names, auth: env.names.length ? 'token' : 'none' },
+      secrets: Object.keys(env.secret).length ? { env: env.secret } : {},
+      unset: env.unset,
+    }
+  }
+  const headers = split(draft.headers)
+  return {
+    server: { ...common, transport: draft.transport, url: draft.url!, headers: headers.plain, secretHeaders: headers.names, auth: headers.names.length ? 'token' : 'none' },
+    secrets: Object.keys(headers.secret).length ? { headers: headers.secret } : {},
+    unset: headers.unset,
+  }
+}
+
+// KEY=value lines (env) or Name: value lines (headers), as the Edit details fold takes them.
+export function pairs(text: string, separator: '=' | ':') {
+  return Object.fromEntries(
+    text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const at = line.indexOf(separator)
+        if (at < 1) throw new Error(`"${line.slice(0, 40)}" isn't ${separator === '=' ? 'KEY=value' : 'Name: value'}`)
+        return [line.slice(0, at).trim(), line.slice(at + 1).trim()]
+      }),
+  )
+}
+
+// The same lines back, for the fold's starting text.
+export const linesOf = (values: Record<string, string>, separator: '=' | ':') =>
+  Object.entries(values)
+    .map(([key, value]) => `${key}${separator === '=' ? '=' : ': '}${value}`)
+    .join('\n')

@@ -2,11 +2,19 @@
 // tool entries), and the user's own servers, each added and managed with the same cards as the Settings page.
 import type { ExtensionContext, ExtensionMarketItem, ExtensionMarketListing, ExtensionMarketSection, ExtensionView } from '@kothar/extension-api'
 import { checkedEntry, type CatalogEntry } from './catalog.ts'
-import { addCard, pageAction, serverCard, type PageDeps, type PageState } from './settings-view.ts'
+import { addCard, pageAction, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
 import type { ServerConfig } from './store.ts'
 
 // A server the user added by hand, or from an entry the catalog no longer lists, is its own row.
 const OWN = 'server:'
+// The first row: the paste box for a server of the user's own.
+export const ADD_OWN = 'add-own'
+const ADD_OWN_ITEM: ExtensionMarketItem = {
+  id: ADD_OWN,
+  name: 'Add your own server',
+  description: 'Paste an address, a config snippet from a README, or a command such as npx -y some-mcp-server.',
+  author: 'You',
+}
 
 /** A Marketplace catalog tool entry as an MCP catalog entry: its server, named and described by the listing. */
 export function entryOfListing(listing: ExtensionMarketListing): CatalogEntry | undefined {
@@ -70,10 +78,15 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     items(given, context) {
       listed = given
       const { store, catalog } = ready(context)
-      return marketItems(catalog(), store.servers())
+      return [ADD_OWN_ITEM, ...marketItems(catalog(), store.servers())]
     },
     render(item, context) {
       const page = ready(context)
+      if (item === ADD_OWN) {
+        // What the last Add made shows under the box, so its Sign in or Install is right there.
+        const added = (state.justAdded ?? []).flatMap((id) => page.store.servers().filter((server) => server.id === id))
+        return { type: 'stack', children: [...pasteBox(state, page), ...added.map((server) => serverCard(server, { ...state, open: server.id }, page))] }
+      }
       const servers = serversOf(item, page.store.servers())
       const entry = page.catalog().find((e) => e.id === item)
       const views: ExtensionView[] = servers.map((server) => serverCard(server, { ...state, open: server.id }, page))
@@ -87,6 +100,7 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     },
     async onAction(action, item, context) {
       const page = ready(context)
+      if (action.name === 'pastePreview') state.justAdded = undefined
       if (action.name === 'pick' || action.name === 'add') {
         const entry = page.catalog().find((e) => e.id === item)
         if (entry && state.adding?.entry !== entry.id) state.adding = { entry: entry.id, auth: entry.auth.kinds[0]! }

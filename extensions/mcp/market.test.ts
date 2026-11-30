@@ -50,13 +50,14 @@ const labels = (view: ExtensionView): string[] => {
 it('lists the catalog as Tools, adds one with the same card as Settings, and uninstalls it', async () => {
   const { store, section, context } = tools()
   const items = section.items([], context)
-  expect(items[0]).toEqual({ id: 'notes', name: 'Notes', description: 'Reads notes', author: 'Someone', badge: { text: 'Community', tone: 'warning' } })
+  expect(items[0]).toMatchObject({ id: 'add-own', name: 'Add your own server' })
+  expect(items[1]).toEqual({ id: 'notes', name: 'Notes', description: 'Reads notes', author: 'Someone', badge: { text: 'Community', tone: 'warning' } })
   expect(items.some((item) => item.id === 'github' && item.badge?.text === 'Official')).toBe(true)
 
   expect(labels(await section.render('notes', context))).toContain('Add Notes')
   await section.onAction!({ name: 'add', value: {} }, 'notes', context)
   expect(store.servers()).toMatchObject([{ id: 'notes', catalogId: 'notes', enabled: false, command: 'npx' }])
-  expect(section.items([], context)[0]).toMatchObject({ id: 'notes', installed: true })
+  expect(section.items([], context)[1]).toMatchObject({ id: 'notes', installed: true })
   // Once added, its pane is the server's own card: turn it on, test it, its menu.
   expect(labels(await section.render('notes', context))).toEqual(expect.arrayContaining(['Notes', 'Turn on', 'Test connection']))
 
@@ -82,8 +83,20 @@ it("offers the Marketplace catalog's own tool entries, and lists servers added b
   ]
   store.put({ id: 'mine', name: 'Mine', enabled: true, transport: 'stdio', command: 'my-server', approval: 'ask', spaces: 'all', addedAt: '2026-11-01T00:00:00.000Z' })
   expect(section.items(listed, context).map((item) => [item.id, item.author, item.installed ?? false])).toEqual([
+    ['add-own', 'You', false],
     ['notes', 'Someone', false],
     ['tracker', 'Tracker Inc', false],
     ['server:mine', 'You', true],
   ])
+})
+
+it('adds a server of your own from the first row, and shows its card under the box', async () => {
+  const { store, section, context } = tools()
+  expect(labels(await section.render('add-own', context))).toContain('Check')
+  await section.onAction!({ name: 'pastePreview', value: { text: 'npx -y @acme/tickets-mcp' } }, 'add-own', context)
+  expect(JSON.stringify(await section.render('add-own', context))).toContain('"label":"tickets","detail":"runs npx"')
+  await section.onAction!({ name: 'pasteAdd' }, 'add-own', context)
+  expect(store.servers()).toMatchObject([{ id: 'tickets', command: 'npx', args: ['-y', '@acme/tickets-mcp'], enabled: false }])
+  expect(labels(await section.render('add-own', context))).toEqual(expect.arrayContaining(['Check', 'tickets', 'Turn on']))
+  expect(section.items([], context).some((item) => item.id === 'server:tickets' && item.installed)).toBe(true)
 })

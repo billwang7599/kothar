@@ -64,3 +64,26 @@ keeps every community extension off until you turn it on.
 A theme is a small JSON file of colours, so it can't change anything else. Kothar ships with **Default** and **Glass**.
 
 Want to build one? See [Writing an extension](/docs/writing-an-extension/).
+
+## Your own MCP servers
+
+To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools** (it's also under
+**Add a server** in **Settings → Extensions → MCP servers**). Paste any of these and click **Check**:
+
+- its address, such as `https://mcp.example.com/mcp` (one ending in `/sse` is added as an SSE server);
+- the JSON from its README: `{"mcpServers": {…}}`, a bare `"name": {…}`, or one server's `{"command": …}` or
+  `{"url": …}`. A snippet with several servers adds them all;
+- the command that runs it: `npx -y …`, `uvx …`, `docker run …`, or a `claude mcp add …` line.
+
+Kothar shows what it will add, named from the snippet, the package or the address, and **Edit details** changes the
+name, environment or headers. Values whose names hold KEY, TOKEN or SECRET, and an `Authorization` header, go in the
+secrets file, not your settings. A server you add starts off until you turn it on.
+
+After adding a remote server, Kothar asks it what it needs. If it wants you to sign in, its row shows **Sign in**,
+which opens its own sign-in page in your browser. If it wants a token, paste it under **Authorization**. If it can't be
+reached, its row says why.
+
+A server that runs on your Mac needs its runtime: Node.js for `npx`, uv for `uvx`, Docker for `docker`. Kothar checks
+when you add the server and when you turn it on. If the runtime is missing, the row says **Needs Node.js** (or uv, or
+Docker) and Kothar won't start the server. **Install** sets up Node.js or uv with Homebrew if you have it, or with
+their official installers otherwise. For Docker, the row links to its download.

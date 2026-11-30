@@ -1,10 +1,14 @@
 // Settings → Extensions → MCP servers: the user's servers (status, on/off, what each runs, who may call its tools
-// without asking, which spaces, its secrets, Test connection) and the catalog to add more from, or a custom server.
+// without asking, which spaces, its secrets, Test connection) and the catalog to add more from, or a paste box for
+// one of their own (an address, a config snippet or a command).
 // What the page is showing (a search, a picked entry, an open server) lives here between renders.
 import type { ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
-import { searched, serverFromEntry, serverFromForm, type CatalogEntry } from './catalog.ts'
+import { searched, serverFromEntry, type CatalogEntry } from './catalog.ts'
 import type { Clients, State } from './clients.ts'
+import type { Detected } from './detect.ts'
 import type { OAuth } from './oauth.ts'
+import { EXPECTED, kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
+import { runtimeOf, type Runtimes } from './runtime.ts'
 import { hint, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
 
 // Past this many tools across the servers that are on, the page warns: each is sent to the model every message.
@@ -14,8 +18,12 @@ export type PageState = {
   query: string
   open?: string
   adding?: { entry: string; auth: AuthKind }
-  custom?: boolean
-  // at: what the message is about (a server's id, 'add' or 'custom'), so it shows beside that action.
+  // The paste box: what was pasted and the servers read from it, waiting for Add. key starts the box over after Add.
+  paste?: { text: string; drafts: Draft[] }
+  pasteKey?: number
+  // The servers the last Add made, for a pane that shows them where they were added (the Marketplace's).
+  justAdded?: string[]
+  // at: what the message is about (a server's id, 'add', 'paste' or 'pasteDetails'), so it shows beside that action.
   message?: { tone: ExtensionTone; text: string; at: string }
   busy?: string
 }
@@ -27,6 +35,10 @@ export type PageDeps = {
   host: ExtensionHost
   // Sign-ins to remote servers (oauth.ts).
   oauth?: Pick<OAuth, 'signIn' | 'signOut' | 'signingIn' | 'signedIn'>
+  // Whether a local server's command (npx, uvx, docker) is on this Mac, and installing it (runtime.ts).
+  runtimes?: Pick<Runtimes, 'status' | 'check' | 'recheck' | 'install'>
+  // What a remote server the user added wants before it answers (detect.ts).
+  detect?: (server: ServerConfig) => Promise<Detected>
 }
 
 const TONES: Record<State, ExtensionTone> = { connected: 'success', starting: 'accent', stopped: 'faint', failed: 'error', 'needs-sign-in': 'warning' }
@@ -75,14 +87,17 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
       const status = clients.status(server.id)
       const count = clients.tools(server.id).length
       const scope = server.spaces === 'all' ? 'all spaces' : `${server.spaces.length} space${server.spaces.length === 1 ? '' : 's'}`
+      const need = needOf(server, deps)
       return {
         key: server.id,
         label: server.name,
-        dot: server.enabled ? TONES[status.state] : 'faint',
-        detail: server.enabled ? `${WORDS[status.state]} · ${count} tools · ${scope}` : `Off · ${count} tools`,
+        dot: need ? 'warning' : server.enabled ? TONES[status.state] : 'faint',
+        detail: need ? need.text : server.enabled ? `${wordOf(server, status.state)} · ${count} tools · ${scope}` : `Off · ${count} tools`,
         badges: [{ text: server.official ? 'Official' : 'Community', tone: server.official ? 'success' : 'warning' }],
         selected: state.open === server.id,
         action: act(state.open === server.id ? 'close' : 'open', server.id),
+        ...(need?.button && { button: need.button }),
+        ...(need?.link && { link: need.link }),
       }
     }),
   })
@@ -91,6 +106,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
 
   children.push({ type: 'divider' })
   children.push({ type: 'heading', text: 'Add a server' })
+  children.push(...pasteBox(state, deps))
   children.push({ type: 'search', key: 'catalog', value: state.query, placeholder: 'Search GitHub, Linear, Notion…', action: 'search', label: 'Search the catalog' })
   const adding = state.adding && deps.catalog().find((entry) => entry.id === state.adding!.entry)
   if (adding) children.push(addCard(adding, state.adding!.auth, state))
@@ -112,12 +128,142 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
       ...(entry.docs && { link: { text: 'Docs', url: entry.docs } }),
     })),
   })
-  children.push(
-    state.custom
-      ? customForm(state)
-      : { type: 'button', label: 'Add a custom server', variant: 'ghost', action: act('custom') },
-  )
   return { type: 'stack', children }
+}
+
+// A remote server's connected state reads "Connected", a failed one "Can't connect"; a local one runs or fails.
+const wordOf = (server: ServerConfig, state: State) =>
+  server.transport === 'stdio' ? WORDS[state] : state === 'connected' ? 'Connected' : state === 'failed' ? 'Can’t connect' : WORDS[state]
+
+// What a server needs before it can work, for its row: its runtime (Node.js, uv, Docker), or a sign-in.
+function needOf(server: ServerConfig, deps: PageDeps): { text: string; button?: { label: string; action: ExtensionAction }; link?: { text: string; url: string } } | undefined {
+  const runtime = deps.runtimes?.status(server)
+  if (runtime && server.command && (runtime.state === 'missing' || runtime.state === 'installing')) {
+    const info = runtimeOf(server.command)
+    if (runtime.state === 'installing') return { text: `Installing ${info.label}…` }
+    return {
+      text: info.download ? `Needs ${info.label}` : `Can't find ${server.command}`,
+      ...(info.install ? { button: { label: 'Install', action: act('install', server.id) } } : info.download ? { link: { text: 'Download', url: info.download } } : {}),
+    }
+  }
+  if (server.transport !== 'stdio' && server.auth === 'oauth' && deps.oauth && !deps.oauth.signedIn(server.id) && !deps.oauth.signingIn(server.id)) {
+    return { text: 'Needs sign-in', button: { label: 'Sign in', action: act('signin', server.id) } }
+  }
+  return undefined
+}
+
+// A server that's the same as one the user has: the same address, or the same command and arguments.
+export const sameServer = (a: Pick<ServerConfig, 'url' | 'command' | 'args'>, b: Pick<ServerConfig, 'url' | 'command' | 'args'>) =>
+  a.url ? a.url.replace(/\/$/, '') === b.url?.replace(/\/$/, '') : !!a.command && a.command === b.command && (a.args ?? []).join('\0') === (b.args ?? []).join('\0')
+
+// The paste box: one field for an address, a config snippet or a command; Check reads it into a preview of what Add
+// adds, with an Edit details fold when it's one server.
+export function pasteBox(state: PageState, deps: Pick<PageDeps, 'store'>): ExtensionView[] {
+  const views: ExtensionView[] = [
+    {
+      type: 'form',
+      key: `paste-${state.pasteKey ?? 0}`,
+      fields: [
+        {
+          name: 'text',
+          label: 'Your own server',
+          rows: 3,
+          mono: true,
+          value: state.paste?.text ?? '',
+          placeholder: 'https://mcp.example.com/mcp\nnpx -y @modelcontextprotocol/server-memory\n{"mcpServers": {"name": {"command": "…"}}}',
+          hint: `${EXPECTED}. Several, one a line or in one snippet, add several.`,
+        },
+      ],
+      submit: { label: 'Check', action: 'pastePreview' },
+      ...(state.paste && { cancel: { label: 'Clear', action: act('pasteClear') } }),
+      ...(errorAt(state, 'paste') && { error: errorAt(state, 'paste') }),
+    },
+  ]
+  const drafts = state.paste?.drafts ?? []
+  if (!drafts.length) return views
+  const servers = deps.store.servers()
+  views.push({
+    type: 'list',
+    label: drafts.length === 1 ? 'Will add' : `Will add ${drafts.length}`,
+    items: drafts.map((draft, i): ExtensionListItem => {
+      const secrets = Object.keys(draft.transport === 'stdio' ? draft.env : draft.headers).filter(secretName)
+      const dup = servers.find((server) => sameServer(draft, server))
+      return {
+        key: `draft-${i}`,
+        label: draft.name,
+        detail: kindOf(draft),
+        description: draft.transport === 'stdio' ? [draft.command, ...(draft.args ?? [])].join(' ') : draft.url!,
+        badges: [
+          ...(secrets.length ? [{ text: `${secrets.length} key${secrets.length === 1 ? '' : 's'} kept secret`, tone: 'muted' as const, hint: secrets.join(', ') }] : []),
+          ...(dup ? [{ text: `Same as ${dup.name}`, tone: 'warning' as const }] : []),
+        ],
+      }
+    }),
+  })
+  if (drafts.length === 1) {
+    const draft = drafts[0]!
+    const local = draft.transport === 'stdio'
+    views.push({
+      type: 'card',
+      title: 'Edit details',
+      open: false,
+      children: [
+        {
+          type: 'form',
+          key: `details-${state.pasteKey ?? 0}-${draft.name}`,
+          fields: [
+            { name: 'name', label: 'Name', value: draft.name },
+            local
+              ? { name: 'env', label: 'Environment (KEY=value a line)', rows: 3, mono: true, value: linesOf(draft.env, '='), hint: 'Names with KEY, TOKEN or SECRET in them are kept in the secrets file' }
+              : { name: 'headers', label: 'Headers (Name: value a line)', rows: 3, mono: true, value: linesOf(draft.headers, ':'), hint: 'Authorization and names with KEY or TOKEN in them are kept in the secrets file' },
+          ],
+          submit: { label: 'Save details', action: 'pasteDetails' },
+          ...(errorAt(state, 'pasteDetails') && { error: errorAt(state, 'pasteDetails') }),
+        },
+      ],
+    })
+  }
+  views.push({
+    type: 'row',
+    children: [
+      { type: 'button', label: drafts.length === 1 ? 'Add' : `Add ${drafts.length} servers`, variant: 'primary', action: act('pasteAdd') },
+      { type: 'text', text: OFF_NOTE, small: true, tone: 'muted' },
+    ],
+  })
+  return views
+}
+
+// A local server's runtime, in its card: missing (Install, or Download), installing (what it's doing), or nothing.
+function runtimeViews(server: ServerConfig, deps: PageDeps): ExtensionView[] {
+  const runtime = deps.runtimes?.status(server)
+  if (!runtime || !server.command || runtime.state === 'present' || runtime.state === 'checking') return []
+  const info = runtimeOf(server.command)
+  if (runtime.state === 'installing') {
+    return [
+      { type: 'row', children: [{ type: 'text', small: true, tone: 'accent', text: `Installing ${info.label}…` }, ...(runtime.since ? [{ type: 'elapsed' as const, since: runtime.since, small: true, tone: 'muted' as const }] : [])] },
+      ...(runtime.text ? [{ type: 'text' as const, text: runtime.text, small: true, mono: true, tone: 'muted' as const }] : []),
+    ]
+  }
+  return [
+    {
+      type: 'text',
+      small: true,
+      tone: 'warning',
+      text: info.download ? `Needs ${info.label}: ${server.command} isn’t on this Mac, so Kothar won’t start it.` : `Can’t find ${server.command} on this Mac, so Kothar won’t start it.`,
+    },
+    ...(runtime.error ? [{ type: 'text' as const, text: runtime.error, small: true, tone: 'error' as const }] : []),
+    {
+      type: 'row',
+      children: [
+        ...(info.install
+          ? [{ type: 'button' as const, label: `Install ${info.label}`, variant: 'primary' as const, action: act('install', server.id), hint: 'With Homebrew if you have it, else its official installer' }]
+          : info.download
+            ? [{ type: 'link' as const, text: `Download ${info.label}`, url: info.download }]
+            : []),
+        { type: 'button', label: 'Check again', action: act('recheck', server.id) },
+      ],
+    },
+  ]
 }
 
 export function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): ExtensionView {
@@ -133,7 +279,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
       type: 'row',
       children: [
         { type: 'badge', text: `${server.publisher ?? 'Unknown'} · ${server.official ? 'official' : 'community'}`, tone: server.official ? 'success' : 'warning' },
-        { type: 'badge', text: server.enabled ? WORDS[status.state] : 'Off', tone: server.enabled ? TONES[status.state] : 'faint' },
+        { type: 'badge', text: server.enabled ? wordOf(server, status.state) : 'Off', tone: server.enabled ? TONES[status.state] : 'faint' },
       ],
     },
     { type: 'text', text: local ? 'Runs on your Mac, as you:' : 'Reaches:', small: true, tone: 'muted' },
@@ -141,6 +287,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
   ]
   // A Test connection result shows by its button; the same error isn't said twice.
   const tested = state.message?.at === server.id && state.message.text === status.error
+  children.push(...runtimeViews(server, deps))
   if (status.error && !tested) children.push({ type: 'text', text: status.error, tone: status.state === 'needs-sign-in' ? 'warning' : 'error', small: true })
   const oauth = server.auth === 'oauth' && server.transport !== 'stdio' ? deps.oauth : undefined
   const pending = oauth?.signingIn(server.id)
@@ -356,37 +503,6 @@ export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): 
   return { type: 'card', title: `Add ${entry.name}`, open: true, children }
 }
 
-const customForm = (state: PageState): ExtensionView => ({
-  type: 'card',
-  title: 'Add a custom server',
-  open: true,
-  children: [
-    {
-      type: 'text',
-      small: true,
-      tone: 'muted',
-      text: 'A command to run on your Mac (such as npx -y some-mcp-server), or the https address of a remote server (ending in /sse for an SSE one).',
-    },
-    {
-      type: 'form',
-      key: 'custom',
-      fields: [
-        { name: 'name', label: 'Name', placeholder: 'My server' },
-        { name: 'target', label: 'Command or address', mono: true, placeholder: 'npx -y my-mcp-server   or   https://example.com/mcp' },
-        { name: 'args', label: 'More arguments (one a line)', rows: 2, mono: true },
-        { name: 'env', label: 'Environment (KEY=value a line)', rows: 2, mono: true },
-        { name: 'secretEnv', label: 'Secret environment (KEY=value a line)', rows: 2, mono: true, hint: 'Kept in the secrets file' },
-        { name: 'headers', label: 'Headers (Name: value a line)', rows: 2, mono: true },
-        { name: 'secretHeaders', label: 'Secret headers (Name: value a line)', rows: 2, mono: true, hint: 'Such as Authorization: Bearer …' },
-      ],
-      submit: { label: 'Add', action: 'addCustom' },
-      cancel: { label: 'Cancel', action: act('cancelCustom') },
-      ...(errorAt(state, 'custom') && { error: errorAt(state, 'custom') }),
-    },
-    { type: 'text', text: OFF_NOTE, small: true, tone: 'muted' },
-  ],
-})
-
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 // What each action on the page does. Returns once done; the caller draws the page again.
@@ -413,6 +529,35 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     if (clients.running(server.id)) await clients.reset(server.id)
   }
   const named = (key: string | undefined) => (key ? store.server(key) : undefined)
+  // After a server is added: a local one's runtime is looked for, an own remote one is asked what it wants (nothing,
+  // a sign-in or a token), and one that wants nothing is tested. The outcome is the server's message.
+  const settle = async (server: ServerConfig, added: string) => {
+    if (server.transport === 'stdio') {
+      const found = await deps.runtimes?.check(server)
+      if (found?.state === 'missing') {
+        const info = runtimeOf(server.command!)
+        state.message = { tone: 'warning', at: server.id, text: `${added} ${info.download ? `It needs ${info.label}, which isn’t on this Mac: install it before turning it on.` : `${server.command} isn’t on this Mac.`}` }
+      }
+      return
+    }
+    if (server.auth === 'oauth') return
+    const found = !server.catalogId && deps.detect ? await deps.detect(server) : { kind: 'none' as const }
+    if (found.kind === 'oauth') {
+      store.put({ ...server, auth: 'oauth' })
+      state.message = { tone: 'warning', at: server.id, text: `${added} It needs you to sign in: press Sign in and your browser opens its sign-in page.` }
+    } else if (found.kind === 'token') {
+      const given = (server.secretHeaders ?? []).length > 0
+      if (!given) store.put({ ...server, auth: 'token', secretHeaders: ['Authorization'] })
+      state.message = given
+        ? { tone: 'error', at: server.id, text: `${added} It refused the key you gave (HTTP 401). Check it under the keys below.` }
+        : { tone: 'warning', at: server.id, text: `${added} It needs a token: paste it under Authorization below.` }
+    } else if (found.kind === 'unreachable') {
+      state.message = { tone: 'error', at: server.id, text: `${added} Can’t connect: ${found.reason}.` }
+    } else {
+      await test(server)
+      if (state.message?.at === server.id && state.message.tone === 'success') state.message = { tone: 'success', at: server.id, text: `${added} Connected. ${state.message.text}` }
+    }
+  }
 
   switch (action.name) {
     case 'search':
@@ -435,12 +580,73 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     case 'cancelAdd':
       state.adding = undefined
       return
-    case 'custom':
-      state.custom = true
+    case 'pastePreview': {
+      const text = String(record.text ?? '')
+      try {
+        state.paste = { text, drafts: parsePaste(text) }
+      } catch (error) {
+        state.paste = { text, drafts: [] }
+        state.message = { tone: 'error', at: 'paste', text: errorText(error) }
+      }
       return
-    case 'cancelCustom':
-      state.custom = false
+    }
+    case 'pasteClear':
+      state.paste = undefined
+      state.pasteKey = (state.pasteKey ?? 0) + 1
       return
+    case 'pasteDetails': {
+      const draft = state.paste?.drafts[0]
+      if (!draft || state.paste!.drafts.length !== 1) return
+      try {
+        const name = String(record.name ?? '').trim()
+        if (!name) throw new Error('Give it a name')
+        const next: Draft = { ...draft, name }
+        if (typeof record.env === 'string') next.env = pairs(record.env, '=')
+        if (typeof record.headers === 'string') next.headers = pairs(record.headers, ':')
+        state.paste!.drafts = [next]
+      } catch (error) {
+        state.message = { tone: 'error', at: 'pasteDetails', text: errorText(error) }
+      }
+      return
+    }
+    case 'pasteAdd': {
+      const drafts = state.paste?.drafts ?? []
+      if (!drafts.length) return
+      const made = drafts.map((draft) => {
+        const one = serverFromDraft(draft, store.servers().map((s) => s.id), host.now())
+        store.put(one.server)
+        if (one.secrets.env || one.secrets.headers) store.setSecrets(one.server.id, one.secrets)
+        return one
+      })
+      state.paste = undefined
+      state.pasteKey = (state.pasteKey ?? 0) + 1
+      state.justAdded = made.map((one) => one.server.id)
+      const first = made[0]!
+      state.open = first.server.id
+      const unset = first.unset.length ? ` Set ${first.unset.join(', ')} under its keys.` : ''
+      const added = `${made.length === 1 ? 'Added.' : `Added ${made.length} servers.`}${unset}`
+      state.message = { tone: 'normal', at: first.server.id, text: `${added} ${OFF_NOTE}` }
+      host.refresh()
+      for (const one of made) {
+        const before: PageState['message'] = state.message
+        await settle(one.server, added)
+        // Only the first server's outcome is the message; the others show theirs on their rows.
+        if (one !== first) state.message = before
+      }
+      return
+    }
+    case 'install': {
+      const server = named(id)
+      if (!server || !deps.runtimes) return
+      // Returns at once; the row shows its progress and the page draws again as it goes.
+      void deps.runtimes.install(server).finally(() => host.refresh())
+      return
+    }
+    case 'recheck': {
+      const server = named(id)
+      if (server) await deps.runtimes?.recheck(server)
+      return
+    }
     case 'add': {
       const entry = state.adding && deps.catalog().find((e) => e.id === state.adding!.entry)
       if (!entry) return
@@ -452,35 +658,38 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         state.adding = undefined
         state.open = made.server.id
         state.message = { tone: 'normal', at: made.server.id, text: `Added. ${OFF_NOTE}` }
-        if (made.server.transport !== 'stdio' && made.server.auth !== 'oauth') await test(made.server)
+        await settle(made.server, 'Added.')
       } catch (error) {
         state.message = { tone: 'error', at: 'add', text: errorText(error) }
       }
       return
     }
-    case 'addCustom':
-      try {
-        const made = serverFromForm(record as Record<string, string>, store.servers().map((s) => s.id), host.now())
-        store.put(made.server)
-        store.setSecrets(made.server.id, made.secrets)
-        state.custom = false
-        state.open = made.server.id
-        state.message = { tone: 'normal', at: made.server.id, text: 'Added. Check what it runs, then turn it on.' }
-      } catch (error) {
-        state.message = { tone: 'error', at: 'custom', text: errorText(error) }
-      }
-      return
     case 'enable':
     case 'disable': {
       const server = named(id)
       if (!server) return
+      // A local server whose runtime is missing stays off, and says what it needs.
+      const runtime = action.name === 'enable' ? await deps.runtimes?.check(server) : undefined
+      if (runtime && runtime.state !== 'present') {
+        const info = runtimeOf(server.command!)
+        state.message = { tone: 'warning', at: server.id, text: runtime.state === 'installing' ? `${info.label} is still installing.` : `It needs ${info.label} first. Install it, then turn it on.` }
+        return
+      }
       await change(server, { enabled: action.name === 'enable' })
       if (action.name === 'enable' && !clients.tools(server.id).length && server.auth !== 'oauth') await test({ ...server, enabled: true })
       return
     }
     case 'test': {
       const server = named(id)
-      if (server) await test(server)
+      if (!server) return
+      await test(server)
+      // An own remote server that turns out to want a sign-in gets the Sign in button.
+      if (server.transport !== 'stdio' && !server.catalogId && server.auth !== 'oauth' && clients.status(server.id).state === 'needs-sign-in' && deps.detect) {
+        if ((await deps.detect(server)).kind === 'oauth') {
+          store.put({ ...server, auth: 'oauth' })
+          state.message = { tone: 'warning', at: server.id, text: 'It needs you to sign in: press Sign in and your browser opens its sign-in page.' }
+        }
+      }
       return
     }
     case 'stop':
@@ -567,7 +776,12 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         if (!server) return
         const given = Object.entries(record).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== '')
         const env = Object.fromEntries(given.filter(([name]) => server.secretEnv?.includes(name)).map(([n, v]) => [n, v.trim()]))
-        const headers = Object.fromEntries(given.filter(([name]) => server.secretHeaders?.includes(name)).map(([n, v]) => [n, v.trim()]))
+        // A bare token pasted for Authorization is sent as a Bearer one, as servers expect.
+        const headers = Object.fromEntries(
+          given
+            .filter(([name]) => server.secretHeaders?.includes(name))
+            .map(([n, v]) => [n, n.toLowerCase() === 'authorization' && !/\s/.test(v.trim()) ? `Bearer ${v.trim()}` : v.trim()]),
+        )
         const saved = store.secrets(server.id)
         store.setSecrets(server.id, { env: { ...saved.env, ...env }, headers: { ...saved.headers, ...headers } })
         if (clients.running(server.id)) await clients.reset(server.id)
