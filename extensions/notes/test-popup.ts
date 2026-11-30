@@ -14,10 +14,16 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
+// Each session's Kothar MCP token, newest last, so a test can call the notes tools as an agent would.
+const tokens: string[] = []
 const idle: Adapter = {
   id: 'idle',
+  kotharMcp: true,
   detect: async () => ({ installed: true, signedIn: true }),
-  start: () => ({ prompt() {}, interrupt() {}, respond() {}, close() {} }),
+  start: (_machine, options) => {
+    if (options.kotharMcp) tokens.push(options.kotharMcp.token)
+    return { prompt() {}, interrupt() {}, respond() {}, close() {} }
+  },
 }
 
 /** A core with only Notes and one space, "Shop": helpers to write notes, draw the popup, and act in it. */
@@ -61,7 +67,18 @@ export async function startNotes(options: { now?: () => number } = {}) {
     return last.view
   }
   const act = (name: string, value?: unknown) => panel({ action: { name, ...(value !== undefined && { value }) } })
-  return { garage, chatId, global, space, panel, act, notesDir: join(garage, 'chats', chatId, 'notes') }
+  const tool = async (name: string, args: object = {}) => {
+    handle({ type: 'chat.send', chatId, text: 'Go' })
+    const response = await fetch(`http://127.0.0.1:${kothar.port}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tokens.at(-1)}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    const { result } = JSON.parse(await response.text())
+    handle({ type: 'chat.interrupt', chatId })
+    return { isError: result.isError === true, text: result.content[0].text as string }
+  }
+  return { garage, chatId, global, space, panel, act, tool, notesDir: join(garage, 'chats', chatId, 'notes') }
 }
 
 /** Every node in a view, the view first. */
