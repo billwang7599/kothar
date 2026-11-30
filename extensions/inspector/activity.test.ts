@@ -5,7 +5,7 @@ import type { ActivityEvent, Extension, ExtensionHost, ExtensionView } from '@ko
 import { afterEach, describe, expect, it } from 'vitest'
 import { startCore } from '@kothar/core/main'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
-import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
+import type { Adapter, ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
 import { ACTIVITY_FILE, ACTIVITY_TEXT_DIR, keptOf, MAX_EVENTS, parseEvents, type StoredEvent } from './activity.ts'
@@ -38,19 +38,23 @@ const helper: Extension = {
   ],
 }
 
-async function core(script: FakeStep[] = [{ type: 'text.completed', text: 'Done' }], extensions: Extension[] = []) {
+async function core(
+  script: FakeStep[] = [{ type: 'text.completed', text: 'Done' }],
+  extensions: Extension[] = [],
+  wrap: (adapter: Adapter) => Adapter = (adapter) => adapter,
+) {
   helperHost = undefined
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-activity-')))
   const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   // With a model Kothar picks for summaries, so host.complete runs.
   const fake = createFakeAdapter(script, 0)
-  const adapter = { ...fake, detect: async (machine: Parameters<typeof fake.detect>[0]) => {
+  const adapter: Adapter = { ...fake, detect: async (machine: Parameters<typeof fake.detect>[0]) => {
     const found = await fake.detect(machine)
     return { ...found, models: [...(found.models ?? []), SUMMARY_MODEL] }
   } }
   const kothar = await startCore({
     env,
-    adapters: [adapter],
+    adapters: [wrap(adapter)],
     extensions: [createInspectorExtension(), helper, ...extensions],
     machine: sandboxingMachine,
   })
@@ -239,6 +243,47 @@ describe('Activity', () => {
     t.handle({ type: 'extension.panel.get', chatId: id, extension: 'inspector', panel: 'activity' })
     await until(() => titles(t.panel(id, 'activity')).includes('Something in the child'))
     expect(find(t.panel(id, 'activity'), (v) => v.type === 'text' && v.text.startsWith('Other · in Child · '))).toHaveLength(1)
+  })
+
+  it('drops quietly what a model call reports for a chat removed while it ran, such as a discarded worker', async () => {
+    // A one-shot call for the chat (a memory summary) is still running when the chat goes; it then reports usage and ends.
+    let finish: (() => void) | undefined
+    const t = await core(undefined, [], (adapter) => ({
+      ...adapter,
+      async complete(machine, options) {
+        await new Promise<void>((resolve) => (finish = resolve))
+        options.onUsage?.({ model: SUMMARY_MODEL, inputTokens: 10, outputTokens: 2 })
+        return adapter.complete!(machine, options)
+      },
+    }))
+    const id = t.create('Worker')
+    await t.send(id, 'Hello')
+    const call = t.host().complete({ chatId: id, system: 'Summarize.', prompt: 'Messages', timeoutMs: 1000 })
+    await until(() => finish !== undefined)
+    t.handle({ type: 'chat.delete', chatId: id })
+    finish!()
+    await call
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
+    // Nothing brings the chat's folder back, and the call isn't filed under no chat instead.
+    expect(existsSync(join(t.garage, 'chats', id))).toBe(false)
+    expect(t.events().filter((e) => e.kind === 'model')).toEqual([])
+  })
+
+  it('skips an event for a chat that is gone, though one may still reach it', async () => {
+    let inspector: Extension | undefined
+    const t = await core(undefined, [], undefined)
+    const id = t.create('Worker')
+    await t.send(id, 'Hello')
+    t.handle({ type: 'chat.delete', chatId: id })
+    inspector = createInspectorExtension()
+    const context = { host: t.host(), values: { keep: 50 } } as unknown as Parameters<NonNullable<Extension['onActivity']>>[1]
+    const event: ActivityEvent = { id: 'e1', at: new Date().toISOString(), chatId: id, kind: 'model', title: 'Late', by: { name: 'Kothar' } }
+    expect(() => inspector!.onActivity!(event, context)).not.toThrow()
+    expect(() =>
+      inspector!.onUsage!({ usage: { at: event.at, chatId: id, source: 'turn', turn: 't1', engine: 'fake', inputTokens: 1 }, chat: { id } } as never, context),
+    ).not.toThrow()
+    expect(existsSync(join(t.garage, 'chats', id))).toBe(false)
   })
 
   it('records nothing, and builds nothing, while the Inspector is off; and goes with the chat', async () => {

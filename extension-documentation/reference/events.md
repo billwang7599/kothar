@@ -253,7 +253,8 @@ List `readChats` in the manifest's `uses`: the sections hold the chat's messages
 
 `onActivity(event, context)` gets each thing Kothar or an extension does on its own, outside the agent's own tool calls
 (`ActivityEvent`), as it happens. It's what the Inspector's **Activity** tab lists. Like `onTurnSent`, Kothar builds
-nothing unless an extension that's on has this hook.
+nothing unless an extension that's on has this hook. An event for a chat that has been removed since (such as a model
+call that ends after its worker was discarded) is dropped, never delivered, as are its usage reports to `onUsage`.
 
 | `kind` | What it is | Emitted by |
 |---|---|---|

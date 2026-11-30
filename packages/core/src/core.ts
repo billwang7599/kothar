@@ -675,6 +675,9 @@ function assembleCore(options: {
   const recordUsage = (chat: Chat | undefined, reported: Usage, meta: Pick<UsageRecord, 'engine' | 'source' | 'turn' | 'extension'>) => {
     const usage = cleanUsage(reported)
     if (!usage) return
+    // A chat removed since the call began (a discarded worker): its folder and totals are gone, so the report is dropped
+    // rather than written into a folder that's no longer there, or handed to extensions that can't reach the chat.
+    if (chat && chats.get(chat.info.id) !== chat) return
     const record: UsageRecord = {
       at: now().toISOString(),
       ...(chat && { chatId: chat.info.id }),
@@ -724,7 +727,11 @@ function assembleCore(options: {
   // What Kothar and its extensions do on their own, for extensions that watch (onActivity), such as the Inspector.
   const activity = openActivity<Chat>({
     now,
-    chat: (chatId) => chats.get(chatId),
+    // Only chats extensions can reach (chatFor): a removed one, or one whose extension is off, has no Activity.
+    chat: (chatId) => {
+      const chat = chats.get(chatId)
+      return chat && shown(chat) ? chat : undefined
+    },
     watchers: (chat) => (quitting ? [] : watchersOf('onActivity', chat)),
     deliver: (extension, event) => callExtension(extension, () => extension.onActivity!(event, contextOf(extension))),
   })
@@ -1347,6 +1354,7 @@ function assembleCore(options: {
   // What a turn's session was sent, labelled (sent.ts), for each extension that watches (onTurnSent). Built only when
   // one does, so a turn costs nothing extra otherwise.
   const turnSent = (chat: Chat, input: SentInput) => {
+    if (chats.get(chat.info.id) !== chat) return
     const watchers = watchersOf('onTurnSent', chat)
     if (!watchers.length) return
     let sent: SentTurn
