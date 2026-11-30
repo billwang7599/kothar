@@ -1,6 +1,7 @@
 ---
-// The Wiki's header, matched to the homepage's nav (Nav.astro): the (K) mark (to the homepage), mono capital tabs,
-// GitHub and an ink Download button, plus Starlight's search and theme menu. Colours come from theme.css.
+// The Wiki's header, matched to the homepage's nav (Nav.astro): the (K) mark (to the homepage) and mono capital tabs
+// on the left, Starlight's search centred, its theme menu, GitHub and an ink Download button on the right.
+// Colours come from theme.css.
 import Search from 'virtual:starlight/components/Search'
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
 import { latestRelease, REPO } from '../lib/release'
@@ -9,11 +10,13 @@ const release = latestRelease()
 ---
 
 <div class="kh">
-  <a class="mark" href="/" aria-label="Kothar home">(K)</a>
-  <nav class="tabs" aria-label="Site">
-    <a href="/#features">Features</a>
-    <a href="/docs/" aria-current="page">Wiki</a>
-  </nav>
+  <div class="start">
+    <a class="mark" href="/" aria-label="Kothar home">(K)</a>
+    <nav class="tabs" aria-label="Site">
+      <a href="/#features">Features</a>
+      <a href="/docs/" aria-current="page">Wiki</a>
+    </nav>
+  </div>
   <div class="search print:hidden"><Search /></div>
   <div class="end print:hidden">
     <span class="theme"><ThemeSelect /></span>
@@ -23,11 +26,15 @@ const release = latestRelease()
 </div>
 
 <style>
-  .kh {
+  .kh,
+  .start {
     display: flex;
     align-items: center;
     gap: 28px;
     height: 100%;
+  }
+  .start {
+    min-width: 0;
   }
   .mark {
     flex: none;
@@ -98,17 +105,26 @@ const release = latestRelease()
     box-shadow: none;
     transition-duration: 150ms;
   }
+  /* Wide enough for the tabs: three columns, so the search sits mid-window; it narrows before the sides would overlap it. */
   @media (min-width: 50rem) {
+    .kh {
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) minmax(8rem, 22rem) minmax(max-content, 1fr);
+      gap: 24px;
+    }
     .tabs,
     .end {
       display: flex;
     }
-  }
-  @media (min-width: 72rem) {
     .search {
       margin-left: 0;
-      flex: 1;
       justify-content: center;
+    }
+    .search > :global(*) {
+      width: 100%;
+    }
+    .end {
+      justify-self: end;
     }
   }
 </style>

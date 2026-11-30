@@ -143,7 +143,9 @@ There is no separate Features page; `/features/` sends readers to `#features`.
   address (instant with reduced motion).
 - Under 640 px: the mark, Wiki and GitHub. Download is in the hero.
 - The Wiki's header (`StarlightHeader.astro`) matches it, with Starlight's search and theme menu added. There the
-  mark goes to the homepage, and its tabs are Features (`/#features`) and Wiki.
+  mark goes to the homepage, and its tabs are Features (`/#features`) and Wiki. From 50rem it's three columns: the
+  mark and tabs, the search centred in the window (it narrows before the sides would touch it), then the theme menu,
+  GitHub and Download. Below 50rem only the mark, the search icon and the menu button show.
 
 ### Buttons (`.btn` in site.css)
 
@@ -239,6 +241,8 @@ so. Keep that label.
   - The Wiki uses the browser's own smooth scroll (`theme.css`).
 - **Reduced motion:** the head script adds `html.still`. Nothing reveals or replays, the cards show their final
   frame, jumps are instant, and every transition is 0 ms. Check this in any new code.
+- **Panes keep their scroll:** the Wiki's sidebar (the menu on narrow screens) and its right-hand contents have
+  `overscroll-behavior: contain` (theme.css), so reaching their end never scrolls the page behind them.
 - **No overscroll:** `html, body { overscroll-behavior: none }`, in both site.css and theme.css. There's no
   rubber-band past the top or bottom of a page.
 

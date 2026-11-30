@@ -58,6 +58,12 @@ body {
     scroll-behavior: smooth;
   }
 }
+/* The sidebar (the menu on narrow screens) and the right-hand contents keep their scroll to themselves: reaching
+   their end doesn't start scrolling the page behind them. */
+.sidebar-pane,
+.right-sidebar {
+  overscroll-behavior: contain;
+}
 
 body {
   -webkit-font-smoothing: antialiased;
