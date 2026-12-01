@@ -314,6 +314,8 @@ export function createInspectorExtension(): Extension {
   let redraw: ReturnType<typeof setTimeout> | undefined
   const activityOf = (host: ExtensionHost, chatId: string | undefined) =>
     activityStore(chatId === undefined ? host.storage : host.chatStorage(chatId))
+  // A chat Kothar no longer keeps (removed, such as a finished worker), whose storage would throw "Unknown chat".
+  const gone = (host: ExtensionHost, chatId: string | undefined) => chatId !== undefined && !host.chat(chatId)
   const redrawSoon = (host: ExtensionHost) => {
     if (redraw || !watching.size) return
     redraw = setTimeout(() => {
@@ -385,7 +387,9 @@ export function createInspectorExtension(): Extension {
         integer: true,
       },
     ],
+    // A chat removed between an event and its delivery has no folder to keep it in: skipped, not an error.
     onActivity(event, { host, values }) {
+      if (gone(host, event.chatId)) return
       const store = activityOf(host, event.chatId)
       store.add(event)
       const key = event.chatId ?? ''
@@ -398,11 +402,12 @@ export function createInspectorExtension(): Extension {
     },
     // The engine's report of what a turn used goes with the turn it's for.
     onUsage({ usage, chat }, { host }) {
-      if (!chat || usage.source !== 'turn' || !usage.turn) return
+      if (!chat || usage.source !== 'turn' || !usage.turn || gone(host, chat.id)) return
       const { at: _at, engine: _engine, source: _source, chatId: _chatId, turn, extension: _extension, ...used } = usage
       if (storeOf(host, chat.id).addUsage(turn, used)) host.refresh(chat.id)
     },
     onTurnSent(sent, { host, values }) {
+      if (gone(host, sent.chat.id)) return
       storeOf(host, sent.chat.id).add(sent, keepOf(values))
       host.refresh(sent.chat.id)
     },

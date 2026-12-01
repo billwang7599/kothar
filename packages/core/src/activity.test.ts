@@ -29,6 +29,10 @@ describe('the activity stream', () => {
     activity.emit(undefined, () => ({ kind: 'account', title: 'Switched' }))
     expect(got[1]).toMatchObject({ by: { name: 'Kothar' } })
     expect(got[1]!.chatId).toBeUndefined()
+    // A chat that's gone (a removed worker) gets nothing, and nothing is filed under no chat in its place.
+    activity.emit('gone', () => (built++, { kind: 'model', title: 'Late' }))
+    expect(got).toHaveLength(2)
+    expect(built).toBe(0)
   })
 
   it('checks an extension’s own event', () => {

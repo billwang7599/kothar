@@ -29,8 +29,10 @@ export function openActivity<C extends ActivityChat>(deps: ActivityDeps<C>) {
   const watchersFor = (chatId: string | undefined) => deps.watchers(chatId === undefined ? undefined : deps.chat(chatId))
   // Whether anyone would get an event for the chat: emitters check before they build anything costly.
   const listening = (chatId?: string) => watchersFor(chatId).length > 0
-  // build runs only when someone watches.
+  // build runs only when someone watches. An event for a chat that's gone (a worker removed while a model call for it
+  // ran) is dropped: its Activity went with its folder, and filed under no chat it would read as Kothar's own.
   const emit = (chatId: string | undefined, build: () => ActivityEmit) => {
+    if (chatId !== undefined && !deps.chat(chatId)) return
     const watchers = watchersFor(chatId)
     if (!watchers.length) return
     let input: ActivityEmit
