@@ -1,6 +1,6 @@
 ---
 title: Engines
-description: Turn on Claude Code, Codex, OpenCode, pi or any ACP agent, sign in, and manage accounts.
+description: Turn on Claude Code, Codex, OpenCode, pi, Gemini CLI or any ACP agent, sign in, and manage accounts.
 ---
 
 An **engine** is a coding-agent CLI that Kothar drives in the background. Kothar never opens an engine's own terminal
@@ -12,6 +12,7 @@ UI. You do everything in Kothar.
 | **Codex** | Reports tokens, not cost. |
 | **OpenCode** | Runs with providers and API keys you add in Kothar. Reports tokens and cost. |
 | **pi** | Never asks before running a tool, so only the sandbox limits it. Reports tokens and cost. |
+| **Gemini CLI** | Asks before edits, commands and extension tools. Uses the sign-in you made with `gemini` in a terminal (Google, `GEMINI_API_KEY` or Vertex AI). Reports no usage. |
 | **Any ACP agent** | Any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), added by you. |
 
 ## Turn an engine on
@@ -33,6 +34,21 @@ Each chat picks its engine, model and thinking level from its header and message
 Each message starts a fresh engine session. Kothar gives it what it needs: the chat's memory, its context and the tools
 of the extensions that are on. Sessions start clean, so your engine's own plugins, hooks and personal MCP servers
 aren't loaded. Add MCP servers in Kothar instead (see [Extensions](/docs/extensions/)).
+
+### Gemini CLI
+
+Kothar runs `gemini --acp` with a Gemini home folder of its own for each session, so nothing from `~/.gemini` loads
+except your sign-in: no settings, extensions, skills, hooks, `GEMINI.md` files or saved chats. A project's own
+`GEMINI.md` and `AGENTS.md` aren't read either. Kothar's instructions go at the end of Gemini's system prompt.
+
+- **Signing in:** run `gemini` in a terminal once and sign in, or set `GEMINI_API_KEY`. If Gemini refuses the sign-in,
+  **Settings → Engines** shows Gemini's own reason. Google no longer lets some personal Google accounts use Gemini
+  CLI; an API key from Google AI Studio still works.
+- **Models:** the ones your account offers, including Gemini's two **Auto** choices. Gemini CLI has no thinking
+  levels to pick.
+- **Accounts:** Kothar can't keep more than one Gemini account. Gemini keeps one Google sign-in for the whole Mac.
+- **Usage limits:** a used-up quota, or a rate limit Gemini gives up retrying, shows as a usage limit, the same as
+  on the other engines.
 
 ## Accounts
 

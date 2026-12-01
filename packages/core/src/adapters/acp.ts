@@ -471,7 +471,8 @@ export type AcpProbe = {
   models: string[]
   current?: string
   efforts: string[]
-  // The agent wants a sign-in first (session/new failed with auth_required), and the ways it offers.
+  // The agent wants a sign-in first (session/new failed with auth_required), and the ways it offers. error then holds
+  // what the agent said.
   needsAuth?: string[]
   // Why the probe failed, if it did for another reason.
   error?: string
@@ -516,7 +517,7 @@ export function probeAcp(proc: EngineProcess, cwd: string, timeoutMs: number): P
   }
   return Promise.race([run(), exited, timeout])
     .catch((error): AcpProbe => {
-      if (lastCode === AUTH_REQUIRED) return { models: [], efforts: [], needsAuth: authMethods }
+      if (lastCode === AUTH_REQUIRED) return { models: [], efforts: [], needsAuth: authMethods, error: messageOf(error) }
       return { models: [], efforts: [], error: messageOf(error) }
     })
     .finally(() => {

@@ -23,8 +23,8 @@ import { CORE_ROLES, type ModelRoles } from './model-roles.ts'
 // summary runs on. Adapters only say what they offer (EngineStatus) and run what they're handed (SessionOptions). The
 // Kothar MCP server and the UI never choose: they name a role at most, and the UI shows the Run the core sends.
 
-// Each engine's cheap model, newest first: Claude's Haikus, then Codex's Lunas.
-export const SUMMARY_MODELS = ['claude-haiku-5-5', 'claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna']
+// Each engine's cheap model, newest first: Claude's Haikus, then Codex's Lunas, then Gemini's Flash-Lite.
+export const SUMMARY_MODELS = ['claude-haiku-5-5', 'claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna', 'gemini-2.5-flash-lite']
 
 // setup: the setup the chat uses, if any. Its model comes after the chat's own pick and before the list; its thinking
 // level after the chat's own and before the row's.
