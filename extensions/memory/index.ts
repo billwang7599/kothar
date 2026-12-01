@@ -36,7 +36,7 @@ export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's m
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
-// Its prompts (Settings → Extensions → Memory → Prompts).
+// Its prompts (Settings → Extensions → Memory Tree → Prompts).
 export const PROMPTS = [
   { id: 'rolling', label: 'How to read the memory (Rolling summary)', text: ROLLING_INSTRUCTIONS, where: 'instructions' },
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
@@ -60,7 +60,8 @@ export const PROMPTS = [
 ] as const satisfies Extension['prompts']
 const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) => prompt.id === id)!.text
 
-const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'tree' ? 'tree' : 'rolling')
+// Summary tree is the default; a saved 'rolling' keeps the rolling summary.
+const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
 
 // Draws the chat's General tab line again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
@@ -261,16 +262,16 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'mode',
         label: 'Older messages',
         description:
-          'How a chat remembers what no longer fits in full. Rolling summary (the default): one summary of everything ' +
-          'older than the latest messages, rewritten as they leave; few summary calls. Summary tree: a line per ' +
-          'message and per block, finer toward the present, which agents can zoom into; more detail, many more summary ' +
+          'How a chat remembers what no longer fits in full. Summary tree (the default): a line per message and per ' +
+          'block, finer toward the present, which agents can zoom into; more detail, many more summary calls. Rolling ' +
+          'summary: one summary of everything older than the latest messages, rewritten as they leave; few summary ' +
           'calls.',
         type: 'select',
         options: [
-          { value: 'rolling', label: 'Rolling summary' },
           { value: 'tree', label: 'Summary tree (zoomable)' },
+          { value: 'rolling', label: 'Rolling summary' },
         ],
-        default: 'rolling',
+        default: 'tree',
       },
     ],
     tools: [
