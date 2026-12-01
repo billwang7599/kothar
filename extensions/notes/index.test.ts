@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
@@ -295,11 +295,14 @@ it('lists notes by search, and opens one in the editor', async () => {
   await tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays' })
   await tool(app, 'write_note', { name: 'Style', body: 'Short words', scope: 'global' })
   const all = JSON.stringify(await panel(app))
+  // The space's own notes; Global is a folder of its own, one up.
   expect(all).toContain('"label":"Deploys"')
-  expect(all).toContain('"label":"Style"')
-  // The first look opens the note edited last, without taking the keyboard.
-  expect(all).toContain('"key":"global:style.md","label":"Style","selected":true')
+  expect(all).not.toContain('"label":"Style"')
+  // The first look opens the note edited last in this folder, without taking the keyboard.
+  expect(all).toContain(`"key":"${app}:deploys.md","label":"Deploys","selected":true`)
   expect(all).toContain('"autofocus":false')
+  expect(JSON.stringify(await panel(app, { name: 'place', value: 'global' }))).toContain('"label":"Style"')
+  await panel(app, { name: 'place', value: app })
   await panel(app, { name: 'open', value: `${app}:deploys.md` })
   const found = JSON.stringify(await panel(app, { name: 'search', value: 'friday' }))
   expect(found).toContain('"label":"Deploys"')
@@ -441,10 +444,13 @@ it('shows notes changed outside Kothar in an open popup', async () => {
   writeFileSync(join(dir, 'deploys.md'), noteText('Deploys', 'Shipping', 'ship on Fridays'))
   await until(() => shows('ship on Fridays'))
 
+  // A global note shows in the Global folder (and pinned ones in the space's too).
+  await panel(app, { name: 'place', value: 'global' })
   const global = join(garage, 'extensions', 'notes')
   mkdirSync(global, { recursive: true })
   writeFileSync(join(global, 'style.md'), noteText('Style', '', 'short'))
   await until(() => shows('"label":"Style"'))
+  await panel(app, { name: 'place', value: app })
 
   rmSync(join(dir, 'deploys.md'))
   await until(() => {
@@ -532,19 +538,21 @@ it('filters the list by tag, from the tag row or a #tag clicked in the editor', 
   await tool(app, 'write_note', { name: 'Deploys', body: 'Ship #ops #todo' })
   await tool(app, 'write_note', { name: 'Style', body: 'Short #writing', scope: 'global' })
   const all = JSON.stringify(await panel(app))
-  // Each tag is just its name; how many notes have it shows on hover.
-  for (const tag of ['#ops', '#todo', '#writing']) expect(all).toContain(`"label":"${tag}"`)
+  // Each tag is just its name; how many notes have it shows on hover. A folder's tags only: #writing is Global's.
+  for (const tag of ['#ops', '#todo']) expect(all).toContain(`"label":"${tag}"`)
+  expect(all).not.toContain('"label":"#writing"')
   expect(all).toContain('"type":"segmented","label":"Show notes tagged","value":"","action":"tag","options":[{"value":"","label":"All"},{"value":"ops","label":"#ops","hint":"1 note"}')
   await panel(app, { name: 'open', value: `${app}:deploys.md` })
   const ops = JSON.stringify(await panel(app, { name: 'tag', value: 'ops' }))
   expect(ops).toContain('"label":"Deploys"')
   expect(ops).not.toContain('"label":"Style"')
   expect(ops).toContain('"type":"segmented","label":"Show notes tagged","value":"ops"')
-  expect(JSON.stringify(await panel(app, { name: 'tag', value: '' }))).toContain('"label":"Style"')
+  expect(JSON.stringify(await panel(app, { name: 'tag', value: '' }))).toContain('"label":"Deploys"')
   // A tag no note has any more stops filtering.
+  await panel(app, { name: 'place', value: 'global' })
   await panel(app, { name: 'tag', value: 'writing' })
   await tool(app, 'write_note', { name: 'Style', body: 'Short', scope: 'global' })
-  expect(JSON.stringify(await panel(app))).toContain('"label":"Deploys"')
+  expect(JSON.stringify(await panel(app))).toContain('"label":"Style"')
 })
 
 it("adds a note to the space's context from the popup, pasted into its next prompts", async () => {
@@ -945,4 +953,107 @@ it('keeps the popup quiet: New note and Today and a ⋯ menu for the rest, a not
     '—',
     'Delete',
   ])
+})
+
+describe('note folders', () => {
+  const crumbs = (view: ExtensionView) => {
+    const found = JSON.stringify(view).match(/"type":"breadcrumb","label":"Note folders","items":(\[.*?\])(,"up":\{[^}]*\})?\}/)
+    return found ? (JSON.parse(found[1]!) as { label: string }[]).map((i) => i.label) : []
+  }
+  const list = (view: ExtensionView, label: string) => {
+    const found: { key: string; label: string; detail?: string; badges?: unknown }[] = []
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return
+      const n = node as { type?: string; label?: string; items?: typeof found }
+      if (n.type === 'list' && n.label === label) found.push(...n.items!)
+      for (const child of Object.values(node)) walk(child)
+    }
+    walk(view)
+    return found
+  }
+
+  async function threeFolders() {
+    const t = await start()
+    const app = t.create('App')
+    const docs = t.create('Docs')
+    await t.tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays' })
+    await t.tool(docs, 'write_note', { name: 'Glossary', body: 'See [[Tone]]' })
+    await t.tool(docs, 'write_note', { name: 'Tone', body: 'Plain words' })
+    await t.tool(app, 'write_note', { name: 'Style', body: 'Short words', scope: 'global' })
+    return { ...t, app, docs }
+  }
+
+  it('opens on this space, a worker’s too, and in Home at All', async () => {
+    const { app, panel, tool, sessions } = await threeFolders()
+    let view = await panel(app)
+    expect(crumbs(view)).toEqual(['All', 'App'])
+    expect(list(view, 'This space').map((i) => i.label)).toEqual(['Deploys'])
+    expect(JSON.stringify(view)).toContain('"up":{"name":"place","value":"all"}')
+
+    const spawned = await tool(app, 'spawn_worker', { task: 'Look' })
+    await until(() => sessions.at(-1)!.prompt === 'Look')
+    const worker = JSON.parse(spawned.text).chatId as string
+    expect(crumbs(await panel(worker))).toEqual(['All', 'App'])
+
+    view = await panel('main')
+    expect(crumbs(view)).toEqual(['All'])
+    expect(JSON.stringify(view)).not.toContain('"up":')
+  })
+
+  it('goes up to All: Global and every space as folders, with their counts, this space first', async () => {
+    const { app, panel } = await threeFolders()
+    const view = await panel(app, { name: 'place', value: 'all' })
+    expect(crumbs(view)).toEqual(['All'])
+    const folders = list(view, 'Folders')
+    expect(folders.map((f) => `${f.label}: ${f.detail?.split(' · ')[0]}`)).toEqual(['Global: 1 note', 'App: 1 note', 'Docs: 2 notes'])
+    expect(folders[1]).toMatchObject({ badges: [{ text: 'This space' }] })
+    expect(folders[2]).toMatchObject({ key: expect.any(String) })
+  })
+
+  it('opens another space’s folder to read and write, its links resolving there', async () => {
+    const { garage, app, docs, panel } = await threeFolders()
+    let view = await panel(app, { name: 'place', value: docs })
+    expect(crumbs(view)).toEqual(['All', 'Docs'])
+    expect(list(view, 'Docs').map((i) => i.label).sort()).toEqual(['Glossary', 'Tone'])
+    // A new note there goes into that space.
+    await panel(app, { name: 'create', value: { name: 'Voice', scope: 'space' } })
+    expect(existsSync(join(garage, 'chats', docs, 'notes', 'voice.md'))).toBe(true)
+    expect(existsSync(join(garage, 'chats', app, 'notes', 'voice.md'))).toBe(false)
+    // A [[link]] in one of its notes opens its own note.
+    await panel(app, { name: 'open', value: `${docs}:glossary.md` })
+    view = await panel(app, { name: 'link', value: 'Tone' })
+    expect(JSON.stringify(view)).toContain('"text":"Plain words\\n"')
+    // Writing there saves to that space.
+    await panel(app, { name: 'write', value: 'Plain, short words' })
+    expect(readFileSync(join(garage, 'chats', docs, 'notes', 'tone.md'), 'utf8')).toContain('Plain, short words')
+  })
+
+  it('searches this folder on a folder, and every folder at All, saying where each is', async () => {
+    const { app, panel } = await threeFolders()
+    let view = await panel(app, { name: 'search', value: 'words' })
+    expect(list(view, 'This space')).toEqual([])
+    await panel(app, { name: 'place', value: 'all' })
+    view = await panel(app, { name: 'search', value: 'words' })
+    expect(list(view, 'Every folder').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`).sort()).toEqual(['Style: Global', 'Tone: Docs'])
+    // Opening one goes to its folder.
+    const tone = list(view, 'Every folder').find((i) => i.label === 'Tone')!
+    view = await panel(app, { name: 'open', value: tone.key })
+    expect(crumbs(view)).toEqual(['All', 'Docs'])
+    expect(JSON.stringify(view)).toContain('"type":"editor"')
+  })
+
+  it('keeps pinned global notes on top in a space’s folder, and starts each opening on this space again', async () => {
+    const { app, docs, panel, handle, views } = await threeFolders()
+    await panel(app, { name: 'place', value: 'global' })
+    await panel(app, { name: 'pin', value: 'global:style.md' })
+    await panel(app, { name: 'place', value: docs })
+    const seen = views(app).length
+    handle({ type: 'extension.panel.get', chatId: app, extension: 'notes', panel: 'notes', opened: true } as ClientMessage)
+    await until(() => views(app).length > seen)
+    const last = views(app).at(-1)
+    const view = last?.type === 'extension.panel' ? last.view! : (undefined as never)
+    expect(crumbs(view)).toEqual(['All', 'App'])
+    expect(list(view, 'Pinned').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`)).toEqual(['Style: Global'])
+    expect(list(view, 'This space').map((i) => i.label)).toEqual(['Deploys'])
+  })
 })

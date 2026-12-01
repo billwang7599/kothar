@@ -258,9 +258,11 @@ Use a `breadcrumb` for a popup that browses places one level deep, such as one s
 space as a folder. Open on the place the user is in, and let **All** (or ← and Backspace / ⌘↑) go up:
 
 ```ts
-{
+import type { ExtensionView } from '@kothar/extension-api'
+
+const path: ExtensionView = {
   type: 'breadcrumb',
-  label: 'Notes folders',
+  label: 'Note folders',
   items: [{ label: 'All', action: { name: 'folder', value: null } }, { label: 'Kothar' }],
   up: { name: 'folder', value: null },
 }
