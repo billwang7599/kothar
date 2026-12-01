@@ -1,6 +1,24 @@
 import { join } from 'node:path'
-import type { Adapter, EngineStatus, EngineToolSpec, Sandbox, SessionOptions, ToolKind } from '../shared.ts'
-import { acpStdioServer, kindOfAcp, probeAcp, startAcpSession, type AcpMcpServer, type AcpToolCall } from './acp.ts'
+import type {
+  AccountStatus,
+  Adapter,
+  EngineEvent,
+  EngineStatus,
+  EngineToolSpec,
+  Machine,
+  Sandbox,
+  SessionOptions,
+  ToolKind,
+} from '../shared.ts'
+import {
+  acpStdioServer,
+  kindOfAcp,
+  probeAcp,
+  startAcpSession,
+  type AcpMcpServer,
+  type AcpProbe,
+  type AcpToolCall,
+} from './acp.ts'
 import type { EngineErrors } from './error-kind.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 
@@ -34,11 +52,23 @@ import { processUserEnv, type UserEnv } from './user-env.ts'
 // gemini-credentials.json (encrypted) or oauth_creds.json (older versions) where there's no keychain; those files are
 // linked in. Which way the user signs in (security.auth.selectedType in ~/.gemini/settings.json) is copied; without
 // one, Gemini uses GEMINI_API_KEY. Vertex AI and API keys come from the environment as Gemini reads them.
+//
+// API-key accounts (Settings → Engines → Accounts → Add API key): Google stopped taking Gemini CLI's personal Google
+// sign-in (selectedType oauth-personal: "This client is no longer supported for Gemini Code Assist for individuals…
+// migrate to Antigravity"), so a key from AI Studio is how a personal account keeps using Gemini CLI. The core keeps
+// the key (accounts.ts, an api-key file) and hands it to each run, which gets it as GEMINI_API_KEY and, in Kothar's
+// system settings, selectedType gemini-api-key (API_KEY_AUTH). System settings outrank ~/.gemini's, so the copied
+// oauth-personal can't win over the key. With no key account active (the Default account), the user's own sign-in,
+// Vertex AI or environment key is used as before. Kothar can't run Google's sign-in itself, so Gemini offers no
+// "Sign in…" for new accounts, only keys.
 
 export const GEMINI_ERRORS: EngineErrors = {
   // Gemini's and Google's words for a used-up quota: a Google sign-in's ("You have exhausted your capacity on this
   // model"), an API key's ("You exceeded your current quota", RESOURCE_EXHAUSTED).
   limit: /exhausted your capacity|exceeded your current quota|quota exceeded|resource[_ ]exhausted/i,
+  // A refused sign-in is neither a limit nor the connection: it's for the user to fix (AUTH_HINT), not to wait out.
+  notLimit: /no longer supported for gemini code assist|migrate to antigravity/i,
+  notNetwork: /no longer supported for gemini code assist|migrate to antigravity/i,
 }
 
 // What Kothar calls the run's context file: a name no project's files go by, so no GEMINI.md, AGENTS.md or the like loads.
@@ -89,6 +119,31 @@ export const GEMINI_MODELS = [
 
 const PROBE_TIMEOUT_MS = 30_000
 
+// Gemini CLI 0.35's name for signing in with a Gemini API key (AuthType.USE_GEMINI in gemini-cli-core's
+// dist/src/core/contentGenerator.js), a value of security.auth.selectedType.
+export const API_KEY_AUTH = 'gemini-api-key'
+
+// What to do when Gemini won't sign in, added to its own words.
+export const AUTH_HINT =
+  'Add a Gemini API key from aistudio.google.com/apikey in Settings → Engines → Accounts, or use Antigravity CLI ' +
+  'for a personal Google account.'
+
+// Gemini's and Google's words for a sign-in that doesn't work: Google refusing a personal account's sign-in, ACP's
+// "Authentication required", a missing or rejected key (acpClient.js, auth.js, validateNonInterActiveAuth.js), no
+// sign-in chosen at all.
+const AUTH_TROUBLE = new RegExp(
+  [
+    'no longer supported for gemini code assist|migrate to antigravity|authentication required',
+    'api key (?:is )?(?:missing|not valid|invalid|not configured)|api_key_invalid',
+    'you must specify the gemini_api_key|please set an auth method',
+  ].join('|'),
+  'i',
+)
+
+/** Gemini's error, with what to do when it's about signing in. */
+export const withAuthHint = (error: string) =>
+  AUTH_TROUBLE.test(error) && !error.includes('aistudio.google.com') ? `${error.trim()} ${AUTH_HINT}` : error
+
 // The run's own Gemini home and system settings, made on the machine that runs Gemini, with the user's login linked
 // in. Arguments go to gemini; KOTHAR_GEMINI_* carry what goes in the files (on the environment, never in `ps`).
 export const LAUNCH = `dir=$(mktemp -d "\${TMPDIR:-/tmp}/kothar-gemini.XXXXXX") || exit
@@ -112,11 +167,12 @@ gemini --policy "$dir/kothar.toml" "$@"`
 // No MCP server at all would leave mcp.allowed empty, which Gemini reads as "every server": this name matches none.
 const NO_SERVER = 'kothar-none'
 
-type SettingsOptions = { servers?: string[]; exclude?: string[] }
+type SettingsOptions = { servers?: string[]; exclude?: string[]; apiKey?: boolean }
 
-/** Kothar's system settings for a Gemini run. */
-export function geminiSettings({ servers = [], exclude = [] }: SettingsOptions) {
+/** Kothar's system settings for a Gemini run. apiKey: it signs in with GEMINI_API_KEY, whatever ~/.gemini says. */
+export function geminiSettings({ servers = [], exclude = [], apiKey = false }: SettingsOptions) {
   return {
+    ...(apiKey && { security: { auth: { selectedType: API_KEY_AUTH } } }),
     general: {
       enableAutoUpdate: false,
       enableAutoUpdateNotification: false,
@@ -145,13 +201,18 @@ export function geminiPolicy(askServers: string[]) {
     .join('\n')
 }
 
-type LaunchOptions = { settings: object; instructions?: string; policy?: string; system?: string }
-const launchEnv = ({ settings, instructions = '', policy = '', system }: LaunchOptions): Record<string, string> => ({
-  KOTHAR_GEMINI_SETTINGS: JSON.stringify(settings),
-  KOTHAR_GEMINI_INSTRUCTIONS: instructions,
-  KOTHAR_GEMINI_POLICY: policy,
-  ...(system !== undefined && { KOTHAR_GEMINI_SYSTEM: system }),
-})
+// apiKey: an API-key account's key, for Gemini to read as GEMINI_API_KEY (on the environment, never in `ps`).
+type LaunchOptions = { settings: object; instructions?: string; policy?: string; system?: string; apiKey?: string }
+export const launchEnv = (options: LaunchOptions): Record<string, string> => {
+  const { settings, instructions = '', policy = '', system, apiKey } = options
+  return {
+    ...(apiKey && { GEMINI_API_KEY: apiKey }),
+    KOTHAR_GEMINI_SETTINGS: JSON.stringify(settings),
+    KOTHAR_GEMINI_INSTRUCTIONS: instructions,
+    KOTHAR_GEMINI_POLICY: policy,
+    ...(system !== undefined && { KOTHAR_GEMINI_SYSTEM: system }),
+  }
+}
 
 // Gemini refreshes a Google sign-in where it keeps it: the keychain, or the linked files in ~/.gemini.
 function jailed(user: UserEnv, sandbox: Sandbox): Sandbox {
@@ -232,7 +293,31 @@ export function parseJsonOutput(stdout: string): { response?: string; error?: st
   return { ...(typeof parsed.response === 'string' && { response: parsed.response }), ...(error && { error }) }
 }
 
+// A turn's or session's error, with what to do when it's about signing in.
+const hinted = (event: EngineEvent): EngineEvent =>
+  (event.type === 'turn.completed' || event.type === 'session.ended') && event.error
+    ? { ...event, error: withAuthHint(event.error) }
+    : event
+
 export function createGemini(user: UserEnv = processUserEnv()): Adapter {
+  // ACP has no way to list models or check a sign-in without a session: a throwaway one, with no prompt, says both.
+  // Detection and the Default account's status both ask at startup, so they share one probe while it runs.
+  let probing: Promise<AcpProbe> | undefined
+  const probe = (machine: Machine) => {
+    if (probing) return probing
+    const env = launchEnv({ settings: geminiSettings({}) })
+    const cwd = user.home
+    const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'gemini', '--acp'], { cwd, env })
+    probing = probeAcp(proc, cwd, PROBE_TIMEOUT_MS).finally(() => (probing = undefined))
+    return probing
+  }
+  // Why Gemini's own sign-in can't be used, and what to do: with Gemini's reason when it gave one, such as Google no
+  // longer taking a personal account's sign-in.
+  const signedOutReason = (found: AcpProbe) => {
+    const reason = found.error && !/^authentication required\.?$/i.test(found.error) ? found.error : undefined
+    return reason ? withAuthHint(reason) : `Not signed in: run gemini in a terminal and sign in. ${AUTH_HINT}`
+  }
+
   return {
     id: 'gemini',
     name: 'Gemini CLI',
@@ -245,46 +330,55 @@ export function createGemini(user: UserEnv = processUserEnv()): Adapter {
       const version = await machine.run('gemini', ['--version'], { cwd: '/' }).catch(() => null)
       if (version?.code !== 0) return { installed: false, signedIn: false }
       const detail = version.stdout.trim()
-      // ACP has no way to list models or check a sign-in without a session: a throwaway one, with no prompt, says both.
-      const env = launchEnv({ settings: geminiSettings({}) })
-      const cwd = user.home
-      const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'gemini', '--acp'], { cwd, env })
-      const probe = await probeAcp(proc, cwd, PROBE_TIMEOUT_MS)
-      const models = probe.models.length ? probe.models : GEMINI_MODELS
+      // Gemini's own sign-in (the Default account). An active API-key account is signed in whatever this says: the UI
+      // reads the active account's state over the engine's.
+      const found = await probe(machine)
+      const models = found.models.length ? found.models : GEMINI_MODELS
       const status: EngineStatus = {
         installed: true,
-        signedIn: !probe.needsAuth && !probe.error,
+        signedIn: !found.needsAuth && !found.error,
         detail,
         models,
-        defaultModel: probe.current && models.includes(probe.current) ? probe.current : models[0],
+        defaultModel: found.current && models.includes(found.current) ? found.current : models[0],
       }
-      // Gemini's own reason when it has one, such as Google no longer taking a personal account's sign-in.
-      if (probe.needsAuth) {
-        const reason = probe.error && !/^authentication required\.?$/i.test(probe.error) ? probe.error : undefined
-        return { ...status, detail: reason ?? 'Run gemini in a terminal and sign in first' }
-      }
-      if (probe.error) return { ...status, detail: `${detail}: ${probe.error}` }
+      if (found.needsAuth) return { ...status, detail: signedOutReason(found) }
+      if (found.error) return { ...status, detail: `${detail}: ${withAuthHint(found.error)}` }
       return status
+    },
+
+    accounts: {
+      // Only the Default account (Gemini's own sign-in) asks Gemini: the core checks a key account's saved key itself.
+      async status(machine, accountDir): Promise<AccountStatus> {
+        if (accountDir) return { signedIn: false }
+        const found = await probe(machine)
+        if (found.needsAuth) return { signedIn: false, note: signedOutReason(found) }
+        return { signedIn: !found.error }
+      },
+      // A key account keeps nothing but its key, which the core removes with the account's folder.
+      async logout() {},
+      apiKeys: true,
     },
 
     // One reply, no tools: `gemini --output-format json` with the prompt on stdin, and Kothar's system prompt in place
     // of Gemini's (GEMINI_SYSTEM_MD).
-    async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, sandbox }) {
+    async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, sandbox, apiKey }) {
       const text = schema
         ? `${system}\n\nReply with only JSON that matches this JSON Schema:\n${JSON.stringify(schema)}`
         : system
-      const env = launchEnv({ settings: geminiSettings({ exclude: GEMINI_TOOLS.map((t) => t.name) }), system: text })
+      const settings = geminiSettings({ exclude: GEMINI_TOOLS.map((t) => t.name), apiKey: apiKey !== undefined })
+      const env = launchEnv({ settings, system: text, apiKey })
       const args = ['-c', LAUNCH, 'gemini', '--output-format', 'json', '--model', model]
       const options = { cwd, env, input: prompt, timeoutMs, ...(sandbox && { sandbox: jailed(user, sandbox) }) }
       const { code, stdout, stderr } = await machine.run('/bin/sh', args, options)
       const { response, error } = parseJsonOutput(stdout)
-      if (error) throw new Error(error)
-      if (code !== 0 || response === undefined) throw new Error(stderr.trim() || `Gemini CLI exited with code ${code}`)
+      if (error) throw new Error(withAuthHint(error))
+      if (code !== 0 || response === undefined)
+        throw new Error(withAuthHint(stderr.trim() || `Gemini CLI exited with code ${code}`))
       return response
     },
 
     start(machine, options, emit) {
-      const { cwd, instructions, kotharMcp, mcpServers = [], extraDirs = [], model, sandbox } = options
+      const { cwd, instructions, kotharMcp, mcpServers = [], extraDirs = [], model, sandbox, apiKey } = options
       const servers: AcpMcpServer[] = []
       if (kotharMcp) {
         // In session/new, on Gemini's stdin, so the token stays out of `ps`.
@@ -295,14 +389,14 @@ export function createGemini(user: UserEnv = processUserEnv()): Adapter {
         servers.push(acpStdioServer({ ...server, ...absolute(server.command, server.args ?? []) }))
       }
       const names = servers.map((s) => s.name)
-      const settings = geminiSettings({ servers: names, exclude: excludedTools(options) })
+      const settings = geminiSettings({ servers: names, exclude: excludedTools(options), apiKey: apiKey !== undefined })
       const policy = geminiPolicy(mcpServers.filter((s) => !s.allowTools).map((s) => s.name))
       const args = ['-c', LAUNCH, 'gemini', '--acp']
       // Gemini's file tools work only in the workspace: the chat's folder and these.
       if (extraDirs.length) args.push('--include-directories', extraDirs.join(','))
       // Gemini's read-only mode (plan): edits and commands are denied before anyone is asked.
       if (options.readOnly) args.push('--approval-mode', 'plan')
-      const env = launchEnv({ settings, instructions, policy })
+      const env = launchEnv({ settings, instructions, policy, apiKey })
       const proc = machine.spawn('/bin/sh', args, { cwd, env, ...(sandbox && { sandbox: jailed(user, sandbox) }) })
       return startAcpSession(
         proc,
@@ -313,7 +407,7 @@ export function createGemini(user: UserEnv = processUserEnv()): Adapter {
           if (event.type === 'turn.completed' && event.errorKind === 'rate_limit' && event.error) {
             emit({ type: 'limit.reached', message: event.error })
           }
-          emit(event)
+          emit(hinted(event))
         },
       )
     },

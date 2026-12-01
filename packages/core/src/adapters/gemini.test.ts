@@ -6,6 +6,8 @@ import { localMachine } from '../machine.ts'
 import { type EngineEvent, type SessionOptions } from '../shared.ts'
 import { errorKindOf } from './error-kind.ts'
 import {
+  API_KEY_AUTH,
+  AUTH_HINT,
   CONTEXT_FILE,
   GEMINI_ERRORS,
   GEMINI_MODELS,
@@ -15,6 +17,7 @@ import {
   gemini,
   geminiPolicy,
   parseJsonOutput,
+  withAuthHint,
 } from './gemini.ts'
 import { fakeMachine } from './test-machine.ts'
 
@@ -334,7 +337,10 @@ describe('Gemini CLI detection', () => {
     fake.stdout(INITIALIZED)
     await tick()
     fake.stdout(line({ jsonrpc: '2.0', id: 2, error: { code: -32000, message: INELIGIBLE } }))
-    expect(await detected).toMatchObject({ installed: true, signedIn: false, detail: INELIGIBLE, models: GEMINI_MODELS })
+    expect(await detected).toMatchObject({ installed: true, signedIn: false, models: GEMINI_MODELS })
+    // Gemini's words, then what to do: an API key, or Antigravity for a personal Google account.
+    expect((await detected).detail).toBe(`${INELIGIBLE} ${AUTH_HINT}`)
+    expect(AUTH_HINT).toMatch(/aistudio\.google\.com.*Antigravity CLI/)
   })
 
   it('asks for a sign-in when Gemini gives no reason', async () => {
@@ -344,7 +350,97 @@ describe('Gemini CLI detection', () => {
     fake.stdout(INITIALIZED)
     await tick()
     fake.stdout(line({ jsonrpc: '2.0', id: 2, error: { code: -32000, message: 'Authentication required.' } }))
-    expect(await detected).toMatchObject({ signedIn: false, detail: 'Run gemini in a terminal and sign in first' })
+    expect(await detected).toMatchObject({
+      signedIn: false,
+      detail: `Not signed in: run gemini in a terminal and sign in. ${AUTH_HINT}`,
+    })
+  })
+})
+
+describe('Gemini CLI API-key accounts', () => {
+  const KEY = 'AIzaSy-test-key-0000'
+
+  it('offers API keys only: Kothar runs no Google sign-in', () => {
+    expect(adapter.accounts?.apiKeys).toBe(true)
+    expect(adapter.accounts?.login).toBeUndefined()
+  })
+
+  it("signs a run in with the account's key: GEMINI_API_KEY, and gemini-api-key over ~/.gemini's own sign-in", () => {
+    expect(API_KEY_AUTH).toBe('gemini-api-key')
+    const { fake } = startSession({ apiKey: KEY, accountDir: '/garage/accounts/gemini/work' })
+    const env = fake.spawned[0]?.env
+    expect(env?.GEMINI_API_KEY).toBe(KEY)
+    expect(settingsOf(env).security).toEqual({ auth: { selectedType: 'gemini-api-key' } })
+    // On the environment only, never in `ps`.
+    expect(fake.spawned[0]?.args.join(' ')).not.toContain(KEY)
+  })
+
+  it("leaves the user's own sign-in alone with no key account", () => {
+    const { fake } = startSession()
+    const env = fake.spawned[0]?.env
+    expect(env?.GEMINI_API_KEY).toBeUndefined()
+    expect(settingsOf(env).security).toBeUndefined()
+  })
+
+  it("makes one-shot replies with the account's key", async () => {
+    const fake = fakeMachine({ '/bin/sh': { code: 0, stdout: '{"response":"ok"}', stderr: '' } })
+    const options = { cwd: '/tmp', system: 's', prompt: 'p', model: 'gemini-2.5-flash-lite', timeoutMs: 1000 }
+    expect(await adapter.complete!(fake.machine, { ...options, apiKey: KEY })).toBe('ok')
+    expect(fake.ran[0]?.env?.GEMINI_API_KEY).toBe(KEY)
+    expect(settingsOf(fake.ran[0]?.env).security.auth.selectedType).toBe('gemini-api-key')
+  })
+
+  it("says the Default account can't be used, and why, when Google refuses the sign-in", async () => {
+    const fake = fakeMachine()
+    const status = adapter.accounts!.status(fake.machine)
+    await tick()
+    fake.stdout(INITIALIZED)
+    await tick()
+    fake.stdout(line({ jsonrpc: '2.0', id: 2, error: { code: -32000, message: INELIGIBLE } }))
+    expect(await status).toEqual({ signedIn: false, note: `${INELIGIBLE} ${AUTH_HINT}` })
+    // A key account's key is checked by the core, not by asking Gemini.
+    expect(await adapter.accounts!.status(fakeMachine().machine, '/garage/accounts/gemini/work')).toEqual({ signedIn: false })
+  })
+
+  it('shares one probe between detection and the Default account', async () => {
+    const fake = fakeMachine({ 'gemini --version': { code: 0, stdout: '0.35.3\n', stderr: '' } })
+    const status = adapter.accounts!.status(fake.machine)
+    const detected = adapter.detect(fake.machine)
+    await tick()
+    fake.stdout(INITIALIZED)
+    await tick()
+    fake.stdout(CREATED)
+    expect(await status).toEqual({ signedIn: true })
+    expect((await detected).signedIn).toBe(true)
+    expect(fake.spawned).toHaveLength(1)
+  })
+
+  it('says what to do when a turn fails on the sign-in, and never reads it as a limit or the connection', async () => {
+    const { fake, events, session } = startSession()
+    session.prompt('hi')
+    fake.stdout(INITIALIZED)
+    await tick()
+    fake.stdout(line({ jsonrpc: '2.0', id: 2, error: { code: -32000, message: INELIGIBLE } }))
+    await tick()
+    const ended = events.find((e) => e.type === 'turn.completed')
+    expect(ended).toEqual({ type: 'turn.completed', error: `${INELIGIBLE} ${AUTH_HINT}`, errorKind: 'other' })
+    expect(errorKindOf(INELIGIBLE, GEMINI_ERRORS)).toBe('other')
+  })
+
+  it('adds the hint to sign-in errors only, once', () => {
+    expect(withAuthHint('API key not valid. Please pass a valid API key.')).toBe(
+      `API key not valid. Please pass a valid API key. ${AUTH_HINT}`,
+    )
+    expect(withAuthHint('Gemini API key is missing or not configured.')).toContain(AUTH_HINT)
+    expect(withAuthHint(withAuthHint('Authentication required.'))).toBe(`Authentication required. ${AUTH_HINT}`)
+    expect(withAuthHint('Quota exceeded')).toBe('Quota exceeded')
+  })
+
+  it('throws a one-shot sign-in error with what to do', async () => {
+    const stdout = '{"error":{"type":"Error","message":"API key not valid. Please pass a valid API key."}}'
+    const fake = fakeMachine({ '/bin/sh': { code: 1, stdout, stderr: '' } })
+    const options = { cwd: '/tmp', system: 's', prompt: 'p', model: 'gemini-2.5-flash-lite', timeoutMs: 1000 }
+    await expect(adapter.complete!(fake.machine, options)).rejects.toThrow(/aistudio\.google\.com/)
   })
 })
 
@@ -424,5 +520,34 @@ describe("Gemini CLI's own home", () => {
     expect(existsSync(join(project, 'accounts-link'))).toBe(false)
     expect(read('args').trim()).toMatch(/^gone --policy \S+kothar\.toml --acp$/)
     expect(existsSync(read('home').trim())).toBe(false)
+  })
+
+  it("signs a run in with an API-key account's key, over the user's own Google sign-in", async () => {
+    root = mkdtempSync(join(tmpdir(), 'kothar-gemini-test-'))
+    const bin = join(root, 'bin')
+    const home = join(root, 'home')
+    const project = join(root, 'project')
+    for (const dir of [bin, join(home, '.gemini'), project]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(home, '.gemini', 'settings.json'), '{"security":{"auth":{"selectedType":"oauth-personal"}}}')
+    // A stand-in for Gemini: records the key it was given and both settings files.
+    writeFileSync(
+      join(bin, 'gemini'),
+      '#!/bin/sh\nout=$PWD\necho "$GEMINI_API_KEY" > "$out/key"\n' +
+        'cp "$GEMINI_CLI_HOME/.gemini/settings.json" "$out/user-settings.json"\n' +
+        'cp "$GEMINI_CLI_SYSTEM_SETTINGS_PATH" "$out/system-settings.json"\n',
+    )
+    chmodSync(join(bin, 'gemini'), 0o755)
+    process.env.PATH = `${bin}:${process.env.PATH}`
+    process.env.GEMINI_CLI_HOME = home
+    const options = { cwd: project, instructions: '', apiKey: 'AIza-real-looking' }
+    const ended = new Promise<EngineEvent>((resolve) =>
+      gemini.start(localMachine, options, (e) => e.type === 'session.ended' && resolve(e)),
+    )
+    expect(await ended).toEqual({ type: 'session.ended' })
+    const read = (name: string) => readFileSync(join(project, name), 'utf8')
+    expect(read('key').trim()).toBe('AIza-real-looking')
+    // The user's choice is still copied, but the system settings, which Gemini ranks above it, name the key.
+    expect(JSON.parse(read('user-settings.json')).security.auth.selectedType).toBe('oauth-personal')
+    expect(JSON.parse(read('system-settings.json')).security.auth.selectedType).toBe('gemini-api-key')
   })
 })

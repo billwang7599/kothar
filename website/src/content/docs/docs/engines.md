@@ -12,7 +12,7 @@ UI. You do everything in Kothar.
 | **Codex** | Reports tokens, not cost. |
 | **OpenCode** | Runs with providers and API keys you add in Kothar. Reports tokens and cost. |
 | **pi** | Never asks before running a tool, so only the sandbox limits it. Reports tokens and cost. |
-| **Gemini CLI** | Asks before edits, commands and extension tools. Uses the sign-in you made with `gemini` in a terminal (Google, `GEMINI_API_KEY` or Vertex AI). Reports no usage. |
+| **Gemini CLI** | Asks before edits, commands and extension tools. Runs with a Gemini API key you add in Kothar, or the sign-in you made with `gemini` in a terminal (Google, `GEMINI_API_KEY` or Vertex AI). Reports no usage. |
 | **Any ACP agent** | Any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), added by you. |
 
 ## Turn an engine on
@@ -41,12 +41,20 @@ Kothar runs `gemini --acp` with a Gemini home folder of its own for each session
 except your sign-in: no settings, extensions, skills, hooks, `GEMINI.md` files or saved chats. A project's own
 `GEMINI.md` and `AGENTS.md` aren't read either. Kothar's instructions go at the end of Gemini's system prompt.
 
-- **Signing in:** run `gemini` in a terminal once and sign in, or set `GEMINI_API_KEY`. If Gemini refuses the sign-in,
-  **Settings → Engines** shows Gemini's own reason. Google no longer lets some personal Google accounts use Gemini
-  CLI; an API key from Google AI Studio still works.
+- **Signing in with an API key:** Google no longer lets personal Google accounts sign in to Gemini CLI ("This client
+  is no longer supported for Gemini Code Assist for individuals"). Get a key at
+  [aistudio.google.com/apikey](https://aistudio.google.com/apikey), then in **Settings → Engines → Accounts**, under
+  **Gemini CLI → Add API key**, give it a name, paste the key and click **Add**, and make it active. Kothar hands
+  the key to each Gemini session as `GEMINI_API_KEY` and tells Gemini to use it, even if `~/.gemini` says you
+  signed in with Google. For a personal Google account without a key, Google points to Antigravity CLI instead.
+- **Your own sign-in:** with the **Default** account active, Kothar uses whatever `gemini` uses in a terminal: a
+  Google sign-in (Workspace and paid Code Assist accounts still work), `GEMINI_API_KEY` from your shell, or Vertex
+  AI. If Gemini refuses it, **Settings → Engines** shows Gemini's own reason and what to do.
 - **Models:** the ones your account offers, including Gemini's two **Auto** choices. Gemini CLI has no thinking
   levels to pick.
-- **Accounts:** Kothar can't keep more than one Gemini account. Gemini keeps one Google sign-in for the whole Mac.
+- **Accounts:** add as many API keys as you like. Kothar can't run Google's sign-in itself, so there's no
+  **Sign in…** for Gemini: the only Google sign-in is the one `gemini` keeps for the whole Mac (the **Default**
+  account).
 - **Usage limits:** a used-up quota, or a rate limit Gemini gives up retrying, shows as a usage limit, the same as
   on the other engines.
 
@@ -56,7 +64,7 @@ You can keep more than one account per engine.
 
 1. Open **Settings → Engines → Accounts**. It lists the engines that are on.
 2. Under **Add account**, pick the provider and sign-in method: **Sign in…** opens the engine's sign-in; with
-   **API key**, paste the key and click **Add**.
+   **API key**, paste the key and click **Add**. Gemini CLI takes API keys only (**Add API key**).
 3. Pick which account is active for each engine.
 
 Saved accounts stay in Kothar's main folder. The **Account rotation** extension (off by default) switches to the next saved
