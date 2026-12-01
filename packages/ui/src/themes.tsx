@@ -296,7 +296,7 @@ export function Appearance({ browse }: { browse?: () => void } = {}) {
       <p className="flex items-center gap-12 pt-12 text-sm text-muted">
         More themes are in the Marketplace.
         {browse && (
-          <Button size="small" onClick={browse}>
+          <Button size="small" onClick={() => browse()}>
             Browse…
           </Button>
         )}

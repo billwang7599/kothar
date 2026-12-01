@@ -1386,6 +1386,11 @@ export type ExtensionMarketSection = {
   uninstall?(item: string, context: ExtensionContext): void | Promise<void>
   // What the tab says when items is empty, such as where else to add some.
   empty?: string
+  // A primary button at the top of the tab's list, such as "Add skill", for adding one that isn't listed (writing one,
+  // importing one). Pressing it shows render(item) in the pane, with its actions sent to onAction with that item, as
+  // for a row; item must not be any row's id. When an action there adds a row the user has (installed), the
+  // Marketplace picks that row, so the user sees what they added.
+  add?: { label: string; item: string; hint?: string }
 }
 
 // An action listed in the chat's General tab.

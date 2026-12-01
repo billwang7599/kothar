@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs'
 import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type Skill } from './library.ts'
-import { parseSkill } from './skill-md.ts'
+import { parseSkill, skillId } from './skill-md.ts'
 import { engineSources, importAny, importEngine, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
 // Skills, in the open Agent Skills format: a folder with a SKILL.md (name and description in its front matter, then
@@ -42,15 +42,32 @@ const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: str
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
 
+// Where a skill written with Add skill → Write a new skill came from.
+export const WRITTEN = 'Written in Kothar'
+
+// The Skills tab's Add skill pane: its item, which no skill's id can be (ids are letters, digits and dashes).
+export const ADD_ITEM = '+add'
+
 // A short word for where a skill came from, for its badge: the engine's name, or GitHub, Folder, File, Agent, By hand.
 export function sourceBadge(source: string) {
   for (const word of ['GitHub', 'Folder', 'File']) if (source.startsWith(`${word} `)) return word
   if (source.startsWith('Made by an agent')) return 'Agent'
   if (source === 'Added by hand') return 'By hand'
+  if (source === WRITTEN) return 'Yours'
   return source
 }
 
 const looksBinary = (data: Buffer) => data.subarray(0, 8000).includes(0)
+
+/** A skill's whole SKILL.md instructions, to edit, or undefined if unreadable. */
+function fullBody(dir: string): string | undefined {
+  try {
+    const parsed = parseSkill(readFileSync(`${dir}/SKILL.md`, 'utf8'))
+    return 'error' in parsed ? undefined : parsed.body.replace(/^\n+/, '').replace(/\s+$/, '')
+  } catch {
+    return undefined
+  }
+}
 
 /** A skill's SKILL.md instructions (its text after the front matter), cut at MAX_SHOWN, or undefined if unreadable. */
 export function skillBody(dir: string): string | undefined {
@@ -146,6 +163,11 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   // The Settings page's state, while Kothar runs: the last import's outcome, and one running.
   let last: ImportResult | { error: string } | undefined
   let busy: string | undefined
+  // The skill whose SKILL.md is open to edit, why the last save of a form failed, and a count that starts the Write
+  // form over once a skill is saved.
+  let editing: string | undefined
+  let failed: { form: 'write' | 'edit'; error: string; field?: string } | undefined
+  let written = 0
   // The Marketplace catalog's skills, as last listed, and each one's SKILL.md as read to show before installing.
   let listed: CatalogSkill[] = []
   const previews = new Map<string, Promise<{ text: string } | { error: string }>>()
@@ -208,10 +230,24 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           : []),
         { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
         folderRow(skill.dir, home),
-        ...(body ? [{ type: 'card' as const, title: 'SKILL.md', open, children: [{ type: 'markdown' as const, text: body }] }] : []),
+        ...(editing === skill.id
+          ? [editForm(skill)]
+          : body
+            ? [{ type: 'card' as const, title: 'SKILL.md', open, children: [{ type: 'markdown' as const, text: body }] }]
+            : []),
         {
           type: 'row',
           children: [
+            ...(editing === skill.id
+              ? []
+              : [
+                  {
+                    type: 'button' as const,
+                    label: 'Edit',
+                    action: { name: 'edit', value: skill.id },
+                    hint: 'Change its description and instructions; its SKILL.md is rewritten',
+                  },
+                ]),
             {
               type: 'button',
               label: skill.on ? 'Turn off' : 'Turn on',
@@ -231,6 +267,22 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       ],
     }
   }
+
+  const errorFor = (form: 'write' | 'edit', field?: string) =>
+    failed?.form === form && failed.field === field ? { error: failed.error } : {}
+
+  // A skill's description and instructions to change, in place of its SKILL.md.
+  const editForm = (skill: Skill): ExtensionView => ({
+    type: 'form',
+    key: `edit-${skill.id}`,
+    fields: [
+      { name: 'description', label: 'When to use it', value: skill.description, rows: 2, hint: 'One line. Agents see only this until they read the skill', ...errorFor('edit', 'description') },
+      { name: 'body', label: 'Instructions', value: fullBody(skill.dir) ?? '', rows: 14, mono: true, hint: 'Markdown, as agents read it', ...errorFor('edit', 'body') },
+    ],
+    submit: { label: 'Save', action: 'save' },
+    cancel: { label: 'Cancel', action: { name: 'cancel-edit' }, confirm: { text: `Drop your changes to ${skill.title}?`, ok: 'Drop', danger: true } },
+    ...errorFor('edit'),
+  })
 
   // A library folder agents can't use, open so its error shows, with a way to remove it.
   const invalidCard = (skill: InvalidSkill, home: string): ExtensionView => ({
@@ -284,6 +336,73 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       }),
     }
   }
+
+  // The ways to bring skills in from elsewhere: a folder, a zip or .skill file, a GitHub link, an engine's folder.
+  const importViews = (library: Library, home: string): ExtensionView[] => [
+    {
+      type: 'row',
+      children: [
+        { type: 'button', label: 'Folder…', action: { name: 'import' }, pick: { kind: 'folder', title: 'Import skills from a folder' }, disabled: !!busy },
+        { type: 'button', label: 'Zip or .skill file…', action: { name: 'import' }, pick: { kind: 'file', title: 'Import a .zip or .skill file' }, disabled: !!busy },
+      ],
+    },
+    {
+      type: 'form',
+      key: 'import',
+      fields: [
+        {
+          name: 'from',
+          label: 'Folder, file or GitHub link',
+          placeholder: '~/skills/my-skill or https://github.com/owner/repo/tree/main/skills',
+          hint: 'Skills from GitHub start off, so you can read them before agents do',
+        },
+      ],
+      submit: { label: 'Import', action: 'import' },
+    },
+    sourceRows(library, home),
+    ...outcome(),
+  ]
+
+  // The Skills tab's Add skill pane: write one, or bring some in.
+  const addPane = (library: Library, home: string): ExtensionView => ({
+    type: 'stack',
+    gap: 'loose',
+    children: [
+      {
+        type: 'stack',
+        children: [
+          {
+            type: 'heading',
+            text: 'Write a new skill',
+            hint: 'Saved in the Agent Skills format, a folder with a SKILL.md, and on at once in every space. Agents see its name and when to use it, and read the instructions when a task fits.',
+          },
+          {
+            type: 'form',
+            key: `write-${written}`,
+            fields: [
+              { name: 'name', label: 'Name', placeholder: 'release-notes', hint: 'Lowercase, with dashes. Type / and this name in a message to use it', ...errorFor('write', 'name') },
+              {
+                name: 'description',
+                label: 'When to use it',
+                placeholder: 'Writes release notes from merged PRs. Use when asked for release notes or a changelog.',
+                rows: 2,
+                hint: 'One line. Agents see only this until they read the skill',
+                ...errorFor('write', 'description'),
+              },
+              { name: 'body', label: 'Instructions', placeholder: '1. List the PRs merged since the last tag\n2. …', rows: 8, mono: true, hint: 'Markdown, as agents read it', ...errorFor('write', 'body') },
+            ],
+            submit: { label: 'Save skill', action: 'write' },
+            ...errorFor('write'),
+          },
+        ],
+      },
+      {
+        type: 'stack',
+        children: [{ type: 'heading', text: 'Import', hint: 'Skills are copied into your library. Nothing in them is run.' }, ...importViews(library, home)],
+      },
+      ...(listed.length ? [{ type: 'text' as const, tone: 'muted' as const, small: true, text: 'Or pick a skill under Available to read it, then install it.' }] : []),
+    ],
+  })
 
   const outcome = (): ExtensionView[] => {
     if (busy) return [{ type: 'text', text: `Importing ${busy}…`, tone: 'muted' }]
@@ -422,36 +541,14 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                 folderRow(library.root, homeOf(host), 'faint'),
                 ...(skills.length || broken.length
                   ? [...skills.map((s) => skillCard(s, homeOf(host))), ...broken.map((s) => invalidCard(s, homeOf(host)))]
-                  : [{ type: 'empty' as const, text: 'No skills yet. Import some below, or ask an agent to make one.' }]),
+                  : [{ type: 'empty' as const, text: 'No skills yet. Write one with Add skill in the Marketplace’s Skills tab, import some below, or ask an agent to make one.' }]),
               ],
             },
             {
               type: 'stack',
               children: [
                 { type: 'heading', text: 'Import', hint: 'Skills are copied into your library. Nothing in them is run.' },
-                {
-                  type: 'row',
-                  children: [
-                    { type: 'button', label: 'Folder…', action: { name: 'import' }, pick: { kind: 'folder', title: 'Import skills from a folder' }, disabled: !!busy },
-                    { type: 'button', label: 'Zip or .skill file…', action: { name: 'import' }, pick: { kind: 'file', title: 'Import a .zip or .skill file' }, disabled: !!busy },
-                  ],
-                },
-                {
-                  type: 'form',
-                  key: 'import',
-                  fields: [
-                    {
-                      name: 'from',
-                      label: 'Folder, file or GitHub link',
-                      placeholder: '~/skills/my-skill or https://github.com/owner/repo/tree/main/skills',
-                      hint: 'Skills from GitHub start off, so you can read them before agents do',
-                    },
-                  ],
-                  submit: { label: 'Import', action: 'import' },
-                },
-                { type: 'text', text: "Copy from an engine's skills folder", tone: 'muted', small: true },
-                sourceRows(library, homeOf(host)),
-                ...outcome(),
+                ...importViews(library, homeOf(host)),
               ],
             },
           ],
@@ -461,7 +558,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     },
     marketplace: {
       kind: 'skill',
-      empty: 'No skills in the Marketplace yet. Import one from a folder, a .zip or a GitHub link in Settings → Extensions → Skills.',
+      empty: 'No skills yet. Press Add skill to write one or import some from a folder, a .zip or a GitHub link.',
+      add: { label: 'Add skill', item: ADD_ITEM, hint: 'Write a new skill, or import from a folder, a .zip, a GitHub link or an engine' },
       items(given, { host }) {
         listed = mergedSkills(given, options.bundled)
         const library = libraryOf(host)
@@ -480,6 +578,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         return [...mine, ...offered]
       },
       async render(item, { host }) {
+        if (item === ADD_ITEM) return addPane(libraryOf(host), homeOf(host))
         const skill = libraryOf(host).get(item)
         if (skill) return { type: 'stack', children: [skillCard(skill, homeOf(host), true), ...outcome()] }
         const listing = listed.find((l) => l.id === item)
@@ -508,6 +607,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         }
       },
       async onAction(action, item, context) {
+        if (action.name === 'save') return save(libraryOf(context.host), item, action.value)
         if (action.name !== 'install') return act(action, context)
         const listing = listed.find((l) => l.id === item)
         if (!listing) throw new Error(`${item} isn't in the Marketplace`)
@@ -524,11 +624,62 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     },
   }
 
+  // A form's failure, kept to show in the form (with what was typed) instead of a notice.
+  function fail(form: 'write' | 'edit', error: string, field?: string) {
+    failed = { form, error, ...(field && { field }) }
+  }
+
+  // Saves the edit form's description and instructions into the skill being edited.
+  function save(library: Library, id: string, value?: ExtensionAction['value']) {
+    const fields = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+    const description = String(fields.description ?? '').trim()
+    const body = String(fields.body ?? '')
+    failed = undefined
+    if (!description) return fail('edit', 'Say when agents should use it', 'description')
+    if (!body.trim()) return fail('edit', 'Write what agents should do', 'body')
+    try {
+      library.edit(id, description, body)
+      editing = undefined
+    } catch (error) {
+      fail('edit', error instanceof Error ? error.message : String(error))
+    }
+  }
+
   // What the Settings page's buttons and forms do; the Marketplace's skill panes share them.
   async function act(action: ExtensionAction, context: ExtensionContext) {
     const library = libraryOf(context.host)
     const value = action.value
     switch (action.name) {
+      case 'write': {
+        const fields = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+        const name = String(fields.name ?? '').trim()
+        const description = String(fields.description ?? '').trim()
+        const body = String(fields.body ?? '')
+        failed = undefined
+        if (!skillId(name)) return fail('write', 'Give it a name with letters or digits', 'name')
+        if (library.get(skillId(name)) || library.invalid().some((s) => s.id === skillId(name))) {
+          return fail('write', `You already have a skill named ${skillId(name)}`, 'name')
+        }
+        if (!description) return fail('write', 'Say when agents should use it', 'description')
+        if (!body.trim()) return fail('write', 'Write what agents should do', 'body')
+        try {
+          library.create(name, description, body, WRITTEN)
+          written++
+        } catch (error) {
+          fail('write', error instanceof Error ? error.message : String(error))
+        }
+        return
+      }
+      case 'edit':
+        editing = String(value)
+        failed = undefined
+        return
+      case 'cancel-edit':
+        editing = undefined
+        failed = undefined
+        return
+      case 'save':
+        return save(library, editing ?? '', value)
       case 'on':
       case 'off':
         return library.setOn(String(value), action.name === 'on')

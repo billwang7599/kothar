@@ -427,7 +427,7 @@ it('imports from the Settings page, lists the index in instructions, and serves 
   const kothar = await start(home)
 
   const empty = await kothar.settings()
-  expect(textsOf(empty)).toContain('No skills yet. Import some below, or ask an agent to make one.')
+  expect(textsOf(empty)).toContain('No skills yet. Write one with Add skill in the Marketplace’s Skills tab, import some below, or ask an agent to make one.')
   const claude = empty.type === 'stack' && JSON.stringify(empty).includes('"key":"claude"')
   expect(claude).toBe(true)
   expect(JSON.stringify(empty)).toContain('"label":"Copy 1"')

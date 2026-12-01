@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { ExtensionStorage } from '@kothar/extension-api'
-import { parseSkill, skillId, skillText } from './skill-md.ts'
+import { editedSkillText, parseSkill, skillId, skillText } from './skill-md.ts'
 import type { ZipEntry } from './zip.ts'
 
 // The user's skills: one folder each in <garage>/extensions/skills/skills/<id>/, holding its SKILL.md and whatever it
@@ -312,6 +312,17 @@ export function createLibrary(storage: ExtensionStorage) {
     return id
   }
 
+  // A new description and instructions for a skill, written into its SKILL.md; the rest of its front matter stays.
+  const edit = (id: string, description: string, body: string) => {
+    const skill = get(id)
+    if (!skill) throw new Error(`There is no skill named ${id}`)
+    const file = join(skill.dir, 'SKILL.md')
+    const text = editedSkillText(readFileSync(file, 'utf8'), description, body)
+    const parsed = parseSkill(text)
+    if ('error' in parsed) throw new Error(`The skill can't be saved: ${parsed.error.replace(/^its SKILL.md has /, 'it has ')}`)
+    writeFileSync(file, text)
+  }
+
   // A skill's files below its folder, as relative paths, SKILL.md first.
   const filesOf = (skill: Skill, max = 200) => {
     const files: string[] = []
@@ -339,7 +350,7 @@ export function createLibrary(storage: ExtensionStorage) {
     return real
   }
 
-  return { root, list, invalid, get, setOn, setTitle, remove, newIn, scan, importDir, importEntries, create, filesOf, fileOf, scratch }
+  return { root, list, invalid, get, setOn, setTitle, remove, newIn, scan, importDir, importEntries, create, edit, filesOf, fileOf, scratch }
 }
 
 export type Library = ReturnType<typeof createLibrary>

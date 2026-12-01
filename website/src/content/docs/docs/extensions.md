@@ -61,10 +61,31 @@ Community extensions and themes install from the Marketplace.
 4. Click **Restart**. Extensions load when Kothar starts.
 
 **Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
-extension's Settings page, key or sign-in included. **Skills** lists your own skills first, then a small catalog of
-well-known ones (PDF, Word, spreadsheets, slides, web app testing, debugging and others), each from its author's
-GitHub repo under an open licence. A skill from the catalog shows its `SKILL.md` and licence before you install it,
-and starts on once installed. Nothing is downloaded until you open one.
+extension's Settings page, key or sign-in included. Both tabs list what you have under **Installed**, then the rest
+under **Available**.
+
+### Skills
+
+The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** has the same list and an
+**Open Skills** button that takes you there.
+
+- **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
+  `SKILL.md`, see where it came from and its folder (**Show in Finder**), and to **Edit**, **Turn off** or
+  **Delete** it. **Edit** changes its description and instructions in place; the rest of its `SKILL.md` stays as it
+  was. Skills are the same in every space.
+- **Available** is a small catalog of well-known skills (PDF, Word, spreadsheets, slides, web app testing, debugging
+  and others), each from its author's GitHub repo under an open licence. Picking one shows its `SKILL.md` and licence
+  before you click **Install**, and it starts on once installed. Nothing is downloaded until you open one.
+- **+ Add skill**, at the top of the list, opens a pane with every other way in:
+  - **Write a new skill**: a name, one line on when to use it, and the instructions in Markdown. It's saved as a
+    `SKILL.md` in the Agent Skills format, turned on, and picked in the list.
+  - **Import** from a folder or a `.zip` or `.skill` file (desktop app), or type a folder, a file or a GitHub link.
+    Skills from GitHub links start off, so you can read them first.
+  - **Copy from an engine's skills folder**, such as Claude Code's `~/.claude/skills`, when it has skills Kothar
+    doesn't.
+- The search box searches both your skills and the catalog.
+
+You can also ask an agent to make one ("make a skill for writing release notes"); it saves it with `create_skill`.
 
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.

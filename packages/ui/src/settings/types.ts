@@ -49,8 +49,8 @@ export type PageProps = {
   running?: number
   // Every chat, for what turning an engine off would affect.
   chats?: ChatView[]
-  // Opens the Marketplace window over Settings, showing one kind first.
-  openMarketplace?: () => void
+  // Opens the Marketplace window over Settings, on one kind's tab if given (such as Skills), else All.
+  openMarketplace?: (kind?: 'tool' | 'skill') => void
   /** Another Settings page, as in a kothar:settings/<page>#<anchor> link. */
   openPage?: (page: string) => void
 }

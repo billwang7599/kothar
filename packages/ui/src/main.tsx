@@ -292,6 +292,14 @@ function App() {
     void openMarketplace()
   }, [openMarketplace])
   useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
+  // From Settings: on an extension's tab (its page's Open Skills), else All.
+  const openMarketplaceOn = useCallback(
+    (kind?: 'tool' | 'skill') => {
+      if (kind === 'tool' || kind === 'skill') setMarketKind(kind)
+      void openMarketplace()
+    },
+    [openMarketplace],
+  )
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
     setMarketKind('all')
@@ -572,7 +580,7 @@ function App() {
               restart={state.restart}
               running={running}
               chats={state.chats}
-              openMarketplace={openMarketplace}
+              openMarketplace={openMarketplaceOn}
               pickFolder={window.kothar?.pickFolder}
               connected={connected}
               send={send}

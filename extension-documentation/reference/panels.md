@@ -641,6 +641,12 @@ export default {
 - `uninstall(item, context)` backs the Marketplace's own **Uninstall** button, shown on installed rows. Kothar asks the
   user first. Leave it out if the pane has its own way to remove the row.
 - `empty` is what the tab says when `items` returns nothing, such as where else to add some.
+- `add` (`{ label, item, hint? }`) puts a primary button, such as **+ Add skill**, at the top of the tab's list, for
+  adding something that isn't a row: writing one, or importing from a folder or a link. Pressing it shows
+  `render(item)` in the pane, and the pane's actions reach `onAction` with that `item`, as a row's do. Pick an `item`
+  no row can have (Skills uses `+add`); while a row has it, the button doesn't show. When an action there leaves a new
+  row `installed`, the Marketplace picks that row, so the user sees what they added. `hint` is the button's tooltip.
+- The tab lists installed rows first, under **Installed**, then the rest under **Available**.
 - While the extension is off, its tab says so and offers to turn it on. Kothar asks for the rows each time the
   Marketplace opens.
 

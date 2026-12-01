@@ -505,11 +505,25 @@ const matches = (row: Row, query: string) => {
 // What the list shows: catalog entries and installed items of the kinds picked, that pass the filter and the search.
 export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilter, query: string): Row[] {
   const kinds = kind === 'all' ? KINDS : [kind]
-  return kinds
+  const rows = kinds
     .flatMap((k) => (k === 'tool' || k === 'skill' ? sectionRows(market, k) : rowsOf(market, k)))
     .filter((row) => (show === 'installed' ? isInstalled(row) : show === 'updates' ? outdated(row) && row.listed : true))
     .filter((row) => matches(row, query))
+  // A Tools or Skills tab lists what the user has first, under Installed, then the rest under Available.
+  return isSectionKind(kind) ? [...rows.filter(isInstalled), ...rows.filter((row) => !isInstalled(row))] : rows
 }
+
+const isSectionKind = (kind: MarketKindFilter): kind is ExtensionMarketKind => kind === 'tool' || kind === 'skill'
+
+/** A Tools or Skills tab's Add button: the first running extension filling it that offers one. */
+export function addOf(market: Market, kind: MarketKindFilter) {
+  if (!isSectionKind(kind)) return undefined
+  const info = sectionsOf(market, kind).find((i) => i.enabled && i.market?.add)
+  return info && { extension: info.id, name: info.name, ...info.market!.add! }
+}
+const addKey = (extension: string) => `add:${extension}`
+const installedIds = (market: Market, extension: string) =>
+  new Set((market.extensions?.find((e) => e.id === extension)?.market?.items ?? []).filter((i) => i.installed).map((i) => i.id))
 
 const UNREACHABLE = /^Couldn't reach [^:]*: /
 
@@ -625,7 +639,38 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   }, [open, connected])
 
   const rows = shownRows(market, kind, show, query)
-  const selected = rows.find((row) => marketKey(row.kind, row.id) === picked) ?? rows[0]
+  const add = addOf(market, kind)
+  const adding = !!add && picked === addKey(add.extension)
+  const selected = adding ? undefined : (rows.find((row) => marketKey(row.kind, row.id) === picked) ?? rows[0])
+  // After an action in the Add pane, the row it added (one the user now has that they didn't) is picked, so they see it.
+  const [watching, setWatching] = useState<{ extension: string; kind: ExtensionMarketKind; had: Set<string> }>()
+  if (watching) {
+    const added = [...installedIds(market, watching.extension)].find((id) => !watching.had.has(id))
+    if (added) {
+      setWatching(undefined)
+      setQuery('')
+      setShow('all')
+      setPicked(marketKey(watching.kind, added))
+    }
+  }
+  const watch = (extension: string, kind: ExtensionMarketKind) => setWatching({ extension, kind, had: installedIds(market, extension) })
+  // Installed, then Available, in a Tools or Skills tab that lists both.
+  const groups = isSectionKind(kind) && show === 'all' && sectionRunning(market, kind)
+    ? [
+        { id: 'installed', label: 'Installed', rows: rows.filter(isInstalled) },
+        { id: 'available', label: 'Available', rows: rows.filter((row) => !isInstalled(row)) },
+      ]
+    : undefined
+  const rowOf = (row: Row) => (
+    <ListRow
+      key={marketKey(row.kind, row.id)}
+      view={view}
+      row={row}
+      selected={row === selected}
+      busy={marketKey(row.kind, row.id) in pending}
+      pick={() => setPicked(marketKey(row.kind, row.id))}
+    />
+  )
   const updates = shownRows(market, kind, 'updates', '').length
 
   const install = async (row: Row, { use = false }: { use?: boolean } = {}) => {
@@ -697,7 +742,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                   <input
                     type="search"
                     className="h-control min-w-160 flex-1 rounded border bg-panel px-8"
-                    placeholder="Search everything"
+                    placeholder={kind === 'all' ? 'Search everything' : `Search ${KIND_WORDS[kind].many}`}
                     aria-label="Search the marketplace"
                     value={query}
                     autoFocus
@@ -770,6 +815,21 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     {catalog?.error && !loading && (
                       <CatalogFailed error={catalog.error} listed={rows.length > 0} connected={connected} retry={list} />
                     )}
+                    {add && (
+                      <div className="flex shrink-0 items-center gap-8 border-b px-12 py-8">
+                        <Hint text={add.hint}>
+                          <Button
+                            size="small"
+                            variant="primary"
+                            aria-pressed={adding}
+                            data-market-add
+                            onClick={() => setPicked(addKey(add.extension))}
+                          >
+                            + {add.label}
+                          </Button>
+                        </Hint>
+                      </div>
+                    )}
                     <div
                       ref={listRef}
                       className={`min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6 ${view === 'grid' ? 'grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start gap-8 pr-6' : ''}`}
@@ -780,20 +840,34 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                       tabIndex={-1}
                       onKeyDown={move}
                     >
-                      {rows.map((row) => (
-                        <ListRow
-                          key={marketKey(row.kind, row.id)}
-                          view={view}
-                          row={row}
-                          selected={row === selected}
-                          busy={marketKey(row.kind, row.id) in pending}
-                          pick={() => setPicked(marketKey(row.kind, row.id))}
-                        />
-                      ))}
+                      {groups
+                        ? (rows.length > 0 || !query) &&
+                          groups.map((group) =>
+                            group.rows.length || (group.id === 'installed' && !query) ? (
+                              <div key={group.id} role="group" aria-labelledby={`market-group-${group.id}`} className="contents" data-market-group={group.id}>
+                                <div
+                                  id={`market-group-${group.id}`}
+                                  className="col-span-full flex items-baseline gap-6 px-8 pt-8 pb-4 text-xs font-semibold text-muted"
+                                >
+                                  {group.label}
+                                  <span className="font-normal text-faint">{group.rows.length}</span>
+                                </div>
+                                {group.rows.length ? (
+                                  group.rows.map(rowOf)
+                                ) : (
+                                  <p className="col-span-full px-8 pb-8 text-sm text-faint">
+                                    {(!rows.length && sectionEmpty(market, kind)) ||
+                                      `No ${KIND_WORDS[kind as ExtensionMarketKind].many} yet.${add ? ` ${add.label} adds one.` : ''}`}
+                                  </p>
+                                )}
+                              </div>
+                            ) : null,
+                          )
+                        : rows.map(rowOf)}
                       {loading &&
                         Array.from({ length: rows.length ? 2 : SKELETON_ROWS }, (_, i) => <SkeletonRow key={i} view={view} />)}
                       {(kind === 'tool' || kind === 'skill') && <SectionState market={market} kind={kind} connected={connected} send={send} />}
-                      {!(loading && kind !== 'tool' && kind !== 'skill') && !rows.length && sectionRunning(market, kind) && (
+                      {!(loading && kind !== 'tool' && kind !== 'skill') && !rows.length && (!groups || query) && sectionRunning(market, kind) && (
                         <p className="col-span-full px-8 py-12 text-sm text-muted">
                           {emptyText(query, kind, show, catalog?.entries !== undefined, sectionEmpty(market, kind))}
                         </p>
@@ -803,7 +877,16 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                   <div
                     className={`min-h-0 min-w-0 scroll-inset overflow-y-auto pt-20 pr-10 pb-24 pl-24 max-[720px]:pr-2 max-[720px]:pl-16 ${view === 'grid' ? 'w-360 shrink-0 max-[720px]:w-auto max-[720px]:flex-1' : 'flex-1'}`}
                   >
-                    {selected?.section ? (
+                    {adding && add ? (
+                      <AddDetail
+                        key={addKey(add.extension)}
+                        add={add}
+                        market={market}
+                        connected={connected}
+                        send={send}
+                        acted={() => watch(add.extension, kind as ExtensionMarketKind)}
+                      />
+                    ) : selected?.section ? (
                       <SectionDetail key={marketKey(selected.kind, selected.id)} row={selected} market={market} connected={connected} send={send} />
                     ) : selected ? (
                       <Detail
@@ -921,6 +1004,43 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
         name={row.name}
         extension={extension}
         act={(action) => connected && send({ type: 'extension.market.action', extensionId: extension, item: row.id, action })}
+        reveal={(path) => connected && send({ type: 'reveal', path })}
+      />
+    </article>
+  )
+}
+
+// A Tools or Skills tab's Add pane: what the extension filling it draws for adding one that isn't listed (writing one,
+// importing some). acted: an action was sent, so a row it adds can be picked.
+function AddDetail({ add, market, connected, send, acted }: {
+  add: NonNullable<ReturnType<typeof addOf>>
+  market: Market
+  connected: boolean
+  send: (m: ClientMessage) => void
+  acted: () => void
+}) {
+  const { extension, item } = add
+  const shown = market.marketViews?.[`${extension}:${item}`]
+  const rows = market.extensions?.find((e) => e.id === extension)?.market
+  useEffect(() => {
+    if (connected) send({ type: 'extension.market.view', extensionId: extension, item })
+  }, [connected, extension, item, rows, send])
+  return (
+    <article className="flex max-w-[64ch] flex-col gap-14" aria-label={add.label} data-market-add-pane>
+      <div className="flex flex-col gap-4">
+        <h3 className="text-[18px] font-bold [font-stretch:104%]">{add.label}</h3>
+        <span className="text-sm text-faint">from {add.name}</span>
+      </div>
+      <ExtensionViewer
+        view={shown?.view}
+        error={shown?.error}
+        name={add.label}
+        extension={extension}
+        act={(action) => {
+          if (!connected) return
+          acted()
+          send({ type: 'extension.market.action', extensionId: extension, item, action })
+        }}
         reveal={(path) => connected && send({ type: 'reveal', path })}
       />
     </article>
