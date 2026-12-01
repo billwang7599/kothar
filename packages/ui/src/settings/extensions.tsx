@@ -1,4 +1,4 @@
-// The Extensions page's Built-in part, an extension's setup (dialog and row), and the sub-page an extension with
+// The Extensions page's Built-in tab, an extension's setup (dialog and row), and the sub-page an extension with
 // something to set gets.
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
@@ -8,7 +8,8 @@ import type { ExtensionSetting } from '@kothar/extension-api'
 import { Button, ErrorText, GROUP, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, Section, SettingRow } from './rows.tsx'
+import { Advanced, linked, SettingRow } from './rows.tsx'
+import { rememberExtensionTab } from './extension-tabs.tsx'
 import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 
@@ -44,7 +45,9 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
     setSetupShown(false)
   }
   return (
-    <Section id="section-built-in-extensions" title="Built-in">
+    // The tab says Built-in, so no title of its own.
+    <section id="section-built-in-extensions" aria-label="Built-in extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
+      <div className={GROUP}>
       {extensions.map((m) => (
         <SettingRow
           key={m.id}
@@ -71,8 +74,9 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
           />
         </SettingRow>
       ))}
+      </div>
       {extension?.setup && <ExtensionSetupDialog open={open} extension={extension} connected={connected} send={send} close={close} />}
-    </Section>
+    </section>
   )
 }
 
@@ -222,6 +226,10 @@ function ExtensionPage({ extension, connected, send }: SetupProps) {
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community
   const uses = community?.uses ?? extension.uses
+  // ‹ Extensions comes back to the tab this extension's row is on.
+  useEffect(() => {
+    if (!alwaysOn) rememberExtensionTab(community ? 'community' : 'built-in')
+  }, [alwaysOn, community])
   return (
     <>
     <div className={GROUP}>

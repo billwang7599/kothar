@@ -95,7 +95,7 @@ the dev server** instead: stop `npm run dev` and start it again.
 
 ### "The Marketplace is off"
 
-Turn on the **Marketplace** switch in **Settings → Extensions**, or **Enable the Marketplace** in **Get started**.
+Turn on the **Marketplace** switch in **Settings → Extensions → Community**, or **Enable the Marketplace** in **Get started**.
 Until then, **Browse…** stays greyed out.
 
 ### "Disconnected from the core. Reconnecting…"

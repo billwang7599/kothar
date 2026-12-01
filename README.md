@@ -89,7 +89,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Account rotation | Switches to your next saved account when one hits its usage limit | No |
 | Pins | Pin messages and find them again in the Pinned tab | No |
 
-Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions). It has its own
+Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions → Community). It has its own
 switch there and in Get started, on unless you turn it off; while it's off, it doesn't open and nothing installs from it.
 Each item lists what it uses through the API, Kothar shows that list before you install it, and every community
 extension stays off until you click **Turn on…** in the Marketplace and confirm.
