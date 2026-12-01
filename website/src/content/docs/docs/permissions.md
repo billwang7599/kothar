@@ -21,6 +21,18 @@ checkouts there, and in folders you set to **Edit in place**. It can read elsewh
 
 Nothing an agent runs can put up a macOS authorization or keychain dialog. Keychain logins keep working.
 
+### macOS folder prompts
+
+macOS asks before an app opens Documents, Desktop, Downloads, iCloud Drive, external drives or another app's data, and
+it charges a file access to the app that started the program. Engines, `git` and MCP servers all run under Kothar, so
+the prompt names Kothar ("Kothar would like to access files in your Documents folder") when an engine first opens such
+a folder. The same thing happens in Terminal: run `claude` there and Terminal gets the prompt. Each answer is kept
+across updates, but a new folder in another protected place asks again.
+
+To stop these prompts, turn on Full Disk Access for Kothar once: **Settings → General → macOS → Full Disk Access**
+shows whether it's on, and **Open System Settings…** opens the page that turns it on. If Kothar isn't in the list, click
+**+** and choose it in Applications. Kothar's sandbox still limits where agents write.
+
 Sandboxing is macOS only. On other systems, an engine runs only once you turn on **Allow edits outside the work
 folder, asking first**, and then commands ask before they run.
 

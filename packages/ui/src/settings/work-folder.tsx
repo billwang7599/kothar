@@ -1,6 +1,6 @@
-// Settings → General (the work folder, what opens files and terminals, notifications, updates, the largest attachment),
-// Settings → Permissions (the default permission switches every chat follows), and the dialog that picks the work folder
-// (also shown before the first space).
+// Settings → General (the work folder, what opens files and terminals, notifications, updates, Full Disk Access, the
+// largest attachment), Settings → Permissions (the default permission switches every chat follows), and the dialog that
+// picks the work folder (also shown before the first space).
 import { useState, type FormEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
@@ -28,6 +28,7 @@ import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, Switch, useReturnF
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
+import { FullDiskAccessSection } from './full-disk-access.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 import { SSH_HOSTS_ABOUT, SshHostsEditor } from '../ssh-hosts.tsx'
 import type { PageProps } from './types.ts'
@@ -83,6 +84,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
       </Section>
       <NotificationsSection />
       <UpdatesSection />
+      <FullDiskAccessSection />
       <Advanced page="general">
         <div className={GROUP}>
           <AttachmentLimitRow workFolder={workFolder} connected={connected} send={send} />
