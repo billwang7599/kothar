@@ -38,6 +38,7 @@ import { SETUP_HINT } from './setups-page.tsx'
 import { SSH_HOSTS_ABOUT, SSH_HOSTS_LABEL, SshHostsEditor } from './ssh-hosts.tsx'
 import { chooseSideTab, extensionTabId, showPanelTab, showPermission, usePanelTab, usePermissionShown } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
+import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
@@ -1238,10 +1239,14 @@ export function ContextPanel(props: ContextPanelProps) {
   const shown: PanelTabId = known && chat ? tab : chat ? (here.includes('context') ? 'context' : 'general') : 'context'
   const width = usePanelWidth('context')
   const drop = usePanelDrop(props, shown)
-  const tabs: TabEntry[] = [
-    ...(chat ? [{ id: 'general', label: TAB_LABEL.general!, icon: 'sliders' }] : []),
-    ...sideEntries(arranged.right, panels, keys),
-  ]
+  // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
+  const choices = useIconChoices()
+  const movable = useRowItems(items)
+  const tabs: TabEntry[] = rowEntries(
+    [...(chat ? [{ id: 'general', label: TAB_LABEL.general!, icon: 'sliders' }] : []), ...sideEntries(arranged.right, panels, keys)],
+    shown,
+    choices,
+  )
   return (
     <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Context" {...drop.handlers}>
       <ResizeHandle panel="context" />
@@ -1252,7 +1257,8 @@ export function ContextPanel(props: ContextPanelProps) {
           active={shown}
           choose={(id) => chooseSideTab('right', id)}
           side="right"
-          move={(id, side, index) => movePanel(items, id, side, index)}
+          move={(id, side, index) => movePanel(movable, id, side, index)}
+          hide={(id) => showIcon(id, false)}
         />
         {hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
       </header>

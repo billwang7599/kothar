@@ -34,6 +34,16 @@ own space.
   - the sidebars, new spaces, the light, dark and system themes, the Marketplace, the Inbox and bug reports
 - Each row shows its keys when it has some. With nothing typed, the commands you ran last come first.
 
+## Sidebar icons
+
+Each sidebar has a row of icons at the top: the left one for Spaces, the Inbox and launchers such as Notes, the right
+one for General, Context and the panels extensions add. Drag an icon to reorder it or move it to the other sidebar.
+
+- To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
+  which lists every icon with a switch. **Show all** brings them all back.
+- A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
+- Spaces and General can't be hidden. A hidden Inbox comes back while cards wait in it.
+
 ## Inbox
 
 The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:

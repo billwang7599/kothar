@@ -51,7 +51,7 @@ const PAGES = [
   {
     id: 'appearance',
     title: 'Appearance',
-    body: ({ openMarketplace }: PageProps) => <AppearancePage openMarketplace={openMarketplace} />,
+    body: ({ openMarketplace, extensions }: PageProps) => <AppearancePage openMarketplace={openMarketplace} extensions={extensions} />,
   },
   {
     id: 'extensions',

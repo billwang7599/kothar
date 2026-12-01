@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { createPortal } from 'react-dom'
 import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
-import { DropdownMenu } from 'radix-ui'
+import { ContextMenu, DropdownMenu } from 'radix-ui'
 import { Button, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
+import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { PanelIcon } from './panel-icons.tsx'
 import { HAIRLINE, layout, nearestGap, press, registerRow, takeSwallowedClick, useDrag, type Drag, type RowIcon } from './panel-drag.ts'
 import type { Kind, Side } from './panel-sides.ts'
@@ -87,13 +88,15 @@ type PanelTabsProps = {
   side?: Side
   // Moves a panel to `side`, at `index` among that side's movable icons.
   move?: (id: string, side: Side, index: number) => void
+  // Hides an icon from its row (Settings → Appearance → Icons): a right-click on one offers "Hide icon".
+  hide?: (id: string) => void
 }
 
 // The icons sliding aside for a dragged one: short, and instant under reduced motion (MotionConfig, main.tsx).
 const SLIDE = { duration: 0.16, ease: [0.16, 1, 0.3, 1] } as const
 const NO_SLIDE = { duration: 0 } as const
 
-export function PanelTabs({ tabs: given, active, choose, side = 'right', move }: PanelTabsProps) {
+export function PanelTabs({ tabs: given, active, choose, side = 'right', move, hide }: PanelTabsProps) {
   const tabs = [...given.filter((t) => !t.open), ...given.filter((t) => t.open)]
   const row = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLDivElement>(null)
@@ -275,23 +278,27 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move }:
     ) : (
       t.label
     )
+    const hideable = !!hide && !ALWAYS_SHOWN.has(t.id)
+    const hint = (
+      <Hint
+        text={
+          canDrag ? (
+            <span className="flex flex-col gap-2">
+              {name}
+              <span className="text-muted">{moveKeys()}</span>
+            </span>
+          ) : (
+            name
+          )
+        }
+        side="bottom"
+      >
+        {hideable ? <ContextMenu.Trigger asChild>{button}</ContextMenu.Trigger> : button}
+      </Hint>
+    )
     return (
       <Slot key={t.id} id={t.id} offset={offsetOf(t.id)} sliding={!!drag}>
-        <Hint
-          text={
-            canDrag ? (
-              <span className="flex flex-col gap-2">
-                {name}
-                <span className="text-muted">{moveKeys()}</span>
-              </span>
-            ) : (
-              name
-            )
-          }
-          side="bottom"
-        >
-          {button}
-        </Hint>
+        {hideable ? <HideMenu label={t.label} hide={() => hide(t.id)}>{hint}</HideMenu> : hint}
       </Slot>
     )
   }
@@ -344,6 +351,33 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move }:
 }
 
 const MORE = 'more'
+
+/** A right-click on a hideable icon: "Hide icon", which Settings → Appearance → Icons undoes. */
+function HideMenu({ label, hide, children }: { label: string; hide: () => void; children: ReactNode }) {
+  return (
+    <ContextMenu.Root modal={false}>
+      {children}
+      <ContextMenu.Portal>
+        <ContextMenu.Content asChild>
+          <m.div
+            aria-label={`${label} icon`}
+            className="z-50 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
+            initial={MOTION.menu.initial}
+            animate={MOTION.menu.animate}
+            transition={MOTION.menu.transition}
+          >
+            <ContextMenu.Item
+              onSelect={hide}
+              className="flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised"
+            >
+              Hide icon
+            </ContextMenu.Item>
+          </m.div>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  )
+}
 
 /** An icon's place in the row, offset while an icon is dragged. */
 function Slot({ id, offset, sliding, children }: { id: string; offset: number; sliding: boolean; children: ReactNode }) {
