@@ -1,0 +1,230 @@
+import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
+import { describe, expect, it } from 'vitest'
+import { isNode, keyOf, parseKey, pendingCount, rollingMap, treeMap, treeOutline } from './map.ts'
+import { createMemoryPanels, MAP_ID, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { rollingView, type Rolling } from './rolling.ts'
+import { memoryView, openSummaries, type Summary } from './tree.ts'
+
+// Fixtures only: summaries are written by hand, never by a model.
+const at = (id: number) => new Date(Date.UTC(2026, 10, 6) + id * 60_000).toISOString()
+const chat = (count: number, chars = 2_000): MemoryMessage[] =>
+  Array.from({ length: count }, (_, id) => ({ id, kind: id % 2 ? 'talk' : 'user', at: at(id), text: `message ${id} `.padEnd(chars, '.') }))
+
+const summariesOf = (records: Summary[] = []) => {
+  let text = records.map((record) => JSON.stringify(record) + '\n').join('')
+  return openSummaries({ read: () => text, append: (more) => void (text += more), write: (all) => void (text = all) })
+}
+// Every block of the log summarized, except those `skip` picks.
+const fullTree = (messages: MemoryMessage[], skip: (id: number, n: number) => boolean = () => false) => {
+  const records: Summary[] = []
+  for (let n = 1; n <= messages.length; n *= 2) {
+    for (let id = 0; id + n <= messages.length; id += n) {
+      if (!skip(id, n)) records.push({ id, n, text: `S${id}+${n}`, at: messages[id + n - 1]!.at })
+    }
+  }
+  return summariesOf(records)
+}
+
+const covers = (parts: { from: number; to: number }[], count: number) => {
+  let next = 0
+  for (const part of parts) {
+    expect(part.from).toBe(next)
+    next = part.to
+  }
+  expect(next).toBe(count)
+}
+
+describe('treeMap', () => {
+  it('says a short chat fits in full', () => {
+    const messages = chat(4, 100)
+    const map = treeMap(messages, summariesOf())
+    expect(map.whole).toBe(true)
+    expect(map.parts).toEqual([expect.objectContaining({ kind: 'full', from: 0, to: 4 })])
+  })
+
+  it('marks summaries, pending blocks and the tail, covering the whole log in order', () => {
+    const messages = chat(200)
+    const map = treeMap(messages, fullTree(messages))
+    covers(map.parts, 200)
+    expect(map.whole).toBe(false)
+    expect(map.parts[0]!.kind).toBe('summary')
+    expect(map.parts.at(-1)!.kind).toBe('full')
+    expect(map.parts.some((part) => part.kind === 'pending')).toBe(false)
+
+    const missing = treeMap(messages, summariesOf())
+    covers(missing.parts, 200)
+    expect(missing.parts[0]!.kind).toBe('pending')
+  })
+
+  it('counts what is sent the same as the view text', () => {
+    const messages = chat(300)
+    const summaries = fullTree(messages, (id, n) => n === 64 && id === 64)
+    const map = treeMap(messages, summaries)
+    // Each item is joined by one or two newlines; the map counts one per item and two per full message.
+    const view = memoryView(messages, summaries, { zoom: true })
+    expect(Math.abs(map.sent - view.length)).toBeLessThan(map.parts.length * 4 + 40)
+    expect(map.chars).toBe(messages.reduce((sum, m) => sum + m.text.length, 0))
+  })
+})
+
+describe('rollingMap', () => {
+  it('says a short chat fits in full', () => {
+    const map = rollingMap(chat(3, 100), undefined)
+    expect(map.whole).toBe(true)
+    expect(map.parts).toEqual([expect.objectContaining({ kind: 'full', from: 0, to: 3 })])
+  })
+
+  it('shows the summary, what it covers, the lines and the latest in full', () => {
+    const messages = chat(100)
+    const rolling: Rolling = { upTo: 40, at: at(39), text: 'SUMMARY' }
+    const map = rollingMap(messages, rolling)
+    covers(map.parts, 100)
+    expect(map.parts.map((part) => part.kind)).toEqual(['summary', 'lines', 'full'])
+    expect(map.parts[0]).toMatchObject({ from: 0, to: 40 })
+    expect(rollingView(messages, rolling, true)).toContain('SUMMARY')
+  })
+
+  it('marks messages too far back for the lines as left out', () => {
+    const messages = chat(400)
+    const map = rollingMap(messages, { upTo: 10, at: at(9), text: 'SUMMARY' })
+    covers(map.parts, 400)
+    expect(map.parts.map((part) => part.kind)).toEqual(['summary', 'left out', 'lines', 'full'])
+    expect(map.parts[1]!.sent).toBe(0)
+    expect(rollingView(messages, { upTo: 10, at: at(9), text: 'SUMMARY' }, true)).toContain(
+      `messages 10 to ${map.parts[1]!.to - 1} are not summarized yet`,
+    )
+  })
+})
+
+describe('treeOutline', () => {
+  it('starts at the view’s lines and opens a node into its halves, down to messages', () => {
+    const messages = chat(200)
+    const summaries = fullTree(messages)
+    const top = treeOutline(messages, summaries, new Set())
+    expect(top.every((row) => row.depth === 0)).toBe(true)
+    const first = top[0]!
+    expect(first.n).toBeGreaterThan(1)
+    expect(first.text).toBe(`S${first.id}+${first.n}`)
+
+    const opened = treeOutline(messages, summaries, new Set([first.key, keyOf(first.id, first.n / 2)]))
+    expect(opened.slice(0, 4).map((row) => [row.key, row.depth])).toEqual([
+      [first.key, 0],
+      [keyOf(first.id, first.n / 2), 1],
+      [keyOf(first.id, first.n / 4), 2],
+      [keyOf(first.id + first.n / 4, first.n / 4), 2],
+    ])
+    expect(opened.length).toBe(top.length + 4)
+  })
+
+  it('marks nodes whose summary isn’t written as pending, with a stand-in text', () => {
+    const messages = chat(200)
+    const summaries = fullTree(messages, (id, n) => id === 0 && n <= 2)
+    const top = treeOutline(messages, summaries, new Set())[0]!
+    const path = new Set<string>()
+    for (let n = top.n; n >= 2; n /= 2) path.add(keyOf(0, n))
+    const rows = treeOutline(messages, summaries, path)
+    const pending = rows.filter((row) => row.state === 'pending').map((row) => row.key)
+    expect(pending).toContain(keyOf(0, 2))
+    expect(pending).toContain(keyOf(0, 1))
+    expect(rows.find((row) => row.key === keyOf(2, 2))!.state).toBe('summary')
+    expect(rows.find((row) => row.key === keyOf(0, 1))!.text).toContain('message 0')
+    expect(pendingCount(messages, summaries).pending).toBe(2)
+  })
+
+  it('stays quick on a 10,000-message chat, walking only what is open', () => {
+    const messages = chat(10_000, 300)
+    const summaries = fullTree(messages)
+    const started = performance.now()
+    const rows = treeOutline(messages, summaries, new Set())
+    expect(rows.length).toBeLessThan(400)
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
+  it('checks node keys', () => {
+    expect(parseKey('8+4')).toEqual({ id: 8, n: 4 })
+    expect(parseKey('x')).toBeUndefined()
+    expect(isNode(16, 8, 4)).toBe(true)
+    expect(isNode(16, 6, 4)).toBe(false)
+    expect(isNode(16, 16, 1)).toBe(false)
+    expect(isNode(16, 0, 3)).toBe(false)
+  })
+})
+
+describe('the panels', () => {
+  const setup = (mode: 'tree' | 'rolling', messages: MemoryMessage[], rolling?: Rolling) => {
+    const summaries = fullTree(messages, (id, n) => n === 1 && id < 2)
+    const panels = createMemoryPanels({
+      mode: () => mode,
+      messages: () => messages,
+      tree: () => summaries,
+      rolling: () => rolling,
+    })
+    const [tab, map] = panels.panels
+    const chatOf = { id: 'c1' } as ChatDetail
+    const context = {} as ExtensionContext
+    return { tab: tab!, map: map!, chat: chatOf, context, panels }
+  }
+  const json = (view: unknown) => JSON.stringify(view)
+
+  it('has a tab and a popup map', () => {
+    const { tab, map } = setup('tree', chat(10))
+    expect(tab.id).toBe(TAB_ID)
+    expect(map.id).toBe(MAP_ID)
+    expect(map.placement).toBe('popup')
+  })
+
+  it('says an empty chat has nothing, and a short one fits in full', async () => {
+    const empty = setup('rolling', [])
+    expect(((await empty.tab.render(empty.chat, empty.context)) as ExtensionView).type).toBe('empty')
+    const short = setup('rolling', chat(3, 100))
+    expect(json(await short.tab.render(short.chat, short.context))).toContain('fits in full')
+    expect(json(await short.map.render(short.chat, short.context))).toContain('fits in full')
+  })
+
+  it('opens and closes tree nodes, and shows a picked message whole', async () => {
+    const messages = chat(200)
+    const { map, chat: c, context } = setup('tree', messages)
+    const before = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
+    expect(before.type).toBe('split')
+    expect(before.open).toBe(false)
+    const top = treeOutline(messages, fullTree(messages), new Set())[0]!
+    for (let n = top.n; n >= 1; n /= 2) await map.onAction!({ name: 'node', value: keyOf(0, n) }, c, context)
+    const leaf = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
+    expect(leaf.open).toBe(true)
+    expect(json(leaf.main)).toContain('Message #0')
+    expect(json(leaf.main)).toContain('Not summarized yet')
+    expect(json(leaf.main)).toContain('message 0 ')
+    // Closing a node closes what's open under it.
+    await map.onAction!({ name: 'node', value: keyOf(0, top.n) }, c, context)
+    const closed = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
+    expect(json(closed.side)).not.toContain('"0+2"')
+  })
+
+  it('shows the rolling summary and what it covers', async () => {
+    const messages = chat(100)
+    const { map, tab, chat: c, context } = setup('rolling', messages, { upTo: 40, at: at(39), text: 'THE SUMMARY' })
+    expect(json(await tab.render(c, context))).toContain('Summaries')
+    await map.onAction!({ name: 'pick', value: 'summary' }, c, context)
+    const view = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
+    expect(json(view.main)).toContain('THE SUMMARY')
+    expect(json(view.main)).toContain('Summary of messages #0–39')
+    expect(json(view.side)).toContain('"Full"')
+  })
+
+  it('forgets what was opened when told', async () => {
+    const { map, chat: c, context, panels } = setup('tree', chat(200))
+    await map.onAction!({ name: 'node', value: keyOf(0, 4) }, c, context)
+    panels.forget(c.id)
+    expect(((await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>).open).toBe(false)
+  })
+
+  it('sums the parts by kind and draws them in the strip', () => {
+    const messages = chat(100)
+    const map = rollingMap(messages, { upTo: 40, at: at(39), text: 'S' })
+    expect(totalsOf(map).reduce((sum, total) => sum + total.count, 0)).toBe(100)
+    const html = stripHtml(map, { from: 0, to: 40 })
+    expect(html).toContain('class="summary"')
+    expect(html).toContain('class="full"')
+    expect(html).toContain('prefers-color-scheme:dark')
+  })
+})

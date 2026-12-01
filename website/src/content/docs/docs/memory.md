@@ -27,6 +27,24 @@ Each chat's **General** tab, in the right sidebar, says which mode its memory us
 summarized so far, such as "Rolling summary · 32 older messages summarized". Click **Memory** there to open its
 settings.
 
+## See a chat's memory
+
+The **Memory** tab in the right sidebar shows what the next session will get of the open chat. A strip runs across
+the whole log, oldest on the left, coloured by how each part is sent: **In full**, **Summaries**, **Not summarized
+yet** (a clipped stand-in until its summary is written), **One line each**, or **Left out**. Under it, each part
+lists how many messages it holds, how many characters they are, and how much the session gets of them, in characters
+and rough tokens (about four characters a token).
+
+**Open map** opens the whole memory in a larger window:
+
+- **Summary tree:** the top rows are the lines the session sees. Click one to open its two halves, and keep going
+  down to single messages. Each row shows the messages it covers; pick one to read its summary, its size, and the
+  `zoom(id, n)` call an agent would use to open it. Rows marked **Pending** have no summary yet.
+- **Rolling summary:** the summary and the messages it covers, then the messages after it, one line each, then the
+  latest in full. Pick any of them to read it.
+
+A short chat says it fits in full: nothing is summarized. The map only reads: it never writes or asks for summaries.
+
 ## Zoom and date
 
 Agents get two memory tools:
