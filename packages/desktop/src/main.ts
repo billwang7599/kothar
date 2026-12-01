@@ -23,6 +23,7 @@ const VIBRANCY = 'sidebar'
 // The menu's keys until the UI sends the user's own (the defaults in packages/ui/src/shortcuts.ts).
 const MENU_DEFAULTS: Record<string, string | null> = {
   search: 'CmdOrCtrl+O',
+  commandPalette: 'CmdOrCtrl+P',
   newSpace: 'CmdOrCtrl+N',
   newSpaceFromFolder: 'CmdOrCtrl+Shift+O',
   settings: 'CmdOrCtrl+,',
@@ -282,6 +283,8 @@ async function start() {
         {
           label: 'View',
           submenu: [
+            item('commandPalette', 'Command palette…'),
+            { type: 'separator' },
             item('toggleSidebar', 'Left sidebar'),
             item('toggleContextPanel', 'Right sidebar'),
             { type: 'separator' },

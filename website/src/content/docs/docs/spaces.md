@@ -23,6 +23,17 @@ own space.
 - **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
   archived space, from search for example, opens the fold.
 
+## Search and commands
+
+- **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them.
+- **⌘P** (**Ctrl+P**) opens the command palette: every action in one list. Type to filter it, even with letters
+  skipped ("lft sdbr" finds the left sidebar), then press **Enter** to run one or **Esc** to close it. It lists:
+  - the open space's panels, such as Git, Memory Tree, Notes or Activity, including those of extensions you add
+  - commands the space's extensions offer
+  - each Settings page, and with something typed, the settings that match
+  - the sidebars, new spaces, the light, dark and system themes, the Marketplace, the Inbox and bug reports
+- Each row shows its keys when it has some. With nothing typed, the commands you ran last come first.
+
 ## Inbox
 
 The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:

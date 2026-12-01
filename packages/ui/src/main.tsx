@@ -12,7 +12,10 @@ import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
 import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
-import { SettingsDialog, type SettingsPage } from './settings.tsx'
+import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
+import { searchSettings, settingsIndex } from './settings/search.ts'
+import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
+import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
@@ -37,7 +40,7 @@ import type { PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
 import { panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
-import { setInstalledThemes, startAppearance } from './themes.tsx'
+import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } from './themes.tsx'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
@@ -267,6 +270,8 @@ function App() {
     if (picked) send({ type: 'chat.create', name: folderName(picked), folders: [picked] })
   }, [connected, send])
   const [searching, setSearching] = useState(false)
+  // The command palette (⌘P); only one of it and search is open at a time.
+  const [commanding, setCommanding] = useState(false)
   const [marketplaceAsked, setMarketplace] = useState(false)
   // While the Marketplace's switch is off it doesn't open: its shortcut and Browse buttons show its switch in Settings.
   const marketplace = marketplaceAsked && marketplaceOn
@@ -367,7 +372,14 @@ function App() {
     newSpace: () => connected && newSpace(),
     settings: () => openSettings(),
     shortcuts: () => openSettings('shortcuts'),
-    search: () => setSearching((open) => !open),
+    search: () => {
+      setCommanding(false)
+      setSearching((open) => !open)
+    },
+    commandPalette: () => {
+      setSearching(false)
+      setCommanding((open) => !open)
+    },
     marketplace: () => (marketplace ? closeMarketplace() : openMarketplace()),
     getStarted: openGetStarted,
     reportBug: () => void openIssue('bug', selected, state.engines),
@@ -390,6 +402,47 @@ function App() {
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
   const reduceMotion = useReducedMotion()
+  const { scheme } = useAppearance()
+  // Built only while the palette is open: it reads the open chat's panels and commands as they are then.
+  const paletteCommands = commanding
+    ? appCommands({
+        chatId: selected?.id,
+        panels,
+        commands: (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || [],
+        extensions: state.extensions,
+        connected,
+        send,
+        scheme,
+        setScheme: (to) => chooseAppearance({ scheme: to }),
+        settingsPages: SETTINGS_PAGES,
+        openSettings: (page) => openSettings(page as SettingsPage | undefined),
+        toggleSidebar,
+        toggleContext,
+        ...(connected && { newSpace }),
+        ...(window.kothar && connected && { newSpaceFromFolder: () => void newChatFromFolder() }),
+        search: () => setSearching(true),
+        inbox: toggleInbox,
+        openMarketplace: () => void openMarketplace(),
+        getStarted: openGetStarted,
+        reportBug: () => void openIssue('bug', selected, state.engines),
+        requestFeature: () => void openIssue('feature', selected, state.engines),
+      })
+    : []
+  // Settings found for what's typed in the palette, as Settings' own search finds them; each opens its page there.
+  const findSettings = (query: string): PaletteCommand[] => {
+    const { engines, extensions, corePrompts, workFolder, engineTools, accounts, chats } = state
+    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats) })
+    const titleOf = (page: string) =>
+      SETTINGS_PAGES.find((p) => p.id === page)?.title ??
+      (page.startsWith('extension:') ? (extensions.find((e) => `extension:${e.id}` === page)?.name ?? page) : page)
+    return searchSettings(index, query, titleOf).map((entry) => ({
+      id: `setting:${entry.anchor}`,
+      label: entry.label,
+      group: 'Settings',
+      detail: [titleOf(entry.page), entry.section].filter(Boolean).join(' › '),
+      run: () => openSettings(`${entry.page}#${entry.anchor}` as SettingsPage),
+    }))
+  }
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
@@ -640,6 +693,7 @@ function App() {
             openMarketplace={openMarketplace}
             openIssue={(kind) => void openIssue(kind, selected, state.engines)}
           />
+          <CommandPalette open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
           <NameDialog
             request={nameRequest}
             chats={state.chats}
