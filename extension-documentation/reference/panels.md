@@ -145,6 +145,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
 | `segmented` | `label`, `value`, `action`, `options` | A segmented control: one of a few options chosen, for switching what a view shows or filtering it. See below. |
+| `breadcrumb` | `label`, `items`, `up?` | Where a view is, as a folder path: **All › Research**, top first. The last item is where the view is now; the others are links that send their `action`. With `up`, a ← button before the path sends it, and in a popup so do Backspace and ⌘↑ while the keyboard isn't in a field. Leave `up` out at the top. See [Breadcrumbs](#breadcrumbs). |
 | `switch` | `setting`, `label?`, `hint?`, `disabled?` | A switch for one of the extension's boolean `spaceSettings`. See below. |
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
@@ -250,6 +251,22 @@ const show: ExtensionView = {
   ],
 }
 ```
+
+### Breadcrumbs
+
+Use a `breadcrumb` for a popup that browses places one level deep, such as one space's items and, above them, every
+space as a folder. Open on the place the user is in, and let **All** (or ← and Backspace / ⌘↑) go up:
+
+```ts
+{
+  type: 'breadcrumb',
+  label: 'Notes folders',
+  items: [{ label: 'All', action: { name: 'folder', value: null } }, { label: 'Kothar' }],
+  up: { name: 'folder', value: null },
+}
+```
+
+At the top, list each place as a row with its count in `detail`, and give the breadcrumb a single item and no `up`.
 
 ### Splits in a narrow window
 

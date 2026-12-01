@@ -695,8 +695,11 @@ describe('the Research popup', () => {
     const t = await core()
     const space = t.create()
     expect(await items(t, space)).toBe('No research in this space yet')
-    await act(t, space, { name: 'here', value: 'all' })
-    expect(await items(t, space)).toBe('No research yet')
+    await act(t, space, { name: 'folder', value: null })
+    // All lists the space as an empty folder, beside a main pane that says there's none anywhere.
+    expect(((await items(t, space)) as Item[]).map((i) => i.detail)).toEqual(['0 runs'])
+    const drawn = t.messages.findLast((m) => m.type === 'extension.panel' && m.chatId === space && m.panel === 'history')
+    expect(drawn?.type === 'extension.panel' && drawn.view?.type === 'split' && drawn.view.main).toMatchObject({ type: 'empty', title: 'No research yet' })
   })
 
   it('lists every run in every space and Home, newest first, with its status, where it is and its date', async () => {
@@ -709,7 +712,11 @@ describe('the Research popup', () => {
     seedRun(t.garage, { id: 'r2', spaceId: b, question: 'Waiting question', phase: 'awaiting', startedAt: '2026-03-02T10:00:00.000Z', depth: 'quick' })
     seedRun(t.garage, { id: 'r3', spaceId: main, question: 'Home question', phase: 'failed', startedAt: '2026-02-02T10:00:00.000Z', depth: 'thorough' })
     seedRun(t.garage, { id: 'r4', spaceId: a, question: 'Stopped question', phase: 'stopped', startedAt: '2025-12-02T10:00:00.000Z' })
-    await act(t, a, { name: 'here', value: 'all' })
+    await act(t, a, { name: 'folder', value: null })
+    // All: each space (and Home) as a folder, this one first, then by its newest research.
+    expect(((await items(t, a)) as Item[]).map((i) => `${i.label}: ${i.detail}`)).toEqual(['Alpha space: 2 runs · Jan 2', 'Beta space: 1 run · Mar 2', 'Home: 1 run · Feb 2'])
+    // A search at All finds every space's runs, newest first, saying where each is.
+    await act(t, a, { name: 'search', value: 'question' })
     const listed = (await items(t, a)) as Item[]
     expect(listed.map((i) => i.label)).toEqual(['Waiting question', 'Home question', 'Oldest question', 'Stopped question'])
     expect(listed[0]!.detail).toMatch(/^Plan waiting for you · Beta space · /)
@@ -721,10 +728,10 @@ describe('the Research popup', () => {
     const index = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'index.json'), 'utf8')) as Record<string, object>
     expect(Object.keys(index).sort()).toEqual([`${a}/r1`, `${a}/r4`, `${b}/r2`, `${main}/r3`].sort())
     expect(JSON.stringify(index)).not.toContain('findings')
-    await act(t, a, { name: 'here', value: 'here' })
+    await act(t, a, { name: 'folder', value: a })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Oldest question', 'Stopped question'])
     expect(((await items(t, a)) as Item[])[0]!.detail).toMatch(/^Done · Jan 2/)
-    await act(t, a, { name: 'here', value: 'all' })
+    await act(t, a, { name: 'folder', value: null })
     await act(t, a, { name: 'search', value: 'beta' })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Waiting question'])
     await act(t, a, { name: 'search', value: 'nothing like it' })
@@ -738,7 +745,7 @@ describe('the Research popup', () => {
     seedRun(t.garage, { id: 'r1', spaceId: b, question: 'In B', phase: 'failed', startedAt: '2026-01-02T10:00:00.000Z' })
     t.host().note(b, 'Deep research: In B', { view: { id: 'run', key: 'r1' } })
     const entry = t.chat(b).entries.findLastIndex((e) => e.type === 'extension.note')
-    await act(t, a, { name: 'here', value: 'all' })
+    await act(t, a, { name: 'folder', value: b })
     const [row] = (await items(t, a)) as Item[]
     expect(row!.action).toEqual({ name: 'open', value: { space: b, run: 'r1' } })
     await act(t, a, row!.action!)
