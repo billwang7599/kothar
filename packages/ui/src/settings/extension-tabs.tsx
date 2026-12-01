@@ -50,7 +50,13 @@ export function ExtensionTabs({ builtIn, community, communityCount }: { builtIn:
           <Tabs.Trigger
             key={t.value}
             value={t.value}
-            className="flex h-24 items-center gap-6 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text focus-visible:outline-offset-1 data-[state=active]:bg-raised data-[state=active]:text-text data-[state=active]:shadow-raised"
+            className="flex h-24 items-center gap-6 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text focus-visible:outline-offset-1 data-[state=active]:bg-raised data-[state=active]:text-text data-[state=active]:shadow-raised data-pointer:outline-none"
+            // As in the Settings nav: a click picks a tab without the keyboard's focus ring.
+            onPointerDown={(e) => {
+              e.currentTarget.dataset.pointer = ''
+            }}
+            onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
+            onBlur={(e) => delete e.currentTarget.dataset.pointer}
           >
             {t.label}
             {t.value === 'community' && communityCount > 0 && (
