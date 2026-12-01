@@ -177,6 +177,19 @@ describe('the composer', () => {
     expect(teach()).toBeNull()
   })
 
+  test('⌘Enter with nothing to send, or only spaces, neither sends nor interrupts', () => {
+    const { submit, interrupt } = renderComposer({ status: 'running' })
+    press({ metaKey: true, ctrlKey: true })
+    type('   \n  ')
+    press({ metaKey: true, ctrlKey: true })
+    expect(submit).not.toHaveBeenCalled()
+    expect(interrupt).not.toHaveBeenCalled()
+    type('now please')
+    press({ metaKey: true, ctrlKey: true })
+    expect(submit).toHaveBeenCalledWith('now please', false)
+    expect(interrupt).toHaveBeenCalledOnce()
+  })
+
   test('the ⋯ beside Stop offers Interrupt and send with its keys, greyed out until there is something to send', () => {
     const { submit, interrupt } = renderComposer({ status: 'running', steers: true })
     const trigger = container.querySelector<HTMLButtonElement>('[data-send-menu]')!

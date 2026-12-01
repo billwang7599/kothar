@@ -158,8 +158,9 @@ export function Composer(props: ComposerProps) {
     setTyped('')
     saveDraft(chat.id, '')
   }
+  // Nothing to send (an empty or all-whitespace box, no files, nothing queued): ⌘Enter does nothing, so it never stops a turn.
   const interruptAndSend = () => {
-    if (!canQueue) return
+    if (!canInterruptAndSend) return
     submit()
     props.interrupt()
   }
