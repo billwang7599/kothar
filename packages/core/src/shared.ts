@@ -287,7 +287,7 @@ export interface Adapter {
   tools?: EngineToolSpec[]
   accounts?: {
     status(machine: Machine, accountDir?: string): Promise<AccountStatus>
-    // Without it, new accounts can only be API keys (an engine whose sign-in Kothar can't run, such as Gemini CLI).
+    // Without it, new accounts can only be API keys (an engine whose sign-in Kothar can't run, such as Antigravity CLI's).
     login?(machine: Machine, accountDir: string, emit: (event: LoginEvent) => void, choice?: AccountChoice): LoginFlow
     logout(machine: Machine, accountDir: string): Promise<void>
     apiKeys?: boolean
