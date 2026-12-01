@@ -669,6 +669,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
       selected={row === selected}
       busy={marketKey(row.kind, row.id) in pending}
       pick={() => setPicked(marketKey(row.kind, row.id))}
+      showKind={kind === 'all'}
     />
   )
   const updates = shownRows(market, kind, 'updates', '').length
@@ -1094,10 +1095,11 @@ function Badge({ row }: { row: Row }) {
   return null
 }
 
-type RowProps = { row: Row; view: MarketView; selected: boolean; busy: boolean; pick: () => void }
+// showKind: the kind beside the name, where the list mixes kinds (All); a one-kind tab leaves it out.
+type RowProps = { row: Row; view: MarketView; selected: boolean; busy: boolean; pick: () => void; showKind?: boolean }
 
-function ListRow({ row, view, selected, busy, pick }: RowProps) {
-  const kindLabel = <span className="text-xs text-faint">{KIND_WORDS[row.kind].one}</span>
+function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps) {
+  const kindLabel = showKind ? <span className="text-xs text-faint">{KIND_WORDS[row.kind].one}</span> : null
   const state = busy ? <span className="text-xs text-muted">Installing…</span> : <Badge row={row} />
   if (view === 'grid') {
     return (

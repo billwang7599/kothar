@@ -93,6 +93,7 @@ test('the kinds are All, Extensions, Tools, Themes and Skills, and All lists eve
   show({})
   expect(kindButtons().map((b) => b.textContent)).toEqual(['All', 'Extensions', 'Tools', 'Themes', 'Skills'])
   expect(options()).toEqual(['Pomodoro', 'GitHub', 'Linear', 'release-notes'])
+  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Tool')
   const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
   expect(search.placeholder).toBe('Search everything')
 })
@@ -103,7 +104,8 @@ test('Tools lists what MCP servers offers, labelled Tool, and Installed keeps th
   // What the user has comes first, under Installed; the rest under Available.
   expect(options()).toEqual(['Linear', 'GitHub'])
   expect([...document.querySelectorAll('[data-market-group]')].map((g) => g.querySelector('[id^="market-group-"]')!.textContent)).toEqual(['Installed1', 'Available1'])
-  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Tool')
+  // The tab says what kind they are, so the rows don't; All does.
+  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).not.toContain('Tool')
   expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Official')
   expect(document.querySelector('[role="option"][aria-label="Linear"]')!.textContent).toContain('Installed')
 })
