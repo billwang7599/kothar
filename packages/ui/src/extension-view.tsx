@@ -6,6 +6,7 @@ import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, M
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
+import { Icicle } from './extension-icicle.tsx'
 import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
 import { windowExtensionFileUrl } from './connection.ts'
@@ -1100,6 +1101,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           onSend={node.send ? (text) => act({ name: node.send!, value: text }) : undefined}
         />
       )
+    case 'icicle':
+      return <Icicle node={node} act={act} />
     case 'message':
       return <QuotedMessage node={node} act={act} />
     case 'menu':

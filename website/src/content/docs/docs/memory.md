@@ -39,13 +39,19 @@ and rough tokens (about four characters a token).
 
 **Open map** opens the whole memory in a larger window:
 
-- **Summary tree:** the top rows are the lines the session sees. Click one to open its two halves, and keep going
-  down to single messages. Each row shows the messages it covers; pick one to read its summary, its size, and the
-  `zoom(id, n)` call an agent would use to open it. Rows marked **Pending** have no summary yet.
+- **Summary tree:** a chart of the tree. Messages run left to right, oldest first. Each row is a level of the tree:
+  blocks of 512 messages at the top, then 256, and so on down. Every block shows the start of its summary. The bottom
+  row, **Next session**, is what the next session gets: its summary lines, then the latest messages in full. Colours
+  say how each block reaches it: **Sent as a summary**, **Not summarized yet** (a clipped stand-in goes instead),
+  **Sent in full**, **Kept for zoom** (not sent, but an agent can zoom into it), or **Summary not written**. Click a
+  block, or move with the arrow keys and press Enter, to read its whole summary, its size and the `zoom(id, n)` call an
+  agent would use. The blocks inside it light up. **Zoom into messages** lists its original messages, and **Chart this
+  block** redraws the chart from that block down. **Latest messages** charts the newest part of the chat, and
+  **Whole chat** goes back. In a narrow window the chart becomes a list, grouped by level.
 - **Rolling summary:** the summary and the messages it covers, then the messages after it, one line each, then the
   latest in full. Pick any of them to read it.
 
-A short chat says it fits in full: nothing is summarized. The map only reads: it never writes or asks for summaries.
+A short chat says it fits in full: nothing is summarized yet. The map only reads: it never writes or asks for summaries.
 
 ## Zoom and date
 

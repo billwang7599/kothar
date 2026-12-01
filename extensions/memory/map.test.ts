@@ -181,23 +181,42 @@ describe('the panels', () => {
     expect(json(await short.map.render(short.chat, short.context))).toContain('fits in full')
   })
 
-  it('opens and closes tree nodes, and shows a picked message whole', async () => {
+  it('draws the tree as a chart, and shows a picked block and a picked message whole', async () => {
     const messages = chat(200)
     const { map, chat: c, context } = setup('tree', messages)
-    const before = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
-    expect(before.type).toBe('split')
-    expect(before.open).toBe(false)
-    const top = treeOutline(messages, fullTree(messages), new Set())[0]!
-    for (let n = top.n; n >= 1; n /= 2) await map.onAction!({ name: 'node', value: keyOf(0, n) }, c, context)
-    const leaf = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
-    expect(leaf.open).toBe(true)
-    expect(json(leaf.main)).toContain('Message #0')
-    expect(json(leaf.main)).toContain('Not summarized yet')
-    expect(json(leaf.main)).toContain('message 0 ')
-    // Closing a node closes what's open under it.
-    await map.onAction!({ name: 'node', value: keyOf(0, top.n) }, c, context)
-    const closed = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
-    expect(json(closed.side)).not.toContain('"0+2"')
+    const before = (await map.render(c, context)) as Extract<ExtensionView, { type: 'stack' }>
+    const icicle = (view: ExtensionView) => (view as Extract<ExtensionView, { type: 'stack' }>).children.find((v) => v.type === 'icicle') as Extract<ExtensionView, { type: 'icicle' }>
+    expect(icicle(before).rows.at(-1)!.label).toBe('Next session')
+    expect(icicle(before).rows[0]!.cells[0]).toMatchObject({ key: '0+128', text: 'S0+128' })
+    expect(json(before)).toContain('Pick a block')
+
+    await map.onAction!({ name: 'pick', value: keyOf(0, 64) }, c, context)
+    const block = await map.render(c, context)
+    expect(icicle(block).selected).toBe('0+64')
+    expect(icicle(block).marked).toContain('0+32')
+    expect(json(block)).toContain('Messages #0–63')
+    expect(json(block)).toContain('Zoom into messages')
+
+    await map.onAction!({ name: 'read', value: keyOf(0, 64) }, c, context)
+    expect(json(await map.render(c, context))).toContain('Show 20 more')
+    await map.onAction!({ name: 'more' }, c, context)
+    expect(json(await map.render(c, context))).toContain('40 of 64 shown')
+
+    // A message too small for the chart's rows moves the chart to a block that shows it.
+    await map.onAction!({ name: 'pick', value: keyOf(0, 1) }, c, context)
+    const leaf = await map.render(c, context)
+    expect(icicle(leaf).selected).toBe('0+1')
+    expect(icicle(leaf).rows.some((row) => row.cells.some((cell) => cell.key === '0+1'))).toBe(true)
+    expect(json(leaf)).toContain('Message #0')
+    expect(json(leaf)).toContain('Not summarized yet')
+    expect(json(leaf)).toContain('message 0 ')
+  })
+
+  it('says a short chat in tree mode fits in full, once', async () => {
+    const short = setup('tree', chat(3, 100))
+    const view = (await short.map.render(short.chat, short.context)) as ExtensionView
+    expect(view.type).toBe('empty')
+    expect(json(view)).toContain('fits in full')
   })
 
   it('shows the rolling summary and what it covers', async () => {
@@ -213,9 +232,10 @@ describe('the panels', () => {
 
   it('forgets what was opened when told', async () => {
     const { map, chat: c, context, panels } = setup('tree', chat(200))
-    await map.onAction!({ name: 'node', value: keyOf(0, 4) }, c, context)
+    await map.onAction!({ name: 'pick', value: keyOf(0, 4) }, c, context)
+    expect(json(await map.render(c, context))).toContain('Messages #0–3')
     panels.forget(c.id)
-    expect(((await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>).open).toBe(false)
+    expect(json(await map.render(c, context))).not.toContain('Messages #0–3')
   })
 
   it('sums the parts by kind and draws them in the strip', () => {

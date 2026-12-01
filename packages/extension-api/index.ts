@@ -1157,6 +1157,28 @@ export type ExtensionView =
       theme?: boolean
       libraries?: HtmlLibrary[]
     }
+  // Nested ranges along one axis, as rows of cells (an icicle chart), such as a summary tree over a chat's messages:
+  // the axis runs from `from` to `to` (left to right), and each row is a list of cells, each spanning [from, to) of it,
+  // drawn as wide as its share (cut at the axis' ends). A cell shows its label (such as "#0–31") and, as far as it
+  // fits, its text, so put the whole text where a click leads. tone colours a cell as a list row's dot does; without
+  // one it's drawn plain. Clicking a cell, or Enter on it, sends the action named action with value: its key. The
+  // arrows move between cells: Left and Right along a row, Up and Down to the row above or below, to the cell under the
+  // middle of this one. selected: the picked cell's key, drawn outlined; marked: keys drawn highlighted, such as what
+  // the picked cell holds. legend: what each tone means, said in a line under the chart (hint: more on hover).
+  // ends: what to write under the two ends of the axis ("#0", "#599"). When the chart is under about 420 px wide it's
+  // drawn as a list instead: each row's label as a heading, its cells under it with their whole text.
+  | {
+      type: 'icicle'
+      label: string
+      from: number
+      to: number
+      action: string
+      rows: { label: string; cells: ExtensionIcicleCell[] }[]
+      selected?: string
+      marked?: string[]
+      legend?: { tone?: ExtensionTone; label: string; hint?: string }[]
+      ends?: [string, string]
+    }
   // A message of the panel's chat, quoted: author and time (ISO, shown short) above its text, drawn as Markdown and
   // folded with Show more when long. Clicking the author line scrolls the chat to the message at entry (loading older
   // history first if needed) and flashes it. buttons: small views beside the author line, such as an Unpin button or
@@ -1184,6 +1206,10 @@ export type ExtensionView =
       value?: string | number
       options?: { value: string | number; label: string }[]
     }
+
+// A cell of an icicle view: the part [from, to) of the axis it spans, a short label, and text shown as far as it fits.
+// hint: more on hover, only for explanations.
+export type ExtensionIcicleCell = { key: string; from: number; to: number; label: string; text?: string; tone?: ExtensionTone; hint?: string }
 
 // A comment on lines of a diff view. start and end index the diff's lines (from 0); without start, the lines it was on
 // aren't in the diff any more, and label says where it was ("a.txt, line 4").
