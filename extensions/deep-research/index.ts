@@ -699,10 +699,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       ...(folder && { up }),
     }
     const listing: ExtensionView[] =
-      !folder && !q
-        ? [{ type: 'list', label: 'Spaces', items: foldersOf(h, all, spaceId), empty: 'No spaces yet.' }]
-        : none
-          ? []
+      none
+        ? []
+        : !folder && !q
+          ? [{ type: 'list', label: 'Spaces', items: foldersOf(h, all, spaceId), empty: 'No spaces yet.' }]
           : [
               {
                 type: 'list',
@@ -723,7 +723,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'Research a question in depth, with a cited report, in the chat you’re in' },
           ],
         },
-        ...(none && folder
+        ...(none
           ? []
           : [
               {

@@ -264,7 +264,7 @@ it('lists and searches only this space’s artifacts beside the chat, a worker�
 
   let view = await panel(app, { name: 'list', value: true })
   expect(listed(view)).toEqual(['Notes', 'Sales chart'])
-  expect(buttons(view).map((b) => b.label)).toEqual(['← Back'])
+  expect(buttons(view).map((b) => b.label)).toEqual(['All spaces', '← Back'])
   view = await panel(app, { name: 'search', value: 'chart' })
   expect(listed(view)).toEqual(['Sales chart'])
   view = await panel(app, { name: 'search', value: 'nothing like it' })
@@ -276,11 +276,12 @@ it('lists and searches only this space’s artifacts beside the chat, a worker�
   const worker = JSON.parse(spawned.text).chatId as string
   expect(listed(await panel(worker, { name: 'list', value: true }))).toEqual(['Notes', 'Sales chart'])
 
-  // A space without any says so, once its list has drawn, and points to the library.
+  // A space without any says so, once its list has drawn, and opens the library at All.
   const empty = create('Empty')
   view = await panel(empty)
   expect(nodeOf(view, 'list')!.empty).toContain('No artifacts in this space yet')
-  expect(nodeOf(view, 'heading')).toMatchObject({ text: 'This space', hint: expect.stringContaining('library') })
+  expect(nodeOf(view, 'heading')).toMatchObject({ text: 'This space' })
+  expect(button(view, 'All spaces')).toMatchObject({ popup: 'library' })
 })
 
 it('keeps a library of every space’s artifacts in a popup, filtered by space and searched, that opens one beside the chat', async () => {
@@ -294,23 +295,24 @@ it('keeps a library of every space’s artifacts in a popup, filtered by space a
   let view = await library(app)
   expect(view.type).toBe('split')
   expect(listed(view)).toEqual(['Sales chart'])
-  expect(nodeOf(view, 'heading')!.text).toBe('App')
+  expect(nodeOf(view, 'breadcrumb')!.items.at(-1)!.label).toBe('App')
 
-  // Every space's, the newest first with their space's name, the open one still open.
+  // All: each space as a folder; a search there finds every space's, the newest first with their space's name, the
+  // open one still open.
   view = await library(app, { name: 'space', value: null })
+  expect(nodeOf(view, 'list')!.items.map((i) => i.label)).toEqual(['App', 'Other'])
+  view = await library(app, { name: 'search', value: 'chart' })
   expect(listed(view)).toEqual(['Other chart', 'Sales chart'])
   expect(nodeOf(view, 'list')!.items[0]).toMatchObject({ detail: expect.stringMatching(/^Other · /), selected: false })
   expect(nodeOf(view, 'list')!.items[1]).toMatchObject({ selected: true })
   expect(nodeOf(view, 'list')!.items[0]!.badges).toBeUndefined()
   expect(nodeOf(view, 'search')).toMatchObject({ autofocus: true, submit: 'go' })
-  expect(texts(view)).toContain('All artifacts')
-  // The space filter: All, then each space (Home keeps none, so isn't one).
-  expect(menuLabels(view)[0]).toEqual(['All spaces', 'App', 'Other'])
+  expect(nodeOf(view, 'breadcrumb')!.items.map((i) => i.label)).toEqual(['All'])
 
   view = await library(app, { name: 'space', value: app })
   expect(listed(view)).toEqual(['Sales chart'])
   expect(nodeOf(view, 'list')!.items[0]!.detail).not.toContain('App')
-  expect(texts(view)).toContain('App')
+  expect(nodeOf(view, 'breadcrumb')!.items.at(-1)!.label).toBe('App')
   view = await library(app, { name: 'space', value: null })
   view = await library(app, { name: 'search', value: 'sales' })
   expect(listed(view)).toEqual(['Sales chart'])
@@ -337,16 +339,17 @@ it('keeps a library of every space’s artifacts in a popup, filtered by space a
   })
   expect(texts(await panel(app))).toContain('Other chart')
 
-  // In Home: the library, but nothing opens beside it.
+  // In Home: the library, at All, but nothing opens beside it.
   view = await library('main')
-  expect(listed(view)).toEqual(['Other chart', 'Sales chart'])
+  expect(nodeOf(view, 'list')!.items.map((i) => i.label)).toEqual(['Other', 'App'])
   expect(button(view, 'Open beside chat')).toBeUndefined()
   await library('main', { name: 'beside', value: { space: other, slug: 'other-chart' } })
   expect(JSON.stringify(messages)).toContain('Artifacts open beside a chat in a space')
 
   // Deleting one in the library closes it wherever it's open.
   view = await library(app, { name: 'delete', value: `${other}/other-chart` })
-  expect(listed(view)).toEqual(['Sales chart'])
+  expect(nodeOf(view, 'list')!.items.map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`)).toEqual(['App: 1 artifact', 'Other: 0 artifacts'])
+  expect(listed(await library(app, { name: 'search', value: 'chart' }))).toEqual(['Sales chart'])
   expect(texts(await panel(app))).toContain('Sales chart')
   await library(app, { name: 'open', value: { space: other, slug: 'gone' } })
   expect(JSON.stringify(messages)).toContain('That artifact is gone')

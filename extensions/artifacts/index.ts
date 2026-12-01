@@ -250,7 +250,15 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'heading', text: 'This space', hint: 'Every space’s artifacts are in the Artifacts library, in the sidebar' },
+            { type: 'heading', text: 'This space' },
+            {
+              type: 'button',
+              label: 'All spaces',
+              variant: 'ghost',
+              action: { name: 'all-spaces' },
+              popup: 'library',
+              hint: 'Every space’s artifacts, as folders (⌘⇧A)',
+            },
             ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, hint: 'Back to the open artifact' } as ExtensionView] : []),
           ],
         },
@@ -499,7 +507,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     }
   }
 
-  // The library: one space's artifacts or every space's, searched, beside the one open.
+  // The library: one space's artifacts (the chat's own, at first), or All: every space as a folder, and a search there
+  // looks in every space. Beside them, the one open.
   const libraryView = (host: ExtensionHost, chat: ChatDetail): ExtensionView => {
     const library = libraryOf(host, chat.id)
     const all = spaces(host)
@@ -521,23 +530,37 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       if (artifact) library.open = { space: artifact.spaceId, slug: artifact.slug }
       else delete library.open
     }
-    const scope = library.space ? (names.get(library.space) ?? 'This space') : 'All artifacts'
-    const filter: ExtensionView = {
-      type: 'menu',
-      label: 'Show artifacts from',
-      items: [
-        { label: 'All spaces', action: { name: 'space', value: null }, checked: !library.space },
-        ...(all.length ? [{ type: 'divider' as const }] : []),
-        ...all.map((s) => ({ label: s.name, action: { name: 'space', value: s.id }, checked: library.space === s.id })),
-      ],
+    const up: ExtensionAction = { name: 'space', value: null }
+    const crumbs: ExtensionView = {
+      type: 'breadcrumb',
+      label: 'Artifact folders',
+      items: library.space ? [{ label: 'All', action: up, hint: 'Every space’s artifacts' }, { label: names.get(library.space) ?? 'This space' }] : [{ label: 'All' }],
+      ...(library.space && { up }),
     }
+    // All, with nothing searched: each space as a folder, this one first, then the one changed last.
+    const folders = (): ExtensionListItem[] =>
+      all
+        .map((s) => {
+          const own = artifactsIn(host, s.id)
+          return { s, count: own.length, at: own.reduce((last, a) => (latest(a).at > last ? latest(a).at : last), '') }
+        })
+        .sort((a, b) => (a.s.id === spaceOf(host, chat.id)?.id ? -1 : b.s.id === spaceOf(host, chat.id)?.id ? 1 : b.at.localeCompare(a.at)))
+        .map(({ s, count, at }) => ({
+          key: s.id,
+          label: s.name,
+          detail: [`${count} ${count === 1 ? 'artifact' : 'artifacts'}`, at && ago(at)].filter(Boolean).join(' · '),
+          ...(s.id === own?.id && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
+          action: { name: 'space', value: s.id },
+          hint: `Open ${s.name}’s artifacts`,
+        }))
     const web = own && library.space === own.id ? [webSwitch(own.name), { type: 'divider' } as ExtensionView] : []
     const none = found.length === 0 && !searching
+    const atTop = !library.space && !searching
     const side: ExtensionView = {
       type: 'stack',
       gap: 'normal',
       children: [
-        { type: 'row', justify: 'between', children: [{ type: 'heading', text: scope, hint: 'Which spaces’ artifacts show: ⋯ picks' }, filter] },
+        crumbs,
         ...web,
         ...(none
           ? []
@@ -546,17 +569,19 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                 type: 'search',
                 key: library.space ?? 'all',
                 value: library.query,
-                placeholder: 'Search artifacts',
+                placeholder: library.space ? `Search ${names.get(library.space) ?? 'this space'}` : 'Search all artifacts',
                 action: 'search',
                 submit: 'go',
                 autofocus: true,
               } as ExtensionView,
-              {
-                type: 'list',
-                label: 'Artifacts',
-                items: found.map((a) => itemOf(a, library, [!library.space && names.get(a.spaceId), ago(latest(a).at)].filter(Boolean).join(' · '), false)),
-                empty: 'Nothing matches.',
-              } as ExtensionView,
+              atTop
+                ? ({ type: 'list', label: 'Spaces', items: folders(), empty: 'No spaces yet.' } as ExtensionView)
+                : ({
+                    type: 'list',
+                    label: 'Artifacts',
+                    items: found.map((a) => itemOf(a, library, [!library.space && names.get(a.spaceId), ago(latest(a).at)].filter(Boolean).join(' · '), false)),
+                    empty: 'Nothing matches.',
+                  } as ExtensionView),
             ]),
       ],
     }
@@ -568,7 +593,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           type: 'empty',
           title: 'No artifacts in this space yet',
           text: 'Ask an agent in this space for a page, app, chart, diagram or document.',
-          ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: { name: 'space', value: null } } }),
+          ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: up } }),
         }
       : {
           type: 'empty',
@@ -854,6 +879,11 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
             state.list = action.value === true
             return
           }
+          // The library opens at All, every space as a folder.
+          if (action.name === 'all-spaces') {
+            libraries.set(chat.id, fresh())
+            return
+          }
           if (!(await act(host, chat, state, action))) throw new Error(`Unknown action "${action.name}"`)
         },
       },
@@ -891,6 +921,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               const id = typeof action.value === 'string' && spaces(host).some((s) => s.id === action.value) ? action.value : undefined
               if (id) library.space = id
               else delete library.space
+              // Each place starts with its search empty.
+              library.query = ''
               return
             }
             case 'beside': {

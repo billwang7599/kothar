@@ -696,10 +696,7 @@ describe('the Research popup', () => {
     const space = t.create()
     expect(await items(t, space)).toBe('No research in this space yet')
     await act(t, space, { name: 'folder', value: null })
-    // All lists the space as an empty folder, beside a main pane that says there's none anywhere.
-    expect(((await items(t, space)) as Item[]).map((i) => i.detail)).toEqual(['0 runs'])
-    const drawn = t.messages.findLast((m) => m.type === 'extension.panel' && m.chatId === space && m.panel === 'history')
-    expect(drawn?.type === 'extension.panel' && drawn.view?.type === 'split' && drawn.view.main).toMatchObject({ type: 'empty', title: 'No research yet' })
+    expect(await items(t, space)).toBe('No research yet')
   })
 
   it('lists every run in every space and Home, newest first, with its status, where it is and its date', async () => {

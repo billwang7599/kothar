@@ -25,22 +25,19 @@ export function goesUp(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'a
 export function Breadcrumb({ node, act }: { node: BreadcrumbNode; act: Act }) {
   const nav = useRef<HTMLElement>(null)
   const up = node.up
-  const latest = useRef({ up, act })
-  latest.current = { up, act }
   useEffect(() => {
     if (!up) return
     const onKey = (e: KeyboardEvent) => {
       const popup = nav.current?.closest('[role="dialog"]')
-      const { up: action, act: send } = latest.current
-      if (!popup || !action || e.defaultPrevented || e.isComposing || !goesUp(e)) return
+      if (!popup || e.defaultPrevented || e.isComposing || !goesUp(e)) return
       if (!(e.target instanceof Node) || !popup.contains(e.target) || inField(e.target)) return
       e.preventDefault()
       e.stopPropagation()
-      send(action)
+      act(up)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [up])
+  }, [up, act])
   const last = node.items.length - 1
   return (
     <nav ref={nav} aria-label={node.label} className="flex min-w-0 items-center gap-2 text-sm" data-breadcrumb>
