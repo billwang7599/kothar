@@ -67,8 +67,10 @@ messages are saved and sent when Kothar starts again.
 - **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
 - From a message, **↑** and **↓** move to the one before or after it, and **Home** and **End** go to the first and the
   last. The message box and other text fields keep their arrow keys.
-- When a turn ends, its steps fold into one row that counts them, such as **8 steps · 2 failed**. Failed steps stay in
-  view under the folded row; click the row to see every step.
+- When a turn ends, its steps fold into a row that counts them, such as **8 steps · 2 failed**. Text the agent writes
+  is never folded: when it writes between tool calls, each stretch of steps between its texts gets its own row, and a
+  stretch of a single step stays as it is. Failed steps stay in view under the folded row; click the row to see every
+  step.
 - Click a tool call's row to unfold it. The paths inside it are file links (see [In the chat](#in-the-chat)).
 - A shell command in a reply has a **Run** button, which asks the agent to run it with its usual approvals. In the
   latest reply, you can tick its open tasks and click **Reply with N ticked**, or press **⌘↩︎** (**Ctrl+Enter**) on a

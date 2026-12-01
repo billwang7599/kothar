@@ -53,7 +53,6 @@ const USER: Item = { kind: 'user', text: 'Why do the invoice tests fail on CI?' 
 const STEPS: Item[] = [
   tool('t1', 'Read', 'src/invoices/totals.ts'),
   tool('t2', 'Bash', 'npm test -- invoices', 'error'),
-  { kind: 'text', text: 'The test file moved. Looking for it.' },
   tool('t3', 'Grep', 'roundCents'),
   tool('t4', 'Edit', 'src/invoices/totals.ts'),
   tool('t5', 'mcp__github__get_pull_request', '{"number":412}', 'error'),
@@ -118,8 +117,8 @@ const visibleText = (el: Element) => {
 
 test('a folded turn counts its steps and its failures, in red and in words', () => {
   render(TURN)
-  expect(visibleText(fold()!)).toBe('8 steps·2 failed')
-  expect(fold()!.textContent).toBe('8 steps·, 2 failed')
+  expect(visibleText(fold()!)).toBe('7 steps·2 failed')
+  expect(fold()!.textContent).toBe('7 steps·, 2 failed')
   expect(fold()!.querySelector('[aria-hidden="true"]')?.textContent).toBe('·')
   const count = fold()!.querySelector('[data-failed-count]')!
   expect(count.textContent).toBe('2 failed')
@@ -247,7 +246,40 @@ test('a live turn stays unfolded from its approval through the question to the a
   expect(read.isConnected).toBe(true)
 
   render([...before, asked('allowed'), question('answered'), { kind: 'text', text: 'Brief it is.' }], 'idle')
-  expect(fold()!.textContent).toBe('4 steps')
+  // "Looking first." is a reply, so only the read, the approved command and the answered question fold.
+  expect(fold()!.textContent).toBe('3 steps')
+  expect(texts()[0]).toBe('Looking first.')
+})
+
+const texts = () => [...container.querySelectorAll('[data-item-kind="text"]')].map((t) => t.textContent!.trim())
+const folds = () => [...container.querySelectorAll<HTMLButtonElement>('[data-item-kind="steps"] > div > button[aria-expanded]')]
+
+test('text written before a tool call stays a reply, with each run of steps around it folded on its own', () => {
+  const ask = 'Which export do you want?\n\n1. PDF\n2. CSV'
+  const turn: Item[] = [
+    USER,
+    { kind: 'text', text: ask },
+    tool('t1', 'Read', 'a.ts'),
+    tool('t2', 'Bash', 'npm test', 'error'),
+    { kind: 'text', text: 'Found it.' },
+    tool('t3', 'Edit', 'a.ts'),
+    REPLY,
+  ]
+  render(turn)
+  expect(texts()).toEqual([expect.stringContaining('Which export do you want?'), 'Found it.', 'Fixed the rounding in totals.ts.'])
+  expect(folds().map((f) => visibleText(f))).toEqual(['2 steps·1 failed'])
+  // The lone edit between two replies keeps its card instead of folding into "1 step".
+  const edit = rows().find((r) => r.textContent!.includes('a.ts') && r.closest('[data-item-kind="tool"]'))!
+  expect(edit.closest('[data-quiet]')).toBeNull()
+  expect(container.querySelector('[data-item-kind="text"] [data-quiet]')).toBeNull()
+
+  act(() => showStepsByDefault(true))
+  expect(texts()).toHaveLength(3)
+  for (const text of container.querySelectorAll('[data-item-kind="text"]')) expect(text.closest('[data-quiet]')).toBeNull()
+  // Unfolded, every step of the turn is a quiet row, the lone edit too.
+  const steps = rows().filter((b) => b.closest('[data-item-kind="tool"]'))
+  expect(steps.length).toBeGreaterThanOrEqual(1)
+  for (const row of steps) expect(row.closest('[data-quiet]')).not.toBeNull()
 })
 
 test('a live turn that never asked anything still folds as it goes', () => {
