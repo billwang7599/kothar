@@ -51,6 +51,8 @@ export type AcpToolCall = {
   kind?: string
   rawInput?: any
   locations: string[]
+  // The tool's own name, from agents that send one beside ACP's fields (Antigravity's `name`).
+  name?: string
 }
 
 export type AcpTool = { name: string; kind: ToolKind; summary: string; path?: string; command?: string }
@@ -101,6 +103,12 @@ export type AcpSessionOptions = {
   // Leave out HTTP MCP servers unless the agent's initialize says it takes them (mcpCapabilities.http), as the
   // protocol asks. OpenCode takes them without saying so.
   httpIfOffered?: boolean
+  // Extra fields for session/new's _meta, ACP's place for what an agent takes beyond the protocol (such as
+  // Antigravity's appended system prompt).
+  meta?: Record<string, unknown>
+  // An auth method the agent offered (initialize's authMethods), picked with ACP's authenticate before session/new,
+  // such as an API key the agent reads from its environment.
+  authMethod?: string
 }
 
 export type AcpMcpServer =
@@ -241,6 +249,7 @@ export function startAcpSession(
     if (call.firstTitle === undefined && typeof update.title === 'string') call.firstTitle = update.title
     if (typeof update.title === 'string') call.title = update.title
     if (typeof update.kind === 'string') call.kind = update.kind
+    if (typeof update.name === 'string') call.name = update.name
     if (update.rawInput !== undefined) call.rawInput = update.rawInput
     if (Array.isArray(update.locations)) {
       const paths = update.locations.map((l: any) => l?.path).filter((p: unknown) => typeof p === 'string')
@@ -306,6 +315,7 @@ export function startAcpSession(
       title: asking.title ?? call.title,
       kind: asking.kind ?? call.kind,
       rawInput: asking.rawInput ?? call.rawInput,
+      ...((call.name ?? asking.name) && { name: call.name ?? asking.name }),
       locations: (asking.locations ?? []).map((l: any) => l?.path).filter((p: unknown) => typeof p === 'string'),
     }
     if (!request.locations.length) request.locations = call.locations
@@ -396,7 +406,9 @@ export function startAcpSession(
       const initialized = await client.request('initialize', INITIALIZE)
       const http = initialized?.agentCapabilities?.mcpCapabilities?.http === true
       const mcpServers = options.httpIfOffered && !http ? options.mcpServers.filter((s) => !('type' in s)) : options.mcpServers
-      const created = await client.request('session/new', { cwd: options.cwd, mcpServers })
+      if (options.authMethod) await client.request('authenticate', { methodId: options.authMethod })
+      const meta = options.meta && { _meta: options.meta }
+      const created = await client.request('session/new', { cwd: options.cwd, mcpServers, ...meta })
       sessionId = created?.sessionId
       if (typeof sessionId !== 'string') throw new Error(`${options.name} started no session`)
       await configure(created)
@@ -480,7 +492,8 @@ export type AcpProbe = {
 
 // Starts a session on a started agent only to read what it offers (initialize, session/new with no MCP servers),
 // then closes it. Detection uses it: ACP has no way to list models without a session.
-export function probeAcp(proc: EngineProcess, cwd: string, timeoutMs: number): Promise<AcpProbe> {
+// authMethod: as in AcpSessionOptions.
+export function probeAcp(proc: EngineProcess, cwd: string, timeoutMs: number, authMethod?: string): Promise<AcpProbe> {
   let lastCode: number | undefined
   const client = rpcClient(proc, {
     jsonrpc: true,
@@ -511,6 +524,7 @@ export function probeAcp(proc: EngineProcess, cwd: string, timeoutMs: number): P
     authMethods = (Array.isArray(initialized?.authMethods) ? initialized.authMethods : [])
       .map((m: any) => (typeof m?.name === 'string' ? m.name : m?.id))
       .filter((m: unknown): m is string => typeof m === 'string')
+    if (authMethod) await client.request('authenticate', { methodId: authMethod })
     const created = await client.request('session/new', { cwd, mcpServers: [] })
     const { legacy: _, ...offered } = offeredBy(created)
     return offered

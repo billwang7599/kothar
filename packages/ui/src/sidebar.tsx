@@ -54,7 +54,7 @@ const ENGINE_MARK_WIDE = '@min-[216px]:hidden'
 const FOLD_SLOT_WIDE = '@min-[216px]:min-w-[33px]'
 const MENU_SLOT_WIDE = 'hidden @min-[216px]:block w-[26px] shrink-0'
 // Two letters an engine is known by in a narrow sidebar; any other engine gets its own name's initials.
-const ENGINE_MARKS: Record<string, string> = { 'claude-code': 'CC', codex: 'CX', gemini: 'GM', opencode: 'OC', pi: 'PI' }
+const ENGINE_MARKS: Record<string, string> = { antigravity: 'AG', 'claude-code': 'CC', codex: 'CX', gemini: 'GM', opencode: 'OC', pi: 'PI' }
 
 /** An engine's two-letter mark: "CC" for claude-code, the initials of a two-word id, else its first two letters. */
 export function engineMark(engine: string) {
