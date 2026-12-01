@@ -110,35 +110,40 @@ test('Settings lists every icon with where it comes from; Spaces and General can
   expect(icons().querySelector('#setting-icon-extension-notes-notes')!.textContent).toContain('Notes · left sidebar')
 })
 
+test('Activity starts hidden: listed in Settings with its switch off, not in the row', () => {
+  expect(ICON_DEFAULTS['extension:inspector/activity']).toBe(false)
+  render()
+  expect(row('right')).toEqual(['General', 'Context', 'Changes'])
+  expect(toggle('Activity').getAttribute('aria-checked')).toBe('false')
+  expect(saved()).toEqual({})
+})
+
 test('hiding an icon drops it from its row, keyed by its id; showing it again brings it back', () => {
   render()
-  expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Activity'])
   click(toggle('Activity'))
-  expect(row('right')).toEqual(['General', 'Context', 'Changes'])
-  expect(saved()).toEqual({ 'extension:inspector/activity': false })
+  expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Activity'])
+  expect(saved()).toEqual({ 'extension:inspector/activity': true })
+  click(toggle('Changes'))
+  expect(row('right')).toEqual(['General', 'Context', 'Activity'])
+  expect(saved()).toEqual({ 'extension:inspector/activity': true, 'extension:git/changes': false })
   click(toggle('Notes'))
   expect(row('left')).toEqual(['Spaces', 'Inbox'])
-  click(toggle('Activity'))
+  click(toggle('Changes'))
   expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Activity'])
-  expect(toggle('Activity').getAttribute('aria-checked')).toBe('true')
+  expect(toggle('Changes').getAttribute('aria-checked')).toBe('true')
 })
 
 test('Show all brings every hidden icon back, including one hidden by default, and is off when nothing is hidden', () => {
-  ICON_DEFAULTS['extension:inspector/activity'] = false
-  try {
-    render()
-    expect(row('right')).toEqual(['General', 'Context', 'Changes'])
-    click(toggle('Context'))
-    click(toggle('Notes'))
-    expect(row('right')).toEqual(['General', 'Changes'])
-    expect(showAll().disabled).toBe(false)
-    click(showAll())
-    expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Activity'])
-    expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
-    expect(showAll().disabled).toBe(true)
-  } finally {
-    ICON_DEFAULTS['extension:inspector/activity'] = true
-  }
+  render()
+  expect(row('right')).toEqual(['General', 'Context', 'Changes'])
+  click(toggle('Context'))
+  click(toggle('Notes'))
+  expect(row('right')).toEqual(['General', 'Changes'])
+  expect(showAll().disabled).toBe(false)
+  click(showAll())
+  expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Activity'])
+  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
+  expect(showAll().disabled).toBe(true)
 })
 
 test('a hidden panel still opens from ⌘P, and its icon stays in the row until another tab is chosen', () => {
@@ -160,7 +165,12 @@ test('a hidden panel still opens from ⌘P, and its icon stays in the row until 
   expect(row('right')).toContain('Changes')
   expect(part('right').querySelector('[aria-label="Changes"]')!.getAttribute('aria-selected')).toBe('true')
   act(() => chooseSideTab('right', 'context'))
+  expect(row('right')).toEqual(['General', 'Context'])
+  // Activity, hidden out of the box, opens from ⌘P the same way and keeps its place while open.
+  act(() => appCommands(context).find((c) => c.label === 'Show Activity')!.run())
   expect(row('right')).toEqual(['General', 'Context', 'Activity'])
+  act(() => chooseSideTab('right', 'context'))
+  expect(row('right')).toEqual(['General', 'Context'])
 })
 
 test('a hidden Inbox shows again while cards wait in it', () => {
@@ -193,7 +203,7 @@ test('right-clicking an icon offers Hide icon; fixed icons offer nothing', () =>
     item.click()
   })
   expect(saved()).toEqual({ 'extension:git/changes': false })
-  expect(row('right')).toEqual(['General', 'Context', 'Activity'])
+  expect(row('right')).toEqual(['General', 'Context'])
   const general = part('right').querySelector<HTMLButtonElement>('header [aria-label="General"]')!
   act(() => void general.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
   expect([...document.querySelectorAll('[role="menuitem"]')].some((i) => i.textContent === 'Hide icon')).toBe(false)

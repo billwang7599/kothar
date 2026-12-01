@@ -43,6 +43,7 @@ export const ANCHORS = {
   sshHosts: 'setting-ssh-hosts',
   theme: 'section-theme',
   display: 'section-display',
+  icons: 'section-icons',
   shortcuts: 'section-shortcuts',
   workerModels: 'section-worker-models',
   accountRotation: 'setting-account-rotation',
@@ -116,6 +117,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: SSH_HOSTS_ABOUT, advanced: true },
   // Appearance
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
+  { page: 'appearance', anchor: ANCHORS.icons, label: 'Icons', aliases: ['Hide icons', 'Show icons', 'Sidebar icons'], text: 'icon row tabs launchers hide show sidebar panel' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
   { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Worker reports unfolded', text: 'fold report' },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },

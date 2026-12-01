@@ -43,6 +43,8 @@ one for General, Context and the panels extensions add. Drag an icon to reorder 
   which lists every icon with a switch. **Show all** brings them all back.
 - A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
 - Spaces and General can't be hidden. A hidden Inbox comes back while cards wait in it.
+- **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
+  **Settings → Appearance → Icons**.
 
 ## Inbox
 
