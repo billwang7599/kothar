@@ -484,6 +484,12 @@ export type ExtensionHost = {
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
   // such as Home).
   addContextFile(chatId: string, path: string): void
+  // Adds a line to the end of an AGENTS.md the user edits in the Context panel: with chatId, the chat's own (a worker's
+  // goes to its space's), without one, the global AGENTS.md. Kothar writes "- text" on a line of its own. These files
+  // are the user's: only in answer to the user's own click in one of this extension's panels, such as "Move to
+  // instructions"; never on the extension's own. Throws with a short message for the user when the chat keeps no
+  // AGENTS.md of its own (an extension's own chat, such as Home).
+  addInstruction(text: string, chatId?: string): void
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
   // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
   // chat is gone, writes and appends are dropped.
@@ -843,6 +849,11 @@ export type ExtensionMemory = {
   // How to read the view, for the session's instructions, where the memory goes: after extensions' instructions, before
   // the chat's context.
   instructions?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
+  // What the memory keeps in front of every session, whether or not the agent thinks to look: rules and facts it
+  // learned in the chat (and, for a worker, its parent's), such as "always stack PRs". Placed in the instructions right
+  // after the chat's own AGENTS.md (after the last instructions file among its context items), so the user's own
+  // instructions come first and the agent reads what it learned next to them. Nothing to add: return nothing.
+  learned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
 }
 
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }

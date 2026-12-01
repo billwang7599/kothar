@@ -48,6 +48,11 @@ export type PanelDeps = {
   messages(context: ExtensionContext, chatId: string): MemoryMessage[]
   tree(context: ExtensionContext, chatId: string): Summaries
   rolling(context: ExtensionContext, chatId: string, messages: MemoryMessage[]): Rolling | undefined
+  // More of the tab under the memory's own part (the Learned section), and its actions (true: handled).
+  extra?: {
+    render(chat: ChatDetail, context: ExtensionContext): ExtensionView
+    onAction(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
+  }
 }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
@@ -179,6 +184,17 @@ export function createMemoryPanels(deps: PanelDeps) {
     title: MEMORY_NAME,
     icon: 'layers',
     render(chat, context) {
+      const own = memoryTab(chat, context)
+      const extra = deps.extra?.render(chat, context)
+      return extra ? { type: 'stack', gap: 'loose', children: [own, extra] } : own
+    },
+    onAction(action, chat, context) {
+      if (deps.extra?.onAction(action, chat, context)) return
+      if (action.name === 'pick') pick(chat, context, action)
+    },
+  }
+
+  const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
       const { mode, messages, summaries, map } = mapOf(context, chat)
       if (!messages.length) return { type: 'empty', text: 'No messages yet.' }
       const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
@@ -214,10 +230,6 @@ export function createMemoryPanels(deps: PanelDeps) {
           { type: 'button', label: 'Open map', action: { name: 'pick', value: null }, popup: MAP_ID },
         ],
       }
-    },
-    onAction(action, chat, context) {
-      if (action.name === 'pick') pick(chat, context, action)
-    },
   }
 
   // Picks a node (or a part, in rolling mode). In tree mode the chart moves to show it, if it doesn't, and a list of

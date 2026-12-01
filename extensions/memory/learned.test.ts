@@ -1,0 +1,332 @@
+// Learned: rules the model keeps for itself. Fixtures and a scripted summary model only; no real model is called.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { startCore } from '@kothar/core/main'
+import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
+import { sandboxingMachine } from '@kothar/core/test-machine'
+import { createMemoryExtension } from './index.ts'
+import { LEARNED_FILE, LEARNED_MAX_CHARS, LEARNED_STATE_FILE, parseLearned } from './learned.ts'
+
+const SUMMARY_MODEL = 'claude-haiku-5-5'
+const SECRET = 'sk-SECRET-123456'
+
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+async function until(check: () => boolean, timeoutMs = 5000) {
+  const start = Date.now()
+  while (!check()) {
+    if (Date.now() - start > timeoutMs) throw new Error('timed out')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+// What the scripted model gets for Learned: the extractor's prompt (<messages>) or the fold's (<list>).
+type Script = (request: CompleteOptions) => string | Promise<string>
+
+async function start(options: { learn?: Script; settings?: object } = {}) {
+  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-learned-')))
+  cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+  if (options.settings) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { memory: options.settings } }))
+  const memory = createMemoryExtension({ debounceMs: 0, learnedDebounceMs: 0, learnedRetryBaseMs: 5 })
+  const sessions: { options: SessionOptions; prompt?: string; end(reply?: string): void }[] = []
+  const learnCalls: CompleteOptions[] = []
+  const held: Adapter = {
+    id: 'held',
+    kotharMcp: true,
+    detect: async () => ({ installed: true, signedIn: true, models: ['large', SUMMARY_MODEL] }),
+    async complete(_machine, request) {
+      if (request.prompt.includes('<messages>') || request.prompt.includes('<list>')) {
+        learnCalls.push(request)
+        if (options.learn) return options.learn(request)
+        return JSON.stringify({ lines: [] })
+      }
+      const keys = [...request.prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => key)
+      return keys.length ? JSON.stringify({ summaries: keys.map((key) => ({ key, text: `summary of ${key}` })) }) : 'rolled'
+    },
+    start(_machine, sessionOptions, emit: (event: EngineEvent) => void) {
+      const session: (typeof sessions)[number] = {
+        options: sessionOptions,
+        end(reply) {
+          if (reply !== undefined) emit({ type: 'text.completed', text: reply })
+          emit({ type: 'turn.completed' })
+        },
+      }
+      sessions.push(session)
+      return {
+        prompt(text) {
+          session.prompt = text
+          emit({ type: 'turn.started' })
+        },
+        interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }),
+        respond() {},
+        close() {},
+      }
+    },
+  }
+  const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_PORT: '0', KOTHAR_WORK: join(garage, 'work') }
+  const messages: CoreMessage[] = []
+  const kothar = await startCore({ env, adapters: [held], extensions: [memory], machine: sandboxingMachine })
+  kothar.core.onMessage((m) => messages.push(m))
+  cleanups.push(() => kothar.close(true))
+  const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
+  const send = (chatId: string, text: string) => {
+    handle({ type: 'chat.send', chatId, text })
+    return sessions.at(-1)!
+  }
+  const tool = async (token: string, name: string, args: object = {}) => {
+    const response = await fetch(`http://127.0.0.1:${kothar.port}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    const { result, error } = await response.json()
+    if (error) return { isError: true, text: String(error.message) }
+    return { isError: result.isError === true, text: result.content[0].text as string }
+  }
+  const space = (name = 'App') => {
+    handle({ type: 'chat.create', name })
+    return kothar.core.chats().find((c) => c.name === name)!.id
+  }
+  const dir = (chatId: string) => join(garage, 'chats', chatId)
+  const lines = (chatId: string) => parseLearned(existsSync(join(dir(chatId), LEARNED_FILE)) ? readFileSync(join(dir(chatId), LEARNED_FILE), 'utf8') : '')
+  const writeLearned = (chatId: string, text: string) => writeFileSync(join(dir(chatId), LEARNED_FILE), text)
+  const panelAction = async (chatId: string, action: { name: string; value?: unknown }) => {
+    handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'memory', action } as never)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writeLearned, panelAction }
+}
+
+// The extractor's reply: the current lines kept as they are, plus these, minus these numbers.
+const reply = (request: CompleteOptions, add: { text: string; from: number[] }[] = [], removed: number[] = []) => {
+  const current = request.prompt.match(/<current>\n([\s\S]*?)\n<\/current>/)![1]!
+  const kept = [...current.matchAll(/^(\d+)\. (.*?)(?: \(from ([\d, ]+)\))?$/gm)].map(([, , text, from]) => ({
+    text: text!,
+    from: from ? from.split(', ').map(Number) : [],
+  }))
+  return JSON.stringify({ lines: [...kept, ...add], removed })
+}
+
+describe('pin', () => {
+  it('writes a line with the message it came from, and goes into the next session', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const first = t.send(chatId, 'Always stack PRs on the open stack')
+    const result = await t.tool(first.options.kotharMcp!.token, 'pin', { text: 'Always stack PRs on the open stack' })
+    expect(result.isError).toBe(false)
+    expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).toBe('- Always stack PRs on the open stack (from 0)\n')
+    first.end('ok')
+    const next = t.send(chatId, 'next')
+    expect(next.options.instructions).toContain('- Always stack PRs on the open stack (from 0)')
+  })
+
+  it('replaces an earlier line, and unpin removes one', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Never merge PRs (from 0)\n- Use tabs (from 0)\n')
+    const s = t.send(chatId, 'Actually, you may merge #621')
+    const token = s.options.kotharMcp!.token
+    await t.tool(token, 'pin', { text: 'PR #621 may be merged', replaces: 'Never merge PRs' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Use tabs', 'PR #621 may be merged'])
+    await t.tool(token, 'unpin', { line: '1' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['PR #621 may be merged'])
+  })
+
+  it('never pins a secret', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const s = t.send(chatId, `my key is ${SECRET}`)
+    const result = await t.tool(s.options.kotharMcp!.token, 'pin', { text: `The API key is ${SECRET}` })
+    expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/secret/) })
+    expect(existsSync(join(t.dir(chatId), LEARNED_FILE))).toBe(false)
+  })
+})
+
+describe('injection', () => {
+  it('goes right after the chat’s own AGENTS.md, before its files', async () => {
+    const t = await start()
+    const chatId = t.space()
+    writeFileSync(join(t.dir(chatId), 'AGENTS.md'), 'SPACE RULES')
+    const file = join(t.garage, 'notes.md')
+    writeFileSync(file, 'FILE TEXT')
+    t.handle({ type: 'context.add', chatId, section: 'files', path: file })
+    t.writeLearned(chatId, '- Always run the tests (from 0)\n')
+    const instructions = t.send(chatId, 'hi').options.instructions
+    const agents = instructions.indexOf('SPACE RULES')
+    const learned = instructions.indexOf('- Always run the tests')
+    expect(agents).toBeGreaterThan(-1)
+    expect(learned).toBeGreaterThan(agents)
+    expect(instructions.indexOf('FILE TEXT')).toBeGreaterThan(learned)
+    // Nothing between AGENTS.md and Learned.
+    expect(instructions.slice(agents + 'SPACE RULES'.length, learned).trim()).toMatch(/^Learned in this chat/)
+  })
+
+  it('a worker gets its lead’s Learned, then its own', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Never merge anything (from 0)\n')
+    const lead = t.send(chatId, 'Plan the release')
+    await t.tool(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Check the changelog' })
+    const worker = t.sessions.at(-1)!
+    expect(worker.options.instructions).toContain("Learned in your lead's chat")
+    expect(worker.options.instructions).toContain('- Never merge anything (from 0)')
+    worker.end('Checked')
+  })
+
+  it('the off switch leaves it out, and the default in Settings applies', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Always run the tests (from 0)\n')
+    writeFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), JSON.stringify({ on: false }))
+    const off = t.send(chatId, 'hi')
+    expect(off.options.instructions).not.toContain('Always run the tests')
+    expect(off.options.instructions).not.toContain('Pin on your own')
+    off.end('ok')
+
+    const d = await start({ settings: { learned: false } })
+    const other = d.space()
+    d.writeLearned(other, '- Always run the tests (from 0)\n')
+    expect(d.send(other, 'hi').options.instructions).not.toContain('Always run the tests')
+  })
+})
+
+describe('the background pass', () => {
+  it('adds "always X" from a user message, on its own', async () => {
+    const t = await start({ learn: (r) => reply(r, r.prompt.includes('always run the tests') ? [{ text: 'Always run the tests first', from: [0] }] : []) })
+    const chatId = t.space()
+    t.send(chatId, 'From now on, always run the tests first').end('Will do')
+    await until(() => t.lines(chatId).length > 0)
+    expect(t.lines(chatId)).toEqual([{ text: 'Always run the tests first', from: [0] }])
+    expect(t.send(chatId, 'next').options.instructions).toContain('- Always run the tests first (from 0)')
+  })
+
+  it('a later contradiction replaces the old line', async () => {
+    const t = await start({
+      learn: (r) =>
+        r.prompt.includes('do merge #621') ? reply(r, [{ text: 'PR #621 may be merged', from: [2] }], [1]) : reply(r, [{ text: 'Never merge PRs', from: [0] }]),
+    })
+    const chatId = t.space()
+    t.send(chatId, 'Never merge PRs').end('ok')
+    await until(() => t.lines(chatId).length === 1)
+    t.send(chatId, 'Actually, do merge #621').end('ok')
+    await until(() => t.lines(chatId)[0]?.text === 'PR #621 may be merged')
+    expect(t.lines(chatId)).toEqual([{ text: 'PR #621 may be merged', from: [2] }])
+  })
+
+  it('keeps a line the reply left out without removing it', async () => {
+    const t = await start({ learn: () => JSON.stringify({ lines: [{ text: 'Use pnpm', from: [0] }] }) })
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Never merge PRs (from 0)\n')
+    t.send(chatId, 'Use pnpm').end('ok')
+    await until(() => t.lines(chatId).length === 2)
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Never merge PRs', 'Use pnpm'])
+  })
+
+  it("doesn't add back a line the user deleted", async () => {
+    const t = await start({ learn: (r) => reply(r, [{ text: 'Always use tabs', from: [0] }]) })
+    const chatId = t.space()
+    t.send(chatId, 'Always use tabs').end('ok')
+    await until(() => t.lines(chatId).length === 1)
+    await t.panelAction(chatId, { name: 'learned-pick', value: 0 })
+    await t.panelAction(chatId, { name: 'learned-delete' })
+    expect(t.lines(chatId)).toEqual([])
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8')).dismissed).toEqual(['Always use tabs'])
+
+    t.send(chatId, 'Something else').end('ok')
+    await until(() => t.learnCalls.length === 2)
+    await t.memory.whenLearned()
+    expect(t.learnCalls[1]!.prompt).toContain('<deleted>\n- Always use tabs\n</deleted>')
+    expect(t.lines(chatId)).toEqual([])
+    // Nor can the agent pin it again.
+    const s = t.send(chatId, 'again')
+    expect((await t.tool(s.options.kotharMcp!.token, 'pin', { text: 'Always use tabs' })).text).toMatch(/deleted/)
+    expect(t.lines(chatId)).toEqual([])
+  })
+
+  it('never sends or pins a secret', async () => {
+    const t = await start({ learn: (r) => reply(r, [{ text: `Deploy with key ${SECRET}`, from: [0] }, { text: 'Deploy on Fridays', from: [0] }]) })
+    const chatId = t.space()
+    t.send(chatId, `Deploy with key ${SECRET}, and always deploy on Fridays`).end('ok')
+    await until(() => t.lines(chatId).length > 0)
+    expect(t.learnCalls[0]!.prompt).not.toContain(SECRET)
+    expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).not.toContain(SECRET)
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Deploy on Fridays'])
+  })
+
+  it('reads each message once', async () => {
+    const t = await start({ learn: (r) => reply(r) })
+    const chatId = t.space()
+    t.send(chatId, 'first message').end('reply one')
+    await until(() => t.learnCalls.length === 1)
+    await t.memory.whenLearned()
+    t.send(chatId, 'second message').end('reply two')
+    await until(() => t.learnCalls.length === 2)
+    await t.memory.whenLearned()
+    expect(t.learnCalls[0]!.prompt).toContain('first message')
+    expect(t.learnCalls[1]!.prompt).toContain('second message')
+    expect(t.learnCalls[1]!.prompt).not.toContain('first message')
+    expect(t.learnCalls[1]!.prompt).not.toContain('reply one')
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8')).cursor).toBe(4)
+  })
+
+  it('gives up on a batch after a few failed calls and moves on', async () => {
+    const t = await start({ learn: () => 'not json' })
+    const chatId = t.space()
+    t.send(chatId, 'Always do X').end('ok')
+    await until(() => t.learnCalls.length === 3)
+    await t.memory.whenLearned()
+    expect(t.learnCalls).toHaveLength(3)
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8')).cursor).toBe(2)
+  })
+
+  it('folds a list over the cap into fewer lines and drops none', async () => {
+    const long = Array.from({ length: 30 }, (_, i) => `- Rule number ${i} says to do thing ${i} the careful way, every single time, and check it twice (from ${i})`)
+    // A fold that merges in fives but loses rule 29, which must come back.
+    const t = await start({
+      learn: (r) => {
+        if (!r.prompt.includes('<list>')) return reply(r)
+        const lines = Array.from({ length: 6 }, (_, g) => ({
+          text: `Rules ${g * 5}–${g * 5 + 4}: do each thing carefully`,
+          from: Array.from({ length: 5 }, (_, k) => g * 5 + k).filter((id) => id !== 29),
+        }))
+        return JSON.stringify({ lines })
+      },
+    })
+    const chatId = t.space()
+    for (let i = 0; i < 31; i++) t.send(chatId, `message ${i}`).end('ok')
+    await t.memory.whenLearned()
+    t.writeLearned(chatId, long.join('\n') + '\n')
+    expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8').length).toBeGreaterThan(LEARNED_MAX_CHARS)
+    const s = t.send(chatId, 'Also, always lint')
+    await t.tool(s.options.kotharMcp!.token, 'pin', { text: 'Always lint' })
+    await until(() => readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8').length <= LEARNED_MAX_CHARS)
+    const after = t.lines(chatId)
+    const sources = new Set(after.flatMap((l) => l.from))
+    for (let i = 0; i < 30; i++) expect(sources.has(i)).toBe(true)
+    expect(after.some((l) => l.text === 'Always lint')).toBe(true)
+    expect(after.some((l) => l.text.startsWith('Rule number 29'))).toBe(true)
+    s.end('ok')
+  })
+})
+
+describe('Move to instructions', () => {
+  it('moves a line into the chat’s AGENTS.md or the global one, out of Learned', async () => {
+    const t = await start()
+    const chatId = t.space()
+    mkdirSync(t.dir(chatId), { recursive: true })
+    writeFileSync(join(t.dir(chatId), 'AGENTS.md'), 'Mine')
+    t.writeLearned(chatId, '- Always stack PRs (from 0)\n- Use tabs (from 0)\n')
+    await t.panelAction(chatId, { name: 'learned-pick', value: 0 })
+    await t.panelAction(chatId, { name: 'learned-move', value: 'chat' })
+    expect(readFileSync(join(t.dir(chatId), 'AGENTS.md'), 'utf8')).toBe('Mine\n- Always stack PRs\n')
+    await t.panelAction(chatId, { name: 'learned-pick', value: 0 })
+    await t.panelAction(chatId, { name: 'learned-move', value: 'global' })
+    expect(readFileSync(join(t.garage, 'AGENTS.md'), 'utf8')).toBe('- Use tabs\n')
+    expect(t.lines(chatId)).toEqual([])
+  })
+})

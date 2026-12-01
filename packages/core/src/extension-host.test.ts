@@ -73,6 +73,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     isOnFor: () => true,
     commandPlaceOf: unused,
     addContextFile: unused,
+    addInstruction: unused,
     accounts: { list: () => [], use: unused },
     run: () => unused,
     complete: unused,

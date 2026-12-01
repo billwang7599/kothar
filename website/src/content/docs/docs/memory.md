@@ -53,6 +53,46 @@ and rough tokens (about four characters a token).
 
 A short chat says it fits in full: nothing is summarized yet. The map only reads: it never writes or asks for summaries.
 
+## Learned
+
+Summaries keep what happened, but a rule you gave long ago, such as "never merge without asking", can shrink to a few
+words and drop out of sight. An agent only zooms back for something it knows it's missing, and it doesn't know a rule
+is gone. **Learned** fixes that: a short list of standing rules and facts that every session of the chat gets in full,
+whether or not the agent thinks to look.
+
+Lines get there on their own, with nothing to approve:
+
+- **The agent pins them.** When you state a rule ("always…", "never…", "from now on…"), a preference, a correction, or
+  a lasting fact about you or the project, the agent calls its `pin` tool straight away. When you change a rule, it
+  replaces the old line, and `unpin` removes one you take back.
+- **Kothar notices them.** A little after each turn, the same cheap model that writes summaries reads your new
+  messages, each only once, and updates the list. A newer message wins: "actually, do merge #621" replaces "never
+  merge" instead of sitting next to it. It never keeps anything that looks like a key, token or password.
+
+Each line says which message it came from, such as `#4812`, and agents can `zoom` to it. Sessions get Learned right
+after the chat's own `AGENTS.md`, so your instructions come first and win if the two disagree. A worker gets its lead's
+Learned, then its own.
+
+The list stays short, about 2,500 characters. Past that, the cheap model folds similar lines together. No rule is
+dropped: a fold that loses one gets it back.
+
+**See and change it** in the **Learned** section of the chat's **Memory Tree** tab:
+
+- **#number** jumps to the message a line came from.
+- Click a line, then:
+  - **Edit** rewrites it.
+  - **Delete** removes it, and Kothar won't add it back.
+  - **Move to instructions** puts it in the chat's `AGENTS.md` or the global one. It's then yours, and the agent stops
+    managing it.
+- **Turn off** stops Learned for that chat: it isn't sent and nothing new is noted.
+
+In **Settings → Extensions → Memory Tree**:
+
+- **Learned** sets whether new chats have it on.
+- **Notice rules in new messages** turns off the background pass, so only the agent's `pin` adds lines.
+
+It's kept as `learned.md` in the chat's folder.
+
 ## Zoom and date
 
 Agents get two memory tools:
@@ -73,5 +113,6 @@ own finished turns can go. A line such as "2 messages forgotten" marks the gap.
 
 ## Where it's kept
 
-Memory is plain files in the chat's folder inside Kothar's main folder: its log (`log.jsonl`) and its summaries. Agents and you can
+Memory is plain files in the chat's folder inside Kothar's main folder: its log (`log.jsonl`), its summaries and its
+Learned list (`learned.md`). Agents and you can
 read them with ordinary tools.
