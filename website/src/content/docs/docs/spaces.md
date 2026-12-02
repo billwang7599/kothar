@@ -110,9 +110,8 @@ messages are saved and sent when Kothar starts again.
 
 ## Context
 
-Each chat's right panel has a **Context** tab. Its first line says what agents here may do, such as "Sandboxed ·
-writes in work folder + 2 folders · network asks"; **Change…** opens the shield menu in the message box, the one place
-a chat's permission profile is picked. The **General** tab keeps the view choices, extensions' lines and actions, and
+Each chat's right panel has a **Context** tab: what the agent is given, and nothing else. What agents may do is the
+shield chip's in the message box, the one place a chat's permission profile is picked. The **General** tab keeps the view choices, extensions' lines and actions, and
 the work folder and install command under **Advanced**. Every message gets the items that are on:
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.

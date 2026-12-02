@@ -32,7 +32,7 @@ import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { PanelHeading, PanelTabs, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './extension-view.tsx'
-import { chooseSideTab, extensionTabId, openPermissionMenu, usePanelTab } from './panel-tab.ts'
+import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { sideEntries } from './extension-popups.tsx'
@@ -800,21 +800,6 @@ export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFold
   return { parts: ['Sandboxed', writes, commands, ...asks], warn: false }
 }
 
-/** The access summary at the top of Context, with Change… opening the message box's permission chip. */
-function AccessSummary({ summary, change }: { summary: ReturnType<typeof accessSummary>; change: () => void }) {
-  return (
-    <section
-      className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-lg border px-10 py-6 text-sm"
-      aria-label="What agents here may do"
-    >
-      <span className={`min-w-0 flex-1 ${summary.warn ? 'text-amber' : 'text-muted'}`}>{summary.parts.join(' · ')}</span>
-      <Button variant="ghost" size="small" aria-label="Change permissions" onClick={change}>
-        Change…
-      </Button>
-    </section>
-  )
-}
-
 /** General's rarely changed parts, folded until opened. */
 function Advanced({ children }: { children: ReactNode }) {
   return (
@@ -1166,7 +1151,7 @@ function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () =>
  * dropped on Context's body are added.
  */
 export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?: ReturnType<typeof usePanelDrop> }) {
-  const { chatId, items, chats, workFolder, readOnly, connected, send, hide, pickers, tab: shown } = props
+  const { chatId, items, chats, readOnly, connected, send, hide, pickers, tab: shown } = props
   const settled = useSettled(items !== undefined)
   const locked = readOnly || !connected
   const sourceOf = (item: ContextItem) =>
@@ -1207,12 +1192,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
       >
         {!opensWith(extensionTab ? tabView : undefined, panelTitle) && <PanelHeading title={panelTitle} />}
-        {shown === 'context' && chat && (
-          <AccessSummary
-            summary={accessSummary([chat, ...above], workFolder, items)}
-            change={openPermissionMenu}
-          />
-        )}
         {shown === 'context' && (
           <About intro={`${intro} Edits apply from the next message.`} notes={sections.map((s) => SECTIONS[s])} />
         )}

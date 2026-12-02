@@ -954,16 +954,11 @@ test('every chat, Home too, picks its permission profile from the chip in its me
   expect(chip().getAttribute('aria-label')).toBe('Permissions: Read only')
 })
 
-test('Settings’ edits anywhere default shows amber in the summary until the chat is put on a profile that turns it off', () => {
-  // The Context tab's summary line, at its top.
-  const summary = () => container.querySelector<HTMLElement>('aside section[aria-label="What agents here may do"] span')!
+test('the Context tab has no permissions summary: the message box’s shield is the one place for permissions', () => {
   localStorage.setItem('kothar.panelTab', 'context')
   render({}, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(summary().textContent).toContain('Not sandboxed')
-  expect(summary().className).toContain('text-amber')
-  render({ editAnywhere: false, profile: 'read-only' }, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(summary().textContent).toContain('Sandboxed')
-  expect(summary().className).not.toContain('text-amber')
+  expect(container.querySelector('aside section[aria-label="What agents here may do"]')).toBeNull()
+  expect(container.querySelector('aside button[aria-label="Change permissions"]')).toBeNull()
   localStorage.clear()
 })
 

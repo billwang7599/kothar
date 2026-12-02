@@ -260,16 +260,6 @@ describe('the Context panel', () => {
     panel('general')
     expect(container.querySelector('section[aria-label="Setup"]')).toBeNull()
   })
-
-  test('Change… opens no sidebar and stays on Context: it asks the message box’s chip for its menu', () => {
-    const opened: string[] = []
-    setSideOpener((side) => opened.push(side))
-    panel('context')
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-    expect(opened).toEqual([])
-    expect(localStorage.getItem('kothar.panelTab')).toBe('context')
-    setSideOpener(() => {})
-  })
 })
 
 describe('showPanelTab', () => {
