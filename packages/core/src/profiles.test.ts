@@ -134,4 +134,23 @@ describe('permission profiles', () => {
     // The older space keeps what it had: nothing is rewritten until the user picks.
     expect(t.chat(before)).not.toHaveProperty('profile')
   })
+
+  it('the default profile is also the switches every chat follows: picked, edited, and Allow all keeping SSH hosts', () => {
+    const t = start()
+    t.handle({ type: 'permission.setSshHosts', hosts: [{ host: 'old.example.com' }] })
+    t.handle({ type: 'profiles.set', profiles: [careful] })
+    t.handle({ type: 'profiles.setDefault', profile: 'careful' })
+    expect(t.settings()).toMatchObject({ ...careful.switches, sshHosts: careful.sshHosts })
+    // Editing the default profile rewrites the defaults too.
+    t.handle({ type: 'profiles.set', profiles: [{ ...careful, switches: { ...careful.switches, autoFetch: true }, sshHosts: undefined }] })
+    expect(t.settings()).toMatchObject({ autoFetch: true, autoRead: true })
+    expect(t.settings()).not.toHaveProperty('sshHosts')
+    t.handle({ type: 'permission.setSshHosts', hosts: [{ host: 'kept.example.com' }] })
+    t.handle({ type: 'profiles.setDefault', profile: 'allow-all' })
+    expect(t.settings()).toMatchObject({ allowAll: true, autoRead: true, sshHosts: [{ host: 'kept.example.com' }] })
+    // Clearing the default leaves the switches as they are.
+    t.handle({ type: 'profiles.setDefault' })
+    expect(t.settings()).toMatchObject({ allowAll: true })
+    expect(t.settings()).not.toHaveProperty('defaultProfile')
+  })
 })

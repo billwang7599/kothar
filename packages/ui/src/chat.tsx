@@ -43,7 +43,7 @@ import { columnSlider } from './layout.ts'
 import { localNth, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'
-import { ANCHORS } from './settings/search.ts'
+import { ANCHORS, settingAnchor } from './settings/search.ts'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
@@ -782,7 +782,7 @@ export function Chat(props: ChatProps) {
               submit={submit}
               interrupt={interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
-              permissions={{ above: line.slice(1), workFolder, manage: () => openSettings(`permissions#${ANCHORS.profiles}`) }}
+              permissions={{ above: line.slice(1), workFolder, manage: (profile) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`) }}
               send={send}
             />
           )}

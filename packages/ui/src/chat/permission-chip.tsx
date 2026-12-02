@@ -70,8 +70,8 @@ export const nextProfile = (profile: string) => (profile === 'always-ask' ? 'rea
 export type ChipProps = View & {
   disabled: boolean
   send: (m: ClientMessage) => void
-  /** Opens Settings → Permissions at Profiles. */
-  manage?: () => void
+  /** Opens Settings → Permissions with this profile picked ('custom': none in particular). */
+  manage?: (profile: string) => void
 }
 
 /** Puts the chat on a profile; Allow all only after the danger confirm. */
@@ -118,11 +118,12 @@ export function PermissionChip(props: ChipProps) {
     <DropdownMenu.Root modal={false}>
       <Hint text={chipHint(profile, custom)}>
         <DropdownMenu.Trigger asChild disabled={disabled}>
+          {/* pl-6 pr-8: the shield draws 3px inside its box and the chevron 1px, so this centres what you see. */}
           <button
             type="button"
             aria-label={`Permissions: ${label}`}
             data-permission-chip={profile}
-            className={`flex h-26 max-w-160 min-w-0 shrink items-center gap-6 rounded border pr-6 pl-8 text-sm whitespace-nowrap transition-[background-color,border-color,color,box-shadow] disabled:cursor-default disabled:opacity-50 data-[state=open]:border-border @max-[480px]:pr-4 @max-[480px]:pl-5 ${
+            className={`flex h-26 max-w-160 min-w-0 shrink items-center gap-6 rounded border pr-8 pl-6 text-sm whitespace-nowrap transition-[background-color,border-color,color,box-shadow] disabled:cursor-default disabled:opacity-50 data-[state=open]:border-border @max-[480px]:px-4 ${
               profile === 'allow-all'
                 ? 'border-transparent bg-warning-bg text-amber'
                 : 'border-transparent text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised data-[state=open]:text-text'
@@ -168,7 +169,7 @@ export function PermissionChip(props: ChipProps) {
           {props.manage && (
             <>
               <DropdownMenu.Separator className="my-4 h-px bg-border" />
-              <DropdownMenu.Item className={ITEM} data-permission-profile="manage" onSelect={props.manage}>
+              <DropdownMenu.Item className={ITEM} data-permission-profile="manage" onSelect={() => props.manage?.(profile)}>
                 <span className="w-12 shrink-0" />
                 Manage profiles…
               </DropdownMenu.Item>

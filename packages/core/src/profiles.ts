@@ -2,8 +2,9 @@
 // hosts. A profile is only a shortcut for the switches: putting a chat on one writes its values onto the chat as the
 // chat's own, and remembers its id (ChatInfo.profile), so the permission rules (permissions.ts) are unchanged. When the
 // user edits a profile, every chat on it takes the new values; when they delete one, its chats go to Always ask with a
-// notice. A switch changed by hand drops the chat's profile. The user's profiles and the default for new spaces live
-// in settings.json as plain JSON.
+// notice. A switch changed by hand drops the chat's profile. The user's profiles and the default live in settings.json
+// as plain JSON. The default profile is also what every chat without switches of its own follows: picking it (or
+// editing it) writes its values onto Settings' own switches and SSH hosts, the layer below every chat.
 import type { Settings } from './chat-store.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
@@ -70,6 +71,21 @@ export function openProfiles({ settings, saveSettings, settingsChanged, chats, u
     return { ...profile.switches, ...hosts, profile: id, profileNotice: undefined }
   }
 
+  /** Writes the profile's values onto Settings' switches and SSH hosts, which every chat without its own follows. */
+  const applyDefaults = (id: string) => {
+    const profile = profileOf(id, custom())
+    if (!profile) return
+    for (const name of PERMISSION_SWITCHES) {
+      const value = profile.switches[name]
+      if (value !== undefined) settings[name] = value
+    }
+    // Allow all keeps the SSH hosts for when it's turned off, as it does on a chat.
+    if (id === 'allow-all') return
+    const hosts = 'sshHosts' in profile ? profile.sshHosts : undefined
+    if (hosts?.length) settings.sshHosts = hosts
+    else delete settings.sshHosts
+  }
+
   const setChatProfile = (chat: Chat, id: unknown) => updateChat(chat, changeFor(String(id ?? '')))
 
   const dismissNotice = (chat: Chat) => updateChat(chat, { profileNotice: undefined })
@@ -81,6 +97,8 @@ export function openProfiles({ settings, saveSettings, settingsChanged, chats, u
     else delete settings.permissionProfiles
     const gone = [...before.values()].filter((p) => !next.some((n) => n.id === p.id))
     if (settings.defaultProfile && gone.some((p) => p.id === settings.defaultProfile)) delete settings.defaultProfile
+    const defaultNow = settings.defaultProfile && next.find((p) => p.id === settings.defaultProfile)
+    if (defaultNow && JSON.stringify(defaultNow) !== JSON.stringify(before.get(defaultNow.id))) applyDefaults(defaultNow.id)
     saveSettings()
     for (const chat of chats()) {
       const id = chat.info.profile
@@ -102,6 +120,7 @@ export function openProfiles({ settings, saveSettings, settingsChanged, chats, u
       const id = String(raw)
       if (!profileOf(id, custom())) throw new Error(`There's no profile ${id}`)
       settings.defaultProfile = id
+      applyDefaults(id)
     }
     saveSettings()
     settingsChanged()

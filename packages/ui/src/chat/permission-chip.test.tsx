@@ -39,9 +39,9 @@ const chat: ChatView = {
 }
 const space: ChatView = { ...chat, id: 's1', name: 'Payments' }
 
-let managed = 0
+let managed: string[] = []
 function show(own: Partial<ChatView>, sent: ClientMessage[], { above = [] as ChatView[], folder = workFolder, disabled = false } = {}) {
-  const props = { chat: { ...chat, ...own }, above, workFolder: folder, disabled, send: (m: ClientMessage) => sent.push(m), manage: () => managed++ }
+  const props = { chat: { ...chat, ...own }, above, workFolder: folder, disabled, send: (m: ClientMessage) => sent.push(m), manage: (profile: string) => managed.push(profile) }
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -175,11 +175,21 @@ describe('the permission chip', () => {
     expect(item('custom')!.hasAttribute('data-disabled')).toBe(true)
   })
 
-  test('Manage profiles… opens Settings', () => {
-    managed = 0
+  test('Manage profiles… opens Settings with the chat’s profile picked', () => {
+    managed = []
     show({}, [])
     pick('manage')
-    expect(managed).toBe(1)
+    show({ ...READ_ONLY, profile: 'read-only' }, [])
+    pick('manage')
+    expect(managed).toEqual(['custom', 'read-only'])
+  })
+
+  test('the chip pads the shield side 2px less, so what it draws sits centred', () => {
+    // jsdom has no layout: the padding is checked here, and measured in a browser (shield ink 3px inside its box,
+    // chevron 1px: pl-6 pr-8 gives 10px of space either side at 1400px, px-4 gives 8px each at 450px).
+    show({}, [])
+    const classes = chip().className.split(/\s+/)
+    expect(classes).toEqual(expect.arrayContaining(['pl-6', 'pr-8', '@max-[480px]:px-4']))
   })
 
   test('cycleProfile switches Always ask to Read only and back, never into Allow all', async () => {

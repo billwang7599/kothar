@@ -83,21 +83,23 @@ test('Settings turns Allow all on once the confirm says yes, and off without ask
   act(() => buttonIn(confirmDialog()!, 'Allow all').click())
   await settle()
   expect(sent).toEqual([{ type: 'permission.setDefault', name: 'allowAll', enabled: true }])
+  // On the built-in Allow all, turning it off never asks: it saves a Custom copy without it, which becomes the default.
+  sent.length = 0
   settings({ ...workFolder, allowAll: true }, sent)
   expect(container.textContent).toContain(ALLOW_ALL_ON)
   act(() => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Allow all"]')!.click())
   await settle()
   expect(confirmDialog()).toBeNull()
-  expect(sent.at(-1)).toEqual({ type: 'permission.setDefault', name: 'allowAll', enabled: false })
+  const saved = sent[0] as Extract<ClientMessage, { type: 'profiles.set' }>
+  expect(saved.profiles[0]).toMatchObject({ name: 'Custom', switches: { allowAll: false } })
+  expect(sent[1]).toEqual({ type: 'profiles.setDefault', profile: saved.profiles[0]!.id })
 })
 
-test('Settings puts Allow all in its own group below the everyday switches', () => {
+test('Settings shows Allow all as the last switch, below the ones it overrides', () => {
   settings(workFolder, [])
-  // The switches only: the Profiles section above them names Allow all too.
   const labels = [...container.querySelectorAll('[role="switch"]')].map((el) => el.getAttribute('aria-label'))
-  expect(labels.indexOf('Allow all')).toBeGreaterThan(labels.indexOf('Run commands without asking'))
-  expect(container.querySelector('section[aria-label="Skip every check"] [aria-label="Allow all"]')).not.toBeNull()
-  expect(container.querySelector('section[aria-label="Skip every check"]')!.textContent).not.toContain(ALLOW_ALL_ON)
+  expect(labels.at(-1)).toBe('Allow all')
+  expect(container.querySelector('section[aria-label="Skip every check"]')).toBeNull()
 })
 
 const pickProfile = (label: string) => {

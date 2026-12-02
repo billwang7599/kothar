@@ -91,7 +91,7 @@ type ComposerProps = {
   toggles?: readonly ComposerToggleInfo[]
   send?: (m: ClientMessage) => void
   /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
-  permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: () => void }
+  permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: (profile: string) => void }
   /** Set to a function that puts text selected in the transcript into the box as a quote (chat/quote.tsx). */
   quoteRef?: RefObject<((text: string) => void) | null>
 }

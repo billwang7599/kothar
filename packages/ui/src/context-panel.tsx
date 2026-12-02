@@ -112,13 +112,6 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
       'them through) and Kothar’s saved accounts.',
   },
 }
-// Switches few people change, folded under More until opened.
-export const MORE_SWITCHES: readonly PermissionSwitch[] = ['autoEnvCommands', 'autoFetch']
-// The everyday switches, shown unfolded above Allow all. While Allow all is on they're folded away: kept, but not used.
-export const switchesShown = (allowAll: boolean) =>
-  allowAll ? [] : PERMISSION_SWITCHES.filter((name) => name !== 'allowAll' && !MORE_SWITCHES.includes(name))
-// The heading of Allow all's own group, below the everyday switches.
-export const ALLOW_ALL_GROUP = 'Skip every check'
 // What Allow all does, shown under it while it's on.
 export const ALLOW_ALL_ON = 'No sandbox, and every request is approved without asking, logins and keys included.'
 
