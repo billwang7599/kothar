@@ -78,7 +78,7 @@ changes need a restart; on/off and settings apply from the next message.
 | Home | The main chat (id `main`), always on, written as an extension (`extensions/home`, `alwaysOn`). |
 | Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
-| Main folder | Kothar's folder of plain files: settings, accounts, setups, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
+| Main folder | Kothar's folder of plain files: settings, accounts, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
 | Machine | Where processes run. Only the local machine exists today. |
 
 A **tool** is something an agent calls. Never call an extension a tool.

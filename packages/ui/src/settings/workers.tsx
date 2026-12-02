@@ -4,7 +4,6 @@
 import { CONTEXT_SECTIONS, type ClientMessage, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
 import { SECTIONS } from '../context-panel.tsx'
 import { Button, CHAT_NOUN, Switch } from '../controls.tsx'
-import { SetupsPage } from '../setups-page.tsx'
 import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
@@ -70,10 +69,6 @@ function WorkersSection({ workers, connected, send }: Props) {
   )
 }
 
-const SETUPS_HINT =
-  `A setup is a saved model, thinking level, extensions and instructions for a kind of job. Pick one for a ${CHAT_NOUN.one} ` +
-  'from the model menu in its message box; a lead can also start a subagent with one by name. What a setup leaves out follows Settings.'
-
 const CONTEXT_HINT =
   `What a ${CHAT_NOUN.one} uses from the global AGENTS.md and the chats above it, unless you switch it in its Context ` +
   'panel. Its own AGENTS.md, folders and files always start on.'
@@ -118,14 +113,11 @@ function WorkerModels({ engines, modelLists, extensions, connected, send, openPa
 }
 
 export function AgentsPage(props: PageProps) {
-  const { workers, setups = [], setupSave, engines, extensions, contextDefaults, corePrompts = [], connected, send } = props
+  const { workers, extensions, contextDefaults, corePrompts = [], connected, send } = props
   return (
     <>
       <WorkersSection workers={workers} connected={connected} send={send} />
       <WorkerModels {...props} />
-      <Section id={ANCHORS.setups} title="Setups" hint={SETUPS_HINT} plain>
-        <SetupsPage setups={setups} engines={engines} extensions={extensions} connected={connected} send={send} saved={setupSave} />
-      </Section>
       <Advanced page="agents">
         <Section id={ANCHORS.context} title="Context from above" hint={CONTEXT_HINT}>
           {CONTEXT_SECTIONS.map((section) => (

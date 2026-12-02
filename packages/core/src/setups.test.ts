@@ -125,6 +125,17 @@ async function start({ tools = false } = {}) {
 }
 
 describe('setups', () => {
+  it('are dropped for now: a chat on a saved setup runs on its own picks, and the setup stays on disk', async () => {
+    const t = await start()
+    const id = t.create()
+    const setup = t.save({ name: 'Big', engine: 'fake', model: 'fake-large', thinking: 'low', instructions: 'From the setup' })!
+    t.handle({ type: 'chat.setSetup', chatId: id, setup: 'big' })
+    await t.send(id)
+    expect(t.sessions.at(-1)).toMatchObject({ model: 'fake-small', thinking: 'high' })
+    expect(t.sessions.at(-1)!.instructions).not.toContain('From the setup')
+    expect(existsSync(join(t.garage, 'setups', `${setup.id}.json`))).toBe(true)
+  })
+
   it('are saved as one plain file each in the garage, and removed', async () => {
     const t = await start()
     const setup = t.save({ name: 'Reviewer', engine: 'fake', model: 'fake-large', thinking: 'low', instructions: ' Review only. ' })!
@@ -179,49 +190,6 @@ describe('setups', () => {
     expect(t.core.setups().map((s) => s.name)).toEqual(['Good'])
   })
 
-  it("run a chat on the setup's model and thinking level from its next message, shown as its run", async () => {
-    const t = await start()
-    const id = t.create()
-    await t.send(id)
-    expect(t.sessions.at(-1)).toMatchObject({ model: 'fake-small', thinking: 'high' })
-    const setup = t.save({ name: 'Big', engine: 'fake', model: 'fake-large', thinking: 'low' })!
-    t.handle({ type: 'chat.setSetup', chatId: id, setup: 'big' })
-    expect(t.chat(id)).toMatchObject({ setup: setup.id, run: { engine: 'fake', model: 'fake-large', thinking: 'low' } })
-    await t.send(id)
-    expect(t.sessions.at(-1)).toMatchObject({ model: 'fake-large', thinking: 'low' })
-    t.handle({ type: 'chat.setSetup', chatId: id })
-    expect(t.chat(id).setup).toBeUndefined()
-    await t.send(id)
-    expect(t.sessions.at(-1)).toMatchObject({ model: 'fake-small', thinking: 'high' })
-  })
-
-  it("lose to the chat's own model and thinking picks", async () => {
-    const t = await start()
-    const id = t.create()
-    t.save({ name: 'Big', engine: 'fake', model: 'fake-large', thinking: 'low' })
-    t.handle({ type: 'chat.setSetup', chatId: id, setup: 'Big' })
-    t.handle({ type: 'chat.setModel', chatId: id, thinking: 'high' })
-    expect(t.chat(id)).toMatchObject({ thinking: 'high', run: { model: 'fake-large', thinking: 'high' } })
-    t.handle({ type: 'chat.setModel', chatId: id, engine: 'fake', model: 'fake-small', thinking: 'high' })
-    expect(t.chat(id)).toMatchObject({ model: 'fake-small', run: { model: 'fake-small', thinking: 'high' } })
-    // Picking what the setup runs follows the setup again.
-    t.handle({ type: 'chat.setModel', chatId: id, engine: 'fake', model: 'fake-large', thinking: 'low' })
-    expect(t.chat(id).model).toBeUndefined()
-    expect(t.chat(id).thinking).toBeUndefined()
-  })
-
-  it('apply an edit on the next message, and leave chats on Settings once removed', async () => {
-    const t = await start()
-    const id = t.create()
-    const setup = t.save({ name: 'Big', engine: 'fake', model: 'fake-large' })!
-    t.handle({ type: 'chat.setSetup', chatId: id, setup: setup.id })
-    t.save({ id: setup.id, name: 'Big', engine: 'fake', model: 'fake-small', thinking: 'low' })
-    expect(t.chat(id).run).toEqual({ engine: 'fake', model: 'fake-small', thinking: 'low' })
-    t.handle({ type: 'setup.remove', id: setup.id })
-    expect(t.chat(id).setup).toBeUndefined()
-    expect(t.chat(id).run).toEqual({ engine: 'fake', model: 'fake-small', thinking: 'high' })
-  })
-
   it('refuse an unknown setup on a chat, naming the ones there are', async () => {
     const t = await start()
     const id = t.create()
@@ -229,57 +197,6 @@ describe('setups', () => {
     t.save({ name: 'Big' })
     t.handle({ type: 'chat.setSetup', chatId: id, setup: 'Nope' })
     expect(t.errors).toEqual(['Unknown setup "Nope". There are no setups.', 'Unknown setup "Nope". The setups are "Big".'])
-  })
-
-  it('add their instructions after the extensions’ and before the context items', async () => {
-    const t = await start()
-    writeFileSync(join(t.garage, 'AGENTS.md'), 'Global rules')
-    const id = t.create()
-    t.save({ name: 'Reviewer', instructions: 'Review only, never edit.' })
-    t.handle({ type: 'chat.setSetup', chatId: id, setup: 'Reviewer' })
-    await t.send(id)
-    const text = t.sessions.at(-1)!.instructions
-    const at = (part: string) => text.indexOf(part)
-    expect(at('Instructions from the setup "Reviewer":\n\nReview only, never edit.')).toBeGreaterThan(at('From the test extension'))
-    expect(at('Global rules')).toBeGreaterThan(at('Review only'))
-  })
-
-  it("leave the extensions they switch off out of their chats' sessions only", async () => {
-    const t = await start()
-    const plain = t.create('Plain')
-    const quiet = t.create('Quiet')
-    t.save({ name: 'Quiet', extensionsOff: ['test'] })
-    t.handle({ type: 'chat.setSetup', chatId: quiet, setup: 'Quiet' })
-    await t.send(quiet, 'Hello')
-    expect(t.sessions.at(-1)!.instructions).not.toContain('From the test extension')
-    expect(t.prompts.at(-1)).not.toContain('(rewritten)')
-    await t.send(plain, 'Hello')
-    expect(t.sessions.at(-1)!.instructions).toContain('From the test extension')
-    expect(t.prompts.at(-1)).toContain('Hello (rewritten)')
-  })
-
-  it("leave the tools of the extensions they switch off out of their chats' Kothar MCP server", async () => {
-    const t = await start({ tools: true })
-    const plain = t.create('Plain')
-    const quiet = t.create('Quiet')
-    t.save({ name: 'Quiet', extensionsOff: ['test'] })
-    t.handle({ type: 'chat.setSetup', chatId: quiet, setup: 'Quiet' })
-    expect(await t.toolsIn(quiet)).not.toContain('test_tool')
-    expect(await t.toolsIn(plain)).toContain('test_tool')
-  })
-
-  it('keep their chats from starting subagents with subagents: false, and read an older setup that left Subagents out', async () => {
-    const t = await start({ tools: true })
-    const plain = t.create('Plain')
-    const solo = t.create('Solo')
-    expect(t.save({ name: 'Solo', workers: false })).toMatchObject({ workers: false })
-    t.handle({ type: 'chat.setSetup', chatId: solo, setup: 'Solo' })
-    expect(await t.toolsIn(solo)).not.toContain('spawn_worker')
-    expect(t.sessions.at(-1)!.instructions).not.toContain('spawn_worker')
-    expect(await t.toolsIn(plain)).toContain('spawn_worker')
-    // Workers were an extension: a setup saved then with them in extensionsOff now says workers: false.
-    writeFileSync(join(t.garage, 'setups', 'old.json'), JSON.stringify({ name: 'Old', extensionsOff: ['workers', 'test'] }))
-    expect(t.core.setups().find((s) => s.id === 'old')).toEqual({ id: 'old', name: 'Old', extensionsOff: ['test'], workers: false })
   })
 
   it('tell each chat what it can use, and give a subagent its lead’s extension tools, listed the same way', async () => {

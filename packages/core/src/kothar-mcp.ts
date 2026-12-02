@@ -172,7 +172,7 @@ const TOOLS: Record<string, Tool> = {
     description:
       'Start a subagent: a new chat below this one that works on the task, in this folder, on the models the ' +
       'user picked for subagents. Its final reply comes back to you as a message when its turn ends, so ' +
-        "don't poll it. Give a role, if any are listed, to run it on that role's models instead. It uses this chat's setup and gets the same " +
+        "don't poll it. Give a role, if any are listed, to run it on that role's models instead. It gets the same " +
       'tools as this chat (deep research, notes, MCP servers and the rest), so it can run any of them for you. Returns ' +
       'its id. In a space with git folders it works on a branch and worktree of its own by default, and its changes ' +
       'wait in its report for review (review_worker); give checkout "shared" for a task that only reads, so it works in ' +

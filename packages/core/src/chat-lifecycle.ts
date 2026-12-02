@@ -210,7 +210,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     const name = checkName(spec.name)
     const parent = spec.worker ? deps.chatFor(spec.parentId ?? '') : undefined
     if (parent && spec.setup !== undefined) throw new Error(WORKER_SETUP)
-    const setup = parent ? deps.setupOf(parent) : spec.setup === undefined ? undefined : deps.setupNamed(spec.setup)
+    // Setups are dropped for now: one named for a new space is ignored, as setupOf ignores saved ones.
+    const setup = parent ? deps.setupOf(parent) : undefined
     if (spec.engine !== undefined) {
       deps.checkEngine(spec.engine)
       deps.checkEnabled(spec.engine)

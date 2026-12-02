@@ -1384,12 +1384,8 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   expect(select('Thinking').textContent).toBe('High')
   expect(container.querySelector('button[aria-label="Engine"]')).toBeNull()
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  // Then the Setup group (setups.test covers it).
-  expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual([
-    'Claude Code',
-    'pi',
-    'Setup',
-  ])
+  // Only engines' models: no Setup group (setups are dropped for now).
+  expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual(['Claude Code', 'pi'])
   const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.endsWith('One · pi'))!
   act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   // The chat's own level carries over, since pi's model takes it too.
