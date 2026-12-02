@@ -82,10 +82,10 @@ it allows below the list: every switch, then its allowed SSH hosts.
   **Custom 2**…) with your change, and picks it. If the built-in one was the default, the copy becomes the default.
 - **Your own profiles** change as you click, with no Save. Each has a **Name** box, **Duplicate** and **Delete**.
   **New profile** starts from Always ask. Turning Allow all on in a profile asks you first.
-- **Default** marks the profile new spaces start on. Every space and worker without switches of its own follows it too.
+- **Default** marks the profile new spaces start on. A new install starts with **Always ask** as the default. Every space and worker without switches of its own follows it too.
   **Make default** picks another one; picking Allow all asks you first.
-- **Custom (your current switches)** shows when Settings' switches match no profile, as they do on a new install (commands,
-  reads and web pages run without asking) or from before profiles existed. It's the default, and its switches change
+- **Custom (your current switches)** shows when Settings' switches match no profile, as they do in a main folder from
+  before profiles existed. It's the default, and its switches change
   in place, so nothing is lost; **Save as profile** turns it into a named profile.
 - Editing a profile updates every chat on it, from its next message.
 - Deleting one moves its chats to Always ask, and each says so above its message box until you click **OK** or pick

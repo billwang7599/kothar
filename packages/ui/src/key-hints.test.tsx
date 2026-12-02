@@ -38,7 +38,7 @@ function render(handlers: ShortcutHandlers = {}, home = false) {
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
             <Keys handlers={handlers} />
-            <EmptyChat name="Site" home={home} engine="Claude Code" canAttach connected />
+            <EmptyChat name="Site" home={home} canAttach connected />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,

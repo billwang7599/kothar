@@ -159,6 +159,12 @@ test('first run takes the default work folder without a dialog; the dialog opens
   expect(main).not.toContain('open={firstRun || changingWorkFolder}')
 })
 
+test('the first space made opens the right sidebar on Context, once, and only where it docks beside the chat', () => {
+  expect(mainSource).toContain("const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'")
+  expect(mainSource).toMatch(/!made\.parentId && !made\.extension && contextDocks && localStorage\.getItem\(CONTEXT_SHOWN_KEY\) !== 'true'/)
+  expect(mainSource).toContain("showPanelTab('context')")
+})
+
 test('main.tsx sends every New space entry to the one dialog', () => {
   const main = mainSource
   expect(main).toContain("const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])")
@@ -176,7 +182,7 @@ test("the sidebar's New space, Get started's New space… and Home's New space�
     return (
       <>
         <ChatNav chats={[]} selectedId="" connected send={() => {}} select={() => {}} askName={setRequest} />
-        <EmptyChat name="Home" home engine="Fake" canAttach={false} connected />
+        <EmptyChat name="Home" home canAttach={false} connected />
         <NameDialog request={request} connected send={() => {}} close={() => setRequest(null)} />
       </>
     )
@@ -269,14 +275,14 @@ test('a taken name shows a note under the field, and the space is still made', (
 
 test('"Add a folder…" shows only in an empty space with no folder', () => {
   const addFolder = vi.fn()
-  render(<EmptyChat name="storefront" home={false} engine="Fake" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat name="storefront" home={false} canAttach={false} connected addFolder={addFolder} />)
   act(() => button('Add a folder…')!.click())
   expect(addFolder).toHaveBeenCalled()
-  render(<EmptyChat name="storefront" home={false} engine="Fake" folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat name="storefront" home={false} folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="storefront" home={false} engine="Fake" canAttach={false} connected />)
+  render(<EmptyChat name="storefront" home={false} canAttach={false} connected />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="Home" home engine="Fake" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat name="Home" home canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
 })
 

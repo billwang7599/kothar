@@ -96,7 +96,7 @@ test("an empty space names it in the body font, wraps its folder, and says one s
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  expect(said()).toBe(`Start working in Billing serviceEach message starts Fake in ${folder}.Drop files here to attach them.`)
+  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.`)
   // Then a quiet row of key hints, the palette first (key-hints.test.tsx).
   expect(empty().querySelector('[data-key-hints]')!.textContent).toContain('Commands')
   expect(empty().querySelector('strong')!.querySelector('.font-mono')).toBeNull()
@@ -105,13 +105,13 @@ test("an empty space names it in the body font, wraps its folder, and says one s
   expect(path.className).toContain('wrap-anywhere')
   expect(empty().textContent).not.toMatch(/\bmods?\b/i)
   act(() => showPaths('header', false))
-  expect(empty().textContent).toContain('Each message starts Fake in a-very-long-folder-name-that-would-otherwise-be-cut-off.')
+  expect(empty().textContent).toContain('Agents work in a-very-long-folder-name-that-would-otherwise-be-cut-off.')
   expect(empty().textContent).not.toContain('/Users/someone')
 })
 
 test('an empty space with no folder says its messages start in a scratch folder', () => {
   showChat(view())
-  expect(empty().textContent).toContain('Each message starts Fake in a scratch folder.')
+  expect(empty().textContent).toContain('Agents work in a scratch folder.')
 })
 
 test('an empty Home says what Home is for, with New space… as its one action', () => {
@@ -123,7 +123,7 @@ test('an empty Home says what Home is for, with New space… as its one action',
   show(
     <>
       <Shortcuts />
-      <EmptyChat name="Home" home engine="Fake" canAttach connected />
+      <EmptyChat name="Home" home canAttach connected />
     </>,
   )
   expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…')
@@ -140,7 +140,7 @@ test("Home's empty chat is the one a Home chat shows", () => {
 })
 
 test("New space… waits while Kothar isn't connected", () => {
-  show(<EmptyChat name="Home" home engine="Fake" canAttach connected={false} />)
+  show(<EmptyChat name="Home" home canAttach connected={false} />)
   expect(empty().querySelector('button')!.disabled).toBe(true)
 })
 

@@ -57,6 +57,8 @@ import './styles.css'
 
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
+/** Set once the first space made has opened the right sidebar on Context. */
+const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'
 const NO_PANELS: PanelTab[] = []
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
 const COLUMN_KEY = 'kothar.columnWidth'
@@ -356,7 +358,14 @@ function App() {
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
     if (getStarted) spaceMadeInGetStarted.current = true
-  }, [state.loaded, state.chats, state.selectedId, getStarted, select])
+    // The first space made in this window opens the right sidebar on Context, so a new user meets it (and Changes and
+    // Plan beside it). Only where the sidebar docks beside the chat; a narrow window keeps the chat in view.
+    const made = state.chats.find((c) => c.id === state.selectedId)
+    if (made && !made.parentId && !made.extension && contextDocks && localStorage.getItem(CONTEXT_SHOWN_KEY) !== 'true') {
+      localStorage.setItem(CONTEXT_SHOWN_KEY, 'true')
+      showPanelTab('context')
+    }
+  }, [state.loaded, state.chats, state.selectedId, getStarted, select, contextDocks])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).

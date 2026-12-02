@@ -36,7 +36,8 @@ A **space** is a project with its own agent, context and history. In the checkli
 **Make your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
 fills in from the folder; change it if you like. Click **Create**.
 
-The checklist closes itself, and the new space opens with **Start working in** and its name in the middle.
+The checklist closes itself, and the new space opens with **Start working in** and its name in the middle. The
+first time, the right sidebar opens on **Context** too: what the agent is given (instructions, folders, files).
 
 ![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
 ![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
