@@ -22,7 +22,7 @@ while the work runs. Extensions start workers for their own work too, such as De
 
 - **Let agents start workers**.
 - **Max running per chat**: every worker counts, an extension's too. More wait for a slot.
-- **Own worktree per worker** (see below).
+- **Own copy per worker** (see below).
 
 **Worker models**, just below, is the list of models workers run, the same list as in **Settings → Engines → Models**.
 
@@ -34,10 +34,10 @@ default.
 In a space with git folders, each worker gets its own git worktree, on a branch of its own (`kothar-worker/…`), made
 from the space's checkout. Workers running side by side never edit the same files.
 
-- A space's **Worker setup script** (its **General** tab) runs in each new worktree first, such as `npm ci`. If it
+- A space's **Install command** (its **General** tab) runs in each new copy first, such as `npm ci`. If it
   fails, the worker stops and its lead is told.
 - An agent can start a worker with a shared checkout for a task that only reads.
-- **Own worktree per worker** in Settings → Agents → Workers turns this off for every new worker.
+- **Own copy per worker** in Settings → Agents → Workers turns this off for every new worker.
 
 ## Review a worker's changes
 

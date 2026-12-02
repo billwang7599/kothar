@@ -92,7 +92,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore', advanced: true },
   // Agents
   { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Workers', label: 'Let agents start workers', aliases: ['Subagents'], text: 'spawn_worker subagents' },
-  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Workers', label: 'Own worktree per worker', text: 'branch checkout git' },
+  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Workers', label: 'Own copy per worker', text: 'branch checkout git worktree' },
   { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Workers', label: 'Max running per chat', aliases: ['Worker limit', 'Max workers'], text: 'workers limit parallel at once' },
   { page: 'agents', anchor: ANCHORS.workerModels, section: 'Workers', label: 'Worker models', aliases: ['Default worker model', 'Default model for workers'], text: 'model workers use subagents list' },
   { page: 'agents', anchor: ANCHORS.setups, section: 'Setups', label: 'Setups', text: 'saved model thinking extensions instructions profile tune' },

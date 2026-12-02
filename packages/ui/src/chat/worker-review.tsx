@@ -26,8 +26,8 @@ export function totalsOf(branch: WorkerBranch) {
 const HINTS: Record<Action, string> = {
   merge: 'Merge its branch into the space’s branch, committing what it left uncommitted first. A conflict is undone and reported.',
   squash: 'Add its changes to the space’s branch as one commit. A conflict is undone and reported.',
-  keep: 'Leave its branch and worktree as they are, for later',
-  discard: 'Remove its worktree and branch, and the changes on them',
+  keep: 'Leave its branch and copy as they are, for later',
+  discard: 'Remove its copy and branch, and the changes on them',
 }
 
 type Props = { spaceId: string; workerId: string; branch: WorkerBranch; connected: boolean; send: (m: ClientMessage) => void }

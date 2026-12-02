@@ -126,7 +126,7 @@ Kothar, so this needs no other extension:
 - It works in its space's work folder, so it takes no `folders` or `files` of its own. In a space with git folders,
   `checkout: 'own'` gives it a worktree of each on a branch of its own, made from the space's checkout, and its changes
   wait in its report for review (merge, squash, discard or keep); `checkout: 'shared'` has it work in the space's
-  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Workers → Own worktree per
+  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Workers → Own copy per
   worker** (on by default).
 - It sees its parent's memory as it was at launch.
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares

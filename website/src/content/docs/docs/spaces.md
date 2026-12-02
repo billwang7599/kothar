@@ -113,7 +113,7 @@ messages are saved and sent when Kothar starts again.
 Each chat's right panel has a **Context** tab. Its first line says what agents here may do, such as "Sandboxed ·
 writes in work folder + 2 folders · network asks"; **Change…** opens the shield menu in the message box, the one place
 a chat's permission profile is picked. The **General** tab keeps the view choices, extensions' lines and actions, and
-the work folder and worker setup script under **Advanced**. Every message gets the items that are on:
+the work folder and install command under **Advanced**. Every message gets the items that are on:
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
 2. The space's own `AGENTS.md`.
@@ -125,7 +125,7 @@ standing rules the agent pins from the chat, such as "always run the tests". Eve
 space's own `AGENTS.md`, so your instructions come first; see [Pinned](/docs/memory/#pinned). To make a pinned rule
 part of your instructions, click it and use **Move to instructions**.
 
-Each card's header says where its item comes from: **This chat**, **From** the space above it, or **Global**, even
+Each card's header says where its item comes from: **This space** (or **This subagent** in a subagent), **From** the space above it, or **Global**, even
 while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can
 turn any item off for one chat. Changes apply from the next message.
 
