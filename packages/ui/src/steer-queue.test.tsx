@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatStatus, ClientMessage, QueuedMessage } from '@kothar/core/shared'
 import { QueuedMessages } from './chat/above-composer.tsx'
-import { Composer, composerWords } from './chat/composer.tsx'
+import { Composer, composerWords, stopHint } from './chat/composer.tsx'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -190,25 +190,13 @@ describe('the composer', () => {
     expect(interrupt).toHaveBeenCalledOnce()
   })
 
-  test('the ⋯ beside Stop offers Interrupt and send with its keys, greyed out until there is something to send', () => {
-    const { submit, interrupt } = renderComposer({ status: 'running', steers: true })
-    const trigger = container.querySelector<HTMLButtonElement>('[data-send-menu]')!
-    expect(trigger.getAttribute('aria-label')).toBe('More ways to send')
-    expect(trigger.className).toContain('size-24')
-    const open = () => act(() => void trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    open()
-    let item = document.querySelector('[role="menuitem"]')!
-    expect(item.textContent).toMatch(/^Interrupt and send/)
-    expect(item.querySelector('kbd')?.textContent).toMatch(/↩|Enter/)
-    expect(item.hasAttribute('data-disabled')).toBe(true)
-    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-    type('now please')
-    open()
-    item = document.querySelector('[role="menuitem"]')!
-    expect(item.hasAttribute('data-disabled')).toBe(false)
-    act(() => (item as HTMLElement).click())
-    expect(submit).toHaveBeenCalledWith('now please', false)
-    expect(interrupt).toHaveBeenCalledOnce()
+  test('there is no ⋯ beside Stop: Stop’s hint says ⌘Enter interrupts and sends', () => {
+    renderComposer({ status: 'running', steers: true })
+    expect(container.querySelector('[data-send-menu]')).toBeNull()
+    expect(container.querySelector('[aria-label="More ways to send"]')).toBeNull()
+    const stop = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Stop')!
+    expect(stop.closest('[data-hint]') ?? stop.hasAttribute('data-hint')).toBeTruthy()
+    expect(stopHint(true)).toMatch(/^Stops the turn\. ⌘↩\uFE0E? in the message box stops it and sends what you typed\.$/)
   })
 })
 

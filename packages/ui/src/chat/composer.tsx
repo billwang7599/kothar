@@ -1,6 +1,5 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and Send, Steer, Queue or Stop.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { DropdownMenu } from 'radix-ui'
 import { AnimatePresence, m } from 'motion/react'
 import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint, MOTION, Select } from '../controls.tsx'
@@ -21,6 +20,8 @@ const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 const QUEUE_HINT = 'Sends it when this turn ends'
 const STEER_HINT = 'Hands it to the running turn, which reads it at its next step'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
+/** Stop's hint while the turn runs: where interrupt-and-send went once the ⋯ beside Stop was dropped. */
+export const stopHint = (mac?: boolean) => `Stops the turn. ${formatBinding('Mod+Enter', mac)} in the message box stops it and sends what you typed.`
 const MODEL_HINT = 'Model'
 const THINKING_HINT = 'Thinking level'
 
@@ -333,18 +334,7 @@ export function Composer(props: ComposerProps) {
                     </Button>
                   </Hint>
                 )}
-                <SendMenu
-                  disabledReason={
-                    chat.status === 'stopping'
-                      ? 'The turn is already stopping'
-                      : canInterruptAndSend
-                        ? undefined
-                        : 'Type a message first'
-                  }
-                  disabled={!canQueue}
-                  interruptAndSend={interruptAndSend}
-                />
-                <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
+                <Hint text={chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint()}>
                   <Button
                     variant="danger"
                     className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
@@ -373,55 +363,6 @@ export function Composer(props: ComposerProps) {
         </div>
       </div>
     </div>
-  )
-}
-
-type SendMenuProps = { disabled: boolean; disabledReason?: string; interruptAndSend: () => void }
-
-/** The ⋯ beside Stop: Interrupt and send, with its keys, so it can be found without hovering. */
-function SendMenu({ disabled, disabledReason, interruptAndSend }: SendMenuProps) {
-  return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text="More ways to send">
-        <DropdownMenu.Trigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="grid shrink-0 place-items-center data-[state=open]:bg-raised data-[state=open]:text-text"
-            aria-label="More ways to send"
-            disabled={disabled}
-            data-send-menu
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <circle cx="3.5" cy="8" r="1.25" />
-              <circle cx="8" cy="8" r="1.25" />
-              <circle cx="12.5" cy="8" r="1.25" />
-            </svg>
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" side="top" sideOffset={4}>
-          <m.div
-            className="z-20 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            <Hint text={disabledReason} side="left">
-              <DropdownMenu.Item
-                disabled={!!disabledReason}
-                onSelect={interruptAndSend}
-                className="flex h-26 items-center gap-16 rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised"
-              >
-                <span className="flex-1">Interrupt and send</span>
-                <kbd className="font-sans text-faint">{formatBinding('Mod+Enter')}</kbd>
-              </DropdownMenu.Item>
-            </Hint>
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
   )
 }
 
