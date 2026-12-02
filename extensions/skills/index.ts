@@ -9,7 +9,7 @@ import { engineSources, importAny, importEngine, importGitHub, ON_FROM_INTERNET,
 // instructions) and any files it bundles. Kothar keeps its own library of them and gives them to every engine the same
 // way, never through an engine's own skill loading (engines start clean): each session's instructions list the skills
 // that are on, one line each, and the agent reads a skill's SKILL.md and files with read_skill and read_skill_file
-// when a task fits it. The Marketplace's Skills tab lists, writes and imports them.
+// when a task fits it. The Skills tab (in the Marketplace's window, open whether or not its switch is on) lists, writes and imports them.
 
 // How much of the library goes into instructions, so the index stays small.
 export const MAX_INDEXED = 100
@@ -515,7 +515,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             `Made by an agent in ${caller.name}`,
           )
           host.refresh()
-          return `Saved skill ${id}. The user can see, edit, turn off or delete it in the Marketplace's Skills tab.`
+          return `Saved skill ${id}. The user can see, edit, turn off or delete it in the Skills tab (Open Skills).`
         },
       },
     ],
@@ -529,7 +529,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const broken = library.invalid()
         const on = skills.filter((s) => s.on).length
         if (!skills.length && !broken.length) {
-          return { type: 'empty', text: 'No skills yet. Add one in the Marketplace’s Skills tab, or ask an agent to make one.' }
+          return { type: 'empty', text: 'No skills yet. Add one in the Skills tab, or ask an agent to make one.' }
         }
         const count = [`${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`, `${on} on`, ...(broken.length ? [`${broken.length} invalid`] : [])].join(', ')
         return {

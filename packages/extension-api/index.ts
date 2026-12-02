@@ -1349,7 +1349,8 @@ export type ExtensionMarketKind = 'tool' | 'skill'
 
 // An entry of this kind in the Marketplace's own catalog (kothar-marketplace's catalog.json), handed to items() so the
 // extension can offer it: repo is the author's GitHub repo; path a folder in it (a skill); server what to add (a tool),
-// as the extension reads it. Kothar checks only id, name, author, description and repo.
+// as the extension reads it. Kothar checks only id, name, author, description and repo. While the Marketplace's switch
+// is off there are none, but the tab still opens: list what's built in and what the user has.
 export type ExtensionMarketListing = {
   id: string
   name: string

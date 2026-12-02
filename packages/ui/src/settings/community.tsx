@@ -30,7 +30,7 @@ export function MarketplaceRow({ connected, send, marketplace = true, openMarket
     <div id="section-marketplace" className="scroll-mt-12">
       <SettingRow
         name="Marketplace"
-        description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. The Marketplace doesn't open; what's installed stays."}
+        description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. Nothing is listed or installed from it; what's installed stays, and your skills and tools still open."}
       >
         {openMarketplace && (
           <Button disabled={!marketplace} onClick={() => openMarketplace()}>

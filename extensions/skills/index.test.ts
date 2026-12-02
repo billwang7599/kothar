@@ -435,7 +435,7 @@ it('imports from the Skills tab, counts on the Settings page, lists the index in
   write(join(from, 'SKILL.md'), skillMd('notes-style', 'House style for notes'))
   const kothar = await start(home)
 
-  expect(textsOf(await kothar.settings())).toEqual(['No skills yet. Add one in the Marketplace’s Skills tab, or ask an agent to make one.'])
+  expect(textsOf(await kothar.settings())).toEqual(['No skills yet. Add one in the Skills tab, or ask an agent to make one.'])
 
   expect(textsOf(await kothar.market({ name: 'engine', value: 'claude' }))).toContain('Imported 1 from Claude Code: deploy.')
   const afterTyped = await kothar.market({ name: 'import', value: { from: '~/mine/notes-style' } })

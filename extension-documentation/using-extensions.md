@@ -350,7 +350,11 @@ The **Marketplace** opens in its own window. To open it:
 - Or type "marketplace", "extensions" or "themes" in **⌘O** search and press Enter.
 - Or click **Browse…** in **Settings → Extensions**, beside the Marketplace switch, or in **Settings → Appearance**.
 
-It always opens on **All**.
+It always opens on **All**. **Open Skills** and **Open Tools** in **⌘P** open it on those tabs.
+
+With the Marketplace's switch off, Skills and Tools still open, in a window called **Skills and tools**: the built-in
+skills and servers and your own, with **Add skill** and **Add server**. The Marketplace's own listings, extensions and
+themes wait until you turn it on.
 
 The window has a search box and filters at the top. The kinds are **All**, **Extensions**, **Tools**, **Themes** and
 **Skills**, and the show filter is **Everything**, **Installed** or **Updates available**. Search looks through every

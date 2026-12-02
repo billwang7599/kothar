@@ -400,7 +400,7 @@ test("the Marketplace's switch: on by default; off, Browse… is disabled until 
   const openMarketplace = vi.fn()
   const sent = settings([], [], { marketplace: false, openMarketplace })
   expect(extensionSwitch('Marketplace').getAttribute('aria-checked')).toBe('false')
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Off. The Marketplace doesn't open")
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Off. Nothing is listed or installed from it')
   expect(buttons('Browse…')[0]!.disabled).toBe(true)
   act(() => extensionSwitch('Marketplace').click())
   expect(sent).toContainEqual({ type: 'marketplace.setEnabled', enabled: true })

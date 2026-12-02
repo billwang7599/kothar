@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, DropdownMenu } from 'radix-ui'
 import type { ExtensionMarketKind, ExtensionTone, ExtensionUse } from '@kothar/extension-api'
@@ -566,11 +566,22 @@ type DialogProps = Props & {
   /** For the Restart button beside an extension that starts when Kothar restarts, and how many chats it would stop. */
   restart?: RestartState
   running?: number
+  /**
+   * The Marketplace's switch. Off, only Skills and Tools open, with what's built in and what the user added (Write,
+   * Import, add a server); the online catalog, extensions and themes wait for the switch.
+   */
+  catalogOn?: boolean
+  /** Shows the switch (Settings → Community extensions), from the line saying the Marketplace is off. */
+  showSwitch?: () => void
 }
 
 // The Marketplace: its own window over the app, like Obsidian's community plugin browser. A searchable list on the
 // left, the picked entry on the right. It always opens on All, wherever it's opened from.
-export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0, startKind = 'all' }: DialogProps) {
+export function MarketplaceDialog(props: DialogProps) {
+  const { open, close, connected, send, pickFolder, restart, running = 0, catalogOn = true, showSwitch } = props
+  // With the switch off there's no catalog: Skills or Tools only, and nothing is asked of the Marketplace.
+  const market = useMemo<Market>(() => (catalogOn ? props.market : { ...props.market, catalog: undefined }), [catalogOn, props.market])
+  const startKind = catalogOn || isSectionKind(props.startKind ?? 'all') ? (props.startKind ?? 'all') : 'skill'
   const focus = useReturnFocus()
   const { catalog } = market
   const { pending, start } = usePending(market)
@@ -589,11 +600,14 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   }
   // The catalog answer being replaced by a fresh one, while it's asked for again.
   const [asked, setAsked] = useState<Market['catalog'] | null>(null)
-  const loading = catalog === undefined || asked === catalog
+  const loading = catalogOn && (catalog === undefined || asked === catalog)
   const list = useCallback(() => {
+    if (!catalogOn) return
     setAsked(catalog)
     send({ type: 'marketplace.list' })
-  }, [catalog, send])
+  }, [catalog, catalogOn, send])
+  // Turned off while open on a kind it no longer shows: Skills.
+  if (!catalogOn && !isSectionKind(kind)) setKind('skill')
 
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
@@ -634,9 +648,9 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   // Each time it opens: asked once, and again after a failure.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- asking marks the shown catalog as being replaced, once per open or reconnect
-    if (open && connected && (catalog === undefined || catalog.error)) list()
+    if (open && connected && catalogOn && (catalog === undefined || catalog.error)) list()
     // oxlint-disable-next-line react/exhaustive-deps -- with catalog or list as deps, each failed answer would ask again, in a loop
-  }, [open, connected])
+  }, [open, connected, catalogOn])
 
   const rows = shownRows(market, kind, show, query)
   const add = addOf(market, kind)
@@ -739,7 +753,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                 {...MOTION.pop}
               >
                 <header className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-8 border-b py-10 pr-48 pl-16">
-                  <Dialog.Title className="display text-[16px] leading-[1.2]">Marketplace</Dialog.Title>
+                  <Dialog.Title className="display text-[16px] leading-[1.2]">{catalogOn ? 'Marketplace' : 'Skills and tools'}</Dialog.Title>
                   <input
                     type="search"
                     className="h-control min-w-160 flex-1 rounded border bg-panel px-8"
@@ -772,23 +786,27 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     )}
                     onChange={(value) => setShow(value as ShowFilter)}
                   />
-                  <Hint text="Check the marketplace again">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Refresh"
-                      className="grid place-items-center"
-                      disabled={!connected || loading}
-                      onClick={list}
-                    >
-                      ↻
-                    </Button>
-                  </Hint>
-                  <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
+                  {catalogOn && (
+                    <>
+                      <Hint text="Check the marketplace again">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Refresh"
+                          className="grid place-items-center"
+                          disabled={!connected || loading}
+                          onClick={list}
+                        >
+                          ↻
+                        </Button>
+                      </Hint>
+                      <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
+                    </>
+                  )}
                 </header>
-                <div className="flex shrink-0 overflow-x-auto border-b px-16 py-6">
+                <div className={`flex shrink-0 items-center gap-x-12 gap-y-6 border-b px-16 py-6 ${catalogOn ? 'overflow-x-auto' : 'flex-wrap'}`}>
                   <div className="flex shrink-0 rounded border bg-panel p-2" role="group" aria-label="Kind">
-                    {KIND_FILTERS.map((f) => (
+                    {KIND_FILTERS.filter((f) => catalogOn || isSectionKind(f.value)).map((f) => (
                       <button
                         key={f.value}
                         type="button"
@@ -800,6 +818,16 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                       </button>
                     ))}
                   </div>
+                  {!catalogOn && (
+                    <p className="flex min-w-0 flex-wrap items-center gap-x-6 text-sm text-muted" data-market-off>
+                      The Marketplace is off: built-in and your own only.
+                      {showSwitch && (
+                        <Button variant="ghost" size="small" onClick={showSwitch}>
+                          Turn it on…
+                        </Button>
+                      )}
+                    </p>
+                  )}
                 </div>
                 {folder && (
                   <InstallFromFolder market={market} connected={connected} local={local} typing={folder === 'type'} close={() => setFolder(null)} />
