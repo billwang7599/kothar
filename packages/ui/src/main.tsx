@@ -184,6 +184,18 @@ function App() {
   }
   useEffect(() => state.themes && setInstalledThemes(state.themes), [state.themes])
   const firstRun = state.loaded && !state.workFolder.path
+  // First run takes the default work folder without asking (Settings → General changes it). Only if the core refuses
+  // it does the dialog open, so the user isn't stuck.
+  const [defaultRefused, setDefaultRefused] = useState(false)
+  const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
+  if (firstRun && state.connected && triedDefaultAfter === undefined) setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
+  useEffect(() => {
+    if (triedDefaultAfter !== undefined) send({ type: 'workFolder.set', path: state.workFolder.defaultPath })
+    // Once per window: a refusal opens the dialog instead of trying again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triedDefaultAfter])
+  if (firstRun && !defaultRefused && triedDefaultAfter !== undefined && state.toasts.some((t) => t.id > triedDefaultAfter && t.kind === 'error'))
+    setDefaultRefused(true)
   const openSettings = useCallback((page?: SettingsPage) => {
     if (page) setSettingsPage(page)
     setSettingsOpen(true)
@@ -668,9 +680,6 @@ function App() {
             send={send}
             openSettings={openSettingsLink}
             newSpace={newSpace}
-            openMarketplace={openSkillsAndTools}
-            extensions={state.extensions}
-            marketplace={marketplaceOn}
           />
           <MarketplaceDialog
             open={marketplace}
@@ -722,7 +731,7 @@ function App() {
             close={() => setNameRequest(null)}
           />
           <WorkFolderDialog
-            open={firstRun || changingWorkFolder}
+            open={(firstRun && defaultRefused) || changingWorkFolder}
             workFolder={state.workFolder}
             connected={connected}
             send={send}

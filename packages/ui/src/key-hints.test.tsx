@@ -50,7 +50,7 @@ const hints = () =>
   [...host.querySelectorAll('[data-key-hint]')].map((li) => `${li.querySelector('kbd')!.textContent} ${li.querySelector('span')!.textContent}`)
 const hint = (id: string) => host.querySelector<HTMLButtonElement>(`[data-key-hint="${id}"] button`)!
 
-test('an empty space and Home show the palette first, then search, new space and the full list, with their real keys', () => {
+test('an empty space shows the palette first, then search, new space and the full list, with their real keys; Home shows none', () => {
   render()
   const expected = [
     `${formatBinding('Mod+P')} Commands`,
@@ -59,8 +59,10 @@ test('an empty space and Home show the palette first, then search, new space and
     `${formatBinding('Mod+/')} All shortcuts`,
   ]
   expect(hints()).toEqual(expected)
+  // Once, in a space's empty chat: Home (where a new user starts, before any space) keeps to its one sentence.
   render({}, true)
-  expect(hints()).toEqual(expected)
+  expect(hints()).toEqual([])
+  render()
   // The palette's hint says it reaches hidden panels, in a tooltip rather than inline.
   expect(hint('commandPalette').hasAttribute('data-hint')).toBe(true)
 })

@@ -16,7 +16,7 @@ type EmptyChatProps = {
   addFolder?: () => void
 }
 
-/** What a chat with no messages yet says: one sentence on where messages go, one thing to do, and the keys worth knowing. */
+/** What a chat with no messages yet says: one sentence on where messages go, one thing to do, and (in a space) the keys worth knowing. */
 export function EmptyChat({ name, home, engine, folder, canAttach, connected, addFolder }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
@@ -49,7 +49,8 @@ export function EmptyChat({ name, home, engine, folder, canAttach, connected, ad
           )}
         </>
       )}
-      <KeyHints className="mt-16" />
+      {/* The keys come once a space exists: in its empty chat, not on Home or in Get started. */}
+      {!home && <KeyHints className="mt-16" />}
     </div>
   )
 }

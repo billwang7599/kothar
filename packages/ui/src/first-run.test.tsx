@@ -86,9 +86,6 @@ function getStarted(engines: EngineInfo[], chats: ChatInfo[], close = vi.fn(), n
       send={() => {}}
       openSettings={() => {}}
       newSpace={newSpace}
-      openMarketplace={() => {}}
-      extensions={[]}
-      marketplace={false}
     />,
   )
   return { close, newSpace }
@@ -146,9 +143,6 @@ test('Get started that closes itself leaves focus for the message box instead of
         send={() => {}}
         openSettings={() => {}}
         newSpace={() => {}}
-        openMarketplace={() => {}}
-        extensions={[]}
-        marketplace={false}
       />
     )
   }
@@ -156,6 +150,13 @@ test('Get started that closes itself leaves focus for the message box instead of
   render(<Harness chats={[madeSpace]} />)
   await vi.waitFor(() => expect(dialog()).toBeNull())
   expect(document.activeElement).not.toBe(opener)
+})
+
+test('first run takes the default work folder without a dialog; the dialog opens only if the core refuses it', () => {
+  const main = mainSource
+  expect(main).toContain("send({ type: 'workFolder.set', path: state.workFolder.defaultPath })")
+  expect(main).toContain('open={(firstRun && defaultRefused) || changingWorkFolder}')
+  expect(main).not.toContain('open={firstRun || changingWorkFolder}')
 })
 
 test('main.tsx sends every New space entry to the one dialog', () => {
