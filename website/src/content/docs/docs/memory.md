@@ -37,7 +37,7 @@ yet** (a clipped stand-in until its summary is written), **One line each**, or *
 lists how many messages it holds, how many characters they are, and how much the session gets of them, in characters
 and rough tokens (about four characters a token).
 
-**Open map** opens the whole memory in a larger window:
+Each row of the tab opens the whole memory in a larger window, at that part:
 
 - **Summary tree:** a chart of the tree. Messages run left to right, oldest first. Each row is a level of the tree:
   blocks of 512 messages at the top, then 256, and so on down. Every block shows the start of its summary. The bottom
