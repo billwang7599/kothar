@@ -1,3 +1,4 @@
+import { PanelIcon } from './panel-icons.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, DropdownMenu } from 'radix-ui'
@@ -804,7 +805,7 @@ export function MarketplaceDialog(props: DialogProps) {
                           disabled={!connected || loading}
                           onClick={list}
                         >
-                          ↻
+                          <PanelIcon icon="refresh" title="Refresh" />
                         </Button>
                       </Hint>
                       <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />

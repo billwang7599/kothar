@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { wantComposerFocus } from './composer-focus.ts'
 import { Button, escapeClaimed, Hint, MOTION } from './controls.tsx'
+import { PanelIcon } from './panel-icons.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, usePopup } from './panel-tab.ts'
@@ -276,7 +277,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, chil
                   </Hint>
                   <Dialog.Close asChild>
                     <Button variant="ghost" size="icon" aria-label={`Close ${title}`}>
-                      ×
+                      <PanelIcon icon="close" title="Close" />
                     </Button>
                   </Dialog.Close>
                 </header>
