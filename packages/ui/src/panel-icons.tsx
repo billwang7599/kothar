@@ -29,6 +29,8 @@ const PATHS: Record<PanelIconName, string> = {
   clock: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8 5v3.2l2 1.3',
   star: 'M8 2.2l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11l-3.5 1.9.8-3.9-2.9-2.7 3.9-.5z',
   gauge: 'M2.5 11.5a5.5 5.5 0 1 1 11 0M8 11.5l2.5-3.5',
+  // A root over two children, for a tree (Memory Tree).
+  tree: 'M8 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM4 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8 5v3M4 11V8h8v3',
 }
 
 // Icons only the core's own entries use, which extensions can't ask for.

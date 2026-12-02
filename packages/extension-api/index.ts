@@ -1274,6 +1274,7 @@ export type PanelIcon =
   | 'clock'
   | 'star'
   | 'gauge'
+  | 'tree'
 
 // A tab beside General and Context in the right sidebar, or a popup over the chat.
 export type ExtensionPanel = {

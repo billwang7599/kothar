@@ -182,7 +182,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   const tab: ExtensionPanel = {
     id: TAB_ID,
     title: MEMORY_NAME,
-    icon: 'layers',
+    icon: 'tree',
     render(chat, context) {
       const own = memoryTab(chat, context)
       const extra = deps.extra?.render(chat, context)
@@ -528,7 +528,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   const map: ExtensionPanel = {
     id: MAP_ID,
     title: `${MEMORY_NAME} map`,
-    icon: 'layers',
+    icon: 'tree',
     placement: 'popup',
     render(chat, context) {
       const view = mapOf(context, chat)
