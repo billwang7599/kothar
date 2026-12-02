@@ -67,23 +67,33 @@ under **Available**.
 ### Skills
 
 The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** only counts them, shows
-their folder, and has an **Open Skills** button that takes you to the tab.
+their folder and any linked folders, and has an **Open Skills** button that takes you to the tab.
 
 - **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
   `SKILL.md`, see where it came from and its folder (**Show in Finder**), and to **Edit**, **Turn off** or
   **Delete** it. **Edit** changes its description and instructions in place; the rest of its `SKILL.md` stays as it
   was. Skills are the same in every space. A skill agents can't use, such as one whose `SKILL.md` has no description,
   is marked **Invalid** and says why in red; pick it to see its folder, then fix its `SKILL.md` or **Delete** it.
+- Each **linked folder** is listed under **Installed** as **Linked · ~/.claude/skills** (or wherever it is), followed by
+  its skills. Pick the folder for **Unlink** and **Show in Finder**; pick one of its skills to turn it on or off, or
+  **Make a Kothar copy** to edit it. Kothar never edits or deletes a linked skill's files. A folder that's gone or
+  can't be read says so in red, and its skills stop reaching agents until it's back.
 - **Available** is a small catalog of well-known skills (PDF, Word, spreadsheets, slides, web app testing, debugging
   and others), each from its author's GitHub repo under an open licence. Picking one shows its `SKILL.md` and licence
   before you click **Install**, and it starts on once installed. Nothing is downloaded until you open one.
 - **+ Add skill**, at the top of the list, opens a pane with every other way in:
   - **Write a new skill**: a name, one line on when to use it, and the instructions in Markdown. It's saved as a
     `SKILL.md` in the Agent Skills format, turned on, and picked in the list.
-  - **Import** from a folder or a `.zip` or `.skill` file (desktop app), or type a folder, a file or a GitHub link.
-    Skills from GitHub links start off, so you can read them first.
-  - **Copy from an engine's skills folder**, such as Claude Code's `~/.claude/skills`, when it has skills Kothar
-    doesn't.
+  - **Link a folder**: Claude Code's, Codex's, `~/.agents/skills` or pi's skills folder with one click, or any other
+    folder (desktop app), or type one. Its skills are used where they are, read again for each message and each time
+    an agent reads one, so if something else keeps the folder up to date (by hand or with an automation), agents get
+    the latest with no import. Linked skills work on every engine, not only the one whose folder it is. Nothing from
+    an engine's folder reaches agents until you link it.
+  - **Import a copy** from a folder or a `.zip` or `.skill` file (desktop app), or type a folder, a file or a GitHub
+    link. The copy is yours to edit, and doesn't follow the original. Skills from GitHub links start off, so you can
+    read them first.
+- When two skills share a name, your Kothar skill wins, then linked folders in the order you linked them. The ones not
+  used are listed as **Shadowed**, with which one is used instead.
 - The search box searches both your skills and the catalog.
 
 You can also ask an agent to make one ("make a skill for writing release notes"); it saves it with `create_skill`.

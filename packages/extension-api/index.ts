@@ -1366,7 +1366,8 @@ export type ExtensionMarketListing = {
 // beside the name, such as "Official" or "Off". off: installed but switched off; for a skill, the composer's / picker
 // leaves it out. error: the user has it but it can't be used (a skill whose SKILL.md doesn't parse), and why; the row
 // shows the reason in place of its description, the pane shows it above the extension's view, and the / picker
-// leaves it out.
+// leaves it out. removable: false for one the user has that the extension doesn't own, so can't remove (a skill read
+// from a folder the user linked); its pane shows no Uninstall, and the extension's view offers what it can do instead.
 export type ExtensionMarketItem = {
   id: string
   name: string
@@ -1375,6 +1376,7 @@ export type ExtensionMarketItem = {
   installed?: boolean
   off?: boolean
   error?: string
+  removable?: false
   badge?: { text: string; tone?: ExtensionTone }
 }
 

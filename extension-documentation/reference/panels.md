@@ -636,15 +636,17 @@ export default {
 - `items(listed, context)` returns the rows (`ExtensionMarketItem`): `id`, `name`, and optionally `description`,
   `author`, `installed`, `off` (installed but switched off: the composer's `/` picker leaves such a skill out),
   `error` (installed but unusable, and why, such as a skill whose `SKILL.md` doesn't parse: the row shows it in red in
-  place of its description, the pane shows it above your view, and `/` leaves it out) and a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
+  place of its description, the pane shows it above your view, and `/` leaves it out), `removable: false` (installed,
+  but not yours to remove, such as a skill read from a folder the user linked: the pane shows no **Uninstall**, so
+  offer what you can do instead in your view) and a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
   catalog lists of this kind (`ExtensionMarketListing`: `id`, `name`, `author`, `description`, `repo`, and a skill's
   `path` in the repo or a tool's `server`), so a catalog entry can be offered without a release of its own.
 - `render(item, context)` draws the picked row's pane, below the name, its state and Uninstall, which Kothar draws. It
   may be async, for something read over the network first.
 - `onAction(action, item, context)` gets the pane's actions. Kothar draws the pane and the rows again afterwards, and
   whenever you call `host.refresh()` without a chat.
-- `uninstall(item, context)` backs the Marketplace's own **Uninstall** button, shown on installed rows. Kothar asks the
-  user first. Leave it out if the pane has its own way to remove the row.
+- `uninstall(item, context)` backs the Marketplace's own **Uninstall** button, shown on installed rows that aren't
+  `removable: false`. Kothar asks the user first. Leave it out if the pane has its own way to remove the row.
 - `empty` is what the tab says when `items` returns nothing, such as where else to add some.
 - `add` (`{ label, item, hint? }`) puts a primary button, such as **+ Add skill**, at the top of the tab's list, for
   adding something that isn't a row: writing one, or importing from a folder or a link. Pressing it shows

@@ -1,13 +1,14 @@
 import { readFileSync, statSync } from 'node:fs'
 import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
-import { createLibrary, type ImportResult, type InvalidSkill, type Library, type Skill } from './library.ts'
+import { createLibrary, type ImportResult, type InvalidSkill, type Library, type LinkedFolder, type ShadowedSkill, type Skill } from './library.ts'
 import { parseSkill, skillId } from './skill-md.ts'
-import { engineSources, importAny, importEngine, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
+import { engineSources, expandHome, importAny, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
 // Skills, in the open Agent Skills format: a folder with a SKILL.md (name and description in its front matter, then
-// instructions) and any files it bundles. Kothar keeps its own library of them and gives them to every engine the same
-// way, never through an engine's own skill loading (engines start clean): each session's instructions list the skills
+// instructions) and any files it bundles. Kothar keeps its own library of them, plus folders the user linked (read live,
+// such as ~/.claude/skills), and gives them to every engine the same way, never through an engine's own skill loading
+// (engines start clean): each session's instructions list the skills
 // that are on, one line each, and the agent reads a skill's SKILL.md and files with read_skill and read_skill_file
 // when a task fits it. The Skills tab (in the Marketplace's window, open whether or not its switch is on) lists, writes and imports them.
 
@@ -47,6 +48,11 @@ export const WRITTEN = 'Written in Kothar'
 
 // The Skills tab's Add skill pane: its item, which no skill's id can be (ids are letters, digits and dashes).
 export const ADD_ITEM = '+add'
+// The Skills tab's rows that aren't skills of the library's: a linked folder, a shadowed linked skill, an invalid one in
+// a linked folder. Their ids have a colon, which no skill's id can.
+export const linkItem = (dir: string) => `link:${dir}`
+export const shadowedItem = (skill: { linked?: string; id: string }) => `shadowed:${skill.linked}:${skill.id}`
+export const invalidLinkedItem = (dir: string) => `invalid:${dir}`
 
 // A short word for where a skill came from, for its badge: the engine's name, or GitHub, Folder, File, Agent, By hand.
 export function sourceBadge(source: string) {
@@ -54,6 +60,7 @@ export function sourceBadge(source: string) {
   if (source.startsWith('Made by an agent')) return 'Agent'
   if (source === 'Added by hand') return 'By hand'
   if (source === WRITTEN) return 'Yours'
+  if (source.startsWith('Linked folder ')) return 'Linked'
   return source
 }
 
@@ -166,6 +173,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   // The skill whose SKILL.md is open to edit, why the last save of a form failed, and a count that starts the Write
   // form over once a skill is saved.
   let editing: string | undefined
+  // Why the last Link of a typed or picked folder failed, shown in the Link form.
+  let linkFailed: string | undefined
   let failed: { form: 'write' | 'edit'; error: string; field?: string } | undefined
   let written = 0
   // The Marketplace catalog's skills, as last listed, and each one's SKILL.md as read to show before installing.
@@ -212,6 +221,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   }
 
   const skillCard = (skill: Skill, home: string): ExtensionView => {
+    if (skill.linked) return linkedSkillCard(skill, home)
     const body = skillBody(skill.dir)
     return {
       type: 'card',
@@ -268,6 +278,113 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     }
   }
 
+  const onOffButton = (skill: Skill): ExtensionView => ({
+    type: 'button',
+    label: skill.on ? 'Turn off' : 'Turn on',
+    variant: skill.on ? 'normal' : 'primary',
+    action: { name: skill.on ? 'off' : 'on', value: skill.id },
+    hint: skill.on ? 'Agents stop seeing it; its files stay' : 'Agents see its name and description, and read it when a task fits',
+  })
+
+  // A skill read live from a linked folder: on or off, where it is, and a Kothar copy to edit. Kothar never changes or
+  // deletes its files; whatever keeps that folder up to date owns them.
+  const linkedSkillCard = (skill: Skill, home: string): ExtensionView => {
+    const body = skillBody(skill.dir)
+    return {
+      type: 'card',
+      title: skill.title,
+      open: true,
+      badges: [
+        skill.on
+          ? { text: 'Agents see it', tone: 'success' as const, hint: 'Agents see its name and description, and read it when a task fits' }
+          : { text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" },
+        { text: 'Linked', tone: 'muted' as const, hint: `Read live from ${skill.linked}: changes made there reach the next message` },
+      ],
+      children: [
+        { type: 'text', text: skill.description },
+        ...(skill.title !== skill.id
+          ? [{ type: 'text' as const, text: `/${skill.id}`, mono: true, small: true, tone: 'faint' as const, hint: 'What agents call it, and what to type after / to use it' }]
+          : []),
+        { type: 'text', text: `Linked from ${homePath(skill.linked!, home)}, read live. Kothar keeps no copy and never changes its files.`, tone: 'faint', small: true },
+        folderRow(skill.dir, home),
+        ...(body ? [{ type: 'card' as const, title: 'SKILL.md', open: true, children: [{ type: 'markdown' as const, text: body }] }] : []),
+        {
+          type: 'row',
+          children: [
+            onOffButton(skill),
+            {
+              type: 'button',
+              label: 'Make a Kothar copy',
+              variant: 'ghost',
+              action: { name: 'copy', value: skill.id },
+              hint: 'Copies it into your Kothar skills to edit there. The copy is used in its place and stops following the linked folder',
+            },
+          ],
+        },
+        ...outcome(),
+      ],
+    }
+  }
+
+  // A linked folder's pane: where it is, what it holds now, and Unlink.
+  const linkedFolderCard = (folder: LinkedFolder, home: string, shadowed: ShadowedSkill[]): ExtensionView => {
+    const mine = shadowed.filter((s) => s.linked === folder.dir).length
+    const count = [
+      `${folder.skills.length} ${folder.skills.length === 1 ? 'skill' : 'skills'}`,
+      ...(mine ? [`${mine} shadowed`] : []),
+      ...(folder.invalid.length ? [`${folder.invalid.length} invalid`] : []),
+    ].join(', ')
+    return {
+      type: 'stack',
+      children: [
+        { type: 'text', text: folder.error ?? count, ...(folder.error && { tone: 'error' as const }) },
+        folderRow(folder.dir, home),
+        {
+          type: 'text',
+          tone: 'muted',
+          small: true,
+          text: "Its skills are read where they are, each time agents get the list or read one, so changes made there (by hand or by an automation) reach the next message. Kothar keeps no copy and never changes or deletes its files.",
+        },
+        ...(folder.skills.length
+          ? [{ type: 'list' as const, label: 'Its skills', items: folder.skills.map((skill) => ({ key: skill.id, label: skill.title, description: skill.description })) }]
+          : []),
+        {
+          type: 'row',
+          children: [
+            {
+              type: 'button',
+              label: 'Unlink',
+              action: { name: 'unlink', value: folder.dir },
+              confirm: { text: `Unlink ${homePath(folder.dir, home)}?`, body: 'Agents stop seeing its skills. The folder and its files stay as they are.', ok: 'Unlink' },
+            },
+          ],
+        },
+      ],
+    }
+  }
+
+  // A linked skill another one of the same name hides.
+  const shadowedCard = (skill: ShadowedSkill, home: string): ExtensionView => ({
+    type: 'stack',
+    children: [
+      {
+        type: 'text',
+        tone: 'warning',
+        text: skill.by.linked
+          ? `Not used: ${homePath(skill.by.linked, home)}, linked earlier, has a skill named ${skill.id} too.`
+          : `Not used: your Kothar skill ${skill.id} has the same name, and Kothar's own skills come first.`,
+      },
+      { type: 'text', text: skill.description },
+      folderRow(skill.dir, home),
+      {
+        type: 'text',
+        tone: 'muted',
+        small: true,
+        text: skill.by.linked ? 'Unlink the earlier folder to use this one instead.' : 'Delete your Kothar skill to use this one instead.',
+      },
+    ],
+  })
+
   const errorFor = (form: 'write' | 'edit', field?: string) =>
     failed?.form === form && failed.field === field ? { error: failed.error } : {}
 
@@ -292,7 +409,10 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     badges: [{ text: 'Invalid', tone: 'error', hint: "Agents don't see it until its SKILL.md is fixed" }],
     children: [
       folderRow(skill.dir, home),
-      {
+      ...(skill.linked
+        ? [{ type: 'text' as const, tone: 'muted' as const, small: true, text: `In the linked folder ${homePath(skill.linked, home)}; fix its SKILL.md there.` }]
+        : []),
+      ...(skill.linked ? [] : [{
         type: 'row',
         children: [
           {
@@ -303,41 +423,56 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             confirm: { text: `Delete ${skill.id}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
           },
         ],
-      },
+      } as ExtensionView]),
     ],
   })
 
-  // One row per engine skills folder: what copying it would bring, or why there's nothing to copy.
-  const sourceRows = (library: Library, home: string): ExtensionView => {
+  // One row per engine skills folder: how many skills it has, and Link, or Linked with Unlink.
+  const engineRows = (library: Library, home: string): ExtensionView => {
+    const linked = library.links()
     return {
       type: 'list',
-      label: "Copy from an engine's skills folder",
+      label: "Engines' skills folders",
       items: engineSources(home, env).map((source) => {
         const scan = library.scan(source.dir)
-        const kept = scan.have ? `${scan.have} already in Kothar` : ''
+        const count = scan.fresh.length + scan.have
+        const isLinked = linked.includes(source.dir)
         const description = !scan.exists
           ? `No skills folder at ${homePath(source.dir, home)}`
-          : scan.fresh.length
-            ? [`${scan.fresh.length} new`, kept].filter(Boolean).join(', ')
-            : kept
-              ? `Nothing new: ${kept}`
-              : 'Nothing to copy: its folder has no skills'
+          : `${homePath(source.dir, home)} · ${count ? `${count} ${count === 1 ? 'skill' : 'skills'}` : 'no skills yet'}${isLinked ? ' · linked' : ''}`
         return {
           key: source.id,
           label: source.label,
-          description: busy && scan.fresh.length ? `${description}. Waiting for the import that's running` : description,
+          description,
           hint: source.dir,
-          ...(scan.fresh.length &&
-            !busy && {
-              button: { label: `Copy ${scan.fresh.length}`, action: { name: 'engine', value: source.id }, hint: `Copies ${scan.fresh.join(', ')} into your skills` },
-            }),
+          ...(scan.exists && {
+            button: isLinked
+              ? { label: 'Unlink', action: { name: 'unlink', value: source.dir }, hint: 'Agents stop seeing its skills; the folder stays as it is' }
+              : { label: 'Link', action: { name: 'link', value: source.dir }, hint: `Agents on every engine use its skills, read live from ${source.dir}` },
+          }),
         }
       }),
     }
   }
 
-  // The ways to bring skills in from elsewhere: a folder, a zip or .skill file, a GitHub link, an engine's folder.
-  const importViews = (library: Library, home: string): ExtensionView[] => [
+  // Link a folder: an engine's, or any the user picks or types. Its skills are used where they are.
+  const linkViews = (library: Library, home: string): ExtensionView[] => [
+    engineRows(library, home),
+    {
+      type: 'row',
+      children: [{ type: 'button', label: 'Other folder…', action: { name: 'link' }, pick: { kind: 'folder', title: 'Link a skills folder' } }],
+    },
+    {
+      type: 'form',
+      key: 'link',
+      fields: [{ name: 'dir', label: 'Folder to link', placeholder: '~/skills', hint: 'A folder of skills, each a folder with a SKILL.md' }],
+      submit: { label: 'Link', action: 'link' },
+      ...(linkFailed && { error: linkFailed }),
+    },
+  ]
+
+  // The ways to copy skills in from elsewhere: a folder, a zip or .skill file, a GitHub link.
+  const importViews = (): ExtensionView[] => [
     {
       type: 'row',
       children: [
@@ -358,7 +493,6 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       ],
       submit: { label: 'Import', action: 'import' },
     },
-    sourceRows(library, home),
     ...outcome(),
   ]
 
@@ -397,7 +531,18 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       },
       {
         type: 'stack',
-        children: [{ type: 'heading', text: 'Import', hint: 'Skills are copied into your library. Nothing in them is run.' }, ...importViews(library, home)],
+        children: [
+          {
+            type: 'heading',
+            text: 'Link a folder',
+            hint: "Agents on every engine use its skills where they are, read again for each message, so changes made there (such as an automation updating ~/.claude/skills) show up with no import. Kothar keeps no copy and never changes its files.",
+          },
+          ...linkViews(library, home),
+        ],
+      },
+      {
+        type: 'stack',
+        children: [{ type: 'heading', text: 'Import a copy', hint: "Skills are copied into your library, to edit there; the copy doesn't follow the original. Nothing in them is run." }, ...importViews()],
       },
       ...(listed.length ? [{ type: 'text' as const, tone: 'muted' as const, small: true, text: 'Or pick a skill under Available to read it, then install it.' }] : []),
     ],
@@ -524,18 +669,31 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       // invalid. Here: how many, and where they live.
       render({ host }) {
         const library = libraryOf(host)
+        const home = homeOf(host)
         const skills = library.list()
-        const broken = library.invalid()
+        const folders = library.linkedFolders()
+        const broken = library.invalid().length + folders.reduce((n, f) => n + f.invalid.length, 0)
         const on = skills.filter((s) => s.on).length
-        if (!skills.length && !broken.length) {
-          return { type: 'empty', text: 'No skills yet. Add one in the Skills tab, or ask an agent to make one.' }
+        const linked = skills.filter((s) => s.linked).length
+        if (!skills.length && !broken && !folders.length) {
+          return { type: 'empty', text: 'No skills yet. Add one in the Skills tab, link a folder of them there, or ask an agent to make one.' }
         }
-        const count = [`${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`, `${on} on`, ...(broken.length ? [`${broken.length} invalid`] : [])].join(', ')
+        const count = [
+          `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`,
+          `${on} on`,
+          ...(folders.length ? [`${linked} from ${folders.length} linked ${folders.length === 1 ? 'folder' : 'folders'}`] : []),
+          ...(broken ? [`${broken} invalid`] : []),
+        ].join(', ')
         return {
           type: 'stack',
           children: [
             { type: 'text', text: count, hint: 'Agents see the name and description of each one that is on, and read the rest when a task fits it.' },
-            folderRow(library.root, homeOf(host), 'faint'),
+            folderRow(library.root, home, 'faint'),
+            ...folders.map((folder) =>
+              folder.error
+                ? { type: 'text' as const, tone: 'error' as const, small: true, text: `${homePath(folder.dir, home)}: ${folder.error}` }
+                : folderRow(folder.dir, home, 'faint'),
+            ),
           ],
         }
       },
@@ -544,18 +702,23 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     marketplace: {
       kind: 'skill',
       empty: 'No skills yet. Press Add skill to write one or import some from a folder, a .zip or a GitHub link.',
-      add: { label: 'Add skill', item: ADD_ITEM, hint: 'Write a new skill, or import from a folder, a .zip, a GitHub link or an engine' },
+      add: { label: 'Add skill', item: ADD_ITEM, hint: "Write a new skill, link a folder of them (such as an engine's), or import a copy from a folder, a .zip or a GitHub link" },
       items(given, { host }) {
         listed = mergedSkills(given, options.bundled)
         const library = libraryOf(host)
-        const mine = library.list().map((skill): ExtensionMarketItem => ({
+        const home = homeOf(host)
+        const row = (skill: Skill): ExtensionMarketItem => ({
           id: skill.id,
           name: skill.title,
           description: skill.description,
           installed: true,
           ...(!skill.on && { off: true }),
-          badge: skill.on ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'warning' },
-        }))
+          // A linked skill's files are its folder's, so the Marketplace offers no Uninstall; Unlink is on the folder.
+          ...(skill.linked && { removable: false }),
+          badge: skill.on ? { text: skill.linked ? 'Linked' : 'On', tone: 'success' } : { text: 'Off', tone: 'warning' },
+        })
+        const skills = library.list()
+        const mine = skills.filter((skill) => !skill.linked).map(row)
         // Skills agents can't use, with why, so the user can fix or delete them here.
         const broken = library.invalid().map((skill): ExtensionMarketItem => ({
           id: skill.id,
@@ -565,6 +728,43 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           badge: { text: 'Invalid', tone: 'error' },
         }))
         mine.push(...broken)
+        // Each linked folder, then the skills read from it: used, shadowed by an earlier one, or invalid.
+        const shadowed = library.shadowed()
+        for (const folder of library.linkedFolders()) {
+          const used = skills.filter((skill) => skill.linked === folder.dir)
+          mine.push({
+            id: linkItem(folder.dir),
+            name: `Linked · ${homePath(folder.dir, home)}`,
+            installed: true,
+            removable: false,
+            ...(folder.error
+              ? { error: folder.error }
+              : { description: `${used.length} ${used.length === 1 ? 'skill' : 'skills'}, read live from this folder` }),
+            badge: { text: 'Folder', tone: 'muted' },
+          })
+          mine.push(...used.map(row))
+          for (const skill of shadowed.filter((s) => s.linked === folder.dir)) {
+            mine.push({
+              id: shadowedItem(skill),
+              name: skill.title,
+              description: `Not used: ${skill.by.linked ? `${homePath(skill.by.linked, home)} has` : 'your Kothar skill has'} the same name`,
+              installed: true,
+              off: true,
+              removable: false,
+              badge: { text: 'Shadowed', tone: 'warning' },
+            })
+          }
+          for (const skill of folder.invalid) {
+            mine.push({
+              id: invalidLinkedItem(skill.dir),
+              name: skill.id,
+              installed: true,
+              removable: false,
+              error: `Agents don't see it: ${skill.error}. Fix its SKILL.md in ${homePath(skill.dir, home)}.`,
+              badge: { text: 'Invalid', tone: 'error' },
+            })
+          }
+        }
         const have = new Set(mine.map((item) => item.id))
         const offered = listed
           .filter((listing) => !have.has(listing.id))
@@ -577,6 +777,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         if (skill) return { type: 'stack', children: [skillCard(skill, homeOf(host)), ...outcome()] }
         const broken = libraryOf(host).invalid().find((s) => s.id === item)
         if (broken) return invalidCard(broken, homeOf(host))
+        const linkedPane = linkedPaneOf(libraryOf(host), item, homeOf(host))
+        if (linkedPane) return linkedPane
         const listing = listed.find((l) => l.id === item)
         if (!listing) return { type: 'empty', text: 'This skill is gone.' }
         const preview = await previewOf(listing)
@@ -618,6 +820,23 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         libraryOf(host).remove(item)
       },
     },
+  }
+
+  // The pane of a linked folder's row, a shadowed skill's or an invalid linked one's, or undefined for any other item.
+  function linkedPaneOf(library: Library, item: string, home: string): ExtensionView | undefined {
+    if (item.startsWith('link:')) {
+      const folder = library.linkedFolders().find((f) => linkItem(f.dir) === item)
+      return folder ? linkedFolderCard(folder, home, library.shadowed()) : { type: 'empty', text: 'This folder is no longer linked.' }
+    }
+    if (item.startsWith('shadowed:')) {
+      const skill = library.shadowed().find((s) => shadowedItem(s) === item)
+      return skill ? shadowedCard(skill, home) : { type: 'empty', text: 'This skill is no longer shadowed.' }
+    }
+    if (item.startsWith('invalid:')) {
+      const skill = library.linkedFolders().flatMap((f) => f.invalid).find((s) => invalidLinkedItem(s.dir) === item)
+      return skill ? invalidCard(skill, home) : { type: 'empty', text: 'This skill is gone.' }
+    }
+    return undefined
   }
 
   // A form's failure, kept to show in the form (with what was typed) instead of a notice.
@@ -683,7 +902,15 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         return library.remove(String(value))
       case 'reveal': {
         const dir = String(value)
-        if (dir !== library.root && !library.list().some((s) => s.dir === dir) && !library.invalid().some((s) => s.dir === dir)) {
+        const folders = library.linkedFolders()
+        const known = [
+          library.root,
+          ...library.list().map((s) => s.dir),
+          ...library.invalid().map((s) => s.dir),
+          ...library.shadowed().map((s) => s.dir),
+          ...folders.flatMap((f) => [f.dir, ...f.invalid.map((s) => s.dir)]),
+        ]
+        if (!known.includes(dir)) {
           throw new Error(`${homePath(dir, homeOf(context.host))} isn't in your skills`)
         }
         return context.host.reveal(dir)
@@ -692,10 +919,27 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const from = typeof value === 'string' ? value : value && typeof value === 'object' && !Array.isArray(value) ? String(value.from ?? '') : ''
         return runImport(context, from.trim() || 'nothing', () => importAny(library, fetcher, homeOf(context.host), from))
       }
-      case 'engine': {
-        const source = engineSources(homeOf(context.host), env).find((s) => s.id === value)
-        if (!source) throw new Error(`No skills folder ${String(value)}`)
-        return runImport(context, `from ${source.label}`, () => importEngine(library, source))
+      case 'link': {
+        const typed = typeof value === 'string' ? value : value && typeof value === 'object' && !Array.isArray(value) ? String(value.dir ?? '') : ''
+        linkFailed = undefined
+        if (!typed.trim()) return void (linkFailed = 'Type or pick a folder to link')
+        try {
+          library.link(expandHome(typed.trim(), homeOf(context.host)))
+        } catch (error) {
+          linkFailed = error instanceof Error ? error.message : String(error)
+        }
+        return
+      }
+      case 'unlink':
+        return library.unlink(String(value))
+      case 'copy': {
+        const skill = library.get(String(value))
+        if (!skill?.linked) throw new Error(`${String(value)} isn't a linked skill`)
+        const from = homePath(skill.dir, homeOf(context.host))
+        return runImport(context, from, () => {
+          const id = library.copyLinked(skill.id, `Copied from ${homePath(skill.dir, homeOf(context.host))}`)
+          return { source: from, imported: [id], skipped: [] }
+        })
       }
     }
   }

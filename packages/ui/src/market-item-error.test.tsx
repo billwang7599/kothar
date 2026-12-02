@@ -58,6 +58,7 @@ const skills: ExtensionInfo = {
     items: [
       { id: 'release-notes', name: 'release-notes', description: 'Writes release notes', installed: true, badge: { text: 'On', tone: 'success' } },
       { id: 'pdf-forms', name: 'pdf-forms', installed: true, error: ERROR, badge: { text: 'Invalid', tone: 'error' } },
+      { id: 'deploy', name: 'deploy', description: 'Ship the app', installed: true, removable: false, badge: { text: 'Linked', tone: 'success' } },
     ],
   },
 }
@@ -80,7 +81,7 @@ const option = (name: string) => document.querySelector(`[role="option"][aria-la
 test('an invalid skill is listed under Installed, with its error in red in place of a description, and an Invalid badge', () => {
   show()
   const installed = document.querySelector('[data-market-group="installed"]')!
-  expect([...installed.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))).toEqual(['release-notes', 'pdf-forms'])
+  expect([...installed.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))).toEqual(['release-notes', 'pdf-forms', 'deploy'])
   const row = option('pdf-forms')
   expect(row.textContent).toContain('Invalid')
   const why = [...row.querySelectorAll('span')].find((s) => s.textContent === ERROR)!
@@ -101,6 +102,16 @@ test("its pane says it can't be used and why, above the extension's view, and Un
   expect(sent).toContainEqual({ type: 'extension.market.uninstall', extensionId: 'skills', item: 'pdf-forms' })
 })
 
-test('the / picker leaves out a skill with an error', () => {
-  expect(slashSkillsOf([skills]).map((s) => s.name)).toEqual(['release-notes'])
+test('the / picker leaves out a skill with an error, and offers a linked one', () => {
+  expect(slashSkillsOf([skills]).map((s) => s.name)).toEqual(['release-notes', 'deploy'])
+})
+
+// ExtensionMarketItem.removable false: one the user has that the extension doesn't own (a skill read live from a
+// linked folder), so its pane has no Uninstall; the extension's view offers what it can do instead.
+test('an item that is not removable shows as installed with no Uninstall', () => {
+  show()
+  act(() => option('deploy').click())
+  const pane = document.querySelector('article[aria-label="deploy"]') as HTMLElement
+  expect(pane.textContent).toContain('Installed')
+  expect([...pane.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Uninstall')
 })

@@ -52,7 +52,7 @@ type Row = {
   installed?: InstalledItem
   theme?: ThemeFile
   // A tool or skill: the extension whose Marketplace tab lists it, whether the user has it, and its badge.
-  section?: { extension: string; installed: boolean; error?: string; badge?: { text: string; tone?: ExtensionTone } }
+  section?: { extension: string; installed: boolean; error?: string; removable?: false; badge?: { text: string; tone?: ExtensionTone } }
 }
 
 // Each kind's name, as a label beside an entry and in what the list says.
@@ -77,7 +77,13 @@ function sectionRows(market: Market, kind: ExtensionMarketKind): Row[] {
       // One the user has but can't use shows why in place of its description.
       ...((item.error ?? item.description) && { description: item.error ?? item.description }),
       listed: true,
-      section: { extension: info.id, installed: item.installed === true, ...(item.error && { error: item.error }), ...(item.badge && { badge: item.badge }) },
+      section: {
+        extension: info.id,
+        installed: item.installed === true,
+        ...(item.error && { error: item.error }),
+        ...(item.removable === false && { removable: false as const }),
+        ...(item.badge && { badge: item.badge }),
+      },
     })),
   )
 }
@@ -1027,7 +1033,7 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
           ) : (
             <span className="text-muted">Not installed</span>
           )}
-          {installed && rows?.uninstall && (
+          {installed && rows?.uninstall && row.section!.removable !== false && (
             <Button variant="ghost" size="small" disabled={!connected} onClick={() => void uninstall()}>
               Uninstall
             </Button>

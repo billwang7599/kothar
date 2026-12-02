@@ -84,21 +84,27 @@ it("lists an invalid skill in the Skills tab as installed, with its error and an
   await expect(p.act('delete', '..')).rejects.toThrow('There is no skill named ..')
 })
 
-it("says what each engine's skills folder holds, offers Copy only with something new, and says why otherwise", async () => {
+it("lists each engine's skills folder with how many skills it has, and Link or Unlink", async () => {
   const p = page()
   write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   write(join(p.home, '.claude', 'skills', 'api-docs', 'SKILL.md'), skillMd('api-docs', 'Drafts API pages'))
   write(join(p.home, '.claude', 'skills', 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   write(join(p.home, '.codex', 'skills', 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   mkdirSync(join(p.home, '.agents', 'skills'), { recursive: true })
-  const list = viewsIn(await p.addPane()).find((v) => v.type === 'list' && v.label === "Copy from an engine's skills folder")
-  const rows = list?.type === 'list' ? list.items.map((i) => [i.label, i.description, i.button?.label]) : []
-  expect(rows).toEqual([
-    ['Claude Code', '1 new, 1 already in Kothar', 'Copy 1'],
-    ['Codex', 'Nothing new: 1 already in Kothar', undefined],
-    ['Shared agents', 'Nothing to copy: its folder has no skills', undefined],
+  const rows = async () => {
+    const list = viewsIn(await p.addPane()).find((v) => v.type === 'list' && v.label === "Engines' skills folders")
+    return list?.type === 'list' ? list.items.map((i) => [i.label, i.description, i.button?.label]) : []
+  }
+  expect(await rows()).toEqual([
+    ['Claude Code', '~/.claude/skills · 2 skills', 'Link'],
+    ['Codex', '~/.codex/skills · 1 skill', 'Link'],
+    ['Shared agents', '~/.agents/skills · no skills yet', 'Link'],
     ['pi', 'No skills folder at ~/.pi/agent/skills', undefined],
   ])
+  await p.marketAct(ADD_ITEM, 'link', join(p.home, '.claude', 'skills'))
+  expect((await rows())[0]).toEqual(['Claude Code', '~/.claude/skills · 2 skills · linked', 'Unlink'])
+  await p.marketAct(ADD_ITEM, 'unlink', join(p.home, '.claude', 'skills'))
+  expect((await rows())[0]![2]).toBe('Link')
 })
 
 it('scans a folder for skills new and had', () => {
