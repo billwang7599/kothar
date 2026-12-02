@@ -117,8 +117,8 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   **Details**. **Fix** sends the error to the agent that made that version; **Dismiss** hides it.
 - **Sandboxed:** an artifact's scripts run, but in a frame of its own. It can't reach Kothar, your token or your
   files, and it can't load anything from the internet. **Load files from the internet** lets this space's artifacts
-  load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from a CDN. It's under the
-  library's heading while the library shows this space, and under this space's list beside the chat. Artifacts still
+  load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from a CDN. It's at the
+  bottom of the library's list while the library shows this space, and of this space's list beside the chat. Artifacts still
   can't fetch data or open WebSockets, but each site they load from sees the request, and a page's script could put
   data in the addresses it loads.
 - **Open in browser** opens the file in your default browser, outside Kothar's sandbox, where it can reach the web as any

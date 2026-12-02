@@ -398,7 +398,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const pinned = filtered ? [] : [...pinnedGlobal, ...shown.filter((note) => note.pinned)]
     // Where a note found at All is, before its time.
     const whereOf = (note: Note) => (note.scope === 'global' ? 'Global' : (host.chat(note.spaceId!)?.name ?? 'Space'))
-    const section = (title: string, hint: string | undefined, empty: string): ExtensionView[] => {
+    // An empty folder draws an empty list: the one empty state, with New note, is in the main pane.
+    const section = (title: string, hint: string | undefined): ExtensionView[] => {
       const listed = shown.filter((note) => !pinned.includes(note))
       const drawn = state.allRows ? listed : listed.slice(0, MAX_LISTED)
       const rowOf = (note: Note) => {
@@ -407,7 +408,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       }
       return [
         ...(hint ? [{ type: 'heading' as const, text: title, hint }] : []),
-        { type: 'list', label: title, items: drawn.map(rowOf), empty: filtered ? 'Nothing matches' : empty },
+        { type: 'list', label: title, items: drawn.map(rowOf), ...(filtered && { empty: 'Nothing matches' }) },
         ...(drawn.length < listed.length
           ? [
               {
@@ -434,12 +435,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       atAll && !searching
         ? [{ type: 'list', label: 'Folders', items: foldersOf(host, chat) }]
         : atAll
-          ? section('Every folder', undefined, 'Nothing matches')
-          : section(
-              work.place === 'global' ? 'Global' : work.as === chat.id ? 'This space' : work.name,
-              undefined,
-              work.place === 'global' ? 'No global notes yet' : 'No notes here yet',
-            )
+          ? section('Every folder', undefined)
+          : section(work.place === 'global' ? 'Global' : work.as === chat.id ? 'This space' : work.name, undefined)
     const query = oneLine(state.query)
     // Typing a name no note has offers to make it, as a quick switcher does; a search with filters only finds.
     const offerNew =
@@ -607,7 +604,15 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
 
   const main = (host: ExtensionHost, chat: ChatDetail, note: Note | undefined, state: PopupState, notes: Note[], work: Work): ExtensionView => {
     if (!note) {
-      return { type: 'empty', text: notes.length ? 'Pick a note, or make a new one' : 'No notes yet' }
+      // The popup's one empty state: what's here, and New note for a folder with none.
+      const here = work.place === 'all' ? notes : notes.filter(work.shows)
+      if (here.length) return { type: 'empty', title: 'Pick a note', text: 'Or make a new one with New note.' }
+      return {
+        type: 'empty',
+        title: work.place === 'global' ? 'No global notes yet' : 'No notes here yet',
+        text: 'Write one, or import a folder of Markdown notes from ⋯.',
+        action: { type: 'button', label: 'New note', action: { name: 'new', value: work.spaceNotes ? 'space' : 'global' } },
+      }
     }
     const context = inContext(host, chat, note)
     // Whether there's a space here to move a global note into, and what to call it.
