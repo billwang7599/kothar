@@ -28,8 +28,16 @@ function page() {
   const revealed: string[] = []
   const reveal = async (path: string) => void revealed.push(path)
   const context = { host: { storage, home, refresh() {}, reveal } } as unknown as ExtensionContext
-  const skills = createSkillsExtension({ home, env: {} }).settingsView!
-  return { home, root: join(dir, 'skills'), revealed, render: () => skills.render(context), act: (name: string, value: string) => skills.onAction!({ name, value }, context) }
+  const extension = createSkillsExtension({ home, env: {} })
+  const skills = extension.settingsView!
+  return {
+    home,
+    root: join(dir, 'skills'),
+    revealed,
+    render: () => skills.render(context),
+    pane: (item: string) => extension.marketplace!.render(item, context),
+    act: (name: string, value: string) => skills.onAction!({ name, value }, context),
+  }
 }
 
 const viewsIn = (view: ExtensionView): ExtensionView[] => [view, ...('children' in view ? view.children.flatMap(viewsIn) : [])]
@@ -45,14 +53,14 @@ it('shows the library and each skill folder from ~, with the full path on hover 
   const p = page()
   write(join(p.root, 'release-notes', 'SKILL.md'), '---\nname: release-notes\ndescription: Writes release notes\n---\n\nBody\n')
   write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
-  const texts = viewsIn(p.render()).flatMap((v) => (v.type === 'text' && v.mono ? [v] : []))
-  expect(texts.map((t) => t.text)).toEqual([
-    '~/Library/Kothar/extensions/skills/skills',
-    '~/Library/Kothar/extensions/skills/skills/release-notes',
-    '~/Library/Kothar/extensions/skills/skills/pdf-forms',
-  ])
-  expect(texts.map((t) => t.hint)).toEqual([p.root, join(p.root, 'release-notes'), join(p.root, 'pdf-forms')])
-  expect(viewsIn(p.render()).some((v) => v.type === 'text' && v.text.includes(p.home))).toBe(false)
+  const mono = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'text' && v.mono ? [v] : []))
+  // Settings: the library and any invalid skill; a skill's own folder is in its Skills tab pane.
+  const texts = mono(p.render())
+  expect(texts.map((t) => t.text)).toEqual(['~/Library/Kothar/extensions/skills/skills', '~/Library/Kothar/extensions/skills/skills/pdf-forms'])
+  expect(texts.map((t) => t.hint)).toEqual([p.root, join(p.root, 'pdf-forms')])
+  const pane = await p.pane('release-notes')
+  expect(mono(pane).map((t) => [t.text, t.hint])).toEqual([['~/Library/Kothar/extensions/skills/skills/release-notes', join(p.root, 'release-notes')]])
+  expect([...viewsIn(p.render()), ...viewsIn(pane)].some((v) => v.type === 'text' && v.text.includes(p.home))).toBe(false)
 
   await p.act('reveal', join(p.root, 'release-notes'))
   expect(p.revealed).toEqual([join(p.root, 'release-notes')])

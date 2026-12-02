@@ -9,14 +9,14 @@ import { engineSources, importAny, importEngine, importGitHub, ON_FROM_INTERNET,
 // instructions) and any files it bundles. Kothar keeps its own library of them and gives them to every engine the same
 // way, never through an engine's own skill loading (engines start clean): each session's instructions list the skills
 // that are on, one line each, and the agent reads a skill's SKILL.md and files with read_skill and read_skill_file
-// when a task fits it. Settings → Extensions → Skills lists them and imports more.
+// when a task fits it. The Marketplace's Skills tab lists, writes and imports them.
 
 // How much of the library goes into instructions, so the index stays small.
 export const MAX_INDEXED = 100
 export const MAX_INDEX_DESCRIPTION = 200
 // The most of one file read_skill_file returns.
 export const MAX_READ = 200 * 1024
-// The most of a SKILL.md its card in Settings shows.
+// The most of a SKILL.md a skill's pane shows.
 export const MAX_SHOWN = 20_000
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
@@ -160,7 +160,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   const homeOf = (host: ExtensionHost) => options.home ?? host.home
   const env = options.env ?? process.env
   const fetcher: Fetch = options.fetch ?? ((url, init) => fetch(url, init))
-  // The Settings page's state, while Kothar runs: the last import's outcome, and one running.
+  // While Kothar runs: the last import's outcome, and one running.
   let last: ImportResult | { error: string } | undefined
   let busy: string | undefined
   // The skill whose SKILL.md is open to edit, why the last save of a form failed, and a count that starts the Write
@@ -211,12 +211,12 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     throw new Error(`No skill named ${name || '(none)'} is on. Skills that are: ${on.join(', ') || 'none'}`)
   }
 
-  const skillCard = (skill: Skill, home: string, open = false): ExtensionView => {
+  const skillCard = (skill: Skill, home: string): ExtensionView => {
     const body = skillBody(skill.dir)
     return {
       type: 'card',
       title: skill.title,
-      open,
+      open: true,
       badges: [
         skill.on
           ? { text: 'Agents see it', tone: 'success' as const, hint: 'Agents see its name and description, and read it when a task fits' }
@@ -233,7 +233,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         ...(editing === skill.id
           ? [editForm(skill)]
           : body
-            ? [{ type: 'card' as const, title: 'SKILL.md', open, children: [{ type: 'markdown' as const, text: body }] }]
+            ? [{ type: 'card' as const, title: 'SKILL.md', open: true, children: [{ type: 'markdown' as const, text: body }] }]
             : []),
         {
           type: 'row',
@@ -515,42 +515,29 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             `Made by an agent in ${caller.name}`,
           )
           host.refresh()
-          return `Saved skill ${id}. The user can see, edit, turn off or delete it in Settings → Extensions → Skills.`
+          return `Saved skill ${id}. The user can see, edit, turn off or delete it in the Marketplace's Skills tab.`
         },
       },
     ],
 
     settingsView: {
+      // The Marketplace's Skills tab (Open Skills, above this) is where skills are seen, written and imported. Here: how
+      // many, where they live, and any agents can't use, which only this page shows.
       render({ host }) {
         const library = libraryOf(host)
         const skills = library.list()
         const broken = library.invalid()
-        const count = broken.length ? `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}, ${broken.length} invalid` : String(skills.length)
+        const on = skills.filter((s) => s.on).length
+        if (!skills.length && !broken.length) {
+          return { type: 'empty', text: 'No skills yet. Add one in the Marketplace’s Skills tab, or ask an agent to make one.' }
+        }
+        const count = [`${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`, `${on} on`, ...(broken.length ? [`${broken.length} invalid`] : [])].join(', ')
         return {
           type: 'stack',
-          gap: 'loose',
           children: [
-            {
-              type: 'stack',
-              children: [
-                {
-                  type: 'heading',
-                  text: `Your skills (${count})`,
-                  hint: 'Agents see the name and description of each one that is on, and read the rest when a task fits it.',
-                },
-                folderRow(library.root, homeOf(host), 'faint'),
-                ...(skills.length || broken.length
-                  ? [...skills.map((s) => skillCard(s, homeOf(host))), ...broken.map((s) => invalidCard(s, homeOf(host)))]
-                  : [{ type: 'empty' as const, text: 'No skills yet. Write one with Add skill in the Marketplace’s Skills tab, import some below, or ask an agent to make one.' }]),
-              ],
-            },
-            {
-              type: 'stack',
-              children: [
-                { type: 'heading', text: 'Import', hint: 'Skills are copied into your library. Nothing in them is run.' },
-                ...importViews(library, homeOf(host)),
-              ],
-            },
+            { type: 'text', text: count, hint: 'Agents see the name and description of each one that is on, and read the rest when a task fits it.' },
+            folderRow(library.root, homeOf(host), 'faint'),
+            ...broken.map((s) => invalidCard(s, homeOf(host))),
           ],
         }
       },
@@ -580,7 +567,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       async render(item, { host }) {
         if (item === ADD_ITEM) return addPane(libraryOf(host), homeOf(host))
         const skill = libraryOf(host).get(item)
-        if (skill) return { type: 'stack', children: [skillCard(skill, homeOf(host), true), ...outcome()] }
+        if (skill) return { type: 'stack', children: [skillCard(skill, homeOf(host)), ...outcome()] }
         const listing = listed.find((l) => l.id === item)
         if (!listing) return { type: 'empty', text: 'This skill is gone.' }
         const preview = await previewOf(listing)
@@ -645,7 +632,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     }
   }
 
-  // What the Settings page's buttons and forms do; the Marketplace's skill panes share them.
+  // What the Skills tab's panes and the Settings page's buttons do.
   async function act(action: ExtensionAction, context: ExtensionContext) {
     const library = libraryOf(context.host)
     const value = action.value

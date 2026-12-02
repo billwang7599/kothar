@@ -66,8 +66,9 @@ under **Available**.
 
 ### Skills
 
-The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** has the same list and an
-**Open Skills** button that takes you there.
+The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** only counts them, shows
+their folder, lists any agents can't use (marked **Invalid**, with why and **Delete**), and has an **Open Skills**
+button that takes you to the tab.
 
 - **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
   `SKILL.md`, see where it came from and its folder (**Show in Finder**), and to **Edit**, **Turn off** or
