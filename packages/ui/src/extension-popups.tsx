@@ -184,6 +184,11 @@ type PopupFrameProps = {
   content?: React.RefObject<HTMLDivElement | null>
   // Read on close: true when the popup handed focus somewhere itself, so it isn't put back.
   focusTaken?: () => boolean
+  // What closing does (×, Esc, a click outside): an extension's popup closes the open popup; Settings and the
+  // Marketplace, which keep their own open state, pass their own (Settings asks first about unsaved text).
+  onClose?: () => void
+  // Header actions beside maximise and close, as icon buttons (refresh, ⋯).
+  actions?: React.ReactNode
   children: React.ReactNode
 }
 
@@ -193,7 +198,7 @@ type PopupFrameProps = {
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
  * or in the message box when that's gone.
  */
-export function PopupFrame({ id, title, chatId, content: given, focusTaken, children }: PopupFrameProps) {
+export function PopupFrame({ id, title, chatId, content: given, focusTaken, onClose = () => openPopup(null), actions, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
   const content = given ?? own
   const size = usePopupSize(id)
@@ -206,7 +211,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, chil
   const sized = !size.max && (size.width || size.height)
   const open = !!id && title !== undefined
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => o || openPopup(null)}>
+    <Dialog.Root open={open} onOpenChange={(o) => o || onClose()}>
       <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
@@ -256,7 +261,13 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, chil
                 {...MOTION.pop}
               >
                 <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16" onDoubleClick={(e) => e.target === e.currentTarget && maximise(!size.max)}>
-                  <Dialog.Title className="min-w-0 flex-1 truncate font-semibold">{title}</Dialog.Title>
+                  {/* Not a heading: what's inside (a Settings page, a note) has its own. It names the dialog all the same. */}
+                  <Dialog.Title asChild>
+                    <div className="min-w-0 flex-1 truncate font-semibold" data-popup-title>
+                      {title}
+                    </div>
+                  </Dialog.Title>
+                  {actions}
                   <Hint text={size.max ? 'Back to its own size (Esc)' : 'Fill the window'}>
                     <Button
                       variant="ghost"

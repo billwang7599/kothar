@@ -109,7 +109,9 @@ describe('importing', () => {
     p.store.put({ id: 'memory', name: 'Memory', enabled: false, transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'], approval: 'ask', spaces: 'all', addedAt: '' })
     // Settings no longer offers it: adding servers is the Tools tab's.
     expect(p.view()).not.toContain('Import')
-    expect(p.tab.items()[0]!.name).toBe('Import 4 servers from Claude Desktop, Claude Code?')
+    // Not a row of its own: Add your own server says how many in its badge, first in the tab.
+    expect(p.tab.items()[0]).toMatchObject({ id: 'add-own', badge: { text: '4 to import from Claude Desktop, Claude Code' } })
+    expect(p.tab.items().some((item) => item.id === 'import')).toBe(false)
     const listed = await p.tab.view('import')
     expect(listed).toContain('"text":"Already added"')
     expect(listed).toContain('Import 4 servers')
@@ -132,9 +134,10 @@ describe('importing', () => {
     expect(await p.tab.view('import')).toContain('"title":"linear"')
     expect(p.view()).toContain('"label":"db"')
     // Sentry is still new, so the offer stays until Don't ask again; then only the quiet button is left.
-    expect(p.tab.items()[0]!.name).toBe('Import 1 server from Claude Code?')
+    expect(p.tab.items()[0]!.badge?.text).toBe('1 to import from Claude Code')
     await p.tab.act('import', 'importDismiss')
     expect(p.tab.items()[0]!.id).toBe('add-own')
+    expect(p.tab.items()[0]!.badge).toBeUndefined()
     expect(await p.tab.view('add-own')).toContain('Import from other apps…')
   })
 
@@ -146,12 +149,13 @@ describe('importing', () => {
     expect(await p.tab.view('add-own')).toContain('No MCP servers found in Claude Desktop, Claude Code or Cursor.')
   })
 
-  it('shows the offer as the first row of the Tools tab, until dismissed', async () => {
+  it('shows the offer in one line on Add your own server, whose pane opens on the import list, until dismissed', async () => {
     const { home, project } = fixtures()
     const p = page(home, [project])
     const context = { host: p.deps.host, values: {} } as ExtensionContext
     const section = marketSection(() => p.deps)
-    expect(section.items([], context).slice(0, 2).map((item) => item.name)).toEqual(['Import 5 servers from Claude Desktop, Claude Code?', 'Add your own server'])
+    expect(section.items([], context)[0]).toMatchObject({ name: 'Add your own server', badge: { text: '5 to import from Claude Desktop, Claude Code' } })
+    expect(JSON.stringify(await section.render('add-own', context))).toContain('Import 5 servers')
     expect(JSON.stringify(await section.render('import', context))).toContain('Import 5 servers')
     // Importing from this pane leaves the Add your own pane as it was, with the new servers' cards under it.
     await section.onAction!({ name: 'importRun' }, 'import', context)
