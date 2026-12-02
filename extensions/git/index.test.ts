@@ -162,15 +162,10 @@ describe('the Changes tab', () => {
     writeFileSync(join(dir, 'a.txt'), 'one\n')
     const t = await start()
     const id = t.create('Repo', [dir])
-    expect(textOf(await t.panel(id))).toEqual([
-      'Pop out',
-      'Run checks',
-      'Refresh',
-      basename(dir),
-      'main',
-      'Uncommitted',
-      'a.txt',
-      '+0 −1',
+    const view = await t.panel(id)
+    expect(textOf(view)).toEqual(['Refresh', basename(dir), '+0 −1'])
+    expect(checkoutsIn(view)).toEqual([
+      expect.objectContaining({ badges: [expect.objectContaining({ text: 'main', hint: 'Not checked out yet: this is the folder itself' })], description: '1 file, uncommitted' }),
     ])
   })
 
@@ -192,28 +187,31 @@ describe('the Changes tab', () => {
       panel: 'changes',
     })
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual([
-      'Pop out',
-      'Run checks',
-      'Refresh',
-      basename(dir),
-      branch,
-      'Uncommitted',
-      'a.txt',
-      '+1 −1',
-      'new.txt',
-      'new',
-      'Committed since main',
-      'b.txt',
-      '+1 −0',
-    ])
-    // A file's row is one line that opens its diff in the pop-out; the tab never unfolds a diff under it.
-    const row = viewsIn(view).flatMap((v) => (v.type === 'list' ? v.items : [])).find((i) => i.label === 'b.txt')!
-    expect(row).toMatchObject({ popup: REVIEW, action: { name: 'review' } })
-    const tab = await t.panel(id, { action: row.action! })
+    // The tab is a menu of checkouts: one row each, with its branch and a summary, and no files.
+    // New files have no line counts yet, so new.txt adds to the files, not the lines.
+    expect(textOf(view)).toEqual(['Refresh', basename(dir), '+2 −1'])
+    const [row] = checkoutsIn(view)
+    expect(row).toMatchObject({
+      label: basename(dir),
+      badges: [expect.objectContaining({ text: branch })],
+      description: '3 files: 2 uncommitted, 1 committed since main',
+      popup: REVIEW,
+      action: { name: 'popout', value: { path: t.chat(id).worktrees![dir]!.path } },
+    })
+    expect(row!.button).toBeUndefined()
+    expect(buttonsIn(view)).not.toContain('Pop out')
+    expect(buttonsIn(view)).not.toContain('Run checks')
+    const refresh = viewsIn(view).find((v) => v.type === 'button' && v.label === 'Refresh')
+    expect(refresh).toMatchObject({ icon: 'refresh', variant: 'ghost', hint: 'Look at git and the pull requests again' })
+    // The row opens the pop-out on that checkout, whose file list and diffs are there.
+    const tab = await t.panel(id, { action: row!.action! })
     expect(textOf(tab).some((text) => text.startsWith('diff --git'))).toBe(false)
     const popped = await t.panel(id, undefined, REVIEW)
-    expect(textOf(popped).find((text) => text.startsWith('diff --git'))).toContain('+see')
+    expect(textOf(popped)).toEqual(expect.arrayContaining(['Uncommitted', 'a.txt', 'new.txt', 'Committed since main', 'b.txt']))
+    expect(diffIn(popped)!.text).toContain('a.txt')
+    await t.panel(id, { action: { name: 'open', value: { path: t.chat(id).worktrees![dir]!.path, group: 'committed', file: 'b.txt' } } }, REVIEW)
+    const b = await t.panel(id, undefined, REVIEW)
+    expect(textOf(b).find((text) => text.startsWith('diff --git'))).toContain('+see')
   })
 
   it('notes nothing after a turn that changed no files', async () => {
@@ -236,7 +234,10 @@ describe('the Changes tab', () => {
     const t = await start(() => {}, () => ({ code: 0, stdout: JSON.stringify(pr), stderr: '' }), clock)
     const id = t.create('Repo', [repo()])
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual(expect.arrayContaining(['#7 Fix it', 'open', 'CI running']))
+    expect(checkoutsIn(view)[0]).toMatchObject({
+      link: { text: '#7', url: 'https://github.com/o/r/pull/7' },
+      badges: expect.arrayContaining([expect.objectContaining({ text: 'open' }), expect.objectContaining({ text: 'CI running' })]),
+    })
     expect(t.ghCalls).toEqual([['pr', 'view', 'main', '--json', 'number,title,state,url,statusCheckRollup']])
     await t.panel(id)
     expect(t.ghCalls).toHaveLength(1)
@@ -251,7 +252,11 @@ describe('the Changes tab', () => {
     const t = await start()
     const id = t.create('Repo', [repo()])
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual(['Run checks', 'Refresh', expect.any(String), 'main', expect.stringContaining('Nothing has changed since the last commit')])
+    expect(textOf(view)).toEqual(['Refresh', expect.any(String), 'No changes'])
+    // A clean checkout has nothing to open.
+    const clean = checkoutsIn(view)[0]!
+    expect(clean.hint).toBe('Nothing has changed since the last commit, committed or not')
+    expect([clean.action, clean.popup, clean.link]).toEqual([undefined, undefined, undefined])
   })
 })
 
@@ -489,6 +494,7 @@ function viewsIn(view: ExtensionView): ExtensionView[] {
           : []
   return [view, ...kids.flatMap(viewsIn)]
 }
+const checkoutsIn = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'list' ? v.items : []))
 const diffIn = (view: ExtensionView) => viewsIn(view).find((v) => v.type === 'diff') as Extract<ExtensionView, { type: 'diff' }> | undefined
 const buttonsIn = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'button' ? [v.label] : []))
 
@@ -579,6 +585,33 @@ describe('review comments', () => {
     expect(diffIn(popped)!.text).toContain('+see')
     const open = { name: 'open', value: { path: dir, group: 'uncommitted', file: 'b.txt' } }
     expect(diffIn(await t.panel(id, { action: open }, 'changes-review'))!.text).toContain('+see')
+  })
+})
+
+describe('the tab as a menu of checkouts', () => {
+  it('lists one row a checkout, and a row opens the pop-out on that checkout, keeping its file if it shows one', async () => {
+    const one = repo()
+    const two = repo()
+    writeFileSync(join(one, 'a.txt'), 'one\nONE\n')
+    writeFileSync(join(two, 'a.txt'), 'one\nTWO\n')
+    writeFileSync(join(two, 'z.txt'), 'zed\n')
+    const t = await start()
+    const id = t.create('Repos', [one, two])
+    const tab = await t.panel(id)
+    const rows = checkoutsIn(tab)
+    expect(rows.map((r) => [r.label, r.detail, r.description])).toEqual([
+      [basename(one), '+1 −1', '1 file, uncommitted'],
+      [basename(two), '+1 −1', '2 files, uncommitted'],
+    ])
+    expect(rows.every((r) => r.popup === REVIEW)).toBe(true)
+    await t.panel(id, { action: rows[1]!.action! })
+    expect(diffIn(await t.panel(id, undefined, REVIEW))!.text).toContain('+TWO')
+    // Picking another of its files in the pop-out, then its row again, keeps that file.
+    await t.panel(id, { action: { name: 'open', value: { path: two, group: 'uncommitted', file: 'z.txt' } } }, REVIEW)
+    await t.panel(id, { action: rows[1]!.action! })
+    expect(diffIn(await t.panel(id, undefined, REVIEW))!.text).toContain('+zed')
+    await t.panel(id, { action: rows[0]!.action! })
+    expect(diffIn(await t.panel(id, undefined, REVIEW))!.text).toContain('+ONE')
   })
 })
 

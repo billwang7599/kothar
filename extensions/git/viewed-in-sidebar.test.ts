@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ChatDetail, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionStorage, ExtensionView } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -68,48 +68,53 @@ const views = (view: ExtensionView): ExtensionView[] => [
 const row = (view: ExtensionView, path: string) => views(view).flatMap((v) => (v.type === 'list' ? v.items : [])).find((r) => r.label === path)!
 const heading = (view: ExtensionView) => views(view).flatMap((v) => (v.type === 'section' ? (v.badges ?? []).map((b) => b.text) : []))
 
-it("gives every file row in the tab a Viewed toggle that marks and unmarks it, and counts it in the repo's heading", async () => {
+// The tab lists checkouts, not files: the Viewed ticks live in the pop-out's file rows, and the tab's checkout row counts
+// them.
+const tabRow = async (draw: (id?: string) => Promise<ExtensionView>) => views(await draw(PANEL)).flatMap((v) => (v.type === 'list' ? v.items : []))[0]!
+const viewedBadge = (item: ExtensionListItem) => (item.badges ?? []).map((b) => b.text).find((t) => t.endsWith('viewed'))
+
+it("gives every file row in the pop-out a Viewed toggle that marks and unmarks it, counted in the tab's checkout row", async () => {
   const dir = repo()
   const { draw, act } = setup(dir)
-  let view = await draw()
+  let view = await draw(REVIEW)
   for (const file of ['cart.ts', 'money.ts', 'refund.ts']) {
     expect(row(view, file).button).toMatchObject({ label: 'Mark viewed', hint: expect.stringContaining(`Mark ${file} viewed`) })
   }
-  expect(heading(view).some((t) => t.endsWith('viewed'))).toBe(false)
-  await act(row(view, 'cart.ts').button!.action)
-  view = await draw()
+  expect(viewedBadge(await tabRow(draw))).toBeUndefined()
+  await act(row(view, 'cart.ts').button!.action, REVIEW)
+  view = await draw(REVIEW)
   expect(row(view, 'cart.ts').button?.label).toBe('✓ Viewed')
   expect(row(view, 'cart.ts').badges ?? []).not.toContainEqual(expect.objectContaining({ text: expect.stringContaining('viewed') }))
   expect(row(view, 'money.ts').button?.label).toBe('Mark viewed')
   expect(heading(view)).toContain('1 of 3 viewed')
-  await act(row(view, 'cart.ts').button!.action)
-  view = await draw()
+  expect(viewedBadge(await tabRow(draw))).toBe('1 of 3 viewed')
+  await act(row(view, 'cart.ts').button!.action, REVIEW)
+  view = await draw(REVIEW)
   expect(row(view, 'cart.ts').button?.label).toBe('Mark viewed')
   expect(heading(view).some((t) => t.endsWith('viewed'))).toBe(false)
 })
 
-it('clears the mark from the row when the file changes again', async () => {
+it('clears the mark when the file changes again', async () => {
   const dir = repo()
   const { draw, act } = setup(dir)
-  let view = await draw()
-  await act(row(view, 'refund.ts').button!.action)
-  await act(row(view, 'money.ts').button!.action)
-  view = await draw()
-  expect(heading(view)).toContain('2 of 3 viewed')
+  let view = await draw(REVIEW)
+  await act(row(view, 'refund.ts').button!.action, REVIEW)
+  await act(row(view, 'money.ts').button!.action, REVIEW)
+  expect(viewedBadge(await tabRow(draw))).toBe('2 of 3 viewed')
   writeFileSync(join(dir, 'refund.ts'), 'export const c = 2\n')
   await act({ name: 'refresh' })
-  view = await draw()
+  view = await draw(REVIEW)
   expect(row(view, 'refund.ts').button?.label).toBe('Mark viewed')
   expect(row(view, 'money.ts').button?.label).toBe('✓ Viewed')
-  expect(heading(view)).toContain('1 of 3 viewed')
+  expect(viewedBadge(await tabRow(draw))).toBe('1 of 3 viewed')
 })
 
-it("shows a mark made from the tab in the pop-out's rows and file header too", async () => {
+it('shows no files and no Viewed buttons in the tab', async () => {
   const dir = repo()
-  const { draw, act } = setup(dir)
-  const view = await draw()
-  await act(row(view, 'cart.ts').button!.action)
-  const popout = await draw(REVIEW)
-  expect(row(popout, 'cart.ts').button?.label).toBe('✓ Viewed')
-  expect(views(popout).some((v) => v.type === 'button' && v.label === '✓ Viewed')).toBe(true)
+  const { draw } = setup(dir)
+  const tab = await draw(PANEL)
+  const items = views(tab).flatMap((v) => (v.type === 'list' ? v.items : []))
+  expect(items.map((i) => i.label)).toEqual([basename(dir)])
+  expect(items[0]!.button).toBeUndefined()
+  expect(views(tab).some((v) => v.type === 'button' && /viewed/i.test(v.label))).toBe(false)
 })

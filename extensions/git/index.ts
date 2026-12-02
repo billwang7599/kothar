@@ -43,11 +43,12 @@ import {
   type ReviewTarget,
 } from './review.ts'
 
-// The Changes tab shows each git folder of a space as its agents left it, and a note follows a turn that
+// The Changes tab lists each git folder of a space as its agents left it, one row each, and a note follows a turn that
 // changed files. Agents already use git and gh through their shell, so this adds no tools and no buttons that change
 // the repo. Its one change there is its cleanup: a checkout whose branch is merged goes (cleanup.ts). Every git and
-// gh call goes through the Machine (host.run). The user can pop the tab out into a large view (REVIEW) and write
-// comments on lines of a diff, which go to the space's agent in one message (review.ts).
+// gh call goes through the Machine (host.run). A checkout's row opens it in a large view (REVIEW): its files, their
+// diffs, Viewed ticks and checks, and comments on lines of a diff, which go to the space's agent in one message
+// (review.ts).
 
 export const PANEL = 'changes'
 export const REVIEW = 'changes-review'
@@ -522,6 +523,49 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   return { type: 'section', title, hint, badges: badgesOf(state, comments.length, all), children }
 }
 
+// The tab's one row for a checkout: its name, branch, PR and marks, and how much changed, as a summary. Its files, diffs
+// and Viewed ticks live in the pop-out, which the row opens on this checkout.
+export function checkoutItem(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): ExtensionListItem {
+  const { target } = state
+  const label = target.label ?? basename(target.folder)
+  const key = target.path
+  if (state.error) return { key, label, dot: 'error', description: state.error, hint: target.path }
+  const comments = (options.comments ?? []).filter((c) => c.path === target.path)
+  const checks = options.checks ?? {}
+  const problems = checks.progress ? [] : (checks.results?.problems ?? [])
+  const badges = badgesOf(state, comments.length, problems)
+  if (checks.progress) badges.push({ text: 'checking', tone: 'muted', hint: 'Its checks are running' })
+  const link = state.pr ? { link: { text: `#${state.pr.number}`, url: state.pr.url } } : {}
+  const uncommitted = state.uncommitted.length
+  const committed = state.committed.length
+  if (!uncommitted && !committed) {
+    const since = state.base ? `since ${state.base}` : 'since the last commit'
+    return { key, label, badges, detail: 'No changes', hint: `Nothing has changed ${since}, committed or not`, ...link }
+  }
+  const all = [...state.uncommitted, ...state.committed]
+  const files = new Set(all.map((f) => f.path)).size
+  const added = all.reduce((n, f) => n + (f.added ?? 0), 0)
+  const removed = all.reduce((n, f) => n + (f.removed ?? 0), 0)
+  const since = `committed since ${state.base}`
+  const description =
+    uncommitted && committed
+      ? `${plural(files, 'file')}: ${uncommitted} uncommitted, ${committed} ${since}`
+      : uncommitted
+        ? `${plural(files, 'file')}, uncommitted`
+        : `${plural(files, 'file')} ${since}`
+  return {
+    key,
+    label,
+    badges,
+    detail: `+${added} −${removed}`,
+    description,
+    action: { name: 'popout', value: { path: target.path } },
+    popup: REVIEW,
+    hint: `Open its changes: the files, their diffs and comments\n${target.path}`,
+    ...link,
+  }
+}
+
 // path → numstat line, and HEAD: enough to tell which files a turn touched.
 type Snapshot = { head?: string; files: Map<string, string> }
 
@@ -674,6 +718,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     if (found.stale) await found.stale()
     return found
   }
+
+  const refreshButton: ExtensionView = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' }
 
   const checksButton = (running: boolean): ExtensionView =>
     running
@@ -1062,11 +1108,13 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       const tab = selected.get(keyOf(chat.id, PANEL))
       const into = keyOf(chat.id, REVIEW)
       if (tab && (path === undefined || tab.path === path)) selected.set(into, tab)
-      else if (typeof path === 'string') {
+      else if (typeof path === 'string' && selected.get(into)?.path !== path) {
+        // A checkout's row: the pop-out opens on its first file worth reading, else its first, unless it already shows
+        // one of that checkout's.
         const state = shownStates.get(key)?.find((s) => s.target.path === path)
-        const group = state?.uncommitted.length ? 'uncommitted' : 'committed'
-        const file = state?.[group][0]
-        if (file) selected.set(into, { path, group, file: file.path })
+        const files = (['uncommitted', 'committed'] as const).flatMap((group) => (state?.[group] ?? []).map((f) => ({ group, f })))
+        const first = files.find(({ f }) => !f.generated) ?? files[0]
+        if (first) selected.set(into, { path, group: first.group, file: first.f.path })
         else selected.delete(into)
       }
       reuse.add(key)
@@ -1155,8 +1203,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     id: 'git',
     name: 'Git',
     description:
-      'A Changes tab for spaces with git folders: each checkout’s branch, how far it is from its upstream, the files ' +
-      'changed with their diffs, and its pull request if gh is signed in. Read-only.',
+      'A Changes tab for spaces with git folders: one row a checkout, with its branch, how far it is from its upstream, ' +
+      'how much changed and its pull request if gh is signed in, which opens its files and diffs in a large view. Read-only.',
     enabledByDefault: true,
     settings: [
       {
@@ -1209,38 +1257,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           const comments = commentsFor(host, chat.id, states)
           const found = checksFor(host, chat.id, states)
           if (found.stale) await found.stale()
-          const { checks, running } = found
-          const changed = states.some((s) => s.uncommitted.length || s.committed.length)
-          const top: ExtensionView[] = [
-            ...sendButton(comments.length),
-            ...(changed
-              ? [
-                  {
-                    type: 'button',
-                    label: 'Pop out',
-                    variant: 'ghost',
-                    action: { name: 'popout' },
-                    popup: REVIEW,
-                    hint: 'Open the changes in a large view, to read the diffs and comment on them',
-                  } satisfies ExtensionView,
-                ]
-              : []),
-            checksButton(running),
-            {
-              type: 'button',
-              label: 'Refresh',
-              variant: 'ghost',
-              action: { name: 'refresh' },
-              hint: 'Look at git and the pull requests again',
-            },
-          ]
+          const { checks } = found
+          // A menu: one row a checkout, which opens it in the pop-out; the files, diffs, checks and Viewed ticks are there.
           return {
             type: 'stack',
             gap: 'normal',
             children: [
-              { type: 'row', justify: 'end', children: top },
-              // One line a file; a diff opens in the pop-out.
-              ...states.map((s) => repoView(s, undefined, undefined, { comments, popup: true, checks: checks.get(s.target.path) })),
+              { type: 'row', justify: 'end', children: [...sendButton(comments.length), refreshButton] },
+              { type: 'list', label: 'Checkouts', items: states.map((s) => checkoutItem(s, { comments, checks: checks.get(s.target.path) })) },
             ],
           }
         },
@@ -1290,7 +1314,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
                 children: [
                   ...sendButton(comments.length),
                   checksButton(running),
-                  { type: 'button', label: 'Refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' },
+                  refreshButton,
                 ],
               },
               {
