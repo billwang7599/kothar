@@ -36,7 +36,7 @@ The built-in extensions today:
 | Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. You see, write, edit, turn on or off and import them in the Marketplace's **Skills** tab: from a folder, a .zip or .skill file, a GitHub link, or the skills folders of Claude Code, Codex and pi, each saying how many skills are new. Skills from GitHub start off, so you can read them first. The tab also lists any that agents can't use as **Invalid**, with why, to fix or delete. Its page in Settings only counts them, shows their folder, and has **Open Skills**. Type `/` at the start of a message to pick a skill that's on: the list filters as you type, ↑ and ↓ move, Enter or Tab picks it, and Esc closes it. On send, the skill's `SKILL.md` goes to the agent with your message, the same on every engine. `/` followed by anything else, such as `/usr/bin`, is sent as you typed it. |
 | Inspector | Yes | A folded **What was sent** row under each of your messages: everything Kothar handed the engine for that turn, labelled. Its **Activity** tab lists what Kothar and extensions did on their own. Its page in Settings sets how many turns each chat keeps. See [Inspector](#inspector). |
 | Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
-| MCP servers | Yes | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in its page in Settings; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
+| MCP servers | Yes | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in the **Tools** tab; its page in Settings lists your servers; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory Tree keeps its summaries, and cleaning up
 
@@ -245,10 +245,12 @@ A Stop, a usage limit or any other error ends the turn as before.
 
 ### MCP servers
 
-**Settings → Extensions → MCP servers** lists your servers and a catalog of popular ones: GitHub, Linear, Notion,
-Sentry, Atlassian, Figma, Stripe, Supabase, Vercel, Cloudflare Docs, Context7, Exa, Playwright, Filesystem, Fetch,
-Memory and Brave Search. Search it, pick one, and **Add**. **Add a custom server** takes a command to run on your Mac
-or the address of a remote server (Streamable HTTP, or SSE for an address ending in `/sse`).
+The **Tools** tab (**Open Tools** in **⌘P** or in **Settings → Extensions → MCP servers**; it opens whether or not the
+Marketplace is on) lists a catalog of popular servers: GitHub, Linear, Notion, Sentry, Atlassian, Figma, Stripe,
+Supabase, Vercel, Cloudflare Docs, Context7, Exa, Playwright, Filesystem, Fetch, Memory and Brave Search. Pick one
+and **Add**. **Add your own server** takes a command to run on your Mac or the address of a remote server (Streamable
+HTTP, or SSE for an address ending in `/sse`). **Settings → Extensions → MCP servers** lists the servers you have,
+with their status, and opens each one's card.
 
 - **Kothar is the only MCP client.** Kothar starts or reaches each server itself, and offers its tools to the chat's
   agent through Kothar's own MCP server, named `<server>__<tool>` (such as `github__create_issue`). Claude Code,
@@ -361,9 +363,8 @@ The window has a search box and filters at the top. The kinds are **All**, **Ext
 kind while **All** is picked. Pick an entry in the list to see its details on the right: its versions, its release
 notes, and for an extension, the list of what it uses.
 
-- **Tools** are MCP servers, from the MCP servers extension's catalog. Adding one there does the same as adding it in
-  **Settings → Extensions → MCP servers**, with the same card: its key or sign-in, **Turn on** and **Test
-  connection**. See [MCP servers](#mcp-servers).
+- **Tools** are MCP servers, from the MCP servers extension's catalog. This is where you add them, with their card:
+  its key or sign-in, **Turn on** and **Test connection**. See [MCP servers](#mcp-servers).
 - **Skills** are your skills library, from the Skills extension, then a small catalog of well-known skills that
   Kothar ships (PDF, Word, spreadsheets, slides, web app testing, debugging and others, each from its author's GitHub
   repo, pinned to a commit Kothar checked, under a licence anyone may use), plus any the Marketplace's catalog lists.

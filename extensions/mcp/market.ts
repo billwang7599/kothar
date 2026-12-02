@@ -69,7 +69,7 @@ export const serversOf = (item: string, servers: ServerConfig[]) =>
 
 /** The Tools tab, over the page's own deps (store, clients, sign-ins), with a state of its own. */
 export function marketSection(deps: (listed: ExtensionMarketListing[], context: ExtensionContext) => PageDeps | undefined): ExtensionMarketSection {
-  const state: PageState = { query: '' }
+  const state: PageState = {}
   let listed: ExtensionMarketListing[] = []
   const ready = (context: ExtensionContext) => {
     const found = deps(listed, context)

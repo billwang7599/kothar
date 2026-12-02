@@ -107,8 +107,9 @@ Want to build one? See [Writing an extension](/docs/writing-an-extension/).
 
 ## Your own MCP servers
 
-To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools** (it's also under
-**Add a server** in **Settings → Extensions → MCP servers**). Paste any of these and click **Check**:
+To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools**. **Settings →
+Extensions → MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
+any of these and click **Check**:
 
 - its address, such as `https://mcp.example.com/mcp` (one ending in `/sse` is added as an SSE server);
 - the JSON from its README: `{"mcpServers": {…}}`, a bare `"name": {…}`, or one server's `{"command": …}` or
@@ -131,15 +132,14 @@ their official installers otherwise. For Docker, the row links to its download.
 ### Import from apps you already use
 
 If Claude Desktop, Claude Code or Cursor already has MCP servers set up, the first row of **Tools** offers them once,
-such as "Import 4 servers from Claude Desktop, Cursor?". The same offer shows above the paste box in Settings. Open it
+such as "Import 4 servers from Claude Desktop, Cursor?". Open it
 to see each server, with what it runs and where it came from. All are ticked except ones you've already added
 (marked **Already added**). Click **Import**. Imported servers go through the same checks as pasted ones, so they get
 **Sign in** or **Needs Node.js** too.
 
 Importing is a one-time copy. Kothar never changes those apps' files and doesn't read them again: sessions still start
 clean. Environment values and headers are copied too, and ones that look like keys go in Kothar's secrets file.
-**Don't ask again** hides the offer. **Import from other apps…** stays under **Add your own server** and in
-Settings.
+**Don't ask again** hides the offer. **Import from other apps…** stays under **Add your own server**.
 
 Kothar looks in `~/Library/Application Support/Claude/claude_desktop_config.json`, `~/.claude.json` (its own servers
 and each project's), `~/.cursor/mcp.json`, and the `.mcp.json` and `.cursor/mcp.json` in your spaces' folders.
