@@ -7,6 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
+import { firstLine } from './pinned-panel.ts'
 import {
   fitPinned,
   MESSAGE_PIN_MAX_CHARS,
@@ -511,5 +512,13 @@ describe('remapUserPins', () => {
       { text: 'rule', from: [1] },
       { text: 'd', from: [1], by: 'user' },
     ])
+  })
+})
+
+describe('the Pinned row', () => {
+  it('shows a pinned message by its first line, with … when more follows', () => {
+    expect(firstLine('Ship it today')).toBe('Ship it today')
+    expect(firstLine('\n  Ship it today  \n\nThen tag v0.5.0\nand post')).toBe('Ship it today …')
+    expect(firstLine('')).toBe('')
   })
 })

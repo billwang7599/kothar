@@ -26,6 +26,12 @@ export type PinnedPanelDeps = {
   changed(chatId: string): void
 }
 
+// A pinned message's first line that has text, with … when more follows.
+export function firstLine(text: string): string {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
+  return lines.length > 1 ? `${lines[0]} …` : (lines[0] ?? '')
+}
+
 type State = { picked?: number; editing?: boolean; error?: string }
 
 export function createPinnedSection(deps: PinnedPanelDeps) {
@@ -48,8 +54,10 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
       const user = isUserPin(line)
       return {
         key: `l${i}`,
-        label: line.text,
-        wrap: true,
+        // A pinned message can be long: its first line, cut to the row, with its number to open it whole. A rule is short
+        // and wraps.
+        label: user ? firstLine(line.text) : line.text,
+        wrap: !user,
         badges: [user ? { text: 'You', hint: 'You pinned this message' } : { text: 'Agent', tone: 'muted', hint: 'The agent pinned this rule' }],
         selected: state.picked === i,
         action: { name: 'pinned-pick', value: state.picked === i ? null : i },
