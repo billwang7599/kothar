@@ -1972,26 +1972,21 @@ describe('Shift+Tab in the message box', () => {
 
   test('switches the chat from Always ask to Read only, and back', () => {
     const sent: ClientMessage[] = []
-    const permissions = () => sent.filter((m) => m.type === 'chat.setPermission')
+    const profiles = () => sent.filter((m) => m.type === 'chat.setProfile')
     render(askAll, (m) => sent.push(m))
-    sent.length = 0
     press()
-    // Values the chat would get from Settings anyway are cleared rather than set (Settings has reads and web pages on).
-    expect(permissions()).toContainEqual({ type: 'chat.setPermission', chatId: 'c1', name: 'autoRead' })
-    expect(permissions()).toContainEqual({ type: 'chat.setPermission', chatId: 'c1', name: 'autoFetch' })
-    expect(permissions()).not.toContainEqual(expect.objectContaining({ name: 'allowAll', enabled: true }))
+    expect(profiles()).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'read-only' }])
+    sent.length = 0
     render({ ...askAll, autoFetch: true, autoRead: true }, (m) => sent.push(m))
-    sent.length = 0
     press()
-    expect(permissions()).toContainEqual({ type: 'chat.setPermission', chatId: 'c1', name: 'autoRead', enabled: false })
-    expect(permissions()).toContainEqual({ type: 'chat.setPermission', chatId: 'c1', name: 'autoFetch', enabled: false })
+    expect(profiles()).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'always-ask' }])
   })
 
   test('still leaves the box for a waiting card, and still outdents a list line', () => {
     const sent: ClientMessage[] = []
     render({ ...askAll, status: 'waiting' }, (m) => sent.push(m))
     press()
-    expect(sent.filter((m) => m.type === 'chat.setPermission')).toEqual([])
+    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
     render({ ...askAll, draft: '' }, (m) => sent.push(m))
     const box = container.querySelector('textarea')!
     act(() => {
@@ -2000,7 +1995,7 @@ describe('Shift+Tab in the message box', () => {
     })
     box.setSelectionRange(box.value.length, box.value.length)
     press()
-    expect(sent.filter((m) => m.type === 'chat.setPermission')).toEqual([])
+    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
     expect(box.value).toBe('- one\n- two')
   })
 })

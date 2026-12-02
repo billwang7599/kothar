@@ -1,105 +1,93 @@
-// The composer's permission chip: the chat's permission profile in a word or two (Always ask, Read only, Allow all,
-// or Custom when its switches match none), read from the same permission switches the General tab shows, and a menu
-// that picks a profile for this chat. There's no permission engine of its own: each profile is a set of switch values,
-// and picking one sets the chat's switches as the General tab would (a value the chat would get anyway follows
-// Settings or its space again). Allow all still goes through the same danger confirm. A chat's switches are only
-// rewritten when the user picks a profile, so an old chat keeps exactly what it had (and reads Custom) until then.
+// The composer's permission chip: the chat's permission profile (Always ask, Read only, Allow all, one of the user's
+// own from Settings → Permissions, or Custom when its switches match none), and a menu that picks one for this chat.
+// A profile is only a set of the permission switches: picking one has the core write its values onto the chat
+// (chat.setProfile, core profiles.ts). Allow all still goes through the same danger confirm. A chat's switches are only
+// rewritten when the user picks, so an old chat keeps exactly what it had (and reads Custom) until then.
 import { DropdownMenu } from 'radix-ui'
 import {
+  BUILT_IN_PROFILES,
   PERMISSION_SWITCHES,
+  profileOf,
   switchedOn,
   type ClientMessage,
+  type PermissionProfile,
   type PermissionSwitch,
-  type PermissionSwitches,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { Hint } from '../controls.tsx'
+import { Button, Hint } from '../controls.tsx'
 import { setAllowAll } from '../context-panel.tsx'
-import { showPanelTab, showPermission } from '../panel-tab.ts'
 import type { ChatView } from '../state.ts'
-
-export type BuiltInProfile = 'always-ask' | 'read-only' | 'allow-all'
-export type ProfileId = BuiltInProfile | 'custom'
-type Values = Record<PermissionSwitch, boolean>
-
-const ALL_OFF = Object.fromEntries(PERMISSION_SWITCHES.map((name) => [name, false])) as Values
-
-/** Each built-in profile's switch values. Allow all's other switches are kept as they are, not used while it's on. */
-export const BUILT_IN_PROFILES: Record<BuiltInProfile, { name: string; about: string; switches: Partial<Values> }> = {
-  'always-ask': {
-    name: 'Always ask',
-    about: 'Every request asks you first: commands, reads outside the work folder, web pages. Sandboxed.',
-    switches: ALL_OFF,
-  },
-  'read-only': {
-    name: 'Read only',
-    about: 'Reads, searches and web pages run without asking. Edits outside, commands and MCP tools ask. Sandboxed.',
-    switches: { ...ALL_OFF, autoRead: true, autoFetch: true },
-  },
-  'allow-all': {
-    name: 'Allow all',
-    about: 'No sandbox, and every request is approved without asking, logins and keys included.',
-    switches: { allowAll: true },
-  },
-}
-export const BUILT_IN_ORDER: readonly BuiltInProfile[] = ['always-ask', 'read-only', 'allow-all']
 
 export const CUSTOM = { name: 'Custom', about: 'This chat’s switches match no profile. Pick one to use it; until then nothing changes.' }
 
 export const NEVER_ASKS =
   'Some engines, such as pi, never ask before running a tool: there, only the sandbox and Allow all make a difference.'
 
-/** The chat's profile, from its switches as they resolve (the chat, the chats above it, then Settings). */
-export function permissionProfile(layers: PermissionSwitches[], workFolder: WorkFolder): ProfileId {
-  if (switchedOn('allowAll', ...layers, workFolder)) return 'allow-all'
-  const matches = (id: BuiltInProfile) =>
-    PERMISSION_SWITCHES.every((name) => switchedOn(name, ...layers, workFolder) === BUILT_IN_PROFILES[id].switches[name])
-  return matches('always-ask') ? 'always-ask' : matches('read-only') ? 'read-only' : 'custom'
-}
+type View = { chat: ChatView; above: ChatView[]; workFolder: WorkFolder }
 
 /**
- * The chat.setPermission messages that give a chat these switch values: each one set here, or cleared where the chat
- * would get that value anyway from the chats above it or Settings (as the General tab's rows do). Switches left out
- * are left alone.
+ * The chat's profile id, or 'custom': the one it was put on (or, with no switches of its own, its space's), else the
+ * first profile its switches as they resolve match exactly, built in first.
  */
-export function switchMessages(want: Partial<Values>, chat: ChatView, above: PermissionSwitches[], workFolder: WorkFolder) {
-  const messages: Extract<ClientMessage, { type: 'chat.setPermission' }>[] = []
-  for (const name of PERMISSION_SWITCHES) {
-    if (want[name] === undefined) continue
-    const next = want[name] === switchedOn(name, ...above, workFolder) ? undefined : want[name]
-    if (chat[name] === next) continue
-    messages.push({ type: 'chat.setPermission', chatId: chat.id, name, ...(next !== undefined && { enabled: next }) })
-  }
-  return messages
+export function permissionProfile({ chat, above, workFolder }: View): string {
+  const custom = workFolder.profiles ?? []
+  const own = PERMISSION_SWITCHES.some((name) => chat[name] !== undefined)
+  const picked = chat.profile ?? (own ? undefined : above.find((c) => c.profile)?.profile)
+  if (picked && profileOf(picked, custom)) return picked
+  const layers = [chat, ...above]
+  if (switchedOn('allowAll', ...layers, workFolder)) return 'allow-all'
+  const matches = (switches: Partial<Record<PermissionSwitch, boolean>>) =>
+    PERMISSION_SWITCHES.every((name) => switchedOn(name, ...layers, workFolder) === switches[name])
+  const match = [...BUILT_IN_PROFILES.filter((p) => p.id !== 'allow-all'), ...custom].find((p) => matches(p.switches))
+  return match?.id ?? 'custom'
+}
+
+/** A profile's name and what it allows, in a line: a built-in's own words, or a user profile's switches summed up. */
+export function profileSummary(id: string, custom: readonly PermissionProfile[] = []) {
+  if (id === 'custom') return CUSTOM
+  const profile = profileOf(id, custom)
+  if (!profile) return CUSTOM
+  return { name: profile.name, about: 'about' in profile ? profile.about : switchesSummary(profile.switches, profile.sshHosts?.length ?? 0) }
+}
+
+/** What a set of switches lets run without asking, in a line. */
+export function switchesSummary(switches: Partial<Record<PermissionSwitch, boolean>>, hosts = 0) {
+  if (switches.allowAll) return 'No sandbox, and every request is approved without asking.'
+  const free = [
+    switches.autoRunCommands && (switches.autoNetworkCommands ? 'commands, network too' : 'commands'),
+    switches.autoEnvCommands && switches.autoRunCommands && '.env files',
+    switches.autoRead && 'reads',
+    switches.autoFetch && 'web pages',
+    hosts > 0 && `${hosts} SSH host${hosts === 1 ? '' : 's'}`,
+  ].filter(Boolean)
+  const runs = free.length ? `Without asking: ${free.join(', ')}.` : 'Everything asks.'
+  return `${runs} ${switches.editAnywhere ? 'Not sandboxed: edits outside ask.' : 'Sandboxed.'}`
 }
 
 /** What Shift+Tab in the message box switches to: Read only from Always ask, Always ask from anything else. Never Allow all. */
-export const nextProfile = (profile: ProfileId): BuiltInProfile => (profile === 'always-ask' ? 'read-only' : 'always-ask')
+export const nextProfile = (profile: string) => (profile === 'always-ask' ? 'read-only' : 'always-ask')
 
-export type ChipProps = {
-  chat: ChatView
-  /** The chats above this one, nearest first, up to its space. */
-  above: ChatView[]
-  workFolder: WorkFolder
+export type ChipProps = View & {
   disabled: boolean
   send: (m: ClientMessage) => void
+  /** Opens Settings → Permissions at Profiles. */
+  manage?: () => void
 }
 
-/** Puts the chat on a built-in profile; Allow all only after the danger confirm. */
-export function chooseProfile(id: BuiltInProfile, { chat, above, workFolder, send }: Omit<ChipProps, 'disabled'>) {
-  const { switches } = BUILT_IN_PROFILES[id]
-  if (id !== 'allow-all') return switchMessages(switches, chat, above, workFolder).forEach(send)
+/** Puts the chat on a profile; Allow all only after the danger confirm. */
+export function chooseProfile(id: string, { chat, above, workFolder, send }: Omit<ChipProps, 'disabled'>) {
+  const apply = () => send({ type: 'chat.setProfile', chatId: chat.id, profile: id })
+  if (id !== 'allow-all') return apply()
   if (switchedOn('allowAll', chat, ...above, workFolder)) return
-  void setAllowAll(true, `in ${chat.name}`, () => switchMessages(switches, chat, above, workFolder).forEach(send))
+  void setAllowAll(true, `in ${chat.name}`, apply)
 }
 
 /** Switches the chat to nextProfile, as Shift+Tab in the message box does. */
-export const cycleProfile = (props: Omit<ChipProps, 'disabled'>) =>
-  chooseProfile(nextProfile(permissionProfile([props.chat, ...props.above], props.workFolder)), props)
+export const cycleProfile = (props: Omit<ChipProps, 'disabled'>) => chooseProfile(nextProfile(permissionProfile(props)), props)
 
 /** The chip's hover hint: the profile and what it does, the key that switches, and what it means for engines that never ask. */
-export const chipHint = (profile: ProfileId) => {
-  const { name, about } = profile === 'custom' ? CUSTOM : BUILT_IN_PROFILES[profile]
+export const chipHint = (profile: string, custom: readonly PermissionProfile[] = []) => {
+  const { name, about } = profileSummary(profile, custom)
   return `Permissions in this chat: ${name}. ${about} Shift+Tab in the message box switches between Always ask and Read only. ${NEVER_ASKS}`
 }
 
@@ -107,34 +95,34 @@ const ITEM =
   'flex min-h-26 cursor-default items-start gap-8 rounded-sm py-4 pr-12 pl-8 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
 
 export function PermissionChip(props: ChipProps) {
-  const { chat, above, workFolder, disabled } = props
-  const profile = permissionProfile([chat, ...above], workFolder)
-  const label = profile === 'custom' ? CUSTOM.name : BUILT_IN_PROFILES[profile].name
-  const more = () => {
-    showPanelTab('general')
-    showPermission('first')
-  }
-  const row = (id: BuiltInProfile) => (
-    <DropdownMenu.Item key={id} className={ITEM} data-permission-profile={id} onSelect={() => chooseProfile(id, props)}>
-      <span className="w-12 shrink-0 pt-2 text-accent">{profile === id ? '✓' : ''}</span>
-      <span className="flex min-w-0 flex-col">
-        <span className={id === 'allow-all' ? 'text-amber' : ''}>
-          {BUILT_IN_PROFILES[id].name}
-          {id === 'allow-all' && profile !== id && '…'}
+  const { workFolder, disabled } = props
+  const custom = workFolder.profiles ?? []
+  const profile = permissionProfile(props)
+  const { name: label } = profileSummary(profile, custom)
+  const row = (id: string) => {
+    const { name, about } = profileSummary(id, custom)
+    return (
+      <DropdownMenu.Item key={id} className={ITEM} data-permission-profile={id} onSelect={() => chooseProfile(id, props)}>
+        <span className="w-12 shrink-0 pt-2 text-accent">{profile === id ? '✓' : ''}</span>
+        <span className="flex min-w-0 flex-col">
+          <span className={`truncate ${id === 'allow-all' ? 'text-amber' : ''}`}>
+            {name}
+            {id === 'allow-all' && profile !== id && '…'}
+          </span>
+          <span className="text-xs whitespace-normal text-muted">{about}</span>
         </span>
-        <span className="text-xs whitespace-normal text-muted">{BUILT_IN_PROFILES[id].about}</span>
-      </span>
-    </DropdownMenu.Item>
-  )
+      </DropdownMenu.Item>
+    )
+  }
   return (
     <DropdownMenu.Root modal={false}>
-      <Hint text={chipHint(profile)}>
+      <Hint text={chipHint(profile, custom)}>
         <DropdownMenu.Trigger asChild disabled={disabled}>
           <button
             type="button"
             aria-label={`Permissions: ${label}`}
             data-permission-chip={profile}
-            className={`flex h-26 min-w-0 shrink-0 items-center gap-6 rounded border pr-6 pl-8 text-sm whitespace-nowrap transition-[background-color,border-color,color,box-shadow] disabled:cursor-default disabled:opacity-50 data-[state=open]:border-border @max-[480px]:pr-4 @max-[480px]:pl-5 ${
+            className={`flex h-26 max-w-160 min-w-0 shrink items-center gap-6 rounded border pr-6 pl-8 text-sm whitespace-nowrap transition-[background-color,border-color,color,box-shadow] disabled:cursor-default disabled:opacity-50 data-[state=open]:border-border @max-[480px]:pr-4 @max-[480px]:pl-5 ${
               profile === 'allow-all'
                 ? 'border-transparent bg-warning-bg text-amber'
                 : 'border-transparent text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised data-[state=open]:text-text'
@@ -154,13 +142,20 @@ export function PermissionChip(props: ChipProps) {
           side="top"
           sideOffset={4}
           collisionPadding={8}
-          className="z-40 flex max-w-[min(320px,calc(100vw-16px))] min-w-220 flex-col rounded-lg border bg-panel p-4 text-text shadow-floating outline-none"
+          className="z-40 flex max-h-[min(520px,calc(100vh-120px))] max-w-[min(320px,calc(100vw-16px))] min-w-220 flex-col overflow-y-auto rounded-lg border bg-panel p-4 text-text shadow-floating outline-none"
         >
           <DropdownMenu.Label className="flex h-22 items-center justify-between gap-12 px-8 text-xs text-faint">
             <span>This chat, from its next message</span>
             <kbd className="font-sans">⇧⇥</kbd>
           </DropdownMenu.Label>
-          {BUILT_IN_ORDER.map(row)}
+          {BUILT_IN_PROFILES.map((p) => row(p.id))}
+          {custom.length > 0 && (
+            <>
+              <DropdownMenu.Separator className="my-4 h-px bg-border" />
+              <DropdownMenu.Label className="flex h-22 items-center px-8 text-xs text-faint">Your profiles</DropdownMenu.Label>
+              {custom.map((p) => row(p.id))}
+            </>
+          )}
           {profile === 'custom' && (
             <DropdownMenu.Item className={ITEM} disabled data-permission-profile="custom">
               <span className="w-12 shrink-0 pt-2 text-accent">✓</span>
@@ -170,14 +165,31 @@ export function PermissionChip(props: ChipProps) {
               </span>
             </DropdownMenu.Item>
           )}
-          <DropdownMenu.Separator className="my-4 h-px bg-border" />
-          <DropdownMenu.Item className={ITEM} data-permission-profile="more" onSelect={more}>
-            <span className="w-12 shrink-0" />
-            Every switch…
-          </DropdownMenu.Item>
+          {props.manage && (
+            <>
+              <DropdownMenu.Separator className="my-4 h-px bg-border" />
+              <DropdownMenu.Item className={ITEM} data-permission-profile="manage" onSelect={props.manage}>
+                <span className="w-12 shrink-0" />
+                Manage profiles…
+              </DropdownMenu.Item>
+            </>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+/** Above the message box when the chat's profile was deleted: it's on Always ask now, until dismissed or another is picked. */
+export function ProfileNotice({ chat, send }: { chat: ChatView; send: (m: ClientMessage) => void }) {
+  if (!chat.profileNotice) return null
+  return (
+    <div className="flex items-center gap-8 px-12 pb-4 text-sm text-amber" role="status" data-profile-notice>
+      <span className="min-w-0 flex-1">{chat.profileNotice}</span>
+      <Button variant="ghost" size="small" onClick={() => send({ type: 'chat.dismissProfileNotice', chatId: chat.id })}>
+        OK
+      </Button>
+    </div>
   )
 }
 

@@ -32,6 +32,7 @@ import { FullDiskAccessSection } from './full-disk-access.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 import { SSH_HOSTS_ABOUT, SshHostsEditor } from '../ssh-hosts.tsx'
 import type { PageProps } from './types.ts'
+import { ProfilesSection } from './profiles.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT =
@@ -124,6 +125,8 @@ export function PermissionsPage({ workFolder, connected, send }: PageProps) {
   const moreOn = MORE_SWITCHES.filter((name) => switchedOn(name, workFolder)).length
   return (
     <>
+      <ProfilesSection workFolder={workFolder} connected={connected} send={send} />
+      <h3 className="pt-24 pb-8 label-k text-muted">Switches</h3>
       <div id={ANCHORS.permissions} className="scroll-mt-12">
         {allowAll ? (
           <p className="text-sm text-muted">{FOLDED_SWITCHES}</p>

@@ -49,6 +49,7 @@ import { sentTurnOf } from './sent.ts'
 import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
 import { openAppSettings } from './settings.ts'
+import { openProfiles } from './profiles.ts'
 import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
@@ -985,6 +986,7 @@ function assembleCore(options: {
     queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
     hasGroup: spaceGroups.has,
     ownCheckouts: () => workers.ownCheckouts(),
+    newSpacePermissions: () => profiles.forNewSpace(),
   })
   loadAll()
   const groupActions = openGroupActions({
@@ -1014,6 +1016,14 @@ function assembleCore(options: {
     saveChat(chat)
     broadcast({ type: 'chat.updated', chat: withRun(chat) })
   }
+
+  const profiles = openProfiles({
+    settings,
+    saveSettings,
+    settingsChanged: () => broadcast({ type: 'workFolder.updated', workFolder: workFolder() }),
+    chats: () => chats.values(),
+    updateChat: (chat, change) => updateChat(chat as Chat, change),
+  })
 
   const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, communityChanged, uninstallExtension, approvalOf } =
     openExtensionSwitches({
@@ -1434,6 +1444,7 @@ function assembleCore(options: {
     setWorkFolder,
     setPermissionDefault,
     setSshHostsDefault,
+    profiles,
     setTerminal,
     setMemory,
     workers,

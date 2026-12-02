@@ -40,6 +40,8 @@ export const ANCHORS = {
   context: 'section-context',
   prompts: 'section-prompts',
   permissions: 'section-permissions',
+  profiles: 'section-profiles',
+  defaultProfile: 'setting-default-profile',
   sshHosts: 'setting-ssh-hosts',
   theme: 'section-theme',
   display: 'section-display',
@@ -106,6 +108,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },
   { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start workers', text: 'workers prompt instructions', advanced: true },
   // Permissions
+  { page: 'permissions', anchor: ANCHORS.profiles, section: 'Profiles', label: 'Profiles', aliases: ['Permission profiles', 'Always ask', 'Read only'], text: 'profile preset auto approve allow ask read only custom duplicate rename' },
+  { page: 'permissions', anchor: ANCHORS.defaultProfile, section: 'Profiles', label: 'Profile for new spaces', text: 'default profile new space permissions' },
   ...PERMISSION_SWITCHES.map((name) => ({
     page: 'permissions',
     anchor: settingAnchor('permission', name),

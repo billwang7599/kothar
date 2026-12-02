@@ -63,14 +63,31 @@ to pick one for this chat only, from its next message:
 | **Read only** | Reads, searches and web pages run without asking. Commands, MCP tools and edits outside the work folder ask. Sandboxed. |
 | **Allow all** | The same as the switch below, and it asks you first the same way. The chip turns amber. |
 
-A profile is only a set of the switches below; picking one sets them as the General tab would and never changes
-Settings. When a chat's switches match no profile, as an older chat's do, the chip says **Custom**, and nothing about
-the chat changes until you pick a profile. **Every switch…** opens the chat's switches in its **General** tab.
+Your own profiles from **Settings → Permissions → Profiles** follow, under **Your profiles**, and **Manage profiles…**
+opens that section. A profile is only a set of the switches below: picking one writes its values onto the chat, and
+never changes Settings. Changing one of the chat's switches by hand takes it off its profile. When a chat's switches
+match no profile, as an older chat's do, the chip says **Custom**, and nothing about the chat changes until you pick one.
 
 **Shift+Tab** in the message box switches between Always ask and Read only, never into Allow all. On a list line it
 still outdents the line, and while a card waits for your answer it still leaves the box to reach the card. In a narrow
 message box the chip shows only its shield. Some engines, such as pi, never ask before running a tool; for them only the
 sandbox and Allow all make a difference.
+
+### Profiles in Settings
+
+**Settings → Permissions → Profiles** lists the three built-in profiles with what each sets; they can't be changed,
+but **Duplicate** makes an editable copy. **New profile** starts from Always ask. Each of your profiles has a name, every
+switch below and its own allowed SSH hosts, with **Edit**, **Duplicate** and **Delete**. Saving a profile with Allow all
+on asks you first.
+
+- Editing a profile updates every chat on it, from its next message.
+- Deleting one moves its chats to Always ask, and each says so above its message box until you click **OK** or pick
+  another profile.
+- **Profile for new spaces** picks the one a new space starts on. **None** keeps the old behaviour: a new space follows
+  the switches on this page. Picking Allow all asks you first.
+
+Profiles are kept in `settings.json` as `permissionProfiles` and `defaultProfile`; a chat's `chat.json` keeps the id of
+the profile it was put on as `profile`.
 
 ### In the General tab
 

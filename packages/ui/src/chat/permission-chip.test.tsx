@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
-import { act, useEffect } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import type { ClientMessage, WorkFolder } from '@kothar/core/shared'
+import { BUILT_IN_PROFILES, PERMISSION_SWITCHES, type ClientMessage, type PermissionProfile, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
-import { usePanelTab, usePermissionShown } from '../panel-tab.ts'
 import type { ChatView } from '../state.ts'
-import { BUILT_IN_PROFILES, chipHint, cycleProfile, PermissionChip, permissionProfile, switchMessages } from './permission-chip.tsx'
+import { chipHint, cycleProfile, PermissionChip, permissionProfile, ProfileNotice, switchesSummary } from './permission-chip.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -40,26 +39,17 @@ const chat: ChatView = {
 }
 const space: ChatView = { ...chat, id: 's1', name: 'Payments' }
 
-let revealed: { tab: string; permission: string | null } = { tab: '', permission: null }
-function Watch() {
-  const tab = usePanelTab()
-  const permission = usePermissionShown()
-  useEffect(() => {
-    revealed = { tab, permission }
-  }, [tab, permission])
-  return null
-}
-
+let managed = 0
 function show(own: Partial<ChatView>, sent: ClientMessage[], { above = [] as ChatView[], folder = workFolder, disabled = false } = {}) {
-  const props = { chat: { ...chat, ...own }, above, workFolder: folder, disabled, send: (m: ClientMessage) => sent.push(m) }
+  const props = { chat: { ...chat, ...own }, above, workFolder: folder, disabled, send: (m: ClientMessage) => sent.push(m), manage: () => managed++ }
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
             <PermissionChip {...props} />
+            <ProfileNotice chat={props.chat} send={props.send} />
             <ConfirmDialog />
-            <Watch />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -78,45 +68,41 @@ const confirmDialog = () => document.querySelector<HTMLElement>('[role="alertdia
 const buttonIn = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement
 const settle = () => act(async () => {})
-const set = (name: string, enabled?: boolean) => ({ type: 'chat.setPermission', chatId: 'c1', name, ...(enabled !== undefined && { enabled }) })
-const ALWAYS_ASK = BUILT_IN_PROFILES['always-ask'].switches
-const READ_ONLY = BUILT_IN_PROFILES['read-only'].switches
+const setProfile = (profile: string) => ({ type: 'chat.setProfile', chatId: 'c1', profile })
+const ALWAYS_ASK = BUILT_IN_PROFILES[0]!.switches
+const READ_ONLY = BUILT_IN_PROFILES[1]!.switches
+const every = (on: boolean) => Object.fromEntries(PERMISSION_SWITCHES.map((s) => [s, on])) as Record<PermissionSwitch, boolean>
+const careful: PermissionProfile = { id: 'careful', name: 'Careful', switches: { ...every(false), autoRunCommands: true } }
+const withCareful: WorkFolder = { ...workFolder, profiles: [careful] }
+const view = (own: Partial<ChatView>, above: ChatView[] = [], folder = workFolder) => ({ chat: { ...chat, ...own }, above, workFolder: folder })
 
 describe('permissionProfile', () => {
-  test('reads the switches as they resolve: the chat, the chats above it, then Settings', () => {
-    expect(permissionProfile([ALWAYS_ASK], workFolder)).toBe('always-ask')
-    expect(permissionProfile([READ_ONLY], workFolder)).toBe('read-only')
-    // Settings' own values count: a chat following Settings that already ask for everything reads Always ask.
-    expect(permissionProfile([{}], { ...workFolder, ...READ_ONLY })).toBe('read-only')
-    // The chat's own value wins over the space's.
-    expect(permissionProfile([{ autoRead: false, autoFetch: false }, READ_ONLY], workFolder)).toBe('always-ask')
-    expect(permissionProfile([{}, { allowAll: true }], workFolder)).toBe('allow-all')
+  test('is the profile the chat was put on, while that profile is there', () => {
+    expect(permissionProfile(view({ profile: 'careful', ...careful.switches }, [], withCareful))).toBe('careful')
+    expect(permissionProfile(view({ profile: 'read-only', ...READ_ONLY }))).toBe('read-only')
+    // A deleted profile isn't named: the switches decide.
+    expect(permissionProfile(view({ profile: 'gone', ...careful.switches }))).toBe('custom')
   })
 
-  test('is Custom when the switches match no profile, as a chat on the old defaults does', () => {
-    // Out of the box commands run without asking, which neither Always ask nor Read only does.
-    expect(permissionProfile([{}], workFolder)).toBe('custom')
-    expect(permissionProfile([{ ...READ_ONLY, editAnywhere: true }], workFolder)).toBe('custom')
+  test('a worker with no switches of its own shows its space’s profile', () => {
+    expect(permissionProfile(view({}, [{ ...space, profile: 'careful', ...careful.switches }], withCareful))).toBe('careful')
+    expect(permissionProfile(view({ autoFetch: true }, [{ ...space, profile: 'careful', ...careful.switches }], withCareful))).toBe('custom')
+  })
+
+  test('without one, matches the switches as they resolve, built in first, then the user’s', () => {
+    expect(permissionProfile(view(ALWAYS_ASK))).toBe('always-ask')
+    expect(permissionProfile(view({}, [], { ...workFolder, ...READ_ONLY }))).toBe('read-only')
+    expect(permissionProfile(view(careful.switches, [], withCareful))).toBe('careful')
+    expect(permissionProfile(view({}, [{ ...space, allowAll: true }]))).toBe('allow-all')
+    // Out of the box commands run without asking, which no profile here does: an old chat reads Custom.
+    expect(permissionProfile(view({}))).toBe('custom')
   })
 })
 
-describe('switchMessages', () => {
-  test('sets only what differs from what the chat would get anyway, and clears its own values that match it', () => {
-    expect(switchMessages(READ_ONLY, chat, [], workFolder)).toEqual([set('autoRunCommands', false)])
-    expect(switchMessages(ALWAYS_ASK, { ...chat, autoNetworkCommands: true, allowAll: true }, [], workFolder)).toEqual([
-      set('allowAll'),
-      set('autoRunCommands', false),
-      set('autoNetworkCommands'),
-      set('autoFetch', false),
-      set('autoRead', false),
-    ])
-  })
-
-  test('sets a value here when the space above it says otherwise, and never touches Settings', () => {
-    const readOnlySpace = { ...space, ...READ_ONLY }
-    expect(switchMessages(READ_ONLY, chat, [readOnlySpace], workFolder)).toEqual([])
-    expect(switchMessages(ALWAYS_ASK, chat, [readOnlySpace], workFolder)).toEqual([set('autoFetch', false), set('autoRead', false)])
-  })
+test('switchesSummary sums up what runs without asking', () => {
+  expect(switchesSummary(every(false))).toBe('Everything asks. Sandboxed.')
+  expect(switchesSummary({ ...every(false), autoRunCommands: true, autoRead: true }, 2)).toBe('Without asking: commands, reads, 2 SSH hosts. Sandboxed.')
+  expect(switchesSummary({ allowAll: true })).toContain('No sandbox')
 })
 
 describe('the permission chip', () => {
@@ -129,6 +115,8 @@ describe('the permission chip', () => {
     expect(chip().textContent).toBe('Read only')
     show({}, sent)
     expect(chip().textContent).toBe('Custom')
+    show({ profile: 'careful', ...careful.switches }, sent, { folder: withCareful })
+    expect(chip().textContent).toBe('Careful')
     show({ allowAll: true }, sent)
     expect(chip().textContent).toBe('Allow all')
     expect(chip().className).toContain('text-amber')
@@ -143,14 +131,27 @@ describe('the permission chip', () => {
     expect(hint).toContain('Permissions in this chat: Read only.')
     expect(hint).toContain('Shift+Tab in the message box switches between Always ask and Read only')
     expect(hint).toContain('such as pi, never ask')
+    expect(chipHint('careful', [careful])).toContain('Careful. Without asking: commands. Sandboxed.')
   })
 
-  test('picking Read only sets the chat’s switches, for this chat only', () => {
+  test('lists the built-in profiles, then the user’s, and picking one puts this chat on it', () => {
     const sent: ClientMessage[] = []
-    show({}, sent)
+    show({}, sent, { folder: withCareful })
+    open()
+    const ids = [...document.querySelectorAll<HTMLElement>('[data-permission-profile]')].map((e) => e.dataset.permissionProfile)
+    expect(ids).toEqual(['always-ask', 'read-only', 'allow-all', 'careful', 'custom', 'manage'])
+    act(() => item('careful')!.click())
+    expect(sent).toEqual([setProfile('careful')])
+    sent.length = 0
     pick('read-only')
-    expect(sent).toEqual([set('autoRunCommands', false)])
+    expect(sent).toEqual([setProfile('read-only')])
     expect(confirmDialog()).toBeNull()
+  })
+
+  test('with no profiles of the user’s, there’s no Your profiles group', () => {
+    show({}, [])
+    open()
+    expect(document.body.textContent).not.toContain('Your profiles')
   })
 
   test('Allow all still asks first, and Cancel changes nothing', async () => {
@@ -164,42 +165,45 @@ describe('the permission chip', () => {
     pick('allow-all')
     act(() => buttonIn(confirmDialog()!, 'Allow all').click())
     await settle()
-    expect(sent).toEqual([set('allowAll', true)])
+    expect(sent).toEqual([setProfile('allow-all')])
   })
 
-  test('a Custom chat lists Custom, ticked and not pickable, and Always ask replaces it', () => {
-    const sent: ClientMessage[] = []
-    show({}, sent)
+  test('a Custom chat lists Custom, ticked and not pickable', () => {
+    show({}, [])
     open()
     expect(item('custom')!.textContent).toContain('✓')
     expect(item('custom')!.hasAttribute('data-disabled')).toBe(true)
-    act(() => item('always-ask')!.click())
-    expect(sent).toEqual([set('autoRunCommands', false), set('autoFetch', false), set('autoRead', false)])
   })
 
-  test('Every switch… opens the chat’s Permissions in the General tab', () => {
+  test('Manage profiles… opens Settings', () => {
+    managed = 0
     show({}, [])
-    pick('more')
-    expect(revealed).toEqual({ tab: 'general', permission: 'first' })
+    pick('manage')
+    expect(managed).toBe(1)
   })
 
   test('cycleProfile switches Always ask to Read only and back, never into Allow all', async () => {
-    // Applies what cycleProfile sends to the chat, as the core would, and says the profile it ends on.
+    const sent: ClientMessage[] = []
     const cycle = (own: Partial<ChatView>) => {
-      const sent: ClientMessage[] = []
-      const before = { ...chat, ...own }
-      cycleProfile({ chat: before, above: [], workFolder, send: (m) => sent.push(m) })
-      const after: Partial<ChatView> = { ...before }
-      for (const m of sent) if (m.type === 'chat.setPermission') after[m.name] = m.enabled
-      return permissionProfile([after], workFolder)
+      sent.length = 0
+      cycleProfile({ ...view(own), send: (m) => sent.push(m) })
+      return sent
     }
-    expect(cycle(ALWAYS_ASK)).toBe('read-only')
-    expect(cycle(READ_ONLY)).toBe('always-ask')
-    expect(cycle({})).toBe('always-ask')
-    // From Allow all it goes to Always ask, turning Allow all off without asking.
-    expect(cycle({ ...READ_ONLY, allowAll: true })).toBe('always-ask')
+    expect(cycle(ALWAYS_ASK)).toEqual([setProfile('read-only')])
+    expect(cycle(READ_ONLY)).toEqual([setProfile('always-ask')])
+    expect(cycle({})).toEqual([setProfile('always-ask')])
+    expect(cycle({ allowAll: true })).toEqual([setProfile('always-ask')])
     await settle()
     expect(confirmDialog()).toBeNull()
+  })
+
+  test('a chat whose profile was deleted says so above the box until OK', () => {
+    const sent: ClientMessage[] = []
+    show({ ...ALWAYS_ASK, profile: 'always-ask', profileNotice: 'Careful was deleted, so this chat is on Always ask now.' }, sent)
+    const notice = container.querySelector<HTMLElement>('[data-profile-notice]')!
+    expect(notice.textContent).toContain('Careful was deleted')
+    act(() => buttonIn(notice, 'OK').click())
+    expect(sent).toEqual([{ type: 'chat.dismissProfileNotice', chatId: 'c1' }])
   })
 
   test('is disabled for an archived chat, or with no connection', () => {

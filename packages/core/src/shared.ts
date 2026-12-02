@@ -362,11 +362,51 @@ export const sshHostsOf = (...layers: PermissionSwitches[]): SshHost[] => {
 export const switchedOn = (name: PermissionSwitch, ...layers: PermissionSwitches[]) =>
   layers.find((layer) => layer[name] !== undefined)?.[name] ?? PERMISSION_DEFAULTS[name]
 
+// A permission profile: a named set of every permission switch, plus allowed SSH hosts, that a chat can be put on in
+// one pick (the composer's chip, the Context panel, Settings' default for new spaces). Picking one writes its values
+// onto the chat as the chat's own switches; it's not a separate permission engine. The built-in ones can't be edited;
+// the user's own are kept in settings.json (permissionProfiles).
+export type PermissionProfile = { id: string; name: string; switches: Record<PermissionSwitch, boolean>; sshHosts?: SshHost[] }
+export type BuiltInProfileId = 'always-ask' | 'read-only' | 'allow-all'
+
+const EVERY_SWITCH_OFF = Object.fromEntries(Object.keys(PERMISSION_DEFAULTS).map((name) => [name, false])) as Record<PermissionSwitch, boolean>
+
+/** The built-in profiles, in the order menus list them. Allow all sets only its own switch: the others are kept. */
+export const BUILT_IN_PROFILES: readonly { id: BuiltInProfileId; name: string; about: string; switches: Partial<Record<PermissionSwitch, boolean>> }[] = [
+  {
+    id: 'always-ask',
+    name: 'Always ask',
+    about: 'Every request asks you first: commands, reads outside the work folder, web pages. Sandboxed.',
+    switches: EVERY_SWITCH_OFF,
+  },
+  {
+    id: 'read-only',
+    name: 'Read only',
+    about: 'Reads, searches and web pages run without asking. Edits outside, commands and MCP tools ask. Sandboxed.',
+    switches: { ...EVERY_SWITCH_OFF, autoRead: true, autoFetch: true },
+  },
+  {
+    id: 'allow-all',
+    name: 'Allow all',
+    about: 'No sandbox, and every request is approved without asking, logins and keys included.',
+    switches: { allowAll: true },
+  },
+]
+export const isBuiltInProfile = (id: string): id is BuiltInProfileId => BUILT_IN_PROFILES.some((p) => p.id === id)
+
+/** A profile by id, built in or the user's; undefined once the user deleted it. */
+export const profileOf = (id: string | undefined, custom: readonly PermissionProfile[] = []) =>
+  id === undefined ? undefined : (BUILT_IN_PROFILES.find((p) => p.id === id) ?? custom.find((p) => p.id === id))
+
 export const ASK_FIRST_COMMANDS = ['git push', 'npm publish', 'gh', 'curl', 'wget', 'ssh', 'scp', 'rsync']
 
 export type ChatInfo = PermissionSwitches & {
   id: string
   name: string
+  // The permission profile last picked for this chat (PermissionProfile id); absent once a switch is changed by hand.
+  profile?: string
+  // Why the chat is on Always ask: its profile was deleted. Shown until the user picks a profile or dismisses it.
+  profileNotice?: string
   extension?: string
   parentId?: string
   worker?: boolean
@@ -501,6 +541,9 @@ export type WorkFolder = PermissionSwitches & {
   editors?: { id: string; name: string }[]
   // The largest attachment in bytes, 0 for no limit; absent, DEFAULT_ATTACHMENT_LIMIT (attachmentLimitOf).
   attachmentLimit?: number
+  // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
+  profiles?: PermissionProfile[]
+  defaultProfile?: string
 }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
@@ -885,6 +928,9 @@ export type ClientMessage =
   | { type: 'chat.setPermission'; chatId: string; name: PermissionSwitch; enabled?: boolean }
   // The chat's own allowed SSH hosts, or none to take its space's or Settings' again.
   | { type: 'chat.setSshHosts'; chatId: string; hosts?: SshHost[] }
+  // Puts a chat on a permission profile (built in or the user's): its switches and SSH hosts become the chat's own.
+  | { type: 'chat.setProfile'; chatId: string; profile: string }
+  | { type: 'chat.dismissProfileNotice'; chatId: string }
   // A worker's changes waiting on its space (ChatInfo.workerBranches): chatId is the space, workerId the worker's.
   | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' }
   // A space's setup script for its workers' own worktrees; empty or absent: none.
@@ -945,6 +991,10 @@ export type ClientMessage =
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
   | { type: 'permission.setSshHosts'; hosts: SshHost[] }
+  // The user's own profiles, the whole list: chats on a changed one take its new values, chats on a deleted one go to
+  // Always ask with a notice. setDefault: the profile new spaces start on; absent, they follow the switches as before.
+  | { type: 'profiles.set'; profiles: PermissionProfile[] }
+  | { type: 'profiles.setDefault'; profile?: string }
   | { type: 'extension.setEnabled'; extensionId: string; enabled: boolean }
   | { type: 'extension.setValue'; extensionId: string; key: string; value: string | number | boolean }
   // Saves the user's edit of one of an extension's prompts; without text (or with the default), back to the default.

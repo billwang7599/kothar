@@ -12,7 +12,7 @@ import { FILE_CHIP, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
-import { cycleProfile, PermissionChip } from './permission-chip.tsx'
+import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { withQuote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } from './slash-skills.tsx'
@@ -91,7 +91,7 @@ type ComposerProps = {
   toggles?: readonly ComposerToggleInfo[]
   send?: (m: ClientMessage) => void
   /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
-  permissions?: { above: ChatView[]; workFolder: WorkFolder }
+  permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: () => void }
   /** Set to a function that puts text selected in the transcript into the box as a quote (chat/quote.tsx). */
   quoteRef?: RefObject<((text: string) => void) | null>
 }
@@ -178,6 +178,7 @@ export function Composer(props: ComposerProps) {
           </Hint>
         )}
       </AnimatePresence>
+      {props.send && <ProfileNotice chat={chat} send={props.send} />}
       <div
         className={`@container rounded-lg border transition-[border-color,box-shadow] has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-panel shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
       >
@@ -315,6 +316,7 @@ export function Composer(props: ComposerProps) {
                 chat={chat}
                 above={props.permissions.above}
                 workFolder={props.permissions.workFolder}
+                manage={props.permissions.manage}
                 disabled={!connected || archived}
                 send={props.send}
               />

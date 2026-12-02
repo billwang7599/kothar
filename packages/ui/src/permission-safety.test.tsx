@@ -100,10 +100,11 @@ test('Settings turns Allow all on once the confirm says yes, and off without ask
 
 test('Settings puts Allow all in its own group below the everyday switches', () => {
   settings(workFolder, [])
-  const labels = labelsInOrder()
+  // The switches only: the Profiles section above them names Allow all too.
+  const labels = [...container.querySelectorAll('[role="switch"]')].map((el) => el.getAttribute('aria-label'))
   expect(labels.indexOf('Allow all')).toBeGreaterThan(labels.indexOf('Run commands without asking'))
   expect(container.querySelector('section[aria-label="Skip every check"] [aria-label="Allow all"]')).not.toBeNull()
-  expect(container.textContent).not.toContain(ALLOW_ALL_ON)
+  expect(container.querySelector('section[aria-label="Skip every check"]')!.textContent).not.toContain(ALLOW_ALL_ON)
 })
 
 test("a chat's Permissions tab asks before Allow all turns on, and Cancel leaves it off", async () => {
