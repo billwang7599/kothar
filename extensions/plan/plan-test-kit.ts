@@ -106,11 +106,12 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
   }
   const isOn = (id: string) => toggles(id)?.find((t) => t.extension === 'plan')?.on
   const answer = (id: string, button: string) => handle({ type: 'extension.wait.answer', chatId: id, extension: 'plan', button } as ClientMessage)
-  const panel = async (id: string): Promise<ExtensionView | undefined> => {
+  // The Plan tab's view, or with 'plan-view' the popup's.
+  const panel = async (id: string, which = 'plan'): Promise<ExtensionView | undefined> => {
     const before = replies.length
-    await handle({ type: 'extension.panel.get', chatId: id, extension: 'plan', panel: 'plan' })
+    await handle({ type: 'extension.panel.get', chatId: id, extension: 'plan', panel: which })
     await until(() => replies.slice(before).some((m) => m.type === 'extension.panel' && m.chatId === id))
-    const found = replies.slice(before).findLast((m) => m.type === 'extension.panel' && m.chatId === id)
+    const found = replies.slice(before).findLast((m) => m.type === 'extension.panel' && m.chatId === id && m.panel === which)
     return found?.type === 'extension.panel' ? found.view : undefined
   }
   const panelAction = (id: string, action: { name: string; value?: unknown }) =>

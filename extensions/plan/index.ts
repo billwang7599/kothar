@@ -11,6 +11,7 @@ import type {
   Extension,
   ExtensionContext,
   ExtensionHost,
+  ExtensionPanel,
   ExtensionView,
   TurnOptions,
 } from '@kothar/extension-api'
@@ -18,6 +19,9 @@ import type {
 export const PLAN_FILE = 'plan.json'
 export const TOGGLE = 'plan'
 export const TAB = 'plan'
+// The plan in full (goal, steps, files, risks, tests and its choices), in a popup over the chat. The tab is a menu:
+// one row per plan, which opens this.
+export const POPUP = 'plan-view'
 
 export type StepStatus = 'todo' | 'done' | 'skipped'
 export type PlanStep = { text: string; status: StepStatus; note?: string }
@@ -193,6 +197,24 @@ export function progressText(plan: Plan): string {
   return [`${done} done`, ...(skipped ? [`${skipped} skipped`] : []), ...(todo ? [`${todo} to go`] : [])].join(', ')
 }
 
+/** A plan's short title for the tab: its goal's first line, cut at a word to about max characters, with … when more follows. */
+export function titleOf(goal: string, max = 56): string {
+  const all = goal.trim()
+  const first = all.split('\n').find((line) => line.trim())?.trim() ?? ''
+  const more = first.length < all.length
+  if (first.length <= max) return more ? `${first} …` : first
+  // Up to the last whole word that fits; a single word longer than max is cut where it reaches max.
+  const words = first.slice(0, max + 1).replace(/\s+\S*$/, '')
+  const cut = (words.length <= max ? words : first.slice(0, max)).replace(/[\s,;:.–—-]+$/, '')
+  return `${cut}…`
+}
+
+/** The tab's short count: "3 steps" until work starts, then "2 of 3 done" (skipped steps count as done with). */
+export const shortProgress = (plan: Plan) =>
+  plan.status === 'approved' && doneCount(plan)
+    ? `${doneCount(plan)} of ${plan.steps.length} done`
+    : `${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}`
+
 const GLYPHS: Record<StepStatus, string> = { todo: '○', done: '✓', skipped: '–' }
 const WORDS: Record<StepStatus, string> = { todo: 'To do', done: 'Done', skipped: 'Skipped' }
 const TONES: Record<StepStatus, 'success' | 'muted'> = { todo: 'muted', done: 'success', skipped: 'muted' }
@@ -334,7 +356,10 @@ export function createPlanExtension(): Extension {
     host.refresh(chatId)
   }
 
-  const view = (chat: ChatDetail, { host, values }: ExtensionContext): ExtensionView => {
+  // The tab (where 'tab') or the popup. Both show the edit and Choose steps forms while one is open, since the amber
+  // bar's Edit and Choose steps can only show the tab (a wait button can't open a popup); otherwise the tab is one row
+  // that opens the popup, plus Approve while the plan waits.
+  const view = (chat: ChatDetail, { host, values }: ExtensionContext, where: 'tab' | 'popup'): ExtensionView => {
     const owner = ownerOf(chat)
     const plan = store(host, owner).read()
     if (!plan) {
@@ -427,6 +452,41 @@ export function createPlanExtension(): Extension {
       approved: { text: doneCount(plan) === plan.steps.length ? 'Done' : 'Approved', tone: doneCount(plan) === plan.steps.length ? 'success' : 'accent' },
       cancelled: { text: 'Cancelled', tone: 'muted' },
     }
+    const title = titleOf(plan.goal)
+    if (where === 'tab') {
+      const waits = plan.status === 'proposed' && !chat.worker
+      return {
+        type: 'stack',
+        children: [
+          {
+            type: 'list',
+            label: 'Plan',
+            items: [
+              {
+                key: plan.createdAt,
+                label: title,
+                wrap: true,
+                badges: [statusBadge[plan.status]],
+                detail: shortProgress(plan),
+                action: { name: 'open' },
+                popup: POPUP,
+                hint: 'Open the plan: its goal, steps, files, risks and tests',
+              },
+            ],
+          },
+          ...(waits
+            ? [
+                {
+                  type: 'row' as const,
+                  children: [
+                    { type: 'button' as const, label: 'Approve', variant: 'primary' as const, action: { name: 'approve' }, hint: 'Start the work with this plan' },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      }
+    }
     const header: ExtensionView = {
       type: 'row',
       justify: 'between',
@@ -500,7 +560,74 @@ export function createPlanExtension(): Extension {
         : []
     return {
       type: 'stack',
-      children: [header, { type: 'heading', text: plan.goal }, ...approveButton, steps, ...details],
+      children: [
+        header,
+        // A short goal is the heading; a long one is shown whole as text, not cut and then repeated.
+        title === plan.goal.trim() ? { type: 'heading', text: title } : { type: 'markdown', text: plan.goal },
+        ...approveButton,
+        steps,
+        ...details,
+      ],
+    }
+  }
+
+  const onAction: NonNullable<ExtensionPanel['onAction']> = (action, chat, { host, values }) => {
+    if (chat.worker) return
+    const owner = chat.id
+    if (action.name === 'planFirst') {
+      host.setToggle(chat.id, TOGGLE, true)
+      return host.refresh(chat.id)
+    }
+    if (action.name === 'approve') return approve(host, owner)
+    if (action.name === 'cancel') return cancel(host, owner)
+    if (action.name === 'edit') {
+      editing.add(owner)
+      choosing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'choose') {
+      choosing.set(owner, new Set())
+      editing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'toggleStep') {
+      const back = choosing.get(owner)
+      const i = Number(action.value)
+      if (!back || !Number.isInteger(i)) return
+      if (back.has(i)) back.delete(i)
+      else back.add(i)
+      return host.refresh(owner)
+    }
+    if (action.name === 'stopChoosing') {
+      choosing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'approveSome') {
+      const value = (action.value ?? {}) as Record<string, unknown>
+      return approveSome(host, owner, typeof value.note === 'string' ? value.note.trim() : '')
+    }
+    if (action.name === 'stopEditing') {
+      editing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'clear') {
+      store(host, owner).remove()
+      editing.delete(owner)
+      choosing.delete(owner)
+      host.endWait(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'save') {
+      const plans = store(host, owner)
+      const before = plans.read()
+      if (!before) return
+      const value = (action.value ?? {}) as Record<string, unknown>
+      const next = planFrom(value, { requireTests: values.requireTests !== false, now: host.now(), before })
+      if ('error' in next) throw Object.assign(new Error(next.error), { field: next.field })
+      plans.write(next)
+      editing.delete(owner)
+      if (next.status === 'proposed' && held.has(owner)) showWait(host, owner, next)
+      return host.refresh(owner)
     }
   }
 
@@ -654,66 +781,17 @@ export function createPlanExtension(): Extension {
         title: 'Plan',
         icon: 'checklist',
         shown: (chat) => chat.keepsContext,
-        render: view,
-        onAction(action, chat, { host, values }) {
-          if (chat.worker) return
-          const owner = chat.id
-          if (action.name === 'planFirst') {
-            host.setToggle(chat.id, TOGGLE, true)
-            return host.refresh(chat.id)
-          }
-          if (action.name === 'approve') return approve(host, owner)
-          if (action.name === 'cancel') return cancel(host, owner)
-          if (action.name === 'edit') {
-            editing.add(owner)
-            choosing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'choose') {
-            choosing.set(owner, new Set())
-            editing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'toggleStep') {
-            const back = choosing.get(owner)
-            const i = Number(action.value)
-            if (!back || !Number.isInteger(i)) return
-            if (back.has(i)) back.delete(i)
-            else back.add(i)
-            return host.refresh(owner)
-          }
-          if (action.name === 'stopChoosing') {
-            choosing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'approveSome') {
-            const value = (action.value ?? {}) as Record<string, unknown>
-            return approveSome(host, owner, typeof value.note === 'string' ? value.note.trim() : '')
-          }
-          if (action.name === 'stopEditing') {
-            editing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'clear') {
-            store(host, owner).remove()
-            editing.delete(owner)
-            choosing.delete(owner)
-            host.endWait(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'save') {
-            const plans = store(host, owner)
-            const before = plans.read()
-            if (!before) return
-            const value = (action.value ?? {}) as Record<string, unknown>
-            const next = planFrom(value, { requireTests: values.requireTests !== false, now: host.now(), before })
-            if ('error' in next) throw Object.assign(new Error(next.error), { field: next.field })
-            plans.write(next)
-            editing.delete(owner)
-            if (next.status === 'proposed' && held.has(owner)) showWait(host, owner, next)
-            return host.refresh(owner)
-          }
-        },
+        render: (chat, context) => view(chat, context, 'tab'),
+        onAction,
+      },
+      {
+        id: POPUP,
+        title: 'Plan',
+        icon: 'checklist',
+        placement: 'popup',
+        shown: (chat) => chat.keepsContext,
+        render: (chat, context) => view(chat, context, 'popup'),
+        onAction,
       },
     ],
 
