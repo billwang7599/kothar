@@ -20,7 +20,7 @@ type EmptyChatProps = {
 export function EmptyChat({ name, home, engine, folder, canAttach, connected, addFolder }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
-    <div className="m-auto flex max-w-420 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
+    <div className="m-auto flex max-w-480 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
       {home ? (
         <>
           <strong className="text-body font-semibold text-text">Ask {name} anything.</strong>

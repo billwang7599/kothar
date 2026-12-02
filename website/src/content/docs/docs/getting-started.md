@@ -95,14 +95,14 @@ step. Type your next message whenever you like, even while a turn runs.
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.
 
-An empty chat and the Get started checklist show a row of the keys worth knowing. On Windows and Linux, read Ctrl for ⌘:
+An empty chat and the Get started checklist show a row of four keys worth knowing. On Windows and Linux, read Ctrl
+for ⌘:
 
 | Keys | What they do |
 |---|---|
 | **⌘P** | The command palette: any panel, setting or action, including panels whose icon is hidden, such as Activity |
 | **⌘O** | Search your spaces and chats |
 | **⌘N** | New space |
-| **⌘⇧N**, **⌘⇧A**, **⌘⇧D** | Notes, Artifacts and Research, while their extensions are on |
 | **⌘/** | Every shortcut, each one remappable |
 
 The row reads your own keys, so a shortcut you change in **Settings → General → Shortcuts** shows as changed. Click a

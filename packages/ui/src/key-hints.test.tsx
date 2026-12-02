@@ -73,12 +73,12 @@ test('remapped keys show as remapped, and an action without keys is left out', (
   expect(hints().some((h) => h.endsWith('Search chats'))).toBe(false)
 })
 
-test('extension panels with keys of their own join the row, named without "Open"', () => {
+test('extension panels with keys of their own stay out, so the row keeps its four hints on one line', () => {
   render()
   act(() => registerShortcut({ id: 'extension:notes/notes', label: 'Open Notes', defaultKeys: 'Mod+Shift+N' }))
-  act(() => registerShortcut({ id: 'extension:inspector/activity', label: 'Open Activity', defaultKeys: null }))
-  expect(hints()).toContain(`${formatBinding('Mod+Shift+N')} Notes`)
-  expect(hints().some((h) => h.endsWith('Activity'))).toBe(false)
+  act(() => registerShortcut({ id: 'extension:artifacts/artifacts', label: 'Open Artifacts', defaultKeys: 'Mod+Shift+A' }))
+  expect(hints()).toHaveLength(4)
+  expect(hints().some((h) => h.endsWith('Notes') || h.endsWith('Artifacts'))).toBe(false)
   expect(hints().at(-1)).toBe(`${formatBinding('Mod+/')} All shortcuts`)
 })
 
