@@ -36,13 +36,15 @@ own space.
 
 ## Sidebar icons
 
-Each sidebar has a row of icons at the top: the left one for Spaces, the Inbox and launchers such as Notes, the right
-one for General, Context and the panels extensions add. Drag an icon to reorder it or move it to the other sidebar.
+Each sidebar has a row of icons at the top: the left one for Spaces, the right one for Context and the panels
+extensions add. Drag an icon to reorder it or move it to the other sidebar. The **Inbox** and launchers such as
+**Notes**, **Artifacts** and **Research** are labelled rows at the end of the Spaces list, above Settings, each with its
+keys; one moved to the right sidebar is an icon there.
 
 - To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
   which lists every icon with a switch. **Show all** brings them all back.
 - A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
-- Spaces and General can't be hidden. A hidden Inbox comes back while cards wait in it.
+- Spaces and Context can't be hidden. A hidden Inbox comes back while cards wait in it.
 - **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
   **Settings → Appearance → Icons**.
 
