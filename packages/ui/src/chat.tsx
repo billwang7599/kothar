@@ -830,6 +830,7 @@ export function Chat(props: ChatProps) {
               pickers={window.kothar}
               setups={props.setups}
               openSetups={() => openSettings('setups')}
+              openProfiles={() => openSettings(`permissions#${ANCHORS.profiles}`)}
             />
           </SidePanel>
         )}

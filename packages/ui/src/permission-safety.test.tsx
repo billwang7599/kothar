@@ -64,13 +64,6 @@ const confirmDialog = () => document.querySelector<HTMLElement>('[role="alertdia
 const buttonIn = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement
 const settle = () => act(async () => {})
-const pickInChat = (value: 'On' | 'Off') => {
-  const select = container.querySelector<HTMLButtonElement>('button[aria-label="Allow all"]')!
-  act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === value)!
-  act(() => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-}
-const labelsInOrder = () => [...container.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'))
 
 test('Settings asks before Allow all turns on, starting on Cancel, and Cancel leaves it off', async () => {
   const sent: ClientMessage[] = []
@@ -107,31 +100,36 @@ test('Settings puts Allow all in its own group below the everyday switches', () 
   expect(container.querySelector('section[aria-label="Skip every check"]')!.textContent).not.toContain(ALLOW_ALL_ON)
 })
 
-test("a chat's Permissions tab asks before Allow all turns on, and Cancel leaves it off", async () => {
+const pickProfile = (label: string) => {
+  const select = container.querySelector<HTMLButtonElement>('button[aria-label="Permission profile"]')!
+  act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === label)!
+  act(() => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+}
+
+test("a chat's Permissions picker asks before Allow all turns on, and Cancel leaves it off", async () => {
   const sent: ClientMessage[] = []
   chatTab({}, sent)
-  pickInChat('On')
+  pickProfile('Allow all')
   expect(confirmDialog()!.textContent).toContain('Allow everything in Payments API?')
   act(() => buttonIn(confirmDialog()!, 'Cancel').click())
   await settle()
   expect(sent).toEqual([])
-  pickInChat('On')
+  pickProfile('Allow all')
   act(() => buttonIn(confirmDialog()!, 'Allow all').click())
   await settle()
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'c1', name: 'allowAll', enabled: true }])
+  expect(sent).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'allow-all' }])
 })
 
-test("a chat's Permissions tab turns Allow all off without asking, and lists it last", async () => {
+test("a chat's Permissions picker turns Allow all off without asking, and says it's on in amber", async () => {
   const sent: ClientMessage[] = []
-  chatTab({}, sent)
-  const labels = labelsInOrder()
-  expect(labels.indexOf('Allow all')).toBeGreaterThan(labels.indexOf('Allowed SSH hosts'))
   chatTab({ allowAll: true }, sent)
-  expect(container.textContent).toContain(ALLOW_ALL_ON)
-  pickInChat('Off')
+  expect(container.querySelector('[data-permission-summary]')!.className).toContain('text-amber')
+  expect(container.querySelector('[data-permission-summary]')!.textContent).toBe('Allow all · no sandbox · nothing asks')
+  pickProfile('Always ask')
   await settle()
   expect(confirmDialog()).toBeNull()
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'c1', name: 'allowAll' }])
+  expect(sent).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'always-ask' }])
 })
 
 test('an approval card shows Deny as a default button, not a red one', () => {

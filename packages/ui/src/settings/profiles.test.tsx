@@ -156,3 +156,24 @@ test('picks the profile new spaces start on; Allow all asks first, None clears i
   expect(sent).toEqual([{ type: 'profiles.setDefault' }])
   expect(PERMISSION_DEFAULTS.allowAll).toBe(false)
 })
+
+test('a profile keeps its own allowed SSH hosts, added and removed in its editor', () => {
+  const sent: ClientMessage[] = []
+  show({ ...base, profiles: [{ ...careful, sshHosts: [{ host: 'old.example.com' }] }] }, sent)
+  click('Edit Careful')
+  const editor = container.querySelector<HTMLElement>('[data-profile-editor]')!
+  const typeInto = (label: string, value: string) =>
+    act(() => {
+      const input = editor.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  typeInto('SSH host', ' deploy@build.example.com ')
+  typeInto('SSH key (optional)', '~/.ssh/deploy')
+  act(() => [...editor.querySelectorAll('button')].find((b) => b.textContent === 'Add')!.click())
+  act(() => editor.querySelector<HTMLButtonElement>('button[aria-label="Remove old.example.com"]')!.click())
+  click('Save')
+  expect(sent).toEqual([
+    { type: 'profiles.set', profiles: [{ ...careful, sshHosts: [{ host: 'deploy@build.example.com', key: '~/.ssh/deploy' }] }] },
+  ])
+})

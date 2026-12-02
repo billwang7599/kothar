@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared'
 import { ChatHeader } from './chat/header.tsx'
 import { setToastSink, type ToastRequest } from './controls.tsx'
-import { accessSummary, ContextPanel, PERMISSIONS } from './context-panel.tsx'
+import { accessSummary, ContextPanel } from './context-panel.tsx'
 import { setSideOpener } from './panel-tab.ts'
 import type { ChatView } from './state.ts'
 
@@ -84,15 +84,9 @@ function panel(chats: ChatView[], chatId: string, options: { tab?: string; items
   return sent
 }
 
-const row = (name: keyof typeof PERMISSIONS) => host.querySelector<HTMLElement>(`[data-permission="${name}"]`)!
-const select = (name: keyof typeof PERMISSIONS) =>
-  host.querySelector<HTMLButtonElement>(`button[aria-label="${PERMISSIONS[name].label}"]`)!
-function choose(name: keyof typeof PERMISSIONS, option: string) {
-  act(() => select(name).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === option)!
-  act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-}
-const button = (text: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)
+// The General tab's Permissions: its profile picker, highlighted while brought into view.
+const section = () => host.querySelector<HTMLElement>('[data-permission="profile"]')!
+const picker = () => host.querySelector<HTMLButtonElement>('button[aria-label="Permission profile"]')!
 
 test('the summary says sandboxed, where agents write, and what asks', () => {
   const items = [folder('/code/a', { mode: 'edit' }), folder('/code/b', { mode: 'edit' }), folder('/code/c', { git: true })]
@@ -118,15 +112,15 @@ test('the summary warns when the chat runs without the sandbox, or with Allow al
   expect(accessSummary([{}, { allowAll: true }], sandboxed)).toEqual({ parts: ['Allow all', 'no sandbox', 'nothing asks'], warn: true })
 })
 
-test('Context opens with the summary, and Change… opens General at Permissions with its first row focused', () => {
+test('Context opens with the summary, and Change… opens General at Permissions with its profile picker focused', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/a', { mode: 'edit' })] })
   const summary = host.querySelector('section[aria-label="What agents here may do"]')!
   expect(summary.textContent).toContain('Sandboxed · writes in work folder + 1 folder · network asks')
   act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
   expect(localStorage.getItem('kothar.panelTab')).toBe('general')
-  expect(document.activeElement).toBe(select('editAnywhere'))
-  expect(row('editAnywhere').dataset.lit).toBeDefined()
+  expect(document.activeElement).toBe(picker())
+  expect(section().dataset.lit).toBeDefined()
 })
 
 test('General puts Permissions first and folds the work folder and setup script under Advanced', () => {
@@ -140,56 +134,10 @@ test('General puts Permissions first and folds the work folder and setup script 
   expect(advanced.querySelector('section[aria-label="Worker setup script"]')).not.toBeNull()
 })
 
-test('the inherited value sends no value, the other sends one, and only rows set here say so', () => {
-  const space: ChatView = { ...base, id: 'space', name: 'Storefront', autoFetch: false }
-  const sent = panel([space], 'space')
-  expect(select('autoRunCommands').textContent).toBe('On')
-  expect(row('autoRunCommands').textContent).not.toContain('Set here')
-  expect(select('autoFetch').textContent).toBe('Off')
-  expect(row('autoFetch').textContent).toContain('Set here')
-  choose('autoRunCommands', 'Off')
-  choose('autoNetworkCommands', 'On')
-  choose('autoFetch', 'On')
-  expect(sent).toEqual([
-    { type: 'chat.setPermission', chatId: 'space', name: 'autoRunCommands', enabled: false },
-    { type: 'chat.setPermission', chatId: 'space', name: 'autoNetworkCommands', enabled: true },
-    { type: 'chat.setPermission', chatId: 'space', name: 'autoFetch' },
-  ])
-})
-
-test('Use Settings for all clears every row set here, and its Undo puts them back', () => {
-  const space: ChatView = { ...base, id: 'space', name: 'Storefront', autoFetch: false, autoNetworkCommands: true }
-  const sent = panel([space], 'space')
-  act(() => button('Use Settings for all')!.click())
-  expect(sent).toEqual([
-    { type: 'chat.setPermission', chatId: 'space', name: 'autoNetworkCommands' },
-    { type: 'chat.setPermission', chatId: 'space', name: 'autoFetch' },
-  ])
-  expect(toasts.at(-1)!.message).toBe('2 permissions follow Settings again')
-  sent.length = 0
-  act(() => toasts.at(-1)!.action!.run())
-  expect(sent).toEqual([
-    { type: 'chat.setPermission', chatId: 'space', name: 'autoNetworkCommands', enabled: true },
-    { type: 'chat.setPermission', chatId: 'space', name: 'autoFetch', enabled: false },
-  ])
-  panel([{ ...space, autoFetch: undefined, autoNetworkCommands: undefined }], 'space')
-  expect(button('Use Settings for all')).toBeUndefined()
-})
-
-test("a worker's row names its space when the space sets the switch", () => {
-  const space: ChatView = { ...base, id: 'space', name: 'Storefront', autoNetworkCommands: true }
-  const worker: ChatView = { ...base, id: 'sub', name: 'Image caching', parentId: 'space', worker: true, autoRead: false }
-  panel([space, worker], 'sub')
-  expect(select('autoNetworkCommands').textContent).toBe('On')
-  expect(row('autoNetworkCommands').textContent).toContain('From Storefront')
-  expect(row('autoRunCommands').textContent).not.toContain('From')
-  expect(button('Use Storefront’s for all')).toBeDefined()
-})
-
 test.each([
-  ['Allow all is on: show the setting', { allowAll: true }, 'allowAll'],
-  ['Edits anywhere: show the setting', { editAnywhere: true }, 'editAnywhere'],
-] as const)('the %s chip opens General at Permissions and focuses its row', (chipName, switches, name) => {
+  ['Allow all is on: show the setting', { allowAll: true }],
+  ['Edits anywhere: show the setting', { editAnywhere: true }],
+] as const)('the %s chip opens General at Permissions and focuses its profile picker', (chipName, switches) => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', ...switches }
   localStorage.setItem('kothar.panelTab', 'context')
   const toggleContext = vi.fn()
@@ -220,9 +168,9 @@ test.each([
   expect(toggleContext).not.toHaveBeenCalled()
   setSideOpener(() => {})
   expect(localStorage.getItem('kothar.panelTab')).toBe('general')
-  expect(document.activeElement).toBe(select(name))
-  expect(row(name).dataset.lit).toBeDefined()
-  expect(row(name).className).toContain('motion-reduce:transition-none')
+  expect(document.activeElement).toBe(picker())
+  expect(section().dataset.lit).toBeDefined()
+  expect(section().className).toContain('motion-reduce:transition-none')
 })
 
 test('the highlight from Change… clears on its own', () => {
@@ -230,9 +178,9 @@ test('the highlight from Change… clears on its own', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context' })
   act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-  expect(row('editAnywhere').dataset.lit).toBeDefined()
+  expect(section().dataset.lit).toBeDefined()
   act(() => vi.advanceTimersByTime(2000))
-  expect(row('editAnywhere').dataset.lit).toBeUndefined()
+  expect(section().dataset.lit).toBeUndefined()
   vi.useRealTimers()
 })
 
@@ -256,17 +204,4 @@ test('a chat’s own card says This chat and is drawn raised', () => {
   const pill = host.querySelector('[data-source-pill]')!
   expect(pill.textContent).toBe('This chat')
   expect(pill.closest('.rounded-lg')!.className).toContain('shadow-raised')
-})
-
-test('the More fold keeps its count, says what is set here, and is at least 24 px tall', () => {
-  const space: ChatView = { ...base, id: 'space', name: 'Storefront', autoEnvCommands: true }
-  panel([space], 'space')
-  const summary = () => [...host.querySelectorAll('summary')].find((s) => s.textContent?.startsWith('More'))!
-  expect(summary().textContent).toBe('More (2 on · 1 set here)')
-  panel([{ ...space, autoEnvCommands: undefined, autoFetch: false }], 'space')
-  expect(summary().textContent).toBe('More (1 set here)')
-  panel([{ ...space, autoEnvCommands: undefined }], 'space')
-  const summary2 = summary()
-  expect(summary2.textContent).toBe('More (1 on)')
-  expect(summary2.className).toContain('min-h-24')
 })

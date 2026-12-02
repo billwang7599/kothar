@@ -91,15 +91,16 @@ the profile it was put on as `profile`.
 
 ### In the General tab
 
-Each chat has these switches at the top of its **General** tab, under **Permissions**. The top of its **Context** tab
-sums them up in one line, such as "Sandboxed · writes in work folder + 2 folders · network asks"; **Change…** opens
-them.
+The top of a chat's **General** tab, under **Permissions**, has the same profile picker as the message box's chip, a
+line saying what the profile lets agents do, such as "Sandboxed · writes in work folder · commands ask", and **Edit
+profiles in Settings**. A worker with no switches of its own follows its space's profile and says **From** its space.
+The top of the **Context** tab sums permissions up in the same kind of line; **Change…** opens General with the picker
+focused. The sidebar doesn't list the switches one by one any more: they're set by profiles, and their defaults in
+**Settings → Permissions**.
 
-Each switch is **On** or **Off**, and shows what the chat actually gets. Until you change it, it follows **Settings →
-Permissions**, or for a worker, its space; a worker's row says **From** its space when the space sets it. Picking the
-other value sets it for that chat only, and the row says **Set here**. Picking the value it would get anyway follows
-Settings or the space again. **Use Settings for all** (for a worker, **Use** its space's **for all**) makes every row
-set here follow again, with an **Undo**. The **More** fold says how many of its switches are on or set here.
+### The switches
+
+Each profile, and Settings' defaults, set these:
 
 | Switch | On means |
 |---|---|
@@ -107,15 +108,15 @@ set here follow again, with an **Undo**. The **More** fold says how many of its 
 | **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
 | **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
-| **Let commands use .env files without asking** | Under **More** in a chat, **Advanced** in Settings. Sandboxed commands may read and edit a project's `.env` files. |
-| **Fetch web pages without asking** | Under **More** in a chat, **Advanced** in Settings. Agents read web pages and search without asking. |
+| **Let commands use .env files without asking** | Under **Advanced** in Settings. Sandboxed commands may read and edit a project's `.env` files. |
+| **Fetch web pages without asking** | Under **Advanced** in Settings. Agents read web pages and search without asking. |
 | **Allow all** | In its own group, **Skip every check**, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
 
 Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches are folded away and
 kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
 
 The header's amber chips, **Allow all** and **Edits anywhere** (or **Not sandboxed**), are buttons: each opens the
-**General** tab with its switch's row highlighted and focused.
+**General** tab with its Permissions highlighted and the profile picker focused.
 
 ## Read-only turns
 
@@ -126,8 +127,8 @@ every engine, by the sandbox and by Kothar's answers, until you approve the plan
 
 **Allowed SSH hosts** let `ssh`, `scp` and `rsync` to servers you trust (with the key you name) run without asking.
 
-- Set them in **Settings → Permissions → Advanced** for all spaces, or in a space's **General** tab, under
-  **Permissions**, for that space. A space trusts both lists together.
+- Set them in **Settings → Permissions → Advanced** for all spaces, or in a profile in **Settings → Permissions →
+  Profiles**, for the spaces on it. A space trusts both lists together.
 - A card for a command that reaches an SSH server offers **Always allow &lt;host&gt;**, for this space or for all
   spaces. It approves the command and adds the server to that list.
 
