@@ -381,8 +381,8 @@ export function createPlanExtension(): Extension {
         : {
             type: 'empty',
             title: 'No plan yet',
-            text: 'Ask for a change with Plan first on, and the agent proposes a plan for you to approve.',
-            action: { type: 'button', label: 'Use Plan first', action: { name: 'planFirst' }, hint: 'Turns on Plan first in the message box' },
+            // The Mode menu is the one switch for a mode: the empty state points to it instead of being a second one.
+            text: 'Pick Plan first in the message box’s Mode menu, then ask for a change: the agent proposes a plan for you to approve.',
           }
     }
     const back = choosing.get(owner)
@@ -655,10 +655,6 @@ export function createPlanExtension(): Extension {
   const onAction: NonNullable<ExtensionPanel['onAction']> = (action, chat, { host, values }) => {
     if (chat.worker) return
     const owner = chat.id
-    if (action.name === 'planFirst') {
-      host.setToggle(chat.id, TOGGLE, true)
-      return host.refresh(chat.id)
-    }
     if (action.name === 'approve') return approve(host, owner)
     if (action.name === 'cancel') return cancel(host, owner)
     if (action.name === 'edit') {
