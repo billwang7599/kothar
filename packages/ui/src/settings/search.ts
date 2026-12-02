@@ -80,8 +80,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: settingAnchor('notify', 'finished'), section: 'Notifications', label: 'Finished', text: 'notify done turn' },
   { page: 'general', anchor: settingAnchor('notify', 'errors'), section: 'Notifications', label: 'Errors', text: 'notify failed' },
   { page: 'general', anchor: ANCHORS.attachments, section: 'Work folder', label: 'Largest attachment', text: 'file size limit upload MB', advanced: true },
-  { page: 'general', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
-  { page: 'general', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
+  { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
+  { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   // Engines
   { page: 'engines', anchor: ANCHORS.getStarted, label: 'Get started', text: 'install sign in first space onboarding' },
   { page: 'engines', anchor: ANCHORS.accountRotation, section: 'Accounts', label: 'Account rotation', aliases: ['Usage limit'], text: 'switch account rotate limit reached usage' },
@@ -177,7 +177,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   for (const prompt of corePrompts) entries.push(promptEntry('agents', `prompt-kothar-${prompt.id}`, prompt))
   // As the Shortcuts list shows them: the desktop app's own only in the desktop app.
   for (const action of shortcutActions().filter((a) => !a.desktopOnly || !!window.kothar)) {
-    entries.push({ page: 'general', anchor: settingAnchor('shortcut', action.id), section: 'Shortcuts', label: action.label, text: 'shortcut keys' })
+    entries.push({ page: 'shortcuts', anchor: settingAnchor('shortcut', action.id), section: 'Shortcuts', label: action.label, text: 'shortcut keys' })
   }
   for (const extension of extensions) {
     if (extension.community && !communityExtensions) continue
