@@ -257,7 +257,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     known.set(path, list.slice(-KNOWN_VERSIONS))
   }
   let hostOf: ExtensionHost | undefined
-  // A global note changed: every chat's popup. A space's: the space's and its workers'.
+  // A global note changed: every chat's popup. A space's: the space's and its subagents'.
   const watcher = noteWatcher((owner) => {
     const host = hostOf
     if (!host) return
@@ -900,7 +900,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       {
         name: 'delete_note',
         description:
-          'Deletes one of the user’s notes, by name, only when the user asks. Reaches this space’s notes (a worker ' +
+          'Deletes one of the user’s notes, by name, only when the user asks. Reaches this space’s notes (a subagent ' +
           'deletes from its space) and global ones, which go from every space. The name must be the note’s exact name ' +
           '(letter case aside). scope ("space" or "global") picks one when both have a note of that name.',
         inputSchema: {
@@ -1196,7 +1196,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               await host.reveal(dir)
               return
             }
-            // The note joins the space's context files, as the user adding it in Context does; a worker's space too.
+            // The note joins the space's context files, as the user adding it in Context does; a subagent's space too.
             case 'context':
               host.addContextFile(chat.id, noteOf(action.value).path)
               return

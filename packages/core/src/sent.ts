@@ -131,7 +131,7 @@ function promptSection(
       editable: prompts.length > 0,
     }
   }
-  if (part.kind === 'report') return { source: 'core', part: 'prompt', label: 'A worker’s report', text: part.text }
+  if (part.kind === 'report') return { source: 'core', part: 'prompt', label: 'A subagent’s report', text: part.text }
   if (part.kind === 'kothar') return { source: 'core', part: 'prompt', label: 'From Kothar, carrying on the turn', text: part.text }
   const images = input.images ? `, with ${input.images} image${input.images === 1 ? '' : 's'} sent alongside` : ''
   return {

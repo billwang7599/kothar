@@ -271,12 +271,12 @@ function SetupForm({ draft, taken, engines, extensions, connected, saving, refus
       </div>
       <div className="flex items-center justify-between gap-8">
         <span className="flex flex-col gap-2">
-          <span className={workers ? '' : 'text-muted'}>Agents start workers</span>
+          <span className={workers ? '' : 'text-muted'}>Agents start subagents</span>
           <span className="text-xs text-muted">
-            Off: this setup's chats can't start workers themselves. Extensions can still start workers for their own work.
+            Off: this setup's chats can't start subagents themselves. Extensions can still start subagents for their own work.
           </span>
         </span>
-        <Switch label="Agents start workers in this setup" checked={workers} disabled={!connected} onChange={setWorkers} />
+        <Switch label="Agents start subagents in this setup" checked={workers} disabled={!connected} onChange={setWorkers} />
       </div>
       {listed.length > 0 && (
         <fieldset className="flex flex-col gap-4">

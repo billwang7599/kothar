@@ -23,7 +23,7 @@ The built-in extensions today:
 |---|---|---|
 | Home | Yes | A pinned chat beside your spaces, your personal assistant. It can see every space and make new ones. |
 | Memory Tree | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Pinned** list (Context tab) holds messages you pin and rules the agent pins, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
-| Workers | Yes | Leads can hand a task to a worker chat, which reports back when it ends. |
+| Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Yes | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
 | Browser | Yes | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a blue tab group per space, its tabs opened in the background. Until the extension is connected, an agent's browser calls fail and say so. When a page needs you (a sign-in, a CAPTCHA, a payment), or the agent wants to show you something, its tab comes to the front and the agent carries on when you click Done. See [Browser: your own Chrome](#browser-your-own-chrome). |
 | Git | Yes | A Changes tab for spaces with git folders: one row per checkout with its branch, pull request and how much changed, opening a large view of its files and diffs, kept current while agents work. |
@@ -34,7 +34,7 @@ The built-in extensions today:
 | Reconnect | Yes | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
 | Skills | Yes | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. You see, write, edit, turn on or off and import them in the Marketplace's **Skills** tab: from a folder, a .zip or .skill file or a GitHub link. You can also **link** a folder, such as Claude Code's `~/.claude/skills`: its skills are used where they are, read again for each message, so changes made there reach agents with no import, on every engine. Kothar keeps no copy and never changes its files; **Make a Kothar copy** copies one to edit. A name in more than one place goes to your Kothar skill first, then linked folders in the order you linked them; the others show as **Shadowed**. Skills from GitHub start off, so you can read them first. The tab also lists any that agents can't use as **Invalid**, with why, to fix or delete. Its page in Settings only counts them, shows their folder and any linked folders, and has **Open Skills**. Type `/` at the start of a message to pick a skill that's on: the list filters as you type, ↑ and ↓ move, Enter or Tab picks it, and Esc closes it. On send, the skill's `SKILL.md` goes to the agent with your message, the same on every engine. `/` followed by anything else, such as `/usr/bin`, is sent as you typed it. |
 | Inspector | Yes | A folded **What was sent** row under each of your messages: everything Kothar handed the engine for that turn, labelled. Its **Activity** tab lists what Kothar and extensions did on their own. Its page in Settings sets how many turns each chat keeps. See [Inspector](#inspector). |
-| Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, workers search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
+| Deep Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Deep research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, subagents search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
 | MCP servers | Yes | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in the **Tools** tab; its page in Settings lists your servers; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory Tree keeps its summaries, and cleaning up
@@ -54,7 +54,7 @@ a copy button and **Show in Finder**, and how much disk each mode's summaries ta
 - **Turning Memory Tree off deletes nothing.** Chats then see only their latest messages. Turned on again, Memory Tree carries on
   where it stopped.
 - **Deleting a chat deletes its summaries** with it.
-- **Delete summaries**, on Memory Tree's page, deletes one mode's files from every chat, workers' and Home's included. It
+- **Delete summaries**, on Memory Tree's page, deletes one mode's files from every chat, subagents' and Home's included. It
   works only for a mode that isn't in use, or for either while Memory Tree is off, and asks first. Chat logs stay. If you
   switch back to that mode later, Kothar writes the summaries again with model calls on your own logins.
 
@@ -101,7 +101,7 @@ component, an SVG, a Mermaid diagram, a Markdown document or a code file. Ask fo
 up the settings page") and the agent makes it with a tool instead of pasting it into its reply.
 
 - **Beside the chat:** when an agent makes or updates an artifact, it opens in a panel beside the chat, and a card in
-  the chat opens it again. It shows only this space's artifacts (a worker's are its space's); **← This space** goes to
+  the chat opens it again. It shows only this space's artifacts (a subagent's are its space's); **← This space** goes to
   their list, searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
   General → Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
@@ -131,7 +131,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   Settings → Extensions → Artifacts switches this to **When useful**, where agents make one whenever you'd want something
   to look at, run or keep. Extensions that save into Artifacts for you, such as Deep Research's reports, aren't affected.
   Agents use `create_artifact`, `update_artifact`, `list_artifacts` and `read_artifact`, which see only their own
-  space's; a worker shares its space's artifacts.
+  space's; a subagent shares its space's artifacts.
 
 ### Inspector
 
@@ -156,7 +156,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   the same way. Kothar core's own text is shown but can't be edited, since it carries the safety rules (such as where
   agents may write). An extension's text it doesn't name as a prompt shows **(not editable)**. Every built-in
   extension names all of its hidden text as prompts, including what it sends models outside your turn (Memory's
-  summarizer, Deep Research's planner, workers and writer), so its page lists all of it.
+  summarizer, Deep Research's planner, subagents and writer), so its page lists all of it.
 - **Where it's kept:** in each chat's folder, so it goes when the chat is deleted. Each chat keeps its latest 30 turns
   (Settings → Extensions → Inspector → Turns to keep), and text that repeats from turn to turn, such as the instructions, is stored
   once.
@@ -168,12 +168,12 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
     asking), a folder mode, the sandbox, a read-only turn, an extension's policy, or you.
   - **How extensions changed a turn**: made it read only (with the reason the agent is told), ran it on another model
     list, a composer mode that was on, or rewrote your message (before and after).
-  - **Workers and tools**: chats an extension started (such as Deep Research's quiet workers), messages it sent them,
+  - **Subagents and tools**: chats an extension started (such as Deep Research's quiet subagents), messages it sent them,
     and tools it called.
   - **Carrying on**: Reconnect and Account rotation carrying a turn on (with what was sent), account switches, and
     Browser launches and hand-offs.
 
-  **This chat**, **Whole space** (with its workers, labelled with where each happened) and **Not tied to a chat** (model
+  **This chat**, **Whole space** (with its subagents, labelled with where each happened) and **Not tied to a chat** (model
   calls and account switches no chat asked for) pick what's listed; the kind buttons filter it. It's kept the same way
   as what was sent: in the chat's folder, for the same number of turns, each long text stored once. The tab draws only
   while it's open.
@@ -193,9 +193,9 @@ Deep Research answers a question from many web sources and writes a report with 
 - **The plan:** first it drafts 3 to 8 sub-questions and the kinds of sources to check, and waits: **Start**, **Edit**
   (change the sub-questions in its card in the chat) or **Cancel**. Nothing is searched until you start. Turn off **Ask
   before starting research** in **Settings → Extensions → Deep Research** to skip this.
-- **The research:** each sub-question goes to a worker, listed under the space while it runs, on your **Searching**
+- **The research:** each sub-question goes to a subagent, listed under the space while it runs, on your **Searching**
   models (Settings → Engines → Models, a list Deep Research adds) unless you pick another list. Planning models are used only
-  while Plan is on, since that list is Plan's. Workers use web search and fetch first, and a browser only
+  while Plan is on, since that list is Plan's. Subagents use web search and fetch first, and a browser only
   when a page needs one. Each returns findings: a claim, the exact quote that supports it, and the page. Kothar then
   fetches each page itself and keeps a finding only if the quote is on it. A review step then looks for gaps and
   contradictions and runs one or two more rounds (Standard and Thorough).
@@ -217,8 +217,8 @@ Deep Research answers a question from many web sources and writes a report with 
   report** opens it beside the chat; **⋯** shows the evidence (every finding, kept or dropped, with its quote) or
   deletes it. A failed or stopped one has **Run again**, which researches the same question at the same depth with a
   card of its own (its row in Research has it too); when the error names a place in Settings, a link opens it.
-- **Limits:** depth sets how far it goes: Quick (about 3 sub-questions, up to 4 workers and 12 sources), Standard (4 to 6,
-  10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Workers per research** and **Sources per
+- **Limits:** depth sets how far it goes: Quick (about 3 sub-questions, up to 4 subagents and 12 sources), Standard (4 to 6,
+  10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Subagents per research** and **Sources per
   research** in its settings lower those limits for every depth (left empty, each depth keeps its own; a number above a
   depth's limit changes nothing for it). Reaching a cap ends the research with a partial report.
 - **Files:** each run's plan, findings and sources are in `<main folder>/extensions/deep-research/runs/<space id>/`, so
@@ -230,7 +230,7 @@ Deep Research answers a question from many web sources and writes a report with 
 Engines retry short drops on their own. When a drop lasts longer, the turn ends with an error, and Reconnect takes over:
 
 - The chat shows **waiting**, with a bar above the composer that says when it checks again and when it gives up, such
-  as "Offline. Checking again in 40 s (gives up at 6:30 PM)". A worker's bar shows in its space too, and the worker
+  as "Offline. Checking again in 40 s (gives up at 6:30 PM)". A subagent's bar shows in its space too, and the subagent
   doesn't report to its lead yet.
 - Kothar checks whether the engine's API answers after 5 seconds, then twice as long each time, up to every 5 minutes.
   Once it answers, the chat continues the turn where it stopped, with its memory.

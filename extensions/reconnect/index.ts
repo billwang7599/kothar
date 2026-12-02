@@ -93,7 +93,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       text: waitText(wait.reason, delay, wait.since + wait.maxWaitMs),
       buttons: [
         { id: 'now', label: 'Try now', primary: true },
-        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is. A worker reports the error to its lead.' },
+        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is. A subagent reports the error to its lead.' },
       ],
     })
 
@@ -160,7 +160,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     name: 'Reconnect',
     description:
       'When a turn ends because the connection dropped or the engine’s service was unavailable, wait for it to come ' +
-      'back and continue the turn where it stopped. Works for spaces, workers and Home.',
+      'back and continue the turn where it stopped. Works for spaces, subagents and Home.',
     enabledByDefault: true,
     prompts: [{ id: 'continue', label: 'Sent to carry on once the connection is back', text: CONTINUE_PROMPT, where: 'message' }],
     settings: [

@@ -39,7 +39,7 @@ const PAGES = [
   {
     id: 'agents',
     title: 'Agents',
-    intro: 'Workers and the models they use, saved setups, and what agents are told.',
+    intro: 'Subagents and the models they use, saved setups, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
   },
   {

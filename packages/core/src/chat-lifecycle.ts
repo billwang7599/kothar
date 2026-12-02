@@ -92,7 +92,7 @@ export type ChatLifecycleDeps = {
 // Why a worker Kothar's quit or crash cut off reported early, in its report to its lead.
 export const CUT_OFF_BY_RESTART =
   'Kothar quit or restarted while it worked, so it was cut off. Its chat is kept: send it a message with send_message ' +
-  'to carry on where it stopped, or start a new worker.'
+  'to carry on where it stopped, or start a new subagent.'
 
 export const checkName = (name: unknown) => {
   const trimmed = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
@@ -223,7 +223,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (parent) deps.checkActive(parent)
     // An agent's worker can't start workers itself (spawn_worker isn't offered to it), but an extension it uses can,
     // one level down, so research it runs doesn't wait for the slot its own worker holds. No deeper.
-    if (parent?.info.worker && deps.parentOf(parent)?.info.worker) throw new Error("A worker's worker cannot start chats")
+    if (parent?.info.worker && deps.parentOf(parent)?.info.worker) throw new Error("A subagent's subagent cannot start chats")
     const folders = [...new Set((spec.folders ?? []).map((path) => checkPath(path, 'folders', deps.home)))]
     const files = [...new Set((spec.files ?? []).map((path) => checkPath(path, 'files', deps.home)))]
     let id = randomBytes(4).toString('hex')

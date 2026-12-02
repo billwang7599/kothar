@@ -12,7 +12,7 @@ own space.
   one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
-  [workers](/docs/workers/).
+  [subagents](/docs/workers/).
 - Each space works in its own folder inside your work folder. Git folders are checked out there as worktrees, on a
   branch of their own, so your own checkout stays untouched.
 - Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
@@ -48,14 +48,14 @@ one for General, Context and the panels extensions add. Drag an icon to reorder 
 
 ## Inbox
 
-The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:
+The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every subagent:
 permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
 
 - Open it with the Inbox icon under Spaces in the sidebar, or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). Its
   badge, and its name for screen readers, say how many cards wait.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
-- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › worker**), how long
+- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long
   it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
   answers both.
 - **Open** goes to the card in its chat.
@@ -139,8 +139,8 @@ before it's attached. Pictures over 20 MB reach the agent as a file path rather 
 
 A **setup** is a saved choice for a kind of job: an engine and model with its thinking level, extensions to leave out,
 and extra instructions. Make setups in **Settings → Agents → Setups** and pick one for a space from the model menu in its message
-box: its **Setup** group lists **None** and each setup, says which is in use, and ends with **Edit setups…**. Workers
-use their space's setup, so a worker's menu has no Setup group.
+box: its **Setup** group lists **None** and each setup, says which is in use, and ends with **Edit setups…**. Subagents
+use their space's setup, so a subagent's menu has no Setup group.
 
 ## Home
 

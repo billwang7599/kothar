@@ -63,7 +63,7 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
     </Hint>
   )
   return (
-    <div role="group" aria-label={`Changes of worker ${branch.name}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm" data-worker-review>
+    <div role="group" aria-label={`Changes of subagent ${branch.name}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm" data-worker-review>
       <Hint text={where} align="start">
         <span className="text-muted">
           {plural(t.files, 'file')} changed{' '}

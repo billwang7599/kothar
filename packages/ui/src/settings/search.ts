@@ -70,7 +70,7 @@ export const engineToolAnchor = (engine: string, tool: string) => settingAnchor(
 // The settings every Kothar has, page by page. A function, as the modules it reads may still be loading when this one is.
 const fixedEntries = (): SettingEntry[] => [
   // General
-  { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and workers work folder path' },
+  { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and subagents work folder path' },
   { page: 'general', anchor: ANCHORS.editor, section: 'Work folder', label: 'Open files with', text: 'editor file links click vscode cursor command' },
   { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
   { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now download restart release' },
@@ -91,10 +91,10 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', aliases: ['Default model'], text: 'model list thinking level order' },
   { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore', advanced: true },
   // Agents
-  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Workers', label: 'Let agents start workers', aliases: ['Subagents'], text: 'spawn_worker subagents' },
-  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Workers', label: 'Own copy per worker', text: 'branch checkout git worktree' },
-  { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Workers', label: 'Max running per chat', aliases: ['Worker limit', 'Max workers'], text: 'workers limit parallel at once' },
-  { page: 'agents', anchor: ANCHORS.workerModels, section: 'Workers', label: 'Worker models', aliases: ['Default worker model', 'Default model for workers'], text: 'model workers use subagents list' },
+  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Subagents', label: 'Let agents start subagents', aliases: ['Subagents'], text: 'spawn_worker subagents' },
+  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own copy per subagent', text: 'branch checkout git worktree' },
+  { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Subagents', label: 'Max running per chat', aliases: ['Subagent limit', 'Max subagents'], text: 'subagents limit parallel at once' },
+  { page: 'agents', anchor: ANCHORS.workerModels, section: 'Subagents', label: 'Subagent models', aliases: ['Default subagent model', 'Default model for subagents'], text: 'model subagents use subagents list' },
   { page: 'agents', anchor: ANCHORS.setups, section: 'Setups', label: 'Setups', text: 'saved model thinking extensions instructions profile tune' },
   { page: 'agents', anchor: ANCHORS.context, section: 'Context', label: 'Context from above', text: 'context defaults inherited', advanced: true },
   ...CONTEXT_SECTIONS.map((section) => ({
@@ -106,7 +106,7 @@ const fixedEntries = (): SettingEntry[] => [
     advanced: true,
   })),
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },
-  { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start workers', text: 'workers prompt instructions', advanced: true },
+  { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start subagents', text: 'subagents prompt instructions', advanced: true },
   // Permissions
   { page: 'permissions', anchor: ANCHORS.profiles, section: 'Profiles', label: 'Profiles', aliases: ['Permission profiles', 'Always ask', 'Read only'], text: 'profile preset auto approve allow ask read only custom duplicate rename' },
   { page: 'permissions', anchor: ANCHORS.defaultProfile, section: 'Profiles', label: 'Default profile', aliases: ['Profile for new spaces'], text: 'default profile new space permissions make default' },
@@ -122,7 +122,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
   { page: 'appearance', anchor: ANCHORS.icons, label: 'Icons', aliases: ['Hide icons', 'Show icons', 'Sidebar icons'], text: 'icon row tabs launchers hide show sidebar panel' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
-  { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Worker reports unfolded', text: 'fold report' },
+  { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Subagent reports unfolded', text: 'fold report' },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the Context panel', text: 'file paths', advanced: true },
   // Extensions

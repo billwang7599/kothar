@@ -76,7 +76,7 @@ Things get pinned three ways:
 Messages you pin are yours: the cheap model never rewrites, folds or removes them.
 
 Each entry says who pinned it (**You** or **Agent**) and which message it came from, such as `#4812`. Sessions get
-Pinned right after the chat's own `AGENTS.md`, so your instructions come first and win if the two disagree. A worker
+Pinned right after the chat's own `AGENTS.md`, so your instructions come first and win if the two disagree. A subagent
 gets its lead's Pinned, then its own.
 
 The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
@@ -109,7 +109,7 @@ Agents get two memory tools:
 - `zoom` opens a summary line back up, down to a whole message.
 - `date` gives the date and time of a message.
 
-A worker can also read its lead's memory, as it was when the worker started.
+A subagent can also read its lead's memory, as it was when the subagent started.
 
 ## Forget something
 

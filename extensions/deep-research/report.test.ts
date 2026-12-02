@@ -45,7 +45,7 @@ describe('quotes', () => {
 })
 
 describe('findings', () => {
-  it('reads a worker’s tagged JSON, keeping only findings with a claim, a quote and a web URL', () => {
+  it('reads a subagent’s tagged JSON, keeping only findings with a claim, a quote and a web URL', () => {
     const reply = `Here you go\n<findings>${JSON.stringify({
       findings: [
         { claim: 'Air scatters blue', quote: 'air scatters short wavelengths', url: 'https://a.test/x#part', title: 'A' },
@@ -170,7 +170,7 @@ describe('plans and limits', () => {
     expect(planFromText('1. First\n- Second\n\n* Third')?.subQuestions).toEqual(['First', 'Second', 'Third'])
   })
 
-  it('caps workers and sources by the user’s settings, or by depth', () => {
+  it('caps subagents and sources by the user’s settings, or by depth', () => {
     expect(limitsFor('standard', { workers: 0, sources: 0 })).toEqual({ parallel: 3, workers: 10, sources: 30, rounds: 1 })
     expect(limitsFor('thorough', { workers: 2, sources: 5 })).toEqual({ parallel: 2, workers: 2, sources: 5, rounds: 2 })
   })
@@ -189,9 +189,9 @@ describe('plans and limits', () => {
   })
 
   it('shows the limits as the settings lower them in the depth buttons’ tooltips', () => {
-    expect(depthHint('thorough', { workers: 0, sources: 0 })).toBe('6 to 8 sub-questions, up to 20 workers and 60 sources')
-    expect(depthHint('thorough', { workers: 8, sources: 30 })).toBe('6 to 8 sub-questions, up to 8 workers and 30 sources')
-    expect(depthHint('quick', { workers: 8, sources: 30 })).toBe('3 sub-questions, up to 4 workers and 12 sources')
+    expect(depthHint('thorough', { workers: 0, sources: 0 })).toBe('6 to 8 sub-questions, up to 20 subagents and 60 sources')
+    expect(depthHint('thorough', { workers: 8, sources: 30 })).toBe('6 to 8 sub-questions, up to 8 subagents and 30 sources')
+    expect(depthHint('quick', { workers: 8, sources: 30 })).toBe('3 sub-questions, up to 4 subagents and 12 sources')
   })
 
   it('offers the limits as optional numbers: empty means each depth’s own, and old saved 0s stay valid', () => {

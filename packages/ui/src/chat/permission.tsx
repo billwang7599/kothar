@@ -80,7 +80,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
         <div id={leadId} className="text-body [overflow-wrap:anywhere]">
           {fromWorker && (
             <>
-              Worker <strong>{chat.name}</strong>:{' '}
+              Subagent <strong>{chat.name}</strong>:{' '}
             </>
           )}
           {permission.buttons ? (

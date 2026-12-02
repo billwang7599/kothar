@@ -933,7 +933,7 @@ export const engineName = (engine?: Pick<EngineInfo, 'id' | 'name'>) => engine?.
 export type ShownRole = { id: string; label: string; description?: string; extension?: string }
 const CORE_ROLE_ABOUT: Record<(typeof CORE_MODEL_ROLES)[number], string> = {
   chat: 'Chats you start.',
-  workers: 'Every worker no other list is for.',
+  workers: 'Every subagent no other list is for.',
 }
 export function modelRolesOf(extensions: readonly ExtensionInfo[] = []): ShownRole[] {
   return [

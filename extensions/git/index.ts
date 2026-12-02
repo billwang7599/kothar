@@ -191,7 +191,7 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
       folder: checkout.folder,
       path: checkout.path,
       checkout,
-      label: `${basename(checkout.folder)} · worker ${name}${state === 'working' ? '' : state === 'kept' ? ' (kept)' : ' (to review)'}`,
+      label: `${basename(checkout.folder)} · subagent ${name}${state === 'working' ? '' : state === 'kept' ? ' (kept)' : ' (to review)'}`,
       worker,
     }))
   const own = workers.filter((w) => w.worker === chatId)

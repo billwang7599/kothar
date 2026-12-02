@@ -34,7 +34,7 @@ export const PROFILES_HINT =
   `Pick a profile to see what it allows. A ${CHAT_NOUN.one} picks its own from the shield in its message box; editing ` +
   `a profile updates every ${CHAT_NOUN.one} on it.`
 export const BUILT_IN_HINT = 'Built in, so it never changes: changing a switch saves a copy named Custom and picks that.'
-const DEFAULT_HINT = `New ${CHAT_NOUN.many} start on it, and every ${CHAT_NOUN.one} and worker without switches of its own follows it.`
+const DEFAULT_HINT = `New ${CHAT_NOUN.many} start on it, and every ${CHAT_NOUN.one} and subagent without switches of its own follows it.`
 
 type Props = { workFolder: WorkFolder; connected: boolean; send: (m: ClientMessage) => void }
 
@@ -134,7 +134,7 @@ export function ProfilesSection({ workFolder, connected, send }: Props) {
   const setSwitch = (entry: Entry, name: PermissionSwitch, on: boolean) => {
     const apply = () => change(entry, { switches: { ...entry.switches, [name]: on } })
     if (name !== 'allowAll' || !on) return apply()
-    const scope = entry.id === defaultId ? `for every ${CHAT_NOUN.one} and worker` : `for every ${CHAT_NOUN.one} on ${entry.builtIn ? 'the copy' : entry.name}`
+    const scope = entry.id === defaultId ? `for every ${CHAT_NOUN.one} and subagent` : `for every ${CHAT_NOUN.one} on ${entry.builtIn ? 'the copy' : entry.name}`
     void setAllowAll(true, scope, apply)
   }
 
@@ -301,7 +301,7 @@ function ProfileDetail({ entry, custom, isDefault, connected, setSwitch, setHost
       <SettingRow
         id={ANCHORS.defaultProfile}
         name="Default"
-        description={isDefault ? <Hint text={DEFAULT_HINT}><span tabIndex={0}>New {CHAT_NOUN.many} and workers use this</span></Hint> : undefined}
+        description={isDefault ? <Hint text={DEFAULT_HINT}><span tabIndex={0}>New {CHAT_NOUN.many} and subagents use this</span></Hint> : undefined}
       >
         {!isDefault && (
           <Hint text={DEFAULT_HINT}>

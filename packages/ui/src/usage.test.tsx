@@ -33,7 +33,7 @@ describe('formatting', () => {
 })
 
 describe('usageFor', () => {
-  test('adds a space’s workers in, running and removed, and gives any other chat its own', () => {
+  test('adds a space’s subagents in, running and removed, and gives any other chat its own', () => {
     const chats = [
       chat('space', { usage: totals({ costUsd: 1 }), workersUsage: totals({ costUsd: 0.25 }) }),
       chat('w1', { parentId: 'space', usage: totals({ costUsd: 0.5 }) }),
@@ -86,7 +86,7 @@ describe('UsageTotal', () => {
     const tip = document.body.textContent ?? ''
     expect(tip).toContain('Usage engines reported')
     expect(tip).toContain('This chat$0.42')
-    expect(tip).toContain('Workers$0.08')
+    expect(tip).toContain('Subagents$0.08')
     expect(tip).toContain('Cache reads50k tokens')
     expect(tip).toContain('5 turns')
     expect(tip).toContain('1 without a cost')

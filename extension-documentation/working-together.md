@@ -2,7 +2,7 @@
 
 Most of the time, your extension never needs to know about another one. **The agent combines them.** Every tool an
 extension offers reaches every chat it's on for, on every engine, through Kothar's MCP server. So with Deep Research,
-Notes and workers all on, an agent can hand a research run to a worker, then save the report as a note, with no code
+Notes and subagents all on, an agent can hand a research run to a subagent, then save the report as a note, with no code
 linking the three.
 
 Kothar helps it along. Each session's instructions start with a short **What you can use** section, made from what the
@@ -23,21 +23,21 @@ the chat, so a community extension is listed exactly like a built-in one. Only e
 listed. The user can change the intro in **Settings → Agents → Advanced → Prompts**, and the Inspector shows the whole section under
 "What was sent".
 
-## Workers get your tools too
+## Subagents get your tools too
 
-A worker (a chat an agent starts with `spawn_worker`, or an extension with
-[`host.createChat({ parentId })`](reference/host.md#start-a-worker)) gets the same extension tools as the chat that
-started it, under the same switches: its space's setup and per-chat settings apply. The only thing a worker can't do
-is start workers itself. So "run this in a worker" works for any tool you write.
+A subagent (a chat an agent starts with `spawn_worker`, or an extension with
+[`host.createChat({ parentId })`](reference/host.md#start-a-subagent)) gets the same extension tools as the chat that
+started it, under the same switches: its space's setup and per-chat settings apply. The only thing a subagent can't do
+is start subagents itself. So "run this in a subagent" works for any tool you write.
 
-Leave a tool out of workers (`offered: (caller) => !caller.worker`) only when it makes no sense there, such as a tool
+Leave a tool out of subagents (`offered: (caller) => !caller.worker`) only when it makes no sense there, such as a tool
 that hands the user a plan to approve in their own chat. Built-in tools that do this today:
 
-| Tool | Extension | Why not in a worker |
+| Tool | Extension | Why not in a subagent |
 |---|---|---|
 | `submit_plan` | Plan | It hands the plan in to the user's own chat for approval. |
 | `create_chat` | Home | Only Home makes spaces. |
-| `deep_research` | Deep Research | Not to its own research workers: research doesn't nest. Any other worker can run it. |
+| `deep_research` | Deep Research | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
 
 ## Writing tools an agent can combine
 
@@ -48,11 +48,11 @@ seen your extension, with a dozen others beside it.
   `do_it` or your extension's name alone. Names are global across extensions: a clash leaves your tool out (Kothar logs
   why), so make yours specific.
 - **Start the description with what the tool does and returns**, in one sentence. Then when to use it, and when not
-  ("not for quick lookups"). Say how long it takes if it's slow, so the agent can hand it to a worker instead of
+  ("not for quick lookups"). Say how long it takes if it's slow, so the agent can hand it to a subagent instead of
   waiting.
 - **Say what the result is good for next:** "Returns the note's name, which read_note opens." A result another tool
   can take (a name, a path, an id) is what lets the agent chain them.
-- **Return paths, ids and short summaries**, not whole documents. A worker's report goes back to its lead as text; keep
+- **Return paths, ids and short summaries**, not whole documents. A subagent's report goes back to its lead as text; keep
   it short enough to pass on.
 - **Don't name other extensions' tools in your descriptions.** They may be off, renamed or replaced. Describe your
   tool's inputs and outputs, and let the agent find the rest in What you can use.
@@ -60,14 +60,14 @@ seen your extension, with a dozen others beside it.
   agent must always do or never do with them ("Ask before deleting a note").
 - **Make the first sentence of `description` say what the extension is for:** it's the line agents read in What you can
   use.
-- **Make tools safe to run from a worker:** a worker runs while the user talks with its lead, and nobody watches it.
-  Don't wait on the user in a worker's chat; use `host.requestPermission`, which reaches the user wherever they are.
+- **Make tools safe to run from a subagent:** a subagent runs while the user talks with its lead, and nobody watches it.
+  Don't wait on the user in a subagent's chat; use `host.requestPermission`, which reaches the user wherever they are.
 
 ## Rules
 
-1. **Shared building blocks are Kothar's.** Chats, workers, sessions, events, memory and permissions are core; reach
-   them through the host, and don't rebuild them in an extension (start a worker with
-   [`host.createChat({ parentId, task })`](reference/host.md#start-a-worker), not a worker system of your own).
+1. **Shared building blocks are Kothar's.** Chats, subagents, sessions, events, memory and permissions are core; reach
+   them through the host, and don't rebuild them in an extension (start a subagent with
+   [`host.createChat({ parentId, task })`](reference/host.md#start-a-subagent), not a subagent system of your own).
 2. **Let the agent combine extensions.** Give your extension clear tools (see above) rather than code that calls other
    extensions.
 3. **Use code dependencies only when your extension changes how another one looks or behaves.** See below.
@@ -108,7 +108,7 @@ The built-in extensions use it this way:
 | Processes | `background-shell` | Claude Code's `Monitor`, `TaskStop` |
 | Skills | `skills` | Claude Code's `Skill`, OpenCode's `skill` |
 | Plan | `plan-mode` | Claude Code's `EnterPlanMode`, `ExitPlanMode`; OpenCode's `plan_enter`, `plan_exit` |
-| (Workers, in Kothar itself) | `subagents` | Claude Code's `Agent`/`Task`, OpenCode's `task` |
+| (Subagents, in Kothar itself) | `subagents` | Claude Code's `Agent`/`Task`, OpenCode's `task` |
 
 Only replace what you really cover. If an engine tool gave the agent something yours doesn't (Monitor woke the agent
 when its command exited), add it first: that's why `start_process` takes `notify: 'exit'`.

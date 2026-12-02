@@ -12,8 +12,8 @@ All of these come from the extension API's types. The full source is
 | `id` | The chat's id. |
 | `name` | Its name. |
 | `engine` | The engine it runs on, such as `claude-code`, `pi`, `codex` or `opencode`. |
-| `parentId` | Set for a worker: the chat that started it. |
-| `worker` | `true` for a worker. |
+| `parentId` | Set for a subagent: the chat that started it. |
+| `worker` | `true` for a subagent. |
 
 `ChatDetail` is a `ChatSummary` plus:
 
@@ -23,11 +23,11 @@ All of these come from the extension API's types. The full source is
 | `status` | `idle`, `running`, `waiting` (on the user) or `stopping`. |
 | `archived` | Whether it's archived. |
 | `extension` | Set on an extension's own chat, such as Home: the extension's id. It says who owns the chat, not what it can do: don't check it for that. |
-| `keepsContext` | Whether the chat keeps context of its own: folders, files, its own `AGENTS.md` and a work folder. True for spaces and their workers, false for an extension's own chat (Home) and its workers. Check this before offering anything that needs a space. |
+| `keepsContext` | Whether the chat keeps context of its own: folders, files, its own `AGENTS.md` and a work folder. True for spaces and their subagents, false for an extension's own chat (Home) and its subagents. Check this before offering anything that needs a space. |
 | `folders` | The folders in its context. |
 | `files` | The files in its context. |
 | `createdAt` | When it was made (ISO time). |
-| `parentMessages` | Set for a worker: how many of its parent's messages there were when it started, so a memory extension can freeze its view of the parent there. |
+| `parentMessages` | Set for a subagent: how many of its parent's messages there were when it started, so a memory extension can freeze its view of the parent there. |
 
 A **space** is a chat with no `parentId` and no `extension`.
 
@@ -41,7 +41,7 @@ A **space** is a chat with no `parentId` and no `extension`.
 | `workDir` | The folder its agents work in. Absent until the space's first message picks one. |
 | `folders` | `{ path, git }[]`: its folders, and whether each is a git repository. |
 | `checkouts` | `{ folder, path, branch, from? }[]`: each git folder's checkout in the work folder. `path` and `branch` are the checkout's; `from` is the branch the folder was on when Kothar checked it out. |
-| `workerCheckouts?` | `{ folder, path, branch, from, worker, name, state }[]`: workers' own checkouts (Settings → Agents → Workers → Own copy per worker). `from` is the space's branch the worker's branch merges into; `worker` and `name` are the worker's id and name; `state` is `working`, or `review` / `kept` once it reported and its changes wait. Kothar makes and removes them; leave them out of any cleanup. |
+| `workerCheckouts?` | `{ folder, path, branch, from, worker, name, state }[]`: subagents' own checkouts (Settings → Agents → Subagents → Own copy per subagent). `from` is the space's branch the subagent's branch merges into; `worker` and `name` are the subagent's id and name; `state` is `working`, or `review` / `kept` once it reported and its changes wait. Kothar makes and removes them; leave them out of any cleanup. |
 
 ## Log entries
 
@@ -50,9 +50,9 @@ A **space** is a chat with no `parentId` and no `extension`.
 | `type` | Fields | What it is |
 |---|---|---|
 | `user.message` | `text`, `attachments?`, `midTurn?` | A message you sent. `midTurn` is set when it was sent while a turn ran and taken in by that turn. |
-| `worker.report` | `text`, `chatId`, `name`, `error?` | A worker's final reply, delivered to its lead. |
+| `worker.report` | `text`, `chatId`, `name`, `error?` | A subagent's final reply, delivered to its lead. |
 | `permission.resolved` | `requestId`, `allow`, `auto?` | A permission request was answered. `auto` is set when Kothar or an extension answered it. |
-| `permission.requested` | the engine event's fields, plus `sshHost?` and `buttons?` | As the engine sent it. `sshHost` (`{ host, key? }`) is set by Kothar when the command reaches one SSH server that its card can offer to always allow. `buttons` (`{ allow, deny, danger? }`) is set on Kothar's own cards that ask in their own words: `forget`'s Forget and Cancel, and a worker review's Merge, Squash or Discard and Cancel. `danger` marks a yes that can't be undone (Forget, Discard), drawn red; without it the yes is the card's primary button. |
+| `permission.requested` | the engine event's fields, plus `sshHost?` and `buttons?` | As the engine sent it. `sshHost` (`{ host, key? }`) is set by Kothar when the command reaches one SSH server that its card can offer to always allow. `buttons` (`{ allow, deny, danger? }`) is set on Kothar's own cards that ask in their own words: `forget`'s Forget and Cancel, and a subagent review's Merge, Squash or Discard and Cancel. `danger` marks a yes that can't be undone (Forget, Discard), drawn red; without it the yes is the card's primary button. |
 | `question.resolved` | `requestId`, `answers?` | An agent's question was answered, or declined if there are no answers. |
 | `extension.note` | `text`, `extension?`, `panel?` | A note from [`host.note`](host.md#notes). |
 | Any engine event | | Every [engine event](#engine-events) except streamed deltas and steering. Completed text is logged as `text.completed`. |
@@ -65,7 +65,7 @@ the entries a conversation is made of, numbered from 0 in log order. Every memor
 | `kind` | What it is |
 |---|---|
 | `user` | Your words. |
-| `work` | A report from a worker, or a message from another chat. |
+| `work` | A report from a subagent, or a message from another chat. |
 | `talk` | The agent's reply. |
 | `tool` | A tool call. |
 | `echo` | A tool call's output. |
@@ -106,7 +106,7 @@ What engines report their model calls used, in words every engine shares. A fiel
 | `Usage` | `inputTokens?` (input read fresh, without the cache), `outputTokens?` (thinking included), `cacheReadTokens?`, `cacheWriteTokens?`, `costUsd?`, `model?` |
 | `UsageRecord` | A `Usage` as Kothar saves it in the chat's `usage.jsonl`: plus `at`, `engine`, `source` (`'turn'` or `'complete'`), `chatId?`, `turn?` (the turn's id, as in `SentTurn`) and `extension?` (whose `host.complete` call it was) |
 | `UsageTotals` | `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `costUsd`, `turns`, `calls` (one-shot calls) and `unpriced` (reports with tokens but no cost) |
-| `ChatUsage` | `chat` (its own), `workers` (its workers', running and removed) and `space` (the whole space) |
+| `ChatUsage` | `chat` (its own), `workers` (its subagents', running and removed) and `space` (the whole space) |
 
 Which engines report what:
 

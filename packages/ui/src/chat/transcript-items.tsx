@@ -231,7 +231,7 @@ function ReportCard({ item, chatId, at, open, actions, review }: ReportProps) {
   )
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
   return (
-    <section aria-label={item.from === undefined ? `Report from worker ${item.name}` : `Report: ${item.name}`} className="flex flex-col gap-4 border-l-2 pl-12">
+    <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className="flex flex-col gap-4 border-l-2 pl-12">
       <div className="flex min-w-0 items-center gap-6 text-sm text-muted">
         <button
           type="button"
@@ -245,7 +245,7 @@ function ReportCard({ item, chatId, at, open, actions, review }: ReportProps) {
         </button>
         {/* Wraps instead of holding its width: a long name or error would otherwise push the chat sideways. */}
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {item.from === undefined ? <>Worker {name} reported</> : name}
+          {item.from === undefined ? <>Subagent {name} reported</> : name}
           {item.error && <span> · {item.from === undefined ? 'ended early' : 'failed'}: {item.error}</span>}
         </span>
         {actions}

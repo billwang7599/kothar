@@ -39,7 +39,7 @@ const WHAT: Record<string, string> = {
 }
 
 export const ENGINE_TOOLS_OFF =
-  "Engine tools are off: engines can't run commands, edit or read files themselves. Only Kothar's tools are available: its MCP tools, workers, extensions and MCP servers."
+  "Engine tools are off: engines can't run commands, edit or read files themselves. Only Kothar's tools are available: its MCP tools, subagents, extensions and MCP servers."
 
 type Send = (m: ClientMessage) => void
 type Props = {

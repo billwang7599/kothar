@@ -43,7 +43,7 @@ export const SECTIONS: Record<ContextSection, { label: string; about: string; in
   agents: {
     label: 'AGENTS.md',
     about: 'Instructions: the global ones first, then each chat’s from the top down',
-    inherited: 'The global AGENTS.md, and for a worker, its parent’s',
+    inherited: 'The global AGENTS.md, and for a subagent, its parent’s',
   },
   folders: {
     label: 'Folders',
@@ -64,7 +64,7 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
     label: 'Allow all',
     about:
       'On: no sandbox, and every request is approved without asking, logins and keys included, and so are merging or ' +
-      'discarding a worker’s changes and an agent’s forget. Only folders set to Read only stay read only. The other ' +
+      'discarding a subagent’s changes and an agent’s forget. Only folders set to Read only stay read only. The other ' +
       'switches are kept for when you turn it off. From the chat’s next message.',
     amberWhileOn: true,
   },
@@ -115,7 +115,7 @@ export const ALLOW_ALL_ON = 'No sandbox, and every request is approved without a
 export async function setAllowAll(enabled: boolean, scope: string, apply: (enabled: boolean) => void) {
   const body =
     'Agents run without the sandbox, and every request is approved without asking: logins and keys, merging or ' +
-    'discarding a worker’s changes, and forget. Only folders set to Read only stay read only.'
+    'discarding a subagent’s changes, and forget. Only folders set to Read only stay read only.'
   if (enabled && !(await confirm({ text: `Allow everything ${scope}?`, body, ok: 'Allow all', danger: true }))) return
   apply(enabled)
 }
@@ -130,7 +130,7 @@ const EMPTY_SECTION: Record<ContextSection, string> = {
 export const AGENTS_EMPTY = {
   global: 'Empty. Instructions here go to every agent, in every space.',
   own: 'Empty. Instructions here go to every agent in this space.',
-  worker: 'Empty. Instructions here go to this worker only.',
+  worker: 'Empty. Instructions here go to this subagent only.',
 }
 const GLOBAL_SOURCE = 'Global'
 /** What a chat's own items are labelled: a space's are the space's, a subagent's its own. */
@@ -155,7 +155,7 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
   readOnly: { label: 'Read only', about: 'Agents read this folder but never write in it.' },
 }
 export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
-const FOLDER_MODE_HINT ='A pick here is for this chat and the workers it starts. From the chat’s next message.'
+const FOLDER_MODE_HINT ='A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 const COLLAPSED_KEY = 'kothar.contextCollapsed'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
 
@@ -757,7 +757,7 @@ function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) 
 }
 
 const STEPS_LABEL = 'Thinking and tool calls'
-const REPORTS_LABEL = 'Worker reports'
+const REPORTS_LABEL = 'Subagent reports'
 function FoldPicker({ label, shown, choose }: { label: string; shown: boolean; choose: (shown: boolean) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8">

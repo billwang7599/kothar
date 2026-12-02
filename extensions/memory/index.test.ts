@@ -222,7 +222,7 @@ describe('Summary tree mode, saved by the user', () => {
     ])
   })
 
-  it("gives a worker its parent's view frozen at launch, with read-only zoom and date into it", async () => {
+  it("gives a subagent its parent's view frozen at launch, with read-only zoom and date into it", async () => {
     const t = await start({ mode: 'tree' })
     const chatId = t.space()
     const lead = t.send(chatId, 'Plan the release')
@@ -241,7 +241,7 @@ describe('Summary tree mode, saved by the user', () => {
     })
     expect(await t.tool(lead.options.kotharMcp!.token, 'zoom', { id: 0, parent: true })).toEqual({
       isError: true,
-      text: "Only a worker can read its parent chat's memory",
+      text: "Only a subagent can read its parent chat's memory",
     })
     first.end('Checked')
   })
@@ -275,7 +275,7 @@ describe('Memory extension off', () => {
     expect(on.options.instructions).toContain(MEMORY_INSTRUCTIONS)
   })
 
-  it("gives a worker its parent's latest messages frozen at launch, with no zoom", async () => {
+  it("gives a subagent its parent's latest messages frozen at launch, with no zoom", async () => {
     const t = await start({ mode: 'tree' })
     t.handle({ type: 'extension.setEnabled', extensionId: 'memory', enabled: false })
     const chatId = t.space()

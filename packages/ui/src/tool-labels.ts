@@ -32,14 +32,14 @@ const labeled = (label: string, detail?: string): ToolLabel => (detail === undef
 
 const LABELS: Record<string, Labeler> = {
   // Workers and other chats
-  spawn_worker: (a) => labeled('Started worker', text(a.task)),
+  spawn_worker: (a) => labeled('Started subagent', text(a.task)),
   send_message: (a, name) => labeled(`Sent message to ${name(String(a.chatId ?? ''))}`, text(a.text)),
   read_chat: (a, name) => labeled(`Read chat ${name(String(a.chatId ?? ''))}`),
   list_chats: () => labeled('Listed chats'),
   stop_chat: (a, name) => labeled(`Stopped ${name(String(a.chatId ?? ''))}`),
   review_worker: (a, name) => {
     const verb = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept' }[String(a.action)]
-    return labeled(`${verb ?? 'Reviewed'} worker ${name(String(a.workerId ?? ''))}`)
+    return labeled(`${verb ?? 'Reviewed'} subagent ${name(String(a.workerId ?? ''))}`)
   },
   create_chat: (a) => labeled('Created space', text(a.name)),
   // Memory

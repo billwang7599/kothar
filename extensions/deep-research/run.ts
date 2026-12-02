@@ -110,7 +110,7 @@ export const REVIEW_SCHEMA = {
 // The text of Deep Research's prompts (Settings → Extensions → Deep Research → Prompts), as sent unless the user edits
 // them. The workers' and the planner's, reviewer's and writer's go to models outside the chat's turn.
 export const TEXT = {
-  workerIntro: "You are a research worker for Kothar's Deep Research. Research one sub-question and report evidence. Don't write a report.",
+  workerIntro: "You are a research subagent for Kothar's Deep Research. Research one sub-question and report evidence. Don't write a report.",
   workerHow: [
     '- Use your web search and web fetch tools first. Use a browser only when a page can’t be read otherwise (it needs JavaScript). Don’t sign in to anything, fill in forms or buy anything.',
     '- Read the pages themselves, not only search snippets. Prefer primary and authoritative sources, and recent ones where it matters.',
@@ -125,7 +125,7 @@ export const TEXT = {
   ].join('\n'),
   plan:
     'You plan research. Split the question into independent sub-questions that can each be researched on the web by a ' +
-    'separate worker, and together answer it. Name the kinds of sources worth checking (such as official documentation, ' +
+    'separate subagent, and together answer it. Name the kinds of sources worth checking (such as official documentation, ' +
     'peer-reviewed papers, government statistics, reputable news). Answer with JSON only.',
   review:
     'You review research in progress. Name what the question still needs: sub-questions nobody answered well, and claims ' +
@@ -280,7 +280,7 @@ export function openResearch(ports: Ports) {
       const sub = queue.shift()
       if (sub === undefined || entry.stopped) return
       if (run.workers.length >= run.limits.workers) {
-        run.partial ??= `It reached its budget of ${run.limits.workers} workers.`
+        run.partial ??= `It reached its budget of ${run.limits.workers} subagents.`
         queue.length = 0
         return
       }

@@ -18,10 +18,10 @@ steps, each with a screenshot of what you'll see.
 |---|---|
 | **Engine** | A coding agent Kothar drives: Claude Code, Codex, OpenCode, pi or an ACP agent. |
 | **Space** | A named chat with its own folders, files and `AGENTS.md`. Most work happens in a space. |
-| **Chat** | A conversation. Each space is a chat, and so are Home and workers. Chats never run out and survive restarts. |
+| **Chat** | A conversation. Each space is a chat, and so are Home and subagents. Chats never run out and survive restarts. |
 | **Home** | Your personal assistant: one chat that sees every space and can make new ones. |
-| **Lead** | The agent behind a space. It does small tasks itself and hands bigger ones to workers. |
-| **Worker** | A chat an agent starts to handle one task beside it. Its report comes back to the agent that started it. |
+| **Lead** | The agent behind a space. It does small tasks itself and hands bigger ones to subagents. |
+| **Subagent** | A chat an agent starts to handle one task beside it. Its report comes back to the agent that started it. |
 | **Worktree** | A git checkout of its own, on its own branch, in your work folder. Agents work in one, so your own checkout stays untouched. |
 | **Setup** | A saved model, thinking level, extensions and instructions for a kind of job. Pick one for a space from the model menu in its message box. |
 | **MCP** | The [Model Context Protocol](https://modelcontextprotocol.io): how agents reach outside tools and services, such as GitHub or Linear, through an MCP server. |
