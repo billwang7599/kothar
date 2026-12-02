@@ -80,6 +80,9 @@ messages are saved and sent when Kothar starts again.
 - Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
   the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).
 - **Stop** asks the engine to stop.
+- The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only** or **Allow
+  all**. **Shift+Tab** in the message box switches between Always ask and Read only. See
+  [From the message box](/docs/permissions/#from-the-message-box).
 
 ## Reading the chat
 

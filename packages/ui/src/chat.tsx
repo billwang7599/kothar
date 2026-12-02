@@ -779,6 +779,7 @@ export function Chat(props: ChatProps) {
               submit={submit}
               interrupt={interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
+              permissions={{ above: line.slice(1), workFolder }}
               send={send}
             />
           )}

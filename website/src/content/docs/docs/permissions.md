@@ -52,6 +52,28 @@ project out to let agents write."
 
 ## Switches
 
+### From the message box
+
+The shield chip beside the model and thinking level in the message box shows the chat's permission profile. Click it
+to pick one for this chat only, from its next message:
+
+| Profile | What it sets |
+|---|---|
+| **Always ask** | Every switch off: commands, reads outside the work folder and web pages all ask you first. Sandboxed. |
+| **Read only** | Reads, searches and web pages run without asking. Commands, MCP tools and edits outside the work folder ask. Sandboxed. |
+| **Allow all** | The same as the switch below, and it asks you first the same way. The chip turns amber. |
+
+A profile is only a set of the switches below; picking one sets them as the General tab would and never changes
+Settings. When a chat's switches match no profile, as an older chat's do, the chip says **Custom**, and nothing about
+the chat changes until you pick a profile. **Every switch…** opens the chat's switches in its **General** tab.
+
+**Shift+Tab** in the message box switches between Always ask and Read only, never into Allow all. On a list line it
+still outdents the line, and while a card waits for your answer it still leaves the box to reach the card. In a narrow
+message box the chip shows only its shield. Some engines, such as pi, never ask before running a tool; for them only the
+sandbox and Allow all make a difference.
+
+### In the General tab
+
 Each chat has these switches at the top of its **General** tab, under **Permissions**. The top of its **Context** tab
 sums them up in one line, such as "Sandboxed · writes in work folder + 2 folders · network asks"; **Change…** opens
 them.

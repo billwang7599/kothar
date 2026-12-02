@@ -2,7 +2,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { AnimatePresence, m } from 'motion/react'
-import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel } from '@kothar/core/shared'
+import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint, MOTION, Select } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
@@ -12,6 +12,7 @@ import { FILE_CHIP, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
+import { cycleProfile, PermissionChip } from './permission-chip.tsx'
 import { withQuote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } from './slash-skills.tsx'
@@ -89,6 +90,8 @@ type ComposerProps = {
   /** Extensions' modes for this chat, in the mode picker beside the thinking level. */
   toggles?: readonly ComposerToggleInfo[]
   send?: (m: ClientMessage) => void
+  /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
+  permissions?: { above: ChatView[]; workFolder: WorkFolder }
   /** Set to a function that puts text selected in the transcript into the box as a quote (chat/quote.tsx). */
   quoteRef?: RefObject<((text: string) => void) | null>
 }
@@ -224,9 +227,18 @@ export function Composer(props: ComposerProps) {
                 const box = e.currentTarget
                 const { value, selectionStart, selectionEnd } = box
                 const edit = e.key === 'Tab' ? indentList(value, selectionStart, selectionEnd, e.shiftKey) : continueList(value, selectionStart, selectionEnd)
-                if (!edit) return
+                if (edit) {
+                  e.preventDefault()
+                  applyEdit(box, edit)
+                  return
+                }
+              }
+              // Shift+Tab off a list line switches the chat between Always ask and Read only. While a card waits for an
+              // answer, it still leaves the box backwards, which reaches the card (as the wiki says).
+              const waits = chat.status === 'waiting' || questionWaits
+              if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !waits && props.permissions && props.send && connected && !archived) {
                 e.preventDefault()
-                applyEdit(box, edit)
+                cycleProfile({ chat, ...props.permissions, send: props.send })
                 return
               }
               if (e.key !== 'Enter' || e.shiftKey) return
@@ -296,6 +308,15 @@ export function Composer(props: ComposerProps) {
                 disabled={!canChange}
                 options={menu.levels.map((l) => ({ value: l, label: THINKING_LABELS[l] }))}
                 onChange={(thinking) => setModel(menu.value, thinking as ThinkingLevel)}
+              />
+            )}
+            {props.permissions && props.send && (
+              <PermissionChip
+                chat={chat}
+                above={props.permissions.above}
+                workFolder={props.permissions.workFolder}
+                disabled={!connected || archived}
+                send={props.send}
               />
             )}
             {props.toggles && props.send && (
