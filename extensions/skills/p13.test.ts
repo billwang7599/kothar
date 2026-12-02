@@ -38,30 +38,49 @@ function page() {
     root: join(dir, 'skills'),
     render: () => skills.render(context),
     addPane: () => extension.marketplace!.render(ADD_ITEM, context),
+    items: () => extension.marketplace!.items([], context),
+    pane: (item: string) => extension.marketplace!.render(item, context),
+    marketAct: (item: string, name: string, value?: string) => extension.marketplace!.onAction!({ name, value }, item, context),
+    uninstall: (item: string) => extension.marketplace!.uninstall!(item, context),
     act: (name: string, value?: string) => skills.onAction!({ name, value }, context),
   }
 }
 
 const viewsIn = (view: ExtensionView): ExtensionView[] => [view, ...('children' in view ? view.children.flatMap(viewsIn) : [])]
 
-it('counts skills, and lists only an invalid one, with its error and an Invalid badge, and deletes it', async () => {
+it('Settings only counts skills and shows their folder; invalid ones are in the Skills tab', () => {
   const p = page()
   write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   write(join(p.root, 'changelog-style', 'SKILL.md'), skillMd('changelog-style'))
   write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
   const views = viewsIn(p.render())
   expect(views.find((v) => v.type === 'text')).toMatchObject({ text: '1 skill, 1 on, 2 invalid' })
-  const cards = views.filter((v) => v.type === 'card')
-  expect(cards.map((c) => c.type === 'card' && [c.title, c.badges?.map((b) => b.text)])).toEqual([
-    ['changelog-style', ['Invalid']],
-    ['pdf-forms', ['Invalid']],
-  ])
-  const texts = views.flatMap((v) => (v.type === 'text' ? [v.text] : []))
-  expect(texts).toContain("Agents don't see it: its SKILL.md has no description. Fix its SKILL.md, or delete it.")
-  expect(texts).toContain("Agents don't see it: it has no SKILL.md. Fix its SKILL.md, or delete it.")
+  expect(views.filter((v) => v.type === 'card')).toEqual([])
+  expect(views.flatMap((v) => (v.type === 'text' && v.mono ? [v.text] : []))).toHaveLength(1)
+})
 
-  await p.act('delete', 'pdf-forms')
+it("lists an invalid skill in the Skills tab as installed, with its error and an Invalid badge, and deletes it there", async () => {
+  const p = page()
+  write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
+  write(join(p.root, 'changelog-style', 'SKILL.md'), skillMd('changelog-style'))
+  write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
+  const mine = p.items().filter((item) => item.installed)
+  expect(mine.map((item) => [item.id, item.badge?.text, item.error])).toEqual([
+    ['release-notes', 'On', undefined],
+    ['changelog-style', 'Invalid', "Agents don't see it: its SKILL.md has no description. Fix its SKILL.md, or delete it."],
+    ['pdf-forms', 'Invalid', "Agents don't see it: it has no SKILL.md. Fix its SKILL.md, or delete it."],
+  ])
+  // Its pane: its folder and Delete, which asks first.
+  const pane = viewsIn(await p.pane('pdf-forms'))
+  expect(pane.find((v) => v.type === 'card')).toMatchObject({ title: 'pdf-forms', badges: [{ text: 'Invalid' }] })
+  expect(pane.find((v) => v.type === 'button' && v.label === 'Delete')).toMatchObject({ action: { name: 'delete', value: 'pdf-forms' }, confirm: { ok: 'Delete' } })
+
+  await p.marketAct('pdf-forms', 'delete', 'pdf-forms')
   expect(existsSync(join(p.root, 'pdf-forms'))).toBe(false)
+  // The Marketplace's own Uninstall removes one too.
+  await p.uninstall('changelog-style')
+  expect(existsSync(join(p.root, 'changelog-style'))).toBe(false)
+  expect(p.items().filter((item) => item.installed).map((item) => item.id)).toEqual(['release-notes'])
   await expect(p.act('delete', '..')).rejects.toThrow('There is no skill named ..')
 })
 

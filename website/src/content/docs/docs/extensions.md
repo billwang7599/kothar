@@ -67,13 +67,13 @@ under **Available**.
 ### Skills
 
 The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** only counts them, shows
-their folder, lists any agents can't use (marked **Invalid**, with why and **Delete**), and has an **Open Skills**
-button that takes you to the tab.
+their folder, and has an **Open Skills** button that takes you to the tab.
 
 - **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
   `SKILL.md`, see where it came from and its folder (**Show in Finder**), and to **Edit**, **Turn off** or
   **Delete** it. **Edit** changes its description and instructions in place; the rest of its `SKILL.md` stays as it
-  was. Skills are the same in every space.
+  was. Skills are the same in every space. A skill agents can't use, such as one whose `SKILL.md` has no description,
+  is marked **Invalid** and says why in red; pick it to see its folder, then fix its `SKILL.md` or **Delete** it.
 - **Available** is a small catalog of well-known skills (PDF, Word, spreadsheets, slides, web app testing, debugging
   and others), each from its author's GitHub repo under an open licence. Picking one shows its `SKILL.md` and licence
   before you click **Install**, and it starts on once installed. Nothing is downloaded until you open one.

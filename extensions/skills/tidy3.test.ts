@@ -54,10 +54,11 @@ it('shows the library and each skill folder from ~, with the full path on hover 
   write(join(p.root, 'release-notes', 'SKILL.md'), '---\nname: release-notes\ndescription: Writes release notes\n---\n\nBody\n')
   write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
   const mono = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'text' && v.mono ? [v] : []))
-  // Settings: the library and any invalid skill; a skill's own folder is in its Skills tab pane.
+  // Settings: the library; each skill's own folder, invalid ones too, is in its Skills tab pane.
   const texts = mono(p.render())
-  expect(texts.map((t) => t.text)).toEqual(['~/Library/Kothar/extensions/skills/skills', '~/Library/Kothar/extensions/skills/skills/pdf-forms'])
-  expect(texts.map((t) => t.hint)).toEqual([p.root, join(p.root, 'pdf-forms')])
+  expect(texts.map((t) => t.text)).toEqual(['~/Library/Kothar/extensions/skills/skills'])
+  expect(texts.map((t) => t.hint)).toEqual([p.root])
+  expect(mono(await p.pane('pdf-forms')).map((t) => [t.text, t.hint])).toEqual([['~/Library/Kothar/extensions/skills/skills/pdf-forms', join(p.root, 'pdf-forms')]])
   const pane = await p.pane('release-notes')
   expect(mono(pane).map((t) => [t.text, t.hint])).toEqual([['~/Library/Kothar/extensions/skills/skills/release-notes', join(p.root, 'release-notes')]])
   expect([...viewsIn(p.render()), ...viewsIn(pane)].some((v) => v.type === 'text' && v.text.includes(p.home))).toBe(false)

@@ -284,14 +284,13 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     ...errorFor('edit'),
   })
 
-  // A library folder agents can't use, open so its error shows, with a way to remove it.
+  // A library folder agents can't use: its pane in the Skills tab, under the error the tab shows, with a way to remove it.
   const invalidCard = (skill: InvalidSkill, home: string): ExtensionView => ({
     type: 'card',
     title: skill.id,
     open: true,
     badges: [{ text: 'Invalid', tone: 'error', hint: "Agents don't see it until its SKILL.md is fixed" }],
     children: [
-      { type: 'text', text: `Agents don't see it: ${skill.error}. Fix its SKILL.md, or delete it.`, tone: 'warning' },
       folderRow(skill.dir, home),
       {
         type: 'row',
@@ -521,8 +520,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     ],
 
     settingsView: {
-      // The Marketplace's Skills tab (Open Skills, above this) is where skills are seen, written and imported. Here: how
-      // many, where they live, and any agents can't use, which only this page shows.
+      // The Skills tab (Open Skills, above this) is where skills are seen, written, imported, and fixed or deleted when
+      // invalid. Here: how many, and where they live.
       render({ host }) {
         const library = libraryOf(host)
         const skills = library.list()
@@ -537,7 +536,6 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           children: [
             { type: 'text', text: count, hint: 'Agents see the name and description of each one that is on, and read the rest when a task fits it.' },
             folderRow(library.root, homeOf(host), 'faint'),
-            ...broken.map((s) => invalidCard(s, homeOf(host))),
           ],
         }
       },
@@ -558,6 +556,15 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           ...(!skill.on && { off: true }),
           badge: skill.on ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'warning' },
         }))
+        // Skills agents can't use, with why, so the user can fix or delete them here.
+        const broken = library.invalid().map((skill): ExtensionMarketItem => ({
+          id: skill.id,
+          name: skill.id,
+          installed: true,
+          error: `Agents don't see it: ${skill.error}. Fix its SKILL.md, or delete it.`,
+          badge: { text: 'Invalid', tone: 'error' },
+        }))
+        mine.push(...broken)
         const have = new Set(mine.map((item) => item.id))
         const offered = listed
           .filter((listing) => !have.has(listing.id))
@@ -568,6 +575,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         if (item === ADD_ITEM) return addPane(libraryOf(host), homeOf(host))
         const skill = libraryOf(host).get(item)
         if (skill) return { type: 'stack', children: [skillCard(skill, homeOf(host)), ...outcome()] }
+        const broken = libraryOf(host).invalid().find((s) => s.id === item)
+        if (broken) return invalidCard(broken, homeOf(host))
         const listing = listed.find((l) => l.id === item)
         if (!listing) return { type: 'empty', text: 'This skill is gone.' }
         const preview = await previewOf(listing)

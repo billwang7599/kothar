@@ -52,7 +52,7 @@ type Row = {
   installed?: InstalledItem
   theme?: ThemeFile
   // A tool or skill: the extension whose Marketplace tab lists it, whether the user has it, and its badge.
-  section?: { extension: string; installed: boolean; badge?: { text: string; tone?: ExtensionTone } }
+  section?: { extension: string; installed: boolean; error?: string; badge?: { text: string; tone?: ExtensionTone } }
 }
 
 // Each kind's name, as a label beside an entry and in what the list says.
@@ -74,9 +74,10 @@ function sectionRows(market: Market, kind: ExtensionMarketKind): Row[] {
       id: item.id,
       name: item.name,
       ...(item.author && { author: item.author }),
-      ...(item.description && { description: item.description }),
+      // One the user has but can't use shows why in place of its description.
+      ...((item.error ?? item.description) && { description: item.error ?? item.description }),
       listed: true,
-      section: { extension: info.id, installed: item.installed === true, ...(item.badge && { badge: item.badge }) },
+      section: { extension: info.id, installed: item.installed === true, ...(item.error && { error: item.error }), ...(item.badge && { badge: item.badge }) },
     })),
   )
 }
@@ -1019,7 +1020,13 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
           <span className="text-faint">from {info?.name ?? extension}</span>
         </span>
         <span className="flex flex-wrap items-center gap-x-8 text-sm">
-          {installed ? <span className="text-xs text-green">Installed</span> : <span className="text-muted">Not installed</span>}
+          {row.section!.error ? (
+            <span className="text-xs text-red">Can't be used</span>
+          ) : installed ? (
+            <span className="text-xs text-green">Installed</span>
+          ) : (
+            <span className="text-muted">Not installed</span>
+          )}
           {installed && rows?.uninstall && (
             <Button variant="ghost" size="small" disabled={!connected} onClick={() => void uninstall()}>
               Uninstall
@@ -1027,6 +1034,7 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
           )}
         </span>
       </div>
+      {row.section!.error && <ErrorText>{row.section!.error}</ErrorText>}
       <ExtensionViewer
         view={shown?.view}
         error={shown?.error}
@@ -1148,7 +1156,7 @@ function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps)
         </span>
         {row.description && (
           <Hint text={row.description} whenCut>
-            <span className="line-clamp-2 text-sm text-muted">{row.description}</span>
+            <span className={`line-clamp-2 text-sm ${row.section?.error ? 'text-red' : 'text-muted'}`}>{row.description}</span>
           </Hint>
         )}
         <span className="mt-auto flex items-baseline gap-8">
@@ -1190,7 +1198,7 @@ function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps)
       </span>
       {row.description && (
         <Hint text={row.description} whenCut>
-          <span className="truncate text-sm text-muted">{row.description}</span>
+          <span className={`truncate text-sm ${row.section?.error ? 'text-red' : 'text-muted'}`}>{row.description}</span>
         </Hint>
       )}
       {row.author && <span className="text-xs text-faint">by {row.author}</span>}

@@ -265,8 +265,8 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
       {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} />} />}
       {enabled && extension.market && openMarketplace && (
         <SettingRow
-          name={`${TAB_NAMES[extension.market.kind]} in the Marketplace`}
-          description={`See what you have, add more and browse others in the Marketplace’s ${TAB_NAMES[extension.market.kind]} tab.`}
+          name={`Your ${TAB_NAMES[extension.market.kind].toLowerCase()}`}
+          description={`See, add and remove them in the ${TAB_NAMES[extension.market.kind]} tab, whether or not the Marketplace is on.`}
         >
           <Button size="small" data-open-market-tab onClick={() => openMarketplace(extension.market!.kind)}>
             Open {TAB_NAMES[extension.market.kind]}

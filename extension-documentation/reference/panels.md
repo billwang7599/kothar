@@ -614,6 +614,8 @@ export default {
     empty: 'Nothing to add yet.',
     items: (listed) => [
       { id: 'weather', name: 'Weather', description: 'Forecasts', installed: added.has('weather') },
+      // Added, but it can't run: the row says why, and Uninstall still removes it.
+      { id: 'tides', name: 'Tides', installed: true, error: 'Its config has no address. Add one, or uninstall it.' },
       ...listed.map((entry) => ({ id: entry.id, name: entry.name, author: entry.author, installed: added.has(entry.id) })),
     ],
     render: (item) =>
@@ -632,8 +634,9 @@ export default {
 
 - `kind` is `'tool'` or `'skill'`: the tab it fills.
 - `items(listed, context)` returns the rows (`ExtensionMarketItem`): `id`, `name`, and optionally `description`,
-  `author`, `installed`, `off` (installed but switched off: the composer's `/` picker leaves such a skill out) and
-  a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
+  `author`, `installed`, `off` (installed but switched off: the composer's `/` picker leaves such a skill out),
+  `error` (installed but unusable, and why, such as a skill whose `SKILL.md` doesn't parse: the row shows it in red in
+  place of its description, the pane shows it above your view, and `/` leaves it out) and a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
   catalog lists of this kind (`ExtensionMarketListing`: `id`, `name`, `author`, `description`, `repo`, and a skill's
   `path` in the repo or a tool's `server`), so a catalog entry can be offered without a release of its own.
 - `render(item, context)` draws the picked row's pane, below the name, its state and Uninstall, which Kothar draws. It
