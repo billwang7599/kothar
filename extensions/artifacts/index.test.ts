@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { ago, applyEdits, createArtifactsExtension, diffLines, INSTRUCTIONS, MAX_CONTENT_BYTES, openerFor, slugOf, toolDescription } from './index.ts'
+import { ago, agoPhrase, applyEdits, createArtifactsExtension, diffLines, INSTRUCTIONS, MAX_CONTENT_BYTES, openerFor, slugOf, toolDescription } from './index.ts'
 import { button, buttons, listed, menuLabels, nodeOf, nodes, start, texts, until } from './test-core.ts'
 
 const PAGE = '<!doctype html><title>Chart</title><svg><rect width="4" height="4"/></svg>'
@@ -427,6 +427,15 @@ it('opens a file with the platform’s own opener, and says how long ago briefly
   expect(slugOf('Sales: Q3 (draft)')).toBe('sales-q3-draft')
   const now = Date.parse('2026-06-01T12:00:00Z')
   expect(ago('2026-06-01T11:59:30Z', now)).toBe('just now')
-  expect(ago('2026-06-01T11:00:00Z', now)).toBe('1h ago')
-  expect(ago('2026-05-30T12:00:00Z', now)).toBe('2d ago')
+  expect(ago('2026-06-01T11:55:00Z', now)).toBe('5m')
+  expect(ago('2026-06-01T11:00:00Z', now)).toBe('1h')
+  expect(ago('2026-05-31T06:00:00Z', now)).toBe('yesterday')
+  // Older ones read like Notes' lists: a weekday this week, then the date, with the year only for other years.
+  expect(ago('2026-05-28T12:00:00Z', now)).toBe(new Date('2026-05-28T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short' }))
+  expect(ago('2026-03-01T12:00:00Z', now)).toBe(new Date('2026-03-01T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))
+  expect(ago('2025-12-01T12:00:00Z', now)).toBe(new Date('2025-12-01T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))
+  expect(ago('2025-12-01T12:00:00Z', now)).not.toMatch(/\//)
+  // In a sentence (a version's hint), counts say "ago" and words and dates don't.
+  expect(agoPhrase('2026-06-01T11:00:00Z', now)).toBe('1h ago')
+  expect(agoPhrase('2026-05-31T06:00:00Z', now)).toBe('yesterday')
 })
