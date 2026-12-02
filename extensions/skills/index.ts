@@ -346,7 +346,21 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           text: "Its skills are read where they are, each time agents get the list or read one, so changes made there (by hand or by an automation) reach the next message. Kothar keeps no copy and never changes or deletes its files.",
         },
         ...(folder.skills.length
-          ? [{ type: 'list' as const, label: 'Its skills', items: folder.skills.map((skill) => ({ key: skill.id, label: skill.title, description: skill.description })) }]
+          ? [
+              {
+                type: 'list' as const,
+                label: 'Its skills',
+                items: folder.skills.map((skill) => {
+                  const hidden = shadowed.some((s) => s.linked === folder.dir && s.id === skill.id)
+                  return {
+                    key: skill.id,
+                    label: skill.title,
+                    description: skill.description,
+                    ...(hidden && { badges: [{ text: 'Shadowed', tone: 'warning' as const, hint: 'Another skill with this name is used instead' }] }),
+                  }
+                }),
+              },
+            ]
           : []),
         {
           type: 'row',
@@ -732,6 +746,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const shadowed = library.shadowed()
         for (const folder of library.linkedFolders()) {
           const used = skills.filter((skill) => skill.linked === folder.dir)
+          const hidden = shadowed.filter((skill) => skill.linked === folder.dir).length
           mine.push({
             id: linkItem(folder.dir),
             name: `Linked · ${homePath(folder.dir, home)}`,
@@ -739,7 +754,9 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             removable: false,
             ...(folder.error
               ? { error: folder.error }
-              : { description: `${used.length} ${used.length === 1 ? 'skill' : 'skills'}, read live from this folder` }),
+              : {
+                  description: `${used.length + hidden} ${used.length + hidden === 1 ? 'skill' : 'skills'}${hidden ? ` (${hidden} shadowed)` : ''}, read live from this folder`,
+                }),
             badge: { text: 'Folder', tone: 'muted' },
           })
           mine.push(...used.map(row))
