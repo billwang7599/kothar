@@ -198,15 +198,10 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                         />
                         <span>Enable the Marketplace</span>
                       </label>
-                      {marketplace ? (
-                        <Button size="small" onClick={actions.openMarketplace}>
-                          Open the Marketplace…
-                        </Button>
-                      ) : (
-                        <Button size="small" disabled>
-                          Open the Marketplace…
-                        </Button>
-                      )}
+                      {/* Off, the same window opens as Skills and tools (⌘⇧X's name follows the switch, too). */}
+                      <Button size="small" onClick={actions.openMarketplace}>
+                        {marketplace ? 'Open the Marketplace…' : 'Open Skills and tools…'}
+                      </Button>
                     </div>
                   </Step>
                 </ol>

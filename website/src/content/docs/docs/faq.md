@@ -96,8 +96,8 @@ the dev server** instead: stop `npm run dev` and start it again.
 ### "The Marketplace is off"
 
 Turn on the **Marketplace** switch in **Settings → Extensions → Community**, or **Enable the Marketplace** in **Get started**.
-Until then, **Browse…** stays greyed out. Your skills and MCP servers don't need it: **Open Skills** and **Open
-Tools** in **⌘P** work either way.
+Until then, **Browse…** stays greyed out. Your skills and MCP servers don't need it: **⌘⇧X** opens them as **Skills
+and tools**, and **Open Skills** and **Open Tools** in **⌘P** work either way.
 
 ### "Disconnected from the core. Reconnecting…"
 

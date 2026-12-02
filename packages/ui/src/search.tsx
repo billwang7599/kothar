@@ -5,7 +5,7 @@ import type { ClientMessage, SearchHit } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
 import type { IssueKind } from './report-issue.ts'
 import { Keys } from './shortcuts-page.tsx'
-import { useBindings } from './shortcuts.ts'
+import { marketplaceName, useBindings } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
 
 export const SEARCH_DEBOUNCE_MS = 150
@@ -51,7 +51,7 @@ export function ago(iso: string, now = Date.now()) {
 
 type Result = { key: string; chat: ChatView; hit?: SearchHit }
 
-const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store']
+const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store', 'skills', 'tools']
 const BUG_WORDS = ['report', 'bug', 'issue', 'problem', 'crash', 'broken', 'feedback', 'github']
 const FEATURE_WORDS = ['request', 'feature', 'idea', 'suggest', 'suggestion', 'wish', 'feedback', 'github']
 const FILLER = new Set(['a', 'an', 'the'])
@@ -108,12 +108,14 @@ type PaletteProps = {
   select: (chatId: string) => void
   /** Opens the Marketplace, for the row a query like "extensions" adds first. */
   openMarketplace?: () => void
+  /** The Marketplace's switch: off, its row is Skills and tools, the built-in ones. */
+  marketplaceOn?: boolean
   /** Opens Kothar's bug or feature form on GitHub, for the rows a query like "report bug" adds. */
   openIssue?: (kind: IssueKind) => void
 }
 
 /** Search across Home and every space: ⌘O by default. Arrows move, Enter opens, Esc closes. */
-export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select, openMarketplace, openIssue }: PaletteProps) {
+export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select, openMarketplace, marketplaceOn = true, openIssue }: PaletteProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const requestId = useRef(0)
@@ -147,7 +149,15 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const results = paletteResults(chats, selectedId, query, hits)
   const commands: Command[] = [
     ...(openMarketplace && asksForMarketplace(query)
-      ? [{ id: 'marketplace', label: 'Marketplace', detail: 'Extensions, tools, themes and skills', keys: keys.marketplace ?? undefined, run: openMarketplace }]
+      ? [
+          {
+            id: 'marketplace',
+            label: marketplaceName(marketplaceOn),
+            detail: marketplaceOn ? 'Extensions, tools, themes and skills' : 'Your skills and tools, and the built-in ones',
+            keys: keys.marketplace ?? undefined,
+            run: openMarketplace,
+          },
+        ]
       : []),
     ...(openIssue && asksFor(BUG_WORDS, query)
       ? [{ id: 'reportBug', label: 'Report a bug…', detail: 'Opens a form on GitHub', keys: keys.reportBug ?? undefined, run: () => openIssue('bug') }]

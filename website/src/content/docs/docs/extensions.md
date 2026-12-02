@@ -103,9 +103,10 @@ folder…**.
 
 The Marketplace has a switch of its own, in **Settings → Extensions → Community** and in **Get started**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
-stays. Skills and Tools still open (**Open Skills** or **Open Tools** in **⌘P**, or **Open Skills** in **Settings →
-Extensions → Skills**), with the built-in ones and your own: you can still write, import, edit and delete skills and
-add MCP servers. Only the Marketplace's listings are hidden.
+stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
+menu, **⌘P**, "skills" or "tools" in **⌘O**, **Open Skills** in **Settings → Extensions → Skills**, and **Open Skills
+and tools…** in **Get started** all open it, and each is named Skills and tools while the switch is off. You can
+still write, import, edit and delete skills and add MCP servers. Only the Marketplace's listings are hidden.
 
 An extension is code, so it lists what it uses (running programs, reading chats, answering permission requests and so
 on). Kothar shows that list before you install it, refuses to start an extension that does more than it listed, and
