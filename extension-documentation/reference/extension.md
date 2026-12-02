@@ -35,7 +35,7 @@ after it cover each group in detail.
 | `messageDetails` | Folded rows under messages in the transcript, drawn when opened, such as What was sent | [Panels and commands](panels.md#message-details) |
 | `marketplace` | A tab of the Marketplace it fills, Tools or Skills: what it lists, and each row's pane | [Panels and commands](panels.md#a-marketplace-tab) |
 | `noteViews` | Live cards in the transcript, drawn and updated by the extension, such as a research run's progress | [Panels and commands](panels.md#live-cards) |
-| `composerToggles` | Modes in the composer's mode picker, such as Deep research: one at a time, for the next message | [Panels and commands](panels.md#composer-modes) |
+| `composerToggles` | Modes in the composer's mode picker, such as Research: one at a time, for the next message | [Panels and commands](panels.md#composer-modes) |
 | `chats` | Chats of the extension's own | [Chats](#chats), below |
 | `modelRoles` | Model lists of its own in Settings → Engines → Models, for the subagents it starts and the turns it runs | [Model roles](#model-roles), below |
 | `memory` | What each session sees of its chat's history | [Tools, MCP servers, instructions and memory](agents.md#memory) |
@@ -118,7 +118,7 @@ const plan = {
 - Ids aren't namespaced: the user's list is saved under the id (`models.<id>` in `settings.json`), so changing an id
   drops the user's list. The first extension to declare an id keeps it; a later one's is left out, and its page says
   why. A community extension should start its ids with its own id (`my-extension-review`).
-- Plan declares `planning` and Deep Research `searching`, the ids those lists had before extensions could declare them.
+- Plan declares `planning` and Research `searching`, the ids those lists had before extensions could declare them.
 
 List `sendMessages` in the manifest's `uses`.
 

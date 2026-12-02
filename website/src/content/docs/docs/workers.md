@@ -4,7 +4,7 @@ description: How agents hand tasks to subagents, each in its own worktree, and h
 ---
 
 A **subagent** is a chat an agent starts to handle one task beside it. Subagents let a space's lead keep talking with you
-while the work runs. Extensions start subagents for their own work too, such as Deep Research.
+while the work runs. Extensions start subagents for their own work too, such as Research.
 
 ## How subagents run
 

@@ -517,7 +517,7 @@ export function createMemoryPanels(deps: PanelDeps) {
 
   const map: ExtensionPanel = {
     id: MAP_ID,
-    title: `${MEMORY_NAME} map`,
+    title: MEMORY_NAME,
     icon: 'tree',
     placement: 'popup',
     render(chat, context) {

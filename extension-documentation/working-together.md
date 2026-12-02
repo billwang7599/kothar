@@ -1,7 +1,7 @@
 # Working with other extensions
 
 Most of the time, your extension never needs to know about another one. **The agent combines them.** Every tool an
-extension offers reaches every chat it's on for, on every engine, through Kothar's MCP server. So with Deep Research,
+extension offers reaches every chat it's on for, on every engine, through Kothar's MCP server. So with Research,
 Notes and subagents all on, an agent can hand a research run to a subagent, then save the report as a note, with no code
 linking the three.
 
@@ -13,7 +13,7 @@ What you can use, from Kothar and from the extensions the user turned on, is lis
 task needs more than one, combine them on your own, without being asked. […]
 
 - Workers (spawn_worker, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
-- Deep Research (deep_research): Long, multi-source research that ends in a cited report.
+- Research (deep_research): Long, multi-source research that ends in a cited report.
 - Notes (list_notes, read_note, write_note, search_notes): …
 - Your extension (your_tool): the first sentence of your description.
 ```
@@ -37,7 +37,7 @@ that hands the user a plan to approve in their own chat. Built-in tools that do 
 |---|---|---|
 | `submit_plan` | Plan | It hands the plan in to the user's own chat for approval. |
 | `create_chat` | Home | Only Home makes spaces. |
-| `deep_research` | Deep Research | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
+| `deep_research` | Research | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
 
 ## Writing tools an agent can combine
 

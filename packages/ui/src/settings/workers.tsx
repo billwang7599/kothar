@@ -13,7 +13,7 @@ import type { PageProps } from './types.ts'
 
 export const WORKERS_INTRO =
   'A subagent is a chat started below another for one task, which reports back when it ends. Agents start them with ' +
-  'spawn_worker, and extensions start them for their own work, such as Deep Research’s searches.'
+  'spawn_worker, and extensions start them for their own work, such as Research’s searches.'
 
 const LIMIT = {
   key: 'limit',

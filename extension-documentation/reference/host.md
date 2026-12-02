@@ -86,7 +86,7 @@ export { lastQuestion, workFolder }
 | Call | What it does |
 |---|---|
 | `send(chatId, text)` | Sends a message as if you typed it. If a turn is running, it waits in the queue behind it. |
-| `report(chatId, { name, text, error? })` | Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in the transcript as a folded report under `name`, queued behind a running turn (or sent at once when the chat is idle), and waking the agent to tell the user. `text` is what the agent reads; `error` says why the work failed or ended early. Deep Research uses it for runs the agent didn't wait for. Throws when the chat is gone or archived. |
+| `report(chatId, { name, text, error? })` | Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in the transcript as a folded report under `name`, queued behind a running turn (or sent at once when the chat is idle), and waking the agent to tell the user. `text` is what the agent reads; `error` says why the work failed or ended early. Research uses it for runs the agent didn't wait for. Throws when the chat is gone or archived. |
 | `createChat({ name?, folders?, files?, engine?, parentId?, role?, quiet?, task? })` | Makes a new chat and returns `{ id }`. Without `parentId` it's a space and needs a `name`; `folders` and `files` are absolute paths that go into its context. With `parentId` it's a subagent: see [Start a subagent](#start-a-subagent). |
 | `retry(chatId)` | Sends the chat's last message again, ahead of anything queued. |
 | `continue(chatId, text)` | Carries on the chat's last turn with a prompt from Kothar, as a turn of its own. The agent sees the turn so far in its memory. The prompt isn't shown or logged as a message, and queued messages run after it. The chat must be idle. |
@@ -130,7 +130,7 @@ Kothar, so this needs no other extension:
   subagent** (on by default).
 - It sees its parent's memory as it was at launch.
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares
-  ([`modelRoles`](extension.md#model-roles)), such as Deep Research's `searching`. Any other role is refused. Use
+  ([`modelRoles`](extension.md#model-roles)), such as Research's `searching`. Any other role is refused. Use
   `role` only with `parentId`.
 - Its final reply joins the parent's queue as a report and wakes the parent. Then the child is removed.
 - With `quiet: true`, its final reply goes to your extension instead: read it in
@@ -139,7 +139,7 @@ Kothar, so this needs no other extension:
 - With `quiet: true` and `showReport: true`, the reply still goes to your extension, and is also logged in the parent's
   transcript as a subagent's report, folded like any other, so the user can read it. It's marked `quiet` in the log
   (`worker.report` with `quiet: true`): it isn't queued for the parent's agent, doesn't wake it and starts no turn,
-  though the parent's memory includes it. Deep Research uses it for its "Show research subagents’ reports in the chat" setting.
+  though the parent's memory includes it. Research uses it for its "Show research subagents’ reports in the chat" setting.
 - Stop it with `interrupt(id)`, as `stop_chat` does: it reports what it has and is removed.
 - Its parent must not be archived. An extension may start a subagent below a subagent (one level, no deeper), so a subagent
   that runs your tool can hand parts of it out; the agent's own `spawn_worker` is never offered to subagents.

@@ -108,7 +108,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   (`optionalDependencies`, `requires`, `provides`/`host.use`, `host.callTool` with a fallback) only when one extension
   changes another, and never import another extension's files.
 - **Ask about capabilities, not owners or ids.** Never check `chat.extension` to decide what a chat can do (that's how
-  Home lost the Deep research chip, #376). Use `chat.keepsContext`, `chat.worker`/`chat.parentId` or the space's
+  Home lost the Research chip, #376). Use `chat.keepsContext`, `chat.worker`/`chat.parentId` or the space's
   folders, and name shared APIs for what they do (`search`), so a community extension can provide them.
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
@@ -137,7 +137,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
   sign-in and meant signing in twice. Don't bring back a second browser mode.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
-- **Fresh installs start with Browser, Deep Research and Git on;** Account rotation starts off. The Marketplace has its own switch, on by default.
+- **Fresh installs start with Browser, Research and Git on;** Account rotation starts off. The Marketplace has its own switch, on by default.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.

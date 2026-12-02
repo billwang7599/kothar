@@ -33,7 +33,7 @@ same chats, memory, permissions, subagents and extensions.
 - **One place for all of them.** Switch a chat from Claude Code to pi without losing its history.
 - **Agents in parallel.** A lead agent hands tasks to subagents, each in its own git worktree, and you review their
   changes with Merge, Squash, Keep or Discard.
-- **Extensions that work on every engine.** Notes, Artifacts, Deep Research, a browser in your own Chrome, MCP servers
+- **Extensions that work on every engine.** Notes, Artifacts, Research, a browser in your own Chrome, MCP servers
   and more, all written against one public API.
 
 If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
@@ -76,7 +76,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 |---|---|---|
 | Artifacts | Pages, small apps, diagrams and documents agents make, kept per space with every version | Yes |
 | Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
-| Deep Research | Long, multi-source research that ends in a cited report | Yes |
+| Research | Long, multi-source research that ends in a cited report | Yes |
 | Git | A Changes tab with each checkout's branch, diffs and pull request | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |

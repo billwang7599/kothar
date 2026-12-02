@@ -278,7 +278,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const run = engine.create({ chatId: spec.chatId, spaceId, question, depth, limits: limitsFor(depth, settings.caps), ...(spec.background && { background: true }) })
     // The run's live card in the chat: its plan, progress and Stop, then the report's link.
     try {
-      h.note(spec.chatId, `Deep research: ${question.slice(0, 200)}`, { view: { id: CARD, key: run.id } })
+      h.note(spec.chatId, `Research: ${question.slice(0, 200)}`, { view: { id: CARD, key: run.id } })
     } catch {
       // The chat went; the run goes on and shows in Research.
     }
@@ -296,7 +296,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const deliver = (h: ExtensionHost, outcome: Outcome, run: Run) => {
     if (outcome.status === 'cancelled' && !outcome.error) return
     try {
-      h.report(run.chatId, { name: `Deep research: ${short(run.question, 80)}`, text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
+      h.report(run.chatId, { name: `Research: ${short(run.question, 80)}`, text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
     } catch {
       // The chat went or was archived: the run's card and Research still have it.
     }
@@ -332,7 +332,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       return {
         type: 'stack',
         children: [
-          { type: 'row', children: [{ type: 'badge', text: 'Deep research', tone: 'accent' }, { type: 'text', text: 'Edit the plan', small: true, tone: 'muted' }] },
+          { type: 'row', children: [{ type: 'badge', text: 'Research', tone: 'accent' }, { type: 'text', text: 'Edit the plan', small: true, tone: 'muted' }] },
           question,
           {
             type: 'form',
@@ -757,10 +757,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       ? {
           type: 'empty',
           title: 'No research in this space yet',
-          text: 'Turn on Deep research in the message box, or start one with New research.',
+          text: 'Turn on Research in the message box, or start one with New research.',
           ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: up } }),
         }
-      : { type: 'empty', title: 'No research yet', text: 'Turn on Deep research in the message box of any chat, or start one with New research.' }
+      : { type: 'empty', title: 'No research yet', text: 'Turn on Research in the message box of any chat, or start one with New research.' }
     return { type: 'split', side, main }
   }
 
@@ -794,7 +794,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
 
   const extension: Extension = {
     id: 'deep-research',
-    name: 'Deep Research',
+    name: 'Research',
     description: 'Long, multi-source research that ends in a cited report. Subagents search and read the web; every claim in the report is backed by a quote Kothar found on its page.',
     enabledByDefault: true,
     // Its own model list in Settings → Models, which research workers run on unless Workers use says another. The id
@@ -803,7 +803,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     prompts: [
       {
         id: 'chip',
-        label: 'Put before your message while Deep research is on',
+        label: 'Put before your message while Research is on',
         text: CHIP_TEXT,
         where: 'message',
       },
@@ -890,7 +890,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     composerToggles: [
       {
         id: TOGGLE,
-        label: 'Deep research',
+        label: 'Research',
         icon: 'search',
         hint: 'Research your next message in depth, with a cited report',
         activeHint: 'Your next message starts deep research',
@@ -980,7 +980,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       values = context.values
     },
     onStop() {
-      for (const run of research?.liveRuns() ?? []) research?.stop(run.id, 'The Deep Research extension was turned off.')
+      for (const run of research?.liveRuns() ?? []) research?.stop(run.id, 'The Research extension was turned off.')
     },
     onTurnCompleted(turn: TurnSummary) {
       const waiting = workers.get(turn.chat.id)
@@ -1076,7 +1076,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     panels: [
       {
         id: REPORT,
-        title: 'Research report',
+        title: 'Research',
         icon: 'file',
         placement: 'dock',
         // Opened from a run's card or from Research, not a tab of its own.

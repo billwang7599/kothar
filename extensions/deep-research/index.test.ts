@@ -137,7 +137,7 @@ describe('the Deep research toggle', () => {
     const t = await core()
     const a = t.create('A')
     const b = t.create('B')
-    expect(t.toggles(a)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Deep research', icon: 'search', on: false })])
+    expect(t.toggles(a)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Research', icon: 'search', on: false })])
     await t.flip(a, true)
     expect(t.toggles(a)).toMatchObject([{ on: true }])
     expect(t.toggles(b)).toMatchObject([{ on: false }])
@@ -168,7 +168,7 @@ describe('the Deep research toggle', () => {
     const t = await core({ askFirst: false, depth: 'quick' }, [home])
     await until(() => t.chats().some((c) => c.extension === 'home'))
     const main = t.chats().find((c) => c.extension === 'home')!.id
-    expect(t.toggles(main)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Deep research', on: false })])
+    expect(t.toggles(main)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Research', on: false })])
     const listed = t.messages.findLast((m) => m.type === 'chat.extensions' && m.chatId === main)
     expect(listed?.type === 'chat.extensions' && listed.panels.map((p) => p.id)).toEqual(expect.arrayContaining(['report', 'history']))
     expect(listed?.type === 'chat.extensions' && listed.noteViews).toEqual([{ extension: 'deep-research', id: 'run' }])
@@ -237,7 +237,7 @@ describe('the deep_research tool', () => {
     // Its live card in the chat, and the run's evidence kept.
     const runId = readRunId(t.garage, space)
     expect(t.chat(space).entries.filter((e) => e.type === 'extension.note')).toEqual([
-      expect.objectContaining({ extension: 'deep-research', view: { id: 'run', key: runId }, text: 'Deep research: Greek letters?' }),
+      expect.objectContaining({ extension: 'deep-research', view: { id: 'run', key: runId }, text: 'Research: Greek letters?' }),
     ])
     expect(existsSync(join(t.garage, 'extensions', 'deep-research', 'runs', space))).toBe(true)
   })
@@ -423,14 +423,14 @@ describe('research in the background', () => {
     const started = (await t.callTool(space, 'Greek letters?', {})) as unknown as Started
     await until(() => t.chat(space).entries.some(fromResearch))
     const report = t.chat(space).entries.find(fromResearch) as { name: string; text: string; error?: string; chatId: string }
-    expect(report).toMatchObject({ name: 'Deep research: Greek letters?', chatId: 'deep-research' })
+    expect(report).toMatchObject({ name: 'Research: Greek letters?', chatId: 'deep-research' })
     expect(report.error).toBeUndefined()
     expect(report.text).toContain(`Research ${started.run}: Greek letters?`)
     expect(report.text).toContain('Alpha is first [1]')
     expect(report.text).toMatch(/Report saved as the file .*research\/.*\.md/)
     // The report started a turn: its agent reads it, to tell the user.
     await until(() => t.chat(space).status === 'idle' && t.chat(space).entries.some((e) => e.type === 'turn.completed'))
-    const woke = t.prompts.find((p) => p.includes('Report from the deep-research extension, "Deep research: Greek letters?"'))
+    const woke = t.prompts.find((p) => p.includes('Report from the deep-research extension, "Research: Greek letters?"'))
     expect(woke).toContain('Alpha is first [1]')
     expect(t.chat(space).queue).toEqual([])
   })
@@ -443,7 +443,7 @@ describe('research in the background', () => {
     await until(() => t.chat(space).status === 'running')
     await t.callTool(space, 'Greek letters?', {})
     await until(() => t.chat(space).queue.length === 1)
-    expect(t.chat(space).queue[0]).toMatchObject({ report: { name: 'Deep research: Greek letters?', from: 'deep-research' } })
+    expect(t.chat(space).queue[0]).toMatchObject({ report: { name: 'Research: Greek letters?', from: 'deep-research' } })
     t.hold.on = false
     t.hold.release?.()
     await until(() => t.chat(space).entries.some(fromResearch) && t.chat(space).status === 'idle')

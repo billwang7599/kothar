@@ -872,7 +872,7 @@ List `panels` in the manifest's `uses` for `messageDetails`.
 
 ## Live cards
 
-`noteViews` adds live cards to the transcript, drawn by the extension, such as Deep Research's card for each run: its
+`noteViews` adds live cards to the transcript, drawn by the extension, such as Research's card for each run: its
 plan, its progress with Stop, then a link to the report. Put one in a chat with
 [`host.note`](host.md#notes) and `{ view: { id, key } }`: `id` names one of your `noteViews`, and `key` is what this card
 shows (a run's id, say), 1 to 200 characters.
@@ -920,7 +920,7 @@ const batch: Extension = {
 
 - A card stays in view when its turn's steps fold, as a note's card does.
 - The note's `text` shows instead while your extension is off or left out of the chat, so make it say what the card
-  was ("Deep research: …"). Agents don't see notes.
+  was ("Research: …"). Agents don't see notes.
 - A note with `view` takes no `card` or `panel`.
 - To open something bigger from a card, such as a document, use a dock panel with `tab: false` and
   [`host.showPanel`](host.md) from `onAction`.

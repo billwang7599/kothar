@@ -160,7 +160,7 @@ const extension: Extension = {
 - An extension with prompts gets a page in Settings, even with no settings. An `instructions` hook with no
   `instructions` prompt still works; the Inspector shows its text as not editable.
 - Every built-in extension's hidden text is a prompt: Artifacts, Browser, Processes, Skills, Memory (and its
-  summarizers), Plan, Deep Research (its chip text, planner, subagents, reviewer and writer), Reconnect, Account rotation
+  summarizers), Plan, Research (its chip text, planner, subagents, reviewer and writer), Reconnect, Account rotation
   and Home's role. Their defaults are exactly the text they sent before they were prompts.
 - Kothar's own instructions (where agents may write, folder modes, checkouts) are shown in the Inspector but can't be
   edited, since they carry its safety rules.
