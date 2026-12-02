@@ -782,6 +782,7 @@ export function Chat(props: ChatProps) {
               submit={submit}
               interrupt={interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
+              setups={chat.worker ? undefined : { list: props.setups ?? [], edit: () => openSettings('setups') }}
               permissions={{ above: line.slice(1), workFolder, manage: (profile) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`) }}
               send={send}
             />
@@ -830,9 +831,6 @@ export function Chat(props: ChatProps) {
               panelViews={props.panelViews}
               terminalErrors={props.terminalErrors}
               pickers={window.kothar}
-              setups={props.setups}
-              openSetups={() => openSettings('setups')}
-              openProfiles={() => openSettings(`permissions#${ANCHORS.profiles}`)}
             />
           </SidePanel>
         )}

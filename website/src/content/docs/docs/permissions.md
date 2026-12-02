@@ -94,14 +94,13 @@ it allows below the list: every switch, then its allowed SSH hosts.
 Profiles are kept in `settings.json` as `permissionProfiles` and `defaultProfile`, and the default's values as the
 top-level switches and `sshHosts`; a chat's `chat.json` keeps the id of the profile it was put on as `profile`.
 
-### In the General tab
+### Only in the message box
 
-The top of a chat's **General** tab, under **Permissions**, has the same profile picker as the message box's chip, a
-line saying what the profile lets agents do, such as "Sandboxed · writes in work folder · commands ask", and **Edit
-profiles in Settings**. A worker with no switches of its own follows its space's profile and says **From** its space.
-The top of the **Context** tab sums permissions up in the same kind of line; **Change…** opens General with the picker
-focused. The sidebar doesn't list the switches one by one any more: they're set by profiles in **Settings →
-Permissions**.
+The shield chip is the one place to pick a chat's profile; the sidebar has no picker and no switches. Hover the chip
+for what the profile allows, what agents may do right now (such as "Sandboxed · writes in work folder · commands
+ask") and, for a worker with no switches of its own, whose profile it follows ("from Storefront"). The top of the
+**Context** tab sums permissions up in the same kind of line; its **Change…** opens the chip's menu. Profiles are made
+and edited in **Settings → Permissions**.
 
 ### The switches
 
@@ -121,7 +120,7 @@ Turning **Allow all** on asks you first; turning it off doesn't. While it's on, 
 hidden and kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
 
 The header's amber chips, **Allow all** and **Edits anywhere** (or **Not sandboxed**), are buttons: each opens the
-**General** tab with its Permissions highlighted and the profile picker focused.
+message box's shield menu.
 
 ## Read-only turns
 

@@ -72,7 +72,7 @@ function WorkersSection({ workers, connected, send }: Props) {
 
 const SETUPS_HINT =
   `A setup is a saved model, thinking level, extensions and instructions for a kind of job. Pick one for a ${CHAT_NOUN.one} ` +
-  'in its General tab; a lead can also start a worker with one by name. What a setup leaves out follows Settings.'
+  'from the model menu in its message box; a lead can also start a worker with one by name. What a setup leaves out follows Settings.'
 
 const CONTEXT_HINT =
   `What a ${CHAT_NOUN.one} uses from the global AGENTS.md and the chats above it, unless you switch it in its Context ` +

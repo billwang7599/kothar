@@ -110,9 +110,9 @@ messages are saved and sent when Kothar starts again.
 ## Context
 
 Each chat's right panel has a **Context** tab. Its first line says what agents here may do, such as "Sandboxed ·
-writes in work folder + 2 folders · network asks"; **Change…** opens the switches in the **General** tab, where
-**Permissions** comes first and the work folder and worker setup script sit under **Advanced**. Every message gets the
-items that are on:
+writes in work folder + 2 folders · network asks"; **Change…** opens the shield menu in the message box, the one place
+a chat's permission profile is picked. The **General** tab keeps the view choices, extensions' lines and actions, and
+the work folder and worker setup script under **Advanced**. Every message gets the items that are on:
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
 2. The space's own `AGENTS.md`.
@@ -137,8 +137,9 @@ before it's attached. Pictures over 20 MB reach the agent as a file path rather 
 ## Setups
 
 A **setup** is a saved choice for a kind of job: an engine and model with its thinking level, extensions to leave out,
-and extra instructions. Make setups in **Settings → Agents → Setups** and pick one for a space in its **General** tab. Workers
-use their space's setup.
+and extra instructions. Make setups in **Settings → Agents → Setups** and pick one for a space from the model menu in its message
+box: its **Setup** group lists **None** and each setup, says which is in use, and ends with **Edit setups…**. Workers
+use their space's setup, so a worker's menu has no Setup group.
 
 ## Home
 

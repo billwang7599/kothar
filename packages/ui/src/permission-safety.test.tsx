@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
-import { ALLOW_ALL_ON, EDIT_IN_PLACE_WARNING, FolderModeRow, Permissions } from './context-panel.tsx'
+import { ALLOW_ALL_ON, EDIT_IN_PLACE_WARNING, FolderModeRow } from './context-panel.tsx'
 import { PermissionsPage } from './settings/work-folder.tsx'
 import type { PageProps } from './settings/types.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
@@ -57,8 +57,6 @@ function show(node: ReactNode) {
 
 const settings = (folder: WorkFolder, sent: ClientMessage[]) =>
   show(<PermissionsPage {...({ workFolder: folder, connected: true, send: (m: ClientMessage) => sent.push(m) } as unknown as PageProps)} />)
-const chatTab = (own: Partial<ChatView>, sent: ClientMessage[]) =>
-  show(<Permissions chat={{ ...chat, ...own }} above={[]} workFolder={workFolder} disabled={false} send={(m) => sent.push(m)} />)
 
 const confirmDialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
 const buttonIn = (scope: ParentNode, name: string) =>
@@ -100,38 +98,6 @@ test('Settings shows Allow all as the last switch, below the ones it overrides',
   const labels = [...container.querySelectorAll('[role="switch"]')].map((el) => el.getAttribute('aria-label'))
   expect(labels.at(-1)).toBe('Allow all')
   expect(container.querySelector('section[aria-label="Skip every check"]')).toBeNull()
-})
-
-const pickProfile = (label: string) => {
-  const select = container.querySelector<HTMLButtonElement>('button[aria-label="Permission profile"]')!
-  act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === label)!
-  act(() => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-}
-
-test("a chat's Permissions picker asks before Allow all turns on, and Cancel leaves it off", async () => {
-  const sent: ClientMessage[] = []
-  chatTab({}, sent)
-  pickProfile('Allow all')
-  expect(confirmDialog()!.textContent).toContain('Allow everything in Payments API?')
-  act(() => buttonIn(confirmDialog()!, 'Cancel').click())
-  await settle()
-  expect(sent).toEqual([])
-  pickProfile('Allow all')
-  act(() => buttonIn(confirmDialog()!, 'Allow all').click())
-  await settle()
-  expect(sent).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'allow-all' }])
-})
-
-test("a chat's Permissions picker turns Allow all off without asking, and says it's on in amber", async () => {
-  const sent: ClientMessage[] = []
-  chatTab({ allowAll: true }, sent)
-  expect(container.querySelector('[data-permission-summary]')!.className).toContain('text-amber')
-  expect(container.querySelector('[data-permission-summary]')!.textContent).toBe('Allow all · no sandbox · nothing asks')
-  pickProfile('Always ask')
-  await settle()
-  expect(confirmDialog()).toBeNull()
-  expect(sent).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'always-ask' }])
 })
 
 test('an approval card shows Deny as a default button, not a red one', () => {

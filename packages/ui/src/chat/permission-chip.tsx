@@ -3,6 +3,7 @@
 // A profile is only a set of the permission switches: picking one has the core write its values onto the chat
 // (chat.setProfile, core profiles.ts). Allow all still goes through the same danger confirm. A chat's switches are only
 // rewritten when the user picks, so an old chat keeps exactly what it had (and reads Custom) until then.
+import { useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import {
   BUILT_IN_PROFILES,
@@ -15,7 +16,8 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
-import { setAllowAll } from '../context-panel.tsx'
+import { accessSummary, setAllowAll } from '../context-panel.tsx'
+import { usePermissionMenuAsks } from '../panel-tab.ts'
 import type { ChatView } from '../state.ts'
 
 export const CUSTOM = { name: 'Custom', about: 'This chat’s switches match no profile. Pick one to use it; until then nothing changes.' }
@@ -85,10 +87,24 @@ export function chooseProfile(id: string, { chat, above, workFolder, send }: Omi
 /** Switches the chat to nextProfile, as Shift+Tab in the message box does. */
 export const cycleProfile = (props: Omit<ChipProps, 'disabled'>) => chooseProfile(nextProfile(permissionProfile(props)), props)
 
-/** The chip's hover hint: the profile and what it does, the key that switches, and what it means for engines that never ask. */
-export const chipHint = (profile: string, custom: readonly PermissionProfile[] = []) => {
+/**
+ * The chip's hover hint: the profile and what it does, whose it is when the chat follows its space's, what agents may
+ * do in a line (as the Context tab's summary says), the key that switches, and what it means for engines that never ask.
+ */
+export const chipHint = (profile: string, custom: readonly PermissionProfile[] = [], view?: View) => {
   const { name, about } = profileSummary(profile, custom)
-  return `Permissions in this chat: ${name}. ${about} Shift+Tab in the message box switches between Always ask and Read only. ${NEVER_ASKS}`
+  const from = view && inheritedFrom(view)
+  const now = view ? ` Now: ${accessSummary([view.chat, ...view.above], view.workFolder).parts.join(' · ')}.` : ''
+  return (
+    `Permissions in this chat: ${name}${from ? `, from ${from}` : ''}. ${about}${now} ` +
+    `Shift+Tab in the message box switches between Always ask and Read only. ${NEVER_ASKS}`
+  )
+}
+
+/** The space whose profile a chat with no switches of its own follows, if any. */
+export function inheritedFrom({ chat, above }: Pick<View, 'chat' | 'above'>) {
+  if (chat.profile || PERMISSION_SWITCHES.some((name) => chat[name] !== undefined)) return undefined
+  return above.find((c) => c.profile)?.name
 }
 
 const ITEM =
@@ -99,6 +115,14 @@ export function PermissionChip(props: ChipProps) {
   const custom = workFolder.profiles ?? []
   const profile = permissionProfile(props)
   const { name: label } = profileSummary(profile, custom)
+  // A header chip or the Context summary's Change… asks for the menu (openPermissionMenu).
+  const asks = usePermissionMenuAsks()
+  const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState(asks)
+  if (seen !== asks) {
+    setSeen(asks)
+    if (!disabled) setOpen(true)
+  }
   const row = (id: string) => {
     const { name, about } = profileSummary(id, custom)
     return (
@@ -115,8 +139,8 @@ export function PermissionChip(props: ChipProps) {
     )
   }
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text={chipHint(profile, custom)}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      <Hint text={!open && chipHint(profile, custom, props)}>
         <DropdownMenu.Trigger asChild disabled={disabled}>
           {/* pl-6 pr-8: the shield draws 3px inside its box and the chevron 1px, so this centres what you see. */}
           <button

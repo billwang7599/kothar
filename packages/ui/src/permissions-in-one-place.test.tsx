@@ -9,6 +9,7 @@ import { ChatHeader } from './chat/header.tsx'
 import { setToastSink, type ToastRequest } from './controls.tsx'
 import { accessSummary, ContextPanel } from './context-panel.tsx'
 import { setSideOpener } from './panel-tab.ts'
+import { PermissionChip } from './chat/permission-chip.tsx'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -70,7 +71,10 @@ const folder = (path: string, extra: Partial<ContextItem> = {}): ContextItem => 
 function panel(chats: ChatView[], chatId: string, options: { tab?: string; items?: ContextItem[]; workFolder?: WorkFolder } = {}) {
   const sent: ClientMessage[] = []
   localStorage.setItem('kothar.panelTab', options.tab ?? 'general')
+  const chat = chats.find((c) => c.id === chatId)!
   render(
+    <>
+    <PermissionChip chat={chat} above={[]} workFolder={options.workFolder ?? sandboxed} disabled={false} send={(m) => sent.push(m)} />
     <ContextPanel
       chatId={chatId}
       items={options.items ?? []}
@@ -79,14 +83,14 @@ function panel(chats: ChatView[], chatId: string, options: { tab?: string; items
       readOnly={false}
       connected
       send={(m) => sent.push(m)}
-    />,
+    />
+    </>,
   )
   return sent
 }
 
-// The General tab's Permissions: its profile picker, highlighted while brought into view.
-const section = () => host.querySelector<HTMLElement>('[data-permission="profile"]')!
-const picker = () => host.querySelector<HTMLButtonElement>('button[aria-label="Permission profile"]')!
+// The message box's permission chip, and its menu once open.
+const chipMenuOpen = () => document.querySelector('[data-permission-profile="always-ask"]') !== null
 
 test('the summary says sandboxed, where agents write, and what asks', () => {
   const items = [folder('/code/a', { mode: 'edit' }), folder('/code/b', { mode: 'edit' }), folder('/code/c', { git: true })]
@@ -112,22 +116,23 @@ test('the summary warns when the chat runs without the sandbox, or with Allow al
   expect(accessSummary([{}, { allowAll: true }], sandboxed)).toEqual({ parts: ['Allow all', 'no sandbox', 'nothing asks'], warn: true })
 })
 
-test('Context opens with the summary, and Change… opens General at Permissions with its profile picker focused', () => {
+test('Context opens with the summary, and Change… opens the message box’s permission chip menu', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/a', { mode: 'edit' })] })
   const summary = host.querySelector('section[aria-label="What agents here may do"]')!
   expect(summary.textContent).toContain('Sandboxed · writes in work folder + 1 folder · network asks')
+  expect(chipMenuOpen()).toBe(false)
   act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-  expect(localStorage.getItem('kothar.panelTab')).toBe('general')
-  expect(document.activeElement).toBe(picker())
-  expect(section().dataset.lit).toBeDefined()
+  expect(chipMenuOpen()).toBe(true)
+  // It stays on Context: General has no permissions any more.
+  expect(localStorage.getItem('kothar.panelTab')).toBe('context')
 })
 
-test('General puts Permissions first and folds the work folder and setup script under Advanced', () => {
+test('General folds the work folder and setup script under Advanced, with no Permissions block above', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', workDir: '/w/space' }
   panel([space], 'space')
   const sections = [...host.querySelectorAll('[role="tabpanel"] > section, [role="tabpanel"] > details')]
-  expect(sections[0]!.getAttribute('aria-label')).toBe('Permissions')
+  expect(sections.map((el) => el.getAttribute('aria-label'))).not.toContain('Permissions')
   const advanced = [...host.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent === 'Advanced')!
   expect(advanced.open).toBe(false)
   expect(advanced.querySelector('section[aria-label="Work folder"]')).not.toBeNull()
@@ -135,9 +140,9 @@ test('General puts Permissions first and folds the work folder and setup script 
 })
 
 test.each([
-  ['Allow all is on: show the setting', { allowAll: true }],
-  ['Edits anywhere: show the setting', { editAnywhere: true }],
-] as const)('the %s chip opens General at Permissions and focuses its profile picker', (chipName, switches) => {
+  ['Allow all is on: change permissions', { allowAll: true }],
+  ['Edits anywhere: change permissions', { editAnywhere: true }],
+] as const)('the %s chip opens the message box’s permission chip menu', (chipName, switches) => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', ...switches }
   localStorage.setItem('kothar.panelTab', 'context')
   const toggleContext = vi.fn()
@@ -158,30 +163,16 @@ test.each([
         contextOpen={false}
         toggleContext={toggleContext}
       />
-      <ContextPanel chatId="space" items={[]} chats={[space]} workFolder={sandboxed} readOnly={false} connected send={() => {}} />
+      <PermissionChip chat={space} above={[]} workFolder={sandboxed} disabled={false} send={() => {}} />
     </>,
   )
   const chip = host.querySelector<HTMLButtonElement>(`header button[aria-label="${chipName}"]`)!
   expect(chip.getAttribute('class')).toContain('min-h-24')
   act(() => chip.click())
-  expect(openSide).toHaveBeenCalledExactlyOnceWith('right')
+  expect(chipMenuOpen()).toBe(true)
+  expect(openSide).not.toHaveBeenCalled()
   expect(toggleContext).not.toHaveBeenCalled()
   setSideOpener(() => {})
-  expect(localStorage.getItem('kothar.panelTab')).toBe('general')
-  expect(document.activeElement).toBe(picker())
-  expect(section().dataset.lit).toBeDefined()
-  expect(section().className).toContain('motion-reduce:transition-none')
-})
-
-test('the highlight from Change… clears on its own', () => {
-  vi.useFakeTimers()
-  const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
-  panel([space], 'space', { tab: 'context' })
-  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-  expect(section().dataset.lit).toBeDefined()
-  act(() => vi.advanceTimersByTime(2000))
-  expect(section().dataset.lit).toBeUndefined()
-  vi.useRealTimers()
 })
 
 test("a folded card keeps its source pill in the header, and its whole header row is the fold target", () => {

@@ -429,17 +429,18 @@ test('the header warns while a chat may edit anywhere, and where nothing is sand
   expect(header()).not.toContain('Allow all')
 })
 
-test('the Permissions section shows the chat’s profile picker, not a switch per permission', () => {
+test('the message box’s chip shows the chat’s profile; the sidebar has no picker and no switch per permission', () => {
   localStorage.setItem('kothar.panelTab', 'general')
-  const picker = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Permission profile"]')!
+  const chip = () => container.querySelector<HTMLButtonElement>('[data-permission-chip]')!
   const switches = () => PERMISSION_SWITCHES.filter((name) => container.querySelector(`aside button[aria-label="${PERMISSIONS[name].label}"]`))
   render({}, () => {}, { contextOpen: true })
-  expect(picker().textContent).toBe('Custom')
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Custom')
+  expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
   expect(switches()).toEqual([])
   expect(container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]')).toBeNull()
   render({ allowAll: true, autoNetworkCommands: true }, () => {}, { contextOpen: true })
-  expect(picker().textContent).toBe('Allow all')
-  expect(container.querySelector('aside [data-permission-summary]')!.textContent).toBe('Allow all · no sandbox · nothing asks')
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Allow all')
+  localStorage.clear()
 })
 
 
@@ -855,8 +856,7 @@ test("each panel tab folds its explanations under How this works, not in tooltip
   expect(about().textContent).toContain('Folders:')
   const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => tab.click())
-  const permissions = container.querySelector('aside section[aria-label="Permissions"] details')!
-  expect(permissions.textContent).toContain('Read only:')
+  expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
   // Explanations stay out of tooltips; only the icon tabs' names are hints.
   expect(container.querySelectorAll('aside [role="tabpanel"] [data-hint]').length).toBe(0)
   localStorage.clear()
@@ -889,7 +889,7 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
-test('the right panel has two tabs, General with the permissions and Context, remembering the last one', () => {
+test('the right panel has two tabs, General and Context, neither picking permissions, remembering the last one', () => {
   localStorage.clear()
   const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
   const tab = (name: string) => tabs().find((t) => t.getAttribute('aria-label') === name)!
@@ -900,9 +900,9 @@ test('the right panel has two tabs, General with the permissions and Context, re
   expect(permission()).toBeNull()
   expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
   act(() => tab('General').click())
-  expect(container.querySelector('aside section[aria-label="Permissions"] h3')!.textContent).toBe('Permissions')
+  expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="View"]')).not.toBeNull()
-  expect(permission()).not.toBeNull()
+  expect(permission()).toBeNull()
   expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).toBeNull()
   act(() => root.render(<></>))
   render({}, () => {}, { contextOpen: true })
@@ -910,12 +910,11 @@ test('the right panel has two tabs, General with the permissions and Context, re
   localStorage.clear()
 })
 
-test('a panel saved on the old Permissions tab opens General, where the permissions now are', () => {
+test('a panel saved on the old Permissions tab opens General', () => {
   localStorage.setItem('kothar.panelTab', 'permissions')
   render({}, () => {}, { contextOpen: true })
   const selected = container.querySelector('aside [role="tab"][aria-selected="true"]')!
   expect(selected.getAttribute('aria-label')).toBe('General')
-  expect(container.querySelector('aside button[aria-label="Permission profile"]')).not.toBeNull()
   localStorage.clear()
 })
 
@@ -935,32 +934,30 @@ test('file paths stay hidden at the top of a space and in the Context panel unti
   })
 })
 
-test('every chat, Home too, picks its permission profile in its Context panel', () => {
+test('every chat, Home too, picks its permission profile from the chip in its message box', () => {
   Element.prototype.scrollIntoView = vi.fn()
-  localStorage.setItem('kothar.panelTab', 'general')
-  const picker = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Permission profile"]')!
+  const chip = () => container.querySelector<HTMLButtonElement>('[data-permission-chip]')!
   for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
-    for (const [label, profile] of [['Always ask', 'always-ask'], ['Read only', 'read-only']] as const) {
+    for (const profile of ['always-ask', 'read-only'] as const) {
       const sent: ClientMessage[] = []
-      render(chat, (m) => sent.push(m), { contextOpen: true })
-      act(() => picker().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-      const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === label)!
-      act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+      render(chat, (m) => sent.push(m))
+      act(() => void chip().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+      act(() => document.querySelector<HTMLElement>(`[data-permission-profile="${profile}"]`)!.click())
       const chatId = 'id' in chat ? chat.id : 'c1'
       expect(sent.at(-1)).toEqual({ type: 'chat.setProfile', chatId, profile })
     }
   }
   // Settings' defaults decide what a chat with no switches of its own reads as.
-  render({}, () => {}, { contextOpen: true, workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
-  expect(picker().textContent).toBe('Always ask')
-  render({ autoRead: true, autoFetch: true }, () => {}, { contextOpen: true, workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
-  expect(picker().textContent).toBe('Read only')
-  localStorage.clear()
+  render({}, () => {}, { workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Always ask')
+  render({ autoRead: true, autoFetch: true }, () => {}, { workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Read only')
 })
 
 test('Settings’ edits anywhere default shows amber in the summary until the chat is put on a profile that turns it off', () => {
-  const summary = () => container.querySelector<HTMLElement>('aside [data-permission-summary]')!
-  localStorage.setItem('kothar.panelTab', 'general')
+  // The Context tab's summary line, at its top.
+  const summary = () => container.querySelector<HTMLElement>('aside section[aria-label="What agents here may do"] span')!
+  localStorage.setItem('kothar.panelTab', 'context')
   render({}, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
   expect(summary().textContent).toContain('Not sandboxed')
   expect(summary().className).toContain('text-amber')
@@ -1427,9 +1424,11 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   expect(select('Thinking').textContent).toBe('High')
   expect(container.querySelector('button[aria-label="Engine"]')).toBeNull()
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  // Then the Setup group (setups.test covers it).
   expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual([
     'Claude Code',
     'pi',
+    'Setup',
   ])
   const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.endsWith('One · pi'))!
   act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))

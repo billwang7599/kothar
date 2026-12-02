@@ -3,7 +3,6 @@ import { AnimatePresence, m } from 'motion/react'
 import {
   allowsAll,
   ASK_FIRST_COMMANDS,
-  BUILT_IN_PROFILES,
   editsAnywhere,
   CONTEXT_SECTIONS,
   FOLDER_MODES,
@@ -20,7 +19,6 @@ import {
   type PanelTab as ExtensionTab,
   type PermissionSwitch,
   type PermissionSwitches,
-  type Setup,
   type WorkFolder,
   type Worktree,
 } from '@kothar/core/shared'
@@ -34,13 +32,11 @@ import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { PanelHeading, PanelTabs, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './extension-view.tsx'
-import { SETUP_HINT } from './setups-page.tsx'
-import { chooseSideTab, extensionTabId, showPanelTab, showPermission, usePanelTab, usePermissionShown } from './panel-tab.ts'
+import { chooseSideTab, extensionTabId, openPermissionMenu, usePanelTab } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
-import { chooseProfile, CUSTOM, permissionProfile } from './chat/permission-chip.tsx'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
 
 export const SECTIONS: Record<ContextSection, { label: string; about: string; inherited: string }> = {
@@ -124,9 +120,6 @@ export async function setAllowAll(enabled: boolean, scope: string, apply: (enabl
   apply(enabled)
 }
 
-const PROFILES_INTRO =
-  'A profile is a set of permission switches. Picking one sets them for this chat only, from its next message, as the ' +
-  'shield in the message box does; Settings → Permissions makes your own and edits them.'
 export const FOLDED_SWITCHES = `The other ${PERMISSION_SWITCHES.length - 1} switches and the allowed SSH hosts are kept, but not used while Allow all is on.`
 const EMPTY_SECTION: Record<ContextSection, string> = {
   agents: '',
@@ -778,41 +771,6 @@ function FoldPicker({ label, shown, choose }: { label: string; shown: boolean; c
   )
 }
 
-const NO_SETUP = 'none:'
-
-/** The setup this chat uses, at the top of the General tab. */
-function SetupPicker({ chat, setups, disabled, send, openSetups }: {
-  chat: ChatView
-  setups: Setup[]
-  disabled: boolean
-  send: (m: ClientMessage) => void
-  openSetups?: () => void
-}) {
-  const current = setups.find((s) => s.id === chat.setup)
-  return (
-    <section className="flex flex-col gap-6" aria-label="Setup">
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8">
-        <span className="min-w-0 flex-1">Setup</span>
-        <Select
-          label="Setup"
-          value={current?.id ?? NO_SETUP}
-          disabled={disabled || (!setups.length && !current)}
-          options={[{ value: NO_SETUP, label: 'None' }, ...setups.map((s) => ({ value: s.id, label: s.name }))]}
-          onChange={(value) =>
-            send({ type: 'chat.setSetup', chatId: chat.id, ...(value !== NO_SETUP && { setup: value }) })
-          }
-        />
-      </div>
-      {openSetups && (
-        <Button variant="ghost" size="small" className="w-fit" onClick={openSetups}>
-          {setups.length ? 'Edit setups…' : 'Make a setup…'}
-        </Button>
-      )}
-      <About intro={SETUP_HINT} notes={[]} title="How setups work" />
-    </section>
-  )
-}
-
 function ViewPickers({ chatId }: { chatId: string }) {
   const steps = useStepsShown(chatId)
   const reports = useReportsShown(chatId)
@@ -838,7 +796,7 @@ export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFold
   return { parts: ['Sandboxed', writes, commands, ...asks], warn: false }
 }
 
-/** The access summary at the top of Context, with Change… opening General at Permissions. */
+/** The access summary at the top of Context, with Change… opening the message box's permission chip. */
 function AccessSummary({ summary, change }: { summary: ReturnType<typeof accessSummary>; change: () => void }) {
   return (
     <section
@@ -849,80 +807,6 @@ function AccessSummary({ summary, change }: { summary: ReturnType<typeof accessS
       <Button variant="ghost" size="small" aria-label="Change permissions" onClick={change}>
         Change…
       </Button>
-    </section>
-  )
-}
-
-/**
- * The chat's permissions, first in the General tab: its profile (the same choices as the message box's chip), what that
- * lets agents do in a line, and a way to Settings, where profiles are made and edited. The switches themselves live in
- * profiles and Settings → Permissions; the sidebar no longer lists them. Change…, a header chip or the chip's menu
- * bring it into view (showPermission), briefly highlighted, with the picker focused.
- */
-export function Permissions({ chat, above, workFolder, items, disabled, send, openProfiles }: {
-  chat: ChatView
-  above: ChatView[]
-  workFolder: WorkFolder
-  items?: ContextItem[]
-  disabled: boolean
-  send: (m: ClientMessage) => void
-  /** Opens Settings → Permissions at Profiles. */
-  openProfiles?: () => void
-}) {
-  const revealing = usePermissionShown()
-  const ref = useRef<HTMLElement>(null)
-  const [lit, setLit] = useState(false)
-  if (revealing && !lit) setLit(true)
-  useEffect(() => {
-    if (!revealing) return
-    showPermission(null)
-    ref.current?.scrollIntoView?.({ block: 'center' })
-    ref.current?.querySelector<HTMLButtonElement>('button[aria-label="Permission profile"]')?.focus({ preventScroll: true })
-  }, [revealing])
-  useEffect(() => {
-    if (!lit) return
-    const timer = setTimeout(() => setLit(false), 1600)
-    return () => clearTimeout(timer)
-  }, [lit])
-  const custom = workFolder.profiles ?? []
-  const view = { chat, above, workFolder }
-  const profile = permissionProfile(view)
-  const summary = accessSummary([chat, ...above], workFolder, items)
-  const inherited = !chat.profile && profile !== 'custom' && !PERMISSION_SWITCHES.some((name) => chat[name] !== undefined) && above.some((c) => c.profile)
-  return (
-    <section
-      ref={ref}
-      className="flex flex-col gap-8 rounded-lg transition-[background-color,box-shadow] duration-500 motion-reduce:transition-none data-lit:bg-accent/10 data-lit:ring-1 data-lit:ring-accent"
-      aria-label="Permissions"
-      data-permission="profile"
-      data-lit={lit || undefined}
-    >
-      <h3 className="font-semibold">Permissions</h3>
-      <About title="About permissions" intro={PROFILES_INTRO} notes={BUILT_IN_PROFILES.map((p) => ({ label: p.name, about: p.about }))} />
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-        <Select
-          label="Permission profile"
-          value={profile}
-          disabled={disabled}
-          className={profile === 'allow-all' ? 'text-amber' : ''}
-          options={[
-            ...BUILT_IN_PROFILES.map((p) => ({ value: p.id, label: p.name })),
-            ...custom.map((p) => ({ value: p.id, label: p.name, group: 'Your profiles' })),
-            ...(profile === 'custom' ? [{ value: 'custom', label: CUSTOM.name, disabled: true }] : []),
-          ]}
-          onChange={(id) => id !== 'custom' && chooseProfile(id, { ...view, send })}
-        />
-        {inherited && <span className="text-xs text-muted">From {above.find((c) => c.profile)!.name}</span>}
-      </div>
-      <p className={`text-sm ${summary.warn ? 'text-amber' : 'text-muted'}`} data-permission-summary>
-        {summary.parts.join(' · ')}
-      </p>
-      {profile === 'custom' && <p className="text-sm text-muted">{CUSTOM.about}</p>}
-      {openProfiles && (
-        <Button variant="ghost" size="small" className="w-fit" onClick={openProfiles}>
-          Edit profiles in Settings
-        </Button>
-      )}
     </section>
   )
 }
@@ -1126,11 +1010,6 @@ export type ContextPanelProps = {
   terminalErrors?: TerminalErrors
   /** The desktop app's pickers (`window.kothar`); a browser tab has none and types paths instead. */
   pickers?: Pickers
-  setups?: Setup[]
-  // Opens Settings → Setups.
-  openSetups?: () => void
-  // Opens Settings → Permissions at Profiles.
-  openProfiles?: () => void
 }
 
 export function ContextPanel(props: ContextPanelProps) {
@@ -1326,10 +1205,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {shown === 'context' && chat && (
           <AccessSummary
             summary={accessSummary([chat, ...above], workFolder, items)}
-            change={() => {
-              showPanelTab('general')
-              showPermission('first')
-            }}
+            change={openPermissionMenu}
           />
         )}
         {shown === 'context' && (
@@ -1388,12 +1264,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
               </Fragment>
             )
           })}
-        {shown === 'general' && chat && (
-          <Permissions chat={chat} above={above} workFolder={workFolder} items={props.items} disabled={locked} send={send} openProfiles={props.openProfiles} />
-        )}
-        {shown === 'general' && chat && !chat.worker && (
-          <SetupPicker chat={chat} setups={props.setups ?? []} disabled={locked} send={send} openSetups={props.openSetups} />
-        )}
         {shown === 'general' && chat && <ViewPickers chatId={chatId} />}
         {shown === 'general' && chat && <StatusLines lines={extensionUi?.statusLines ?? []} names={extensionNames} />}
         {shown === 'general' && chat && (workDir || (!chat.parentId && !chat.extension)) && (

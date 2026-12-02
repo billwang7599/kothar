@@ -1,7 +1,7 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and Send, Steer, Queue or Stop.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
+import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type Setup, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint, MOTION, Select } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
@@ -93,6 +93,8 @@ type ComposerProps = {
   send?: (m: ClientMessage) => void
   /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
   permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: (profile: string) => void }
+  /** The chat's setup choices, in the model menu's Setup group (not for a worker, which uses its space's). */
+  setups?: { list: Setup[]; edit?: () => void }
   /** Set to a function that puts text selected in the transcript into the box as a quote (chat/quote.tsx). */
   quoteRef?: RefObject<((text: string) => void) | null>
 }
@@ -295,8 +297,13 @@ export function Composer(props: ComposerProps) {
                 hint={MODEL_HINT}
                 value={menu.value}
                 disabled={!canChange}
-                options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group }))}
-                onChange={(key) => setModel(key, menu.thinking)}
+                options={[
+                  ...menu.choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group })),
+                  ...setupOptions(chat, props.setups),
+                ]}
+                onChange={(key) => {
+                  if (!pickSetup(key, chat, props.setups, props.send)) setModel(key, menu.thinking)
+                }}
               />
             )}
             {menu.levels.length > 0 && (
@@ -364,6 +371,30 @@ export function Composer(props: ComposerProps) {
       </div>
     </div>
   )
+}
+
+const SETUP = 'setup:'
+const EDIT_SETUPS = 'setup-edit:'
+
+/** The model menu's Setup group: None, each setup (the chat's says in use), then Edit setups… or Make a setup…. */
+export function setupOptions(chat: ChatView, setups?: { list: Setup[]; edit?: () => void }) {
+  if (!setups) return []
+  // The menu's own ✓ marks the model; the setup in use says so in words, so the two don't read as one choice.
+  const tick = (id?: string) => (chat.setup === id || (!id && !setups.list.some((s) => s.id === chat.setup)) ? ' (in use)' : '')
+  return [
+    { value: SETUP, label: `None${tick()}`, group: 'Setup' },
+    ...setups.list.map((s) => ({ value: `${SETUP}${s.id}`, label: `${s.name}${tick(s.id)}`, group: 'Setup' })),
+    ...(setups.edit ? [{ value: EDIT_SETUPS, label: setups.list.length ? 'Edit setups…' : 'Make a setup…', group: 'Setup' }] : []),
+  ]
+}
+
+/** Handles a Setup group pick from the model menu; false for a model, which the caller sets. */
+export function pickSetup(key: string, chat: ChatView, setups?: { edit?: () => void }, send?: (m: ClientMessage) => void) {
+  if (key === EDIT_SETUPS) return setups?.edit?.(), true
+  if (!key.startsWith(SETUP)) return false
+  const setup = key.slice(SETUP.length)
+  send?.({ type: 'chat.setSetup', chatId: chat.id, ...(setup && { setup }) })
+  return true
 }
 
 /** A waiting file's size, or how far its upload has got; amber once it's large. */
