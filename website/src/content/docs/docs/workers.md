@@ -34,7 +34,7 @@ default.
 In a space with git folders, each subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`), made
 from the space's checkout. Subagents running side by side never edit the same files.
 
-- A space's **Install command** (its **General** tab) runs in each new copy first, such as `npm ci`. If it
+- A space's **Install command** (under **Advanced** in its **Context** tab) runs in each new copy first, such as `npm ci`. If it
   fails, the subagent stops and its lead is told.
 - An agent can start a subagent with a shared checkout for a task that only reads.
 - **Own copy per subagent** in Settings → Agents → Subagents turns this off for every new subagent.

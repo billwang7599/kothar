@@ -111,8 +111,9 @@ messages are saved and sent when Kothar starts again.
 ## Context
 
 Each chat's right panel has a **Context** tab: what the agent is given, and nothing else. What agents may do is the
-shield chip's in the message box, the one place a chat's permission profile is picked. The **General** tab keeps the view choices, extensions' lines and actions, and
-the work folder and install command under **Advanced**. Every message gets the items that are on:
+shield chip's in the message box, the one place a chat's permission profile is picked. **Advanced**, folded at the
+end, keeps extensions' lines and actions, the work folder and the install command. How steps and reports fold is set
+for every chat in **Settings → Appearance**. Every message gets the items that are on:
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
 2. The space's own `AGENTS.md`.

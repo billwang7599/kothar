@@ -25,7 +25,7 @@ If you picked a mode yourself before, Kothar keeps it.
 
 With Memory Tree off, a fresh session sees only the latest messages that fit.
 
-Each chat's **General** tab, in the right sidebar, says which mode its memory uses and how many older messages are
+**Advanced**, at the end of each chat's **Context** tab, says which mode its memory uses and how many older messages are
 summarized so far, such as "Summary tree · 480 of 600 messages summarized". Click **Memory Tree** there to open its
 settings.
 

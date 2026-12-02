@@ -112,7 +112,7 @@ describe('the row', () => {
     render()
     expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes', 'Artifacts'])
     expect(halves('left')).toEqual([['Spaces'], ['Inbox', 'Notes', 'Artifacts']])
-    expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Plan'])
+    expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
     expect(hairline('right')).toBeNull()
   })
 
@@ -138,7 +138,7 @@ describe('the row', () => {
     render()
     expect(icon('left', 'Notes').className).toContain('cursor-grab')
     expect(icon('left', 'Notes').getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowLeft Alt+ArrowRight')
-    for (const [s, name] of [['left', 'Spaces'], ['left', 'Inbox'], ['right', 'General']] as const) {
+    for (const [s, name] of [['left', 'Spaces'], ['left', 'Inbox']] as const) {
       expect(icon(s, name).className).not.toContain('cursor-grab')
       expect(icon(s, name).hasAttribute('aria-keyshortcuts')).toBe(false)
     }
@@ -152,9 +152,9 @@ describe('the row', () => {
     act(() => icon('right', 'Plan').focus())
     await act(async () => {})
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(`Plan${moveKeys()}`)
-    act(() => icon('right', 'General').focus())
+    act(() => icon('left', 'Spaces').focus())
     await act(async () => {})
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('General')
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Spaces')
   })
 })
 
@@ -191,7 +191,7 @@ describe('the keyboard', () => {
     render()
     act(() => icon('right', 'Context').focus())
     press('ArrowRight', { altKey: true })
-    expect(row('right')).toEqual(['General', 'Changes', 'Context', 'Plan'])
+    expect(row('right')).toEqual(['Changes', 'Context', 'Plan'])
     expect(document.activeElement).toBe(icon('right', 'Context'))
     expect(saved().right).toEqual([CHANGES, 'context', PLAN])
     expect(status('right')).toBe('Context moved, 2 of 3')
@@ -210,7 +210,7 @@ describe('the keyboard', () => {
     expect(status('left')).toBe('Notes is already first')
     act(() => icon('right', 'Plan').focus())
     press('ArrowRight', { altKey: true })
-    expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Plan'])
+    expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
     expect(status('right')).toBe('Plan is already last')
     expect(saved()).toBeNull()
   })
@@ -222,13 +222,13 @@ describe('the keyboard', () => {
     act(() => icon('left', 'Changes').focus())
     press('ArrowRight', { altKey: true })
     expect(halves('left')).toEqual([['Spaces', 'Changes'], ['Inbox', 'Notes', 'Artifacts']])
-    for (const [s, name] of [['left', 'Spaces'], ['left', 'Inbox'], ['right', 'General']] as const) {
+    for (const [s, name] of [['left', 'Spaces'], ['left', 'Inbox']] as const) {
       act(() => icon(s, name).focus())
       press('ArrowRight', { altKey: true })
       press('ArrowLeft', { altKey: true })
     }
     expect(halves('left')).toEqual([['Spaces', 'Changes'], ['Inbox', 'Notes', 'Artifacts']])
-    expect(row('right')).toEqual(['General', 'Context', 'Plan'])
+    expect(row('right')).toEqual(['Context', 'Plan'])
   })
 
   test('arrows with other modifiers are left alone', () => {

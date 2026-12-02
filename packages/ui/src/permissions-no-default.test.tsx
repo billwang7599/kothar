@@ -78,18 +78,17 @@ const buttonText = (text: string) => [...host.querySelectorAll('button')].find((
 test.each([
   ['a space', [space({ setup: 'aa11' })], 'space'],
   ['a worker', [space(), worker()], 'sub'],
-] as const)('the General tab of %s has no permissions select, no Setup select and no Permissions heading', (_, chats, id) => {
+] as const)('the sidebar of %s (Context; General is gone) has no permissions select, no Setup select and no Permissions heading', (_, chats, id) => {
   panel([...chats], id)
-  expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('General')
+  expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('Context')
   expect(host.querySelector('button[aria-label="Permission profile"]')).toBeNull()
   expect(host.querySelector('button[aria-label="Setup"]')).toBeNull()
   expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()
   expect(host.querySelector('section[aria-label="Setup"]')).toBeNull()
-  expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0)
   for (const text of ['Edit profiles in Settings', 'Edit setups…', 'Make a setup…', 'About permissions', 'How setups work'])
     expect(host.textContent, text).not.toContain(text)
-  // General keeps what isn't permissions or setup.
-  expect(host.querySelector('section[aria-label="View"]')).not.toBeNull()
+  // View choices are Settings → Appearance's alone now.
+  expect(host.querySelector('section[aria-label="View"]')).toBeNull()
 })
 
 test('what the General tab said moved into the chip’s hint: what agents may do, and whose profile a worker follows', () => {

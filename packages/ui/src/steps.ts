@@ -60,10 +60,12 @@ function shownStore(key: string, fallback: boolean) {
     useChoice(id: string): boolean | undefined {
       return useSyncExternalStore(subscribe, snapshot, snapshot).chats[id]
     },
-    /** A chat without a choice of its own follows the first chat above it that has one (a worker, its space's). */
-    useShown(chatId: string, ...above: string[]): boolean {
-      const saved = useSyncExternalStore(subscribe, snapshot, snapshot)
-      return [chatId, ...above].map((id) => saved.chats[id]).find((on) => on !== undefined) ?? saved.default
+    /**
+     * What a chat shows: Settings → Appearance's choice, for every chat. Chats no longer choose their own (the General
+     * tab is gone); choices saved before are kept in storage but not read.
+     */
+    useShown(_chatId: string, ..._above: string[]): boolean {
+      return useSyncExternalStore(subscribe, snapshot, snapshot).default
     },
   }
 }
