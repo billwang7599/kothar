@@ -9,8 +9,10 @@ import type {
   ChatDetail,
   ChatSummary,
   Extension,
+  ExtensionAction,
   ExtensionContext,
   ExtensionHost,
+  ExtensionListItem,
   ExtensionPanel,
   ExtensionView,
   TurnOptions,
@@ -233,6 +235,16 @@ export function planMarkdown(plan: Plan): string {
   return parts.join('\n\n')
 }
 
+/** A plan's status as a badge, in its tab row, its popup and the popup's list. */
+const PLAN_BADGES = (plan: Plan): { text: string; tone: 'accent' | 'warning' | 'muted' | 'success' } =>
+  plan.status === 'proposed'
+    ? { text: 'Waiting for you', tone: 'warning' }
+    : plan.status === 'cancelled'
+      ? { text: 'Cancelled', tone: 'muted' }
+      : doneCount(plan) === plan.steps.length
+        ? { text: 'Done', tone: 'success' }
+        : { text: 'Approved', tone: 'accent' }
+
 // A worker works on its lead's plan; everyone else on their own.
 const ownerOf = (chat: Pick<ChatSummary, 'id' | 'parentId'>) => chat.parentId ?? chat.id
 
@@ -447,11 +459,6 @@ export function createPlanExtension(): Extension {
         ],
       }
     }
-    const statusBadge: Record<PlanStatus, { text: string; tone: 'accent' | 'warning' | 'muted' | 'success' }> = {
-      proposed: { text: 'Waiting for you', tone: 'warning' },
-      approved: { text: doneCount(plan) === plan.steps.length ? 'Done' : 'Approved', tone: doneCount(plan) === plan.steps.length ? 'success' : 'accent' },
-      cancelled: { text: 'Cancelled', tone: 'muted' },
-    }
     const title = titleOf(plan.goal)
     if (where === 'tab') {
       const waits = plan.status === 'proposed' && !chat.worker
@@ -466,7 +473,7 @@ export function createPlanExtension(): Extension {
                 key: plan.createdAt,
                 label: title,
                 wrap: true,
-                badges: [statusBadge[plan.status]],
+                badges: [PLAN_BADGES(plan)],
                 detail: shortProgress(plan),
                 action: { name: 'open' },
                 popup: POPUP,
@@ -491,7 +498,7 @@ export function createPlanExtension(): Extension {
       type: 'row',
       justify: 'between',
       children: [
-        { type: 'badge', ...statusBadge[plan.status] },
+        { type: 'badge', ...PLAN_BADGES(plan) },
         { type: 'text', text: progressText(plan), tone: 'muted', small: true },
         ...(chat.worker
           ? []
@@ -569,6 +576,80 @@ export function createPlanExtension(): Extension {
         ...details,
       ],
     }
+  }
+
+  // The popup, as every library popup: a side list (All › this space, one row per chat that has a plan; a chat keeps
+  // one plan, so there's no history) and the picked plan beside it. Per viewer: where the list is and which plan shows.
+  const browsing = new Map<string, { place: 'all' | 'space'; picked?: string }>()
+  const browseOf = (chatId: string) => {
+    let state = browsing.get(chatId)
+    if (!state) browsing.set(chatId, (state = { place: 'space' }))
+    return state
+  }
+  const STATUS_ORDER = (plan: Plan) =>
+    plan.status === 'proposed' ? 0 : plan.status === 'approved' && doneCount(plan) < plan.steps.length ? 1 : plan.status === 'approved' ? 2 : 3
+  const planRow = (host: ExtensionHost, owner: ChatDetail, plan: Plan, picked: string, own: string): ExtensionListItem => ({
+    key: owner.id,
+    label: titleOf(plan.goal),
+    detail: [owner.id === own ? 'This space' : owner.name, shortProgress(plan)].filter(Boolean).join(' · '),
+    badges: [PLAN_BADGES(plan)],
+    selected: owner.id === picked,
+    action: { name: 'pickPlan', value: owner.id },
+    hint: `Show ${owner.id === own ? 'this space' : owner.name}’s plan`,
+  })
+  const popupView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
+    const { host } = context
+    const own = ownerOf(chat)
+    const state = browseOf(chat.id)
+    const owners = host
+      .chats()
+      .filter((c) => c.keepsContext && !c.worker && !c.archived)
+      .flatMap((c) => {
+        const plan = store(host, c.id).read()
+        return plan ? [{ owner: c, plan }] : []
+      })
+      // This space first, then waiting, running, done, cancelled.
+      .sort((a, b) => Number(b.owner.id === own) - Number(a.owner.id === own) || STATUS_ORDER(a.plan) - STATUS_ORDER(b.plan))
+    const listed = state.place === 'all' ? owners : owners.filter((o) => o.owner.id === own)
+    const picked = state.picked && owners.some((o) => o.owner.id === state.picked) ? state.picked : own
+    const ownName = host.chat(own)?.name ?? 'This space'
+    const up: ExtensionAction = { name: 'place', value: 'all' }
+    const side: ExtensionView = {
+      type: 'stack',
+      gap: 'normal',
+      children: [
+        {
+          type: 'breadcrumb',
+          label: 'Plans',
+          items:
+            state.place === 'all'
+              ? [{ label: 'All' }]
+              : [{ label: 'All', action: up, hint: 'Every space’s plan' }, { label: ownName }],
+          ...(state.place !== 'all' && { up }),
+        },
+        { type: 'list', label: 'Plans', items: listed.map(({ owner, plan }) => planRow(host, owner, plan, picked, own)) },
+      ],
+    }
+    const pickedChat = picked === own ? chat : host.chat(picked)
+    const main = pickedChat ? view(pickedChat, context, 'popup') : { type: 'empty' as const, text: 'That plan is gone.' }
+    return { type: 'split', side, main, open: picked !== own }
+  }
+  // The side list's own actions; the rest act on the plan that shows, whichever chat it's in.
+  const popupAction: NonNullable<ExtensionPanel['onAction']> = (action, chat, context) => {
+    const state = browseOf(chat.id)
+    if (action.name === 'place') {
+      state.place = action.value === 'all' ? 'all' : 'space'
+      if (state.place === 'space') delete state.picked
+      return context.host.refresh(chat.id)
+    }
+    if (action.name === 'pickPlan') {
+      state.picked = String(action.value)
+      return context.host.refresh(chat.id)
+    }
+    const target = state.picked && state.picked !== ownerOf(chat) ? context.host.chat(state.picked) : undefined
+    const done = onAction(action, target ?? chat, context)
+    if (target) context.host.refresh(chat.id)
+    return done
   }
 
   const onAction: NonNullable<ExtensionPanel['onAction']> = (action, chat, { host, values }) => {
@@ -790,8 +871,10 @@ export function createPlanExtension(): Extension {
         icon: 'checklist',
         placement: 'popup',
         shown: (chat) => chat.keepsContext,
-        render: (chat, context) => view(chat, context, 'popup'),
-        onAction,
+        render: (chat, context) => popupView(chat, context),
+        onAction: popupAction,
+        // Opened from its tab or keys: back at this space's plan.
+        onOpen: (chat) => void browsing.delete(chat.id),
       },
     ],
 

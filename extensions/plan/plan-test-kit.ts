@@ -116,8 +116,8 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
     const found = replies.slice(before).findLast((m) => m.type === 'extension.panel' && m.chatId === id && m.panel === which)
     return found?.type === 'extension.panel' ? found.view : undefined
   }
-  const panelAction = (id: string, action: { name: string; value?: unknown }) =>
-    handle({ type: 'extension.panel.action', chatId: id, extension: 'plan', panel: 'plan', action } as ClientMessage)
+  const panelAction = (id: string, action: { name: string; value?: unknown }, panel = 'plan') =>
+    handle({ type: 'extension.panel.action', chatId: id, extension: 'plan', panel, action } as ClientMessage)
   const resolved = (id: string) => chatOf(id).entries.flatMap((e) => (e.type === 'permission.resolved' ? [e.allow] : []))
   const stored = (id: string) => parsePlan(host!.chatStorage(id).read(PLAN_FILE))
   const submit = (input: Record<string, unknown> = PLAN): Agent => (chatId, h) => h.callTool(chatId, 'submit_plan', input)

@@ -8,9 +8,9 @@ const LONG_GOAL =
   'Comb through every core UI surface and every core extension and make the whole app intuitive and easy to use, ' +
   'judged against Apple HIG and the best apps of its kind.\nThen write up what changed for the release notes.'
 
-async function waitingPlan(input: Record<string, unknown> = PLAN) {
-  const t = await start()
-  const id = t.create('Space')
+async function waitingPlan(input: Record<string, unknown> = PLAN, given?: Awaited<ReturnType<typeof start>>) {
+  const t = given ?? (await start())
+  const id = t.create(given ? 'Other' : 'Space')
   t.flip(id, true)
   t.send(id, 'Add dark mode', t.submit(input))
   await t.waiting(id)
@@ -76,10 +76,32 @@ describe('the Plan tab is one row per plan, which opens the popup', () => {
     expect(textOf(tab)).not.toContain('release notes')
   })
 
+  it('the popup lists plans as Notes and Artifacts list theirs: this space, then All, one row a chat', async () => {
+    const { t, id } = await waitingPlan(PLAN)
+    const other = await waitingPlan({ ...PLAN, goal: 'Other goal' }, t)
+    let split = (await t.panel(id, POPUP)) as Extract<ExtensionView, { type: 'split' }>
+    expect(JSON.stringify(split.side)).toContain('"type":"breadcrumb"')
+    expect(rowsOf(split.side).map((r) => r.detail?.split(' · ')[0])).toEqual(['This space'])
+    await t.panelAction(id, { name: 'place', value: 'all' }, POPUP)
+    split = (await t.panel(id, POPUP)) as Extract<ExtensionView, { type: 'split' }>
+    const rows = rowsOf(split.side)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.key).toBe(id)
+    expect(rows[1]).toMatchObject({ key: other.id, badges: [{ text: 'Waiting for you' }] })
+    // Picking another space's row shows its plan beside the list, and its Approve acts on that plan.
+    await t.panelAction(id, rows[1]!.action!, POPUP)
+    split = (await t.panel(id, POPUP)) as Extract<ExtensionView, { type: 'split' }>
+    expect(textOf(split.main)).toContain('Other goal')
+    await t.panelAction(id, { name: 'approve' }, POPUP)
+    expect(t.stored(other.id)?.status).toBe('approved')
+    expect(t.stored(id)?.status).toBe('proposed')
+  })
+
   it('the popup has the whole prompt, every step and the plan’s choices', async () => {
     const { t, id } = await waitingPlan({ ...PLAN, goal: LONG_GOAL })
     await t.panelAction(id, { name: 'open' })
-    const popup = await t.panel(id, POPUP)
+    const split = (await t.panel(id, POPUP)) as Extract<ExtensionView, { type: 'split' }>
+    const popup = split.main
     expect(textOf(popup)).toContain(LONG_GOAL)
     expect(rowsOf(popup).map((r) => r.label)).toEqual(PLAN.steps.map((s, i) => `○ ${i + 1}. ${s}`))
     expect(buttonsOf(popup)).toEqual(['Approve', 'Edit', 'Choose steps'])

@@ -120,7 +120,7 @@ describe('Plan steps', () => {
     t.answer(id, 'approve')
     await until(() => t.sessions.length > before)
     await t.settled(id)
-    const list = (await t.panel(id, POPUP)) as { children: { type: string; items?: { label: string; badges?: { text: string }[] }[] }[] }
+    const list = ((await t.panel(id, POPUP)) as { main: unknown }).main as { children: { type: string; items?: { label: string; badges?: { text: string }[] }[] }[] }
     const items = list.children.find((child) => child.type === 'list')!.items!
     expect(items.map((item) => [item.label, item.badges?.map((b) => b.text)])).toEqual([
       ['– 1. Add a theme setting', ['Skipped']],
