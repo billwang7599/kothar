@@ -871,7 +871,7 @@ export type ComposerToggleInfo = {
   id: string
   label: string
   on: boolean
-  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt'
+  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt' | 'checklist'
   hint?: string
   activeHint?: string
 }

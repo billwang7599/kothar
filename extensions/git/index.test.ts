@@ -163,7 +163,9 @@ describe('the Changes tab', () => {
     const t = await start()
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual(['Refresh', basename(dir), '+0 −1'])
+    expect(textOf(view)).toEqual([basename(dir), '+0 −1'])
+    // Refresh sits on the tab's title line (the stack's header), as an icon.
+    expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([expect.objectContaining({ label: 'Refresh', icon: 'refresh' })])
     expect(checkoutsIn(view)).toEqual([
       expect.objectContaining({ badges: [expect.objectContaining({ text: 'main', hint: 'Not checked out yet: this is the folder itself' })], description: '1 file, uncommitted' }),
     ])
@@ -189,7 +191,7 @@ describe('the Changes tab', () => {
     const view = await t.panel(id)
     // The tab is a menu of checkouts: one row each, with its branch and a summary, and no files.
     // New files have no line counts yet, so new.txt adds to the files, not the lines.
-    expect(textOf(view)).toEqual(['Refresh', basename(dir), '+2 −1'])
+    expect(textOf(view)).toEqual([basename(dir), '+2 −1'])
     const [row] = checkoutsIn(view)
     expect(row).toMatchObject({
       label: basename(dir),
@@ -201,7 +203,7 @@ describe('the Changes tab', () => {
     expect(row!.button).toBeUndefined()
     expect(buttonsIn(view)).not.toContain('Pop out')
     expect(buttonsIn(view)).not.toContain('Run checks')
-    const refresh = viewsIn(view).find((v) => v.type === 'button' && v.label === 'Refresh')
+    const refresh = (view as Extract<ExtensionView, { type: 'stack' }>).header!.find((v) => v.type === 'button' && v.label === 'Refresh')
     expect(refresh).toMatchObject({ icon: 'refresh', variant: 'ghost', hint: 'Look at git and the pull requests again' })
     // The row opens the pop-out on that checkout, whose file list and diffs are there.
     const tab = await t.panel(id, { action: row!.action! })
@@ -252,7 +254,7 @@ describe('the Changes tab', () => {
     const t = await start()
     const id = t.create('Repo', [repo()])
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual(['Refresh', expect.any(String), 'No changes'])
+    expect(textOf(view)).toEqual([expect.any(String), 'No changes'])
     // A clean checkout has nothing to open.
     const clean = checkoutsIn(view)[0]!
     expect(clean.hint).toBe('Nothing has changed since the last commit, committed or not')
