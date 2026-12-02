@@ -850,10 +850,10 @@ export type ExtensionMemory = {
   // the chat's context.
   instructions?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
   // What the memory keeps in front of every session, whether or not the agent thinks to look: rules and facts it
-  // learned in the chat (and, for a worker, its parent's), such as "always stack PRs". Placed in the instructions right
+  // pinned in the chat (and, for a worker, its parent's), such as "always stack PRs". Placed in the instructions right
   // after the chat's own AGENTS.md (after the last instructions file among its context items), so the user's own
-  // instructions come first and the agent reads what it learned next to them. Nothing to add: return nothing.
-  learned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
+  // instructions come first and the agent reads what it pinned next to them. Nothing to add: return nothing.
+  pinned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
 }
 
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }
@@ -1276,7 +1276,8 @@ export type PanelIcon =
   | 'gauge'
   | 'tree'
 
-// A tab beside General and Context in the right sidebar, or a popup over the chat.
+// A tab beside General and Context in the right sidebar, a popup over the chat, a dock beside it, or a section of
+// the Context tab.
 export type ExtensionPanel = {
   id: string
   title: string
@@ -1293,7 +1294,11 @@ export type ExtensionPanel = {
   // A tab is a menu, not a reading pane: it's narrow, beside the chat. Keep it to short things (switches, short lists,
   // status). Anything long, such as a diff, a report, a document or a log, gets one line in the tab (an
   // ExtensionListItem with a short detail) that opens it in a popup panel (ExtensionListItem.popup).
-  placement?: 'tab' | 'popup' | 'dock'
+  //
+  // 'context': a section of the Context tab, right after the Instructions (AGENTS.md) section, for something every
+  // session of the chat gets, such as pinned rules. No icon, tab, launcher or keys of its own; it draws and takes
+  // actions as a tab does, whenever the Context tab shows. host.showPanel shows the Context tab.
+  placement?: 'tab' | 'popup' | 'dock' | 'context'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
   // off; pick ones that are free.

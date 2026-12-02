@@ -208,9 +208,9 @@ export default {
   the same way by every memory, and change when the user deletes messages ([`onMessagesRemoved`](events.md)).
 - `instructions(request, context)`, optional, returns how to read the view. It goes in the session's instructions after
   the extensions' texts.
-- `learned(request, context)`, optional, returns what the memory keeps in front of every session whether or not the
-  agent thinks to look, such as rules it learned in the chat ("always run the tests"). It goes in the instructions
-  right after the chat's own `AGENTS.md`, before its files. The built-in Memory Tree uses it for **Learned**.
+- `pinned(request, context)`, optional, returns what the memory keeps in front of every session whether or not the
+  agent thinks to look, such as rules pinned in the chat ("always run the tests"). It goes in the instructions
+  right after the chat's own `AGENTS.md`, before its files. The built-in Memory Tree uses it for **Pinned**.
 - If `view` throws or returns something other than text, its error shows and Kothar uses its own window for that
   session.
 - Keep what you work out for a chat in [`host.chatStorage(chatId)`](host.md). It goes when the chat is deleted.

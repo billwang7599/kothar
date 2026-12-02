@@ -118,10 +118,10 @@ items that are on:
 3. Its **folders**. Each folder's own `AGENTS.md` is read in.
 4. Its **files**. Text files are pasted in full; other files go by path.
 
-Context is what **you** write. The agent keeps a list of its own as well: **Learned**, the standing rules and facts it
-noted from the chat, such as "always run the tests". Every message gets it right after the space's own `AGENTS.md`, so
-your instructions come first. For now it lives in the **Memory Tree** tab, not the Context tab; see
-[Learned](/docs/memory/#learned). To make a learned rule yours, use **Move to instructions** there.
+Right under `AGENTS.md`, the Context tab has **Pinned**: messages you pin (the pin beside a message's **Copy**) and the
+standing rules the agent pins from the chat, such as "always run the tests". Every message gets it right after the
+space's own `AGENTS.md`, so your instructions come first; see [Pinned](/docs/memory/#pinned). To make a pinned rule
+part of your instructions, click it and use **Move to instructions**.
 
 Each card's header says where its item comes from: **This chat**, **From** the space above it, or **Global**, even
 while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can

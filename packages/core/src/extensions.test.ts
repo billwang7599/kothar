@@ -94,6 +94,11 @@ describe('panelTabOf', () => {
     expect(panelTabOf('git', notText)).toEqual({ extension: 'git', id: 'g', title: 'Changes' })
   })
 
+  it('keeps a Context section as one, with no keys or launcher', () => {
+    const tab = panelTabOf('memory', { id: 'pinned', title: 'Pinned', placement: 'context', shortcut: 'Mod+Shift+P', launcher: true, render: () => ({ type: 'text', text: '' }) })
+    expect(tab).toEqual({ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' })
+  })
+
   it('gives every stock panel an icon', async () => {
     const { readdirSync } = await import('node:fs')
     const root = new URL('../../../extensions/', import.meta.url)
@@ -101,7 +106,8 @@ describe('panelTabOf', () => {
     let checked = 0
     for (const id of ids) {
       const extension: { panels?: ExtensionPanel[] } | undefined = (await import(new URL(`${id}/index.ts`, root).href)).default
-      for (const panel of extension?.panels ?? []) {
+      // A Context section (placement 'context') draws inside the Context tab, with no icon of its own.
+      for (const panel of (extension?.panels ?? []).filter((p) => p.placement !== 'context')) {
         expect(panelTabOf(id, panel).icon, `${id}/${panel.id}`).toBeDefined()
         checked++
       }

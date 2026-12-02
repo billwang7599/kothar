@@ -116,9 +116,10 @@ export function panelTabOf(extension: string, panel: ExtensionPanel): PanelTab {
     title,
     // An icon Kothar doesn't draw is dropped, so the tab falls back to a letter rather than a blank.
     ...((PANEL_ICONS as readonly unknown[]).includes(icon) && { icon }),
-    ...((placement === 'popup' || placement === 'dock') && { placement }),
-    ...(typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
-    ...(launcher === true && { launcher }),
+    ...((placement === 'popup' || placement === 'dock' || placement === 'context') && { placement }),
+    // A Context section has no keys or launcher: it shows with the Context tab.
+    ...(placement !== 'context' && typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
+    ...(placement !== 'context' && launcher === true && { launcher }),
     ...(placement === 'dock' && tab === false && { tab: false as const }),
   }
 }

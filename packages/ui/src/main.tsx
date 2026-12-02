@@ -135,6 +135,7 @@ function App() {
         if (!showsFor(chats, selectedId, action.chatId)) return
         const id = extensionTabId(action.extension, action.panel)
         if (action.placement === 'dock') openDock(id, selectedId)
+        else if (action.placement === 'context') showPanelTab('context')
         else showPanelTab(id)
         return
       }

@@ -48,11 +48,6 @@ export type PanelDeps = {
   messages(context: ExtensionContext, chatId: string): MemoryMessage[]
   tree(context: ExtensionContext, chatId: string): Summaries
   rolling(context: ExtensionContext, chatId: string, messages: MemoryMessage[]): Rolling | undefined
-  // More of the tab under the memory's own part (the Learned section), and its actions (true: handled).
-  extra?: {
-    render(chat: ChatDetail, context: ExtensionContext): ExtensionView
-    onAction(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
-  }
 }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
@@ -183,13 +178,8 @@ export function createMemoryPanels(deps: PanelDeps) {
     id: TAB_ID,
     title: MEMORY_NAME,
     icon: 'tree',
-    render(chat, context) {
-      const own = memoryTab(chat, context)
-      const extra = deps.extra?.render(chat, context)
-      return extra ? { type: 'stack', gap: 'loose', children: [own, extra] } : own
-    },
+    render: (chat, context) => memoryTab(chat, context),
     onAction(action, chat, context) {
-      if (deps.extra?.onAction(action, chat, context)) return
       if (action.name === 'pick') pick(chat, context, action)
     },
   }

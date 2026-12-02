@@ -63,9 +63,9 @@ export type InstructionParts = {
   workers?: string
   // The memory extension's instructions, already trimmed.
   memory: string[]
-  // What the memory extension learned in the chat (ExtensionMemory.learned), already trimmed: placed right after the
+  // What the memory extension pinned in the chat (ExtensionMemory.pinned), already trimmed: placed right after the
   // chat's own AGENTS.md among the context items.
-  learned?: string[]
+  pinned?: string[]
   // A worker's view of its parent's memory, frozen at launch.
   parentView?: string
   // A chat below another, for one task.
@@ -137,15 +137,15 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(setup?.instructions
       ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
       : []),
-    ...contextSectionsOf(items, (parts.learned ?? []).map((text) => from(parts.sources?.memory, 'Learned', text))),
+    ...contextSectionsOf(items, (parts.pinned ?? []).map((text) => from(parts.sources?.memory, 'Pinned', text))),
   ]
 }
 
 const CONTEXT_LABELS: Record<ContextItem['section'], string> = { agents: 'Instructions file', folders: 'Folder', files: 'File' }
 
-// learned goes right after the last instructions file (the chat's own AGENTS.md, the nearest one in its chain), before
+// pinned goes right after the last instructions file (the chat's own AGENTS.md, the nearest one in its chain), before
 // the files; with no instructions file on, before every item.
-const contextSectionsOf = (items: ContextItem[], learned: InstructionSection[] = []): InstructionSection[] => {
+const contextSectionsOf = (items: ContextItem[], pinned: InstructionSection[] = []): InstructionSection[] => {
   const on = items.filter((item) => item.enabled)
   let after = -1
   on.forEach((item, i) => {
@@ -155,7 +155,7 @@ const contextSectionsOf = (items: ContextItem[], learned: InstructionSection[] =
     list.flatMap((item) =>
       contextTextOf([item]).map((text) => ({ source: 'context' as const, label: `${CONTEXT_LABELS[item.section] ?? 'Context'}: ${item.path}`, text })),
     )
-  return [...sectionsOf(on.slice(0, after + 1)), ...learned, ...sectionsOf(on.slice(after + 1))]
+  return [...sectionsOf(on.slice(0, after + 1)), ...pinned, ...sectionsOf(on.slice(after + 1))]
 }
 
 export const buildInstructions = (parts: InstructionParts) =>

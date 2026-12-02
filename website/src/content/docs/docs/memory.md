@@ -53,45 +53,54 @@ and rough tokens (about four characters a token).
 
 A short chat says it fits in full: nothing is summarized yet. The map only reads: it never writes or asks for summaries.
 
-## Learned
+## Pinned
 
 Summaries keep what happened, but a rule you gave long ago, such as "never merge without asking", can shrink to a few
 words and drop out of sight. An agent only zooms back for something it knows it's missing, and it doesn't know a rule
-is gone. **Learned** fixes that: a short list of standing rules and facts that every session of the chat gets in full,
+is gone. **Pinned** fixes that: a short list of messages, rules and facts that every session of the chat gets in full,
 whether or not the agent thinks to look.
 
-Lines get there on their own, with nothing to approve:
+Things get pinned three ways:
 
-- **The agent pins them.** When you state a rule ("always…", "never…", "from now on…"), a preference, a correction, or
-  a lasting fact about you or the project, the agent calls its `pin` tool straight away. When you change a rule, it
-  replaces the old line, and `unpin` removes one you take back.
-- **Kothar notices them.** A little after each turn, the same cheap model that writes summaries reads your new
-  messages, each only once, and updates the list. A newer message wins: "actually, do merge #621" replaces "never
-  merge" instead of sitting next to it. It never keeps anything that looks like a key, token or password.
+- **You pin a message.** Hover a message, yours or the agent's, and click the pin beside **Copy**. Click it again to
+  unpin. A long message is cut to about 500 characters in the list; its number opens it whole, and agents can `zoom`
+  to it.
+- **The agent pins a rule.** When you state a rule ("always…", "never…", "from now on…"), a preference, a correction, or
+  a lasting fact about you or the project, the agent calls its `pin` tool straight away, with nothing to approve. When
+  you change a rule, it replaces the old one, and `unpin` removes one you take back. Ask it to "remember this" and it
+  pins it too.
+- **Kothar notices rules.** A little after each turn, the same cheap model that writes summaries reads your new
+  messages, each only once, and updates the agent's rules. A newer message wins: "actually, do merge #621" replaces
+  "never merge" instead of sitting next to it. It never keeps anything that looks like a key, token or password.
 
-Each line says which message it came from, such as `#4812`, and agents can `zoom` to it. Sessions get Learned right
-after the chat's own `AGENTS.md`, so your instructions come first and win if the two disagree. A worker gets its lead's
-Learned, then its own.
+Messages you pin are yours: the cheap model never rewrites, folds or removes them.
 
-The list stays short, about 2,500 characters. Past that, the cheap model folds similar lines together. No rule is
-dropped: a fold that loses one gets it back.
+Each entry says who pinned it (**You** or **Agent**) and which message it came from, such as `#4812`. Sessions get
+Pinned right after the chat's own `AGENTS.md`, so your instructions come first and win if the two disagree. A worker
+gets its lead's Pinned, then its own.
 
-**See and change it** in the **Learned** section of the chat's **Memory Tree** tab:
+The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
+fold that loses a rule gets it back. If the whole list is still too long for a session, the oldest pinned messages are
+sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps them as they were.
 
-- **#number** jumps to the message a line came from.
-- Click a line, then:
+**See and change it** in the **Pinned** section of the chat's **Context** tab, right under `AGENTS.md`:
+
+- **#number** jumps to the message an entry came from.
+- Click an entry, then:
   - **Edit** rewrites it.
-  - **Delete** removes it, and Kothar won't add it back.
+  - **Unpin** removes it. The agent won't pin an unpinned rule again.
   - **Move to instructions** puts it in the chat's `AGENTS.md` or the global one. It's then yours, and the agent stops
     managing it.
-- **Turn off** stops Learned for that chat: it isn't sent and nothing new is noted.
+- **Turn off** stops Pinned for that chat: it isn't sent and nothing new is pinned.
 
 In **Settings → Extensions → Memory Tree**:
 
-- **Learned** sets whether new chats have it on.
-- **Notice rules in new messages** turns off the background pass, so only the agent's `pin` adds lines.
+- **Pinned** sets whether new chats have it on.
+- **Notice rules in new messages** turns off the background pass, so only you and the agent's `pin` add to it.
 
-It's kept as `learned.md` in the chat's folder.
+It's kept as `pinned.md` in the chat's folder. Chats from before Pinned keep everything: their Learned rules
+(`learned.md`) and the messages pinned with the old Pins extension (`pins.json`) move into `pinned.md` the first time
+the chat is opened.
 
 ## Zoom and date
 
@@ -114,5 +123,5 @@ own finished turns can go. A line such as "2 messages forgotten" marks the gap.
 ## Where it's kept
 
 Memory is plain files in the chat's folder inside Kothar's main folder: its log (`log.jsonl`), its summaries and its
-Learned list (`learned.md`). Agents and you can
+Pinned list (`pinned.md`). Agents and you can
 read them with ordinary tools.

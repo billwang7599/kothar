@@ -112,6 +112,7 @@ const CORE_ICONS: KnownIcon[] = [
 export function panelIcon(p: PanelTab): KnownIcon | undefined {
   const id = extensionTabId(p.extension, p.id)
   const base = { id, label: p.title, ...(p.icon && { icon: p.icon }), extension: p.extension }
+  if (p.placement === 'context') return undefined
   if (p.placement !== 'popup' && p.tab !== false) return { ...base, kind: 'tab', home: 'right' }
   if (p.launcher) return { ...base, kind: 'launcher', home: 'left' }
   return undefined
