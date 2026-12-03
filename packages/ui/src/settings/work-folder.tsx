@@ -9,7 +9,9 @@ import {
   attachmentLimitOf,
   DEFAULT_ATTACHMENT_LIMIT,
   formatBytes,
+  GIT_MODES,
   type ClientMessage,
+  type GitMode,
   type WorkFolder,
 } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, useReturnFocus, type ToastItem } from '../controls.tsx'
@@ -20,11 +22,16 @@ import { FullDiskAccessSection } from './full-disk-access.tsx'
 import { ANCHORS } from './search.ts'
 import type { PageProps } from './types.ts'
 import { ProfilesSection } from './profiles.tsx'
+import { GIT_MODE_UI } from '../context-panel.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT =
   'Agents and subagents do all their work here, and can write nowhere else unless you allow it, in Permissions or for a ' +
   `${CHAT_NOUN.one}. Each ${CHAT_NOUN.one} gets a folder of its own inside it.`
+
+const GIT_MODE_SETTING_HINT =
+  'In the folder: agents edit and commit in your git folder directly, as in Claude Code. On a separate branch: they ' +
+  'work on a git worktree in the work folder, and you merge when ready. A space can pick per folder in its Context tab.'
 
 const TERMINAL_ABOUT =
   'What Open in Terminal opens. Automatic uses the app macOS opens shell scripts with, else Terminal.'
@@ -53,6 +60,15 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
           <Button disabled={!connected} onClick={chooseWorkFolder}>
             Change…
           </Button>
+        </SettingRow>
+        <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT}>
+          <Select
+            label="Where agents edit"
+            value={workFolder.gitMode ?? 'worktree'}
+            disabled={!connected}
+            options={GIT_MODES.map((value) => ({ value, label: GIT_MODE_UI[value].label }))}
+            onChange={(mode) => send({ type: 'gitMode.set', mode: mode as GitMode })}
+          />
         </SettingRow>
         <EditorRow workFolder={workFolder} connected={connected} send={send} />
         {workFolder.terminals && (

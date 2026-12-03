@@ -78,6 +78,8 @@ async function start(work: (cwd: string) => void = () => {}, gh: Gh = noGh, cloc
   const kothar = await startCore({ env, adapters: [createFakeAdapter(script, 0)], extensions: [extension], machine })
   cleanups.push(() => kothar.close(true))
   const { core } = kothar
+  // These tests are about checkouts: a new install edits git folders in place.
+  core.handle({ type: 'gitMode.set', mode: 'worktree' }, () => {})
   const messages: CoreMessage[] = []
   core.onMessage((m) => messages.push(m))
   const replies: CoreMessage[] = []

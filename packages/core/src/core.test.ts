@@ -2436,7 +2436,8 @@ describe('settings', () => {
     const reopened = open(garage, [createFakeAdapter(textScript, 0)], 'fake', TEST_STOP_GRACE_MS, [])
     expect(engineInfo(reopened.core, 'fake')?.enabled).toBe(true)
     reopened.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: false })
-    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: false }, workFolder: work })
+    // Reopened, it's a garage from before Where agents edit was saved, so it keeps worktrees.
+    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: false }, workFolder: work, gitMode: 'worktree' })
   })
 
   it('keeps other settings when saving and rejects an unknown engine', () => {
@@ -2448,6 +2449,7 @@ describe('settings', () => {
     expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({
       engines: { gone: true, fake: true },
       theme: 'dark',
+      gitMode: 'worktree',
       workFolder: join(garage, 'work'),
     })
   })
@@ -4179,6 +4181,7 @@ describe('context', () => {
     expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))).toEqual({
       theme: 'dark',
       engines: { fake: true },
+      gitMode: 'worktree',
       workFolder: join(garage, 'work'),
       context: { repo: false, agents: false, folders: false },
     })

@@ -91,6 +91,7 @@ export type ProtocolDeps = {
   removeContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
   setContext: (chat: Chat, path: unknown, enabled: boolean) => void
   setFolderMode: (chat: Chat, path: unknown, mode: unknown) => void
+  setChatGitMode: (chat: Chat, path: unknown, mode: unknown) => void
   copyChanges: (chat: Chat, path: unknown) => Promise<CopyChange[]>
   copyBack: (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => Promise<number>
   // A worker's changes, waiting on its space: Merge, Squash, Discard or Keep (worker-checkouts.ts).
@@ -113,6 +114,7 @@ export type ProtocolDeps = {
     setDefault: (profile: unknown) => void
   }
   setTerminal: (terminal: unknown) => void
+  setGitMode: (mode: unknown) => void
   setMemory: (engine?: string, model?: string) => void
   workers: Pick<Workers, 'set' | 'setInstructions'>
   engineTools: Pick<EngineTools, 'setEnabled' | 'setTool' | 'reset'>
@@ -341,6 +343,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'context.remove': (message) => deps.removeContext(chatFor(message.chatId), addable(message.section), message.path),
     'context.set': (message) => deps.setContext(chatFor(message.chatId), message.path, message.enabled === true),
     'context.folderMode': (message) => deps.setFolderMode(chatFor(message.chatId), message.path, message.mode),
+    'context.gitMode': (message) => deps.setChatGitMode(chatFor(message.chatId), message.path, message.mode),
     'context.copyChanges': (message, reply) => {
       const chat = chatFor(message.chatId)
       const answer = { type: 'context.copyChanges' as const, chatId: chat.info.id, path: String(message.path ?? '') }
@@ -445,6 +448,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'profiles.set': (message) => deps.profiles.setProfiles(message.profiles),
     'profiles.setDefault': (message) => deps.profiles.setDefault(message.profile),
     'terminal.set': (message) => deps.setTerminal(message.terminal),
+    'gitMode.set': (message) => deps.setGitMode(message.mode),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),

@@ -97,7 +97,9 @@ A **tool** is something an agent calls. Never call an extension a tool.
 8. **State is plain files** in the main folder, not a database.
 9. **Pass dependencies in.** Core modules take home folder, environment, clock and machine as arguments; only startup
    reads `os.homedir()`, `process.env` or `Date.now()`.
-10. **Checkouts are made in code**, as worktrees in the space's work folder, never by agent instructions.
+10. **Checkouts are made in code**, never by agent instructions: for a git folder set to **On a separate branch**
+    (Settings → General → Where agents edit, or the folder's own pick), the core makes a worktree in the space's work
+    folder before the session starts. A folder edited **In the folder** gets none; the core says so, not the agent.
 
 ## Decisions
 
@@ -114,8 +116,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   tool names (`Adapter.tools`), so engine names stay in adapters.
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
-- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-worker/<space>/<id>-<task>`, because shared
-  checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
+- **Git folders are edited in place on a new install** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees
+  are a setting, since a separate branch per space is a workflow some people want and others don't. Existing installs
+  keep worktrees. In place, subagents share the folder and have nothing to review.
+- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-worker/<space>/<id>-<task>`, in folders on a
+  separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match

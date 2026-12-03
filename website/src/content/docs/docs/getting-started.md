@@ -34,7 +34,9 @@ One engine is enough. Skills, tools and extensions can wait: **⌘⇧X** opens t
 
 A **space** is a project with its own agent, context and history. In the checklist, click **New space…** under
 **Make your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
-fills in from the folder; change it if you like. Click **Create**.
+fills in from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
+does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
+([spaces](/docs/spaces/)).
 
 Coming from Claude Code, Codex, Antigravity or pi? If Kothar finds their setup on this Mac, the step says what it
 found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import

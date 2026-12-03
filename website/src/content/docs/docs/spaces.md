@@ -20,8 +20,17 @@ own space.
   macOS doesn't ask for access just to show the list.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
   [subagents](/docs/workers/).
-- Each space works in its own folder inside your work folder. Git folders are checked out there as worktrees, on a
-  branch of their own, so your own checkout stays untouched.
+- Each space has its own folder inside your work folder, for the agents' scratch files. Where they edit a git
+  folder is your choice, in **Settings → General → Where agents edit**:
+  - **In the folder** (the default on a new install): agents edit and commit in the folder itself, on whatever branch
+    it has checked out, as Claude Code does. Subagents share it too, so there's nothing of theirs to merge: their
+    changes are already in the folder, and the **Changes** tab shows them.
+  - **On a separate branch**: Kothar checks the folder out in the space's work folder as a git worktree, on a
+    `kothar/<space>` branch, so your own checkout stays untouched until you merge. Subagents can each get their own
+    branch, reviewed before it's merged ([subagents](/docs/workers/)). Installs from before this setting keep this.
+
+  A space can pick differently for one folder: in its **Context** tab, the folder's **Agents edit** choice. It counts
+  from the space's next message.
 - Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
   waits for you, grey and blinking while it stops. A space with a reply you haven't read is in bold. With reduced
   motion on in your system settings, the dots hold still.

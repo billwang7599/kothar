@@ -222,7 +222,8 @@ export function sessionPlaceOf(
 ) {
   const { workDir, parts, attachmentsDir, folders, repos, sandbox } = plan
   const places = plan.places.map((place) => (place.mode === 'copy' ? { ...place, where: copies[place.path] } : place))
-  const cwd = checkouts[0]?.worktree.path ?? workDir
+  // A git folder edited in place is where the session starts, as a checkout would be (Where agents edit: In the folder).
+  const cwd = checkouts[0]?.worktree.path ?? places.find((place) => place.repo)?.path ?? workDir
   const sections = instructionSections({
     ...parts,
     ...(sandbox && { workDir }),
@@ -233,7 +234,7 @@ export function sessionPlaceOf(
   const extraDirs = [
     ...(cwd === workDir ? [] : [workDir]),
     ...checkouts.slice(1).map((c) => c.worktree.path),
-    ...folders.filter((folder) => !repos.includes(folder) && copies[folder] === undefined),
+    ...folders.filter((folder) => !repos.includes(folder) && copies[folder] === undefined && folder !== cwd),
     ...(existsSync(attachmentsDir) ? [attachmentsDir] : []),
   ]
   const readOnly = [...(sandbox?.readOnly ?? []), ...checkouts.flatMap((c) => c.readOnly)]

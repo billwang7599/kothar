@@ -7,6 +7,7 @@ import {
   CONTEXT_SECTIONS,
   FOLDER_MODES,
   GLOBAL_CONTEXT,
+  GIT_MODES,
   PERMISSION_SWITCHES,
   switchedOn,
   type ClientMessage,
@@ -17,6 +18,7 @@ import {
   type ExtensionInfo,
   type FolderInstruction,
   type FolderMode,
+  type GitMode,
   type PanelTab as ExtensionTab,
   type PermissionSwitch,
   type PermissionSwitches,
@@ -162,6 +164,23 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
   },
   readOnly: { label: 'Read only', about: 'Agents read this folder but never write in it.' },
 }
+// Where agents edit a git folder (Settings → General → Where agents edit, and each folder's own pick).
+export const GIT_MODE_UI: Record<GitMode, { label: string; about: string }> = {
+  folder: {
+    label: 'In the folder',
+    about:
+      'Agents edit and commit in this folder itself, on the branch it has checked out, as Claude Code does. ' +
+      'Subagents share it, so there’s nothing of theirs to review or merge: their changes are in the folder.',
+  },
+  worktree: {
+    label: 'On a separate branch',
+    about:
+      'Kothar checks this folder out in the work folder on a branch of its own (a git worktree), and agents work ' +
+      'there. Your folder isn’t touched until you merge. Subagents can each get their own branch, reviewed before ' +
+      'it’s merged.',
+  },
+}
+const GIT_MODE_HINT = 'A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
 const FOLDER_MODE_HINT ='A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 const COLLAPSED_KEY = 'kothar.contextCollapsed'
@@ -476,7 +495,7 @@ export function distinctNames(paths: string[]): Map<string, string> {
 function removeItem(send: (m: ClientMessage) => void, chatId: string, item: ContextItem, index: number) {
   const section = item.section === 'folders' ? 'folders' : 'files'
   send({ type: 'context.remove', chatId, section, path: item.path })
-  const restore = { index, enabled: item.enabled, ...(item.mode && !item.git && { mode: item.mode }) }
+  const restore = { index, enabled: item.enabled, ...(item.mode && !item.gitMode && { mode: item.mode }) }
   showToast({
     message: `Removed ${folderName(item.path)}`,
     action: { label: 'Undo', run: () => send({ type: 'context.add', chatId, section, path: item.path, restore }) },
@@ -545,7 +564,12 @@ function PathCard({
           onChange={(enabled) => send({ type: 'context.set', chatId, path: item.path, enabled })}
         />
       </div>
-      {folder && item.mode && <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} />}
+      {folder && item.gitMode && !item.blocked && (
+        <GitModeRow item={item} mode={item.gitMode} chatId={chatId} disabled={readOnly} send={send} />
+      )}
+      {folder && item.mode && (!item.gitMode || item.blocked) && (
+        <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} />
+      )}
       {folder && item.unborn && (
         <span className={`pt-4 text-xs text-muted ${item.enabled ? '' : 'opacity-55'}`}>
           Git repo with no commits yet: checked out from the first message after its first commit
@@ -700,6 +724,33 @@ export function FolderModeRow({ item, mode, chatId, disabled, send }: {
         />
       )}
       {!item.blocked && mode === 'edit' && <p className="basis-full text-xs text-amber">{EDIT_IN_PLACE_WARNING}</p>}
+    </div>
+  )
+}
+
+/**
+ * Where agents edit a git folder, for this chat and its subagents: in the folder itself, or on a branch of their own
+ * in the work folder. The choice the folder inherits (Settings → General, or a chat above) is marked.
+ */
+export function GitModeRow({ item, mode, chatId, disabled, send }: {
+  item: ContextItem
+  mode: GitMode
+  chatId: string
+  disabled: boolean
+  send: (m: ClientMessage) => void
+}) {
+  return (
+    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
+      <span className="flex-1 shrink-0 text-muted">Agents edit</span>
+      <Select
+        variant="chip"
+        label={`Where agents edit ${item.path}`}
+        value={mode}
+        disabled={disabled}
+        hint={`${GIT_MODE_UI[mode].about} ${GIT_MODE_HINT}`}
+        options={GIT_MODES.map((value) => ({ value, label: GIT_MODE_UI[value].label }))}
+        onChange={(value) => send({ type: 'context.gitMode', chatId, path: item.path, mode: value as GitMode })}
+      />
     </div>
   )
 }
@@ -1275,7 +1326,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                           ownLabel={ownSource}
                           readOnly={locked}
                           send={send}
-                          worktree={chats.find((c) => c.id === item.from)?.worktrees?.[item.path]}
+                          worktree={item.git ? chats.find((c) => c.id === item.from)?.worktrees?.[item.path] : undefined}
                           terminalErrors={props.terminalErrors}
                           connected={connected}
                           place={listed.filter((i) => i.from === chatId).indexOf(item)}

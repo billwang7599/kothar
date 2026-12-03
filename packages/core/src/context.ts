@@ -7,7 +7,7 @@ import type { Chat } from './chat.ts'
 import { hasNoCommits } from './checkouts.ts'
 import type { Settings } from './chat-store.ts'
 import type { openFolderCopies } from './folder-copies.ts'
-import { blockedWhy, checkMode, modeOf } from './folder-modes.ts'
+import { blockedWhy, checkGitMode, checkMode, gitModeOf, modeOf } from './folder-modes.ts'
 import {
   FOLDER_INSTRUCTION_FILES,
   GLOBAL_CONTEXT,
@@ -119,14 +119,17 @@ export function openContext(deps: ContextDeps) {
   const switchable = (chat: Chat) =>
     contextItems(chat).flatMap((item) => [item.path, ...(item.instructions ?? []).map((file) => file.path)])
 
-  // A folder's place: a git repo (checked out whatever its mode), or its mode and why Kothar refuses it, if it does.
-  // A repo with no commits yet has nothing to check out, so it's a plain folder with its mode until its first commit.
+  // A folder's place: a git repo checked out (worktree), or its mode and why Kothar refuses it, if it does. A git repo
+  // edited in place is a folder with mode 'edit'. A repo with no commits yet has nothing to check out, so it's a plain
+  // folder with its mode until its first commit.
   const folderOf = (chat: Chat, path: string) => {
     const repo = existsSync(join(path, '.git'))
     const unborn = repo && hasNoCommits(path)
-    if (repo && !unborn) return { git: true as const }
-    const blocked = blockedWhy(path, garage, home)
     const nearestFirst = chainOf(chat).map((c) => c.info).reverse()
+    const gitMode = repo && !unborn ? gitModeOf(nearestFirst, path, settings.gitMode) : undefined
+    if (gitMode === 'worktree') return { git: true as const, gitMode }
+    const blocked = blockedWhy(path, garage, home)
+    if (gitMode) return { gitMode, mode: blocked ? ('readOnly' as const) : ('edit' as const), ...(blocked && { blocked }) }
     const mode = modeOf(nearestFirst, path)
     const copy = mode === 'copy' ? copies.savedCopy(chainOf(chat)[0]!, path)?.path : undefined
     return { mode, ...(blocked && { blocked }), ...(copy && { copy }), ...(unborn && { unborn: true as const }) }
@@ -152,8 +155,20 @@ export function openContext(deps: ContextDeps) {
     checkActive(chat)
     const item = contextItems(chat).find((i) => i.section === 'folders' && i.path === path)
     if (!item) throw new Error(`This chat has no folder "${path}"`)
-    if (item.git) throw new Error(`${item.path} is a git folder, so agents work in its checkout`)
+    if (item.gitMode) throw new Error(`${item.path} is a git folder: pick where agents edit it instead`)
     updateChat(chat, { folderModes: { ...chat.info.folderModes, [item.path]: checkMode(mode) } })
+    broadcastContext(chat)
+  }
+
+  // Where agents edit a git folder, for this chat and the subagents it starts; undefined takes the inherited one.
+  const setChatGitMode = (chat: Chat, path: unknown, mode: unknown) => {
+    checkActive(chat)
+    const item = contextItems(chat).find((i) => i.section === 'folders' && i.path === path)
+    if (!item) throw new Error(`This chat has no folder "${path}"`)
+    if (!item.gitMode) throw new Error(`${item.path} isn't a git folder with commits`)
+    const { [item.path]: _, ...rest } = chat.info.gitModes ?? {}
+    const gitModes = mode === undefined || mode === null ? rest : { ...rest, [item.path]: checkGitMode(mode) }
+    updateChat(chat, { gitModes: Object.keys(gitModes).length ? gitModes : undefined })
     broadcastContext(chat)
   }
 
@@ -207,9 +222,11 @@ export function openContext(deps: ContextDeps) {
     if (!chat.info[section].includes(String(path))) throw new Error(`${path} is not one of this chat's ${section}`)
     delete chat.context[String(path)]
     const { [String(path)]: _, ...folderModes } = chat.info.folderModes ?? {}
+    const { [String(path)]: __, ...gitModes } = chat.info.gitModes ?? {}
     updateChat(chat, {
       [section]: chat.info[section].filter((p) => p !== path),
       ...(chat.info.folderModes && { folderModes }),
+      ...(chat.info.gitModes && { gitModes: Object.keys(gitModes).length ? gitModes : undefined }),
     })
     broadcastContext(chat)
   }
@@ -275,6 +292,7 @@ export function openContext(deps: ContextDeps) {
     removeContext,
     setContext,
     setFolderMode,
+    setChatGitMode,
     copyChanges,
     copyBack,
     broadcastContext,

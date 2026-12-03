@@ -105,7 +105,7 @@ test('search finds a setting by its name, its explanation or its section, the be
   expect(labels('ssh')[0]).toBe('Allowed SSH hosts')
   // Words from its explanation find it too, and every word must match.
   expect(labels('upload limit')).toContain('Largest attachment')
-  expect(labels('worktree branch')).toEqual(['Own copy per subagent'])
+  expect(labels('worktree branch')).toEqual(['Where agents edit', 'Own copy per subagent'])
   expect(labels('Claude')).toEqual(expect.arrayContaining(['Claude Code', 'Claude Code accounts']))
   expect(labels('headless window')).toEqual(['Hide the browser window'])
   expect(labels('no such setting')).toEqual([])

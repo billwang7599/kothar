@@ -71,7 +71,7 @@ import {
   type ReviewAction,
 } from './worker-checkouts.ts'
 import { openFolderCopies } from './folder-copies.ts'
-import { placeAccess, placesOf } from './folder-modes.ts'
+import { gitModeOf, placeAccess, placesOf } from './folder-modes.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
@@ -87,7 +87,7 @@ import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
 
 // Kept here too, for code that imports them from the core.
-export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
+export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch.
@@ -347,6 +347,7 @@ function assembleCore(options: {
     setPermissionDefault,
     setSshHostsDefault,
     setTerminal,
+    setGitMode,
     setEditor,
     setAttachmentLimit,
   } = openAppSettings({
@@ -649,8 +650,12 @@ function assembleCore(options: {
     }
   }
 
+  // Whether the space's git folder is checked out (Where agents edit: worktree), as its own pick or the setting says.
+  const checkedOut = (space: Chat, folder: string) => gitModeOf([space.info], folder, settings.gitMode) === 'worktree'
+
   const spaceOf = (chat: Chat): SpaceDetail => {
-    const { id, name, workDir, folders, worktrees = {}, workerBranches = {} } = chainOf(chat)[0]!.info
+    const space = chainOf(chat)[0]!
+    const { id, name, workDir, folders, worktrees = {}, workerBranches = {} } = space.info
     const workerCheckouts = Object.entries(workerBranches).flatMap(([worker, entry]) =>
       entry.repos.map(({ folder, path, branch, into }) => ({ folder, path, branch, from: into, worker, name: entry.name, state: entry.state })),
     )
@@ -659,7 +664,8 @@ function assembleCore(options: {
       name,
       ...(workDir && { workDir }),
       folders: folders.map((path) => ({ path, git: existsSync(join(path, '.git')) })),
-      checkouts: Object.entries(worktrees).map(([folder, { path, branch, from }]) => ({
+      // A folder switched to In the folder keeps its old worktree on disk, but the space works in the folder now.
+      checkouts: Object.entries(worktrees).filter(([folder]) => checkedOut(space, folder)).map(([folder, { path, branch, from }]) => ({
         folder,
         path,
         branch,
@@ -1117,6 +1123,7 @@ function assembleCore(options: {
     removeContext,
     setContext,
     setFolderMode,
+    setChatGitMode,
     copyChanges,
     copyBack,
     broadcastContext,
@@ -1290,10 +1297,11 @@ function assembleCore(options: {
     mkdirSync(workDir, { recursive: true })
     const sandbox = editAnywhere ? undefined : sandboxIn(workDir)
     if (!sandbox) return { workDir }
-    const worktrees = Object.entries(chainOf(chat)[0]!.info.worktrees ?? {})
+    const space = chainOf(chat)[0]!
+    const worktrees = Object.entries(space.info.worktrees ?? {})
     const access = await Promise.all(
       worktrees
-        .filter(([folder, { path }]) => existsSync(folder) && existsSync(path))
+        .filter(([folder, { path }]) => checkedOut(space, folder) && existsSync(folder) && existsSync(path))
         .map(([folder]) => gitAccess(folder, workDir).catch(() => ({ writable: [], readOnly: [] }))),
     )
     const folders = placeAccess(placesOf(contextItems(chat)), home, garage)
@@ -1525,6 +1533,7 @@ function assembleCore(options: {
     removeContext,
     setContext,
     setFolderMode,
+    setChatGitMode,
     copyChanges,
     copyBack,
     reviewWorker,
@@ -1539,6 +1548,7 @@ function assembleCore(options: {
     setSshHostsDefault,
     profiles,
     setTerminal,
+    setGitMode,
     setMemory,
     workers,
     engineTools,

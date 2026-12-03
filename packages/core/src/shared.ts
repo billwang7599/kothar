@@ -507,6 +507,9 @@ export type ChatInfo = PermissionSwitches & {
   // The mode the user picked for a folder that isn't a git repo, by path: a folder of this chat's or one it inherits.
   // A folder without one takes the nearest chat above's, else DEFAULT_FOLDER_MODE (folder-modes.ts).
   folderModes?: Record<string, FolderMode>
+  // Where agents edit a git folder, by path, when this chat picked it: a folder of its own or one it inherits. A folder
+  // without one takes the nearest chat above's, else Settings → General (gitModeOf, folder-modes.ts).
+  gitModes?: Record<string, GitMode>
   // When its last turn ended, and when the user last saw it (core clock, ISO). Unread: a turn ended since it was seen.
   doneAt?: string
   readAt?: string
@@ -604,6 +607,9 @@ export type WorkFolder = PermissionSwitches & {
   // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
   profiles?: PermissionProfile[]
   defaultProfile?: string
+  // Settings → General → Where agents edit: the default for every git folder (GitMode). Absent from an older core,
+  // which always checks git folders out.
+  gitMode?: GitMode
 }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
@@ -768,8 +774,11 @@ export type ContextItem = {
   enabled: boolean
   text: string
   binary?: boolean
-  // Folders only: a git repo, checked out in the work folder whatever its mode.
+  // Folders only: a git repo checked out in the work folder (gitMode 'worktree').
   git?: true
+  // Folders only: a git repo with commits, and where agents edit it. 'worktree' also sets git (checked out); 'folder'
+  // makes it a folder agents edit in place, with mode 'edit' like any other.
+  gitMode?: GitMode
   // Folders only: a git repo with no commits yet. It isn't checked out (git isn't set): it has a mode like any folder
   // until its first commit.
   unborn?: true
@@ -806,6 +815,17 @@ export type FolderInstruction = {
 
 /** A file the agents changed in a folder's copy. conflict: the original changed since the copy was made. */
 export type CopyChange = { path: string; kind: 'added' | 'changed' | 'deleted'; conflict?: true }
+
+/**
+ * Where agents edit a git folder. folder: in the folder itself, on whatever branch it's on, like Claude Code; a space's
+ * subagents share it. worktree: on a kothar/<space> branch checked out in the work folder (design rule 10), each
+ * subagent on its own branch when Settings → Subagents says so, merged back after review.
+ */
+export const GIT_MODES = ['folder', 'worktree'] as const
+export type GitMode = (typeof GIT_MODES)[number]
+// A new install edits in place; a garage from before the setting keeps worktrees (chat-store.ts writes it).
+export const NEW_INSTALL_GIT_MODE: GitMode = 'folder'
+export const EARLIER_GIT_MODE: GitMode = 'worktree'
 
 /**
  * How agents may write in an attached folder that isn't a git repo. edit: in the folder itself, inside the sandbox.
@@ -1133,6 +1153,8 @@ export type ClientMessage =
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
   | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
+  // A git folder's Where agents edit for this chat and its subagents; mode absent goes back to the inherited one.
+  | { type: 'context.gitMode'; chatId: string; path: string; mode?: GitMode }
   // A folder set to Work on a copy: what changed in its copy (replies context.copyChanges), and copying the picked
   // files back into the folder (replies context.copyChanges again, or with error). overwrite: the user confirmed
   // overwriting originals that changed since the copy was made.
@@ -1213,6 +1235,7 @@ export type ClientMessage =
   | { type: 'terminal.open'; chatId: string; path: string }
   // 'auto' for the system's default terminal, or one of WorkFolder.terminals by id.
   | { type: 'terminal.set'; terminal: string }
+  | { type: 'gitMode.set'; mode: GitMode }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as

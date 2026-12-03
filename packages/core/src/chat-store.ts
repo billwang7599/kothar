@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { profileOf, type AcpAgent, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
@@ -43,20 +43,27 @@ export type Settings = PermissionSwitches &
     // Settings → Permissions → Profiles (profiles.ts): the user's own, and the one new spaces start on.
     permissionProfiles?: PermissionProfile[]
     defaultProfile?: string
+    // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
+    gitMode?: GitMode
   }
 
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */
 export function openSettings(garage: string) {
   const file = join(garage, 'settings.json')
+  const existed = existsSync(file)
   const settings: Settings = { engines: {}, ...readJson(file) }
   const save = () => writeFileSync(file, JSON.stringify(settings, null, 2) + '\n')
+  // A garage from before Where agents edit keeps worktrees, so nobody's setup changes under them. Written with the
+  // next save; until then the core reads an absent one the same way.
+  if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
   if (moveWorkersSettings(settings)) save()
   return { settings, save }
 }
 
 /**
  * A new install (no settings.json yet) starts on a built-in permission profile, so the message box's shield reads its
- * name rather than Custom, and at the new-install subagent limit (an older garage with none saved keeps running 4).
+ * name rather than Custom, at the new-install subagent limit (an older garage with none saved keeps running 4), and
+ * edits git folders in place.
  * Its extensions' settings start at their current version (settingsVersion): a new garage has nothing saved to
  * migrate, so it gets each setting's default, where an existing one's migrateSettings can keep what it had (such as a
  * default that changed for new installs only). An existing garage keeps what it has.
@@ -69,7 +76,7 @@ export function seedNewInstall(garage: string, profile: string, extensions: read
   const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
   const versions = Object.fromEntries(extensions.flatMap(({ id, settingsVersion }) => (settingsVersion ? [[id, settingsVersion]] : [])))
   const extensionVersions = Object.keys(versions).length ? { extensionVersions: versions } : {}
-  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, ...extensionVersions }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, ...extensionVersions }, null, 2) + '\n')
 }
 
 /** Writes a chat's chat.json: its info, and its context switches if any are set. */
