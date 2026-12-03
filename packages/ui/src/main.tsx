@@ -589,8 +589,6 @@ function App() {
               contextDefaults={state.contextDefaults}
               extensions={state.extensions}
               modelLists={state.modelLists}
-              setups={state.setups}
-              setupSave={state.setupSave}
               workers={state.workers}
               engineTools={state.engineTools}
               corePrompts={state.corePrompts}
@@ -640,7 +638,6 @@ function App() {
                 terminalErrors={state.terminalErrors}
                 contextDefaults={state.contextDefaults}
                 modelLists={state.modelLists}
-                setups={state.setups}
                 select={select}
               />
             ) : (
