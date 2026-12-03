@@ -64,6 +64,9 @@ menu. Settings → Engines → Models' Add model menu works the same way.
 Type a message, such as "What does this project do?", and press **Enter**. Your message shows on the right, and the
 reply streams in under it: a folded **Thought**, the reply's text, and a row for each tool the agent calls.
 
+If Kothar can't send it, for example because no engine is set up yet, a message at the bottom of the window says why.
+What you typed stays in the message box, with its files, so you can fix the problem and send it again.
+
 ## 6. Approve the first card
 
 When the agent wants to do something that needs your OK, such as running a command, its row reads **Waiting for

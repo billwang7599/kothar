@@ -93,6 +93,13 @@ export function openUploads(garage: string, now: () => Date = () => new Date()) 
       linkOrCopy(path, dest)
       rmSync(path, { force: true })
     },
+    /** Stages source again under the id it was taken from (a message that wasn't sent), so the composer can send it again. */
+    putBack(id: unknown, source: string) {
+      const path = pathOf(id)
+      if (!path || existsSync(path)) return
+      mkdirSync(dir, { recursive: true })
+      linkOrCopy(source, path)
+    },
     /** Stages a copy of a file already in the garage (a hard link, so nothing is copied), for the composer to send again. */
     stage(source: string): { id: string; size: number } {
       mkdirSync(dir, { recursive: true })

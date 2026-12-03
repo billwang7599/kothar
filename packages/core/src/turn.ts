@@ -63,6 +63,9 @@ import { messageOf } from './util.ts'
 
 // Where the Machine can't sandbox (Linux, Windows for now), a chat runs only once the user allows edits anywhere.
 export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
+// Why a send or a command is refused there: names the profile to pick, not a switch.
+export const SANDBOX_REFUSAL = "Kothar can't sandbox engines on this system yet. To run this chat without it, pick Allow all from the shield in its message box, or a profile of your own that allows edits outside the work folder."
+export const COMMAND_SANDBOX_REFUSAL = "Kothar can't sandbox commands on this system yet. To run them without it, pick Allow all from the shield in this chat's message box, or a profile of your own that allows edits outside the work folder."
 
 type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 
@@ -120,7 +123,7 @@ export type TurnDeps = {
   sandboxIn: (dir: string) => Sandbox | undefined
   attachmentsDirOf: (chat: Chat) => string
   /** Files the window streamed ahead of their message (uploads.ts). */
-  uploads: Pick<Uploads, 'sizeOf' | 'take'>
+  uploads: Pick<Uploads, 'sizeOf' | 'take' | 'putBack'>
   /** The largest attachment in Settings, in bytes; undefined for no limit. */
   attachmentLimit: () => number | undefined
   // chat: the chat the turn is for; a worker with its own checkouts gets its own worktree (worker-checkouts.ts).
@@ -786,7 +789,7 @@ export function openTurns(deps: TurnDeps) {
     const adapter = adapterFor(run?.engine ?? chat.info.engine)!
     const editAnywhere = editsAnywhere(...switchesOf(chat))
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
-      throw new Error("Kothar can't sandbox engines on this system yet. Put this chat on a profile with Allow edits outside the work folder, asking first, from the shield in its message box, or make one the default in Settings → Permissions, to run it unsandboxed.")
+      throw new Error(SANDBOX_REFUSAL)
     }
     return { run, adapter, editAnywhere, roleUsed: roleRun !== undefined }
   }
@@ -1212,19 +1215,21 @@ export function openTurns(deps: TurnDeps) {
       if (typeof base64 === 'string') {
         const bytes = Buffer.from(base64, 'base64')
         checkSize(bytes.length)
-        return { name, mimeType: type, size: bytes.length, save: (path: string) => writeFileSync(path, bytes, { flag: 'wx' }) }
+        return { name, mimeType: type, size: bytes.length, uploadId: undefined as string | undefined, save: (path: string) => writeFileSync(path, bytes, { flag: 'wx' }) }
       }
       const size = deps.uploads.sizeOf(uploadId)
       if (size === undefined) throw new Error(`${name} is no longer waiting to be sent. Attach it again`)
       checkSize(size)
-      return { name, mimeType: type, size, save: (path: string) => deps.uploads.take(uploadId, path) }
+      return { name, mimeType: type, size, uploadId: String(uploadId), save: (path: string) => deps.uploads.take(uploadId, path) }
     })
     const text = typeof rawText === 'string' && rawText.trim() ? rawText : ''
     if (!text && !files.length) throw new Error('Message is empty')
 
     const dir = attachmentsDirOf(chat)
     if (files.length) mkdirSync(dir, { recursive: true })
-    const attachments = files.map(({ name, mimeType, size, save }): Attachment => {
+    // Each saved file's upload, so a message the core refuses gives its files back to be sent again.
+    const taken = new Map<string, string>()
+    const attachments = files.map(({ name, mimeType, size, uploadId, save }): Attachment => {
       // oxlint-disable-next-line no-control-regex -- strips control characters from file names on purpose
       const clean = basename(name).replace(/[\x00-\x1f\x7f\\]/g, '').replace(/^[.\s]+/, '').trim() || 'attachment'
       const dot = clean.lastIndexOf('.')
@@ -1233,6 +1238,7 @@ export function openTurns(deps: TurnDeps) {
         const path = join(dir, copy === 1 ? clean : `${stem}-${copy}${extension}`)
         try {
           save(path)
+          if (uploadId !== undefined) taken.set(path, uploadId)
           return { name, path, mimeType, size }
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
@@ -1277,7 +1283,11 @@ export function openTurns(deps: TurnDeps) {
       } else enqueue(chat, message)
     } catch (error) {
       setModes(before)
-      for (const { path } of attachments) rmSync(path, { force: true })
+      for (const { path } of attachments) {
+        const uploadId = taken.get(path)
+        if (uploadId !== undefined) deps.uploads.putBack(uploadId, path)
+        rmSync(path, { force: true })
+      }
       throw error
     }
   }

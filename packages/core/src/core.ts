@@ -77,7 +77,7 @@ import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { messageOf } from './util.ts'
-import { openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
+import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
 import { addUsage, appendUsage, carryUsage, cleanUsage, sumTotals, totalsOf as usageTotalsOf, USAGE_FILE, usedText } from './usage.ts'
 import { openMessageEdits } from './message-edits.ts'
 import { openUploads } from './uploads.ts'
@@ -1279,7 +1279,7 @@ function assembleCore(options: {
   const commandPlaceOf = async (chat: Chat) => {
     const editAnywhere = editsAnywhere(...switchesOf(chat))
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
-      throw new Error("Kothar can't sandbox commands on this system yet. Put this chat on a profile with Allow edits outside the work folder, asking first, from the shield in its message box first.")
+      throw new Error(COMMAND_SANDBOX_REFUSAL)
     }
     const workDir = workDirOf(chat)
     mkdirSync(workDir, { recursive: true })
@@ -1443,6 +1443,7 @@ function assembleCore(options: {
     checkActive,
     setModel,
     sendMessage,
+    uploadStaged: (id) => uploads.sizeOf(id) !== undefined,
     retryFailed,
     deleteMessage,
     editMessage,

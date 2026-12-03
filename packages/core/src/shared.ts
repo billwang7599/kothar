@@ -988,7 +988,9 @@ export type ClientMessage =
   // A space's setup script for its workers' own worktrees; empty or absent: none.
   | { type: 'chat.setSetupScript'; chatId: string; script?: string }
   // steer: hand it to the running turn if its engine can steer; otherwise, or without it, it waits for the turn to end.
-  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean }
+  // draft: the composer's own message. If the core refuses it, the sender hears chat.refused with the message back,
+  // instead of a thrown error, so nothing typed is lost.
+  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean }
   | { type: 'chat.unqueue'; chatId: string; id: string }
   // Deletes the message at entry in the chat's log: the user's, a worker's report, or the agent's reply with the tool
   // calls and thinking around it. Not while its turn runs.
@@ -1180,6 +1182,8 @@ export type CoreMessage =
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
   | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[] }
+  // The answer to a chat.send with draft the core refused, to its sender: why, and the message to put back in the composer.
+  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string }
   | { type: 'chat.delta'; chatId: string; text: string }
   | { type: 'chat.thinking'; chatId: string; text: string }
   // steers: see ChatState. Sent again when the turn's session opens or closes.
