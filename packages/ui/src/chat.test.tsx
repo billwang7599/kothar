@@ -296,6 +296,8 @@ test('streamed output keeps the view at the bottom while the user is there', () 
   expect(list().scrollTop).toBe(bottom())
   grow(300)
   expect(list().scrollTop).toBe(bottom())
+  // Scrolling back down to within FOLLOW_PX of the bottom picks the stream up again.
+  scrollTo(bottom() - 200)
   scrollTo(bottom() - FOLLOW_PX)
   grow(300)
   expect(list().scrollTop).toBe(bottom())
