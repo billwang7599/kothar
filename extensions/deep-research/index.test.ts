@@ -778,3 +778,23 @@ describe('the Research popup', () => {
     expect(await items(t, a)).toBe('No research in this space yet')
   })
 })
+
+describe('default depth', () => {
+  const research = createDeepResearchExtension()
+  const depth = research.settings!.find((s) => s.key === 'depth')!
+
+  it('is Quick, with what deeper runs cost in its hint', () => {
+    expect(depth.default).toBe('quick')
+    expect(depth.hint).toMatch(/^Deeper runs cost more: each subagent is a session on your own login/)
+    expect(research.settingsVersion).toBe(1)
+  })
+
+  it('keeps Standard for an install from before, saved or not, and leaves a saved depth and spaces alone', () => {
+    const migrate = research.migrateSettings!
+    expect(migrate({}, 0, {})).toEqual({ depth: 'standard' })
+    expect(migrate({ askFirst: false }, 0, {})).toEqual({ askFirst: false, depth: 'standard' })
+    expect(migrate({ depth: 'thorough' }, 0, {})).toEqual({ depth: 'thorough' })
+    expect(migrate({}, 0, { spaceId: 's' })).toEqual({})
+    expect(migrate({}, 1, {})).toEqual({})
+  })
+})
