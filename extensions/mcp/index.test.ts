@@ -454,6 +454,64 @@ describe('the MCP tab', () => {
   })
 })
 
+describe('switching a server between on in every space and off unless a space turns it on', () => {
+  // Settings' Spaces picker, as the window sends it.
+  const pick = async (t: Awaited<ReturnType<typeof kotharWith>>, id: string, value: 'all' | 'some') => {
+    t.handle({ type: 'extension.settingsView.action', extensionId: 'mcp', action: { name: `spaces:${id}`, value } })
+    await until(() => (value === 'all') === (t.store.server(id)!.spaces === 'all'))
+  }
+  const space = async (t: Awaited<ReturnType<typeof kotharWith>>, name: string) => {
+    t.handle({ type: 'chat.create', name })
+    await until(() => t.kothar.core.chats().some((c) => c.name === name))
+    return t.kothar.core.chats().findLast((c) => c.name === name)!.id
+  }
+  // Whether the server is on in a chat, as its MCP tab shows it: a space's lead lists every server, a subagent only
+  // those its space has.
+  const on = (t: Awaited<ReturnType<typeof kotharWith>>, chat: string | object, id = 'fake') => {
+    const summary = typeof chat === 'string' ? t.kothar.core.chats().find((c) => c.id === chat)! : chat
+    const view = t.mcp.panels![0]!.render(summary as never, {} as never) as { children: { type: string; items?: { key: string; detail: string }[] }[] }
+    const row = view.children.find((c) => c.type === 'list')?.items?.find((i) => i.key === id)
+    return !!row && row.detail !== 'Off'
+  }
+
+  it('keeps it in the spaces using it, leaves off the spaces that turned it off, and gives it to no new space', async () => {
+    const t = await kotharWith([fakeServer()])
+    const using = await space(t, 'Using')
+    const turnedOff = await space(t, 'Turned off')
+    t.mcp.setChatOff(turnedOff, ['fake'])
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([true, true, false])
+    await pick(t, 'fake', 'some')
+    const spaces = t.store.server('fake')!.spaces as string[]
+    // Every top-level chat that had it is on its list, Home included; the one that turned it off isn't.
+    expect(spaces).toEqual(expect.arrayContaining([t.chatId, using]))
+    expect(spaces).not.toContain(turnedOff)
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([true, true, false])
+    // A space made after the switch doesn't get it until it turns it on.
+    const later = await space(t, 'Later')
+    expect(on(t, later)).toBe(false)
+    // Subagents follow their space, as before.
+    expect(on(t, { id: 'sub-1', parentId: using, name: 'Sub', worker: true })).toBe(true)
+    expect(on(t, { id: 'sub-2', parentId: turnedOff, name: 'Sub', worker: true })).toBe(false)
+  })
+
+  it('switched back to on in every space, drops the list and keeps the spaces that turned it off off', async () => {
+    const t = await kotharWith([fakeServer()])
+    const turnedOff = await space(t, 'Turned off')
+    t.mcp.setChatOff(turnedOff, ['fake'])
+    await pick(t, 'fake', 'some')
+    // Off by default, a space turning it off in its tab writes its off file too, so it stays off after switching back.
+    const offLater = await space(t, 'Off later')
+    t.handle({ type: 'extension.panel.action', chatId: t.chatId, extension: 'mcp', panel: 'servers', action: { name: 'off', value: 'fake' } })
+    await until(() => !(t.store.server('fake')!.spaces as string[]).includes(t.chatId))
+    await pick(t, 'fake', 'all')
+    expect(t.store.server('fake')!.spaces).toBe('all')
+    expect([on(t, t.chatId), on(t, turnedOff), on(t, offLater)]).toEqual([false, false, true])
+    // And turning it on again in the tab clears the space's off file.
+    t.handle({ type: 'extension.panel.action', chatId: t.chatId, extension: 'mcp', panel: 'servers', action: { name: 'on', value: 'fake' } })
+    await until(() => on(t, t.chatId))
+  })
+})
+
 describe('the mcp_servers tool', () => {
   const text = (result: { content?: { text?: string }[]; rpcError?: unknown }) => JSON.stringify(result.content?.map((c) => c.text) ?? result.rpcError)
 

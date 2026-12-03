@@ -147,7 +147,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     host?.refresh()
   }
   const catalog = () => mergedCatalog(remote)
-  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect, imports })
+  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect, imports, spaceOff: (spaceId: string) => offFor(spaceId) })
 
   const spaceIdOf = (chatId: string) => {
     try {
@@ -201,8 +201,10 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     } else if (server.spaces === 'all') {
       setOff(spaceId, [...off, serverId])
     } else {
+      // Off by default: out of the list, and into the off file too, so it stays off here if Settings later turns the
+      // server on in every space.
       if (server.spaces.includes(spaceId)) store!.put({ ...server, spaces: server.spaces.filter((id) => id !== spaceId) })
-      if (rest.length !== off.length) setOff(spaceId, rest)
+      if (rest.length === off.length) setOff(spaceId, [...off, serverId])
     }
   }
   // The servers on for the chat's space, whether or not a subagent switched them off for itself.

@@ -129,7 +129,8 @@ describe('Settings page', () => {
     expect(p.store.server(id)!.enabled).toBe(true)
     await p.act('approval', { id, value: 'reads' })
     await p.act(`spaces:${id}`, 'some')
-    expect(p.store.server(id)).toMatchObject({ approval: 'reads', spaces: [] })
+    // Every space that had it (on in every space until now) keeps it: Game, and Home.
+    expect(p.store.server(id)).toMatchObject({ approval: 'reads', spaces: ['s1', 'h'] })
     await p.act(`spaces:${id}`, 'all')
     expect(p.store.server(id)!.spaces).toBe('all')
     await p.act(`secrets:${id}`, { FAKE_TOKEN: '' })
