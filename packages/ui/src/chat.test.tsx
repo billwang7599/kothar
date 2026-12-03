@@ -862,17 +862,17 @@ test("each panel tab folds its explanations under How this works, not in tooltip
   localStorage.clear()
 })
 
-test('a worker is view only: no composer, just a Stop button while it runs', () => {
+test('a subagent is view only: no composer, just a Stop button while it runs', () => {
   const sent: ClientMessage[] = []
   render({ worker: true, parentId: 'p1', status: 'running' }, (m) => sent.push(m))
   expect(container.querySelector('textarea')).toBeNull()
-  const bar = container.querySelector('[aria-label="Worker"]')!
+  const bar = container.querySelector('[aria-label="Subagent"]')!
   expect(bar.textContent).toContain('view only')
   const stop = [...bar.querySelectorAll('button')].find((b) => b.textContent === 'Stop')!
   act(() => stop.click())
   expect(sent.at(-1)).toEqual({ type: 'chat.interrupt', chatId: 'c1' })
   render({ worker: true, parentId: 'p1', status: 'idle' })
-  expect(container.querySelector('[aria-label="Worker"] button')).toBeNull()
+  expect(container.querySelector('[aria-label="Subagent"] button')).toBeNull()
 })
 
 test('while busy, the empty composer shows its status as a sweeping highlight instead of a plain placeholder', () => {
@@ -1010,12 +1010,12 @@ const pendingTool = (outcome: 'pending' | 'allowed') =>
 const worker = (change: Partial<ChatView> = {}) =>
   viewOf({ id: 's1', name: 'Fix tests', parentId: 'p1', worker: true, status: 'waiting', items: [USER, pendingTool('pending')], ...change })
 
-test("a worker's permission request waits in its space, which answers it and turns the down button amber", () => {
+test("a subagent's permission request waits in its space, which answers it and turns the down button amber", () => {
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY], draft: 'More' }
   render(space, (m) => sent.push(m), { chats: [worker()] })
-  const card = () => container.querySelector('[aria-label="Worker requests"] [role="group"]')
-  expect(card()!.textContent).toContain('Worker Fix tests: Run')
+  const card = () => container.querySelector('[aria-label="Subagent requests"] [role="group"]')
+  expect(card()!.textContent).toContain('Subagent Fix tests: Run')
   expect(card()!.textContent).toContain('rm -rf build')
   scrollTo(0)
   grow(JUMP_BELOW_PX * 3)
@@ -1031,7 +1031,7 @@ test("a worker's permission request waits in its space, which answers it and tur
   expect(card()).toBeNull()
 })
 
-test("an extension's wait shows above the composer with its buttons, in the chat and in its worker's space", () => {
+test("an extension's wait shows above the composer with its buttons, in the chat and in its subagent's space", () => {
   const sent: ClientMessage[] = []
   const wait = {
     extension: 'browser',
@@ -1051,7 +1051,7 @@ test("an extension's wait shows above the composer with its buttons, in the chat
   render({ ...SPACE, status: 'running' as const, items: [USER] }, (m) => sent.push(m), {
     chats: [worker({ status: 'waiting', items: [USER], waits: [wait] })],
   })
-  expect(bar()!.textContent).toContain('Worker Fix tests: Browser: Log in to GitHub')
+  expect(bar()!.textContent).toContain('Subagent Fix tests: Browser: Log in to GitHub')
   act(() => [...bar()!.querySelectorAll('button')].find((b) => b.textContent === 'Open browser')!.click())
   expect(sent.at(-1)).toEqual({ type: 'extension.wait.answer', chatId: 's1', extension: 'browser', button: 'open' })
 
@@ -1118,7 +1118,7 @@ test('an SSH card offers Always allow for its host, in this space or all spaces;
   expect(container.textContent).toContain('Approve')
 })
 
-test("a worker's own view shows where its request waits, with a way to the space instead of Approve", () => {
+test("a subagent's own view shows where its request waits, with a way to the space instead of Approve", () => {
   const select = vi.fn()
   render(worker(), () => {}, { chats: [SPACE], select })
   expect(container.textContent).toContain('Waiting for approval in Space')
@@ -1128,13 +1128,13 @@ test("a worker's own view shows where its request waits, with a way to the space
   expect(select).toHaveBeenCalledWith('p1')
 })
 
-test("a worker's question waits in its space, labelled with the worker, and answering it there resolves it", () => {
+test("a subagent's question waits in its space, labelled with the subagent, and answering it there resolves it", () => {
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY] }
   const asking = worker({ items: [USER, question({ questions: [QUESTIONS[0]!] })] })
   render(space, (m) => sent.push(m), { chats: [asking] })
-  const inSpace = () => container.querySelector('[aria-label="Worker requests"] [data-question]')
-  expect(inSpace()!.textContent).toContain(`Worker Fix tests: ${FORMAT}`)
+  const inSpace = () => container.querySelector('[aria-label="Subagent requests"] [data-question]')
+  expect(inSpace()!.textContent).toContain(`Subagent Fix tests: ${FORMAT}`)
   scrollTo(0)
   grow(JUMP_BELOW_PX * 3)
   expect(container.querySelector('[aria-label="Scroll to the question"]')!.className).toContain('text-amber')
@@ -1150,7 +1150,7 @@ test("a worker's question waits in its space, labelled with the worker, and answ
   expect(inSpace()).toBeNull()
 })
 
-test("a worker's own view shows where its question waits, with a way to the space instead of Submit", () => {
+test("a subagent's own view shows where its question waits, with a way to the space instead of Submit", () => {
   const select = vi.fn()
   render(worker({ items: [USER, question()] }), () => {}, { chats: [SPACE], select })
   expect(card()!.textContent).toContain('Waiting for an answer in Space')
@@ -1161,7 +1161,7 @@ test("a worker's own view shows where its question waits, with a way to the spac
   expect(select).toHaveBeenCalledWith('p1')
 })
 
-test("a worker without its own choice shows thinking and tool calls the way its space does", () => {
+test("a subagent without its own choice shows thinking and tool calls the way its space does", () => {
   const steps: Item[] = [tool('done', 'a.txt'), tool('done', 'b.txt', { toolId: 't3' }), tool('done', '', { toolId: 't2' })]
   const sub = worker({ status: 'idle', items: [USER, ...steps, { kind: 'text', text: 'All set' }] })
   render(sub, () => {}, { chats: [SPACE] })
@@ -1174,7 +1174,7 @@ test("a worker without its own choice shows thinking and tool calls the way its 
   act(() => reloadSteps())
 })
 
-test("the sidebar shows a space as waiting while a worker below it waits for approval", () => {
+test("the sidebar shows a space as waiting while a subagent below it waits for approval", () => {
   const dot = (name: string) =>
     [...container.querySelectorAll('nav button, button')]
       .find((b) => b.textContent?.startsWith(name))
@@ -1202,7 +1202,7 @@ test("the sidebar shows a space as waiting while a worker below it waits for app
   expect(dot('Space')).toBe('idle')
 })
 
-test("shows a worker's report as a report card, not as the user's message", () => {
+test("shows a subagent's report as a report card, not as the user's message", () => {
   const selected: string[] = []
   const report = (chatId: string, name: string, text: string, error?: string) =>
     ({ kind: 'report', chatId, name, text, ...(error && { error }) }) as const
@@ -1211,8 +1211,8 @@ test("shows a worker's report as a report card, not as the user's message", () =
     () => {},
     { chats: [viewOf({ id: 's1', name: 'Docs', worker: true, parentId: 'c1' })], select: (id) => selected.push(id) },
   )
-  const docs = container.querySelector('[aria-label="Report from worker Docs"]')!
-  expect(docs.textContent).toContain('Worker Docs reported')
+  const docs = container.querySelector('[aria-label="Report from subagent Docs"]')!
+  expect(docs.textContent).toContain('Subagent Docs reported')
   expect(docs.querySelector('strong')?.textContent).toBe('it')
   expect(docs.closest('.self-end')).toBeNull()
   const named = (card: Element, name: string) => [...card.querySelectorAll('button')].find((b) => b.textContent === name)
@@ -1220,22 +1220,22 @@ test("shows a worker's report as a report card, not as the user's message", () =
   expect(selected).toEqual(['s1'])
 
   // A removed worker's name is plain text; a report with no reply says so.
-  const lint = container.querySelector('[aria-label="Report from worker Lint"]')!
+  const lint = container.querySelector('[aria-label="Report from subagent Lint"]')!
   expect(named(lint, 'Lint')).toBeUndefined()
-  expect(lint.textContent).toContain('Worker Lint reported · ended early: Interrupted')
+  expect(lint.textContent).toContain('Subagent Lint reported · ended early: Interrupted')
   expect(lint.textContent).toContain('No reply')
 })
 
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
 test('the transcript never scrolls sideways, and a long report heading wraps instead of widening it', () => {
   const long = 'ended early: Claude Code exited with code 143 while running a very long command'
-  render({ items: [USER, { kind: 'report', chatId: 's1', name: 'Make Kothar workers hands-off for the…', text: '', error: long }] })
+  render({ items: [USER, { kind: 'report', chatId: 's1', name: 'Make Kothar subagents hands-off for the…', text: '', error: long }] })
   const list = container.querySelector('[class*="overflow-anchor"]')!
   expect(list.className).toContain('overflow-x-hidden')
   // Gutters on both edges keep the column centred under a visible scrollbar, in line with the composer.
   expect(list.className).toContain('[scrollbar-gutter:stable_both-edges]')
-  const heading = [...container.querySelectorAll('[aria-label^="Report from worker"] span')].find((s) =>
-    s.textContent?.startsWith('Worker'),
+  const heading = [...container.querySelectorAll('[aria-label^="Report from subagent"] span')].find((s) =>
+    s.textContent?.startsWith('Subagent'),
   )!
   expect(heading.className).not.toContain('shrink-0')
   expect(heading.className).toContain('min-w-0')
@@ -1246,7 +1246,7 @@ test('a report card folds and unfolds on click, and remembers it', () => {
   reloadSteps()
   const items: Item[] = [USER, { kind: 'report', chatId: 's1', name: 'Docs', text: '## Found **it**\n\nMore detail' }]
   render({ items })
-  const card = () => container.querySelector('[aria-label="Report from worker Docs"]')!
+  const card = () => container.querySelector('[aria-label="Report from subagent Docs"]')!
   const chevron = () => card().querySelector<HTMLButtonElement>('button[aria-expanded]')!
   expect(chevron().getAttribute('aria-expanded')).toBe('true')
   expect(card().textContent).toContain('More detail')
@@ -1272,14 +1272,14 @@ test('a report card folds and unfolds on click, and remembers it', () => {
   reloadSteps()
 })
 
-test('worker reports fold by default from Settings, and each chat overrides that in its General tab', () => {
+test('subagent reports fold by default from Settings, and each chat overrides that in its General tab', () => {
   Element.prototype.scrollIntoView = vi.fn()
   localStorage.clear()
   reloadSteps()
   const items: Item[] = [USER, { kind: 'report', chatId: 's1', name: 'Docs', text: 'Found it\n\nMore detail' }]
   const expanded = () =>
     container
-      .querySelector('[aria-label="Report from worker Docs"] button[aria-expanded]')!
+      .querySelector('[aria-label="Report from subagent Docs"] button[aria-expanded]')!
       .getAttribute('aria-expanded')
   render({ items }, () => {}, { contextOpen: true })
   expect(expanded()).toBe('true')
@@ -1289,7 +1289,7 @@ test('worker reports fold by default from Settings, and each chat overrides that
 
   const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
   act(() => general.click())
-  const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Worker reports"]')!
+  const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Subagent reports"]')!
   expect(select().textContent).toBe('Folded')
   act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   const options = [...document.querySelectorAll('[role="option"]')]
@@ -1309,11 +1309,11 @@ test('worker reports fold by default from Settings, and each chat overrides that
   reloadSteps()
 })
 
-test("labels a queued worker report as the worker's", () => {
+test("labels a queued subagent report as the subagent's", () => {
   const queue = [{ id: 'q1', text: 'Found it', report: { chatId: 's1', name: 'Docs' } }]
   render({ status: 'running', items: [USER], queue })
   const queued = container.querySelector('[aria-label="Queued messages"]')!
-  expect(queued.textContent).toContain('Worker Docs reported:Found it')
+  expect(queued.textContent).toContain('Subagent Docs reported:Found it')
 })
 
 test('the empty composer starts one line high', () => {

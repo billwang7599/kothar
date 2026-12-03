@@ -12,7 +12,7 @@ own space.
   one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
-  [workers](/docs/workers/).
+  [subagents](/docs/workers/).
 - Each space works in its own folder inside your work folder. Git folders are checked out there as worktrees, on a
   branch of their own, so your own checkout stays untouched.
 - Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
@@ -48,14 +48,14 @@ one for General, Context and the panels extensions add. Drag an icon to reorder 
 
 ## Inbox
 
-The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:
+The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every subagent:
 permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
 
 - Open it with the Inbox icon under Spaces in the sidebar, or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). Its
   badge, and its name for screen readers, say how many cards wait.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
-- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › worker**), how long
+- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long
   it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
   answers both.
 - **Open** goes to the card in its chat.
@@ -113,7 +113,7 @@ messages are saved and sent when Kothar starts again.
 Each chat's right panel has a **Context** tab. Its first line says what agents here may do, such as "Sandboxed ·
 writes in work folder + 2 folders · network asks"; **Change…** opens the shield menu in the message box, the one place
 a chat's permission profile is picked. The **General** tab keeps the view choices, extensions' lines and actions, and
-the work folder and worker setup script under **Advanced**. Every message gets the items that are on:
+the work folder and install command under **Advanced**. Every message gets the items that are on:
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
 2. The space's own `AGENTS.md`.
@@ -125,7 +125,7 @@ standing rules the agent pins from the chat, such as "always run the tests". Eve
 space's own `AGENTS.md`, so your instructions come first; see [Pinned](/docs/memory/#pinned). To make a pinned rule
 part of your instructions, click it and use **Move to instructions**.
 
-Each card's header says where its item comes from: **This chat**, **From** the space above it, or **Global**, even
+Each card's header says where its item comes from: **This space** (or **This subagent** in a subagent), **From** the space above it, or **Global**, even
 while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can
 turn any item off for one chat. Changes apply from the next message.
 
@@ -139,8 +139,8 @@ before it's attached. Pictures over 20 MB reach the agent as a file path rather 
 
 A **setup** is a saved choice for a kind of job: an engine and model with its thinking level, extensions to leave out,
 and extra instructions. Make setups in **Settings → Agents → Setups** and pick one for a space from the model menu in its message
-box: its **Setup** group lists **None** and each setup, says which is in use, and ends with **Edit setups…**. Workers
-use their space's setup, so a worker's menu has no Setup group.
+box: its **Setup** group lists **None** and each setup, says which is in use, and ends with **Edit setups…**. Subagents
+use their space's setup, so a subagent's menu has no Setup group.
 
 ## Home
 

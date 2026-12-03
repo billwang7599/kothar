@@ -72,7 +72,7 @@ export const PROMPTS = [
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
-  { id: 'parent-zoom', label: 'Reading the lead’s memory (workers)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'parent-zoom', label: 'Reading the lead’s memory (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'learned-pin', label: 'When to pin (Pinned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'learned-notice',
@@ -330,7 +330,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   const readable = (caller: ChatSummary, host: ExtensionHost, parent?: unknown) => {
     if (parent !== true) return { messages: host.messages(caller.id), summaries: treeOf(host, caller.id) }
     const detail = host.chat(caller.id)
-    if (!caller.worker || caller.parentId === undefined) throw new Error("Only a worker can read its parent chat's memory")
+    if (!caller.worker || caller.parentId === undefined) throw new Error("Only a subagent can read its parent chat's memory")
     const messages = host.messages(caller.parentId).slice(0, detail?.parentMessages ?? 0)
     return { messages, summaries: treeOf(host, caller.parentId) }
   }
@@ -339,7 +339,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     if (!Number.isInteger(value)) throw new Error(`${name} must be a whole number`)
     return value as number
   }
-  const PARENT = { type: 'boolean', description: "A worker's parent chat, as it was at launch" }
+  const PARENT = { type: 'boolean', description: "A subagent's parent chat, as it was at launch" }
 
   // Pinned (pinned.ts): the background pass that notes rules from each turn's new messages, and folds a long list.
   let pinnedQueue: ReturnType<typeof openPinnedQueue> | undefined
@@ -429,7 +429,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         description:
           'Messages you pin, and rules and facts the agent pins, such as "always run the tests", sent to every session ' +
           'right after its AGENTS.md, so they last after old messages are summarized. This is the default for each ' +
-          'chat; switch one chat in its Context tab. Workers take their lead’s.',
+          'chat; switch one chat in its Context tab. Subagents take their lead’s.',
         type: 'boolean',
         default: true,
       },

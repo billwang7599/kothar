@@ -12,13 +12,13 @@ import { ANCHORS, promptsOnly, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 export const WORKERS_INTRO =
-  'A worker is a chat started below another for one task, which reports back when it ends. Agents start them with ' +
-  'spawn_worker, and extensions start them for their own work, such as Deep Research’s searches.'
+  'A subagent is a chat started below another for one task, which reports back when it ends. Agents start them with ' +
+  'spawn_worker, and extensions start them for their own work, such as Research’s searches.'
 
 const LIMIT = {
   key: 'limit',
   label: 'Max running per chat',
-  description: 'How many workers one chat runs at once, its agent’s and its extensions’ together. More wait for a slot. Leave empty for no limit.',
+  description: 'How many subagents one chat runs at once, its agent’s and its extensions’ together. More wait for a slot. Leave empty for no limit.',
   type: 'number',
   default: 4,
   min: 1,
@@ -31,14 +31,14 @@ type Props = { workers?: WorkersSettings; connected: boolean; send: (m: ClientMe
 function WorkersSection({ workers, connected, send }: Props) {
   if (!workers) return null
   return (
-    <Section id={ANCHORS.workers} title="Workers" hint={WORKERS_INTRO}>
+    <Section id={ANCHORS.workers} title="Subagents" hint={WORKERS_INTRO}>
       <SettingRow
         id={settingAnchor('workers', 'start')}
-        name="Let agents start workers"
-        hint="Off: chats get no spawn_worker tool and no instructions about it. Extensions can still start workers for their own work."
+        name="Let agents start subagents"
+        hint="Off: chats get no spawn_worker tool and no instructions about it. Extensions can still start subagents for their own work."
       >
         <Switch
-          label="Let agents start workers"
+          label="Let agents start subagents"
           checked={workers.start}
           disabled={!connected}
           onChange={(start) => send({ type: 'workers.set', start })}
@@ -46,11 +46,11 @@ function WorkersSection({ workers, connected, send }: Props) {
       </SettingRow>
       <SettingRow
         id={settingAnchor('workers', 'worktree')}
-        name="Own worktree per worker"
-        hint="Each worker gets its own branch and worktree of each git folder, so workers never clash. Its changes wait in its report to be merged or discarded. Off: workers share the space’s checkout."
+        name="Own copy per subagent"
+        hint="Each subagent gets its own branch and copy of each git folder, so subagents never clash. Its changes wait in its report to be merged or discarded. Off: subagents share the space’s checkout."
       >
         <Switch
-          label="Own worktree per worker"
+          label="Own copy per subagent"
           checked={workers.ownCheckouts}
           disabled={!connected}
           onChange={(ownCheckouts) => send({ type: 'workers.set', ownCheckouts })}
@@ -72,7 +72,7 @@ function WorkersSection({ workers, connected, send }: Props) {
 
 const SETUPS_HINT =
   `A setup is a saved model, thinking level, extensions and instructions for a kind of job. Pick one for a ${CHAT_NOUN.one} ` +
-  'from the model menu in its message box; a lead can also start a worker with one by name. What a setup leaves out follows Settings.'
+  'from the model menu in its message box; a lead can also start a subagent with one by name. What a setup leaves out follows Settings.'
 
 const CONTEXT_HINT =
   `What a ${CHAT_NOUN.one} uses from the global AGENTS.md and the chats above it, unless you switch it in its Context ` +
@@ -83,13 +83,13 @@ export const CORE_PROMPTS_INTRO =
   'the Inspector shows each where it’s sent.'
 
 const WORKER_MODELS_HINT =
-  'The models workers run, first that can run first. Empty, workers use the Chat list. Every list is in Engines › Models.'
+  'The models subagents run, first that can run first. Empty, subagents use the Chat list. Every list is in Engines › Models.'
 
 function WorkerModels({ engines, modelLists, extensions, connected, send, openPage }: PageProps) {
   return (
     <Section
       id={ANCHORS.workerModels}
-      title="Worker models"
+      title="Subagent models"
       hint={WORKER_MODELS_HINT}
       plain
       action={

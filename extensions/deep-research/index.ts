@@ -66,7 +66,7 @@ export function phaseText(run: Run): string {
 const sourceCount = (run: Run) => Object.keys(run.sources).length
 
 const SETTINGS_PAGES = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions', 'Community extensions']
-const SETTINGS_SECTIONS = ['Models', 'Accounts', 'Workers', 'Setups', 'Prompts', 'Context', 'Shortcuts', 'Tools']
+const SETTINGS_SECTIONS = ['Models', 'Accounts', 'Subagents', 'Setups', 'Prompts', 'Context', 'Shortcuts', 'Tools']
 const slug = (name: string) => name.toLowerCase().replace(/\s+/g, '-')
 
 /** A link to the place in Settings an error names ("… in Settings → Engines → Models."), if it names one. */
@@ -105,7 +105,7 @@ const limitList = (key: 'workers' | 'sources') => DEPTHS.map((d) => `${d} ${DEPT
 /** A depth button's tooltip, with its limits as the user's settings lower them (limitsFor). */
 export function depthHint(depth: Depth, caps: Caps): string {
   const limits = limitsFor(depth, caps)
-  return `${DEPTH_LIMITS[depth].subs} sub-questions, up to ${limits.workers} workers and ${limits.sources} sources`
+  return `${DEPTH_LIMITS[depth].subs} sub-questions, up to ${limits.workers} subagents and ${limits.sources} sources`
 }
 
 const short = (text: string, max: number) => {
@@ -278,7 +278,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const run = engine.create({ chatId: spec.chatId, spaceId, question, depth, limits: limitsFor(depth, settings.caps), ...(spec.background && { background: true }) })
     // The run's live card in the chat: its plan, progress and Stop, then the report's link.
     try {
-      h.note(spec.chatId, `Deep research: ${question.slice(0, 200)}`, { view: { id: CARD, key: run.id } })
+      h.note(spec.chatId, `Research: ${question.slice(0, 200)}`, { view: { id: CARD, key: run.id } })
     } catch {
       // The chat went; the run goes on and shows in Research.
     }
@@ -296,7 +296,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const deliver = (h: ExtensionHost, outcome: Outcome, run: Run) => {
     if (outcome.status === 'cancelled' && !outcome.error) return
     try {
-      h.report(run.chatId, { name: `Deep research: ${short(run.question, 80)}`, text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
+      h.report(run.chatId, { name: `Research: ${short(run.question, 80)}`, text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
     } catch {
       // The chat went or was archived: the run's card and Research still have it.
     }
@@ -332,7 +332,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       return {
         type: 'stack',
         children: [
-          { type: 'row', children: [{ type: 'badge', text: 'Deep research', tone: 'accent' }, { type: 'text', text: 'Edit the plan', small: true, tone: 'muted' }] },
+          { type: 'row', children: [{ type: 'badge', text: 'Research', tone: 'accent' }, { type: 'text', text: 'Edit the plan', small: true, tone: 'muted' }] },
           question,
           {
             type: 'form',
@@ -454,7 +454,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     type: 'menu',
     label: `More for ${run.question.slice(0, 60)}`,
     items: [
-      { label: 'Show evidence', action: { name: 'evidence', value: run.id }, hint: 'Every finding the workers returned, kept or dropped, with its quote' },
+      { label: 'Show evidence', action: { name: 'evidence', value: run.id }, hint: 'Every finding the subagents returned, kept or dropped, with its quote' },
       { type: 'divider' },
       {
         label: 'Delete research',
@@ -541,7 +541,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           gap: 'tight',
           children: [
             { type: 'text', text: `It runs in ${name ? `“${name}”` : 'this chat'}, and its card shows progress there.`, small: true },
-            { type: 'text', text: 'Workers search and read the web; the report cites only quotes found on their pages.', tone: 'muted', small: true },
+            { type: 'text', text: 'Subagents search and read the web; the report cites only quotes found on their pages.', tone: 'muted', small: true },
           ],
         },
         {
@@ -757,10 +757,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       ? {
           type: 'empty',
           title: 'No research in this space yet',
-          text: 'Turn on Deep research in the message box, or start one with New research.',
+          text: 'Turn on Research in the message box, or start one with New research.',
           ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: up } }),
         }
-      : { type: 'empty', title: 'No research yet', text: 'Turn on Deep research in the message box of any chat, or start one with New research.' }
+      : { type: 'empty', title: 'No research yet', text: 'Turn on Research in the message box of any chat, or start one with New research.' }
     return { type: 'split', side, main }
   }
 
@@ -794,31 +794,31 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
 
   const extension: Extension = {
     id: 'deep-research',
-    name: 'Deep Research',
-    description: 'Long, multi-source research that ends in a cited report. Workers search and read the web; every claim in the report is backed by a quote Kothar found on its page.',
+    name: 'Research',
+    description: 'Long, multi-source research that ends in a cited report. Subagents search and read the web; every claim in the report is backed by a quote Kothar found on its page.',
     enabledByDefault: true,
     // Its own model list in Settings → Models, which research workers run on unless Workers use says another. The id
     // predates declared roles: users' saved Searching lists are under it.
-    modelRoles: [{ id: 'searching', label: 'Searching', description: 'Research workers, and workers started to search.' }],
+    modelRoles: [{ id: 'searching', label: 'Searching', description: 'Research subagents, and subagents started to search.' }],
     prompts: [
       {
         id: 'chip',
-        label: 'Put before your message while Deep research is on',
+        label: 'Put before your message while Research is on',
         text: CHIP_TEXT,
         where: 'message',
       },
       { id: PROMPT_IDS.plan, label: 'The planner’s instructions', text: TEXT.plan, where: 'background' },
       {
         id: PROMPT_IDS.workerIntro,
-        label: 'A research worker: who it is',
+        label: 'A research subagent: who it is',
         text: TEXT.workerIntro,
         where: 'background',
         description: 'The question, its sub-question and the kinds of sources follow it.',
       },
-      { id: PROMPT_IDS.workerHow, label: 'A research worker: how to work', text: TEXT.workerHow, where: 'background' },
+      { id: PROMPT_IDS.workerHow, label: 'A research subagent: how to work', text: TEXT.workerHow, where: 'background' },
       {
         id: PROMPT_IDS.workerReply,
-        label: 'A research worker: how to reply',
+        label: 'A research subagent: how to reply',
         text: TEXT.workerReply,
         where: 'background',
         description: 'Kothar reads the <findings> block, so keep its shape.',
@@ -840,14 +840,14 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       {
         key: 'askFirst',
         label: 'Ask before starting research',
-        description: 'Show the plan and wait for Start before any worker runs.',
+        description: 'Show the plan and wait for Start before any subagent runs.',
         type: 'boolean',
         default: true,
       },
       {
         key: 'maxWorkers',
-        label: 'Workers per research',
-        description: `How many workers one research may start in all. Leave empty to use each depth's limit (${limitList('workers')}). A number lowers it for every depth and never raises it.`,
+        label: 'Subagents per research',
+        description: `How many subagents one research may start in all. Leave empty to use each depth's limit (${limitList('workers')}). A number lowers it for every depth and never raises it.`,
         type: 'number',
         default: 0,
         min: 1,
@@ -868,12 +868,12 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       },
       {
         key: 'workerRole',
-        label: 'Workers use',
-        description: 'Which model list (Settings → Engines → Models) research workers run on. With Plan off, Planning models falls back to Searching models.',
+        label: 'Subagents use',
+        description: 'Which model list (Settings → Engines → Models) research subagents run on. With Plan off, Planning models falls back to Searching models.',
         type: 'select',
         options: [
           { value: 'searching', label: 'Searching models' },
-          { value: 'workers', label: 'Workers models' },
+          { value: 'workers', label: 'Subagent models' },
           { value: 'planning', label: 'Planning models (with Plan on)' },
           { value: 'chat', label: 'Chat models' },
         ],
@@ -881,8 +881,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       },
       {
         key: 'showWorkers',
-        label: 'Show research workers’ reports in the chat',
-        description: 'Each research worker’s report shows in the chat, folded, like any worker’s. Off: they work quietly and only the final research report shows.',
+        label: 'Show research subagents’ reports in the chat',
+        description: 'Each research subagent’s report shows in the chat, folded, like any subagent’s. Off: they work quietly and only the final research report shows.',
         type: 'boolean',
         default: false,
       },
@@ -890,7 +890,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     composerToggles: [
       {
         id: TOGGLE,
-        label: 'Deep research',
+        label: 'Research',
         icon: 'search',
         hint: 'Research your next message in depth, with a cited report',
         activeHint: 'Your next message starts deep research',
@@ -903,7 +903,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         name: 'deep_research',
         description:
           'Researches a question in depth across many web sources and writes a cited report: plans sub-questions (the user ' +
-          'may be asked to approve the plan), runs research workers, checks every quote against its page, then saves the ' +
+          'may be asked to approve the plan), runs research subagents, checks every quote against its page, then saves the ' +
           'report (an artifact, a note or a file). Takes minutes, so it runs in the background: it returns at once with the ' +
           'run’s id, your turn can end and the user can keep talking, and when it’s over its summary and where the report ' +
           'is arrive in this chat as a report that wakes you, to tell the user. With wait: true it returns only once the ' +
@@ -980,7 +980,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       values = context.values
     },
     onStop() {
-      for (const run of research?.liveRuns() ?? []) research?.stop(run.id, 'The Deep Research extension was turned off.')
+      for (const run of research?.liveRuns() ?? []) research?.stop(run.id, 'The Research extension was turned off.')
     },
     onTurnCompleted(turn: TurnSummary) {
       const waiting = workers.get(turn.chat.id)
@@ -992,7 +992,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       const waiting = workers.get(chat.id)
       if (waiting) {
         workers.delete(chat.id)
-        waiting.resolve({ reply: '', error: 'The worker was removed' })
+        waiting.resolve({ reply: '', error: 'The subagent was removed' })
       }
       docked.delete(chat.id)
       popupDepth.delete(chat.id)
@@ -1076,7 +1076,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     panels: [
       {
         id: REPORT,
-        title: 'Research report',
+        title: 'Research',
         icon: 'file',
         placement: 'dock',
         // Opened from a run's card or from Research, not a tab of its own.

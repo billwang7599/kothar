@@ -42,7 +42,7 @@ const chat = (change: Partial<ChatView>): ChatView => ({
 
 const SPACE = chat({ id: 's', name: 'Space', group: 'g1' })
 // Another engine, so rows show their engine label too.
-const WORKER = chat({ id: 'w', name: 'Worker', parentId: 's', worker: true, engine: 'other' })
+const WORKER = chat({ id: 'w', name: 'Subagent', parentId: 's', worker: true, engine: 'other' })
 
 function render() {
   act(() =>
@@ -74,10 +74,10 @@ const shiftingClasses = (row: Element) =>
     [...el.classList].filter((c) => c.includes(':') && DISPLAY.test(c) && /hover|focus|state=open/.test(c)),
   )
 
-test('a space row with workers keeps its ⋯ laid out, so the workers chevron never moves on hover', () => {
+test('a space row with subagents keeps its ⋯ laid out, so the subagents chevron never moves on hover', () => {
   render()
   const row = container.querySelector('button[data-chat-id="s"]')!.parentElement!
-  const fold = row.querySelector('[aria-label="Hide workers"]')!
+  const fold = row.querySelector('[aria-label="Hide subagents"]')!
   const more = row.querySelector('[data-row-action]')!
   expect(more.contains(row.querySelector('[aria-label="More for Space"]'))).toBe(true)
   // Laid out while the row isn't hovered: hidden by opacity only, and not clickable.

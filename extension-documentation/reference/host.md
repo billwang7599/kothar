@@ -26,23 +26,23 @@ Built-in extensions aren't held to `uses`.
 
 | Call | Returns |
 |---|---|
-| `chats()` | Every chat you can see: spaces, workers and extension chats, as [`ChatDetail`](types.md#chats)s. |
+| `chats()` | Every chat you can see: spaces, subagents and extension chats, as [`ChatDetail`](types.md#chats)s. |
 | `chat(chatId)` | One chat, or `undefined`. |
 | `read(chatId, { last? })` | The chat's log, oldest first, as [`ChatEntry`](types.md#log-entries)s. `last` keeps only the newest entries. |
 | `messages(chatId)` | The chat's log as numbered [memory messages](types.md#memory-messages), oldest first. |
-| `message(chatId, entry)` | The message at `entry` in the chat's log (the index in `read`), as an [`ExtensionMessage`](panels.md#message-actions), or `undefined` when that entry isn't the user's message, a worker's report or a reply. |
+| `message(chatId, entry)` | The message at `entry` in the chat's log (the index in `read`), as an [`ExtensionMessage`](panels.md#message-actions), or `undefined` when that entry isn't the user's message, a subagent's report or a reply. |
 | `space(chatId)` | The space the chat is in (the chat itself for a space), as a [`SpaceDetail`](types.md#spaces), or `undefined`. |
 | `reaches(callerId, chatId)` | Whether chat `callerId` may reach chat `chatId`. See below. |
 | `reachable(callerId)` | Every chat `callerId` may reach, by the same rule. |
-| `usage(chatId)` | What engines reported the chat used, its workers (running and removed) and its whole space, as a [`ChatUsage`](types.md#usage). See [`onUsage`](events.md#onusage). |
+| `usage(chatId)` | What engines reported the chat used, its subagents (running and removed) and its whole space, as a [`ChatUsage`](types.md#usage). See [`onUsage`](events.md#onusage). |
 
 ### Who may reach whom
 
 When an agent calls your tool and names another chat, check that it may act on that chat before you read or message
 it. `reaches` uses the same rule as Kothar's own `list_chats`, `read_chat`, `send_message` and `stop_chat` tools:
 
-- A chat reaches its own workers.
-- A chat that sees every chat, such as Home, also reaches every other chat, except other chats' workers.
+- A chat reaches its own subagents.
+- A chat that sees every chat, such as Home, also reaches every other chat, except other chats' subagents.
 - No chat reaches itself.
 
 ```ts
@@ -86,13 +86,13 @@ export { lastQuestion, workFolder }
 | Call | What it does |
 |---|---|
 | `send(chatId, text)` | Sends a message as if you typed it. If a turn is running, it waits in the queue behind it. |
-| `report(chatId, { name, text, error? })` | Hands the chat's agent the result of background work it started, as a worker's final reply reaches its lead: shown in the transcript as a folded report under `name`, queued behind a running turn (or sent at once when the chat is idle), and waking the agent to tell the user. `text` is what the agent reads; `error` says why the work failed or ended early. Deep Research uses it for runs the agent didn't wait for. Throws when the chat is gone or archived. |
-| `createChat({ name?, folders?, files?, engine?, parentId?, role?, quiet?, task? })` | Makes a new chat and returns `{ id }`. Without `parentId` it's a space and needs a `name`; `folders` and `files` are absolute paths that go into its context. With `parentId` it's a worker: see [Start a worker](#start-a-worker). |
+| `report(chatId, { name, text, error? })` | Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in the transcript as a folded report under `name`, queued behind a running turn (or sent at once when the chat is idle), and waking the agent to tell the user. `text` is what the agent reads; `error` says why the work failed or ended early. Research uses it for runs the agent didn't wait for. Throws when the chat is gone or archived. |
+| `createChat({ name?, folders?, files?, engine?, parentId?, role?, quiet?, task? })` | Makes a new chat and returns `{ id }`. Without `parentId` it's a space and needs a `name`; `folders` and `files` are absolute paths that go into its context. With `parentId` it's a subagent: see [Start a subagent](#start-a-subagent). |
 | `retry(chatId)` | Sends the chat's last message again, ahead of anything queued. |
 | `continue(chatId, text)` | Carries on the chat's last turn with a prompt from Kothar, as a turn of its own. The agent sees the turn so far in its memory. The prompt isn't shown or logged as a message, and queued messages run after it. The chat must be idle. |
-| `interrupt(chatId)` | Asks a running turn to stop, as the Stop button does. For a worker, that ends it, as `stop_chat` does: it reports what it has and is removed. |
-| `addInstruction(text, chatId?)` | Adds `- text` on a line of its own at the end of an `AGENTS.md` the user edits: the chat's own with `chatId` (a worker's goes to its space's), else the global one. Those files are the user's, so call it only in answer to the user's own click in your panel, such as "Move to instructions". Throws a short message for the user when the chat keeps no `AGENTS.md` (an extension's own chat, such as Home). |
-| `addContextFile(chatId, path)` | Adds a file to the chat's context (**Context → Files**), as the user adding it there does. It's pasted into the instructions of the chat's next sessions and its workers'. A worker's goes to its space. Throws a short message for the user when there's no such file, it's already there, or the chat keeps no files (an extension's own chat, such as Home). |
+| `interrupt(chatId)` | Asks a running turn to stop, as the Stop button does. For a subagent, that ends it, as `stop_chat` does: it reports what it has and is removed. |
+| `addInstruction(text, chatId?)` | Adds `- text` on a line of its own at the end of an `AGENTS.md` the user edits: the chat's own with `chatId` (a subagent's goes to its space's), else the global one. Those files are the user's, so call it only in answer to the user's own click in your panel, such as "Move to instructions". Throws a short message for the user when the chat keeps no `AGENTS.md` (an extension's own chat, such as Home). |
+| `addContextFile(chatId, path)` | Adds a file to the chat's context (**Context → Files**), as the user adding it there does. It's pasted into the instructions of the chat's next sessions and its subagents'. A subagent's goes to its space. Throws a short message for the user when there's no such file, it's already there, or the chat keeps no files (an extension's own chat, such as Home). |
 
 ```ts
 import type { Extension } from '@kothar/extension-api'
@@ -114,9 +114,9 @@ export default reviewer
 This extension lists `events` and `sendMessages`. Careful: an extension that sends a message after every turn can loop.
 Here the review turn only sends again if it edited files.
 
-### Start a worker
+### Start a subagent
 
-`createChat` with `parentId` starts a worker below that chat, exactly as `spawn_worker` does. Workers are part of
+`createChat` with `parentId` starts a subagent below that chat, exactly as `spawn_worker` does. Subagents are part of
 Kothar, so this needs no other extension:
 
 - Give it a `task`: that's its first message, sent at once (or as soon as a slot frees, see below), and its name in the
@@ -126,29 +126,29 @@ Kothar, so this needs no other extension:
 - It works in its space's work folder, so it takes no `folders` or `files` of its own. In a space with git folders,
   `checkout: 'own'` gives it a worktree of each on a branch of its own, made from the space's checkout, and its changes
   wait in its report for review (merge, squash, discard or keep); `checkout: 'shared'` has it work in the space's
-  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Workers → Own worktree per
-  worker** (on by default).
+  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Subagents → Own copy per
+  subagent** (on by default).
 - It sees its parent's memory as it was at launch.
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares
-  ([`modelRoles`](extension.md#model-roles)), such as Deep Research's `searching`. Any other role is refused. Use
+  ([`modelRoles`](extension.md#model-roles)), such as Research's `searching`. Any other role is refused. Use
   `role` only with `parentId`.
 - Its final reply joins the parent's queue as a report and wakes the parent. Then the child is removed.
 - With `quiet: true`, its final reply goes to your extension instead: read it in
   [`onTurnCompleted`](events.md) (`turn.text`, with `turn.chat` the child). The parent gets no report and isn't woken.
-  Use it for children whose work you gather yourself, such as research workers. Use `quiet` only with `parentId`.
+  Use it for children whose work you gather yourself, such as research subagents. Use `quiet` only with `parentId`.
 - With `quiet: true` and `showReport: true`, the reply still goes to your extension, and is also logged in the parent's
-  transcript as a worker's report, folded like any other, so the user can read it. It's marked `quiet` in the log
+  transcript as a subagent's report, folded like any other, so the user can read it. It's marked `quiet` in the log
   (`worker.report` with `quiet: true`): it isn't queued for the parent's agent, doesn't wake it and starts no turn,
-  though the parent's memory includes it. Deep Research uses it for its "Show research workers as subagents" setting.
+  though the parent's memory includes it. Research uses it for its "Show research subagents’ reports in the chat" setting.
 - Stop it with `interrupt(id)`, as `stop_chat` does: it reports what it has and is removed.
-- Its parent must not be archived. An extension may start a worker below a worker (one level, no deeper), so a worker
-  that runs your tool can hand parts of it out; the agent's own `spawn_worker` is never offered to workers.
+- Its parent must not be archived. An extension may start a subagent below a subagent (one level, no deeper), so a subagent
+  that runs your tool can hand parts of it out; the agent's own `spawn_worker` is never offered to subagents.
 
-Every running child counts toward **Settings → Agents → Workers → Max running per chat**, the same limit `spawn_worker` keeps,
+Every running child counts toward **Settings → Agents → Subagents → Max running per chat**, the same limit `spawn_worker` keeps,
 whether it's quiet or not and whichever extension started it. A child started while its parent is at the limit isn't
-refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's workers is done (the
+refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's subagents is done (the
 parent's Activity says so). So start as many as your work needs; don't keep your own count. The user's **Let agents
-start workers** switch only concerns `spawn_worker`; your extension can start workers either way.
+start subagents** switch only concerns `spawn_worker`; your extension can start subagents either way.
 
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'
@@ -276,7 +276,7 @@ title past 120 characters or a body past 400 is cut.
 
 Kothar shows it as it shows its own (**Settings → General → Notifications**): not at all if you turned notifications
 off, and not while you're looking at the chat it names (or that chat's space). Several arriving within a second show as
-one. With `chatId`, clicking it brings Kothar to the front and opens that chat, or the space of a worker. An unknown
+one. With `chatId`, clicking it brings Kothar to the front and opens that chat, or the space of a subagent. An unknown
 `chatId` throws.
 
 ```ts
@@ -341,7 +341,7 @@ export { handedOver }
 
 | Call | What it does |
 |---|---|
-| `spaceValues(chatId)` | The extension's `spaceSettings` for the chat's space (a worker's space), defaults filled in. |
+| `spaceValues(chatId)` | The extension's `spaceSettings` for the chat's space (a subagent's space), defaults filled in. |
 | `setSpaceValue(chatId, key, value)` | Saves one for the chat's space, checked as Settings checks, and draws the extension's panels again. Throws for an unknown key or a bad value. |
 
 See [Settings per space](settings.md#settings-per-space).
@@ -362,7 +362,7 @@ that folder and can't leave it; they may include subfolders.
 
 `chatStorage(chatId)` is the same, for files of the extension's own that belong to one chat. They live in the chat's
 folder and go when the chat is deleted. Kothar's own files there are out of reach, and `list` leaves them out. Once the
-chat is gone, such as a worker that has reported, writes and appends are dropped and reads return `undefined`. It needs
+chat is gone, such as a subagent that has reported, writes and appends are dropped and reads return `undefined`. It needs
 `memory` listed.
 
 `everyChatStorage()` returns `{ chatId, storage }[]`: the `chatStorage` of every chat Kothar keeps, including chats
@@ -418,7 +418,7 @@ Without a chat, it does so for every chat. Call it when what your panels show ha
 ## Waiting for the user: `wait`
 
 `wait(chatId, { text, buttons })` puts a running chat in **waiting**, as an unanswered permission request does: it
-turns amber in the sidebar, and a bar above the composer shows `text` and the buttons. A worker's bar shows in its
+turns amber in the sidebar, and a bar above the composer shows `text` and the buttons. A subagent's bar shows in its
 space too, where the user is. Each button is `{ id, label, primary?, hint?, closes?, confirm? }`.
 
 `confirm: { text, body?, ok?, danger? }` asks first, in Kothar's own dialog, as a [`button` view's](panels.md#views)
@@ -469,16 +469,16 @@ Call `wait` from `onTurnCompleted` or `onSessionEnded`, before any `await`, and 
 ended, for something the extension waits on, such as the network coming back:
 
 - The chat shows **waiting** with your bar, as above.
-- A worker doesn't report to its lead yet, and isn't removed.
+- A subagent doesn't report to its lead yet, and isn't removed.
 - Messages sent to the chat, the user's included, are queued. The user's message still reaches `onWaitAction` as
   `{ message }`.
 
 The hold ends one of two ways:
 
 - `endWait(chatId)`, the user's **Stop**, or the extension being turned off. The chat then ends its turn as it would
-  have without the hold: a worker reports, with the turn's error, and goes; queued messages run.
+  have without the hold: a subagent reports, with the turn's error, and goes; queued messages run.
 - [`continue` or `retry`](#sending-messages). They carry the turn on, and the turn they start ends it as usual, so a
-  worker reports once.
+  subagent reports once.
 
 Hear about Stop from `onStatusChanged`: the chat leaves `waiting`. The built-in Reconnect extension works this way.
 

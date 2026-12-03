@@ -372,7 +372,7 @@ export function createInspectorExtension(): Extension {
       'Shows what Kothar actually sends the engine each turn, folded under your message: Kothar’s own rules, each ' +
       'extension’s prompts and tools, the chat’s context and memory, and how the turn ran, each labelled. Kept in the ' +
       'chat’s folder, so it goes with the chat. Its Activity tab lists what Kothar and extensions did on their own: model ' +
-      'calls, permission answers and the rule behind each, workers, retries and more.',
+      'calls, permission answers and the rule behind each, subagents, retries and more.',
     enabledByDefault: true,
     settings: [
       {

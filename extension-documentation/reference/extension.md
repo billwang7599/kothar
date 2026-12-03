@@ -35,9 +35,9 @@ after it cover each group in detail.
 | `messageDetails` | Folded rows under messages in the transcript, drawn when opened, such as What was sent | [Panels and commands](panels.md#message-details) |
 | `marketplace` | A tab of the Marketplace it fills, Tools or Skills: what it lists, and each row's pane | [Panels and commands](panels.md#a-marketplace-tab) |
 | `noteViews` | Live cards in the transcript, drawn and updated by the extension, such as a research run's progress | [Panels and commands](panels.md#live-cards) |
-| `composerToggles` | Modes in the composer's mode picker, such as Deep research: one at a time, for the next message | [Panels and commands](panels.md#composer-modes) |
+| `composerToggles` | Modes in the composer's mode picker, such as Research: one at a time, for the next message | [Panels and commands](panels.md#composer-modes) |
 | `chats` | Chats of the extension's own | [Chats](#chats), below |
-| `modelRoles` | Model lists of its own in Settings → Engines → Models, for the workers it starts and the turns it runs | [Model roles](#model-roles), below |
+| `modelRoles` | Model lists of its own in Settings → Engines → Models, for the subagents it starts and the turns it runs | [Model roles](#model-roles), below |
 | `memory` | What each session sees of its chat's history | [Tools, MCP servers, instructions and memory](agents.md#memory) |
 | `optionalDependencies`, `requires`, `onDependencyChanged` | Working with another extension: features that turn on with it, or not running without it | [Depending on other extensions](dependencies.md) |
 | `provides` | Capability names it shares an API under, for others to get with `host.use` | [Capabilities](dependencies.md#capabilities-provide-and-use) |
@@ -94,11 +94,11 @@ List `chats` in the manifest's `uses`.
 
 ## Model roles
 
-Kothar has two model lists of its own in **Settings → Engines → Models**: Chat, and Workers (every worker no other list is for).
+Kothar has two model lists of its own in **Settings → Engines → Models**: Chat, and Subagents (every subagent no other list is for).
 An extension adds more with `modelRoles`, each `{ id, label, description? }`. While the extension is on, each shows as
 a list in Settings → Engines → Models, under its `label` with its `description`, and its `id` can be named:
 
-- as `role` in [`host.createChat`](host.md#start-a-worker) with a `parentId`, for the workers it starts;
+- as `role` in [`host.createChat`](host.md#start-a-subagent) with a `parentId`, for the subagents it starts;
 - as `role` in [`turnOptions`](events.md#turnoptions), for a turn of a chat it's on for;
 - by agents, as `spawn_worker`'s `role`, in chats the extension is on for.
 
@@ -118,7 +118,7 @@ const plan = {
 - Ids aren't namespaced: the user's list is saved under the id (`models.<id>` in `settings.json`), so changing an id
   drops the user's list. The first extension to declare an id keeps it; a later one's is left out, and its page says
   why. A community extension should start its ids with its own id (`my-extension-review`).
-- Plan declares `planning` and Deep Research `searching`, the ids those lists had before extensions could declare them.
+- Plan declares `planning` and Research `searching`, the ids those lists had before extensions could declare them.
 
 List `sendMessages` in the manifest's `uses`.
 

@@ -268,7 +268,7 @@ describe('chats', () => {
     expect(t.calls[0]?.options).not.toHaveProperty('extraDirs')
   })
 
-  it("hides an off extension's chat and its workers, keeping their history, and shows them again once it is on", async () => {
+  it("hides an off extension's chat and its subagents, keeping their history, and shows them again once it is on", async () => {
     const first = setup(textScript)
     first.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })
     await until(() => statusOf(first.core, 'main') === 'idle')
@@ -300,7 +300,7 @@ describe('chats', () => {
     expect(entriesOf(reopened.core, 'main')).toHaveLength(4)
   })
 
-  it('refuses to turn an extension off while its chat or a worker of it is busy', async () => {
+  it('refuses to turn an extension off while its chat or a subagent of it is busy', async () => {
     const t = setup(permissionScript)
     t.handle({ type: 'chat.send', chatId: 'main', text: 'go' })
     await until(() => statusOf(t.core, 'main') === 'waiting')
@@ -363,7 +363,7 @@ describe('chats', () => {
     expect(byId(setup(textScript, t.garage).core.chats())).toEqual(byId(t.core.chats()))
   })
 
-  it('moves named chats saved below another chat to the top, while workers keep their parent', () => {
+  it('moves named chats saved below another chat to the top, while subagents keep their parent', () => {
     const garage = tempDir()
     const save = (info: { id: string } & Record<string, unknown>) => {
       mkdirSync(join(garage, 'chats', info.id), { recursive: true })
@@ -380,7 +380,7 @@ describe('chats', () => {
     expect(JSON.parse(readFileSync(chatFile(t, 'aaaa0001'), 'utf8'))).not.toHaveProperty('parentId')
   })
 
-  describe('workers left over from before a restart', () => {
+  describe('subagents left over from before a restart', () => {
     // A space, and workers below it saved as a quit or crash left them.
     const leftOver = (workers: { id: string; log?: object[]; quiet?: boolean }[], leadLog: object[] = []) => {
       const first = setup(textScript)
@@ -389,7 +389,7 @@ describe('chats', () => {
       const dirOf = (id: string) => join(first.garage, 'chats', id)
       for (const { id, log, quiet } of workers) {
         mkdirSync(dirOf(id), { recursive: true })
-        const saved = { id, name: `Worker ${id}`, parentId: space.id, worker: true, engine: 'fake', createdAt: at, ...(quiet && { quiet }) }
+        const saved = { id, name: `Subagent ${id}`, parentId: space.id, worker: true, engine: 'fake', createdAt: at, ...(quiet && { quiet }) }
         writeFileSync(join(dirOf(id), 'chat.json'), JSON.stringify(saved))
         if (log) writeFileSync(join(dirOf(id), 'log.jsonl'), log.map((e) => JSON.stringify(e) + '\n').join(''))
       }
@@ -409,7 +409,7 @@ describe('chats', () => {
       expect(chatOf(t.core, 'cut')).toMatchObject({ status: 'idle', worker: true })
       expect(entriesOf(t.core, 'cut').at(-1)).toMatchObject({ type: 'turn.completed', error: expect.any(String) })
       expect(queueOf(t, space.id)).toMatchObject([
-        { text: 'Half done', report: { chatId: 'cut', name: 'Worker cut', error: CUT_OFF_BY_RESTART } },
+        { text: 'Half done', report: { chatId: 'cut', name: 'Subagent cut', error: CUT_OFF_BY_RESTART } },
       ])
       // Saved with the lead, so a second quit before it runs keeps it.
       expect(JSON.parse(readFileSync(join(dirOf(space.id), QUEUE_FILE), 'utf8'))).toHaveLength(1)
@@ -417,7 +417,7 @@ describe('chats', () => {
 
       t.core.resume()
       await until(() => statusOf(t.core, space.id) === 'idle' && t.calls.length === 1)
-      expect(t.calls[0]!.prompt).toContain('Report from worker "Worker cut" (cut)')
+      expect(t.calls[0]!.prompt).toContain('Report from subagent "Subagent cut" (cut)')
       expect(t.calls[0]!.prompt).toContain('Half done')
       expect(t.calls[0]!.prompt).toContain('cut off')
       expect(existsSync(join(dirOf(space.id), QUEUE_FILE))).toBe(false)
@@ -445,13 +445,13 @@ describe('chats', () => {
       const t = setup(textScript, garage)
       expect(chatOf(t.core, 'done')).toBeUndefined()
       expect(existsSync(dirOf('done'))).toBe(false)
-      expect(queueOf(t, space.id)).toMatchObject([{ text: 'Half done', report: { chatId: 'done', name: 'Worker done' } }])
+      expect(queueOf(t, space.id)).toMatchObject([{ text: 'Half done', report: { chatId: 'done', name: 'Subagent done' } }])
       expect(queueOf(t, space.id)[0]!.report).not.toHaveProperty('error')
     })
 
     it('removes one its lead already has the report of, and a quiet one, with their folders', () => {
       // Logged after Kothar closed the worker's cut-off turn on the start before.
-      const report = { at: '2999-01-01T00:00:00.000Z', type: 'worker.report', chatId: 'read', name: 'Worker read', text: 'ok' }
+      const report = { at: '2999-01-01T00:00:00.000Z', type: 'worker.report', chatId: 'read', name: 'Subagent read', text: 'ok' }
       const { garage, space, dirOf } = leftOver(
         [
           { id: 'read', log: halfway },
@@ -904,7 +904,7 @@ describe('work folder', () => {
     expect((await sessionOf(t, later.id)).cwd).toBe(join(moved, later.id))
   })
 
-  it("runs an extension's chat and its workers in <work>/home, and a space's workers in the space's folder", async () => {
+  it("runs an extension's chat and its subagents in <work>/home, and a space's subagents in the space's folder", async () => {
     const first = setup(textScript)
     const space = createChat(first, { name: 'Space' })
     first.core.close()
@@ -1211,7 +1211,7 @@ describe('edits', () => {
     expect(t.messages.some((m) => m.type === 'chat.status' && m.status === 'waiting')).toBe(false)
   })
 
-  it("runs a worker on its space's permission switches, live, unless it has its own; new spaces start without", async () => {
+  it("runs a subagent on its space's permission switches, live, unless it has its own; new spaces start without", async () => {
     const first = setup(textScript)
     const space = createChat(first, { name: 'Space' })
     const file = join(tempDir(), 'a.ts')
@@ -1257,7 +1257,7 @@ describe('edits', () => {
     expect(() => t.handle(nope)).toThrow('Unknown chat')
   })
 
-  it('with edits anywhere on by default, runs Home, spaces and workers that follow it unsandboxed', async () => {
+  it('with edits anywhere on by default, runs Home, spaces and subagents that follow it unsandboxed', async () => {
     const first = setup(textScript)
     const space = createChat(first, { name: 'Space' })
     first.handle({ type: 'permission.setDefault', name: 'editAnywhere', enabled: true })
@@ -1491,7 +1491,7 @@ describe('commands', () => {
       expect(resolved(t, b.id).at(-1)).toMatchObject({ allow: true, auto: true })
     })
 
-    it("a worker trusts its space's hosts and Settings' together", async () => {
+    it("a subagent trusts its space's hosts and Settings' together", async () => {
       const first = setup(textScript)
       const space = createChat(first, { name: 'Space' })
       first.core.close()
@@ -1509,7 +1509,7 @@ describe('commands', () => {
       expect(sent.findLast((e) => e.type === 'tool.completed')).toMatchObject({ output: 'ran' })
     })
 
-    it("a worker's This space lands on its space", async () => {
+    it("a subagent's This space lands on its space", async () => {
       const first = setup(textScript)
       const space = createChat(first, { name: 'Space' })
       first.core.close()
@@ -1616,7 +1616,7 @@ describe('commands', () => {
     expect(await turn(t, space.id)).toBe('idle')
   })
 
-  it("asks before a worker fetches while its space's fetch switch is off", async () => {
+  it("asks before a subagent fetches while its space's fetch switch is off", async () => {
     const first = setup(textScript)
     const space = createChat(first, { name: 'Space' })
     first.handle({ type: 'chat.setPermission', chatId: space.id, name: 'autoFetch', enabled: false })
@@ -2057,7 +2057,7 @@ describe('read state', () => {
     expect(isUnread(chatOf(t.core, chat.id)!)).toBe(true)
   })
 
-  it("keeps no read state for a worker; only its space's own turn makes the space unread", async () => {
+  it("keeps no read state for a subagent; only its space's own turn makes the space unread", async () => {
     const first = setup(textScript)
     const space = createChat(first, { name: 'Space' })
     first.core.close()
@@ -3150,7 +3150,7 @@ describe('history', () => {
     const events: string[] = []
     const worker: Extension = {
       id: 'worker',
-      name: 'Worker',
+      name: 'Subagent',
       description: '',
       enabledByDefault: true,
       onStart: () => void events.push('start'),
@@ -3299,7 +3299,7 @@ describe('one core per garage', () => {
       t.handle({ type: 'chat.send', chatId: space.id, text: 'go' })
       await until(() => emits.length === 1)
       const base = { engine: adapter.id, archived: false, createdAt: at, folders: [], files: [] }
-      const worker = { id: 'w1', name: 'Worker', parentId: space.id, worker: true, ...base }
+      const worker = { id: 'w1', name: 'Subagent', parentId: space.id, worker: true, ...base }
       mkdirSync(join(garage, 'chats', worker.id))
       writeFileSync(join(garage, 'chats', worker.id, 'chat.json'), JSON.stringify(worker))
       writeFileSync(join(garage, 'chats', worker.id, 'log.jsonl'), JSON.stringify({ at, type: 'turn.started' }) + '\n')
@@ -3374,7 +3374,7 @@ describe('one core per garage', () => {
     return { t, space, emits, prompts }
   }
 
-  it('takes a worker whose folder is deleted mid-turn off the list at once, and tells its lead why', async () => {
+  it('takes a subagent whose folder is deleted mid-turn off the list at once, and tells its lead why', async () => {
     const { t, space, emits, prompts } = withWorker()
     t.handle({ type: 'chat.send', chatId: 'sub', text: 'go' })
     await until(() => emits.length === 1)
@@ -3391,7 +3391,7 @@ describe('one core per garage', () => {
     expect(statusOf(t.core, space.id)).toBe('running')
   })
 
-  it('never leaves a stopped worker stopping when its folder is gone and its session never ends', async () => {
+  it('never leaves a stopped subagent stopping when its folder is gone and its session never ends', async () => {
     const { t, emits } = withWorker()
     t.handle({ type: 'chat.send', chatId: 'sub', text: 'go' })
     await until(() => emits.length === 1)
@@ -3884,7 +3884,7 @@ describe('context', () => {
     expect(await sessionOf(again.t, 'main')).toMatchObject({ cwd: join(work, 'home') })
   })
 
-  it('gives each folder that is not git a mode, Edit in place by default, kept in chat.json and taken by workers', async () => {
+  it('gives each folder that is not git a mode, Edit in place by default, kept in chat.json and taken by subagents', async () => {
     const first = setup(textScript)
     const [docs, ref] = [folderWith(''), folderWith('')]
     const app = createChat(first, { name: 'App', folders: [docs, ref] })
@@ -3962,7 +3962,7 @@ describe('context', () => {
     expect(() => t.handle({ type: 'context.folderMode', chatId: app.id, path: repo, mode: 'readOnly' })).toThrow('git folder')
   })
 
-  it('gives a file that is not text by path with read access, never pasted, down to the workers', async () => {
+  it('gives a file that is not text by path with read access, never pasted, down to the subagents', async () => {
     const first = setup(textScript)
     const chat = createChat(first, { name: 'App' })
     const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
@@ -4410,7 +4410,7 @@ describe('extensions', () => {
   }
   const savedExtensions = (garage: string) => JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).extensions
 
-  it('lists every extension with its switch and declared defaults; workers are the core’s, not one of them', () => {
+  it('lists every extension with its switch and declared defaults; subagents are the core’s, not one of them', () => {
     const t = setup(textScript, tempDir(), TEST_STOP_GRACE_MS, [tester])
     expect(t.core.extensions()).toEqual([infoOf(tester, true)])
   })
@@ -4472,9 +4472,9 @@ describe('extensions', () => {
     expect(t.messages.at(-1)).toEqual({ type: 'extension.updated', extension: infoOf(tester, true) })
   })
 
-  it('moves what the Workers extension saved to Settings → Workers', () => {
+  it('moves what the Subagents extension saved to Settings → Subagents', () => {
     const garage = tempDir()
-    const edit = 'Start a worker per failing test.'
+    const edit = 'Start a subagent per failing test.'
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { workers: { enabled: true, limit: -1, instructions: edit } } }))
     const { core } = setup(textScript, garage, TEST_STOP_GRACE_MS, [])
     expect(core.extensions()).toEqual([])
@@ -4482,7 +4482,7 @@ describe('extensions', () => {
     expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))).toMatchObject({ extensions: {}, workers: { limit: -1 } })
   })
 
-  it('turns a saved Workers limit of 0 into agents not starting workers, at the default limit', () => {
+  it('turns a saved Subagents limit of 0 into agents not starting subagents, at the default limit', () => {
     const garage = tempDir()
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { workers: { enabled: true, limit: 0 } } }))
     expect(setup(textScript, garage, TEST_STOP_GRACE_MS, []).core.workers()).toMatchObject({ start: false, limit: 4 })

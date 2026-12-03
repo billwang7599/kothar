@@ -482,7 +482,7 @@ const themes: ExtensionView = { type: 'html', html: picker, label: 'Theme picker
 ### Switches and pickers
 
 A `switch` or `picker` shows one of the extension's [settings per space](settings.md#settings-per-space) for the panel's
-space (a worker's panel shows its space's). Name the setting's `key` in `setting`; `label` defaults to the setting's
+space (a subagent's panel shows its space's). Name the setting's `key` in `setting`; `label` defaults to the setting's
 label.
 
 - Kothar fills in the current value and a picker's options. You don't set them.
@@ -782,7 +782,7 @@ List `commands` in the manifest's `uses`. This example also reads the chat and l
 ## Message actions
 
 `messageActions` adds a small button to each message in the transcript, beside **Copy**: the user's messages,
-workers' reports and the agent's replies. It shows on hover or keyboard focus. A message the action marks keeps the
+subagents' reports and the agent's replies. It shows on hover or keyboard focus. A message the action marks keeps the
 button in view, filled, as a mark (a pin, say), and the button then reads `activeLabel`.
 
 ```ts
@@ -816,7 +816,7 @@ const pinMessages: Extension = {
 | `label`, `activeLabel?` | The button's name, and its name on a marked message (defaults to `label`). |
 | `icon` | `pin`, `bookmark`, `star` or `eye`. |
 | `hint?`, `activeHint?` | Shown on hover, unmarked and marked. |
-| `kinds?` | Which messages get it: `user`, `work` (a worker's report), `talk` (a reply). All three without it. |
+| `kinds?` | Which messages get it: `user`, `work` (a subagent's report), `talk` (a reply). All three without it. |
 | `shown(chat, context)` | Optional. Whether this chat gets the action. |
 | `marked(chat, context)` | Optional. The entries of the chat's messages to mark. Asked when the chat's extensions draw: on opening it, after a run and on [`host.refresh`](host.md#refresh). Keep it quick. |
 | `run(message, chat, context)` | Runs on a click, with the message as an `ExtensionMessage`. Then the chat's marks and open panels draw again. |
@@ -872,7 +872,7 @@ List `panels` in the manifest's `uses` for `messageDetails`.
 
 ## Live cards
 
-`noteViews` adds live cards to the transcript, drawn by the extension, such as Deep Research's card for each run: its
+`noteViews` adds live cards to the transcript, drawn by the extension, such as Research's card for each run: its
 plan, its progress with Stop, then a link to the report. Put one in a chat with
 [`host.note`](host.md#notes) and `{ view: { id, key } }`: `id` names one of your `noteViews`, and `key` is what this card
 shows (a run's id, say), 1 to 200 characters.
@@ -920,7 +920,7 @@ const batch: Extension = {
 
 - A card stays in view when its turn's steps fold, as a note's card does.
 - The note's `text` shows instead while your extension is off or left out of the chat, so make it say what the card
-  was ("Deep research: …"). Agents don't see notes.
+  was ("Research: …"). Agents don't see notes.
 - A note with `view` takes no `card` or `panel`.
 - To open something bigger from a card, such as a document, use a dock panel with `tab: false` and
   [`host.showPanel`](host.md) from `onAction`.
@@ -986,7 +986,7 @@ const terse: Extension = {
 | `activeHint?` | Shown on hover over the picker while the mode is picked. Defaults to `hint`, then `label`. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |
 | `default?` | Picked in a chat that has never set it, until its first message takes it. |
-| `shown(chat, context)` | Optional. Whether this chat lists the mode. Home is the Home extension's own chat, so `chat.extension` is set there: to leave out workers, check `chat.worker`, not `chat.extension`. |
+| `shown(chat, context)` | Optional. Whether this chat lists the mode. Home is the Home extension's own chat, so `chat.extension` is set there: to leave out subagents, check `chat.worker`, not `chat.extension`. |
 | `onChange(on, chat, context)` | Optional. Runs after the user picks or clears it, and when picking another mode turns it off. It doesn't run when a message takes it. A throw shows as an error; the new state stays. |
 
 `host.setToggle(chatId, id, on)` picks or clears it from the extension, also turning any other mode off, without

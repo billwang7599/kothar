@@ -191,7 +191,7 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
       folder: checkout.folder,
       path: checkout.path,
       checkout,
-      label: `${basename(checkout.folder)} · worker ${name}${state === 'working' ? '' : state === 'kept' ? ' (kept)' : ' (to review)'}`,
+      label: `${basename(checkout.folder)} · subagent ${name}${state === 'working' ? '' : state === 'kept' ? ' (kept)' : ' (to review)'}`,
       worker,
     }))
   const own = workers.filter((w) => w.worker === chatId)
@@ -1214,7 +1214,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           'Deletes a space’s checkout and its local branch once merged; never one with uncommitted changes. After a ' +
           'turn, a checkout goes once its branch’s pull request is merged, or the branch is merged into the default ' +
           'branch and deleted on the remote. Never your own checkout or one in use by a running chat. The next message ' +
-          'makes a fresh checkout. Other worktrees an agent made in the space’s work folder go too, once their branch ' +
+          'makes a fresh checkout. Other copies an agent made in the space’s work folder go too, once their branch ' +
           'is merged and deleted on the remote.',
         type: 'boolean',
         default: true,

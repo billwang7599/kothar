@@ -77,7 +77,7 @@ export const PROMPTS: NonNullable<Extension['prompts']> = [
     where: 'instructions',
     description: 'Without Kothar’s tools, “ by calling submit_plan once” is left out.',
   },
-  { id: 'planning-worker', label: 'A worker while its lead plans', text: PLANNING_WORKER_INSTRUCTIONS, where: 'instructions' },
+  { id: 'planning-worker', label: 'A subagent while its lead plans', text: PLANNING_WORKER_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'approved',
     label: 'Once a plan is approved',
@@ -87,7 +87,7 @@ export const PROMPTS: NonNullable<Extension['prompts']> = [
   },
   {
     id: 'approved-worker',
-    label: 'A worker while its lead carries out a plan',
+    label: 'A subagent while its lead carries out a plan',
     text: APPROVED_WORKER_INSTRUCTIONS,
     where: 'instructions',
     description: 'The step tracking line and the plan follow it.',
@@ -725,7 +725,7 @@ export function createPlanExtension(): Extension {
     replaces: ['plan-mode'],
     // Its own model list in Settings → Models, which turns run on while Plan first works out a plan (turnOptions).
     // The id predates declared roles: users' saved Planning lists are under it.
-    modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and workers started to plan.' }],
+    modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and subagents started to plan.' }],
     prompts: PROMPTS,
     settings: [
       {
@@ -846,7 +846,7 @@ export function createPlanExtension(): Extension {
         name: 'read_plan',
         description:
           'The chat’s plan as it stands: goal, files, numbered steps with which are done or skipped, risks and tests. ' +
-          'For a worker, its lead’s plan.',
+          'For a subagent, its lead’s plan.',
         inputSchema: { type: 'object', properties: {} },
         offered: () => true,
         run(_input, { caller, host }) {

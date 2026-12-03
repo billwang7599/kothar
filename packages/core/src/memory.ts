@@ -24,7 +24,7 @@ export function reportText({ text, report: { chatId, name, error, from, changes 
   }
   const early = error ? `\n\n(The turn ended early: ${error})` : ''
   const waiting = changes?.length ? `\n\n${CHANGES_WAITING}\n${changes.join('\n')}` : ''
-  return `Report from worker "${name}" (${chatId}):\n\n${text || '(No reply)'}${early}${waiting}`
+  return `Report from subagent "${name}" (${chatId}):\n\n${text || '(No reply)'}${early}${waiting}`
 }
 
 export function withAttachments(text: string, attachments: Attachment[] = []) {
