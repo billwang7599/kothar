@@ -205,7 +205,7 @@ describe('setups', () => {
     t.handle({ type: 'chat.send', chatId: space, text: 'Go' })
     await until(() => t.sessions.length > 0)
     const lead = t.sessions.at(-1)!
-    expect(lead.instructions).toContain('They work together: when a task needs more than one, combine them on your own')
+    expect(lead.instructions).toContain('Use them when they help with what the user asked')
     expect(lead.instructions).toContain('- Subagents (spawn_subagent, review_worker, stop_chat): hand a whole task')
     expect(lead.instructions).toContain('- Test extension (test_tool)')
     const { chatId } = await t.call(lead, 'spawn_subagent', { task: 'Use the test tool' })
