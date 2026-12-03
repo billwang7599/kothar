@@ -55,6 +55,7 @@ import {
   wordCount,
   wordRanges,
 } from './store.ts'
+import { byCount, byDate, byName as byNameSort, orderOf, saveOrder, sortRows, sortView, type Order } from './list-sort.ts'
 
 export * from './store.ts'
 
@@ -72,7 +73,9 @@ const MAX_HIT_NOTES = 20
 // outside Kothar from one the editor already has.
 const KNOWN_VERSIONS = 8
 const PREFS = '.prefs.json'
-const SORT_LABELS: Record<NoteSort, string> = { edited: 'Edited', created: 'Created', title: 'Title' }
+// The orders the popup's side list can be in: the folders at All, and a folder's notes. Today's is the default.
+const FOLDER_SORTS = [byDate('activity', 'Last activity'), byNameSort(), byCount('count', 'Notes'), byDate('created', 'Created')]
+const NOTE_SORTS = [byDate('edited', 'Last edited'), byDate('created', 'Created'), byNameSort('title', 'Title')]
 // A new note's name while it has none of its own; its first line names it as the user types.
 const UNTITLED = 'Untitled'
 const MAX_TITLE = 60
@@ -83,7 +86,7 @@ const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', '
 // Actions the editor sends by itself, such as a save as it closes, which aren't the user moving on.
 const EDITOR_SENT = ['write', 'keep', 'picture']
 // Actions that only change what the list shows, which leave the Undo line and the notice in place.
-const LOOKING = ['search', 'tag', 'tags', 'sort', 'rows', 'place']
+const LOOKING = ['search', 'tag', 'tags', 'sort-folders', 'sort-notes', 'rows', 'place']
 // How many notes a list section draws before a Show all button, so a big folder opens at once; search reaches the rest.
 export const MAX_LISTED = 200
 // A note with this many headings gets an outline to jump by.
@@ -278,6 +281,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     if (hasSpaceNotes(space)) watcher.add(spaceDir(host, space!.id), space!.id)
   }
 
+  // The order picked before the sort control, in the ⋯ menu: edited or created newest first, or title A to Z.
   const sortOf = (host: ExtensionHost): NoteSort => {
     try {
       const sort = JSON.parse(host.storage.read(PREFS) ?? '{}').sort
@@ -286,6 +290,15 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       return 'edited'
     }
   }
+
+  const folderOrder = (host: ExtensionHost): Order => orderOf(host, 'folders', FOLDER_SORTS, { by: 'activity', direction: 'desc' })
+  const noteOrder = (host: ExtensionHost): Order => {
+    const before = sortOf(host)
+    return orderOf(host, 'notes', NOTE_SORTS, { by: before, direction: before === 'title' ? 'asc' : 'desc' })
+  }
+  // Notes in the order picked, by name where it ties.
+  const ordered = (notes: Note[], order: Order) =>
+    sortRows(sortNotes(notes, 'title'), order, { edited: (n) => n.edited || undefined, created: (n) => n.created || undefined, title: (n) => n.name })
 
   // The spaces that keep notes, as folders at All.
   const spacesOf = (host: ExtensionHost) => spacesWithNotes(host).filter((space) => !space.archived)
@@ -317,9 +330,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       const at = notes.reduce((last, note) => Math.max(last, note.edited ?? 0), 0)
       return { id, name, count: notes.length, at }
     }
-    const spaces = spacesOf(host)
-      .map((space) => folder(space.id, space.name, notesIn(spaceDir(host, space.id), 'space', space.id)))
-      .sort((a, b) => (a.id === own?.id ? -1 : b.id === own?.id ? 1 : b.at - a.at))
+    // Global leads, then this space, whatever the order.
+    const spaces = sortRows(
+      spacesOf(host).map((space) => folder(space.id, space.name, notesIn(spaceDir(host, space.id), 'space', space.id))),
+      folderOrder(host),
+      { activity: (f) => f.at || undefined, name: (f) => f.name, count: (f) => f.count, created: (f) => host.chat(f.id)?.createdAt },
+      (f) => f.id === own?.id,
+    )
     return [folder('global', 'Global', notesIn(globalDir(host), 'global', 'global')), ...spaces].map(({ id, name, count, at }) => ({
       key: id,
       label: name,
@@ -357,7 +374,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const atAll = work.place === 'all'
     // At All the list is the folders, and a search there looks in every one; in a folder, its own notes.
     const notes = atAll ? (parseQuery(state.query).text ? everyNote(host) : []) : reach.filter(work.shows)
-    const sort = sortOf(host)
+    const order = noteOrder(host)
+    const sort = order.by as NoteSort
     const bodies = new Map(notes.map((note) => [note.key, safeBody(note)]))
     const tagged = new Map(
       notes.map((note) => {
@@ -383,7 +401,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       (note) => (!state.tag || tagged.get(note.key)!.includes(state.tag)) && passesFilters(note, tagged.get(note.key)!, parsed),
     )
     // While searching, best matches first; otherwise the order picked.
-    const shown = searching ? matched : sortNotes(matched, sort)
+    const shown = searching ? matched : ordered(matched, order)
     // The line of text a search matched, for a note whose name doesn't hold every word.
     const snippet = (note: Note) => {
       if (!searching) return undefined
@@ -394,7 +412,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const filtered = searching || !!state.tag || !!parsed.tags.length || !!parsed.paths.length
     // Pinned global notes stay on top in a space's folder too, as a shortcut; Global is a folder of its own otherwise.
     const inSpace = !atAll && work.place !== 'global'
-    const pinnedGlobal = filtered || !inSpace ? [] : sortNotes(reach.filter((note) => note.pinned && note.scope === 'global'), sort)
+    const pinnedGlobal = filtered || !inSpace ? [] : ordered(reach.filter((note) => note.pinned && note.scope === 'global'), order)
     const pinned = filtered ? [] : [...pinnedGlobal, ...shown.filter((note) => note.pinned)]
     // Where a note found at All is, before its time.
     const whereOf = (note: Note) => (note.scope === 'global' ? 'Global' : (host.chat(note.spaceId!)?.name ?? 'Space'))
@@ -457,8 +475,6 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           hint: `A new note in ${into} from the template in ${t.folder}/`,
         })),
         ...(templates.length ? [{ type: 'divider' as const }] : []),
-        ...SORTS.map((s) => ({ label: `Sort by ${SORT_LABELS[s].toLowerCase()}`, action: { name: 'sort', value: s }, checked: s === sort })),
-        { type: 'divider' as const },
         {
           label: 'Import folder…',
           action: { name: 'import' },
@@ -495,14 +511,21 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           ],
         },
         {
-          type: 'search',
-          key: `${chat.id}:${state.opens ?? 0}:${work.place}`,
-          value: state.query,
-          placeholder: atAll ? 'Search every folder, tag:x, path:x' : `Search ${work.name}, tag:x, path:x, or make a note`,
-          action: 'search',
-          submit: 'go',
-          // Opening the popup goes to the search box, unless a note was opened for typing (a link, a new note).
-          autofocus: !state.open || !!state.quiet,
+          type: 'row',
+          children: [
+            {
+              type: 'search',
+              key: `${chat.id}:${state.opens ?? 0}:${work.place}`,
+              value: state.query,
+              placeholder: atAll ? 'Search every folder, tag:x, path:x' : `Search ${work.name}, tag:x, path:x, or make a note`,
+              action: 'search',
+              submit: 'go',
+              // Opening the popup goes to the search box, unless a note was opened for typing (a link, a new note).
+              autofocus: !state.open || !!state.quiet,
+            },
+            // While searching, the best matches lead, so there's no order to pick.
+            ...(searching ? [] : [atAll ? sortView(FOLDER_SORTS, folderOrder(host), 'sort-folders') : sortView(NOTE_SORTS, order, 'sort-notes')]),
+          ],
         },
         ...importForm(state, into),
         ...(offerNew
@@ -1216,11 +1239,12 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             case 'rows':
               state.allRows = !!action.value
               return
-            case 'sort': {
-              const sort = SORTS.includes(action.value as NoteSort) ? action.value : 'edited'
-              host.storage.write(PREFS, JSON.stringify({ sort }))
+            case 'sort-folders':
+              saveOrder(host, 'folders', FOLDER_SORTS, action.value)
               break
-            }
+            case 'sort-notes':
+              saveOrder(host, 'notes', NOTE_SORTS, action.value)
+              break
             // A [[link]] clicked in the editor: its note opens, made first if there's none, in this space (global
             // for Home), as Obsidian does.
             case 'link': {

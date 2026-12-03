@@ -145,6 +145,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
 | `segmented` | `label`, `value`, `action`, `options` | A segmented control: one of a few options chosen, for switching what a view shows or filtering it. See below. |
+| `sort` | `value`, `direction`, `action`, `options` | How the list under it is ordered: a **Sort by** select and an arrow that flips the direction. See [Sort controls](#sort-controls). |
 | `breadcrumb` | `label`, `items`, `up?` | Where a view is, as a folder path: **All › Research**, top first. The last item is where the view is now; the others are links that send their `action`. With `up`, a ← button before the path sends it, and in a popup so do Backspace and ⌘↑ while the keyboard isn't in a field. Leave `up` out at the top. See [Breadcrumbs](#breadcrumbs). |
 | `switch` | `setting`, `label?`, `hint?`, `disabled?` | A switch for one of the extension's boolean `spaceSettings`. See below. |
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
@@ -227,6 +228,37 @@ const noNotes: ExtensionView = {
   title: 'No notes here yet',
   text: 'Write one, or import a folder of Markdown notes from ⋯.',
   action: { type: 'button', label: 'New note', action: { name: 'new' } },
+}
+```
+
+### Sort controls
+
+Every library popup's side list (Research, Notes, Artifacts) has one `sort` view beside its search box, so a list
+that can be ordered is ordered the same way everywhere. It draws **Sort by** with a select of `options`, and an arrow
+whose hint names the direction (`asc` or `desc`, such as **Newest first** or **A to Z**). Picking an option or
+flipping sends `{ name: action, value: { by, direction } }`; a newly picked option starts in its own `first`
+direction. The extension sorts the rows itself and keeps the choice (in `host.storage`), so it can keep rows that always
+lead, such as **This space**, on top, and sort a list it shows only part of. Put it in a `row` with the `search` view;
+the box takes the room the sort leaves.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const sort: ExtensionView = {
+  type: 'row',
+  children: [
+    { type: 'search', action: 'search', placeholder: 'Search all research' },
+    {
+      type: 'sort',
+      value: 'activity',
+      direction: 'desc',
+      action: 'sort-folders',
+      options: [
+        { value: 'activity', label: 'Last activity', asc: 'Oldest first', desc: 'Newest first', first: 'desc' },
+        { value: 'name', label: 'Name', asc: 'A to Z', desc: 'Z to A', first: 'asc' },
+      ],
+    },
+  ],
 }
 ```
 

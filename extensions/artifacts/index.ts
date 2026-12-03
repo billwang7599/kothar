@@ -8,6 +8,7 @@ import type {
   ExtensionView,
 } from '@kothar/extension-api'
 import { diffLines } from './diff.ts'
+import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type Order } from './list-sort.ts'
 import { opensInBrowser, previewOf, sourceLanguage } from './preview.ts'
 import {
   addVersion,
@@ -520,6 +521,13 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     }
   }
 
+  // The orders the library's side list can be in: the folders at All, and a folder's artifacts (or a search's). Today's
+  // is the default.
+  const FOLDER_SORTS = [byDate('activity', 'Last activity'), byName(), byCount('count', 'Artifacts'), byDate('created', 'Created')]
+  const ARTIFACT_SORTS = [byDate('changed', 'Last changed'), byName(), byDate('created', 'Created')]
+  const folderOrder = (host: ExtensionHost): Order => orderOf(host, 'folders', FOLDER_SORTS, { by: 'activity', direction: 'desc' })
+  const artifactOrder = (host: ExtensionHost): Order => orderOf(host, 'artifacts', ARTIFACT_SORTS, { by: 'changed', direction: 'desc' })
+
   // The library: one space's artifacts (the chat's own, at first), or All: every space as a folder, and a search there
   // looks in every space. Beside them, the one open.
   const libraryView = (host: ExtensionHost, chat: ChatDetail): ExtensionView => {
@@ -532,7 +540,11 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     }
     const where = library.space ? all.filter((s) => s.id === library.space) : all
     const names = new Map(all.map((s) => [s.id, s.name]))
-    const found = matching(host, where, library.query)
+    const found = sortRows(matching(host, where, library.query), artifactOrder(host), {
+      changed: (a) => latest(a).at,
+      name: (a) => a.title,
+      created: (a) => a.createdAt,
+    })
     const searching = library.query.trim() !== ''
     const open = library.open && found.find((a) => isOpen(library, a))
     const artifact = open ?? (searching ? undefined : found[0])
@@ -550,22 +562,25 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       items: library.space ? [{ label: 'All', action: up, hint: 'Every space’s artifacts' }, { label: names.get(library.space) ?? 'This space' }] : [{ label: 'All' }],
       ...(library.space && { up }),
     }
-    // All, with nothing searched: each space as a folder, this one first, then the one changed last.
+    // All, with nothing searched: each space as a folder, this one first whatever the order, by default the one changed
+    // last next.
     const folders = (): ExtensionListItem[] =>
-      all
-        .map((s) => {
+      sortRows(
+        all.map((s) => {
           const own = artifactsIn(host, s.id)
           return { s, count: own.length, at: own.reduce((last, a) => (latest(a).at > last ? latest(a).at : last), '') }
-        })
-        .sort((a, b) => (a.s.id === spaceOf(host, chat.id)?.id ? -1 : b.s.id === spaceOf(host, chat.id)?.id ? 1 : b.at.localeCompare(a.at)))
-        .map(({ s, count, at }) => ({
-          key: s.id,
-          label: s.name,
-          detail: [`${count} ${count === 1 ? 'artifact' : 'artifacts'}`, at && ago(at)].filter(Boolean).join(' · '),
-          ...(s.id === own?.id && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
-          action: { name: 'space', value: s.id },
-          hint: `Open ${s.name}’s artifacts`,
-        }))
+        }),
+        folderOrder(host),
+        { activity: (f) => f.at, name: (f) => f.s.name, count: (f) => f.count, created: (f) => host.chat(f.s.id)?.createdAt },
+        (f) => f.s.id === own?.id,
+      ).map(({ s, count, at }) => ({
+        key: s.id,
+        label: s.name,
+        detail: [`${count} ${count === 1 ? 'artifact' : 'artifacts'}`, at && ago(at)].filter(Boolean).join(' · '),
+        ...(s.id === own?.id && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
+        action: { name: 'space', value: s.id },
+        hint: `Open ${s.name}’s artifacts`,
+      }))
     const web = own && library.space === own.id ? [{ type: 'divider' } as ExtensionView, webSwitch(own.name)] : []
     const none = found.length === 0 && !searching
     const atTop = !library.space && !searching
@@ -577,13 +592,19 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         crumbs,
         ...[
               {
-                type: 'search',
-                key: library.space ?? 'all',
-                value: library.query,
-                placeholder: library.space ? `Search ${names.get(library.space) ?? 'this space'}` : 'Search all artifacts',
-                action: 'search',
-                submit: 'go',
-                autofocus: true,
+                type: 'row',
+                children: [
+                  {
+                    type: 'search',
+                    key: library.space ?? 'all',
+                    value: library.query,
+                    placeholder: library.space ? `Search ${names.get(library.space) ?? 'this space'}` : 'Search all artifacts',
+                    action: 'search',
+                    submit: 'go',
+                    autofocus: true,
+                  },
+                  atTop ? sortView(FOLDER_SORTS, folderOrder(host), 'sort-folders') : sortView(ARTIFACT_SORTS, artifactOrder(host), 'sort-artifacts'),
+                ],
               } as ExtensionView,
               atTop
                 ? ({ type: 'list', label: 'Spaces', items: none ? [] : folders() } as ExtensionView)
@@ -653,6 +674,12 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     switch (action.name) {
       case 'search':
         state.query = String(action.value ?? '').slice(0, 200)
+        return true
+      case 'sort-folders':
+        saveOrder(host, 'folders', FOLDER_SORTS, action.value)
+        return true
+      case 'sort-artifacts':
+        saveOrder(host, 'artifacts', ARTIFACT_SORTS, action.value)
         return true
       case 'tab':
         state.tab = action.value === 'code' || action.value === 'changes' ? action.value : 'preview'

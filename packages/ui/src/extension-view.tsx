@@ -8,6 +8,7 @@ import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
 import { Icicle } from './extension-icicle.tsx'
 import { Breadcrumb } from './extension-breadcrumb.tsx'
+import { SortControl } from './extension-sort.tsx'
 import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
 import { windowExtensionFileUrl } from './connection.ts'
@@ -1018,7 +1019,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       )
     case 'row':
       return (
-        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']}`}>
+        // A search box in a row (beside a sort) takes the room the rest leave.
+        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>input[type=search]]:min-w-160 [&>input[type=search]]:flex-1`}>
           {node.children.map((child, i) => (
             <Node key={i} node={child} act={act} />
           ))}
@@ -1103,6 +1105,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       )
     case 'segmented':
       return <Segmented node={node} act={act} />
+    case 'sort':
+      return <SortControl node={node} act={act} />
     case 'form':
       return <Form node={node} act={act} />
     case 'switch':

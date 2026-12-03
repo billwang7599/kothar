@@ -10,6 +10,7 @@ import type {
   TurnSummary,
 } from '@kothar/extension-api'
 import { limitsFor, openResearch, planFromText, PROMPT_IDS, TEXT, type Investigation, type Outcome, type Ports } from './run.ts'
+import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type Order } from './list-sort.ts'
 import { ACTIVE, DEPTHS, DEPTH_LIMITS, openStore, type Depth, type Phase, type Run, type RunSummary, type Store } from './store.ts'
 
 export * from './report.ts'
@@ -655,22 +656,32 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     }
   }
 
+  // The orders the side list can be in: the folders at All, and a folder's runs (or a search's). Today's is the default.
+  const FOLDER_SORTS = [byDate('activity', 'Last activity'), byName(), byCount('count', 'Runs'), byDate('created', 'Created')]
+  const RUN_SORTS = [byDate('started', 'Started'), byName('question', 'Question')]
+  const folderOrder = (h: ExtensionHost): Order => orderOf(h, 'folders', FOLDER_SORTS, { by: 'activity', direction: 'desc' })
+  const runOrder = (h: ExtensionHost): Order => orderOf(h, 'runs', RUN_SORTS, { by: 'started', direction: 'desc' })
+
   // The folders at All: every space, and Home when it has research, each with its runs and when the newest started.
+  // This space leads whatever the order.
   const foldersOf = (h: ExtensionHost, runs: RunSummary[], spaceId: string): ExtensionListItem[] => {
     const ids = h.chats().filter((c) => c.parentId === undefined && c.keepsContext && !c.archived).map((c) => c.id)
     for (const run of runs) if (!ids.includes(run.spaceId) && h.chat(run.spaceId)) ids.push(run.spaceId)
     const newest = (id: string) => runs.find((r) => r.spaceId === id)?.startedAt ?? ''
-    return ids
-      .map((id) => ({ id, count: runs.filter((r) => r.spaceId === id).length, at: newest(id) }))
-      .sort((a, b) => (a.id === spaceId ? -1 : b.id === spaceId ? 1 : b.at.localeCompare(a.at) || a.count - b.count))
-      .map(({ id, count, at }) => ({
-        key: id,
-        label: h.chat(id)?.name ?? id,
-        detail: [`${count} ${count === 1 ? 'run' : 'runs'}`, at && whenOf(h, at)].filter(Boolean).join(' · '),
-        ...(id === spaceId && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
-        action: { name: 'folder', value: id },
-        hint: `Open ${h.chat(id)?.name ?? 'its'} research`,
-      }))
+    const folders = ids.map((id) => ({ id, count: runs.filter((r) => r.spaceId === id).length, at: newest(id) }))
+    return sortRows(
+      folders,
+      folderOrder(h),
+      { activity: (f) => f.at, name: (f) => h.chat(f.id)?.name ?? f.id, count: (f) => f.count, created: (f) => h.chat(f.id)?.createdAt },
+      (f) => f.id === spaceId,
+    ).map(({ id, count, at }) => ({
+      key: id,
+      label: h.chat(id)?.name ?? id,
+      detail: [`${count} ${count === 1 ? 'run' : 'runs'}`, at && whenOf(h, at)].filter(Boolean).join(' · '),
+      ...(id === spaceId && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
+      action: { name: 'folder', value: id },
+      hint: `Open ${h.chat(id)?.name ?? 'its'} research`,
+    }))
   }
 
   // The Research popup: one space's runs (the chat's own, at first), or All: every space as a folder, beside the report
@@ -684,7 +695,12 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const folderName = folder ? (h.chat(folder)?.name ?? 'This space') : undefined
     const q = shelf.query.trim().toLowerCase()
     const scoped = all.filter((run) => !folder || run.spaceId === folder)
-    const runs = scoped.filter((run) => !q || run.question.toLowerCase().includes(q) || whereOf(h, run).toLowerCase().includes(q))
+    const atFolders = !folder && !q
+    const runs = sortRows(
+      scoped.filter((run) => !q || run.question.toLowerCase().includes(q) || whereOf(h, run).toLowerCase().includes(q)),
+      runOrder(h),
+      { started: (r) => r.startedAt, question: (r) => r.question },
+    )
     const picked = shelf.read && runs.find((r) => r.spaceId === shelf.read!.space && r.id === shelf.read!.run && r.report)
     const shown = picked ?? (q ? undefined : runs.find((r) => r.report))
     const run = shown && store!.read(shown.spaceId, shown.id)
@@ -701,7 +717,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const listing: ExtensionView[] =
       none
         ? []
-        : !folder && !q
+        : atFolders
           ? [{ type: 'list', label: 'Spaces', items: foldersOf(h, all, spaceId), empty: 'No spaces yet.' }]
           : [
               {
@@ -727,13 +743,19 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           ? []
           : [
               {
-                type: 'search',
-                key: folder ?? 'all',
-                value: shelf.query,
-                placeholder: folder ? `Search ${folderName}` : 'Search all research',
-                label: folder ? `Search ${folderName}’s research` : 'Search all research',
-                action: 'search',
-                autofocus: true,
+                type: 'row',
+                children: [
+                  {
+                    type: 'search',
+                    key: folder ?? 'all',
+                    value: shelf.query,
+                    placeholder: folder ? `Search ${folderName}` : 'Search all research',
+                    label: folder ? `Search ${folderName}’s research` : 'Search all research',
+                    action: 'search',
+                    autofocus: true,
+                  },
+                  atFolders ? sortView(FOLDER_SORTS, folderOrder(h), 'sort-folders') : sortView(RUN_SORTS, runOrder(h), 'sort-runs'),
+                ],
               } as ExtensionView,
             ]),
         ...listing,
@@ -1122,6 +1144,12 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           switch (action.name) {
             case 'search':
               shelf.query = typeof action.value === 'string' ? action.value : ''
+              return
+            case 'sort-folders':
+              saveOrder(h, 'folders', FOLDER_SORTS, action.value)
+              return
+            case 'sort-runs':
+              saveOrder(h, 'runs', RUN_SORTS, action.value)
               return
             // Up to All (no value), or into a space's folder; 'here' is the older All spaces / This space switch.
             case 'folder':
