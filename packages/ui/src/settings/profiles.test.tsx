@@ -63,8 +63,10 @@ const profilesSent = (sent: ClientMessage[]) => sent.filter((m): m is Extract<Cl
 test('lists the profiles; the default is picked at first and shows what it allows, one switch each', () => {
   show(asking, [])
   const text = container.textContent!
-  for (const name of ['Always ask', 'Read only', 'Allow all']) expect(text).toContain(name)
-  expect(text.match(/Built in/g)!.length).toBeGreaterThanOrEqual(3)
+  for (const name of ['Always ask', 'Read only', 'Allow within space', 'Allow all']) expect(text).toContain(name)
+  expect(text.match(/Built in/g)!.length).toBeGreaterThanOrEqual(4)
+  const order = [...container.querySelectorAll<HTMLElement>('[data-profile]')].map((e) => e.dataset.profile)
+  expect(order).toEqual(['always-ask', 'read-only', 'allow-within-space', 'allow-all'])
   // No default picked: Settings' switches are all off, which is Always ask.
   expect(picked()).toBe('always-ask')
   expect(container.querySelector('[data-profile="always-ask"]')!.textContent).toContain('Default')
@@ -97,6 +99,32 @@ test('changing a switch on a built-in saves a Custom copy and picks it; the buil
   expect(switchOn('Run commands without asking')).toBe(false)
   expect(container.querySelector('[data-hint]')).toBeTruthy()
   expect(BUILT_IN_HINT).toContain('Custom')
+})
+
+test('Allow within space shows what it allows, and changing a switch on it saves a Custom copy instead', () => {
+  const sent: ClientMessage[] = []
+  show(asking, sent)
+  pick('allow-within-space')
+  expect(switchOn('Read in the space without asking')).toBe(true)
+  expect(switchOn('Run commands without asking')).toBe(true)
+  for (const off of ['Read anywhere without asking', 'Fetch web pages without asking', 'Run network commands without asking', 'Allow all'])
+    expect(switchOn(off), off).toBe(false)
+  expect(button('Delete Allow within space')).toBeUndefined()
+  toggle('Fetch web pages without asking')
+  expect(profilesSent(sent)[0]!.profiles).toEqual([
+    { id: expect.stringMatching(/^p-/), name: 'Custom', switches: { ...every(false), autoReadInSpace: true, autoRunCommands: true, autoFetch: true } },
+  ])
+  expect(sent.some((m) => m.type === 'permission.setDefault')).toBe(false)
+})
+
+test('a profile saved before Read in the space without asking existed shows it off, and saves it', () => {
+  const sent: ClientMessage[] = []
+  const { autoReadInSpace: _, ...old } = careful.switches
+  show({ ...base, profiles: [{ ...careful, switches: old as typeof careful.switches }] }, sent)
+  pick('careful')
+  expect(switchOn('Read in the space without asking')).toBe(false)
+  toggle('Run commands without asking')
+  expect(profilesSent(sent)[0]!.profiles).toEqual([{ ...careful, switches: { ...careful.switches, autoRunCommands: true } }])
 })
 
 test('changing the default built-in makes the Custom copy the default too, under a free name', () => {

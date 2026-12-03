@@ -1676,6 +1676,41 @@ describe('commands', () => {
     expect(await turn(t, space.id)).toBe('idle')
   })
 
+  it("on Allow within space, a subagent reads in its space's work folder and folders without asking, and asks outside", async () => {
+    const docs = tempDir()
+    const outside = tempDir()
+    const first = setup(textScript)
+    const space = createChat(first, { name: 'Space', folders: [docs] })
+    first.handle({ type: 'chat.setProfile', chatId: space.id, profile: 'allow-within-space' })
+    expect(chatOf(first.core, space.id)).toMatchObject({ profile: 'allow-within-space', autoRead: false, autoReadInSpace: true })
+    const workDir = join(first.garage, 'work', space.id)
+    // A subagent is removed once its turn ends, so each run starts one afresh from what's saved.
+    const withSub = (script: FakeStep[]) => {
+      mkdirSync(join(first.garage, 'chats', 'sub'), { recursive: true })
+      const saved = { id: 'sub', name: 'Sub', parentId: space.id, worker: true, engine: 'fake', createdAt: at }
+      writeFileSync(join(first.garage, 'chats', 'sub', 'chat.json'), JSON.stringify(saved))
+      return setup(script, first.garage)
+    }
+    first.core.close()
+    const inside = withSub(readScript({ kind: 'read', path: join(workDir, 'a.ts') }, { kind: 'read', path: join(docs, 'b.md') }, { kind: 'search', path: docs }))
+    // It has no switches of its own: it follows its space's.
+    expect(chatOf(inside.core, 'sub')).toBeDefined()
+    expect(chatOf(inside.core, 'sub')).not.toHaveProperty('autoReadInSpace')
+    // Its entries go with it when its turn ends, so they're read from what was sent.
+    const sentResolved = (t: ReturnType<typeof setup>) =>
+      t.messages.flatMap((m) => (m.type === 'chat.entry' && m.chatId === 'sub' && m.entry.type === 'permission.resolved' ? [m.entry] : []))
+    inside.handle({ type: 'chat.send', chatId: 'sub', text: 'read' })
+    await until(() => settled(inside.core, 'sub'))
+    expect(sentResolved(inside).map((e) => [e.allow, e.auto])).toEqual([[true, true], [true, true], [true, true]])
+    inside.core.close()
+    const elsewhere = withSub(readScript({ kind: 'read', path: join(outside, 'a.ts') }))
+    elsewhere.handle({ type: 'chat.send', chatId: 'sub', text: 'read' })
+    await until(() => statusOf(elsewhere.core, 'sub') === 'waiting')
+    expect(sentResolved(elsewhere)).toEqual([])
+    elsewhere.handle({ type: 'chat.interrupt', chatId: 'sub', force: true })
+    await until(() => settled(elsewhere.core, 'sub'))
+  })
+
   it('still asks before reading a login or key, or searching a folder that holds one', async () => {
     for (const step of [
       { kind: 'read' as const, path: join(homedir(), '.ssh', 'id_rsa') },

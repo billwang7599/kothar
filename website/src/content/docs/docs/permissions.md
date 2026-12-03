@@ -61,7 +61,21 @@ to pick one for this chat only, from its next message:
 |---|---|
 | **Always ask** | Every switch off: commands, reads outside the work folder and web pages all ask you first. Sandboxed. |
 | **Read only** | Reads, searches and web pages run without asking. Commands, MCP tools and edits outside the work folder ask. Sandboxed. |
+| **Allow within space** | Reads, searches and edits in the space, and commands, run without asking. Anything outside the space, network commands, web pages and MCP tools ask. Sandboxed. |
 | **Allow all** | No sandbox, and every request is approved without asking. It asks you first, and the chip turns amber. |
+
+**Allow within space** in full. The space is its work folder (with its checkouts) and the folders in its Context, by
+their real paths, so a path that leads out through `..` or a symlink counts as outside. Its subagents use the same
+folders.
+
+- **Without asking:** reads and searches in the space (a search with no path searches where the session runs); edits
+  in the work folder and in folders set to Edit in place; shell commands, while the chat is sandboxed.
+- **Asks:** reads and searches outside the space, and reads with no path; shell commands while the chat isn't
+  sandboxed; commands that publish or reach the network; logins, keys and `.env` files, even inside the space; web
+  pages; MCP tools; and anything Allow all alone approves, such as merging or discarding a subagent's changes.
+- **Refused:** edits outside the space, since the sandbox would fail them anyway, and edits in a Read only folder.
+- The sandbox limits where commands write, not what they read, so a command can still read a file outside the space.
+  On engines that never ask, such as pi, only the sandbox applies.
 
 Your own profiles from **Settings → Permissions** follow, under **Your profiles**, and **Manage profiles…** opens that
 page with the chat's profile picked. A profile is only a set of the switches below: picking one writes its values onto the chat, and
@@ -75,7 +89,7 @@ sandbox and Allow all make a difference.
 
 ### Profiles in Settings
 
-**Settings → Permissions** starts with the list of profiles: the three built-in ones, then yours. Pick one to see what
+**Settings → Permissions** starts with the list of profiles: the four built-in ones, then yours. Pick one to see what
 it allows below the list: every switch, then its allowed SSH hosts.
 
 - **Built-in profiles never change.** Changing a switch or an SSH host on one saves a copy named **Custom** (or
@@ -110,6 +124,7 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | **Allow edits outside the work folder, asking first** | No sandbox. Edits outside the work folder ask you first, instead of being denied. |
 | **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
 | **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
+| **Read in the space without asking** | Reads and searches in the space's work folder, checkouts and Context folders run without asking; reads elsewhere ask. Logins and keys still ask. Only matters while Read anywhere is off. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Agents read web pages and search without asking. |

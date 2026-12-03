@@ -1,6 +1,6 @@
 // Settings → Permissions, profile first: pick a profile, then see and change what it allows. A profile is a set of
 // every permission switch plus allowed SSH hosts; the core keeps the user's in settings.json and puts chats on them
-// (core profiles.ts). The three built-in ones never change: changing a switch on one saves a copy named Custom and
+// (core profiles.ts). The four built-in ones never change: changing a switch on one saves a copy named Custom and
 // picks it instead. The default profile is what new spaces start on and what every chat without switches of its own
 // follows (the core writes its values onto Settings' switches). Settings whose switches match no profile, from before
 // profiles or edited elsewhere, show as Custom (your current switches) and are edited in place, so nothing is lost.
@@ -68,7 +68,8 @@ export function profileEntries(workFolder: WorkFolder): { entries: Entry[]; defa
   const custom = workFolder.profiles ?? []
   const entries: Entry[] = [
     ...BUILT_IN_PROFILES.map((p) => ({ id: p.id, name: p.name, builtIn: true, about: p.about, switches: fullSwitches(p.switches) })),
-    ...custom.map((p) => ({ ...p, builtIn: false, about: switchesSummary(p.switches, p.sshHosts?.length ?? 0) })),
+    // Saved before a switch was added, a profile lacks it: it shows (and saves) at the default.
+    ...custom.map((p) => ({ ...p, builtIn: false, about: switchesSummary(p.switches, p.sshHosts?.length ?? 0), switches: fullSwitches(p.switches) })),
   ]
   const current = Object.fromEntries(PERMISSION_SWITCHES.map((s) => [s, switchedOn(s, workFolder)])) as Record<PermissionSwitch, boolean>
   const hosts = sshHostsOf(workFolder)
