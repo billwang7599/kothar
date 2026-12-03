@@ -3,6 +3,7 @@ import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, Exten
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type LinkedFolder, type ShadowedSkill, type Skill } from './library.ts'
 import { parseSkill, skillId } from './skill-md.ts'
+import { commandSkillBody } from './commands.ts'
 import { engineSources, expandHome, importAny, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
 // Skills, in the open Agent Skills format: a folder with a SKILL.md (name and description in its front matter, then
@@ -608,6 +609,16 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           skipped.push(`${shown}: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
+      // Commands are copied as skills, being single files; one whose name a skill already has is left out.
+      const copied: string[] = []
+      for (const command of picked.commands) {
+        try {
+          copied.push(library.create(command.name, command.description, commandSkillBody(command), `Claude Code command ${homePath(command.file, home)}`))
+        } catch (error) {
+          skipped.push(`/${command.name}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      if (copied.length) done.push(`Copied ${copied.length === 1 ? `/${copied[0]}` : `${copied.length} commands`} as skills (copies: later edits in Claude Code don’t follow)`)
       if (done.length) context.host.refresh()
       return { done, skipped }
     },

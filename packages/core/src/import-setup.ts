@@ -3,10 +3,18 @@
 // them; then extensions that take part of an import (Extension.importSetup: MCP servers, skill folders) get theirs;
 // then each picked folder becomes a space named after it. Nothing is written to the other apps' files.
 import { basename } from 'node:path'
-import type { SetupImport, SetupImportResult } from '@kothar/extension-api'
+import type { SetupImport, SetupImportCommand, SetupImportResult } from '@kothar/extension-api'
 import type { ChatInfo, NewChat, SetupImported, SetupServer } from './shared.ts'
 
-export type SetupChoice = { folders: string[]; servers: SetupServer[]; skills: string[]; instructions: string[] }
+// commands: slash commands to copy as skills; projectCommands: also those in each picked folder's own commands folder.
+export type SetupChoice = {
+  folders: string[]
+  servers: SetupServer[]
+  skills: string[]
+  instructions: string[]
+  commands: SetupImportCommand[]
+  projectCommands: boolean
+}
 
 export type ImportSetupDeps = {
   createChat: (spec: NewChat) => ChatInfo
@@ -15,6 +23,8 @@ export type ImportSetupDeps = {
   importers: () => { name: string; run: (picked: SetupImport) => SetupImportResult | Promise<SetupImportResult> }[]
   // Every chat's context changed (linked instructions): send it again.
   contextChanged: () => void
+  // The commands these folders keep for their engines (Adapter.commandsIn), read once they're picked.
+  projectCommands: (folders: string[]) => Promise<SetupImportCommand[]>
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -26,7 +36,18 @@ export function checkChoice(raw: Record<string, unknown>): SetupChoice {
     (s): s is SetupServer =>
       !!s && typeof s === 'object' && typeof s.name === 'string' && typeof s.file === 'string' && (typeof s.command === 'string' || typeof s.url === 'string'),
   )
-  return { folders: strings(raw.folders), servers, skills: strings(raw.skills), instructions: strings(raw.instructions) }
+  const commands = (Array.isArray(raw.commands) ? raw.commands : []).filter(
+    (c): c is SetupImportCommand =>
+      !!c && typeof c === 'object' && typeof c.name === 'string' && typeof c.file === 'string' && typeof c.description === 'string' && typeof c.body === 'string',
+  )
+  return {
+    folders: strings(raw.folders),
+    servers,
+    skills: strings(raw.skills),
+    instructions: strings(raw.instructions),
+    commands,
+    projectCommands: raw.projectCommands === true,
+  }
 }
 
 export function openImportSetup(deps: ImportSetupDeps) {
@@ -48,8 +69,14 @@ export function openImportSetup(deps: ImportSetupDeps) {
       }
     }
 
-    const picked: SetupImport = { mcpServers: choice.servers.map(({ attention: _, ...server }) => server), skillFolders: choice.skills }
-    if (picked.mcpServers.length || picked.skillFolders.length) {
+    // A project's own commands join the picked ones; a name already picked is left to the first.
+    const commands = [...choice.commands]
+    if (choice.projectCommands && choice.folders.length) {
+      const found = await deps.projectCommands(choice.folders).catch(() => [])
+      commands.push(...found.filter((c) => !commands.some((picked) => picked.name === c.name)))
+    }
+    const picked: SetupImport = { mcpServers: choice.servers.map(({ attention: _, ...server }) => server), skillFolders: choice.skills, commands }
+    if (picked.mcpServers.length || picked.skillFolders.length || picked.commands.length) {
       const importers = deps.importers()
       if (!importers.length) skipped.push('MCP servers and skills: turn on the MCP servers and Skills extensions in Settings first')
       for (const importer of importers) {

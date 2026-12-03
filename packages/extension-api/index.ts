@@ -723,8 +723,14 @@ export type SetupImportServer = {
   headers?: Record<string, string>
 }
 
-// What Import from your setup hands extensions: the servers and skill folders (to link live) the user picked.
-export type SetupImport = { mcpServers: SetupImportServer[]; skillFolders: string[] }
+// A Claude Code slash command (a Markdown prompt in a commands folder), brought over as a skill. name: its file name
+// without .md; description: its front matter's, or its first line; argumentHint: its front matter's argument-hint;
+// body: the prompt after the front matter, with $ARGUMENTS, $1, $2… where the user's words went.
+export type SetupImportCommand = { name: string; file: string; description: string; body: string; argumentHint?: string }
+
+// What Import from your setup hands extensions: the servers, skill folders (to link live) and commands (to copy as
+// skills) the user picked.
+export type SetupImport = { mcpServers: SetupImportServer[]; skillFolders: string[]; commands: SetupImportCommand[] }
 
 // What an extension did with an import: what it took, and what it left and why, one short line each.
 export type SetupImportResult = { done: string[]; skipped?: string[] }

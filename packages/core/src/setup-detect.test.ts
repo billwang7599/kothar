@@ -69,6 +69,7 @@ describe('joining engines’ setups', () => {
       ],
       skills: [{ path: '/s', count: 2, engines: ['claude-code', 'codex'] }],
       instructions: [{ path: '/c.md', bytes: 3, engines: ['claude-code'] }],
+      commands: [],
     })
   })
 
@@ -85,7 +86,7 @@ describe('joining engines’ setups', () => {
     }
     const failing: Adapter = { ...createFakeAdapter(), id: 'two', userSetup: async () => Promise.reject(new Error('x')) }
     const { scan } = openImportProjects({ adapters: () => [adapter, failing], machine: localMachine, home, platform: 'linux', kothar: () => [], spaceFolders: () => [], temporary: [] })
-    expect(await scan()).toEqual({ folders: [], setup: { servers: [], skills: [], instructions: [{ path: '/i.md', bytes: 1, engines: ['one'] }] } })
+    expect(await scan()).toEqual({ folders: [], setup: { servers: [], skills: [], instructions: [{ path: '/i.md', bytes: 1, engines: ['one'] }], commands: [] } })
     expect(calls).toBe(1)
   })
 })

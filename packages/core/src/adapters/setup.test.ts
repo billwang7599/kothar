@@ -9,7 +9,7 @@ import { createAntigravity } from './antigravity.ts'
 import { createClaudeCode } from './claude-code.ts'
 import { createCodex } from './codex.ts'
 import { createPi } from './pi.ts'
-import { codexServers, parseSetupFiles, parseToml, serversFromMap } from './setup.ts'
+import { codexServers, commandsFrom, frontMatterOf, parseSetupFiles, parseToml, serversFromMap } from './setup.ts'
 
 const homes: string[] = []
 afterEach(() => {
@@ -69,7 +69,7 @@ describe('Claude Code setup', () => {
     const setup = await createClaudeCode({ home, env: { CLAUDE_CONFIG_DIR: dir } }).userSetup!(localMachine)
     expect(setup.mcpServers?.map((s) => s.name)).toEqual(['a'])
     expect(setup.instructions).toEqual([{ path: join(dir, 'CLAUDE.md'), bytes: 1 }])
-    expect(await createClaudeCode({ home: newHome(), env: {} }).userSetup!(localMachine)).toEqual({ recentFolders: [], mcpServers: [], skills: [], instructions: [] })
+    expect(await createClaudeCode({ home: newHome(), env: {} }).userSetup!(localMachine)).toEqual({ recentFolders: [], mcpServers: [], skills: [], instructions: [], commands: [] })
   })
 
   it('skips a config file that isn’t JSON', async () => {
@@ -174,6 +174,7 @@ describe('setup parsing', () => {
       configs: new Map([['/c.json', '{}\n']]),
       instructions: [],
       skills: [{ path: '/s', count: 2 }],
+      commands: new Map(),
     })
   })
 
@@ -185,5 +186,44 @@ describe('setup parsing', () => {
     expect(serversFromMap({ a: {}, b: 'x', c: { command: '' } }, '/f')).toEqual([])
     expect(codexServers('[mcp_servers.a]\nstartup_timeout_sec = 5', '/f')).toEqual([])
     expect(codexServers(undefined, '/f')).toEqual([])
+  })
+})
+
+describe('Claude Code commands', () => {
+  it('reads ~/.claude/commands, below folders too, with front matter or a first line for the description', async () => {
+    const home = newHome()
+    const dir = join(home, '.claude', 'commands')
+    put(join(dir, 'review-pr.md'), '---\ndescription: "Review a pull request"\nargument-hint: [pr number]\nallowed-tools: Bash(gh:*)\n---\nReview PR $ARGUMENTS carefully.\n')
+    put(join(dir, 'frontend', 'component.md'), '# Make a React component\n\nMake $1.\n')
+    put(join(dir, 'notes.txt'), 'not a command')
+    const before = snapshot(home)
+    const setup = await createClaudeCode({ home, env: {} }).userSetup!(localMachine)
+    expect(setup.commands).toEqual([
+      { name: 'component', file: join(dir, 'frontend', 'component.md'), description: 'Make a React component', body: '# Make a React component\n\nMake $1.' },
+      { name: 'review-pr', file: join(dir, 'review-pr.md'), description: 'Review a pull request', body: 'Review PR $ARGUMENTS carefully.', argumentHint: '[pr number]' },
+    ])
+    expect(snapshot(home)).toEqual(before)
+  })
+
+  it('reads a project’s .claude/commands only when asked, for the folders given', async () => {
+    const home = newHome()
+    const project = join(home, 'shop')
+    put(join(project, '.claude', 'commands', 'deploy.md'), 'Deploy the shop.')
+    const adapter = createClaudeCode({ home, env: {} })
+    expect((await adapter.userSetup!(localMachine)).commands).toEqual([])
+    expect(await adapter.commandsIn!(localMachine, [project, join(home, 'none')])).toEqual([
+      { name: 'deploy', file: join(project, '.claude', 'commands', 'deploy.md'), description: 'Deploy the shop.', body: 'Deploy the shop.' },
+    ])
+  })
+
+  it('keeps the first of two commands with one name, and reads front matter loosely', () => {
+    const files = new Map([
+      ['/a/x.md', 'first'],
+      ['/a/sub/x.md', 'second'],
+      ['/elsewhere/y.md', 'not under a root'],
+    ])
+    expect(commandsFrom(['/a'], files).map((c) => c.body)).toEqual(['first'])
+    expect(frontMatterOf('---\nDescription: \'Hi\'\n---\nBody')).toEqual({ fields: { description: 'Hi' }, body: 'Body' })
+    expect(frontMatterOf('No front matter')).toEqual({ fields: {}, body: 'No front matter' })
   })
 })

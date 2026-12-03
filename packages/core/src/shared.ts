@@ -19,6 +19,7 @@ import type {
   ExtensionView,
   ExtensionWait,
   PanelIcon,
+  SetupImportCommand,
   SetupImportServer,
   Usage,
   UsageTotals,
@@ -325,6 +326,9 @@ export interface Adapter {
   // (Import from your setup): recent project folders, MCP servers, skill folders and global instruction files. Read
   // only. Without it, the engine suggests nothing.
   userSetup?(machine: Machine): Promise<UserSetup>
+  // The slash commands these project folders keep for the engine (Claude Code's .claude/commands), read only once the
+  // user picked the folders to import, as they may be in a folder macOS guards.
+  commandsIn?(machine: Machine, folders: string[]): Promise<SetupImportCommand[]>
   // The engine's built-in tools it knows, which Kothar can switch on and off per session (SessionOptions.tools,
   // noTools). Without it, the engine's tools can't be switched.
   tools?: EngineToolSpec[]
@@ -842,6 +846,8 @@ export type UserSetup = {
   mcpServers?: SetupServer[]
   skills?: SetupSkills[]
   instructions?: SetupInstructions[]
+  // Claude Code's own slash commands (~/.claude/commands), offered as skills.
+  commands?: SetupImportCommand[]
 }
 
 // What Import from your setup did (setup.imported): the spaces it made, by id, and one short line for each thing it
@@ -853,6 +859,7 @@ export type DetectedSetup = {
   servers: (SetupServer & { engines: string[] })[]
   skills: (SetupSkills & { engines: string[] })[]
   instructions: (SetupInstructions & { engines: string[] })[]
+  commands: (SetupImportCommand & { engines: string[] })[]
 }
 
 // A folder Import projects suggests making a space of: one the engines worked in lately, not already a space.
@@ -1033,7 +1040,16 @@ export type ClientMessage =
   | { type: 'projects.suggest' }
   // Import from your setup: make a space of each folder, hand the servers and skill folders to the extensions that take
   // them, and link the instruction files for every chat (answered with setup.imported).
-  | { type: 'setup.import'; folders: string[]; servers: SetupServer[]; skills: string[]; instructions: string[] }
+  // commands: slash commands to copy as skills; projectCommands: also those in each imported folder's .claude/commands.
+  | {
+      type: 'setup.import'
+      folders: string[]
+      servers: SetupServer[]
+      skills: string[]
+      instructions: string[]
+      commands?: SetupImportCommand[]
+      projectCommands?: boolean
+    }
   // Unlink another app's instruction file that Import linked for every chat.
   | { type: 'instructions.unlink'; path: string }
   // Settings → Tools and context: what a chat's sessions get, with ≈tokens (answered with toolCost); none: the newest space.

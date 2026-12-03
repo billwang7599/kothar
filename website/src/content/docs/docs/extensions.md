@@ -102,6 +102,8 @@ their folder and any linked folders, and has an **Open Skills** button that take
     an agent reads one, so if something else keeps the folder up to date (by hand or with an automation), agents get
     the latest with no import. Linked skills work on every engine, not only the one whose folder it is. Nothing from
     an engine's folder reaches agents until you link it.
+  - **Import from your setup…** also copies Claude Code's slash commands as skills, if you tick them: see
+    [Getting started](/docs/getting-started/#3-make-a-space-for-your-project).
   - **Import a copy** from a folder or a `.zip` or `.skill` file (desktop app), or type a folder, a file or a GitHub
     link. The copy is yours to edit, and doesn't follow the original. Skills from GitHub links start off, so you can
     read them first.

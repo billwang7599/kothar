@@ -58,7 +58,8 @@ export function useSuggestions(ask: boolean, connected: boolean, send: (m: Clien
 export const useDetectedSetup = () => useSyncExternalStore(subscribe, () => detected)
 
 /** How much the setup offers beyond projects, for Get started's count. */
-export const setupCount = (setup: DetectedSetup | undefined) => (setup ? setup.servers.length + setup.skills.length + setup.instructions.length : 0)
+export const setupCount = (setup: DetectedSetup | undefined) =>
+  setup ? setup.servers.length + setup.skills.length + setup.instructions.length + setup.commands.length : 0
 
 /** What starts picked: git repos, and folders Kothar didn't look in (macOS guards them), which engines worked in. */
 export const pickedAtFirst = (folder: SuggestedFolder) => folder.git !== false
@@ -175,6 +176,9 @@ const SKILLS_HINT = 'Linked, not copied: agents on every engine see these skills
 const INSTRUCTIONS_HINT =
   'Linked, not copied: every space gets this file after your global AGENTS.md, read fresh each message. Kothar never changes it; switch it off per space in Context'
 const SERVERS_HINT = 'Copied into Kothar and turned on. Keys go in Kothar’s secrets file, readable only by you. Kothar never changes the other app’s files'
+const COMMANDS_HINT =
+  'Copied into your Kothar skills, since a command is one file rather than a skill folder: later edits in Claude Code don’t follow. Agents on every engine can use them, and they show in the message box’s / menu. Where a command says $ARGUMENTS, the agent uses the details you give with your request'
+const PROJECT_COMMANDS_HINT = 'Read from each imported project’s .claude/commands when you import, not before, so Kothar doesn’t look inside the folders now'
 export const PERMISSIONS_NOTE = 'Claude Code’s permission rules aren’t imported: Kothar starts on Always ask.'
 const PERMISSIONS_HINT =
   'Its rules match Claude Code’s own tool names and patterns, which don’t map one to one onto Kothar’s. Copying them could quietly allow more than you meant, so you choose in Settings → Permissions'
@@ -235,10 +239,26 @@ export function useSetupPicks(setup: DetectedSetup | undefined) {
       return next
     })
   const picked = (key: string) => !unpicked.has(key)
+  // Commands start unpicked: their wording assumes Claude Code's tools, so the user opts in.
+  const [commandKeys, setCommandKeys] = useState<Set<string>>(new Set())
+  const [projectCommands, setProjectCommands] = useState(false)
+  const toggleCommand = (name: string) =>
+    setCommandKeys((was) => {
+      const next = new Set(was)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+  const commands = (setup?.commands ?? []).filter((c) => commandKeys.has(c.name))
   const servers = (setup?.servers ?? []).filter((s) => picked(serverKey(s)))
   const skills = (setup?.skills ?? []).filter((s) => picked(s.path))
   const instructions = (setup?.instructions ?? []).filter((s) => picked(s.path))
-  return { toggle, picked, servers, skills, instructions, reset: () => setUnpicked(new Set()) }
+  const reset = () => {
+    setUnpicked(new Set())
+    setCommandKeys(new Set())
+    setProjectCommands(false)
+  }
+  return { toggle, picked, servers, skills, instructions, commands, commandKeys, toggleCommand, projectCommands, setProjectCommands, reset }
 }
 
 type Props = {
@@ -284,7 +304,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     setTyped('')
   }
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
-  const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length
+  const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length + picks.commands.length
   const importPicked = () => {
     imported = undefined
     setWaiting('sent')
@@ -295,6 +315,8 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       servers: picks.servers.map(({ engines: from, attention: _, ...server }) => ({ ...server, app: server.app ?? engineLabel(from.slice(0, 1)) })),
       skills: picks.skills.map((s) => s.path),
       instructions: picks.instructions.map((s) => s.path),
+      commands: picks.commands.map(({ engines: _, ...command }) => command),
+      projectCommands: picks.projectCommands && projects.count > 0,
     })
   }
   const finish = () => {
@@ -303,7 +325,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     if (last) openChat?.(last)
   }
   const looking = folders === undefined && !projects.rows.length
-  const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions].some((s) => s.engines.includes('claude-code'))
+  const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions, ...setup.commands].some((s) => s.engines.includes('claude-code'))
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
@@ -422,6 +444,41 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               end={<span>{engineLabel(file.engines)}</span>}
                             />
                           ))}
+                        </ul>
+                      </Group>
+                    )}
+                    {(!!setup?.commands.length || (claudeCode && projects.rows.length > 0)) && (
+                      <Group label="Commands" hint={COMMANDS_HINT} count={setup?.commands.length ?? 0}>
+                        <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Commands">
+                          {setup?.commands.map((command) => (
+                            <CheckRow
+                              key={command.name}
+                              label={`/${command.name}`}
+                              checked={picks.commandKeys.has(command.name)}
+                              toggle={() => picks.toggleCommand(command.name)}
+                              detail={command.description}
+                              title={command.file}
+                              badges={<span className="shrink-0 text-xs text-faint">as a skill</span>}
+                              end={<span>{engineLabel(command.engines)}</span>}
+                            />
+                          ))}
+                          {projects.rows.length > 0 && (
+                            <li>
+                              <label className={`flex items-center gap-10 rounded px-4 py-4 text-sm ${ROW_HOVER}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={picks.projectCommands}
+                                  onChange={() => picks.setProjectCommands(!picks.projectCommands)}
+                                  aria-label="Commands in the projects you import"
+                                />
+                                <Hint text={PROJECT_COMMANDS_HINT} align="start">
+                                  <span>
+                                    Also the commands in the projects you import <span className="font-mono text-xs text-muted">.claude/commands</span>
+                                  </span>
+                                </Hint>
+                              </label>
+                            </li>
+                          )}
                         </ul>
                       </Group>
                     )}

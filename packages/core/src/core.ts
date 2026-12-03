@@ -1475,6 +1475,10 @@ function assembleCore(options: {
     importers: () =>
       watchersOf('importSetup').map((extension) => ({ name: extension.name, run: (picked) => extension.importSetup!(picked, contextOf(extension)) })),
     contextChanged: contextChangedEverywhere,
+    projectCommands: async (folders) => {
+      const found = await Promise.all(adapters.map((adapter) => adapter.commandsIn?.(machine, folders).catch(() => []) ?? []))
+      return found.flat()
+    },
   })
 
   const handle = openProtocol({
