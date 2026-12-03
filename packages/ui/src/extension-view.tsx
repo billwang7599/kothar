@@ -15,6 +15,7 @@ import { Dots } from './chat/parts.tsx'
 import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
+import { PanelIcon } from './panel-icons.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -382,6 +383,27 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
   }
   // A label of symbols only (‹, ›) says nothing to a screen reader: its hint names it, and it gets a square target.
   const glyph = !/[\p{L}\p{N}]/u.test(node.label)
+  // An icon button: the icon alone, its label naming it for screen readers and, without a hint, on hover.
+  if (node.icon && !node.pick) {
+    const iconButton = (
+      <Button
+        variant="ghost"
+        size="icon"
+        className="grid shrink-0 place-items-center"
+        aria-label={node.label}
+        disabled={node.disabled}
+        data-icon-button={node.icon}
+        onClick={async () => {
+          if (node.confirm && !(await confirm(node.confirm))) return
+          act(node.action)
+          if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+        }}
+      >
+        <PanelIcon icon={node.icon} title={node.label} />
+      </Button>
+    )
+    return <Hint text={node.hint ?? node.label}>{iconButton}</Hint>
+  }
   const button = (
     <Button
       variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')}

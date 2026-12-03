@@ -959,9 +959,12 @@ export type ExtensionView =
   | { type: 'elapsed'; since: number; tone?: ExtensionTone; mono?: boolean; small?: boolean; hint?: string }
   | {
       type: 'button'
+      // With icon, the button's name for screen readers and its tooltip when it has no hint.
       label: string
       action: ExtensionAction
       variant?: 'normal' | 'primary' | 'ghost'
+      // Draws the button as this icon alone, a small square ghost button, such as 'refresh' for a Refresh button.
+      icon?: PanelIcon
       disabled?: boolean
       hint?: string
       // Asks first, in Kothar's own dialog: text is the question, body what follows it (such as what's lost), ok the
@@ -1276,6 +1279,7 @@ export type PanelIcon =
   | 'star'
   | 'gauge'
   | 'tree'
+  | 'refresh'
 
 // A tab beside General and Context in the right sidebar, a popup over the chat, a dock beside it, or a section of
 // the Context tab.

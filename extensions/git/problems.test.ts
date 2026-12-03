@@ -174,10 +174,10 @@ it('once files change, keeps the results as “from before the latest change” 
 
 it('says when there’s nothing to run, with the way to add a custom command', async () => {
   const dir = repo(false)
-  const { drawTab, act, spawned, checked } = setup(dir)
+  const { draw, act, spawned, checked } = setup(dir)
   await act('checks')
   await checked()
-  const view = await drawTab()
+  const view = await draw()
   expect(spawned).toEqual([])
   expect(texts(view)).toContain('Nothing to run')
   expect(views(view)).toContainEqual({ type: 'link', text: 'Add a custom command in Settings', url: 'kothar:settings/extension:git#setting-extension-git-checkCommands' })
@@ -185,12 +185,16 @@ it('says when there’s nothing to run, with the way to add a custom command', a
 
 it('runs custom commands with sh and names a clean run’s tools', async () => {
   const dir = repo(false)
-  const { act, spawned, drawTab, checked } = setup(dir, { checkCommands: 'make lint' })
+  const { act, spawned, draw, drawTab, checked } = setup(dir, { checkCommands: 'make lint' })
   await act('checks')
   await checked()
   expect(spawned[0]![0]).toBe('sh')
   expect(spawned[0]![1]).toEqual(['-c', 'exec 2>&1\nmake lint'])
-  expect(texts(await drawTab())).toContain('2 errors from make lint')
+  expect(texts(await draw())).toContain('2 errors from make lint')
+  // The tab has no checks of its own: its checkout's row counts the problems, and opens the pop-out that has them.
+  const tab = await drawTab()
+  expect(buttons(tab)).not.toContain('Run checks')
+  expect(rows(tab)[0]!.badges).toContainEqual(expect.objectContaining({ text: '2 errors', tone: 'error' }))
 })
 
 it('Undo after deleting a comment puts it back where it was', async () => {
