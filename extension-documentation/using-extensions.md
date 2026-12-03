@@ -314,7 +314,7 @@ disconnects the extension until you paste the new one.
 this). Its own tab comes to the front in your Chrome, and the chat shows **Show tab** and **Done** (with a notification
 if you're away from Kothar). Sign in there yourself, as you always would; agents never ask for passwords or codes.
 Click **Done** and the agent carries on, signed in. One chat at a time per space asks you; the next waits its turn.
-**Show browser** in a chat's General tab brings the space's group forward at any time.
+**Show browser**, under **Advanced** in a chat's Context tab, brings the space's group forward at any time.
 
 **What agents get.** Seven tools of Kothar's own, about 2,900 characters (roughly 800 tokens) in each session that
 has the browser: `browser_open` (a URL, or back, forward, reload), `browser_snapshot` (the page as short lines with

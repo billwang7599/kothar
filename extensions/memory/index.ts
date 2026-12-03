@@ -101,14 +101,14 @@ const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) 
 // Summary tree is the default; a saved 'rolling' keeps the rolling summary.
 const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
 
-// Draws the chat's General tab line again (all chats without one); a host without refresh (a test's) skips it.
+// Draws the chat's status line (Context → Advanced) again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** The chat's line in its General tab: the mode, and how many messages its summaries cover. */
+/** The chat's status line under Context → Advanced: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
   if (mode === 'rolling') {
     return {

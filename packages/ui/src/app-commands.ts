@@ -1,5 +1,5 @@
 // What the command palette (⌘P) lists: the app's own actions, the open chat's panels as its extensions register them,
-// the extensions' own commands for it (ExtensionCommand, the same ones its General tab lists), Settings' pages and the
+// the extensions' own commands for it (ExtensionCommand, the same ones Context's Advanced lists), Settings' pages and the
 // theme. Each runs exactly what its button or keys do elsewhere.
 import type { ClientMessage, CommandInfo, ExtensionInfo, PanelTab } from '@kothar/core/shared'
 import type { PaletteCommand } from './command-palette.tsx'
@@ -101,7 +101,6 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
   // The right sidebar's fixed tabs, then each panel of the open chat's extensions, as they register them.
   const panels: PaletteCommand[] = chatOpen
     ? [
-        { id: 'panel:general', label: 'Show General', group: 'Panels', words: 'panel permissions status', run: () => showPanelTab('general') },
         { id: 'panel:context', label: 'Show Context', group: 'Panels', words: 'panel agents.md folders files', run: () => showPanelTab('context') },
         ...c.panels.filter((panel) => panel.placement !== 'context').map((panel) => panelCommand(panel, nameOf(panel.extension))),
       ]

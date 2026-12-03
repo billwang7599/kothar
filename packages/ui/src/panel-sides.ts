@@ -16,9 +16,10 @@ import { extensionTabId } from './panel-tab.ts'
  */
 export type Side = 'left' | 'right'
 
-export const FIXED: Record<Side, string> = { left: 'spaces', right: 'general' }
+export const FIXED: Record<Side, string> = { left: 'spaces', right: 'context' }
 // Icons no saved order holds and no drag moves.
-const UNMOVABLE = new Set([FIXED.left, FIXED.right, INBOX_ID])
+// Context (FIXED.right) is the right's first tab and can't be hidden, but moves like any tab.
+const UNMOVABLE = new Set([FIXED.left, INBOX_ID])
 export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /**

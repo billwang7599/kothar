@@ -13,7 +13,9 @@ export const extensionTabId = (extension: string, panel: string) => `extension:$
 
 /** Shows a tab in the sidebar it sits in, and returns which one that is (so the caller can open that sidebar). */
 export function choosePanelTab(id: string): Side {
-  const side = id === 'general' ? 'right' : sideOf(id)
+  // General is gone; links to it open Context, wherever it sits.
+  if (id === 'general') id = 'context'
+  const side = sideOf(id)
   chooseSideTab(side, id)
   return side
 }
@@ -47,8 +49,8 @@ export function useSideTab(side: Side) {
     () => {
       const saved = localStorage.getItem(KEYS[side])
       if (side === 'left') return saved ?? 'spaces'
-      // Permissions was a tab of its own; it opens General now (permissions are picked from the message box's chip).
-      if (saved === 'permissions') return 'general'
+      // Permissions and General were tabs of their own; Context took what was left of them.
+      if (saved === 'permissions' || saved === 'general') return 'context'
       return saved ?? 'context'
     },
   )

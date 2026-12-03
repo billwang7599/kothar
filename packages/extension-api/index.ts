@@ -1410,7 +1410,7 @@ export type ExtensionMarketSection = {
   add?: { label: string; item: string; hint?: string }
 }
 
-// An action listed in the chat's General tab.
+// An action listed under Advanced at the end of the chat's Context tab, and in the command palette.
 export type ExtensionCommand = {
   id: string
   label: string
@@ -1419,7 +1419,8 @@ export type ExtensionCommand = {
   run(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
-// One short line about what the extension does for a chat, shown in the chat's General tab after the extension's name,
+// One short line about what the extension does for a chat, shown under Advanced in the chat's Context tab after the
+// extension's name,
 // which opens its page in Settings: such as "Rolling summary · 32 older messages summarised". hint shows on hover.
 export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: string }
 
@@ -1538,7 +1539,7 @@ export type Extension = {
   // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
   fileOpener?: ExtensionFileOpener
   commands?: ExtensionCommand[]
-  // Its line in the chat's General tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
+  // Its line under Advanced in the chat's Context tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
   // are, so call host.refresh(chatId) when it changes. Keep it quick and synchronous.
   statusLine?(chat: ChatDetail, context: ExtensionContext): ExtensionStatusLine | undefined
   messageActions?: ExtensionMessageAction[]

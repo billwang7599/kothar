@@ -27,12 +27,11 @@ import { ask, clearAgentsDraft, keepAgentsDraft, loadAgentsDraft, saveAgents } f
 import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
-import { showReportsIn, showStepsIn, useReportsShown, useStepsShown } from './steps.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { PanelHeading, PanelTabs, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './extension-view.tsx'
-import { chooseSideTab, extensionTabId, openPermissionMenu, usePanelTab } from './panel-tab.ts'
+import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { sideEntries } from './extension-popups.tsx'
@@ -756,37 +755,6 @@ function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) 
   return { over, handlers }
 }
 
-const STEPS_LABEL = 'Thinking and tool calls'
-const REPORTS_LABEL = 'Subagent reports'
-function FoldPicker({ label, shown, choose }: { label: string; shown: boolean; choose: (shown: boolean) => void }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8">
-      <span className="min-w-0 flex-1">{label}</span>
-      <Select
-        label={label}
-        value={shown ? 'on' : 'off'}
-        options={[
-          { value: 'on', label: 'Unfolded' },
-          { value: 'off', label: 'Folded' },
-        ]}
-        onChange={(value) => choose(value === 'on')}
-      />
-    </div>
-  )
-}
-
-function ViewPickers({ chatId }: { chatId: string }) {
-  const steps = useStepsShown(chatId)
-  const reports = useReportsShown(chatId)
-  return (
-    <section className="flex flex-col gap-6" aria-label="View">
-      <FoldPicker label={STEPS_LABEL} shown={steps} choose={(shown) => showStepsIn(chatId, shown)} />
-      <FoldPicker label={REPORTS_LABEL} shown={reports} choose={(shown) => showReportsIn(chatId, shown)} />
-    </section>
-  )
-}
-
-
 /** What agents in a chat may do, in one line, from what its switches and enabled folders resolve to. */
 export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFolder, items: ContextItem[] = []) {
   const on = (name: PermissionSwitch) => switchedOn(name, ...layers, workFolder)
@@ -798,21 +766,6 @@ export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFold
   if (!workFolder.canSandbox) return { parts: ['Not sandboxed', 'runs only with edits outside allowed'], warn: true }
   const commands = !on('autoRunCommands') ? 'commands ask' : on('autoNetworkCommands') ? 'commands run' : 'network asks'
   return { parts: ['Sandboxed', writes, commands, ...asks], warn: false }
-}
-
-/** The access summary at the top of Context, with Change… opening the message box's permission chip. */
-function AccessSummary({ summary, change }: { summary: ReturnType<typeof accessSummary>; change: () => void }) {
-  return (
-    <section
-      className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-lg border px-10 py-6 text-sm"
-      aria-label="What agents here may do"
-    >
-      <span className={`min-w-0 flex-1 ${summary.warn ? 'text-amber' : 'text-muted'}`}>{summary.parts.join(' · ')}</span>
-      <Button variant="ghost" size="small" aria-label="Change permissions" onClick={change}>
-        Change…
-      </Button>
-    </section>
-  )
 }
 
 /** General's rarely changed parts, folded until opened. */
@@ -830,9 +783,9 @@ function Advanced({ children }: { children: ReactNode }) {
 
 // Kothar's own tabs; an extension's panel is `extension:<extension>/<panel>` (extensionTabId).
 type PanelTabId = string
-const TAB_LABEL: Record<string, string> = { context: 'Context', general: 'General' }
+const TAB_LABEL: Record<string, string> = { context: 'Context' }
 
-/** Actions extensions add for this chat, listed in the General tab under each extension's name. */
+/** Actions extensions add for this chat, listed under Context's Advanced under each extension's name. */
 function ExtensionCommands({ chatId, commands, names, disabled, send }: {
   chatId: string
   commands: CommandInfo[]
@@ -1027,16 +980,16 @@ export function ContextPanel(props: ContextPanelProps) {
   const arranged = arrange(items, useSides())
   const keys = useBindings()
   const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)
-  const known = tab === 'general' || here.includes(tab)
+  const known = here.includes(tab)
   // A tab moved to the left sidebar (or gone) leaves this one on its first tab.
-  const shown: PanelTabId = known && chat ? tab : chat ? (here.includes('context') ? 'context' : 'general') : 'context'
+  const shown: PanelTabId = known && chat ? tab : (here[0] ?? 'context')
   const width = usePanelWidth('context')
   const drop = usePanelDrop(props, shown)
   // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
   const choices = useIconChoices()
   const movable = useRowItems(items)
   const tabs: TabEntry[] = rowEntries(
-    [...(chat ? [{ id: 'general', label: TAB_LABEL.general!, icon: 'sliders' }] : []), ...sideEntries(arranged.right, panels, keys)],
+    sideEntries(arranged.right, panels, keys),
     shown,
     choices,
   )
@@ -1166,7 +1119,7 @@ function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () =>
  * dropped on Context's body are added.
  */
 export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?: ReturnType<typeof usePanelDrop> }) {
-  const { chatId, items, chats, workFolder, readOnly, connected, send, hide, pickers, tab: shown } = props
+  const { chatId, items, chats, readOnly, connected, send, hide, pickers, tab: shown } = props
   const settled = useSettled(items !== undefined)
   const locked = readOnly || !connected
   const sourceOf = (item: ContextItem) =>
@@ -1207,12 +1160,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
       >
         {!opensWith(extensionTab ? tabView : undefined, panelTitle) && <PanelHeading title={panelTitle} />}
-        {shown === 'context' && chat && (
-          <AccessSummary
-            summary={accessSummary([chat, ...above], workFolder, items)}
-            change={openPermissionMenu}
-          />
-        )}
         {shown === 'context' && (
           <About intro={`${intro} Edits apply from the next message.`} notes={sections.map((s) => SECTIONS[s])} />
         )}
@@ -1270,26 +1217,25 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
               </Fragment>
             )
           })}
-        {shown === 'general' && chat && <ViewPickers chatId={chatId} />}
-        {shown === 'general' && chat && <StatusLines lines={extensionUi?.statusLines ?? []} names={extensionNames} />}
-        {shown === 'general' && chat && (workDir || (!chat.parentId && !chat.extension)) && (
+        {/* What the General tab held, folded at the end of Context: the work folder, the install command, and
+            extensions' status lines and actions. View choices are Settings → Appearance's alone. */}
+        {shown === 'context' && chat && (
           <Advanced>
+            <StatusLines lines={extensionUi?.statusLines ?? []} names={extensionNames} />
             {workDir && (
               <WorkFolderRow chatId={chatId} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />
             )}
             {!chat.parentId && !chat.extension && (
               <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />
             )}
+            <ExtensionCommands
+              chatId={chatId}
+              commands={extensionUi?.commands ?? []}
+              names={extensionNames}
+              disabled={locked}
+              send={send}
+            />
           </Advanced>
-        )}
-        {shown === 'general' && chat && (
-          <ExtensionCommands
-            chatId={chatId}
-            commands={extensionUi?.commands ?? []}
-            names={extensionNames}
-            disabled={locked}
-            send={send}
-          />
         )}
         {extensionTab && (
           <ExtensionViewer
