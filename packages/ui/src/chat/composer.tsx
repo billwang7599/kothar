@@ -5,7 +5,7 @@ import { Button, Hint, Select } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
-import { modelKey, type ChatView, type modelMenu } from '../state.ts'
+import { MODEL_SEARCH, modelKey, type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
@@ -289,6 +289,7 @@ export function Composer(props: ComposerProps) {
                 value={menu.value}
                 disabled={!canChange}
                 options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group }))}
+                search={MODEL_SEARCH}
                 onChange={(key) => setModel(key, menu.thinking)}
               />
             )}

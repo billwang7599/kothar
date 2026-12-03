@@ -46,7 +46,9 @@ first time, the right sidebar opens on **Context** too: what the agent is given 
 
 The message box at the bottom shows the model, then the thinking level. Click the model to see every model of every
 engine that's on, grouped under each engine's name. Picking a model picks its engine too. The default is fine for a
-first message.
+first message. A long list scrolls, and with more than eight models a search box sits on top: type part of a model's or
+an engine's name, use the arrow keys or press Enter for the first match, and Escape clears the search, then closes the
+menu. Settings → Engines → Models' Add model menu works the same way.
 
 ![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-light.webp)
 ![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-dark.webp)
