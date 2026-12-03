@@ -100,6 +100,16 @@ test('switching a file off sends its own path, and an off file looks off', () =>
   expect(sent).toEqual([{ type: 'context.set', chatId: 'c1', path: '/p/api/CLAUDE.md', enabled: true }])
 })
 
+test("a file's name unfolds its text under the row, and an empty one says Empty", () => {
+  show([folder([file('AGENTS.md', { text: '' }), file('CLAUDE.md')])])
+  expect(rows()[0]!.textContent).toContain('Empty')
+  expect(container.textContent).not.toContain('CLAUDE.md rules')
+  const name = rows()[1]!.querySelector('button[aria-expanded]')!
+  act(() => (name as HTMLButtonElement).click())
+  expect(name.getAttribute('aria-expanded')).toBe('true')
+  expect(rows()[1]!.querySelector('pre')!.textContent).toBe('CLAUDE.md rules')
+})
+
 test('a copy of an earlier file says which, with no switch of its own', () => {
   show([folder([file('AGENTS.md'), file('CLAUDE.md', { text: '', sameAs: 'AGENTS.md' })])])
   expect(rows()[1]!.textContent).toContain('CLAUDE.md: same as AGENTS.md')

@@ -15,6 +15,7 @@ import {
   type ContextItem,
   type ContextSection,
   type ExtensionInfo,
+  type FolderInstruction,
   type FolderMode,
   type PanelTab as ExtensionTab,
   type PermissionSwitch,
@@ -605,36 +606,58 @@ function FolderInstructions({ item, chatId, readOnly, send }: {
   return (
     <ul className="flex min-w-0 flex-1 flex-col gap-2" aria-label={`Instruction files in ${item.path}`}>
       {files.map((file) => (
-        <li key={file.name} className="flex min-w-0 items-start gap-6" data-instruction-file={file.name}>
-          {file.sameAs ? (
-            <span className="flex-1 py-2">
-              <span className="font-mono">{file.name}</span>: same as {file.sameAs}
-            </span>
-          ) : (
-            <details className={`group min-w-0 flex-1 ${file.enabled ? '' : 'opacity-55'}`}>
-              <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
-                <Chevron />
-                <span className="font-mono">{file.name}</span>
-                {!file.text.trim() && <span>· Empty</span>}
-              </summary>
-              {file.text.trim() && <pre className={PREVIEW}>{file.text}</pre>}
-            </details>
-          )}
-          <Hint text="Read-only: edit it in the folder">
-            <span className={PILL}>Read-only</span>
-          </Hint>
-          {!file.sameAs && (
-            <Switch
-              size="small"
-              label={`Use ${file.path}`}
-              checked={file.enabled}
-              disabled={readOnly || !item.enabled}
-              onChange={(enabled) => send({ type: 'context.set', chatId, path: file.path, enabled })}
-            />
-          )}
-        </li>
+        <FolderInstructionRow key={file.name} file={file} folderOn={item.enabled} chatId={chatId} readOnly={readOnly} send={send} />
       ))}
     </ul>
+  )
+}
+
+// One instruction file: its name unfolds its text below the row, full width.
+function FolderInstructionRow({ file, folderOn, chatId, readOnly, send }: {
+  file: FolderInstruction
+  folderOn: boolean
+  chatId: string
+  readOnly: boolean
+  send: (m: ClientMessage) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const text = file.text.trim()
+  return (
+    <li className="flex min-w-0 flex-col" data-instruction-file={file.name}>
+      <div className={`flex min-w-0 items-center gap-6 ${file.enabled || file.sameAs ? '' : 'opacity-55'}`}>
+        {file.sameAs ? (
+          <span className="flex-1 py-2">
+            <span className="font-mono">{file.name}</span>: same as {file.sameAs}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="group flex flex-1 items-center gap-4 py-2 text-left hover:text-text disabled:hover:text-inherit"
+            data-open={open || undefined}
+            aria-expanded={text ? open : undefined}
+            disabled={!text}
+            onClick={() => setOpen(!open)}
+          >
+            {text ? <Chevron /> : <span className="w-10 shrink-0" />}
+            <span className="font-mono">{file.name}</span>
+            {!text && <span>· Empty</span>}
+          </button>
+        )}
+        <Hint text="Read-only: edit it in the folder">
+          <span className={PILL}>Read-only</span>
+        </Hint>
+        {!file.sameAs && (
+          <Switch
+            size="small"
+            label={`Use ${file.path}`}
+            checked={file.enabled}
+            disabled={readOnly || !folderOn}
+            onChange={(enabled) => send({ type: 'context.set', chatId, path: file.path, enabled })}
+          />
+        )}
+      </div>
+      {open && text && <pre className={`${PREVIEW} mt-2`}>{file.text}</pre>}
+    </li>
   )
 }
 
