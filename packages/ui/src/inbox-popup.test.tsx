@@ -185,11 +185,11 @@ test('the shortcut opens and closes the Inbox, and focus comes back on close', a
   await vi.waitFor(() => expect(document.activeElement).toBe(opener))
 })
 
-test('the Inbox is no launcher row, even with a saved order from before', () => {
+test('the Inbox is no launcher row, even with a saved order from before; a moved tab still shows the left tab bar', () => {
   localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['extension:notes/notes', 'context'], right: [] }))
   reloadSides()
   const panels: PanelTab[] = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true }]
-  act(() => root.render(wrap(<LeftSidebar panels={panels} nav={<nav />} footer={null} />)))
+  act(() => root.render(wrap(<LeftSidebar panels={panels} nav={(l) => <nav>{l}</nav>} footer={null} />)))
   const row = [...host.querySelectorAll('header [role="toolbar"] button')]
   expect(row.map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces', 'Context'])
   const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-launcher-rows] button')]

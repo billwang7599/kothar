@@ -46,6 +46,7 @@ export const ANCHORS = {
   theme: 'section-theme',
   display: 'section-display',
   icons: 'section-icons',
+  sidebarNav: 'section-sidebar-navigation',
   shortcuts: 'section-shortcuts',
   workerModels: 'section-worker-models',
   accountRotation: 'setting-account-rotation',
@@ -119,6 +120,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: SSH_HOSTS_ABOUT },
   // Appearance
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
+  { page: 'appearance', anchor: settingAnchor('sidebar-nav', 'left'), section: 'Sidebar navigation', label: 'Left sidebar', aliases: ['Launchers as icons', 'Launchers as a list'], text: 'sidebar navigation list icons launchers notes artifacts research rows' },
+  { page: 'appearance', anchor: settingAnchor('sidebar-nav', 'right'), section: 'Sidebar navigation', label: 'Right sidebar', aliases: ['Tabs as a list', 'Tabs as icons'], text: 'sidebar navigation list icons tabs context git plan rows' },
   { page: 'appearance', anchor: ANCHORS.icons, label: 'Icons', aliases: ['Hide icons', 'Show icons', 'Sidebar icons'], text: 'icon row tabs launchers hide show sidebar panel' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
   { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Subagent reports unfolded', text: 'fold report' },

@@ -876,10 +876,11 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
 test('the right panel opens on Context, with no General tab and no permissions picker; its old bits fold under Advanced', () => {
   localStorage.clear()
   const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
-  const tab = (name: string) => tabs().find((t) => t.getAttribute('aria-label') === name)!
   render({}, () => {}, { contextOpen: true })
-  expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Context'])
-  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
+  // One tab is nothing to pick from, so the bar is hidden and Context heads the panel.
+  expect(tabs()).toEqual([])
+  expect(container.querySelector('aside [role="toolbar"]')).toBeNull()
+  expect(container.querySelector('aside h2')!.textContent).toBe('Context')
   expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
   expect(container.querySelector('aside section[aria-label="View"]')).toBeNull()
@@ -892,8 +893,7 @@ test('a panel saved on the old Permissions or General tab opens Context', () => 
   for (const old of ['permissions', 'general']) {
     localStorage.setItem('kothar.panelTab', old)
     render({}, () => {}, { contextOpen: true })
-    const selected = container.querySelector('aside [role="tab"][aria-selected="true"]')!
-    expect(selected.getAttribute('aria-label')).toBe('Context')
+    expect(container.querySelector('aside h2')!.textContent).toBe('Context')
   }
   localStorage.clear()
 })

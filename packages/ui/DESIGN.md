@@ -110,7 +110,11 @@ all of them look and time the same and switch as the pointer moves from one cont
 Give a control a tooltip only for one of these:
 
 - **No visible label:** an icon-only control gets its name, plus its shortcut if it has one. A text control whose
-  only tooltip is its shortcut (New space, Settings, the sidebar's launchers) keeps it.
+  only tooltip is its shortcut (New space, Settings) keeps it. A list row that shows its keys inline (the launchers
+  and tabs in a sidebar set to **List**) needs no tooltip.
+- **Sidebar navigation** is one component for both sidebars (`sidebar-nav.tsx`): **List** rows (icon, name, keys) or
+  the **Icons** row (names and keys in hints), as Settings → Appearance picks per side. A tab bar with one tab is
+  hidden (`useTabBarShown`), so a lone tab's view fills the sidebar under its own heading.
 - **Text cut off:** truncated or line-clamped text gets its full value, with `Hint whenCut`, so the tooltip shows only
   while the text really is cut.
 - **Disabled with no visible reason:** the reason. If the reason is already beside it (a switch, a line of status),

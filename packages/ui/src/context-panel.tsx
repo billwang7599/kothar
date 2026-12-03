@@ -28,7 +28,8 @@ import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
-import { PanelHeading, PanelTabs, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
+import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
+import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './extension-view.tsx'
 import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
@@ -962,21 +963,24 @@ export function ContextPanel(props: ContextPanelProps) {
     shown,
     choices,
   )
+  // With one tab, the bar has nothing to pick (sidebar-nav.tsx); it shows as icons or a list, as Appearance says.
+  const bar = useTabBarShown('right', tabs)
+  const style = useNavStyle('right')
   return (
     <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Context" {...drop.handlers}>
       <ResizeHandle panel="context" />
       {drop.overlay}
-      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b pr-12 pl-20">
-        <PanelTabs
-          tabs={tabs}
-          active={shown}
-          choose={(id) => chooseSideTab('right', id)}
-          side="right"
-          move={(id, side, index) => movePanel(movable, id, side, index)}
-          hide={(id) => showIcon(id, false)}
-        />
-        {hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
-      </header>
+      <SidebarTabBar
+        side="right"
+        bar={bar}
+        style={style}
+        tabs={tabs}
+        active={shown}
+        choose={(id) => chooseSideTab('right', id)}
+        move={(id, side, index) => movePanel(movable, id, side, index)}
+        hide={(id) => showIcon(id, false)}
+        toggle={hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
+      />
       <PanelBody {...props} tab={shown} outsideDrop={drop} />
     </aside>
   )

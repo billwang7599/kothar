@@ -5,7 +5,8 @@ import { Button, CHAT_NOUN, Select, Switch } from '../controls.tsx'
 import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
 import { PanelIcon } from '../panel-icons.tsx'
-import { sideOf, useSides } from '../panel-sides.ts'
+import { sideOf, useSides, type Side } from '../panel-sides.ts'
+import { NAV_STYLE_CHOICES, setNavStyle, useNavStyle, type NavStyle } from '../sidebar-nav.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
@@ -52,6 +53,31 @@ function ChatWidthRow() {
         onChange={(value) => setColumnPx(Number(value))}
       />
     </SettingRow>
+  )
+}
+
+const NAV_ROWS: Record<Side, { name: string; hint: string }> = {
+  left: { name: 'Left sidebar', hint: 'How Artifacts, Research, Notes and other launchers show under Home: named rows with their keys, or a row of icons' },
+  right: { name: 'Right sidebar', hint: 'How the panel tabs (Context, Git, Plan, …) show: named rows, or a row of icons. With one tab, none show' },
+}
+
+// How each sidebar shows its way around (sidebar-nav.tsx): a list of named rows, or a row of icons.
+function SidebarNavigation() {
+  const left = useNavStyle('left')
+  const right = useNavStyle('right')
+  return (
+    <Section id={ANCHORS.sidebarNav} title="Sidebar navigation">
+      {(['left', 'right'] as const).map((side) => (
+        <SettingRow key={side} id={settingAnchor('sidebar-nav', side)} name={NAV_ROWS[side].name} hint={NAV_ROWS[side].hint}>
+          <Select
+            label={`${NAV_ROWS[side].name} navigation`}
+            value={side === 'left' ? left : right}
+            options={NAV_STYLE_CHOICES}
+            onChange={(value) => setNavStyle(side, value as NavStyle)}
+          />
+        </SettingRow>
+      ))}
+    </Section>
   )
 }
 
@@ -133,6 +159,7 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
         <Appearance browse={openMarketplace} />
       </div>
       <Display />
+      <SidebarNavigation />
       <Icons extensions={extensions} />
       <Advanced page="appearance">
         <ShownPaths />

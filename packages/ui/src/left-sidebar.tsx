@@ -1,24 +1,23 @@
 import type { ReactNode } from 'react'
 import type { PanelTab } from '@kothar/core/shared'
-import { CHAT_NOUN, Hint, PanelToggle } from './controls.tsx'
-import { PanelIcon } from './panel-icons.tsx'
-import { formatBinding } from './shortcuts.ts'
+import { CHAT_NOUN, PanelToggle } from './controls.tsx'
 import { PanelBody, type ContextPanelProps } from './context-panel.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, FIXED, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, useSideTab } from './panel-tab.ts'
-import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
+import type { TabEntry } from './panel-tabs.tsx'
+import { SidebarNav, SidebarTabBar, useTabBarShown } from './sidebar-nav.tsx'
 import { useBindings } from './shortcuts.ts'
 
-// The first icon's name, capitalised as a tab's name is.
+// The first tab's name, capitalised as a tab's name is.
 const SPACES = CHAT_NOUN.many[0]!.toUpperCase() + CHAT_NOUN.many.slice(1)
 
 type LeftSidebarProps = {
-  // The open chat's extension panels, for the icons that sit on this side.
+  // The open chat's extension panels, for their launchers and any tab moved to this side.
   panels: PanelTab[]
-  // The Spaces list (ChatNav): the first icon's view, fixed in place.
-  nav: ReactNode
+  // The Spaces list (ChatNav), given the launchers to show right below Home (or first, with Home off).
+  nav: (launchers: ReactNode) => ReactNode
   // Settings: always under whichever tab is open.
   footer: ReactNode
   // The open chat, for a tab moved here from the right sidebar; without one, only Spaces shows.
@@ -28,11 +27,11 @@ type LeftSidebarProps = {
 }
 
 /**
- * The left sidebar: an icon row like the right sidebar's, then the open tab, then the footer. Its first icon is always
- * Spaces (Home, Pinned, the spaces and groups), which can't move, followed by any tab the user moved here from the
- * right (panel-sides.ts), which shows here, headed by its name, as it would there. The launchers (Notes, Artifacts,
- * Research) are labelled rows at the end of the Spaces list, above Settings, so a new user can read what
- * each one is. Spaces has its own section labels, so it gets no heading.
+ * The left sidebar: Home, then the launchers (Artifacts, Research, Notes, …) as a list or a row of icons (Settings →
+ * Appearance → Sidebar navigation), then the spaces and groups, then Settings. Spaces is its first tab, which can't move;
+ * a tab dragged here from the right sidebar (panel-sides.ts) joins it. Its tab bar shows only while there are two tabs
+ * or more to pick from (or a tab is being dragged from the right, so there's somewhere to drop it): with Spaces alone,
+ * the bar would hold one icon, so it's hidden. The Inbox is a button in the chat's top bar.
  */
 export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProps) {
   const tab = useSideTab('left')
@@ -46,71 +45,38 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
   const choices = useIconChoices()
   const entries = sideEntries(arranged.left, panels, keys)
   const tabs: TabEntry[] = rowEntries([{ id: FIXED.left, label: SPACES, icon: 'chat' }, ...entries.filter((e) => !e.open)], shown, choices)
-  // The launchers on this side, as rows (icons hidden in Settings → Appearance stay out). The Inbox is in the top bar.
-  const launchers: TabEntry[] = rowEntries(entries.filter((e) => e.open), '', choices)
+  const launchers = rowEntries(entries.filter((e) => e.open), '', choices)
   const movable = useRowItems(items)
+  const move = (id: string, side: 'left' | 'right', index: number) => movePanel(movable, id, side, index)
+  const bar = useTabBarShown('left', tabs)
   return (
     <>
-      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b px-12">
-        <PanelTabs
+      {(bar || hide) && (
+        <SidebarTabBar
+          side="left"
+          bar={bar}
           tabs={tabs}
           active={shown}
           choose={(id) => chooseSideTab('left', id)}
-          side="left"
-          move={(id, side, index) => movePanel(movable, id, side, index)}
+          move={move}
           hide={(id) => showIcon(id, false)}
+          toggle={hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
         />
-        {hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
-      </header>
+      )}
       {shown === FIXED.left || !body ? (
-        <div role="tabpanel" aria-label={SPACES} className="flex min-h-0 flex-1 flex-col">
-          {nav}
-          <LauncherRows launchers={launchers} />
+        <div role={bar ? 'tabpanel' : undefined} aria-label={SPACES} className="flex min-h-0 flex-1 flex-col">
+          {nav(
+            launchers.length ? (
+              <div className="mb-4 flex shrink-0 flex-col pr-8" data-launcher-rows>
+                <SidebarNav side="left" entries={launchers} move={move} hide={(id) => showIcon(id, false)} />
+              </div>
+            ) : null,
+          )}
         </div>
       ) : (
         <PanelBody {...body} tab={shown} />
       )}
       {footer}
     </>
-  )
-}
-
-/** The launchers as rows: icon, name, and their keys, each opening its popup. */
-function LauncherRows({ launchers }: { launchers: TabEntry[] }) {
-  if (!launchers.length) return null
-  return (
-    <nav aria-label="Open" className="flex shrink-0 flex-col gap-1 border-t px-8 py-6" data-launcher-rows>
-      {launchers.map((l) => {
-        const row = (
-          <button
-            key={l.id}
-            type="button"
-            className="flex h-28 min-w-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text"
-            aria-label={l.label}
-            aria-haspopup="dialog"
-            data-launcher={l.id}
-            onClick={l.open}
-          >
-            <PanelIcon icon={l.icon} title={l.label} />
-            <span className="min-w-0 flex-1 truncate" data-launcher-name>
-              {l.label}
-            </span>
-            {!!l.badge && (
-              <span className="rounded-full bg-amber/15 px-6 text-xs text-amber" data-badge>
-                {l.badge}
-              </span>
-            )}
-            {l.keys && <kbd className="shrink-0 font-mono text-xs text-faint">{formatBinding(l.keys)}</kbd>}
-          </button>
-        )
-        return l.keys ? (
-          <Hint key={l.id} text={`${l.label} (${formatBinding(l.keys)})`}>
-            {row}
-          </Hint>
-        ) : (
-          row
-        )
-      })}
-    </nav>
   )
 }
