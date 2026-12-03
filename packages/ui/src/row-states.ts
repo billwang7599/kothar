@@ -1,0 +1,14 @@
+// How a selectable row looks, everywhere a list picks one thing (the sidebar's chats, extension lists, the memory tree's
+// list). The open row is raised with the accent down its left edge; a hovered row gets only a lighter wash, so the open
+// row never looks like the one under the pointer. Keyboard focus keeps the app's own accent outline (styles.css).
+
+/** The open row, for rows that pick it by class. */
+export const ROW_SELECTED = 'bg-raised text-text shadow-[inset_2px_0_0_var(--accent)]'
+/** A row under the pointer (or with its menu open), for rows that pick the open one by class. */
+export const ROW_HOVER = 'hover:bg-raised/50 has-data-[state=open]:bg-raised/50 has-data-[state=open]:text-text'
+/**
+ * The same two states for a row button marked open with aria-pressed: the wash only on rows that aren't open, so
+ * hovering the open row leaves it looking open.
+ */
+export const ROW_PRESSABLE =
+  'hover:not-aria-pressed:bg-raised/50 aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-[inset_2px_0_0_var(--accent)]'

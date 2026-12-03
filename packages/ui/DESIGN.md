@@ -13,7 +13,8 @@ names the CSS variable and the file it lives in. If you change one, change the o
 | `src/styles.css` | Fonts, type sizes, radii, motion tokens, the Tailwind token map (`@theme`), base rules, Markdown, and the `label-k`, `display` and `press` utilities |
 | `src/controls.tsx` | Buttons (`BUTTON_FACE`), selects, switches, tooltips, toasts, the confirm dialog, `NAV_LABEL`, `GROUP`, and the Motion presets (`TRANSITION`, `MOTION`) |
 | `src/panel-tabs.tsx` | The side panel's tabs (`TAB_CLASS`) |
-| `src/sidebar.tsx` | Sidebar rows (`ROW_SELECTED`, `ROW_HOVER`) |
+| `src/row-states.ts` | Selectable rows: open (`ROW_SELECTED`), hovered (`ROW_HOVER`), and both for `aria-pressed` row buttons (`ROW_PRESSABLE`) |
+| `src/sidebar.tsx` | Sidebar rows |
 | `src/settings/rows.tsx` | Settings sections and rows |
 
 ## Colour
@@ -77,7 +78,10 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
   scrollbar thumbs are square too.
 - **Elevation** (`ELEVATION` in themes.tsx): a hairline and a short, hard drop, like paper on a desk. Dark shadows
   are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink at 6–34%.
-- **The open chat** in the sidebar has a 2 px accent edge on its left (`ROW_SELECTED`).
+- **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
+  memory tree's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
+  hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
+  keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
 - **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
 
