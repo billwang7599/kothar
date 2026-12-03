@@ -1,7 +1,8 @@
 // Settings → Appearance: the theme and how things show; where file paths show is under Advanced.
 // These live in this window, not the garage.
 import type { ExtensionInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Switch } from '../controls.tsx'
+import { Button, CHAT_NOUN, Select, Switch } from '../controls.tsx'
+import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
 import { INBOX_ID } from '../inbox.ts'
 import { PanelIcon } from '../panel-icons.tsx'
@@ -33,7 +34,25 @@ function Display() {
       >
         <Switch label="Show subagent reports unfolded" checked={reports} onChange={showReportsByDefault} />
       </SettingRow>
+      <ChatWidthRow />
     </Section>
+  )
+}
+
+// How wide the chat column is, for every chat (it never grows past the window).
+function ChatWidthRow() {
+  const px = useColumnPx()
+  const known = COLUMN_CHOICES.some((c) => c.px === px)
+  const choices = known ? COLUMN_CHOICES : [...COLUMN_CHOICES, { px, label: `${px} px` }]
+  return (
+    <SettingRow id={settingAnchor('chat-width')} name="Chat width" hint="How wide the messages and the message box are, in every chat">
+      <Select
+        label="Chat width"
+        value={String(px)}
+        options={choices.map((c) => ({ value: String(c.px), label: c.label }))}
+        onChange={(value) => setColumnPx(Number(value))}
+      />
+    </SettingRow>
   )
 }
 

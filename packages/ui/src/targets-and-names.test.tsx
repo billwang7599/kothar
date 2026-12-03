@@ -87,7 +87,6 @@ function render(options: { items?: Item[]; status?: ChatView['status']; from?: n
           toggleContext={() => {}}
           contextDefaults={{ agents: true, folders: true, files: true }}
           columnPx={720}
-          setColumnPx={() => {}}
           notify={() => {}}
           workFolder={{ defaultPath: '/work', canSandbox: true }}
           {...(options.messageActions && { extensionUi: { chatId: 'c1', panels: [], commands: [], messageActions: options.messageActions } })}
@@ -103,7 +102,7 @@ const press = (target: Element, key: string) =>
   })
 const articles = () => [...container.querySelectorAll<HTMLElement>('[role="feed"] > [role="article"]')]
 
-test('the message box, task checkboxes and Chat width have names', () => {
+test('the message box and task checkboxes have names, and no unlabelled slider sits in the chat', () => {
   render()
   expect(container.querySelector('textarea')!.getAttribute('aria-label')).toBe('Message')
   const checks = [...container.querySelectorAll('[role="checkbox"][aria-readonly]')]
@@ -111,9 +110,7 @@ test('the message box, task checkboxes and Chat width have names', () => {
     ['Cart rounding fix', 'true'],
     ['Changelog for 2.4', 'false'],
   ])
-  const width = container.querySelector<HTMLInputElement>('input[type="range"]')!
-  expect(width.getAttribute('aria-label')).toBe('Chat width')
-  expect(width.className).toContain('h-24')
+  expect(container.querySelector('input[type="range"]')).toBeNull()
 })
 
 const QUESTION: Item = {

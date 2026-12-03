@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 // How wide the window, side panels and chat column may be, and which panels dock beside the chat at a given width.
 
 export const MIN_WINDOW_PX = { width: 375, height: 600 }
@@ -16,6 +17,35 @@ export function storedColumn(value: string | null) {
   const px = Number(value ?? NaN)
   return Number.isFinite(px) ? Math.min(Math.max(Math.round(px), COLUMN_PX.min), COLUMN_PX.max) : COLUMN_PX.default
 }
+
+const COLUMN_KEY = 'kothar.columnWidth'
+const columnListeners = new Set<() => void>()
+let columnNow = typeof localStorage === 'undefined' ? COLUMN_PX.default : storedColumn(localStorage.getItem(COLUMN_KEY))
+
+/** The chat column's width, set in Settings → Appearance and kept in this window, for every chat. */
+export function useColumnPx() {
+  return useSyncExternalStore(
+    (listener) => (columnListeners.add(listener), () => void columnListeners.delete(listener)),
+    () => columnNow,
+  )
+}
+export function setColumnPx(px: number) {
+  columnNow = storedColumn(String(px))
+  localStorage.setItem(COLUMN_KEY, String(columnNow))
+  for (const listener of columnListeners) listener()
+}
+/** Rereads the saved width, for tests that clear storage. */
+export function reloadColumnPx() {
+  columnNow = storedColumn(localStorage.getItem(COLUMN_KEY))
+  for (const listener of columnListeners) listener()
+}
+/** Appearance's choices; a width saved by the old slider shows as its own. */
+export const COLUMN_CHOICES = [
+  { px: 640, label: 'Narrow' },
+  { px: COLUMN_PX.default, label: 'Default' },
+  { px: 960, label: 'Wide' },
+  { px: COLUMN_PX.max, label: 'Full width' },
+]
 
 export function columnSlider(savedPx: number, paneColumnPx: number) {
   const max = Math.max(Math.floor(paneColumnPx), COLUMN_PX.min)

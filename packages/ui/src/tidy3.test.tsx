@@ -8,7 +8,7 @@ import type { FileUpload } from './connection.ts'
 import { lostText } from './chat/composer.tsx'
 import type { UploadKeeper } from './chat/kept-uploads.ts'
 import type { AttachmentDeps } from './chat/use-attachments.ts'
-import { sliderUnderBox } from './chat.tsx'
+import chatSource from './chat.tsx?raw'
 import { PanelToggle } from './controls.tsx'
 import { reloadPanelWidths, ResizeHandle, type Panel } from './panel-width.tsx'
 
@@ -59,10 +59,9 @@ test('a panel toggle sits above a resize handle beside it', () => {
   expect(container.querySelector('button[aria-label="Left sidebar"]')!.className).toContain('z-20')
 })
 
-test('the message box makes room for the Chat width slider only when the slider would sit under it', () => {
-  expect(sliderUnderBox(760, 1100)).toBe(false)
-  expect(sliderUnderBox(760, 600)).toBe(true)
-  expect(sliderUnderBox(760, 900)).toBe(true)
+test('no Chat width slider sits in the chat: its width is a choice in Settings → Appearance', () => {
+  expect(chatSource).not.toContain('aria-label="Chat width"')
+  expect(chatSource).not.toContain('type="range"')
 })
 
 describe('a file still uploading when the window reloads', () => {
