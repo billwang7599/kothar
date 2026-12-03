@@ -332,6 +332,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     inputSchema: tool.inputSchema,
     offered: () => true,
     result: 'mcp',
+    group: server.name,
     ...withFrame(apps?.frameFor(server, tool)),
     async run(input, { caller }) {
       // Read again, so a server switched off or changed mid-turn isn't called with old settings.
@@ -446,12 +447,12 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     },
 
     // Tools from the servers on for this chat, as each last listed them. A server never listed yet starts now, in
-    // the background, so its tools are there from the chat's next message.
-    toolsFor(caller, context) {
+    // the background, so its tools are there from the chat's next message; not while Kothar is only listing them.
+    toolsFor(caller, context, options) {
       open(context)
       return serversFor(caller).flatMap((server) => {
         const tools = clients!.tools(server.id)
-        if (!tools.length && !warming.has(server.id) && !clients!.running(server.id) && clients!.status(server.id).state === 'stopped') {
+        if (!options?.listing && !tools.length && !warming.has(server.id) && !clients!.running(server.id) && clients!.status(server.id).state === 'stopped') {
           warming.add(server.id)
           void clients!
             .test(server)
@@ -460,6 +461,14 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         }
         return tools.filter(forModel).map((tool) => relayed(server, tool))
       })
+    },
+
+    // The servers on for this chat that haven't listed their tools yet: Settings counts them as "not counted yet".
+    toolsPending(caller, context) {
+      open(context)
+      return serversFor(caller)
+        .filter((server) => !clients!.tools(server.id).length && !clients!.running(server.id))
+        .map((server) => server.name)
     },
 
     // A server's "allow" setting answers its own tools' requests: all of them, or the ones it marks read-only.

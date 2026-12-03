@@ -29,6 +29,7 @@ import {
   type SuggestedFolder,
   type DetectedSetup,
   type SetupImported,
+  type ToolCost,
   type Upload,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
@@ -166,6 +167,8 @@ export type ProtocolDeps = {
   scanSetup: () => Promise<{ folders: SuggestedFolder[]; setup: DetectedSetup }>
   importSetup: (choice: SetupChoice) => Promise<SetupImported>
   unlinkInstructions: (path: unknown) => void
+  // Settings → Tools and context (tool-cost.ts).
+  toolCost: (chatId?: string) => ToolCost
 
   // The computer
   reveal: (path: unknown) => Promise<void>
@@ -202,6 +205,13 @@ export function openProtocol(deps: ProtocolDeps) {
         (error) => reply({ type: 'error', message: messageOf(error) }),
       ),
     'instructions.unlink': (message) => deps.unlinkInstructions(message.path),
+    'toolCost.get': (message, reply) => {
+      try {
+        reply({ type: 'toolCost', cost: deps.toolCost(typeof message.chatId === 'string' ? message.chatId : undefined) })
+      } catch (error) {
+        reply({ type: 'error', message: messageOf(error) })
+      }
+    },
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>

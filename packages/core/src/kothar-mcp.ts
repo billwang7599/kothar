@@ -35,7 +35,8 @@ type Hub = {
   // run at once (-1: no limit).
   workers(chatId: string): { enabled: boolean; limit: number }
   // The tools of the extensions that shape this chat's sessions (its setup can leave some out).
-  extensionTools(chatId: string): { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension?: string }[]
+  // listing: only counting them (Settings → Tools and context): start nothing to list them (Extension.toolsFor).
+  extensionTools(chatId: string, listing?: boolean): { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension?: string }[]
   // An extension tool's call returned: its page (ExtensionTool.frame), if it has one, is made before the agent hears back.
   frameMade?(chatId: string, call: { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension: string }, input: Record<string, unknown>, result: unknown): Promise<void>
 }
@@ -244,7 +245,8 @@ export function openKotharMcp(hub: Hub) {
     if (tool.for === 'review') return spawns && !caller.extension
     return spawns || hub.seesAll(caller.id)
   }
-  const extensionToolsFor = (caller: ChatState) => hub.extensionTools(caller.id).filter(({ tool }) => tool.offered(summaryOf(caller)))
+  const extensionToolsFor = (caller: ChatState, listing = false) =>
+    (listing ? hub.extensionTools(caller.id, true) : hub.extensionTools(caller.id)).filter(({ tool }) => tool.offered(summaryOf(caller)))
 
   const inputOf = (tool: Tool, caller: ChatState) => (typeof tool.input === 'function' ? tool.input(hub, caller) : tool.input)
 
@@ -320,18 +322,29 @@ export function openKotharMcp(hub: Hub) {
     revoke: (token: string) => callers.delete(token),
     // The tools the chat's session is offered, as it sees them, with the extension each is from (none: Kothar's own).
     // Old names (TOOL_ALIASES) are left out: they're the same tools, offered only so older instructions still work.
-    toolsFor(chatId: string) {
+    // listing: only counting them (Settings → Tools and context), so extensions start nothing to list theirs.
+    // aliases: the old names too, as sent, since they cost context like any tool.
+    toolsFor(chatId: string, options: { listing?: boolean; aliases?: boolean } = {}) {
       const chat = hub.chats().find((c) => c.id === chatId)
       if (!chat) return []
+      const aliases = options.aliases
+        ? Object.entries(TOOL_ALIASES).flatMap(([alias, name]) => {
+            const tool = TOOLS[name]
+            if (!tool || !offers(chat, tool)) return []
+            return [{ name: alias, description: `The old name of ${name}, which works the same. Use ${name}.`, schema: z.toJSONSchema(inputOf(tool, chat)) }]
+          })
+        : []
       return [
         ...Object.entries(TOOLS)
           .filter(([, tool]) => offers(chat, tool))
           .map(([name, tool]) => ({ name, description: tool.description, schema: z.toJSONSchema(inputOf(tool, chat)) })),
-        ...extensionToolsFor(chat).map(({ tool, extension }) => ({
+        ...aliases,
+        ...extensionToolsFor(chat, options.listing === true).map(({ tool, extension }) => ({
           name: tool.name,
           description: tool.description,
           schema: tool.inputSchema,
           ...(extension && { extension }),
+          ...(tool.group && { group: tool.group }),
         })),
       ]
     },

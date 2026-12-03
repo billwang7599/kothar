@@ -826,6 +826,8 @@ function reduceAll(state: State, action: Action): State {
     // Kept by Import from your setup (import-projects.tsx).
     case 'projects.suggested':
     case 'setup.imported':
+    // Kept by Settings → Tools and context (tool-cost.tsx), which asks for it.
+    case 'toolCost':
     case 'context.reply':
     case 'toolFrame':
     case 'toolFrame.reply':

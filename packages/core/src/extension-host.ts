@@ -231,12 +231,14 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
   }
 
   // The extension's tools for a chat: its fixed ones, then those it makes for the chat (toolsFor). A toolsFor that
-  // throws shows its error and adds none.
-  const toolsOf = (extension: Extension, chat: C): ExtensionTool[] => {
+  // throws shows its error and adds none. listing: only counting them (Extension.toolsFor), no session starting.
+  const toolsOf = (extension: Extension, chat: C, listing = false): ExtensionTool[] => {
     const fixed = extension.tools ?? []
     if (!extension.toolsFor) return fixed
     try {
-      const made = extension.toolsFor(summaryOf(chat.info), contextOf(extension))
+      const made = listing
+        ? extension.toolsFor(summaryOf(chat.info), contextOf(extension), { listing: true })
+        : extension.toolsFor(summaryOf(chat.info), contextOf(extension))
       if (!Array.isArray(made)) throw new Error('toolsFor must return a list of tools')
       return [...fixed, ...made]
     } catch (error) {

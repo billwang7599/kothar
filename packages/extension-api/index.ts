@@ -825,6 +825,9 @@ export type ExtensionTool = {
   result?: 'mcp'
   // A page shown under the call's row in the chat, such as an MCP App's: see ToolFrameSource.
   frame?: ToolFrameSource
+  // Where Settings → Tools and context lists it, under the extension: such as the MCP server it's relayed from. None:
+  // straight under the extension.
+  group?: string
 }
 
 // How a tool's call gets a page under its row in the chat: render runs once run has returned (not for an MCP result
@@ -1601,8 +1604,12 @@ export type Extension = {
   tools?: ExtensionTool[]
   // More tools, made for each chat as its session lists them (each turn's session asks once, as it starts), such as
   // tools relayed from another MCP server. Keep it quick and synchronous; an error shows and offers none. offered still
-  // counts. host.callTool reaches them too.
-  toolsFor?(caller: ChatSummary, context: ExtensionContext): ExtensionTool[]
+  // counts. host.callTool reaches them too. listing: Kothar is only counting the tools (Settings → Tools and context),
+  // no session is starting, so start nothing (no server, no download) just to list them.
+  toolsFor?(caller: ChatSummary, context: ExtensionContext, options?: { listing?: boolean }): ExtensionTool[]
+  // While listing (above): what toolsFor will add tools from once it has them, but hasn't listed yet, such as an MCP
+  // server that hasn't started. Settings shows each name as "not counted yet".
+  toolsPending?(caller: ChatSummary, context: ExtensionContext): string[]
   mcpServers?(session: ExtensionSession): McpServer[]
   // Text for every session's instructions, after where the chat may write and before its memory. Return nothing to add
   // none. Extensions are joined in load order.

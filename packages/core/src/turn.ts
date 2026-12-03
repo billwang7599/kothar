@@ -135,7 +135,7 @@ export type TurnDeps = {
 
   // What a session is told
   viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => string
-  instructionPartsOf: (chat: Chat, zoomable: boolean) => SessionParts
+  instructionPartsOf: (chat: Chat, zoomable: boolean, listing?: boolean) => SessionParts
   // What a turn's session was sent, or a message steered into it, for extensions that watch (onTurnSent).
   turnSent?: (chat: Chat, sent: SentInput) => void
   // What Kothar and extensions do on their own (activity.ts): permission answers, how extensions changed a turn.
@@ -819,8 +819,8 @@ export function openTurns(deps: TurnDeps) {
   }
 
   // What the session is told, and the folders it reaches.
-  const planSession = (chat: Chat, workDir: string, zoomable: boolean, editAnywhere: boolean) => {
-    const parts = deps.instructionPartsOf(chat, zoomable)
+  const planSession = (chat: Chat, workDir: string, zoomable: boolean, editAnywhere: boolean, listing = false) => {
+    const parts = listing ? deps.instructionPartsOf(chat, zoomable, true) : deps.instructionPartsOf(chat, zoomable)
     const { items } = parts
     const readFiles = items.flatMap((item) => (item.binary ? [item.path] : []))
     const attachmentsDir = attachmentsDirOf(chat)
@@ -1361,7 +1361,30 @@ export function openTurns(deps: TurnDeps) {
     return events.askQuestions(questions)
   }
 
+  // The instructions the chat's next session would get, in labelled parts, without starting anything (Settings → Tools
+  // and context): as a turn joins them, with each git folder's worktree as saved, or where it would be made.
+  const previewSections = (chat: Chat) => {
+    let workDir: string
+    try {
+      workDir = workDirOf(chat)
+    } catch {
+      // No work folder chosen yet: counted at where it would be named.
+      workDir = join('work', chat.info.id)
+    }
+    const zoomable = takesMcp(chat.info.engine)
+    const plan = planSession(chat, workDir, zoomable, editsAnywhere(...switchesOf(chat)), true)
+    const saved = chainOf(chat)[0]?.info.worktrees ?? {}
+    const checkouts = plan.repos.map((folder): Checkout => ({
+      folder,
+      worktree: saved[folder] ?? { path: join(workDir, basename(folder)), branch: `kothar/${basename(folder)}` },
+      writable: [],
+      readOnly: [],
+    }))
+    return sessionPlaceOf(plan, checkouts).sections
+  }
+
   return {
+    previewSections,
     // The SSH server a pending request's card offers to always allow, if any.
     sshHostAsked: (chat: Chat, requestId: string) =>
       chat.pendingRequests.get(requestId) === 'permission' ? sshHostsAsked.get(requestId) : undefined,
