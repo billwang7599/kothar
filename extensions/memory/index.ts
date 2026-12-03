@@ -75,7 +75,7 @@ export const PROMPTS = [
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
-  { id: 'parent-zoom', label: 'Reading the lead’s memory (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'parent-zoom', label: 'Reading the memory of the chat that started it (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'learned-pin', label: 'When to pin (Pinned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'learned-notice',
@@ -452,7 +452,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         description:
           'Messages you pin, and rules and facts the agent pins, such as "always run the tests", sent to every session ' +
           'right after its AGENTS.md, so they last after old messages are summarized. This is the default for each ' +
-          'chat; switch one chat in its Context tab. Subagents take their lead’s.',
+          'chat; switch one chat in its Context tab. Subagents take the setting of the chat that started them.',
         type: 'boolean',
         default: true,
       },

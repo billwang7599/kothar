@@ -245,7 +245,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
               detail: isOff ? 'Off' : `${clients!.tools(server.id).length} tools`,
               hint: lead
                 ? whyHint(server, !isOff)
-                : `Follows its space: the lead chat's MCP tab turns servers on and off for the whole space. This switch is for this subagent alone.`,
+                : `Follows its space: the space's own MCP tab turns servers on and off for the whole space. This switch is for this subagent alone.`,
               ...(broken && { description: problemOf(status) }),
               ...(broken
                 ? { link: { text: 'Fix in Settings', url: SETTINGS_LINK } }
@@ -274,7 +274,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     description:
       "The user's MCP servers in this space. action 'list': each server, whether it's on in this space, and its tool count. " +
       "action 'set' with server (an id from list) and on (true or false): turns it on or off for this whole space, from the " +
-      'next message. Turning one on asks the user first. Only a space\'s lead chat can change them.',
+      'next message. Turning one on asks the user first. Only the space\'s own chat can change them, not a subagent.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -301,7 +301,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         return `${lines.join('\n')}\nChanges count from the next message.`
       }
       if (input.action !== 'set') throw new Error("action must be 'list' or 'set'")
-      if (caller.parentId) throw new Error("A subagent can't change its space's MCP servers. Ask your lead chat, or the user, to change them in the space's MCP tab.")
+      if (caller.parentId) throw new Error("A subagent can't change its space's MCP servers. Ask the chat that started you, or the user, to change them in the space's MCP tab.")
       if (spaceId === undefined) throw new Error('This chat is in no space')
       const server = store.server(String(input.server ?? ''))
       if (!server) throw new Error(`No MCP server with the id ${JSON.stringify(input.server ?? '')}; call list for the ids`)

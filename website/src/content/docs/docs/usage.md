@@ -29,7 +29,7 @@ as a guide.
 ## Where it's kept
 
 Each chat keeps its usage in its own `usage.jsonl`, apart from its log. Forgetting or deleting messages doesn't remove
-what they cost, and memory never sees these numbers. When a subagent is removed, its usage moves to its lead, so the
+what they cost, and memory never sees these numbers. When a subagent is removed, its usage moves to the chat that started it, so the
 space's total stays right. Deleting a space deletes its usage.
 
 ## Build on it
