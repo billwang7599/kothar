@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import type { LimitReached, Extension, ExtensionChat, ExtensionHost, ExtensionSession } from '@kothar/extension-api'
+import type { ChatDetail, LimitReached, Extension, ExtensionChat, ExtensionHost, ExtensionSession } from '@kothar/extension-api'
 import { Readable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, FAKE_DEFAULTS, FAKE_MODELS, FAKE_THINKING, type FakeStep } from './adapters/fake.ts'
@@ -4973,5 +4973,65 @@ describe('usage limits', () => {
     expect(t.calls[1]!.prompt).toMatch(/Work[\s\S]*From Kothar:\n\nCarry on$/)
     expect(t.calls[1]!.prompt).not.toContain('New message from the user')
     expect(t.calls[2]!.prompt).toContain('New message from the user:\n\nAnd then this')
+  })
+
+  describe('host.skipEngine', () => {
+    // alpha runs out of usage; beta replies. The watcher skips the used-up engine until an hour from now and carries on.
+    function setupEngines() {
+      const alpha = recording({ ...createFakeAdapter(limitedScript, 0), id: 'alpha' })
+      const beta = recording({ ...createFakeAdapter(textScript, 0), id: 'beta' })
+      const seen: { limit: LimitReached; detail?: ChatDetail }[] = []
+      const watcher: Extension = {
+        id: 'watcher',
+        name: 'Watcher',
+        description: '',
+        enabledByDefault: true,
+        onLimitReached(limit, { host }) {
+          host.skipEngine!(limit.engine, new Date(Date.now() + 60 * 60_000).toISOString())
+          seen.push({ limit, detail: host.chat(limit.chat.id) })
+          if (seen.length === 1) host.continue(limit.chat.id, 'Carry on')
+        },
+      }
+      const t = open(tempDir(), [alpha.adapter, beta.adapter], 'alpha', TEST_STOP_GRACE_MS, ['alpha', 'beta'], [mainExtension, watcher])
+      return { ...t, alpha: alpha.calls, beta: beta.calls, seen }
+    }
+
+    it('carries the turn on on the next row of the list on another engine, and moves the chat there', async () => {
+      const t = setupEngines()
+      await t.core.refreshEngines()
+      t.handle({
+        type: 'models.setList',
+        role: 'chat',
+        models: [
+          { engine: 'alpha', model: otherModel, thinking: 'high' },
+          { engine: 'beta', model: otherModel, thinking: 'high' },
+        ],
+      })
+      const chat = createChat(t)
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => t.beta.length === 1 && statusOf(t.core, chat.id) === 'idle')
+      expect(t.seen[0]!.limit.engine).toBe('alpha')
+      expect(t.seen[0]!.detail).toMatchObject({ engine: 'beta', model: otherModel })
+      expect(t.seen[0]!.detail?.runEngine).toBeUndefined()
+      expect(t.beta[0]!.prompt).toMatch(/From Kothar:\n\nCarry on$/)
+      expect(chatOf(t.core, chat.id)).toMatchObject({ engine: 'beta', run: { engine: 'beta', model: otherModel } })
+      expect(entriesOf(t.core, chat.id).flatMap((e) => (e.type === 'text.completed' ? [e.text] : []))).toEqual(['Work', 'Hello'])
+    })
+
+    it('runs a chat’s own pick on a skipped engine on its list for now, keeps the pick, and reports limits on the engine that ran', async () => {
+      const t = setupEngines()
+      await t.core.refreshEngines()
+      t.handle({ type: 'models.setList', role: 'chat', models: [{ engine: 'beta', model: otherModel, thinking: 'high' }] })
+      const chat = createChat(t)
+      t.handle({ type: 'chat.setModel', chatId: chat.id, engine: 'alpha', model: otherModel })
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => t.beta.length === 1 && statusOf(t.core, chat.id) === 'idle')
+      expect(t.seen[0]!.detail).toMatchObject({ engine: 'alpha', runEngine: 'beta', model: otherModel })
+      expect(chatOf(t.core, chat.id)).toMatchObject({ engine: 'alpha', model: otherModel, run: { engine: 'beta' } })
+      // While the skip lasts, the next message goes to the list too.
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Again' })
+      await until(() => t.beta.length === 2 && statusOf(t.core, chat.id) === 'idle')
+      expect(t.alpha).toHaveLength(1)
+    })
   })
 })

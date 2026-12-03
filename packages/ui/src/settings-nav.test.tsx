@@ -66,7 +66,7 @@ const git: ExtensionInfo = {
 const plain: ExtensionInfo = { id: 'pins', name: 'Pins', description: 'Pins messages.', enabled: true, settings: [], values: {} }
 const rotation: ExtensionInfo = {
   id: 'account-rotation',
-  name: 'Account rotation',
+  name: 'Usage limits',
   description: 'Switches accounts at a usage limit.',
   enabled: false,
   settings: [{ key: 'order', label: 'Accounts to rotate through', type: 'text', default: '' }],
@@ -242,12 +242,12 @@ test('subagent models show in Agents', () => {
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 
-test('Engines › Accounts says whether Account rotation is on, with its Options…', () => {
+test('Engines › Accounts says whether Usage limits is on, with its Options…', () => {
   render('engines')
   const row = document.getElementById('setting-account-rotation')!
   expect(row.textContent).toContain('Off.')
-  click(row.querySelector('[aria-label="Account rotation options"]'))
-  expect(heading()).toBe('Account rotation')
+  click(row.querySelector('[aria-label="Usage limits options"]'))
+  expect(heading()).toBe('Usage limits')
 })
 
 test('the Get started row shows only until first run is done', () => {

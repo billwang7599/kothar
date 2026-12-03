@@ -124,9 +124,11 @@ export type ChatSummary = { id: string; name: string; engine: string; parentId?:
 
 // What an extension can know about any chat. A space is a top-level chat; extension is set on an extension's own chat
 // (Home). model: the model its next message runs on, as Kothar picks it (the chat's own pick, its setup's, or its model
-// list's), in the engine's own id; absent when nothing can run on its engine.
+// list's), in the engine's own id; absent when nothing can run. runEngine: the engine that model is on, when it isn't
+// engine (a busy chat whose list moved, or one whose own pick is on an engine skipped for now, host.skipEngine).
 export type ChatDetail = ChatSummary & {
   model?: string
+  runEngine?: string
   status: ChatStatus
   archived: boolean
   // The extension whose own chat this is (Home's is 'home'). It says who owns the chat, not what the chat can do:
@@ -449,6 +451,12 @@ export type ExtensionHost = {
   accounts(engine: string): ExtensionAccounts | undefined
   // Makes the account the engine's active one, for every chat. Turns already running keep theirs.
   useAccount(engine: string, accountId: string): void
+  // Passes over the engine in model choice until `until` (ISO), for every chat, such as one whose every account hit its
+  // usage limit: a chat runs on the first row of its model list (Settings → Models) on another engine that can run, and
+  // its own pick on this engine waits until then. Idle chats move at once and come back when it's over; turns already
+  // running keep theirs. A chat with nothing else that can run stays on the engine. A time already past ends the skip.
+  // Optional: hosts before it don't have it.
+  skipEngine?(engine: string, until: string): void
   // Sends the chat's last message again, ahead of anything queued.
   retry(chatId: string): void
   // Carries on the chat's last turn with a prompt from Kothar, as a turn of its own: the agent sees the turn so far
@@ -1691,7 +1699,7 @@ export type ExtensionUse =
   | 'readChats'
   // send, report, createChat, retry, continue, interrupt, addContextFile; and modelRoles
   | 'sendMessages'
-  // accounts, useAccount
+  // accounts, useAccount, skipEngine
   | 'accounts'
   // run, spawn, openTerminal, reveal, openInEditor; and Node's child_process, worker_threads and cluster
   | 'run'

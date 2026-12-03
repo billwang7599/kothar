@@ -29,7 +29,7 @@ On and off apply from the next message.
 | **Reconnect** | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
 | **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. Type `/` at the start of a message to hand the agent one yourself. |
 | **Second opinion** | Off | A reviewer on a different engine checks a finished change or answer and reports back like any subagent. See [Second opinion](#second-opinion). |
-| **Account rotation** | Off | When a turn hits its account's usage limit, switches to the next saved account and carries on. |
+| **Usage limits** | Off | When a turn hits its usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on. |
 
 ### Second opinion
 

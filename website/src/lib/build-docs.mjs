@@ -25,7 +25,7 @@ export const DESCRIPTIONS = {
   'anatomy.md':
     'The parts of a community extension - manifest.json, main.mjs and the extension object - and how Kothar loads them.',
   'examples.md':
-    'Four built-in extensions, from a one-hook extension to a relay - Home, Processes, Account rotation and Browser.',
+    'Four built-in extensions, from a one-hook extension to a relay - Home, Processes, Usage limits and Browser.',
   'working-together.md':
     "How the agent combines your extension's tools with Kothar's and other extensions', and how to write tools it can combine.",
   'publishing.md': 'Publish an extension from your own GitHub repo, list it in the Marketplace, and ship updates.',

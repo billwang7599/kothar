@@ -25,8 +25,9 @@ export type Chat = {
   // Steers the user took back during the running turn, by id: logged after all if the engine says the turn took one in.
   takenBack?: Map<string, QueuedMessage>
   turns: number
-  // The account and model the running turn started on, and the limit it ran into, if any.
+  // The account, engine and model the running turn started on, and the limit it ran into, if any.
   account?: string
+  runEngine?: string
   runModel?: string
   // The id the Inspector knows the running turn's session by (SentTurn.turn), for messages steered into it.
   sentTurn?: string

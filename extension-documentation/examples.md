@@ -81,11 +81,11 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
 **The pattern:** keep state in the extension (a map by space id), let tools and the panel read the same state, and call
 `refresh` when it changes.
 
-## Account rotation: one hook
+## Usage limits: one hook
 
 [Source](https://github.com/billwang7599/kothar/blob/main/extensions/account-rotation/index.ts)
 
-Account rotation switches to the next saved account when a turn hits its usage limit. Its Settings page
+Usage limits switches to the next saved account when a turn hits its usage limit. Its Settings page
 (`settingsView`) lists `host.accounts` for each engine, and keeps which ones are on and their order in
 `host.storage`. The work is one hook, `onLimitReached`:
 
@@ -99,6 +99,12 @@ Account rotation switches to the next saved account when a turn hits its usage l
 3. If the turn hadn't produced anything yet (`limit.output` is `false`), `host.retry` sends the message again.
    Otherwise `host.continue` carries on the turn, with a prompt that tells the agent not to redo finished work.
 4. `host.note` tells you what happened.
+5. When no account is left (or the engine keeps none), and its one setting `nextModel` is on, it calls
+   `host.skipEngine(limit.engine, until)` with the first reset time. Kothar then runs the chat on the next model in
+   its list on another engine; `host.chat(id)` shows where (`runEngine ?? engine`, and `model`). If that's still the
+   same engine, nothing else could run, and it leaves the limit to show.
+
+The sample below keeps to step 1–4.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

@@ -1,13 +1,13 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
-import type { CoreMessage, SessionOptions } from '@kothar/core/shared'
+import type { Adapter, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import type { ExtensionAction } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import rotation, { CONTINUE_PROMPT, createAccountRotation, providerOf, resetText, UNKNOWN_RESET_MS } from './index.ts'
+import rotation, { CONTINUE_PROMPT, createAccountRotation, MOVED_PROMPT, providerOf, resetText, UNKNOWN_RESET_MS } from './index.ts'
 import { until } from '@kothar/core/test-wait'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -22,7 +22,7 @@ const replied: FakeStep[] = [{ type: 'text.completed', text: 'Done' }]
 // Accounts in `limited` run out of usage, resetting `resetsIn` ms from the extension's clock (undefined: the engine
 // doesn't say); the rest reply. `before` plays ahead of the limit on a limited account. settings: a settings.json to
 // start from.
-async function start(names: string[], before: FakeStep[] = [], settings?: object) {
+async function start(names: string[], before: FakeStep[] = [], settings?: object, more: Adapter[] = []) {
   const clock = { now: Date.parse('2026-11-08T09:00:00Z') }
   const limited = new Map<string, number | undefined>()
   const accountOf = (options: SessionOptions) => (options.accountDir ? basename(options.accountDir) : 'default')
@@ -49,7 +49,7 @@ async function start(names: string[], before: FakeStep[] = [], settings?: object
       return { ...session, prompt: (text, images) => (prompts.push(text), session.prompt(text, images)) }
     },
   }
-  const kothar = await startCore({ env, adapters: [fake], extensions: [extension], machine: sandboxingMachine })
+  const kothar = await startCore({ env, adapters: [fake, ...more], extensions: [extension], machine: sandboxingMachine })
   cleanups.push(async () => {
     await kothar.close(true)
     rmSync(garage, { recursive: true, force: true })
@@ -84,12 +84,13 @@ async function start(names: string[], before: FakeStep[] = [], settings?: object
       if (e.type === 'user.message') return [`> ${e.text}`]
       return e.type === 'extension.note' || e.type === 'text.completed' ? [e.text] : []
     })
-  return { clock, limited, used, handle, send, shown, active, prompts, chat, chatId, page, act, garage }
+  return { clock, limited, used, handle, send, shown, active, prompts, chat, chatId, page, act, garage, core }
 }
 
 it('is off by default, with a page of saved accounts in place of a box of typed names', () => {
   expect(rotation.enabledByDefault).toBe(false)
-  expect(rotation.settings ?? []).toEqual([])
+  // One switch: whether to move on to another engine once every account is used up, on unless turned off.
+  expect(rotation.settings).toEqual([expect.objectContaining({ key: 'nextModel', type: 'boolean', default: true })])
   expect(rotation.settingsView).toBeDefined()
 })
 
@@ -360,4 +361,114 @@ it('reads a provider only from a provider/model id that a saved account signs in
   expect(providerOf('openai/gpt-5.6', accounts)).toBeUndefined()
   expect(providerOf('claude-sonnet-5-5', accounts)).toBeUndefined()
   expect(providerOf(undefined, accounts)).toBeUndefined()
+})
+
+describe('at the end of the accounts, the next model in the list', () => {
+  // A second engine, "beta", that replies (or runs out too, with betaLimited), recording what it was prompted with.
+  async function startTwo(names: string[], { before = [] as FakeStep[], list = [] as string[], resetsIn = HOUR } = {}) {
+    const beta = { limited: false, prompts: [] as string[] }
+    const betaScript = (): FakeStep[] =>
+      beta.limited ? [{ type: 'limit.reached', message: 'Beta out of usage' }, ...replied] : [{ type: 'text.completed', text: 'Beta reply' }]
+    const base = createFakeAdapter(betaScript, 0)
+    const betaAdapter: Adapter = {
+      ...base,
+      id: 'beta',
+      name: 'Beta',
+      start(machine, options, emit) {
+        const session = base.start(machine, options, emit)
+        return { ...session, prompt: (text, images) => (beta.prompts.push(text), session.prompt(text, images)) }
+      },
+    }
+    const t = await start(names, before, undefined, [betaAdapter])
+    // The core and the extension share the real clock here, so skip times mean the same to both.
+    t.clock.now = Date.now()
+    for (const name of names) t.limited.set(name, resetsIn)
+    t.limited.set('default', resetsIn)
+    t.handle({ type: 'engine.setEnabled', engine: 'beta', enabled: true })
+    await t.core.refreshEngines()
+    const rows = (list.length ? list : ['fake:fake-large', 'beta:fake-small']).map((row) => {
+      const [engine, model] = row.split(':')
+      return { engine: engine!, model: model!, thinking: 'high' as const }
+    })
+    t.handle({ type: 'models.setList', role: 'chat', models: rows })
+    const runsOn = () => t.chat().run?.engine
+    return { ...t, beta, runsOn }
+  }
+
+  it('switches accounts first and stays on the engine while one is free', async () => {
+    const t = await startTwo(['first', 'second'])
+    t.limited.delete('second')
+    const entries = await t.send('Hello')
+    expect(t.shown(entries).join('\n')).toMatch(/switched to second/)
+    expect(t.beta.prompts).toEqual([])
+    expect(t.runsOn()).toBe('fake')
+  })
+
+  it('moves to the next row on another engine once every account is used up, and continues there', async () => {
+    const t = await startTwo(['first', 'second'], { before: [{ type: 'text.completed', text: 'Half done' }] })
+    const entries = await t.send('Hello')
+    const shown = t.shown(entries)
+    expect(shown.find((line) => line.includes('moved to'))).toMatch(/^fake hit its usage limit, moved to beta · fake-small until .+ and continued$/)
+    expect(t.beta.prompts.at(-1)).toContain(MOVED_PROMPT)
+    expect(shown.at(-1)).toBe('Beta reply')
+    // The chat now runs on beta, which is what its model chip shows.
+    expect(t.chat().engine).toBe('beta')
+    expect(t.runsOn()).toBe('beta')
+    // And the next message goes there too, while the limit lasts.
+    await t.send('Again')
+    expect(t.beta.prompts).toHaveLength(2)
+  })
+
+  it('sends the message again on the new engine when nothing had run yet', async () => {
+    const t = await startTwo([])
+    const entries = await t.send('Hello')
+    expect(t.shown(entries)).toEqual(['> Hello', expect.stringMatching(/^fake hit its usage limit, moved to beta · fake-small until /), '> Hello', 'Beta reply'])
+    expect(t.beta.prompts.at(-1)).not.toContain(MOVED_PROMPT)
+  })
+
+  it('passes over the other rows on the used-up engine', async () => {
+    const t = await startTwo(['first'], { list: ['fake:fake-large', 'fake:fake-small', 'beta:fake-large'] })
+    const entries = await t.send('Hello')
+    expect(t.shown(entries).join('\n')).toMatch(/moved to beta · fake-large/)
+    expect(t.used).toEqual(['default', 'first'])
+  })
+
+  it('goes back to the first row once the limit resets', async () => {
+    const t = await startTwo(['first'], { resetsIn: 300 })
+    await t.send('Hello')
+    expect(t.runsOn()).toBe('beta')
+    t.limited.clear()
+    // The chat moves back by itself, so its model chip shows the first row again before anything is sent.
+    await until(() => t.chat().engine === 'fake', { timeoutMs: 3000 })
+    expect(t.runsOn()).toBe('fake')
+    const entries = await t.send('Again')
+    expect(t.shown(entries).at(-1)).toBe('Done')
+  })
+
+  it('shows the limit as today when no other engine can run', async () => {
+    const t = await startTwo(['first'])
+    t.beta.limited = true
+    t.handle({ type: 'models.setList', role: 'chat', models: [{ engine: 'fake', model: 'fake-large', thinking: 'high' }] })
+    const entries = await t.send('Hello')
+    expect(t.shown(entries).at(-1)).toMatch(/^Every account in the rotation has hit its usage limit. The first resets at /)
+    expect(t.beta.prompts).toEqual([])
+    expect(t.runsOn()).toBe('fake')
+  })
+
+  it('stays put with the switch off', async () => {
+    const t = await startTwo(['first'])
+    t.handle({ type: 'extension.setValue', extensionId: 'account-rotation', key: 'nextModel', value: false })
+    const entries = await t.send('Hello')
+    expect(t.shown(entries).at(-1)).toMatch(/^Every account in the rotation has hit its usage limit/)
+    expect(t.beta.prompts).toEqual([])
+    expect(t.runsOn()).toBe('fake')
+  })
+
+  it('keeps a chat’s own pick on the used-up engine for after the reset', async () => {
+    const t = await startTwo(['first'])
+    t.handle({ type: 'chat.setModel', chatId: t.chatId, engine: 'fake', model: 'fake-small' })
+    const entries = await t.send('Hello')
+    expect(t.shown(entries).join('\n')).toMatch(/moved to beta · fake-small/)
+    expect(t.chat()).toMatchObject({ engine: 'fake', model: 'fake-small', run: { engine: 'beta', model: 'fake-small' } })
+  })
 })

@@ -300,7 +300,7 @@ function assembleCore(options: {
   // Model roles: Kothar's own and the ones extensions declare (Extension.modelRoles).
   const modelRoles = openModelRoles(extensions, isOn)
   for (const [id, problem] of modelRoles.problems) console.error(`Extension ${id}: ${problem}`)
-  const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles })
+  const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles, now: () => now().getTime() })
   const offersModel = (engine: string, model?: string) => detected.get(engine)?.models?.some((m) => m.id === model) === true
   const checkEnabled = (engine: string) => {
     if (!isEnabled(engine)) throw new Error(`Engine "${engine}" is off. Turn it on in Settings.`)
@@ -366,6 +366,20 @@ function assembleCore(options: {
   const chats = new Map<string, Chat>()
   let quitting = false
   let mcpUrl: string | undefined
+  // An engine skipped in model choice until a time (host.skipEngine): chats move off it now, and back once it's over.
+  const skipTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const skipEngine = (engine: string, until: number) => {
+    models.skip(engine, until)
+    clearTimeout(skipTimers.get(engine))
+    skipTimers.delete(engine)
+    const left = until - now().getTime()
+    if (left > 0) {
+      const timer = setTimeout(() => (skipTimers.delete(engine), followModels()), Math.min(left + 50, 2 ** 31 - 1))
+      timer.unref?.()
+      skipTimers.set(engine, timer)
+    }
+    followModels()
+  }
   // See models.ts followModels.
   const followModels = () =>
     followChatModels(chats.values(), {
@@ -612,14 +626,15 @@ function assembleCore(options: {
     ...[...chats.values()].filter((c) => c.info.parentId === chat.info.id).flatMap(familyOf),
   ]
 
-  // model: what its next message runs on, as model choice works it out (models.runOf), while that's on its engine.
-  // A chat busy with a turn when its model list moves to another engine stays on its engine until its next message
-  // starts (send), so for that while model is left out rather than given next to an engine it doesn't run on.
+  // model: what its next message runs on, as model choice works it out (models.runOf), with runEngine when that's not
+  // its engine: a chat busy with a turn when its model list moves stays on its engine until its next message starts
+  // (send), and a chat's own pick on a skipped engine (host.skipEngine) runs on its list meanwhile.
   const detailOf = (chat: Chat): ChatDetail => {
     const run = models.runOf(choosesOf(chat))
     return {
       ...summaryOf(chat.info),
-      ...(run && run.engine === chat.info.engine && { model: run.model }),
+      ...(run && { model: run.model }),
+      ...(run && run.engine !== chat.info.engine && { runEngine: run.engine }),
       status: chat.status,
       archived: chat.info.archived,
       ...(chat.info.extension && { extension: chat.info.extension }),
@@ -916,6 +931,7 @@ function assembleCore(options: {
     addContextFile: (chat, path) => addContext(chat, 'files', path),
     addInstruction: (chat, text) => addInstruction(chat, text),
     accounts,
+    skipEngine,
     run: () => runFor(),
     complete: completeFor,
     usage: chatUsage,

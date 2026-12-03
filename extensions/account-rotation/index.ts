@@ -1,11 +1,17 @@
 import type { Extension, ExtensionAccount, ExtensionHost } from '@kothar/extension-api'
-import { adoptNames, readRotation, ringFor, rotationAction, rotationView } from './rotation.ts'
+import { adoptNames, engineName, readRotation, ringFor, rotationAction, rotationView } from './rotation.ts'
 
 // Sent when the turn had already done some of the work, so the new account picks up instead of starting over.
 export const CONTINUE_PROMPT =
   'Your previous turn stopped because the account hit its usage limit, and Kothar switched accounts. Check what ' +
   'you already finished (files, commands, replies above) and continue the task from where you left off. Don’t redo ' +
   'finished work.'
+
+// Sent when the turn carries on on another engine, its own being used up.
+export const MOVED_PROMPT =
+  'Your previous turn stopped because its engine hit its usage limit, and Kothar moved this chat to another model. ' +
+  'Check what you already finished (files, commands, replies above) and continue the task from where you left off. ' +
+  'Don’t redo finished work.'
 
 // One of this extension's prompts as the user left it in Settings (host.prompt), else its default, as with a host
 // that has no prompts (a test's).
@@ -42,13 +48,30 @@ export function createAccountRotation(now = () => Date.now()): Extension {
   }
 
   return {
+    // The id stays from when it only rotated accounts, so saved settings keep working.
     id: 'account-rotation',
-    name: 'Account rotation',
+    name: 'Usage limits',
     description:
-      'When a turn hits its account’s usage limit, switch the engine to the next saved account and carry on: the ' +
-      'agent continues from where it stopped, or gets the message again if it hadn’t started. Accounts that hit their limit are skipped until it resets. The switch is for every chat.',
+      'When a turn hits its usage limit, carry on instead of stopping: first on the engine’s next saved account, then, ' +
+      'once every account is used up, on the next model in the chat’s list in Settings → Engines → Models that runs on another ' +
+      'engine. The agent continues from where it stopped, or gets the message again if it hadn’t started. What hit its ' +
+      'limit is skipped until it resets, for every chat.',
     enabledByDefault: false,
-    prompts: [{ id: 'continue', label: 'Sent to carry on after switching accounts', text: CONTINUE_PROMPT, where: 'message' }],
+    settings: [
+      {
+        key: 'nextModel',
+        type: 'boolean',
+        label: 'Then move to the next model in the list',
+        description:
+          'When every account on an engine is used up, run on the next model in the chat’s list (Settings → Engines → Models) on ' +
+          'another engine until the limit resets, then go back.',
+        default: true,
+      },
+    ],
+    prompts: [
+      { id: 'continue', label: 'Sent to carry on after switching accounts', text: CONTINUE_PROMPT, where: 'message' },
+      { id: 'moved', label: 'Sent to carry on after moving to another engine', text: MOVED_PROMPT, where: 'message' },
+    ],
     settingsVersion: 1,
     migrateSettings(saved) {
       if (typeof saved.accounts === 'string') typedNames = saved.accounts
@@ -62,15 +85,36 @@ export function createAccountRotation(now = () => Date.now()): Extension {
       render: ({ host }) => (adopt(host), rotationView(host)),
       onAction: (action, { host }) => (adopt(host), rotationAction(host, action)),
     },
-    onLimitReached({ account: limitedId, ...limit }, { host }) {
+    onLimitReached({ account: limitedId, ...limit }, { host, values }) {
       adopt(host)
-      const saved = host.accounts(limit.engine)
-      if (!saved || limitedId === undefined) return
-      // Narrowed for the closures below.
-      const account = limitedId
       const at = now()
       const resets = limit.resetsAt ? Date.parse(limit.resetsAt) : NaN
-      limitedUntil.set(keyOf(limit.engine, account), Number.isFinite(resets) ? resets : at + UNKNOWN_RESET_MS)
+      const resetAt = Number.isFinite(resets) ? resets : at + UNKNOWN_RESET_MS
+      const chatId = limit.chat.id
+      // Every account is used up (or the engine keeps none): carry on on another engine in the chat's model list, if
+      // the switch is on and one can run. False leaves the chat as it is, so the limit shows.
+      const moveOn = (until: number) => {
+        if (values.nextModel === false || typeof host.skipEngine !== 'function') return false
+        host.skipEngine(limit.engine, new Date(until).toISOString())
+        const chat = host.chat(chatId)
+        const on = chat && (chat.runEngine ?? chat.engine)
+        if (!chat || on === limit.engine) return false
+        const to = `${engineName(on!)}${chat.model ? ` · ${chat.model}` : ''}`
+        const moved = `${engineName(limit.engine)} hit its usage limit, moved to ${to} until ${resetText(until, at)}`
+        if (!limit.output) {
+          host.note(chatId, moved)
+          host.retry(chatId)
+        } else {
+          host.note(chatId, `${moved} and continued`)
+          host.continue(chatId, promptOf(host, 'moved', MOVED_PROMPT))
+        }
+        return true
+      }
+      const saved = host.accounts(limit.engine)
+      if (!saved || limitedId === undefined) return void moveOn(resetAt)
+      // Narrowed for the closures below.
+      const account = limitedId
+      limitedUntil.set(keyOf(limit.engine, account), resetAt)
       const until = (account: ExtensionAccount) => limitedUntil.get(keyOf(limit.engine, account.id)) ?? 0
       const free = (account: ExtensionAccount) => until(account) <= at
       const nameOf = (id: string) => saved.accounts.find((a) => a.id === id)?.name ?? id
@@ -82,7 +126,6 @@ export function createAccountRotation(now = () => Date.now()): Extension {
       const provider = saved.accounts.find((a) => a.id === account)?.provider ?? providerOf(model, saved.accounts)
       const runs = (a: ExtensionAccount) => a.id === account || !a.provider || a.provider === provider
       const ring = ringFor(saved.accounts, readRotation(host)[limit.engine]).filter(runs)
-      const chatId = limit.chat.id
 
       // Another chat may have switched already; then this one follows.
       const active = ring.find((a) => a.id === saved.active)
@@ -93,9 +136,10 @@ export function createAccountRotation(now = () => Date.now()): Extension {
           : ring.map((_, i) => ring[(from + 1 + i) % ring.length]!).find((a) => a.id !== account && free(a))
       if (!next) {
         const others = ring.filter((a) => a.id !== account)
+        const first = Math.min(...[account, ...others.map((a) => a.id)].map((id) => until({ id, name: id })))
+        if (moveOn(first)) return
         const limited = `${nameOf(account)} hit its usage limit`
         if (!others.length) return host.note(chatId, `${limited}, and there's no other account to switch to`)
-        const first = Math.min(...[account, ...others.map((a) => a.id)].map((id) => until({ id, name: id })))
         return host.note(
           chatId,
           `Every account in the rotation has hit its usage limit. The first resets at ${resetText(first, at)}.`,

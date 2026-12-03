@@ -21,7 +21,7 @@ on its page in Settings; switches and settings apply from the next message.
 | `reconnect` | Reconnect | When a turn ends because the connection dropped or the service was down, waits and carries the turn on | Yes |
 | `skills` | Skills | Agent Skills (a folder with a `SKILL.md`) on every engine | Yes |
 | `second-opinion` | Second opinion | A read-only reviewer on a different engine checks a finished change or answer and reports back as a subagent; its models are the Review list in Settings → Models | No |
-| `account-rotation` | Account rotation | When an account hits its usage limit, switches to the next saved account and carries on | No |
+| `account-rotation` | Usage limits | At a usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on | No |
 
 Each extension's settings, prompts and tool descriptions are listed, and editable, on its Settings page.
 

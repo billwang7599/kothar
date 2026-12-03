@@ -68,16 +68,33 @@ You can keep more than one account per engine.
    **API key**, paste the key and click **Add**. Antigravity CLI takes API keys only (**Add API key**).
 3. Pick which account is active for each engine.
 
-Saved accounts stay in Kothar's main folder. The **Account rotation** extension (off by default) switches to the next saved
-account when one hits its usage limit, and carries on the turn. Its **Options…** list each engine's saved accounts:
-switch one off to leave it out, and move them up or down to set the order they're tried in.
+Saved accounts stay in Kothar's main folder.
+
+## Usage limits
+
+The **Usage limits** extension (off by default) keeps a chat going when it hits a usage limit:
+
+1. It switches the engine to the next saved account and carries on the turn.
+2. Once every account on that engine is used up (or the engine keeps none), it moves the chat to the next model in its
+   list under **Settings → Engines → Models** that runs on another engine, and carries on there. The chat's model
+   picker shows the model it moved to.
+3. When the limit resets, chats go back to the first model in their list.
+
+The agent continues from where it stopped, or gets your message again if it hadn't started. A line in the chat says what
+happened, such as *Claude Code hit its usage limit, moved to Codex · gpt-6 until 3:00 PM and continued*. If nothing
+else can run, the limit shows as usual, with when it resets.
+
+Its **Options…** have one switch, **Then move to the next model in the list** (on), and list each engine's saved
+accounts: switch one off to leave it out, and move them up or down to set the order they're tried in. The order of
+engines is your model list; there's nothing else to set.
 
 ## Models
 
 **Settings → Engines → Models** lists your preferred models per engine, in order, for each role: chatting, subagents, and roles
 extensions add, such as Planning (Plan), Searching (Research) and Review (Second opinion, which picks the first model
 on another engine than the chat's). A chat runs its own pick, or else the first
-listed model the engine offers.
+listed model the engine offers. A list can mix engines: with [Usage limits](#usage-limits) on, a chat moves down the
+list to another engine when its own is used up.
 
 ## Engine tools
 

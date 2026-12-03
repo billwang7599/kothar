@@ -47,6 +47,7 @@ export function openModels({
   defaultEngine,
   broadcast,
   roles = CORE_ROLES,
+  now = () => Date.now(),
 }: {
   settings: ModelSettings
   save: () => void
@@ -56,6 +57,8 @@ export function openModels({
   broadcast: (message: CoreMessage) => void
   // Which roles exist (Kothar's own and extensions' declared ones, model-roles.ts); Kothar's own alone by default.
   roles?: Pick<ModelRoles, 'known' | 'live' | 'label'>
+  // The core's clock, in ms, for skipped engines' reset times.
+  now?: () => number
 }) {
   const engineOf = (id: string) => engines().find((e) => e.id === id)
   // Every saved list, an extension's whether it's on or not (so it's kept while it's off), and Kothar's own.
@@ -101,12 +104,28 @@ export function openModels({
    * the setup's, else the row's, else the fallback, snapped to one the model takes. Undefined when nothing can run; a
    * chat's own pick or a setup's that can't run doesn't fall back to the list.
    */
+  // Engines skipped until a time (ms), such as one whose every account is used up (skip): while skipped, a chat's own
+  // pick or its setup's on it gives way to the list, and the list's rows on it are passed over. When nothing else can
+  // run, the skip is ignored, so the chat runs as it would have and shows its engine's own error.
+  const skips = new Map<string, number>()
+  const skipped = () => {
+    const at = now()
+    for (const [engine, until] of skips) if (until <= at) skips.delete(engine)
+    return new Set(skips.keys())
+  }
+
   const runOf = (chat: Chooses): Run | undefined => {
+    const skip = skipped()
+    return (skip.size ? pick(chat, skip) : undefined) ?? pick(chat, new Set())
+  }
+
+  const pick = (chat: Chooses, skip: Set<string>): Run | undefined => {
     const list = listOf(chat.role)
-    const pinned = chat.model !== undefined ? { engine: chat.engine, model: chat.model } : setupRow(chat.setup, list)
+    const own = chat.model !== undefined ? { engine: chat.engine, model: chat.model } : setupRow(chat.setup, list)
+    const pinned = own && !skip.has(own.engine) ? own : undefined
     const row = pinned
       ? { ...pinned, ...list.find((r) => r.engine === pinned.engine && r.model === pinned.model) }
-      : list.find((r) => canRun(engineOf(r.engine), r.model))
+      : list.find((r) => !skip.has(r.engine) && canRun(engineOf(r.engine), r.model))
     if (!row || !canRun(engineOf(row.engine), row.model)) return undefined
     const engine = engineOf(row.engine)
     const wanted = chat.thinking ?? chat.setup?.thinking ?? row.thinking
@@ -117,6 +136,14 @@ export function openModels({
   return {
     lists,
     runOf,
+
+    /** Skips the engine until `until` (ms) in model choice, for every chat (runOf); a time already past clears it. */
+    skip(engine: string, until: number) {
+      if (until > now()) skips.set(engine, until)
+      else skips.delete(engine)
+    },
+    /** The engines skipped now, with when each comes back (ms). */
+    skips: () => (skipped(), new Map(skips)),
 
     /** The engine a new chat sits on: the one its list (a worker's role list, else Chat's) runs first. */
     engineFor: (role?: ModelRole, setup?: SetupChoice) =>

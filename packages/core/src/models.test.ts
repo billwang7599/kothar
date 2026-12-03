@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Chat } from './chat.ts'
-import { followModels, nameModels } from './models.ts'
-import type { ChatInfo, Run } from './shared.ts'
+import { followModels, nameModels, openModels, type ModelSettings } from './models.ts'
+import type { ChatInfo, EngineInfo, Run } from './shared.ts'
 
 describe('nameModels', () => {
   it('names Claude models, drops dated snapshots and keeps each provider together, newest first', () => {
@@ -41,5 +41,44 @@ describe('followModels', () => {
     )
     expect(moved).toEqual(['follows->b'])
     expect(shown).toEqual(['pinned', 'busy'])
+  })
+})
+
+describe('skipped engines', () => {
+  const engine = (id: string): EngineInfo => ({ id, installed: true, signedIn: true, enabled: true, models: [{ id: 'm1', label: 'm1' }, { id: 'm2', label: 'm2' }] })
+  const setup = () => {
+    const clock = { now: 1_000 }
+    const settings: ModelSettings = {
+      engines: { a: true, b: true },
+      models: { chat: [{ engine: 'a', model: 'm1', thinking: 'high' }, { engine: 'a', model: 'm2', thinking: 'high' }, { engine: 'b', model: 'm2', thinking: 'high' }] },
+    }
+    const models = openModels({ settings, save: () => {}, engines: () => [engine('a'), engine('b')], defaultEngine: 'a', broadcast: () => {}, now: () => clock.now })
+    return { clock, models }
+  }
+
+  it('passes over every row on a skipped engine until its time is up, then goes back to the first', () => {
+    const { clock, models } = setup()
+    expect(models.runOf({ engine: 'a' })).toMatchObject({ engine: 'a', model: 'm1' })
+    models.skip('a', 2_000)
+    expect(models.runOf({ engine: 'a' })).toMatchObject({ engine: 'b', model: 'm2' })
+    clock.now = 2_000
+    expect(models.runOf({ engine: 'a' })).toMatchObject({ engine: 'a', model: 'm1' })
+    expect(models.skips().size).toBe(0)
+  })
+
+  it('lets a chat’s own pick on a skipped engine give way to its list, and keeps the engine when nothing else runs', () => {
+    const { models } = setup()
+    models.skip('a', 2_000)
+    expect(models.runOf({ engine: 'a', model: 'm2' })).toMatchObject({ engine: 'b', model: 'm2' })
+    models.skip('b', 2_000)
+    // Nothing else can run: the chat runs as it would have, and shows its engine's own error.
+    expect(models.runOf({ engine: 'a' })).toMatchObject({ engine: 'a', model: 'm1' })
+  })
+
+  it('ends a skip given a time already past', () => {
+    const { models } = setup()
+    models.skip('a', 2_000)
+    models.skip('a', 500)
+    expect(models.runOf({ engine: 'a' })).toMatchObject({ engine: 'a', model: 'm1' })
   })
 })
