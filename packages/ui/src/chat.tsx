@@ -17,7 +17,6 @@ import {
   type EngineInfo,
   type ModelLists,
   type PanelTab,
-  type Setup,
   type WorkFolder,
 } from '@kothar/core/shared'
 import { ContextPanel } from './context-panel.tsx'
@@ -138,7 +137,6 @@ type ChatProps = {
   terminalErrors?: State['terminalErrors']
   contextDefaults: Record<ContextSection, boolean>
   modelLists?: ModelLists
-  setups?: Setup[]
   columnPx: number
   notify: (message: string) => void
   workFolder: WorkFolder
@@ -771,7 +769,6 @@ export function Chat(props: ChatProps) {
               submit={submit}
               interrupt={interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
-              setups={chat.worker ? undefined : { list: props.setups ?? [], edit: () => openSettings('setups') }}
               permissions={{ above: line.slice(1), workFolder, manage: (profile) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`) }}
               send={send}
             />

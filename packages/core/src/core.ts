@@ -322,12 +322,9 @@ function assembleCore(options: {
       if (unknown !== undefined) throw new Error(`Unknown extension "${unknown}"`)
     },
   })
-  // A worker always uses its closest parent's setup, which is its space's: a worker can't pick one of its own, and one
-  // saved by an older Kothar is ignored. It follows the space live, from its next message.
-  const setupOf = (chat: Chat): Setup | undefined => {
-    const parent = parentOf(chat)
-    return parent ? setupOf(parent) : jobSetups.get(chat.info.setup)
-  }
+  // Setups are dropped for now (fewer things for a new user to learn): saved ones stay in <garage>/setups/ and a chat
+  // keeps the id it had, but nothing reads them, so every chat runs on its own model, thinking, profile and mode.
+  const setupOf = (_chat: Chat): Setup | undefined => undefined
   // What model choice needs about a chat: its own picks, its role and its setup's.
   const choosesOf = (chat: Chat) => ({ ...chat.info, setup: setupOf(chat) })
   // Whether an extension shapes this chat's sessions: on in Settings, and not left out by the chat's setup. An

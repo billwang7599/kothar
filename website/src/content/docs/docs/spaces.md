@@ -135,13 +135,6 @@ its size, and the composer warns when a file is over 20 MB or the files are over
 slow to send and use a lot of context if an agent reads them. With the limit above 500 MB, a file over 500 MB asks
 before it's attached. Pictures over 20 MB reach the agent as a file path rather than as a picture.
 
-## Setups
-
-A **setup** is a saved choice for a kind of job: an engine and model with its thinking level, extensions to leave out,
-and extra instructions. Make setups in **Settings → Agents → Setups** and pick one for a space from the model menu in its message
-box: its **Setup** group lists **None** and each setup, says which is in use, and ends with **Edit setups…**. Subagents
-use their space's setup, so a subagent's menu has no Setup group.
-
 ## Home
 
 **Home** is your personal assistant, pinned at the top of the sidebar. It's part of Kothar and always on.
