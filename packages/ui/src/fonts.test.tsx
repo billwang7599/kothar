@@ -3,14 +3,15 @@ import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { DEFAULT_FONTS, FONT_CHOICES, setFonts, SIZE_CHOICES, startFonts, storedFonts } from './fonts.ts'
 import { AppearancePage } from './settings/appearance.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
-import styles from './styles.css?raw'
 import appearanceSource from './settings/appearance.tsx?raw'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
 
 const html = document.documentElement
 let root: Root
