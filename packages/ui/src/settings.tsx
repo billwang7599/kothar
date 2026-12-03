@@ -1,8 +1,9 @@
 // The Settings dialog: its pages, search, and navigation. Each page's content lives in settings/.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { AnimatePresence, m } from 'motion/react'
-import { Dialog, Tabs } from 'radix-ui'
-import { Button, confirm, escapeClaimed, MOTION, Select, unsavedChanges, useEscCancels, useReturnFocus } from './controls.tsx'
+import { m } from 'motion/react'
+import { Tabs } from 'radix-ui'
+import { Button, confirm, MOTION, Select, unsavedChanges, useEscCancels } from './controls.tsx'
+import { PopupFrame } from './extension-popups.tsx'
 import { setUpDone } from './get-started.tsx'
 import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
@@ -136,7 +137,6 @@ type SettingsProps = Omit<PageProps, 'openPage'> & {
 }
 
 export function SettingsDialog({ open, page, openPage, close, ...props }: SettingsProps) {
-  const focus = useReturnFocus()
   const home = extensionPages(props.extensions, props.communityExtensions ?? false)
   const fixed: readonly Page[] = PAGES
   const nav: readonly Page[] = [...fixed.slice(0, -1), ...home.filter((p) => !p.sub), fixed[fixed.length - 1]!]
@@ -179,43 +179,22 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
     setFocusNext(optionsId(current.id.slice('extension:'.length)))
     openPage('extensions')
   }
+  const requestClose = () => {
+    const ask = unsavedChanges()
+    const shut = () => {
+      setQuery('')
+      close()
+    }
+    if (!ask) return shut()
+    void confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }).then(
+      (ok) => ok && shut(),
+    )
+  }
+  // The same window as every other popup (PopupFrame): its size, title, maximise and close.
   return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(open) => {
-        if (open) return
-        const ask = unsavedChanges()
-        const shut = () => {
-          setQuery('')
-          close()
-        }
-        if (!ask) return shut()
-        void confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }).then(
-          (ok) => ok && shut(),
-        )
-      }}
-    >
-      <AnimatePresence>
-        {open && (
-          <Dialog.Portal forceMount>
-            <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
-            </Dialog.Overlay>
-            <Dialog.Content
-              forceMount
-              asChild
-              aria-describedby={undefined}
-              onOpenAutoFocus={focus.remember}
-              onCloseAutoFocus={focus.restore}
-              onEscapeKeyDown={(e) => void escapeClaimed(e)}
-            >
-              <m.div
-                className="fixed inset-0 m-auto flex h-[min(680px,calc(100vh-32px))] w-[min(900px,calc(100vw-32px))] overflow-hidden rounded-xl border bg-bg text-text shadow-overlay"
-                {...MOTION.pop}
-              >
-                <Dialog.Title className="sr-only">Settings</Dialog.Title>
+    <PopupFrame id={open ? SETTINGS_POPUP : undefined} title="Settings" onClose={requestClose}>
                 <Tabs.Root
-                  className="flex min-w-0 flex-1 max-[600px]:flex-col"
+                  className="flex min-h-0 min-w-0 flex-1 bg-bg max-[600px]:flex-col"
                   orientation="vertical"
                   value={navId}
                   onValueChange={(id) => openPage(id as SettingsPage)}
@@ -280,21 +259,13 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                     )
                   })}
                 </Tabs.Root>
-                <Dialog.Close asChild>
-                  <Button variant="ghost" size="icon" aria-label="Close" className="absolute top-14 right-14">
-                    ×
-                  </Button>
-                </Dialog.Close>
-              </m.div>
-            </Dialog.Content>
-          </Dialog.Portal>
-        )}
-      </AnimatePresence>
-    </Dialog.Root>
+    </PopupFrame>
   )
 }
 
 const BACK_ID = 'settings-back-to-extensions'
+/** Settings' size is kept under this id, as each popup's is. */
+const SETTINGS_POPUP = 'settings'
 
 type SearchProps = { query: string; setQuery: (q: string) => void; first?: SettingEntry; go: (entry: SettingEntry) => void }
 

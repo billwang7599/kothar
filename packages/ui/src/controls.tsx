@@ -304,8 +304,9 @@ const BUTTON_VARIANTS = {
   danger: `enabled:text-red enabled:hover:border-red enabled:hover:bg-red/10 ${PRESSABLE}`,
   ghost: 'border-transparent text-muted enabled:hover:bg-raised enabled:hover:text-text enabled:active:bg-hover',
 }
-// Full-size buttons wear the website's button face: mono capitals, and a key-like press (the press utility).
-const BUTTON_FACE = 'press font-mono text-[11.5px] font-semibold tracking-[0.05em] uppercase'
+// Full-size buttons keep a key-like press (the press utility), in the same sentence-case text as every other button, so
+// a core button and an extension's read the same side by side.
+const BUTTON_FACE = 'press font-medium'
 const BUTTON_SIZES = {
   normal: 'h-control px-12',
   small: 'h-24 px-8 text-sm',

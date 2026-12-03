@@ -64,7 +64,8 @@ Click a checkout's row to open its changes in a large view, with its files on th
 - Long runs of unchanged lines fold to one row, such as **⋯ 42 unchanged lines**. Click it to open it.
 - Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start
   folded, with their counts. **Show diff** opens one.
-- **Hide whitespace changes** leaves out lines whose only change is spaces or tabs. The space remembers it.
+- **Hide whitespace-only changes**, in **⋯** above the list, leaves out lines whose only change is spaces or tabs. The
+  space remembers it.
 - **Mark as viewed** ticks a file off (or press V in its diff); the checkout's heading, and its row in the tab, count
   them ("3 of 7 viewed"). A tick clears if the file changes again, or once the file is no longer in the list.
 - Each file's row in the list has its own **Mark viewed** button, so you can tick files off without opening them; a
@@ -73,7 +74,7 @@ Click a checkout's row to open its changes in a large view, with its files on th
   open the file at that line.
 - **Deleting a comment** you haven't sent shows **Undo** for a few seconds.
 
-**Run checks**, in the large view, runs the repo's own linters and type checkers in its checkout and shows what they
+**Run checks**, in **⋯** in the large view, runs the repo's own linters and type checkers in its checkout and shows what they
 find on the diff:
 
 - It runs ESLint, Biome and `tsc` for JavaScript and TypeScript, Ruff, mypy and Pyright for Python, `cargo clippy` for

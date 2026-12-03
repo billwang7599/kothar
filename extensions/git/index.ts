@@ -721,16 +721,27 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
 
   const refreshButton: ExtensionView = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' }
 
-  const checksButton = (running: boolean): ExtensionView =>
-    running
-      ? { type: 'button', label: 'Stop checks', variant: 'ghost', action: { name: 'stop-checks' }, hint: 'Stop the checks running now. What they found so far is kept.' }
-      : {
-          type: 'button',
-          label: 'Run checks',
-          variant: 'ghost',
-          action: { name: 'checks' },
-          hint: 'Run the repo’s own linters and type checkers (ESLint, Biome, tsc, Ruff, mypy, Pyright, clippy, go vet, and your custom commands) and show their problems on the diff',
-        }
+  // The Changes popup's rarer actions: run or stop the checks, and whether whitespace-only changes show.
+  const moreMenu = (running: boolean, hidesWhitespace: boolean): ExtensionView => ({
+    type: 'menu',
+    label: 'More for Changes',
+    items: [
+      running
+        ? { label: 'Stop checks', action: { name: 'stop-checks' }, hint: 'Stop the checks running now. What they found so far is kept.' }
+        : {
+            label: 'Run checks',
+            action: { name: 'checks' },
+            hint: 'Run the repo’s own linters and type checkers and show their problems on the diff',
+          },
+      { type: 'divider' },
+      {
+        label: 'Hide whitespace-only changes',
+        checked: hidesWhitespace,
+        action: { name: 'whitespace', value: !hidesWhitespace },
+        hint: 'Leave out lines whose only change is spaces, tabs or line breaks (git diff -w). Kept for this space.',
+      },
+    ],
+  })
 
   // Problems become review comments on their lines: one (by its index), a file's, or every changed file's of a repo.
   const commentProblems = async (host: ExtensionHost, chatId: string, key: string, path: string, pickProblem: (p: Problem, index: number) => boolean) => {
@@ -1023,6 +1034,11 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       startChecks(host, chat.id, values, typeof only === 'string' ? only : undefined)
       return
     }
+    if (action.name === 'whitespace') {
+      host.setSpaceValue(chat.id, 'hideWhitespace', action.value === true)
+      host.refresh(chat.id)
+      return
+    }
     if (action.name === 'stop-checks') {
       const spaceId = spaceIdOf(host, chat.id)
       if (spaceId) checkRuns.get(spaceId)?.stop()
@@ -1309,18 +1325,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
             type: 'stack',
             gap: 'normal',
             children: [
+              // As every library popup's side list: the one main action, then the rarer ones in ⋯, Refresh as an icon.
               {
                 type: 'row',
+                justify: 'between',
                 children: [
-                  ...sendButton(comments.length),
-                  checksButton(running),
-                  refreshButton,
+                  { type: 'row', children: sendButton(comments.length) },
+                  { type: 'row', children: [refreshButton, moreMenu(running, whitespace)] },
                 ],
-              },
-              {
-                type: 'switch',
-                setting: 'hideWhitespace',
-                hint: 'Leave out lines whose only change is spaces, tabs or line breaks (git diff -w). Kept for this space.',
               },
               ...states.map((s) => repoView(s, unchanged ? undefined : pick, undefined, { comments, checks: checks.get(s.target.path) })),
             ],

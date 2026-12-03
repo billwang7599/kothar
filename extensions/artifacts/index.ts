@@ -262,18 +262,15 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       type: 'stack',
       gap: 'normal',
       children: [
+        // The same path as the library's: All opens every space's artifacts in the library popup.
         {
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'heading', text: 'This space' },
             {
-              type: 'button',
-              label: 'All spaces',
-              variant: 'ghost',
-              action: { name: 'all-spaces' },
-              popup: 'library',
-              hint: 'Every space’s artifacts, as folders (⌘⇧A)',
+              type: 'breadcrumb',
+              label: 'Artifact folders',
+              items: [{ label: 'All', action: { name: 'all-spaces' }, hint: 'Every space’s artifacts, as folders (⌘⇧A)' }, { label: space.name }],
             },
             ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, hint: 'Back to the open artifact' } as ExtensionView] : []),
           ],
@@ -569,18 +566,16 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           action: { name: 'space', value: s.id },
           hint: `Open ${s.name}’s artifacts`,
         }))
-    const web = own && library.space === own.id ? [webSwitch(own.name), { type: 'divider' } as ExtensionView] : []
+    const web = own && library.space === own.id ? [{ type: 'divider' } as ExtensionView, webSwitch(own.name)] : []
     const none = found.length === 0 && !searching
     const atTop = !library.space && !searching
     const side: ExtensionView = {
       type: 'stack',
       gap: 'normal',
+      // The library's side list, as every library popup's: path, search, list; the space's internet switch last.
       children: [
         crumbs,
-        ...web,
-        ...(none
-          ? []
-          : [
+        ...[
               {
                 type: 'search',
                 key: library.space ?? 'all',
@@ -591,14 +586,15 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                 autofocus: true,
               } as ExtensionView,
               atTop
-                ? ({ type: 'list', label: 'Spaces', items: folders(), empty: 'No spaces yet.' } as ExtensionView)
+                ? ({ type: 'list', label: 'Spaces', items: none ? [] : folders() } as ExtensionView)
                 : ({
                     type: 'list',
                     label: 'Artifacts',
                     items: found.map((a) => itemOf(a, library, [!library.space && names.get(a.spaceId), ago(latest(a).at)].filter(Boolean).join(' · '), false)),
-                    empty: 'Nothing matches.',
+                    ...(!none && { empty: 'Nothing matches.' }),
                   } as ExtensionView),
-            ]),
+            ],
+        ...web,
       ],
     }
     if (artifact) return { type: 'split', side, main: artifactView(host, chat, artifact, library, { beside: !!own }), open: library.picked === true }
@@ -898,6 +894,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           // The library opens at All, every space as a folder.
           if (action.name === 'all-spaces') {
             libraries.set(chat.id, fresh())
+            host.showPanel(chat.id, 'library')
             return
           }
           if (!(await act(host, chat, state, action))) throw new Error(`Unknown action "${action.name}"`)

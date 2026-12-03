@@ -37,6 +37,7 @@ const PATHS: Record<PanelIconName, string> = {
 
 // Icons only the core's own entries use, which extensions can't ask for.
 const CORE_PATHS: Record<string, string> = {
+  close: 'M4 4l8 8M12 4l-8 8',
   inbox: 'M2.5 9.5l1.4-5.1a1 1 0 0 1 1-.9h6.2a1 1 0 0 1 1 .9l1.4 5.1v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.5 9.5h3l1 1.5h3l1-1.5h3',
 }
 

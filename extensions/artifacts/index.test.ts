@@ -264,7 +264,9 @@ it('lists and searches only this space’s artifacts beside the chat, a worker�
 
   let view = await panel(app, { name: 'list', value: true })
   expect(listed(view)).toEqual(['Notes', 'Sales chart'])
-  expect(buttons(view).map((b) => b.label)).toEqual(['All spaces', '← Back'])
+  expect(buttons(view).map((b) => b.label)).toEqual(['← Back'])
+  // The same All › space path as the library's.
+  expect(nodeOf(view, 'breadcrumb')).toMatchObject({ items: [{ label: 'All', action: { name: 'all-spaces' } }, { label: 'App' }] })
   view = await panel(app, { name: 'search', value: 'chart' })
   expect(listed(view)).toEqual(['Sales chart'])
   view = await panel(app, { name: 'search', value: 'nothing like it' })
@@ -280,8 +282,8 @@ it('lists and searches only this space’s artifacts beside the chat, a worker�
   const empty = create('Empty')
   view = await panel(empty)
   expect(nodeOf(view, 'list')!.empty).toContain('No artifacts in this space yet')
-  expect(nodeOf(view, 'heading')).toMatchObject({ text: 'This space' })
-  expect(button(view, 'All spaces')).toMatchObject({ popup: 'library' })
+  expect(nodeOf(view, 'breadcrumb')).toMatchObject({ items: [{ label: 'All' }, { label: 'Empty' }] })
+  expect(nodeOf(view, 'breadcrumb')).toMatchObject({ items: [{ action: { name: 'all-spaces' } }, {}] })
 })
 
 it('keeps a library of every space’s artifacts in a popup, filtered by space and searched, that opens one beside the chat', async () => {
@@ -358,7 +360,9 @@ it('keeps a library of every space’s artifacts in a popup, filtered by space a
 it('says the library is empty only when no space has any', async () => {
   const { library } = await start()
   const view = await library('main')
-  expect(nodeOf(view, 'list')).toBeUndefined()
+  // The list and search stay drawn, empty; the one empty state is in the main pane.
+  expect(nodeOf(view, 'search')).toBeDefined()
+  expect(nodeOf(view, 'list')).toMatchObject({ items: [] })
   expect(nodeOf(view, 'empty')).toMatchObject({ title: 'No artifacts yet', text: expect.stringContaining('Artifacts are made in spaces') })
 })
 
