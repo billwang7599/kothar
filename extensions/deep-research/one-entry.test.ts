@@ -6,8 +6,9 @@ const split = (view: ExtensionView) => {
   if (view.type !== 'split') throw new Error(`Not a split: ${view.type}`)
   return view
 }
-const heading = (view: ExtensionView) => nodeOf(split(view).side, 'heading')!.text
-const scope = (view: ExtensionView) => nodeOf(view, 'segmented')
+const crumbs = (view: ExtensionView) => nodeOf(split(view).side, 'breadcrumb')!
+// Where the popup is: the breadcrumb's last item.
+const heading = (view: ExtensionView) => crumbs(view).items.at(-1)!.label
 const selected = (view: ExtensionView) => nodeOf(view, 'list')!.items.find((i) => i.selected)?.label
 const reading = (view: ExtensionView) => nodeOf(split(view).main, 'markdown')?.text
 
@@ -32,28 +33,48 @@ it('has one launcher, with the composer mode’s icon, and no sidebar tab even o
   ])
 })
 
-it('opens on this space’s runs, its newest report beside the list, and offers All spaces', async () => {
-  const { site, popup } = await twoSpaces()
+it('opens on this space’s runs, its newest report beside the list, and goes up to every space as a folder', async () => {
+  const { site, trip, popup } = await twoSpaces()
   const view = await popup(site)
-  expect(heading(view)).toBe('Site')
+  expect(crumbs(view)).toMatchObject({ items: [{ label: 'All', action: { name: 'folder', value: null } }, { label: 'Site' }], up: { name: 'folder', value: null } })
   expect(listed(view)).toEqual(['Cheapest host?', 'Variable fonts?', 'Cookie banners?', 'Web vitals?'])
-  expect(scope(view)).toMatchObject({ value: 'here', options: [{ value: 'here', label: 'This space' }, { value: 'all', label: 'All spaces' }] })
+  expect(nodeOf(view, 'segmented')).toBeUndefined()
   expect(reading(view)).toContain('# Cheapest host?')
   expect(selected(view)).toBe('Cheapest host?')
   expect(button(view, 'New research')).toMatchObject({ variant: 'primary' })
-  const all = await popup(site, { name: 'here', value: 'all' })
-  expect(heading(all)).toBe('All research')
-  expect(listed(all)).toEqual(['Cheapest host?', 'Variable fonts?', 'Cookie banners?', 'Web vitals?', 'Heat pumps?', 'Interrail pass?'])
-  expect(nodeOf(all, 'list')!.items.at(-1)!.detail).toMatch(/^Done · Trip · /)
+  // Up: every space (and Home, which has research) as a folder, this one first, with its runs and newest date.
+  const all = await popup(site, crumbs(view).up!)
+  expect(crumbs(all)).toMatchObject({ items: [{ label: 'All' }] })
+  expect(crumbs(all).up).toBeUndefined()
+  const folders = nodeOf(all, 'list')!
+  expect(folders.label).toBe('Spaces')
+  expect(folders.items.map((i) => i.label)).toEqual(['Site', 'Home', 'Trip'])
+  expect(folders.items[0]).toMatchObject({ detail: '4 runs · Nov 28', action: { name: 'folder', value: site }, badges: [{ text: 'This space' }] })
+  expect(folders.items[2]).toMatchObject({ detail: '1 run · Nov 20' })
+  // A search at All looks in every space, and says where each one is.
+  const found = await popup(site, { name: 'search', value: 'pass' })
+  expect(listed(found)).toEqual(['Interrail pass?'])
+  expect(nodeOf(found, 'list')!.items[0]!.detail).toMatch(/^Done · Trip · /)
+  // Into another space's folder: only its runs, and a search there looks only there.
+  const other = await popup(site, { name: 'folder', value: trip })
+  expect(heading(other)).toBe('Trip')
+  expect(listed(other)).toEqual(['Interrail pass?'])
+  expect(listed(await popup(site, { name: 'search', value: 'host' }))).toEqual([])
+  // The older This space / All spaces switch still works.
+  expect(heading(await popup(site, { name: 'here', value: 'here' }))).toBe('Site')
+  expect(heading(await popup(site, { name: 'here', value: 'all' }))).toBe('All')
 })
 
-it('shows every space’s runs in Home, with no This space choice', async () => {
+it('opens at All in Home, with Home’s own research as a folder', async () => {
   const { main, popup } = await twoSpaces()
   const view = await popup(main)
-  expect(heading(view)).toBe('All research')
-  expect(scope(view)).toBeUndefined()
-  expect(listed(view)).toHaveLength(6)
-  expect(await popup(main, { name: 'here', value: 'here' }).then(heading)).toBe('All research')
+  expect(heading(view)).toBe('All')
+  expect(crumbs(view).up).toBeUndefined()
+  expect(nodeOf(view, 'list')!.items.map((i) => i.label)).toEqual(['Home', 'Site', 'Trip'])
+  expect(listed(await popup(main, { name: 'search', value: 'heat' }))).toEqual(['Heat pumps?'])
+  const home = await popup(main, { name: 'folder', value: main })
+  expect(heading(home)).toBe('Home')
+  expect(listed(home)).toEqual(['Heat pumps?'])
 })
 
 it('reads a finished run’s report in the popup with one click', async () => {
@@ -69,7 +90,7 @@ it('reads a finished run’s report in the popup with one click', async () => {
 
 it('docks the report beside the chat with Beside chat, another space’s too, and closes the popup', async () => {
   const { site, trip, popup, dock, messages } = await twoSpaces()
-  await popup(site, { name: 'here', value: 'all' })
+  await popup(site, { name: 'folder', value: trip })
   await popup(site, { name: 'read', value: { space: trip, run: 'rail' } })
   await popup(site, { name: 'evidence', value: 'rail' })
   await popup(site, { name: 'beside', value: { space: trip, run: 'rail' } })
@@ -105,7 +126,8 @@ it('keeps each space’s reading state, scope and search its own', async () => {
   expect(listed(view)).toEqual(['Interrail pass?'])
   expect(nodeOf(view, 'search')!.value).toBe('')
   view = await popup(main)
-  expect(selected(view)).toBe('Cheapest host?')
+  expect(heading(view)).toBe('All')
+  expect(reading(view)).toContain('# Cheapest host?')
   expect(nodeOf(view, 'search')!.value).toBe('')
 
   view = await popup(site)
@@ -140,8 +162,8 @@ it('says a space has none yet, and offers all spaces when others have some', asy
   const view = await popup(empty)
   expect(nodeOf(view, 'list')).toBeUndefined()
   const none = nodeOf(view, 'empty')!
-  expect(none).toMatchObject({ title: 'No research in this space yet', action: { label: 'Show all spaces', action: { name: 'here', value: 'all' } } })
-  expect(listed(await popup(empty, none.action!.action))).toHaveLength(6)
+  expect(none).toMatchObject({ title: 'No research in this space yet', action: { label: 'Show all spaces', action: { name: 'folder', value: null } } })
+  expect(nodeOf(await popup(empty, none.action!.action), 'list')!.items.map((i) => i.label)).toEqual(['Empty', 'Site', 'Home', 'Trip'])
 })
 
 it('drops a deleted run from what the popup reads', async () => {

@@ -95,7 +95,8 @@ type Caps = { workers: number; sources: number }
 type Reading = { space: string; run: string; evidence: boolean }
 // What the Research popup shows for a space: its search, whether it lists only that space, the New research form, and
 // the run being read; picked: the user chose it, so a narrow popup shows the report rather than the list.
-type Shelf = { query: string; here: boolean; composing: boolean; read?: Reading; picked: boolean }
+// folder: the space whose research the list shows (a space opens on its own); none is All, every space as a folder.
+type Shelf = { query: string; folder?: string; composing: boolean; read?: Reading; picked: boolean }
 type Settings = { depth: Depth; askFirst: boolean; caps: Caps }
 
 // Each depth's own limit, as the Workers and Sources per research settings list them: "quick 4, standard 10, thorough 20".
@@ -183,7 +184,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const shelves = new Map<string, Shelf>()
   const shelfOf = (h: ExtensionHost, spaceId: string) => {
     let shelf = shelves.get(spaceId)
-    if (!shelf) shelves.set(spaceId, (shelf = { query: '', here: isSpace(h, spaceId), composing: false, picked: false }))
+    if (!shelf) shelves.set(spaceId, (shelf = { query: '', ...(isSpace(h, spaceId) && { folder: spaceId }), composing: false, picked: false }))
     return shelf
   }
   const popupDepth = new Map<string, Depth>()
@@ -607,7 +608,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const label = short(run.question, 140)
     const marks = marksOf(label, shelf.query)
     const ref = { space: run.spaceId, run: run.id }
-    const where = !shelf.here || run.chatId !== run.spaceId ? whereOf(h, run) : undefined
+    const where = !shelf.folder || run.chatId !== run.spaceId ? whereOf(h, run) : undefined
     const active = ACTIVE.includes(run.phase)
     return {
       key: `${run.spaceId}/${run.id}`,
@@ -654,16 +655,35 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     }
   }
 
-  // The Research popup: this space's runs or every space's, newest first, from the store's index, beside the report
-  // being read or the New research form.
+  // The folders at All: every space, and Home when it has research, each with its runs and when the newest started.
+  const foldersOf = (h: ExtensionHost, runs: RunSummary[], spaceId: string): ExtensionListItem[] => {
+    const ids = h.chats().filter((c) => c.parentId === undefined && c.keepsContext && !c.archived).map((c) => c.id)
+    for (const run of runs) if (!ids.includes(run.spaceId) && h.chat(run.spaceId)) ids.push(run.spaceId)
+    const newest = (id: string) => runs.find((r) => r.spaceId === id)?.startedAt ?? ''
+    return ids
+      .map((id) => ({ id, count: runs.filter((r) => r.spaceId === id).length, at: newest(id) }))
+      .sort((a, b) => (a.id === spaceId ? -1 : b.id === spaceId ? 1 : b.at.localeCompare(a.at) || a.count - b.count))
+      .map(({ id, count, at }) => ({
+        key: id,
+        label: h.chat(id)?.name ?? id,
+        detail: [`${count} ${count === 1 ? 'run' : 'runs'}`, at && whenOf(h, at)].filter(Boolean).join(' · '),
+        ...(id === spaceId && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
+        action: { name: 'folder', value: id },
+        hint: `Open ${h.chat(id)?.name ?? 'its'} research`,
+      }))
+  }
+
+  // The Research popup: one space's runs (the chat's own, at first), or All: every space as a folder, beside the report
+  // being read or the New research form. A search at All searches every space's.
   const historyView = (h: ExtensionHost, spaceId: string, settings: Settings): ExtensionView => {
     const shelf = shelfOf(h, spaceId)
-    const inSpace = isSpace(h, spaceId)
-    if (!inSpace) shelf.here = false
-    const spaceName = h.chat(spaceId)?.name ?? 'This space'
-    const q = shelf.query.trim().toLowerCase()
     const all = store!.all()
-    const scoped = all.filter((run) => !shelf.here || run.spaceId === spaceId)
+    // A folder whose space went is left for All.
+    if (shelf.folder && !h.chat(shelf.folder)) delete shelf.folder
+    const folder = shelf.folder
+    const folderName = folder ? (h.chat(folder)?.name ?? 'This space') : undefined
+    const q = shelf.query.trim().toLowerCase()
+    const scoped = all.filter((run) => !folder || run.spaceId === folder)
     const runs = scoped.filter((run) => !q || run.question.toLowerCase().includes(q) || whereOf(h, run).toLowerCase().includes(q))
     const picked = shelf.read && runs.find((r) => r.spaceId === shelf.read!.space && r.id === shelf.read!.run && r.report)
     const shown = picked ?? (q ? undefined : runs.find((r) => r.report))
@@ -671,6 +691,26 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     if (!picked) shelf.picked = false
     const evidence = !!picked && shelf.read!.evidence
     const none = scoped.length === 0 && !q
+    const up: ExtensionAction = { name: 'folder', value: null }
+    const crumbs: ExtensionView = {
+      type: 'breadcrumb',
+      label: 'Research folders',
+      items: folder ? [{ label: 'All', action: up, hint: 'Every space’s research' }, { label: folderName! }] : [{ label: 'All' }],
+      ...(folder && { up }),
+    }
+    const listing: ExtensionView[] =
+      none
+        ? []
+        : !folder && !q
+          ? [{ type: 'list', label: 'Spaces', items: foldersOf(h, all, spaceId), empty: 'No spaces yet.' }]
+          : [
+              {
+                type: 'list',
+                label: 'Research',
+                items: runs.map((r) => historyRow(h, r, shelf, !shelf.composing && r === shown)),
+                empty: folder ? 'No research here matches.' : 'No research matches.',
+              },
+            ]
     const side: ExtensionView = {
       type: 'stack',
       gap: 'normal',
@@ -679,35 +719,24 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'heading', text: shelf.here ? spaceName : 'All research' },
-            { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'Research a question in depth, with a cited report' },
+            crumbs,
+            { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'Research a question in depth, with a cited report, in the chat you’re in' },
           ],
         },
-        ...(inSpace
-          ? [
-              {
-                type: 'segmented',
-                label: 'Show research from',
-                value: shelf.here ? 'here' : 'all',
-                action: 'here',
-                options: [
-                  { value: 'here', label: 'This space', hint: `Only research in ${spaceName}` },
-                  { value: 'all', label: 'All spaces', hint: 'Research in every space and Home' },
-                ],
-              } as ExtensionView,
-            ]
-          : []),
         ...(none
           ? []
           : [
-              { type: 'search', key: shelf.here ? spaceId : 'all', value: shelf.query, placeholder: 'Search research', label: 'Search research', action: 'search', autofocus: true } as ExtensionView,
               {
-                type: 'list',
-                label: 'Research',
-                items: runs.map((r) => historyRow(h, r, shelf, !shelf.composing && r === shown)),
-                empty: 'No research matches.',
+                type: 'search',
+                key: folder ?? 'all',
+                value: shelf.query,
+                placeholder: folder ? `Search ${folderName}` : 'Search all research',
+                label: folder ? `Search ${folderName}’s research` : 'Search all research',
+                action: 'search',
+                autofocus: true,
               } as ExtensionView,
             ]),
+        ...listing,
       ],
     }
     if (shelf.composing) {
@@ -723,13 +752,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       const text = q ? 'Pick a research to read its report.' : 'Nothing here has a report yet. A running research shows its progress in its card in the chat.'
       return { type: 'split', side, main: { type: 'empty', text }, open: false }
     }
-    const elsewhere = shelf.here && all.length > 0
-    const main: ExtensionView = shelf.here
+    const elsewhere = !!folder && all.length > 0
+    const main: ExtensionView = folder
       ? {
           type: 'empty',
           title: 'No research in this space yet',
           text: 'Turn on Deep research in the message box, or start one with New research.',
-          ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: { name: 'here', value: 'all' } } }),
+          ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: up } }),
         }
       : { type: 'empty', title: 'No research yet', text: 'Turn on Deep research in the message box of any chat, or start one with New research.' }
     return { type: 'split', side, main }
@@ -1094,9 +1123,15 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             case 'search':
               shelf.query = typeof action.value === 'string' ? action.value : ''
               return
-            case 'here':
-              shelf.here = action.value === 'here' && isSpace(h, spaceId)
+            // Up to All (no value), or into a space's folder; 'here' is the older All spaces / This space switch.
+            case 'folder':
+            case 'here': {
+              const id = action.name === 'here' ? (action.value === 'here' ? spaceId : null) : action.value
+              if (typeof id === 'string' && h.chat(id) && (isSpace(h, id) || store!.all().some((r) => r.spaceId === id))) shelf.folder = id
+              else delete shelf.folder
+              shelf.query = ''
               return
+            }
             case 'compose':
               // Each new research starts at Settings' depth, as the message box's chip and the agent's tool do.
               popupDepth.delete(spaceId)
