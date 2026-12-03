@@ -100,11 +100,10 @@ You can also ask an agent to make one ("make a skill for writing release notes")
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, in **Settings → Extensions → Community** and in **Get started**. It's on
+The Marketplace has a switch of its own, in **Settings → Extensions → Community**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
-menu, **⌘P**, "skills" or "tools" in **⌘O**, **Open Skills** in **Settings → Extensions → Skills**, and **Open Skills
-and tools…** in **Get started** all open it, and each is named Skills and tools while the switch is off. You can
+menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Extensions → Skills** all open it, and each is named Skills and tools while the switch is off. You can
 still write, import, edit and delete skills and add MCP servers. Only the Marketplace's listings are hidden.
 
 An extension is code, so it lists what it uses (running programs, reading chats, answering permission requests and so

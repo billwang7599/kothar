@@ -77,6 +77,8 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
     adapters: [engine('alpha'), engine('beta')],
     extensions: [extension, helper, ...(options.extensions ?? [])],
     machine: sandboxingMachine,
+    // These read the bare switch defaults, not a new install's Always ask.
+    startProfile: null,
   })
   cleanups.push(async () => {
     await kothar.close(true)
