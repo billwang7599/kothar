@@ -437,8 +437,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'learnedNotice',
         label: 'Notice rules in new messages',
         description:
-          'After each turn, the summary model reads your new messages and adds standing rules, preferences and lasting ' +
-          'facts to Pinned. Off, only the agent’s pin tool and your own pins add to it.',
+          'After each turn, the summary model reads your new messages and adds standing rules, preferences and the ' +
+          'core project context every session needs to Pinned; events and one-off details stay in memory. Off, only ' +
+          'the agent’s pin tool and your own pins add to it.',
         type: 'boolean',
         default: true,
       },

@@ -39,11 +39,22 @@ const TIMEOUT_MS = 180_000
 export type PinnedLine = { text: string; from: number[]; by?: 'user' }
 export type PinnedState = { cursor?: number; dismissed?: string[]; on?: boolean }
 
+// What belongs in Pinned, shared by the background pass and the pin tool. Pinned is sent to every session, so it stays
+// small: memory (summaries and zoom) already keeps everything else and finds it when the topic comes up.
+export const PIN_RULE = [
+  'Pin: standing rules, preferences and corrections about how the agent should work ("always…", "never…", "from now',
+  'on…", "I prefer…"), plus the little lasting context needed in almost every session (what the project is, the',
+  "user's role, the stack). Don't pin events, purchases, plans, dates, one-time personal details, task details, status,",
+  'what was done, anything only needed when its topic comes up, or secrets: memory keeps those, and zoom finds them.',
+  "Test: would a session that doesn't know this get something wrong, even though the user never mentions it? If not,",
+  "don't pin it. Pin \"Never merge PRs\" and \"The project is a TypeScript desktop app\"; not \"Started a Spotify",
+  'Family plan, billed on the 3rd".',
+].join('\n')
+
 export const EXTRACT_INSTRUCTIONS = [
-  'You keep a short list of what an AI coding agent must remember from its chat with a user, because older messages',
-  'get summarized away. Keep: standing rules ("always…", "never…", "from now on…"), preferences, corrections to how the',
-  'agent works, and lasting facts about the user or the project. Leave out: one-off task details, what was done, status,',
-  'and anything secret (keys, tokens, passwords).',
+  'You keep a short list of what an AI coding agent must remember from its chat with a user in every session, because',
+  'older messages get summarized away.',
+  PIN_RULE,
   '',
   'You get the current list (numbered, each with the ids of the messages it came from), lines the user deleted (never',
   'add these back, nor anything that says the same), and the new messages. Reply with JSON only:',
@@ -64,16 +75,17 @@ export const FOLD_PINNED_INSTRUCTIONS = [
 ].join('\n')
 
 export const PIN_TOOL_INSTRUCTIONS =
-  'Pinned is the list of rules, facts and messages from this chat that every session gets (below the user\'s ' +
-  'instructions): the user pins messages, and you pin rules. Pin on your own, at once and without asking: whenever the user states a standing rule, preference ' +
-  'or correction ("always…", "never…", "from now on…", "I prefer…"), or a lasting fact about themselves or the ' +
-  'project, call pin. When they change or revoke one, pin the new one with replaces, or unpin the old. Never pin ' +
-  'one-off task details or secrets.'
+  "Pinned is the list of rules, facts and messages from this chat that every session gets (below the user's " +
+  'instructions): the user pins messages, and you pin rules. Pin on your own, at once and without asking, when the ' +
+  'user states something that passes this rule; when they change or revoke a line, pin the new one with replaces, or ' +
+  'unpin the old. If they ask you to remember or pin something, pin it.\n' +
+  PIN_RULE
 
 export const PIN_DESCRIPTION =
-  "Pin a standing rule, preference, correction or lasting fact to Pinned, which every later session of " +
-  'this chat gets. Call it yourself, without asking, as soon as the user states one. replaces: an earlier line (its ' +
-  'number or words) this one replaces. Not for one-off task details or secrets.'
+  'Pin a standing rule, preference or correction (or core project context) to Pinned, which every later session of ' +
+  'this chat gets. Call it yourself, without asking, as soon as the user states one. Only if a session that ' +
+  "doesn't know it would get something wrong; events, plans, dates, task details and secrets stay in memory. " +
+  'replaces: an earlier line (its number or words) this one replaces.'
 
 const LINES_SCHEMA = {
   type: 'object',

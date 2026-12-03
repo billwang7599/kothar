@@ -65,13 +65,18 @@ Things get pinned three ways:
 - **You pin a message.** Hover a message, yours or the agent's, and click the pin beside **Copy**. Click it again to
   unpin. A long message is cut to about 500 characters in the list; its number opens it whole, and agents can `zoom`
   to it.
-- **The agent pins a rule.** When you state a rule ("always…", "never…", "from now on…"), a preference, a correction, or
-  a lasting fact about you or the project, the agent calls its `pin` tool straight away, with nothing to approve. When
-  you change a rule, it replaces the old one, and `unpin` removes one you take back. Ask it to "remember this" and it
-  pins it too.
+- **The agent pins a rule.** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
+  or core context every session needs (what the project is, your role, the stack), the agent calls its `pin` tool
+  straight away, with nothing to approve. When you change a rule, it replaces the old one, and `unpin` removes one you
+  take back. Ask it to "remember this" and it pins it too.
 - **Kothar notices rules.** A little after each turn, the same cheap model that writes summaries reads your new
   messages, each only once, and updates the agent's rules. A newer message wins: "actually, do merge #621" replaces
   "never merge" instead of sitting next to it. It never keeps anything that looks like a key, token or password.
+
+Pinned is sent to every session, so it stays small. The test for a line is: would a session that doesn't know it get
+something wrong, even though you never mention it? "Never merge PRs" and "the project is a TypeScript desktop app"
+pass. Events, purchases, plans, dates, one-time personal details and task status don't, such as "started a Spotify
+Family plan, billed on the 3rd": memory keeps those, and the agent zooms to them when the topic comes up.
 
 Messages you pin are yours: the cheap model never rewrites, folds or removes them.
 
