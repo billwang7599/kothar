@@ -57,15 +57,19 @@ export function openSettings(garage: string) {
 /**
  * A new install (no settings.json yet) starts on a built-in permission profile, so the message box's shield reads its
  * name rather than Custom, and at the new-install subagent limit (an older garage with none saved keeps running 4).
- * An existing garage keeps what it has.
+ * Its extensions' settings start at their current version (settingsVersion): a new garage has nothing saved to
+ * migrate, so it gets each setting's default, where an existing one's migrateSettings can keep what it had (such as a
+ * default that changed for new installs only). An existing garage keeps what it has.
  */
-export function seedNewInstall(garage: string, profile: string) {
+export function seedNewInstall(garage: string, profile: string, extensions: readonly { id: string; settingsVersion?: number }[] = []) {
   const file = join(garage, 'settings.json')
   const builtIn = profileOf(profile)
   if (existsSync(file) || !builtIn) return
   mkdirSync(garage, { recursive: true })
   const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
-  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers }, null, 2) + '\n')
+  const versions = Object.fromEntries(extensions.flatMap(({ id, settingsVersion }) => (settingsVersion ? [[id, settingsVersion]] : [])))
+  const extensionVersions = Object.keys(versions).length ? { extensionVersions: versions } : {}
+  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, ...extensionVersions }, null, 2) + '\n')
 }
 
 /** Writes a chat's chat.json: its info, and its context switches if any are set. */

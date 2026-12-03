@@ -2,9 +2,11 @@
 // installed), Settings greys the setting out and says why ("Needs the Browser extension"), Kothar refuses to change it,
 // and the extension reads its default instead of the saved value (context.values), so a run that had it on carries on
 // as if it were off. The saved value comes back when the other extension does.
-// description: Settings shows its first sentence under the label and the whole of it on hover, so lead with what the
-// setting does. One with a link (https://…) shows whole.
-export type ExtensionSetting = { key: string; label: string; description?: string; requires?: string } & (
+// description: Settings shows it under the label, so lead with what the setting does, in a sentence or two; links
+// (https://…) in it can be clicked. hint: the why behind it, shown on hover over the description, such as what it costs.
+// under: the key of a boolean setting this one belongs to. A boolean with under is drawn as a checkbox inside that
+// setting's row, shown only while it's on, such as which kinds of thing a switched-on feature looks for.
+export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string; under?: string } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
@@ -1516,7 +1518,17 @@ export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: s
 //   'message' for text put with the user's message, such as a memory's view header; 'background' for text the
 //   extension sends a model it calls on its own (host.complete, a quiet worker's prompt), outside the chat's turn.
 // Each agent tool's description is a prompt too, without declaring it: id tool:<name>. Agents are sent the user's edit.
-export type ExtensionPrompt = { id: string; label: string; text: string; where: 'instructions' | 'message' | 'background'; description?: string }
+// setting: the key of one of the extension's settings this prompt belongs to, such as the switch that turns its
+// background call on. Settings draws the prompt right under that setting (under a boolean, only while it's on) instead of
+// with the others under Advanced → Prompts.
+export type ExtensionPrompt = {
+  id: string
+  label: string
+  text: string
+  where: 'instructions' | 'message' | 'background'
+  description?: string
+  setting?: string
+}
 
 // What a turn was sent, in order, as Kothar handed it to the engine (Extension.onTurnSent). Joining the instructions
 // sections with a blank line gives the session's instructions exactly, and the prompt sections the prompt.
@@ -1596,8 +1608,11 @@ export type Extension = {
   spaceSettings?: ExtensionSetting[]
   // The version of the extension's saved settings, 1 or more; leave it out until they first need migrating. When the
   // garage holds an older version (none saved counts as 0), migrateSettings runs once at load, before the extension is
-  // used: on the global values and on each space's, as saved (no defaults filled in). What it returns replaces them
-  // and the new version is saved. If it throws, the error shows, nothing is saved, and it runs again next launch.
+  // used: on the global values ({} when none are saved) and on each space's, as saved (no defaults filled in). What it
+  // returns replaces them and the new version is saved. If it throws, the error shows, nothing is saved, and it runs
+  // again next launch. A new install starts at settingsVersion, so it never migrates: to change a default for new
+  // installs only, change default, raise settingsVersion, and have migrateSettings write the old default where none is
+  // saved.
   settingsView?: ExtensionSettingsView
   // Its tab in the Marketplace (ExtensionMarketSection), such as MCP servers' Tools.
   marketplace?: ExtensionMarketSection

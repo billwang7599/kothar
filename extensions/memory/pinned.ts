@@ -54,12 +54,34 @@ export const PIN_RULE = [
   "Test: would a session that doesn't know this get something wrong, even though the user never mentions it? If not,",
   "don't pin it. Pin \"Never merge PRs\" and \"The project is a TypeScript desktop app\"; not \"Started a Spotify",
   'Family plan, billed on the 3rd".',
-].join('\n')
+].join(' ')
 
-export const EXTRACT_INSTRUCTIONS = [
-  'You keep a short list of what an AI coding agent must remember from its chat with a user in every session, because',
-  'older messages get summarized away.',
-  PIN_RULE,
+// The kinds of thing the background pass notices (Settings → Memory Tree → Notice rules), each with the words it adds
+// to the pass's instructions when only some are ticked.
+export const NOTICE_KINDS = {
+  noticeRules: 'standing rules and preferences about how the agent should work ("always…", "never…", "I prefer…")',
+  noticeCorrections: 'corrections the user makes to how the agent worked, as the rule they imply',
+  noticeFacts: "the little core context every session needs about the user or the project (their role, what it is, its stack)",
+} as const
+export type NoticeKind = keyof typeof NOTICE_KINDS
+export const NOTICE_KIND_KEYS = Object.keys(NOTICE_KINDS) as NoticeKind[]
+
+/**
+ * The background pass's instructions: the rule for what counts (the user's edit of it, else PIN_RULE), then, when only
+ * some kinds are ticked, which ones, then the reply's format, which the user can't change, so an edit never breaks it.
+ */
+export function extractInstructions(rule: string = PIN_RULE, kinds: readonly NoticeKind[] = NOTICE_KIND_KEYS): string {
+  const only = kinds.length && kinds.length < NOTICE_KIND_KEYS.length
+  return [
+    'You keep a short list of what an AI coding agent must remember from its chat with a user in every session, because',
+    'older messages get summarized away.',
+    rule.trim() || PIN_RULE,
+    ...(only ? ['', `Add only these kinds of line: ${kinds.map((kind) => NOTICE_KINDS[kind]).join('; ')}. Add nothing else, even if the rule above would.`] : []),
+    ...EXTRACT_FORMAT,
+  ].join('\n')
+}
+
+const EXTRACT_FORMAT = [
   '',
   'You get the current list (numbered, each with the ids of the messages it came from), lines the user deleted (never',
   'add these back, nor anything that says the same), and the new messages. Reply with JSON only:',
@@ -70,7 +92,9 @@ export const EXTRACT_INSTRUCTIONS = [
   "- A new line's from is the id of the message it came from. Write each line as one short sentence, under 200",
   "  characters, in the user's terms.",
   '- Nothing new: return the current list unchanged.',
-].join('\n')
+]
+
+export const EXTRACT_INSTRUCTIONS = extractInstructions()
 
 export const FOLD_PINNED_INSTRUCTIONS = [
   'This list of rules and facts an AI agent keeps is too long. Merge lines that say similar things and shorten the',

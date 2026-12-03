@@ -69,8 +69,9 @@ Things get pinned three ways:
   or core context every session needs (what the project is, your role, the stack), the agent calls its `pin` tool
   straight away, with nothing to approve. When you change a rule, it replaces the old one, and `unpin` removes one you
   take back. Ask it to "remember this" and it pins it too.
-- **Kothar notices rules.** A little after each turn, the same cheap model that writes summaries reads your new
-  messages, each only once, and updates the agent's rules. A newer message wins: "actually, do merge #621" replaces
+- **Kothar notices rules (if you turn it on).** A little after each turn, the same cheap model that writes summaries
+  reads your new messages, each only once, and updates the agent's rules. That's one small model call per turn on
+  your own login, so it's off for new installs; turn it on under **Notice rules in new messages** (below). A newer message wins: "actually, do merge #621" replaces
   "never merge" instead of sitting next to it. It never keeps anything that looks like a key, token or password.
 
 Pinned is sent to every session, so it stays small. The test for a line is: would a session that doesn't know it get
@@ -105,7 +106,13 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
 In **Settings → Extensions → Memory Tree**:
 
 - **Pinned** sets whether new chats have it on.
-- **Notice rules in new messages** turns off the background pass, so only you and the agent's `pin` add to it.
+- **Notice rules in new messages** turns the background pass on or off. It's off for new installs; installs from
+  before it changed keep it as they had it. Off, only you and the agent's `pin` add to Pinned. While it's on, the
+  same row shows:
+  - Checkboxes for what it looks for: **Rules and preferences**, **Corrections**, and **Facts about you and the
+    project**. Untick one and the model is told to skip that kind.
+  - **What counts as a rule**: the text the model gets, which you can edit, with **Reset to default**. Your edit is
+    used from the next turn. The reply format it asks for stays fixed, so an edit can't break it.
 
 It's kept as `pinned.md` in the chat's folder. Chats from before Pinned keep everything: their Learned rules
 (`learned.md`) and the messages pinned with the old Pins extension (`pins.json`) move into `pinned.md` the first time

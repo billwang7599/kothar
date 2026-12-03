@@ -654,6 +654,8 @@ export type PromptInfo = {
   where: 'instructions' | 'message' | 'background' | 'tool'
   tool?: string
   description?: string
+  // The setting it's drawn under in Settings (ExtensionPrompt.setting).
+  setting?: string
   default: string
   text: string
   edited?: true

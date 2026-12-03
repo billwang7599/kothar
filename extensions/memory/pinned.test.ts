@@ -10,6 +10,7 @@ import { createMemoryExtension } from './index.ts'
 import { firstLine } from './pinned-panel.ts'
 import {
   EXTRACT_INSTRUCTIONS,
+  extractInstructions,
   fitPinned,
   MESSAGE_PIN_MAX_CHARS,
   messagePin,
@@ -46,7 +47,8 @@ async function until(check: () => boolean, timeoutMs = 5000) {
 // What the scripted model gets for Pinned: the extractor's prompt (<messages>) or the fold's (<list>).
 type Script = (request: CompleteOptions) => string | Promise<string>
 
-async function start(options: { learn?: Script; settings?: object; garage?: string } = {}) {
+// notice: Notice rules' switch, off for a new install; these tests turn it on unless they say otherwise.
+async function start(options: { learn?: Script; settings?: object; garage?: string; notice?: boolean } = {}) {
   const garage = options.garage ?? realpathSync(mkdtempSync(join(tmpdir(), 'kothar-pinned-')))
   if (!options.garage) cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
   if (options.settings) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { memory: options.settings } }))
@@ -92,6 +94,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
   kothar.core.onMessage((m) => messages.push(m))
   cleanups.push(() => kothar.close(true))
   const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
+  if (options.notice !== false) handle({ type: 'extension.setValue', extensionId: 'memory', key: 'learnedNotice', value: true })
   const send = (chatId: string, text: string) => {
     handle({ type: 'chat.send', chatId, text })
     return sessions.at(-1)!
@@ -631,5 +634,84 @@ describe('the Pinned section', () => {
     expect(firstLine('Ship it today')).toBe('Ship it today')
     expect(firstLine('\n  Ship it today  \n\nThen tag v0.5.0\nand post')).toBe('Ship it today …')
     expect(firstLine('')).toBe('')
+  })
+})
+
+describe('Notice rules (Settings → Memory Tree)', () => {
+  const saved = (garage: string) => JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')) as {
+    extensions?: { memory?: Record<string, unknown> }
+    extensionVersions?: Record<string, number>
+  }
+  // A turn, then long enough for the pass to have run if it was going to.
+  const turn = async (t: Awaited<ReturnType<typeof start>>, chatId: string, text: string) => {
+    t.send(chatId, text).end('ok')
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+
+  it('starts off on a new install: no model call after a turn', async () => {
+    const t = await start({ notice: false, learn: (r) => reply(r, [{ text: 'Always run the tests', from: [0] }]) })
+    expect(saved(t.garage).extensionVersions?.memory).toBe(1)
+    const chatId = t.space()
+    await turn(t, chatId, 'From now on, always run the tests')
+    expect(t.learnCalls).toEqual([])
+    expect(t.lines(chatId)).toEqual([])
+    // The pin tool still works and is still offered.
+    expect(t.send(chatId, 'next').options.instructions).toContain('Pin on your own')
+  })
+
+  it('an existing install keeps it on, and one that turned it off keeps it off', async () => {
+    const before = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-notice-')))
+    cleanups.push(() => rmSync(before, { recursive: true, force: true }))
+    writeFileSync(join(before, 'settings.json'), JSON.stringify({ engines: {}, extensions: { memory: { mode: 'tree' } } }))
+    const t = await start({ notice: false, garage: before, learn: (r) => reply(r, []) })
+    expect(saved(before).extensions?.memory).toEqual({ mode: 'tree', learnedNotice: true })
+    expect(saved(before).extensionVersions?.memory).toBe(1)
+    await turn(t, t.space(), 'Never merge')
+    expect(t.learnCalls).toHaveLength(1)
+
+    const noValues = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-notice-')))
+    cleanups.push(() => rmSync(noValues, { recursive: true, force: true }))
+    writeFileSync(join(noValues, 'settings.json'), JSON.stringify({ engines: {} }))
+    await start({ notice: false, garage: noValues })
+    expect(saved(noValues).extensions?.memory).toEqual({ learnedNotice: true })
+
+    const off = await start({ notice: false, settings: { learnedNotice: false }, learn: (r) => reply(r, []) })
+    expect(saved(off.garage).extensions?.memory).toEqual({ learnedNotice: false })
+    await turn(off, off.space(), 'Never merge')
+    expect(off.learnCalls).toEqual([])
+  })
+
+  it('sends the rule as the user edited it, from the next turn, with the reply format kept', async () => {
+    const t = await start({ learn: (r) => reply(r, []) })
+    t.handle({ type: 'extension.prompt.set', extensionId: 'memory', promptId: 'learned-notice', text: 'Pin only rules about git.' })
+    const chatId = t.space()
+    await turn(t, chatId, 'Never force-push')
+    await until(() => t.learnCalls.length === 1)
+    const system = t.learnCalls[0]!.system!
+    expect(system).toContain('Pin only rules about git.')
+    expect(system).not.toContain(PIN_RULE)
+    expect(system).toContain('Reply with JSON only')
+  })
+
+  it('the kinds ticked feed the prompt, and none ticked notices nothing', async () => {
+    const t = await start({ learn: (r) => reply(r, []) })
+    t.handle({ type: 'extension.setValue', extensionId: 'memory', key: 'noticeFacts', value: false })
+    const chatId = t.space()
+    await turn(t, chatId, 'Never merge')
+    await until(() => t.learnCalls.length === 1)
+    expect(t.learnCalls[0]!.system).toContain('Add only these kinds of line: standing rules and preferences')
+    expect(t.learnCalls[0]!.system).not.toContain('about the user or the project')
+
+    t.handle({ type: 'extension.setValue', extensionId: 'memory', key: 'noticeRules', value: false })
+    t.handle({ type: 'extension.setValue', extensionId: 'memory', key: 'noticeCorrections', value: false })
+    await turn(t, chatId, 'Always run the tests')
+    expect(t.learnCalls).toHaveLength(1)
+  })
+
+  it('builds the default prompt with every kind, and keeps the format when the rule is blank', () => {
+    expect(extractInstructions()).toBe(EXTRACT_INSTRUCTIONS)
+    expect(EXTRACT_INSTRUCTIONS).not.toContain('Add only these kinds')
+    expect(extractInstructions('  ')).toContain(PIN_RULE)
+    expect(extractInstructions('Mine', ['noticeCorrections'])).toMatch(/^[\s\S]*Mine\n\nAdd only these kinds of line: corrections[\s\S]*Reply with JSON only/)
   })
 })
