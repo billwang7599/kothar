@@ -33,8 +33,8 @@ share. Kothar is a work in progress, so reports help.
 ## Where does Kothar keep my data?
 
 In Kothar's **main folder**: `~/Library/Application Support/Kothar/`. Settings, accounts, the global `AGENTS.md` and every chat
-with its memory are plain files there (Markdown, JSON, JSONL). Agents work in your **work folder**, picked on first
-run.
+with its memory are plain files there (Markdown, JSON, JSONL). Agents work in your **work folder**, `work/` in there
+unless you pick another in **Settings → General**.
 
 ## Will agents change my own folders?
 
@@ -95,7 +95,7 @@ the dev server** instead: stop `npm run dev` and start it again.
 
 ### "The Marketplace is off"
 
-Turn on the **Marketplace** switch in **Settings → Extensions → Community**, or **Enable the Marketplace** in **Get started**.
+Turn on the **Marketplace** switch in **Settings → Extensions → Community**.
 Until then, **Browse…** stays greyed out. Your skills and MCP servers don't need it: **⌘⇧X** opens them as **Skills
 and tools**, and **Open Skills** and **Open Tools** in **⌘P** work either way.
 

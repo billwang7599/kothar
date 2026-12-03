@@ -86,9 +86,6 @@ function getStarted(engines: EngineInfo[], chats: ChatInfo[], close = vi.fn(), n
       send={() => {}}
       openSettings={() => {}}
       newSpace={newSpace}
-      openMarketplace={() => {}}
-      extensions={[]}
-      marketplace={false}
     />,
   )
   return { close, newSpace }
@@ -146,9 +143,6 @@ test('Get started that closes itself leaves focus for the message box instead of
         send={() => {}}
         openSettings={() => {}}
         newSpace={() => {}}
-        openMarketplace={() => {}}
-        extensions={[]}
-        marketplace={false}
       />
     )
   }
@@ -156,6 +150,19 @@ test('Get started that closes itself leaves focus for the message box instead of
   render(<Harness chats={[madeSpace]} />)
   await vi.waitFor(() => expect(dialog()).toBeNull())
   expect(document.activeElement).not.toBe(opener)
+})
+
+test('first run takes the default work folder without a dialog; the dialog opens only if the core refuses it', () => {
+  const main = mainSource
+  expect(main).toContain("send({ type: 'workFolder.set', path: state.workFolder.defaultPath })")
+  expect(main).toContain('open={(firstRun && defaultRefused) || changingWorkFolder}')
+  expect(main).not.toContain('open={firstRun || changingWorkFolder}')
+})
+
+test('the first space made opens the right sidebar on Context, once, and only where it docks beside the chat', () => {
+  expect(mainSource).toContain("const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'")
+  expect(mainSource).toMatch(/!made\.parentId && !made\.extension && contextDocks && localStorage\.getItem\(CONTEXT_SHOWN_KEY\) !== 'true'/)
+  expect(mainSource).toContain("showPanelTab('context')")
 })
 
 test('main.tsx sends every New space entry to the one dialog', () => {
@@ -175,7 +182,7 @@ test("the sidebar's New space, Get started's New space… and Home's New space�
     return (
       <>
         <ChatNav chats={[]} selectedId="" connected send={() => {}} select={() => {}} askName={setRequest} />
-        <EmptyChat name="Home" home engine="Fake" canAttach={false} connected />
+        <EmptyChat name="Home" home canAttach={false} connected />
         <NameDialog request={request} connected send={() => {}} close={() => setRequest(null)} />
       </>
     )
@@ -268,14 +275,14 @@ test('a taken name shows a note under the field, and the space is still made', (
 
 test('"Add a folder…" shows only in an empty space with no folder', () => {
   const addFolder = vi.fn()
-  render(<EmptyChat name="storefront" home={false} engine="Fake" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat name="storefront" home={false} canAttach={false} connected addFolder={addFolder} />)
   act(() => button('Add a folder…')!.click())
   expect(addFolder).toHaveBeenCalled()
-  render(<EmptyChat name="storefront" home={false} engine="Fake" folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat name="storefront" home={false} folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="storefront" home={false} engine="Fake" canAttach={false} connected />)
+  render(<EmptyChat name="storefront" home={false} canAttach={false} connected />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="Home" home engine="Fake" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat name="Home" home canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
 })
 

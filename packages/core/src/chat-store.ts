@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import type { AcpAgent, ChatEntry, ChatInfo, ContextSection, PermissionProfile, PermissionSwitches } from './shared.ts'
+import { profileOf, type AcpAgent, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
 
@@ -49,6 +49,18 @@ export function openSettings(garage: string) {
   const save = () => writeFileSync(file, JSON.stringify(settings, null, 2) + '\n')
   if (moveWorkersSettings(settings)) save()
   return { settings, save }
+}
+
+/**
+ * A new install (no settings.json yet) starts on a built-in permission profile, so the message box's shield reads its
+ * name rather than Custom. An existing garage keeps what it has.
+ */
+export function seedNewInstall(garage: string, profile: string) {
+  const file = join(garage, 'settings.json')
+  const builtIn = profileOf(profile)
+  if (existsSync(file) || !builtIn) return
+  mkdirSync(garage, { recursive: true })
+  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile }, null, 2) + '\n')
 }
 
 /** Writes a chat's chat.json: its info, and its context switches if any are set. */

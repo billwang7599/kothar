@@ -27,7 +27,6 @@ import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.
 import { confirm, Hint, MOTION, SidePanel, useSettled } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import {
-  engineName,
   fromModelKey,
   foldSteps,
   modelMenu,
@@ -625,7 +624,6 @@ export function Chat(props: ChatProps) {
                   <EmptyChat
                     name={chat.name}
                     home={chat.extension === 'home'}
-                    engine={engineName(offers) || chat.engine}
                     folder={folder}
                     canAttach={canAttach}
                     connected={connected}
