@@ -103,7 +103,6 @@ export type KnownIcon = { id: string; label: string; icon?: string; extension?: 
 
 const CORE_ICONS: KnownIcon[] = [
   { id: FIXED.left, label: 'Spaces', icon: 'chat', kind: 'tab', home: 'left' },
-  { id: INBOX_ID, label: 'Inbox', icon: 'inbox', kind: 'launcher', home: 'left' },
   { id: FIXED.right, label: 'Context', icon: 'book', kind: 'tab', home: 'right' },
 ]
 

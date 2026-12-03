@@ -4,7 +4,6 @@ import type { ExtensionInfo } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Select, Switch } from '../controls.tsx'
 import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
-import { INBOX_ID } from '../inbox.ts'
 import { PanelIcon } from '../panel-icons.tsx'
 import { sideOf, useSides } from '../panel-sides.ts'
 import { formatBinding, useBindings } from '../shortcuts.ts'
@@ -111,11 +110,7 @@ function Icons({ extensions }: { extensions: ExtensionInfo[] }) {
               </span>
             }
             description={
-              always
-                ? `${nameOf(icon.extension)} · ${where} · always shown`
-                : icon.id === INBOX_ID
-                  ? `${nameOf(icon.extension)} · ${where} · shows while cards wait, even when hidden`
-                  : `${nameOf(icon.extension)} · ${where}`
+              always ? `${nameOf(icon.extension)} · ${where} · always shown` : `${nameOf(icon.extension)} · ${where}`
             }
           >
             <Switch

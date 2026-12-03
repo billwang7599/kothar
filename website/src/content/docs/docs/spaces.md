@@ -37,14 +37,14 @@ own space.
 ## Sidebar icons
 
 Each sidebar has a row of icons at the top: the left one for Spaces, the right one for Context and the panels
-extensions add. Drag an icon to reorder it or move it to the other sidebar. The **Inbox** and launchers such as
-**Notes**, **Artifacts** and **Research** are labelled rows at the end of the Spaces list, above Settings, each with its
+extensions add. Drag an icon to reorder it or move it to the other sidebar. Launchers such as **Notes**, **Artifacts**
+and **Research** are labelled rows at the end of the Spaces list, above Settings, each with its
 keys; one moved to the right sidebar is an icon there.
 
 - To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
   which lists every icon with a switch. **Show all** brings them all back.
 - A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
-- Spaces and Context can't be hidden. A hidden Inbox comes back while cards wait in it.
+- Spaces and Context can't be hidden.
 - **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
   **Settings → Appearance → Icons**.
 
@@ -53,8 +53,9 @@ keys; one moved to the right sidebar is an icon there.
 The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every subagent:
 permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
 
-- Open it with the Inbox icon under Spaces in the sidebar, or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). Its
-  badge, and its name for screen readers, say how many cards wait.
+- Open it with the Inbox button in the top bar, just left of the right sidebar's button, or **⌘⇧I** (**Alt+Shift+I**
+  on Windows and Linux). Its badge, and its name for screen readers, say how many cards wait. The button is in every
+  chat's top bar (spaces, Home and subagents) and with no chat open.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long

@@ -68,14 +68,14 @@ afterEach(() => {
   host.remove()
 })
 
-function render({ waiting = 0, extensions = EXTENSIONS }: { waiting?: number; extensions?: ExtensionInfo[] } = {}) {
+function render({ extensions = EXTENSIONS }: { extensions?: ExtensionInfo[] } = {}) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
             <div data-testid="left">
-              <LeftSidebar panels={PANELS} nav={<nav>the spaces list</nav>} footer={null} body={props} waiting={waiting} />
+              <LeftSidebar panels={PANELS} nav={<nav>the spaces list</nav>} footer={null} body={props} />
             </div>
             <div data-testid="right">
               <ContextPanel {...props} />
@@ -91,7 +91,7 @@ function render({ waiting = 0, extensions = EXTENSIONS }: { waiting?: number; ex
 }
 
 const part = (s: string) => host.querySelector<HTMLElement>(`[data-testid="${s}"]`)!
-// The Inbox and launchers on the left are labelled rows under the Spaces list.
+// The launchers on the left are labelled rows under the Spaces list.
 const launchers = () => [...part('left').querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)
 const row = (s: 'left' | 'right') =>
   [...part(s).querySelectorAll<HTMLButtonElement>('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
@@ -104,7 +104,8 @@ const saved = () => JSON.parse(localStorage.getItem('kothar.iconsShown') ?? '{}'
 
 test('Settings lists every icon with where it comes from; Spaces and Context can’t be hidden', () => {
   render()
-  expect(listed()).toEqual(['Spaces', 'Inbox', 'Context', 'Changes', 'Activity', 'Notes'])
+  // The Inbox isn't listed: it's a button in the top bar, not a sidebar icon.
+  expect(listed()).toEqual(['Spaces', 'Context', 'Changes', 'Activity', 'Notes'])
   expect(toggle('Spaces').disabled).toBe(true)
   expect(toggle('Context').disabled).toBe(true)
   expect(toggle('Changes').disabled).toBe(false)
@@ -129,7 +130,7 @@ test('hiding an icon drops it from its row, keyed by its id; showing it again br
   expect(row('right')).toEqual(['Context', 'Activity'])
   expect(saved()).toEqual({ 'extension:inspector/activity': true, 'extension:git/changes': false })
   click(toggle('Notes'))
-  expect(launchers()).toEqual(['Inbox'])
+  expect(launchers()).toEqual([])
   click(toggle('Changes'))
   expect(row('right')).toEqual(['Context', 'Changes', 'Activity'])
   expect(toggle('Changes').getAttribute('aria-checked')).toBe('true')
@@ -144,7 +145,7 @@ test('Show all brings every hidden icon back, including one hidden by default, a
   expect(showAll().disabled).toBe(false)
   click(showAll())
   expect(row('right')).toEqual(['Context', 'Changes', 'Activity'])
-  expect(launchers()).toEqual(['Inbox', 'Notes'])
+  expect(launchers()).toEqual(['Notes'])
   expect(showAll().disabled).toBe(true)
 })
 
@@ -173,14 +174,6 @@ test('a hidden panel still opens from ⌘P, and its icon stays in the row until 
   expect(row('right')).toEqual(['Context', 'Activity'])
   act(() => chooseSideTab('right', 'context'))
   expect(row('right')).toEqual(['Context'])
-})
-
-test('a hidden Inbox shows again while cards wait in it', () => {
-  render()
-  click(toggle('Inbox'))
-  expect(launchers()).toEqual(['Notes'])
-  render({ waiting: 2 })
-  expect(launchers()[0]).toBe('Inbox')
 })
 
 test('saved ids no icon has are ignored; a turned-off extension’s icons aren’t listed', () => {
