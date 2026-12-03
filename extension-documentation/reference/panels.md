@@ -153,6 +153,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
 | `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
 | `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
+| `file` | `chat`, `path`, `label` | A file on disk shown as it is, filling the room it's given: today a PDF, in the window's own PDF viewer. See [Files](#files). |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
@@ -509,6 +510,27 @@ const picker = `<button onclick="kothar.send('Use the blue theme')">Blue</button
 
 // In the note view's (or panel's) onAction: if (action.name === 'pick') context.host.send(chat.id, String(action.value))
 const themes: ExtensionView = { type: 'html', html: picker, label: 'Theme picker', height: 120, send: 'pick' }
+```
+
+### Files
+
+A `file` view shows a file where it is, nothing copied: change the file and the view shows the change. Today only PDFs
+(`.pdf`) are drawn, in the window's own PDF viewer; any other kind says there's no preview.
+
+- `chat` is the chat whose places the file is in: its folders, work folder and checkouts, the same places a file link
+  in that chat may point to. Kothar serves the file from there only (through symlinks), with the window's token, and
+  draws nothing for a path outside them or a file that's gone.
+- `label` names the frame for screen readers.
+
+The Artifacts extension uses it for PDFs a space's agents made. Pair it with a `text` of the path with `reveal`, and
+a button that opens it in the user's default app (for example with `host.run('open', [path])` on macOS).
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+// chat.id: the panel's chat, or the space the file belongs to.
+declare const chat: { id: string }
+const report: ExtensionView = { type: 'file', chat: chat.id, path: '/Users/me/work/report.pdf', label: 'report.pdf' }
 ```
 
 ### Switches and pickers
