@@ -17,6 +17,7 @@ import {
   PINNED_FILE,
   PINNED_MAX_CHARS,
   PINNED_STATE_FILE,
+  PINNED_TOO_LONG,
   PIN_DESCRIPTION,
   PIN_RULE,
   PIN_TOOL_INSTRUCTIONS,
@@ -387,6 +388,43 @@ describe('the background pass', () => {
     expect(after.some((l) => l.text === 'Always lint')).toBe(true)
     expect(after.some((l) => l.text.startsWith('Rule number 29'))).toBe(true)
     s.end('ok')
+  })
+
+  it("a list that can't be shortened warns once, isn't tried again as it grows, and new messages are still checked", async () => {
+    // The fold's reply drops every line, so they all come back: the list stays as long as it was.
+    const t = await start({ learn: (r) => (r.prompt.includes('<list>') ? JSON.stringify({ lines: [] }) : reply(r)) })
+    const folds = () => t.learnCalls.filter((c) => c.prompt.includes('<list>')).length
+    const checks = () => t.learnCalls.filter((c) => c.prompt.includes('<messages>')).length
+    const errors = () => t.messages.flatMap((m) => (m.type === 'error' ? [m.message] : []))
+    const rules = (n: number) => Array.from({ length: n }, (_, i) => `- Rule number ${i} says to do thing ${i} the careful way, every single time, and check it twice (from 0)`).join('\n') + '\n'
+    const chatId = t.space()
+    mkdirSync(t.dir(chatId), { recursive: true })
+    t.writePinned(chatId, rules(30))
+    t.send(chatId, 'first message').end('ok')
+    await until(() => checks() >= 1)
+    await t.memory.whenPinned()
+    expect(folds()).toBe(1)
+    expect(errors()).toHaveLength(1)
+    expect(errors()[0]).toContain(PINNED_TOO_LONG)
+    expect(errors()[0]).not.toContain("couldn't check new messages")
+    expect(t.lines(chatId)).toHaveLength(30)
+
+    // A new pin makes it longer: no second try, no second warning, and the new message is still checked.
+    const s = t.send(chatId, 'Also, always lint')
+    await t.tool(s.options.kotharMcp!.token, 'pin', { text: 'Always lint' })
+    s.end('ok')
+    await until(() => checks() >= 2)
+    await t.memory.whenPinned()
+    expect(folds()).toBe(1)
+    expect(errors()).toHaveLength(1)
+    expect(t.lines(chatId).some((l) => l.text === 'Always lint')).toBe(true)
+
+    // Shortened, though still over the cap: it's tried again.
+    t.writePinned(chatId, rules(25))
+    t.send(chatId, 'third message').end('ok')
+    await until(() => folds() === 2)
+    await t.memory.whenPinned()
+    expect(checks()).toBeGreaterThanOrEqual(3)
   })
 })
 

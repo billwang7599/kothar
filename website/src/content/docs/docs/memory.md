@@ -85,7 +85,9 @@ Pinned right after the chat's own `AGENTS.md`, so your instructions come first a
 gets its lead's Pinned, then its own.
 
 The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
-fold that loses a rule gets it back. If the whole list is still too long for a session, the oldest pinned messages are
+fold that loses a rule gets it back. If the model can't fit them, you get one warning and nothing is lost: every rule
+is still used, new messages are still checked for rules, and it tries again only once the list is shorter (or after a
+restart). If the whole list is still too long for a session, the oldest pinned messages are
 sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps them as they were.
 
 **See and change it** in the **Pinned** section of the chat's **Context** tab, right under `AGENTS.md`:

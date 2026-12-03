@@ -354,7 +354,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       },
       complete: (request) => host.complete({ ...request, ...(request.system !== EXTRACT_INSTRUCTIONS ? {} : { system: promptOf(host, 'learned-notice', EXTRACT_INSTRUCTIONS) }) }),
       changed: (chatId) => redraw(host, chatId),
-      onFailure: (reason) => host.error(`Pinned couldn't check new messages: ${reason}`),
+      onFailure: (message) => host.error(message),
       ...(options.pinnedDebounceMs !== undefined && { debounceMs: options.pinnedDebounceMs }),
       ...(options.pinnedRetryBaseMs !== undefined && { retryBaseMs: options.pinnedRetryBaseMs }),
     })
