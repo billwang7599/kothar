@@ -9,6 +9,7 @@ import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
 import { firstLine } from './pinned-panel.ts'
 import {
+  EXTRACT_INSTRUCTIONS,
   fitPinned,
   MESSAGE_PIN_MAX_CHARS,
   messagePin,
@@ -16,6 +17,9 @@ import {
   PINNED_FILE,
   PINNED_MAX_CHARS,
   PINNED_STATE_FILE,
+  PIN_DESCRIPTION,
+  PIN_RULE,
+  PIN_TOOL_INSTRUCTIONS,
   parsePinned,
   pinnedText,
   remapUserPins,
@@ -231,6 +235,39 @@ describe('injection', () => {
     const other = d.space()
     d.writePinned(other, '- Always run the tests (from 0)\n')
     expect(d.send(other, 'hi').options.instructions).not.toContain('Always run the tests')
+  })
+})
+
+describe('what gets pinned', () => {
+  const TEST = "would a session that doesn't know this get something wrong, even though the user never mentions it?"
+
+  it('the background pass and the pin tool share one rule: the test, what to leave in memory, and examples', () => {
+    expect(PIN_RULE).toContain(TEST)
+    expect(PIN_RULE).toContain('Never merge PRs')
+    expect(PIN_RULE).toContain('The project is a TypeScript desktop app')
+    expect(PIN_RULE).toMatch(/not "Started a Spotify\sFamily plan/)
+    for (const word of ['events', 'purchases', 'plans', 'dates', 'one-time personal details', 'status', 'secrets']) {
+      expect(PIN_RULE).toContain(word)
+    }
+    expect(EXTRACT_INSTRUCTIONS).toContain(PIN_RULE)
+    expect(PIN_TOOL_INSTRUCTIONS).toContain(PIN_RULE)
+    expect(PIN_DESCRIPTION).toContain("doesn't know it would get something wrong")
+    expect(`${EXTRACT_INSTRUCTIONS}\n${PIN_TOOL_INSTRUCTIONS}\n${PIN_DESCRIPTION}`).not.toMatch(/lasting facts? about the user/)
+  })
+
+  it('stays compact, since the pin rule goes into every session', () => {
+    expect(PIN_TOOL_INSTRUCTIONS.length).toBeLessThan(1200)
+    expect(PIN_DESCRIPTION.length).toBeLessThan(450)
+  })
+
+  it('every session gets the rule, and the background pass sends it as its system prompt', async () => {
+    const t = await start({ learn: (r) => reply(r, []) })
+    const chatId = t.space()
+    t.send(chatId, 'I started a Spotify Premium Family plan today').end('Nice')
+    await until(() => t.learnCalls.length === 1)
+    expect(t.learnCalls[0]!.system).toContain(TEST)
+    expect(t.lines(chatId)).toEqual([])
+    expect(t.send(chatId, 'next').options.instructions).toContain(TEST)
   })
 })
 
