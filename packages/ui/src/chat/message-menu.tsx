@@ -14,9 +14,9 @@ type Kind = 'user' | 'work' | 'talk'
 export const FILES_STAY = 'Files the agent changed stay as they are.'
 
 const WHAT: Record<Kind, { noun: string; body: string }> = {
-  user: { noun: 'message', body: 'It goes from the chat and from what the agent remembers.' },
-  work: { noun: 'report', body: 'It goes from the chat and from what the agent remembers.' },
-  talk: { noun: 'reply', body: 'Its tool calls go with it, from the chat and from what the agent remembers.' },
+  user: { noun: 'message', body: "The agent forgets this message, and it's removed from the chat." },
+  work: { noun: 'report', body: "The agent forgets this report, and it's removed from the chat." },
+  talk: { noun: 'reply', body: "The agent forgets this reply and its tool calls, and they're removed from the chat." },
 }
 
 /**
@@ -63,7 +63,7 @@ export function undoItem(chat: ChatView, entry: number, send: (m: ClientMessage)
     run: async () => {
       const ok = await confirm({
         text: 'Undo this message?',
-        body: `It and the reply to it go from the chat and from what the agent remembers, and its text comes back to the message box. ${FILES_STAY}`,
+        body: `The agent forgets this message and its reply, they're removed from the chat, and your text goes back to the message box. ${FILES_STAY}`,
         ok: 'Undo',
       })
       if (ok) send({ type: 'chat.undoMessage', chatId: chat.id, entry })
