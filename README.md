@@ -31,8 +31,8 @@ others. Kothar puts them in one window. You bring the engines you already use an
 same chats, memory, permissions, subagents and extensions.
 
 - **One place for all of them.** Switch a chat from Claude Code to pi without losing its history.
-- **Agents in parallel.** A lead agent hands tasks to subagents, each in its own git worktree, and you review their
-  changes with Merge, Squash, Keep or Discard.
+- **Agents in parallel.** A lead agent hands tasks to subagents. They edit your folder in place, as Claude Code does,
+  or each works on a git worktree of its own and you review their changes with Merge, Squash, Keep or Discard.
 - **Extensions that work on every engine.** Notes, Artifacts, Research, a browser in your own Chrome, MCP servers
   and more, all written against one public API.
 

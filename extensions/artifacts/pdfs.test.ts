@@ -95,6 +95,8 @@ it('leaves out a PDF git already had in a checkout, and lists one changed or mad
   git('add', '.')
   git('commit', '-q', '-m', 'docs')
   const t = await start()
+  // A checkout: a new install edits git folders in place.
+  t.handle({ type: 'gitMode.set', mode: 'worktree' })
   t.handle({ type: 'chat.create', name: 'Repo', folders: [repo] })
   const id = t.core.chats().findLast((c) => c.name === 'Repo')!.id
   await t.turn(id)

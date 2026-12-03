@@ -207,6 +207,8 @@ describe('after a turn, with real git', () => {
     cleanups.push(() => kothar.close(true))
     const { core } = kothar
     const handle = (m: Parameters<typeof core.handle>[0]) => core.handle(m, () => {})
+    // Merged checkouts are removed only on a separate branch: a new install edits git folders in place.
+    handle({ type: 'gitMode.set', mode: 'worktree' })
     handle({ type: 'extension.setEnabled', extensionId: 'git', enabled: true })
     if (!cleanup) handle({ type: 'extension.setValue', extensionId: 'git', key: 'cleanup', value: false })
     handle({ type: 'chat.create', name: 'Space', folders: [repo] })

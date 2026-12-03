@@ -1,6 +1,6 @@
 ---
 title: Subagents
-description: How agents hand tasks to subagents, each in its own worktree, and how you review their changes.
+description: How agents hand tasks to subagents, in your folder or each in its own worktree, and how you review their changes.
 ---
 
 A **subagent** is a chat an agent starts to handle one task beside it. Subagents let a space's lead keep talking with you
@@ -36,8 +36,11 @@ default.
 
 ## A worktree for each subagent
 
-In a space with git folders, each subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`), made
-from the space's checkout. Subagents running side by side never edit the same files.
+In a space whose git folders agents edit **On a separate branch** (Settings → General → Where agents edit), each
+subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`), made from the space's checkout.
+Subagents running side by side never edit the same files. In a folder edited **In the folder** (the default on a new
+install), subagents share the folder, as Claude Code's do: there's no branch of theirs to review, and the **Changes**
+tab shows what's changed in the folder.
 
 - A space's **Install command** (under **Advanced** in its **Context** tab) runs in each new copy first, such as `npm ci`. If it
   fails, the subagent stops and its lead is told.

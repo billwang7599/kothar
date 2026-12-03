@@ -219,7 +219,7 @@ describe('the Context panel', () => {
     worktrees: { '/code/app': { path: '/work/space/app', branch: 'kothar/app' } },
   }
   const sub: ChatView = { ...base, id: 'sub', name: 'Sub', parentId: 'space', worker: true }
-  const app: ContextItem = { section: 'folders', path: '/code/app', from: 'space', enabled: true, text: '' }
+  const app: ContextItem = { section: 'folders', path: '/code/app', from: 'space', enabled: true, text: '', git: true, gitMode: 'worktree' }
   const agents = (from: string): ContextItem => ({ section: 'agents', path: `/garage/chats/${from}/AGENTS.md`, from, enabled: true, text: '' })
   const panel = (tab: string, chatId = 'space', items: ContextItem[] = [app], hide?: () => void) => {
     localStorage.setItem('kothar.panelTab', tab)
