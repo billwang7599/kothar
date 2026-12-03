@@ -147,6 +147,11 @@ Each server's **Spaces** setting in Settings picks its default:
 - **Off unless a space turns it on**: no space gets it until one asks for it. Use this for servers only some spaces
   need, such as a video editor's.
 
+Switching a server from **On in every space** to **Off unless a space turns it on** doesn't take it away from the
+spaces using it: each one keeps it, as if it had turned it on itself. Spaces that had turned it off stay off, and
+spaces you make later don't get it until they turn it on. Switching back to **On in every space** gives it to every
+space again, except those that turned it off in their MCP tab.
+
 Each space then decides for itself in the **MCP** tab of its sidebar. It lists every server that's on in Settings,
 with **Turn on here** or **Turn off here** for the whole space. Hover a row to see whether it's the default or the
 space's own choice. You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns

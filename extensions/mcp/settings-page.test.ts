@@ -112,8 +112,8 @@ it('has two pickers on each server, Ask before calls and Spaces (on in every spa
   await p.act('approval:broken', 'reads')
   expect(p.store.server('broken')!.approval).toBe('reads')
   await p.act('spaces:broken', 'some')
-  // Off unless a space turns it on: no space has it yet, and Settings lists no spaces (each space switches its own).
-  expect(p.store.server('broken')!.spaces).toEqual([])
+  // Off unless a space turns it on: the spaces using it keep it, and Settings lists no spaces (each switches its own).
+  expect(p.store.server('broken')!.spaces).toEqual(['s1', 's2'])
   expect(JSON.stringify(p.view())).not.toContain('"label":"Site"')
   // A space that turned it on is named in the option's hint.
   p.store.put({ ...p.store.server('broken')!, spaces: ['s2'] })

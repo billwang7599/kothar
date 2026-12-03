@@ -43,6 +43,9 @@ export type PageDeps = {
   detect?: (server: ServerConfig) => Promise<Detected>
   // Servers set up in Claude Desktop, Claude Code and Cursor, and whether the user said "Don't ask again" (imports.ts).
   imports?: { find: () => Found[]; dismissed: () => boolean; dismiss: () => void }
+  // The servers a space switched off for itself (its lead chat's off file), so turning a server from on in every space
+  // to off by default can keep it in the spaces using it.
+  spaceOff?: (spaceId: string) => string[]
 }
 
 const TONES: Record<State, ExtensionTone> = { connected: 'success', starting: 'accent', stopped: 'faint', failed: 'error', 'needs-sign-in': 'warning' }
@@ -476,12 +479,24 @@ function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): E
         {
           value: 'some',
           label: 'Off unless a space turns it on',
-          hint: `No space gets it until one turns it on in its MCP tab, or asks its agent to${onIn(server, host)}`,
+          hint:
+            server.spaces === 'all'
+              ? 'Spaces using it now keep it; other spaces, and new ones, get it only once they turn it on in their MCP tab, or ask their agent to'
+              : `No space gets it until one turns it on in its MCP tab, or asks its agent to${onIn(server, host)}`,
         },
       ],
     },
   ]
   return views
+}
+
+// The spaces a server on in every space is on in right now: every top-level chat (each space, and Home), archived ones
+// too so they keep it if reopened, except those that switched it off.
+function usingNow(server: ServerConfig, deps: PageDeps) {
+  return deps.host
+    .chats()
+    .filter((chat) => !chat.parentId && !(deps.spaceOff?.(chat.id) ?? []).includes(server.id))
+    .map((chat) => chat.id)
 }
 
 // Which spaces turned an off-by-default server on, for the hint: ". On in: Docs, Site".
@@ -830,9 +845,12 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (action.name.startsWith('spaces:')) {
         const server = named(action.name.slice('spaces:'.length))
         if (!server) return
+        // On in every space: the spaces' own list isn't needed any more; spaces that turned it off (their off files)
+        // stay off.
         if (value === 'all') store.put({ ...server, spaces: 'all' })
-        // Off unless a space turns it on: no space has it until one does.
-        else if (value === 'some' && server.spaces === 'all') store.put({ ...server, spaces: [] })
+        // Off unless a space turns it on: every space using it now keeps it, by going on its list. Spaces that turned it
+        // off stay off, and new spaces don't get it until they turn it on.
+        else if (value === 'some' && server.spaces === 'all') store.put({ ...server, spaces: usingNow(server, deps) })
         return
       }
       if (action.name.startsWith('secrets:')) {
