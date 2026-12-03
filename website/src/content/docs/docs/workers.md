@@ -8,6 +8,9 @@ while the work runs. Extensions start subagents for their own work too, such as 
 
 ## How subagents run
 
+By default an agent does the work itself. It starts a subagent only for a task that runs long or can run beside other
+work, or when you ask for one. To change that, edit what agents are told (see below).
+
 - The lead starts a subagent with a task. The subagent shows nested under its space in the sidebar, and you can open it to
   watch.
 - When a subagent asks for approval or asks you a question, the card waits in its space above the message box, labelled

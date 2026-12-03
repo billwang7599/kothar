@@ -15,12 +15,10 @@ import { MAX_PROMPT_CHARS } from './prompts.ts'
 import type { CoreMessage, Setup, WorkersSettings } from './shared.ts'
 
 export const WORKER_INSTRUCTIONS =
-  'Delegate by default. Any task that needs more than a few tool calls (exploring code, making a change, running ' +
-  'tests, researching) goes to a subagent you start with spawn_worker, not to you, so you stay free to keep ' +
-  'talking with the user while it runs. Split the work into as many subagents as it needs, each with a whole task ' +
-  'it can finish on its own, independent of the others. Do the work yourself only for quick ' +
-  "answers and one-line changes. Each subagent's final reply comes back to you as a message, so don't wait for it " +
-  'or poll it; tell the user what you started and carry on. To stop a subagent you no longer need, use stop_chat.'
+  'Do the work yourself by default. Start a subagent with spawn_worker only for a task that runs long or can run in ' +
+  'parallel with other work, or when the user asks for one. Give each subagent a whole task it can finish on its ' +
+  "own. Its final reply comes back to you as a message, so don't wait for it or poll it; tell the user what you " +
+  'started and carry on. To stop a subagent you no longer need, use stop_chat.'
 
 export const DEFAULT_WORKER_LIMIT = 4
 // The id the Inspector and Settings use for the workers' instructions (Settings → Workers, #prompt-workers-instructions).
