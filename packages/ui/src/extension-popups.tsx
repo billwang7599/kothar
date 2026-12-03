@@ -13,6 +13,7 @@ import type { TabEntry } from './panel-tabs.tsx'
 import type { Side, SideItem } from './panel-sides.ts'
 import { panelKey, type State } from './state.ts'
 import { rememberExtensionIcons } from './panel-icons.tsx'
+import { rememberPanelIcons } from './icon-visibility.ts'
 
 /**
  * What extension panels add outside the right sidebar (ExtensionPanel in @kothar/extension-api): popups over the chat,
@@ -126,7 +127,11 @@ type PopupProps = {
  */
 export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: PopupProps) {
   const open = usePopup()
-  useEffect(() => rememberExtensionIcons(panels), [panels])
+  useEffect(() => {
+    rememberExtensionIcons(panels)
+    // So Settings → Appearance → Icons lists them, with or without a chat open.
+    rememberPanelIcons(panels)
+  }, [panels])
   const panel = panels.find((p) => isPopup(p) && extensionTabId(p.extension, p.id) === open)
   const extension = panel?.extension
   const id = panel?.id
