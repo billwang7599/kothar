@@ -48,6 +48,7 @@ import { Banner, EngineBanner } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
+import { ImportProjectsDialog, receiveSuggestions } from './import-projects.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
@@ -74,6 +75,8 @@ declare global {
   interface Window {
     kothar?: {
       pickFolder(title?: string): Promise<string | null>
+      /** Several folders at once (Import projects); older desktop builds lack it. */
+      pickFolders?(title?: string): Promise<string[]>
       pickFiles(title?: string): Promise<string[]>
       pathForFile(file: File): string
       /** The desktop menu's items run the same actions as their shortcuts. */
@@ -131,6 +134,7 @@ function App() {
         dropToolFrameRequests()
       }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
+      if (action.type === 'projects.suggested') return receiveSuggestions(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
         if (!showsFor(chats, selectedId, action.chatId)) return
@@ -365,6 +369,9 @@ function App() {
     }
   }, [state.loaded, state.chats, state.selectedId, getStarted, select, contextDocks])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
+  // Import projects: folders the engines worked in, made into spaces (import-projects.tsx).
+  const [importing, setImporting] = useState(false)
+  const importProjects = useCallback(() => setImporting(true), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).
   const recentRef = useRef<string[]>([])
@@ -448,7 +455,7 @@ function App() {
         openSettings: (page) => openSettings(page as SettingsPage | undefined),
         toggleSidebar,
         toggleContext,
-        ...(connected && { newSpace }),
+        ...(connected && { newSpace, importProjects }),
         ...(window.kothar && connected && { newSpaceFromFolder: () => void newChatFromFolder() }),
         search: () => setSearching(true),
         inbox: toggleInbox,
@@ -655,9 +662,14 @@ function App() {
                         : 'Connecting to the core…'}
                   </strong>
                   {state.loaded && (
-                    <Button variant="primary" disabled={!connected} onClick={newSpace}>
-                      New {CHAT_NOUN.one}…
-                    </Button>
+                    <div className="flex flex-wrap justify-center gap-8">
+                      <Button variant="primary" disabled={!connected} onClick={newSpace}>
+                        New {CHAT_NOUN.one}…
+                      </Button>
+                      <Button disabled={!connected} onClick={importProjects}>
+                        Import projects…
+                      </Button>
+                    </div>
                   )}
                 </div>
               </>
@@ -723,6 +735,19 @@ function App() {
             connected={connected}
             send={send}
             close={() => setNameRequest(null)}
+            importProjects={() => {
+              setNameRequest(null)
+              importProjects()
+            }}
+          />
+          <ImportProjectsDialog
+            open={importing}
+            close={() => setImporting(false)}
+            chats={state.chats}
+            engines={state.engines}
+            connected={connected}
+            send={send}
+            pickFolders={window.kothar?.pickFolders}
           />
           <WorkFolderDialog
             open={(firstRun && defaultRefused) || changingWorkFolder}

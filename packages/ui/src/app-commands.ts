@@ -27,6 +27,8 @@ export type AppCommandsContext = {
   newSpace?: () => void
   /** Only in the desktop app, which has a folder picker. */
   newSpaceFromFolder?: () => void
+  /** Import projects: folders the engines worked in, as spaces. Absent while it can't run (no connection). */
+  importProjects?: () => void
   search: () => void
   inbox: () => void
   openMarketplace: () => void
@@ -75,6 +77,9 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
     ...(c.newSpace ? [{ id: 'newSpace', label: 'New space', group: 'General', shortcut: 'newSpace', words: 'create chat', run: c.newSpace }] : []),
     ...(c.newSpaceFromFolder
       ? [{ id: 'newSpaceFromFolder', label: 'New space from folder…', group: 'General', shortcut: 'newSpaceFromFolder', words: 'create chat open', run: c.newSpaceFromFolder }]
+      : []),
+    ...(c.importProjects
+      ? [{ id: 'importProjects', label: 'Import projects…', group: 'General', words: 'add spaces folders repos switch claude codex cursor recent', run: c.importProjects }]
       : []),
     { id: 'inbox', label: 'Inbox', group: 'General', shortcut: 'inbox', words: 'waiting approvals cards', run: c.inbox },
     { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools install browse', run: c.openMarketplace },
