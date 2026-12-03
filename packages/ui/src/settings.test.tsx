@@ -20,6 +20,8 @@ import type { ExtensionSetting } from '@kothar/extension-api'
 import { PERMISSIONS } from './context-panel.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
+import { LIMIT_HINT } from './settings/workers.tsx'
+import { settingAnchor } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -150,6 +152,9 @@ test('Settings → Subagents: agents’ switch, the limit for every child, and t
   expect(dialog().querySelector('#prompt-workers-instructions')).not.toBeNull()
   act(() => dialog().querySelector<HTMLButtonElement>('button[aria-label="Let agents start subagents"]')!.click())
   const limit = dialog().querySelector<HTMLInputElement>('input[aria-label="Max running per chat"]')!
+  // The row says what more at once costs: copies on disk and usage.
+  const limitRow = dialog().querySelector(`[id="${settingAnchor('workers', 'limit')}"]`)!
+  expect(limitRow.querySelector('[data-row-hint]')?.textContent).toBe(LIMIT_HINT)
   type(limit, '2')
   act(() => limit.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
   expect(sent).toEqual([

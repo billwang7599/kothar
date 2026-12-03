@@ -5,6 +5,8 @@
 // - start: whether agents may start workers with spawn_worker (default on). Off, chats get neither the tool nor the
 //   instructions; extensions can still start workers for their own work (Deep Research's searches).
 // - limit: how many workers one chat runs at once (-1: no limit), counting every child, spawn_worker's and extensions'.
+//   New installs save NEW_INSTALL_WORKER_LIMIT; none saved means DEFAULT_WORKER_LIMIT, what older installs ran. A limit
+//   the user sets is always saved, even at either default.
 // - checkout: 'shared' when new workers work in the space's checkouts rather than worktrees of their own
 //   (worker-checkouts.ts); absent (the default), they get their own.
 // - instructions: the user's edit of WORKER_INSTRUCTIONS, saved against the default it replaced (a PromptEdit).
@@ -20,6 +22,10 @@ export const WORKER_INSTRUCTIONS =
   "own. Its final reply comes back to you as a message, so don't wait for it or poll it; tell the user what you " +
   'started and carry on. To stop a subagent you no longer need, use stop_chat.'
 
+// New installs run at most 2 subagents per chat at once, since each may get its own copy of the repo and runs its own
+// session on the user's login: seedNewInstall saves it. A settings.json with no limit saved is from an install before
+// that, which ran 4, so it keeps 4.
+export const NEW_INSTALL_WORKER_LIMIT = 2
 export const DEFAULT_WORKER_LIMIT = 4
 // The id the Inspector and Settings use for the workers' instructions (Settings → Workers, #prompt-workers-instructions).
 export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start subagents' } as const
@@ -127,7 +133,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
       }
       write({
         ...(change.start !== undefined && { start: change.start === false ? false : undefined }),
-        ...(change.limit !== undefined && { limit: change.limit === DEFAULT_WORKER_LIMIT ? undefined : (change.limit as number) }),
+        ...(change.limit !== undefined && { limit: change.limit as number }),
         ...(change.ownCheckouts !== undefined && { checkout: change.ownCheckouts === false ? ('shared' as const) : undefined }),
       })
     },

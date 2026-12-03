@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
 import { profileOf, type AcpAgent, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
-import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
+import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {
@@ -53,14 +53,16 @@ export function openSettings(garage: string) {
 
 /**
  * A new install (no settings.json yet) starts on a built-in permission profile, so the message box's shield reads its
- * name rather than Custom. An existing garage keeps what it has.
+ * name rather than Custom, and at the new-install subagent limit (an older garage with none saved keeps running 4).
+ * An existing garage keeps what it has.
  */
 export function seedNewInstall(garage: string, profile: string) {
   const file = join(garage, 'settings.json')
   const builtIn = profileOf(profile)
   if (existsSync(file) || !builtIn) return
   mkdirSync(garage, { recursive: true })
-  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile }, null, 2) + '\n')
+  const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
+  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers }, null, 2) + '\n')
 }
 
 /** Writes a chat's chat.json: its info, and its context switches if any are set. */

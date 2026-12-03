@@ -399,6 +399,8 @@ type ExtensionSettingProps = {
   disabled: boolean
   // Why it's greyed out: an extension it needs is off (ExtensionSetting.requires).
   blocked?: string
+  // A longer why, under the description, as other Settings rows give it.
+  hint?: string
   save: (value: string | number | boolean) => void
 }
 
@@ -419,7 +421,7 @@ const shown = (setting: ExtensionSetting, value: ExtensionSettingProps['value'])
 
 // One extension setting. Its description's first sentence shows in the row and the whole of it on hover; one with a
 // link shows whole, so the link can be clicked.
-export function ExtensionSettingRow({ id, setting, value, disabled, blocked, save }: ExtensionSettingProps) {
+export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hint, save }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
   if (value !== was) {
@@ -432,6 +434,7 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
     <SettingRow
       id={id}
       name={setting.label}
+      hint={hint}
       description={
         (text || blocked) && (
           <>

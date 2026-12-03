@@ -24,7 +24,9 @@ work, or when you ask for one. To change that, edit what agents are told (see be
 **Settings → Agents → Subagents** sets:
 
 - **Let agents start subagents**.
-- **Max running per chat**: every subagent counts, an extension's too. More wait for a slot.
+- **Max running per chat**: every subagent counts, an extension's too. More wait for a slot. New installs start at 2;
+  installs from before keep 4. Each subagent may get its own copy of the repo and runs its own session on your login,
+  so a higher limit uses more disk space and more of your usage limits at once.
 - **Own copy per subagent** (see below).
 
 **Subagent models**, just below, is the list of models subagents run, the same list as in **Settings → Engines → Models**.
