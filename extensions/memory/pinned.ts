@@ -366,9 +366,9 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
     find(chatId) {
       const chat = deps.chat(chatId)
       if (!chat) return undefined
-      const chars = pinnedChars(agentLines(readLines(chat.storage)))
-      if (chars <= PINNED_MAX_CHARS) unfoldable.delete(chatId)
-      else if (chars < (unfoldable.get(chatId) ?? Infinity)) return { kind: 'fold' }
+      const size = pinnedChars(agentLines(readLines(chat.storage)))
+      if (size <= PINNED_MAX_CHARS) unfoldable.delete(chatId)
+      else if (size < (unfoldable.get(chatId) ?? Infinity)) return { kind: 'fold' }
       // Over the cap and couldn't be shortened: new messages are still checked for rules.
       if (!chat.notices) return undefined
       const state = readState(chat.storage)
