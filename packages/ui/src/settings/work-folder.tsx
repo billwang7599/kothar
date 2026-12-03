@@ -23,7 +23,7 @@ import { ProfilesSection } from './profiles.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT =
-  'Agents and workers do all their work here, and can write nowhere else unless you allow it, in Permissions or for a ' +
+  'Agents and subagents do all their work here, and can write nowhere else unless you allow it, in Permissions or for a ' +
   `${CHAT_NOUN.one}. Each ${CHAT_NOUN.one} gets a folder of its own inside it.`
 
 const TERMINAL_ABOUT =

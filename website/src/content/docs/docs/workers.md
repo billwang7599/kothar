@@ -1,62 +1,62 @@
 ---
-title: Workers
-description: How agents hand tasks to workers, each in its own worktree, and how you review their changes.
+title: Subagents
+description: How agents hand tasks to subagents, each in its own worktree, and how you review their changes.
 ---
 
-A **worker** is a chat an agent starts to handle one task beside it. Workers let a space's lead keep talking with you
-while the work runs. Extensions start workers for their own work too, such as Deep Research.
+A **subagent** is a chat an agent starts to handle one task beside it. Subagents let a space's lead keep talking with you
+while the work runs. Extensions start subagents for their own work too, such as Research.
 
-## How workers run
+## How subagents run
 
-- The lead starts a worker with a task. The worker shows nested under its space in the sidebar, and you can open it to
+- The lead starts a subagent with a task. The subagent shows nested under its space in the sidebar, and you can open it to
   watch.
-- When a worker asks for approval or asks you a question, the card waits in its space above the message box, labelled
-  with the worker, and the space's row turns amber. Answer it there or in the Inbox; the worker's own view links to
+- When a subagent asks for approval or asks you a question, the card waits in its space above the message box, labelled
+  with the subagent, and the space's row turns amber. Answer it there or in the Inbox; the subagent's own view links to
   its space.
-- When the worker finishes, its report joins the lead's queue and wakes it. Nothing polls.
-- A worker's reply at the end of its turn is its report, and then the worker closes. Each worker is told so, and told to
+- When the subagent finishes, its report joins the lead's queue and wakes it. Nothing polls.
+- A subagent's reply at the end of its turn is its report, and then the subagent closes. Each subagent is told so, and told to
   wait for tests, builds and checks before it ends its turn.
-- Workers get the same tools as their lead.
+- Subagents get the same tools as their lead.
 
-**Settings → Agents → Workers** sets:
+**Settings → Agents → Subagents** sets:
 
-- **Let agents start workers**.
-- **Max running per chat**: every worker counts, an extension's too. More wait for a slot.
-- **Own worktree per worker** (see below).
+- **Let agents start subagents**.
+- **Max running per chat**: every subagent counts, an extension's too. More wait for a slot.
+- **Own copy per subagent** (see below).
 
-**Worker models**, just below, is the list of models workers run, the same list as in **Settings → Engines → Models**.
+**Subagent models**, just below, is the list of models subagents run, the same list as in **Settings → Engines → Models**.
 
-What agents are told about workers is under **Settings → Agents → Advanced → Prompts**. **Reset** puts back the
+What agents are told about subagents is under **Settings → Agents → Advanced → Prompts**. **Reset** puts back the
 default.
 
-## A worktree for each worker
+## A worktree for each subagent
 
-In a space with git folders, each worker gets its own git worktree, on a branch of its own (`kothar-worker/…`), made
-from the space's checkout. Workers running side by side never edit the same files.
+In a space with git folders, each subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`), made
+from the space's checkout. Subagents running side by side never edit the same files.
 
-- A space's **Worker setup script** (its **General** tab) runs in each new worktree first, such as `npm ci`. If it
-  fails, the worker stops and its lead is told.
-- An agent can start a worker with a shared checkout for a task that only reads.
-- **Own worktree per worker** in Settings → Agents → Workers turns this off for every new worker.
+- A space's **Install command** (its **General** tab) runs in each new copy first, such as `npm ci`. If it
+  fails, the subagent stops and its lead is told.
+- An agent can start a subagent with a shared checkout for a task that only reads.
+- **Own copy per subagent** in Settings → Agents → Subagents turns this off for every new subagent.
 
-## Review a worker's changes
+## Review a subagent's changes
 
-When a worker reports, its changes (files, lines, commits, anything uncommitted) come with the report and wait for your
+When a subagent reports, its changes (files, lines, commits, anything uncommitted) come with the report and wait for your
 review, right under it:
 
 | Button | What it does |
 |---|---|
-| **Merge** | Commits what the worker left uncommitted and merges its branch into the space's branch. A conflict is undone and reported, and the branch keeps waiting. |
+| **Merge** | Commits what the subagent left uncommitted and merges its branch into the space's branch. A conflict is undone and reported, and the branch keeps waiting. |
 | **Squash** | The same, as one commit on the space's branch. |
 | **Keep** | Leaves the branch for later. |
 | **Discard…** | Throws the changes away. It asks first. |
 
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
-card. A worker that changed nothing leaves no branch behind.
+card. A subagent that changed nothing leaves no branch behind.
 
-The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's, one row each: its folder,
+The **Changes** tab (from the Git extension) lists each subagent's checkout beside the space's, one row each: its folder,
 its branch and pull request, and how much changed ("3 files: 2 uncommitted, 1 committed since main", with the lines
-added and removed). A clean checkout says **No changes**. A folder that is no longer a git repo, such as a worker's
+added and removed). A clean checkout says **No changes**. A folder that is no longer a git repo, such as a subagent's
 checkout whose worktree was pruned, isn't listed. The round arrow at the top looks at git and the pull requests again.
 
 Click a checkout's row to open its changes in a large view, with its files on the left and a file's diff beside them:
@@ -99,5 +99,5 @@ find on the diff:
 
 ## After a restart
 
-A worker cut off by a quit or crash stays. Its lead gets a report saying so, so it can carry the worker on or start
+A subagent cut off by a quit or crash stays. Its lead gets a report saying so, so it can carry the subagent on or start
 another.

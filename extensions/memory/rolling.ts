@@ -31,7 +31,7 @@ export const GAP_MAX_CHARS = VIEW_MAX_CHARS / 2
 export const ROLLING_INSTRUCTIONS =
   'Each message you get starts with your memory of this chat, oldest first: a summary of its older part, then the ' +
   'messages since the summary, one line each, then the latest messages in full. Items are tagged by kind: user ' +
-  "(the user's words), work (a report from a worker or a message from another chat), talk (your replies), tool " +
+  "(the user's words), work (a report from a subagent or a message from another chat), talk (your replies), tool " +
   '(your tool calls), echo (their output) and note (a turn that ended early). The latest word on a thing is the ' +
   'truth. The summary keeps little of tool output, so say in your reply what you learned that will matter later.'
 
@@ -44,7 +44,7 @@ export const FOLD_INSTRUCTIONS = `You keep the memory of a long chat between a u
 get the summary so far (empty at first) and the messages that come after it, oldest first. Write the new summary of \
 everything: the old summary with the new messages folded in.
 
-Message kinds: user (the user's words), work (a report from a worker or a message from another chat), talk (the \
+Message kinds: user (the user's words), work (a report from a subagent or a message from another chat), talk (the \
 agent's reply), tool (a tool call), echo (a tool's output), note (a turn that ended early).
 
 - Keep the specifics: the user's requests and decisions in their own words, names, ids, hashes, numbers, paths, URLs, \

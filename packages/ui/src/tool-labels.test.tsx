@@ -33,7 +33,7 @@ describe('toolLabel', () => {
 
   test('fills labels in from the arguments', () => {
     expect(toolLabel('mcp__kothar__spawn_worker', { task: 'Fix the\n  login bug' })).toEqual({
-      label: 'Started worker',
+      label: 'Started subagent',
       detail: 'Fix the login bug',
     })
     expect(toolLabel('mcp__kothar__send_message', { chatId: 'w1', text: 'Rebase onto #470' }, chatName)).toEqual({
@@ -49,13 +49,13 @@ describe('toolLabel', () => {
     })
     expect(toolLabel('mcp__kothar__start_process', { command: 'npm run dev' })?.label).toBe('Started process')
     expect(toolLabel('mcp__kothar__review_worker', { workerId: 'w1', action: 'squash' }, chatName)?.label).toBe(
-      'Squashed worker Fix the login bug',
+      'Squashed subagent Fix the login bug',
     )
   })
 
   test('survives missing or odd arguments', () => {
-    expect(toolLabel('mcp__kothar__spawn_worker', undefined)).toEqual({ label: 'Started worker' })
-    expect(toolLabel('mcp__kothar__spawn_worker', ['x'])).toEqual({ label: 'Started worker' })
+    expect(toolLabel('mcp__kothar__spawn_worker', undefined)).toEqual({ label: 'Started subagent' })
+    expect(toolLabel('mcp__kothar__spawn_worker', ['x'])).toEqual({ label: 'Started subagent' })
     expect(toolLabel('mcp__kothar__list_chats', {})).toEqual({ label: 'Listed chats' })
   })
 

@@ -28,12 +28,12 @@ Run Claude Code, Codex, OpenCode and pi side by side, with extensions you write 
 
 Every coding agent has its own app, its own settings and its own plugins, and a plugin for one doesn't work in the
 others. Kothar puts them in one window. You bring the engines you already use and pay for, and Kothar gives them the
-same chats, memory, permissions, workers and extensions.
+same chats, memory, permissions, subagents and extensions.
 
 - **One place for all of them.** Switch a chat from Claude Code to pi without losing its history.
-- **Agents in parallel.** A lead agent hands tasks to workers, each in its own git worktree, and you review their
+- **Agents in parallel.** A lead agent hands tasks to subagents, each in its own git worktree, and you review their
   changes with Merge, Squash, Keep or Discard.
-- **Extensions that work on every engine.** Notes, Artifacts, Deep Research, a browser in your own Chrome, MCP servers
+- **Extensions that work on every engine.** Notes, Artifacts, Research, a browser in your own Chrome, MCP servers
   and more, all written against one public API.
 
 If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
@@ -44,10 +44,10 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
   [Agent Client Protocol](https://agentclientprotocol.com), added in Settings → Engines.
 - **Spaces:** a space is a chat with its own folders, files and `AGENTS.md`; a folder is optional. Its lead agent
   streams replies, tool calls and permission requests. Chats survive a restart, and quitting or crashing loses no
-  queued messages or workers.
-- **Inbox:** every permission request and question waiting on you, from every space and worker, in one popup (⌘⇧I).
+  queued messages or subagents.
+- **Inbox:** every permission request and question waiting on you, from every space and subagent, in one popup (⌘⇧I).
 - **Home:** the main chat, a personal assistant that sees every space and can make new ones.
-- **Workers:** a lead runs tasks in parallel, each on its own branch and worktree. Their changes come back with their
+- **Subagents:** a lead runs tasks in parallel, each on its own branch and copy of the repo. Their changes come back with their
   report for you to review.
 - **Memory Tree:** every chat remembers its whole conversation, as summaries an agent can zoom back into. Ask an agent to
   forget something and it removes it for good, after you confirm.
@@ -76,7 +76,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 |---|---|---|
 | Artifacts | Pages, small apps, diagrams and documents agents make, kept per space with every version | Yes |
 | Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
-| Deep Research | Long, multi-source research that ends in a cited report | Yes |
+| Research | Long, multi-source research that ends in a cited report | Yes |
 | Git | A Changes tab with each checkout's branch, diffs and pull request | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |

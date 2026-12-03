@@ -136,7 +136,7 @@ test('General folds the work folder and setup script under Advanced, with no Per
   const advanced = [...host.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent === 'Advanced')!
   expect(advanced.open).toBe(false)
   expect(advanced.querySelector('section[aria-label="Work folder"]')).not.toBeNull()
-  expect(advanced.querySelector('section[aria-label="Worker setup script"]')).not.toBeNull()
+  expect(advanced.querySelector('section[aria-label="Install command"]')).not.toBeNull()
 })
 
 test.each([
@@ -189,10 +189,17 @@ test("a folded card keeps its source pill in the header, and its whole header ro
   expect(toggle.closest('.rounded-lg')!.className).not.toContain('shadow-raised')
 })
 
-test('a chat’s own card says This chat and is drawn raised', () => {
+test('a subagent’s own card says This subagent', () => {
+  const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
+  const sub: ChatView = { ...base, id: 'sub', name: 'Fix', parentId: 'space', worker: true }
+  panel([space, sub], 'sub', { tab: 'context', items: [{ ...folder('/code/web'), from: 'sub' }] })
+  expect(host.querySelector('[data-source-pill]')!.textContent).toBe('This subagent')
+})
+
+test('a space’s own card says This space and is drawn raised', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/web')] })
   const pill = host.querySelector('[data-source-pill]')!
-  expect(pill.textContent).toBe('This chat')
+  expect(pill.textContent).toBe('This space')
   expect(pill.closest('.rounded-lg')!.className).toContain('shadow-raised')
 })

@@ -144,7 +144,7 @@ const TOOLS: Record<string, Tool> = {
   stop_chat: {
     for: 'reach',
     description:
-      "Stop a chat this one can reach, such as one of your workers, as its Stop button does. A stopped worker's " +
+      "Stop a chat this one can reach, such as one of your subagents, as its Stop button does. A stopped subagent's " +
       'report still comes back to you.',
     input: z.object({ chatId: z.string() }),
     run({ hub, reachable }: Context, { chatId }: { chatId: string }) {
@@ -158,10 +158,10 @@ const TOOLS: Record<string, Tool> = {
   review_worker: {
     for: 'review',
     description:
-      "Act on a finished worker's changes, which wait on its own branch after its report: merge or squash them into " +
+      "Act on a finished subagent's changes, which wait on its own branch after its report: merge or squash them into " +
       "your space's branch, discard them (worktree and branch removed), or keep them for later. Merge, squash and " +
       'discard ask the user first, unless Allow all is on for this chat, which approves them at once; a merge that ' +
-      "conflicts is undone and reported, its branch left waiting. Give the worker's id from its report.",
+      "conflicts is undone and reported, its branch left waiting. Give the subagent's id from its report.",
     input: z.object({ workerId: z.string(), action: z.enum(['merge', 'squash', 'discard', 'keep']) }),
     run({ hub, caller }: Context, { workerId, action }: { workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' }) {
       return hub.reviewWorker(caller.id, workerId, action)
@@ -170,8 +170,8 @@ const TOOLS: Record<string, Tool> = {
   spawn_worker: {
     for: 'workers',
     description:
-      'Start a worker: a new chat below this one that works on the task, in this folder, on the models the ' +
-      'user picked for workers. Its final reply comes back to you as a message when its turn ends, so ' +
+      'Start a subagent: a new chat below this one that works on the task, in this folder, on the models the ' +
+      'user picked for subagents. Its final reply comes back to you as a message when its turn ends, so ' +
         "don't poll it. Give a role, if any are listed, to run it on that role's models instead. It uses this chat's setup and gets the same " +
       'tools as this chat (deep research, notes, MCP servers and the rest), so it can run any of them for you. Returns ' +
       'its id. In a space with git folders it works on a branch and worktree of its own by default, and its changes ' +
@@ -197,7 +197,7 @@ const TOOLS: Record<string, Tool> = {
       const running = hub.chats().filter((c) => c.parentId === caller.id && c.worker && c.status !== 'idle').length
       if (limit !== -1 && running >= limit) {
         throw new Error(
-          `This chat already has ${running} workers running (yours and any its extensions started); the limit is ${limit}. ` +
+          `This chat already has ${running} subagents running (yours and any its extensions started); the limit is ${limit}. ` +
             'Wait for one to report, or stop one with stop_chat.',
         )
       }

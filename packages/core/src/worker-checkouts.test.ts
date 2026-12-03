@@ -61,8 +61,8 @@ async function setup() {
   return { root, repo, workDir, space, spaceTree, workers, checkout }
 }
 
-describe('worker checkouts', () => {
-  it("makes a worker's own worktree on a branch of its own from the space checkout's commit, once", async () => {
+describe('subagent checkouts', () => {
+  it("makes a subagent's own worktree on a branch of its own from the space checkout's commit, once", async () => {
     const { repo, workDir, space, spaceTree, checkout } = await setup()
     writeFileSync(join(spaceTree.path, 'space.txt'), 'space\n')
     git(spaceTree.path, 'add', '-A')
@@ -83,7 +83,7 @@ describe('worker checkouts', () => {
     expect(again).toEqual({ worktree: first.worktree, made: false })
   })
 
-  it('gives two workers separate worktrees and branches', async () => {
+  it('gives two subagents separate worktrees and branches', async () => {
     const { repo, checkout } = await setup()
     const a = await checkout('w1', 'Same task')
     const b = await checkout('w2', 'Same task')
@@ -92,7 +92,7 @@ describe('worker checkouts', () => {
     expect(branchesOf(repo)).toEqual(expect.arrayContaining([a.worktree.branch, b.worktree.branch]))
   })
 
-  it('a worker that changed nothing leaves no worktree, branch or entry once it goes', async () => {
+  it('a subagent that changed nothing leaves no worktree, branch or entry once it goes', async () => {
     const { repo, space, workers, checkout } = await setup()
     const { worktree } = await checkout('w1')
     expect(await workers.settle(space, 'w1')).toBeUndefined()
@@ -101,7 +101,7 @@ describe('worker checkouts', () => {
     expect(space.info.workerBranches).toBeUndefined()
   })
 
-  it("a worker's changes, committed and not, wait for review once it goes", async () => {
+  it("a subagent's changes, committed and not, wait for review once it goes", async () => {
     const { repo, space, workers, checkout } = await setup()
     const { worktree } = await checkout('w1')
     writeFileSync(join(worktree.path, 'README.md'), 'one\nTWO\nthree\nfour\n')
@@ -120,7 +120,7 @@ describe('worker checkouts', () => {
     expect(existsSync(worktree.path)).toBe(true)
   })
 
-  it("merges a worker's branch into the space's, committing what it left first, and cleans up", async () => {
+  it("merges a subagent's branch into the space's, committing what it left first, and cleans up", async () => {
     const { repo, space, spaceTree, workers, checkout } = await setup()
     const { worktree } = await checkout('w1')
     writeFileSync(join(worktree.path, 'a.txt'), 'a\n')
@@ -133,14 +133,14 @@ describe('worker checkouts', () => {
     expect(result).toEqual({ merged: [repo], conflicts: [], unchanged: [] })
     expect(readFileSync(join(spaceTree.path, 'a.txt'), 'utf8')).toBe('a\n')
     expect(readFileSync(join(spaceTree.path, 'b.txt'), 'utf8')).toBe('b\n')
-    expect(git(spaceTree.path, 'log', '-1', '--format=%s')).toBe('Merge worker "Fix the bug"')
+    expect(git(spaceTree.path, 'log', '-1', '--format=%s')).toBe('Merge subagent "Fix the bug"')
     expect(git(spaceTree.path, 'status', '--porcelain')).toBe('')
     expect(existsSync(worktree.path)).toBe(false)
     expect(branchesOf(repo)).not.toContain(worktree.branch)
     expect(space.info.workerBranches).toBeUndefined()
   })
 
-  it('squashes a worker’s commits into one on the space’s branch', async () => {
+  it('squashes a subagent’s commits into one on the space’s branch', async () => {
     const { space, spaceTree, workers, checkout } = await setup()
     const { worktree } = await checkout('w1')
     for (const name of ['a', 'b']) {
@@ -161,7 +161,7 @@ describe('worker checkouts', () => {
       const { repo, space, spaceTree, workers, checkout } = await setup()
       const { worktree } = await checkout('w1')
       writeFileSync(join(worktree.path, 'README.md'), 'worker\n')
-      git(worktree.path, 'commit', '-q', '-am', 'worker edit')
+      git(worktree.path, 'commit', '-q', '-am', 'subagent edit')
       writeFileSync(join(spaceTree.path, 'README.md'), 'space\n')
       git(spaceTree.path, 'commit', '-q', '-am', 'space edit')
       await workers.settle(space, 'w1')
@@ -177,7 +177,7 @@ describe('worker checkouts', () => {
     })
   }
 
-  it('refuses to merge while the worker runs, or into a space checkout with uncommitted changes', async () => {
+  it('refuses to merge while the subagent runs, or into a space checkout with uncommitted changes', async () => {
     const { space, spaceTree, workers, checkout } = await setup()
     const { worktree } = await checkout('w1')
     writeFileSync(join(worktree.path, 'a.txt'), 'a\n')
@@ -188,7 +188,7 @@ describe('worker checkouts', () => {
     expect(space.info.workerBranches!.w1).toBeDefined()
   })
 
-  it('discards a worker’s worktree and branch, and keep leaves them', async () => {
+  it('discards a subagent’s worktree and branch, and keep leaves them', async () => {
     const { repo, space, workers, checkout } = await setup()
     const one = await checkout('w1')
     const two = await checkout('w2', 'Other')

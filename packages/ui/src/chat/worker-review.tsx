@@ -26,8 +26,8 @@ export function totalsOf(branch: WorkerBranch) {
 const HINTS: Record<Action, string> = {
   merge: 'Merge its branch into the space’s branch, committing what it left uncommitted first. A conflict is undone and reported.',
   squash: 'Add its changes to the space’s branch as one commit. A conflict is undone and reported.',
-  keep: 'Leave its branch and worktree as they are, for later',
-  discard: 'Remove its worktree and branch, and the changes on them',
+  keep: 'Leave its branch and copy as they are, for later',
+  discard: 'Remove its copy and branch, and the changes on them',
 }
 
 type Props = { spaceId: string; workerId: string; branch: WorkerBranch; connected: boolean; send: (m: ClientMessage) => void }
@@ -63,7 +63,7 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
     </Hint>
   )
   return (
-    <div role="group" aria-label={`Changes of worker ${branch.name}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm" data-worker-review>
+    <div role="group" aria-label={`Changes of subagent ${branch.name}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm" data-worker-review>
       <Hint text={where} align="start">
         <span className="text-muted">
           {plural(t.files, 'file')} changed{' '}

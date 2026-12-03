@@ -231,12 +231,12 @@ function ChatRow(props: RowProps) {
       </Hint>
       <span className={`flex shrink-0 justify-end ${narrowable ? FOLD_SLOT_WIDE : ''}`}>
         {fold && (
-          <Hint text={fold.folded ? 'Show workers' : 'Hide workers'}>
+          <Hint text={fold.folded ? 'Show subagents' : 'Hide subagents'}>
             <Button
               variant="ghost"
               size="none"
               className="group mr-2 flex h-22 items-center gap-4 px-4 text-xs text-faint"
-              aria-label={fold.folded ? 'Show workers' : 'Hide workers'}
+              aria-label={fold.folded ? 'Show subagents' : 'Hide subagents'}
               aria-expanded={!fold.folded}
               data-open={fold.folded ? undefined : ''}
               onClick={fold.toggle}
@@ -441,7 +441,7 @@ export function ChatNav({
     const disabledReason = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
     const remove = async () => {
       const workers = family.length - 1
-      const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'worker' : 'workers'},` : 'Its messages and memory'
+      const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'subagent' : 'subagents'},` : 'Its messages and memory'
       const body = [
         `${whose} are deleted from Kothar. This can't be undone.`,
         ...(chat.workDir ? [`Its work folder goes too (${chat.workDir}); its git branches stay.`] : []),

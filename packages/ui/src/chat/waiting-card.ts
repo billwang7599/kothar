@@ -41,7 +41,7 @@ const base = (path: string) => path.replace(/\/+$/, '').split('/').at(-1) || pat
 function placeOf(path: string, chat: ChatView): string | undefined {
   if (!path.startsWith('/')) return chat.worker ? undefined : `in ${chat.name}`
   const folder = chat.folders.find((f) => path === f || path.startsWith(`${f.replace(/\/+$/, '')}/`))
-  return folder ? `in ${base(folder)}` : `outside this ${chat.worker ? 'worker' : 'space'}'s folders`
+  return folder ? `in ${base(folder)}` : `outside this ${chat.worker ? 'subagent' : 'space'}'s folders`
 }
 
 const REASONS: Partial<Record<ToolKind, string>> = {
@@ -86,8 +86,8 @@ export function announcement(
 ) {
   if (entry.kind === 'question') {
     const question = entry.item.questions[0]?.question ?? ''
-    return entry.worker && entry.chat ? `Question from worker ${entry.chat.name}: ${question}` : `Question: ${question}`
+    return entry.worker && entry.chat ? `Question from subagent ${entry.chat.name}: ${question}` : `Question: ${question}`
   }
   const words = askText(askWords(entry.permission, entry.chat))
-  return entry.worker ? `Approval needed for worker ${entry.chat.name}: ${words}` : `Approval needed: ${words}`
+  return entry.worker ? `Approval needed for subagent ${entry.chat.name}: ${words}` : `Approval needed: ${words}`
 }

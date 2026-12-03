@@ -41,7 +41,7 @@ describe('model roles', () => {
     expect(roles.known('nope')).toBe(false)
     expect(roles.known(3)).toBe(false)
     expect(['chat', 'workers', 'planning', 'searching', 'nope'].map(roles.live)).toEqual([true, true, true, false, false])
-    expect(['chat', 'workers', 'searching', 'nope'].map(roles.label)).toEqual(['Chat', 'Workers', 'Searching', 'nope'])
+    expect(['chat', 'workers', 'searching', 'nope'].map(roles.label)).toEqual(['Chat', 'Subagents', 'Searching', 'nope'])
     expect(roles.of(research)).toEqual([{ id: 'searching', label: 'Searching', description: 'Research.' }])
     expect(roles.for((e) => e.id === 'research').map((r) => r.id)).toEqual(['searching'])
     on.add('research')

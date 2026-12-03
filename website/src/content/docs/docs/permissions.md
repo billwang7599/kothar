@@ -82,7 +82,7 @@ it allows below the list: every switch, then its allowed SSH hosts.
   **Custom 2**…) with your change, and picks it. If the built-in one was the default, the copy becomes the default.
 - **Your own profiles** change as you click, with no Save. Each has a **Name** box, **Duplicate** and **Delete**.
   **New profile** starts from Always ask. Turning Allow all on in a profile asks you first.
-- **Default** marks the profile new spaces start on. A new install starts with **Always ask** as the default. Every space and worker without switches of its own follows it too.
+- **Default** marks the profile new spaces start on. A new install starts with **Always ask** as the default. Every space and subagent without switches of its own follows it too.
   **Make default** picks another one; picking Allow all asks you first.
 - **Custom (your current switches)** shows when Settings' switches match no profile, as they do in a main folder from
   before profiles existed. It's the default, and its switches change
@@ -98,7 +98,7 @@ top-level switches and `sshHosts`; a chat's `chat.json` keeps the id of the prof
 
 The shield chip is the one place to pick a chat's profile; the sidebar has no picker and no switches. Hover the chip
 for what the profile allows, what agents may do right now (such as "Sandboxed · writes in work folder · commands
-ask") and, for a worker with no switches of its own, whose profile it follows ("from Storefront"). The top of the
+ask") and, for a subagent with no switches of its own, whose profile it follows ("from Storefront"). The top of the
 **Context** tab sums permissions up in the same kind of line; its **Change…** opens the chip's menu. Profiles are made
 and edited in **Settings → Permissions**.
 
@@ -114,7 +114,7 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Agents read web pages and search without asking. |
-| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
+| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Only Read only folders stay read only. |
 
 Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches and the SSH hosts are
 hidden and kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.

@@ -64,10 +64,10 @@ function render(chat: ChatView, send: (m: ClientMessage) => void) {
 const bar = () => container.querySelector('[data-worker-review]')
 const button = (label: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === label)
 
-test("shows a worker's changes under its report and sends Merge, Squash and Keep for its space", () => {
+test("shows a subagent's changes under its report and sends Merge, Squash and Keep for its space", () => {
   const sent: ClientMessage[] = []
   render(chatOf({ w1: branch() }), (m) => sent.push(m))
-  expect(bar()!.getAttribute('aria-label')).toBe('Changes of worker Fix the bug')
+  expect(bar()!.getAttribute('aria-label')).toBe('Changes of subagent Fix the bug')
   expect(bar()!.textContent).toContain('3 files changed +12 −4 · 2 commits · 1 uncommitted')
   act(() => button('Squash')!.click())
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'squash' }])
@@ -90,9 +90,9 @@ test('asks before Discard, saying what goes, and a kept branch offers no Keep', 
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'discard' }])
 })
 
-test('shows nothing once the changes are merged or discarded, or while the worker still runs', () => {
+test('shows nothing once the changes are merged or discarded, or while the subagent still runs', () => {
   render(chatOf(), () => {})
-  expect(container.querySelector('section[aria-label="Report from worker Fix the bug"]')).not.toBeNull()
+  expect(container.querySelector('section[aria-label="Report from subagent Fix the bug"]')).not.toBeNull()
   expect(bar()).toBeNull()
   render(chatOf({ w1: branch({ state: 'working' }) }), () => {})
   expect(bar()).toBeNull()

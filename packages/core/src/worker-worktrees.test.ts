@@ -82,8 +82,8 @@ function start(edit?: { file: string; text: string }) {
   return { core, garage, messages, handle, chat, space, work, sessions }
 }
 
-describe("workers' own worktrees", () => {
-  it('runs a worker in a worktree of its own, with the setup script run there first, and its changes wait for review', async () => {
+describe("subagents' own worktrees", () => {
+  it('runs a subagent in a worktree of its own, with the setup script run there first, and its changes wait for review', async () => {
     const t = start({ file: 'fix.txt', text: 'fixed\n' })
     const repo = gitRepo()
     const spaceId = t.space([repo])
@@ -121,7 +121,7 @@ describe("workers' own worktrees", () => {
     expect(CHANGES_WAITING).toMatch(/merge, squash, discard or keep/)
   })
 
-  it('leaves nothing behind for a worker that changed nothing', async () => {
+  it('leaves nothing behind for a subagent that changed nothing', async () => {
     const t = start()
     const repo = gitRepo()
     const spaceId = t.space([repo])
@@ -132,7 +132,7 @@ describe("workers' own worktrees", () => {
     expect(branchesOf(repo).some((b) => b.startsWith('kothar-worker/'))).toBe(false)
   })
 
-  it("shares the space's checkout when asked, or when Settings → Workers says so", async () => {
+  it("shares the space's checkout when asked, or when Settings → Subagents says so", async () => {
     const t = start({ file: 'fix.txt', text: 'fixed\n' })
     const spaceId = t.space([gitRepo()])
     await t.work(spaceId, { checkout: 'shared' })
@@ -143,7 +143,7 @@ describe("workers' own worktrees", () => {
     expect(t.chat(spaceId)!.workerBranches).toBeUndefined()
   })
 
-  it("stops a worker whose setup script fails and tells its lead why", async () => {
+  it("stops a subagent whose setup script fails and tells its lead why", async () => {
     const t = start()
     const spaceId = t.space([gitRepo()])
     t.handle({ type: 'chat.setSetupScript', chatId: spaceId, script: 'echo broken >&2; exit 4' })
@@ -159,7 +159,7 @@ describe("workers' own worktrees", () => {
     expect(t.chat(spaceId)).not.toHaveProperty('setupScript')
   })
 
-  it("deleting the space removes its workers' worktrees but keeps a branch that holds work", async () => {
+  it("deleting the space removes its subagents' worktrees but keeps a branch that holds work", async () => {
     const t = start({ file: 'fix.txt', text: 'fixed\n' })
     const repo = gitRepo()
     const spaceId = t.space([repo])
@@ -171,7 +171,7 @@ describe("workers' own worktrees", () => {
   })
 })
 
-describe("reviewing a worker's changes", () => {
+describe("reviewing a subagent's changes", () => {
   it('merges them into the space’s branch from the report’s Merge, with a note saying so', async () => {
     const t = start({ file: 'fix.txt', text: 'fixed\n' })
     const repo = gitRepo()
@@ -189,11 +189,11 @@ describe("reviewing a worker's changes", () => {
     expect(branchesOf(repo)).not.toContain(branch)
     expect(t.chat(spaceId)!.entries.at(-1)).toMatchObject({
       type: 'extension.note',
-      text: `Squashed worker "Fix the bug"'s changes into ${space.branch} (${basename(repo)}).`,
+      text: `Squashed subagent "Fix the bug"'s changes into ${space.branch} (${basename(repo)}).`,
     })
   })
 
-  it('keeps them, then discards them on the user’s word, and refuses a worker with nothing waiting', async () => {
+  it('keeps them, then discards them on the user’s word, and refuses a subagent with nothing waiting', async () => {
     const t = start({ file: 'fix.txt', text: 'fixed\n' })
     const repo = gitRepo()
     const spaceId = t.space([repo])
@@ -210,7 +210,7 @@ describe("reviewing a worker's changes", () => {
     const errors: CoreMessage[] = []
     t.core.handle({ type: 'worker.review', chatId: spaceId, workerId: id, action: 'merge' }, (m) => errors.push(m))
     await until(() => errors.length > 0)
-    expect(errors).toEqual([{ type: 'error', message: 'That worker has no changes waiting for review' }])
+    expect(errors).toEqual([{ type: 'error', message: 'That subagent has no changes waiting for review' }])
     expect(() => t.handle({ type: 'worker.review', chatId: spaceId, workerId: id, action: 'rebase' as 'merge' })).toThrow(
       'Merge, squash, discard or keep',
     )

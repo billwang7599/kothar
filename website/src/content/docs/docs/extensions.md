@@ -18,9 +18,9 @@ On and off apply from the next message.
 |---|---|---|
 | **Artifacts** | On | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A) that opens on this space, and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. |
 | **Browser** | On | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. |
-| **Deep Research** | On | Turns a question into a cited report: a plan you approve, workers that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) opens on this space's research and reads a finished report in place. A failed or stopped run has **Run again**. |
+| **Research** | On | Turns a question into a cited report: a plan you approve, subagents that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) opens on this space's research and reads a finished report in place. A failed or stopped run has **Run again**. |
 | **Git** | On | A **Changes** tab for spaces with git folders: one row per checkout with its branch, its pull request if `gh` is signed in, and how much changed. A row opens the checkout's files and diffs in a large view. Read only. |
-| **Inspector** | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, workers, retries. |
+| **Inspector** | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, subagents, retries. |
 | **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. |
 | **Memory Tree** | On | Every chat remembers its whole conversation, and keeps what's pinned in front of every session. See [Memory](/docs/memory/) and [Pinned](/docs/memory/#pinned). |
 | **Notes** | On | Your Markdown notes, global or per space, in a popup over the chat (⌘⇧N) that opens on this space's notes, with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
@@ -45,7 +45,7 @@ open at **All**.
 - **Opening a popup again** starts on your space, whatever folder you left it in.
 
 Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents combine them on their
-own, such as handing a deep research run to a worker.
+own, such as handing a deep research run to a subagent.
 
 ## Community extensions and themes
 

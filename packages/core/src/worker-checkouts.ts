@@ -170,7 +170,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         save(space, id, { ...entry, state: 'working', repos: [...entry.repos.filter((r) => r.folder !== folder), repo] })
         return { worktree: { path: repo.path, branch: repo.branch, from: repo.into }, made: !saved }
       } catch (error) {
-        throw new Error(`Couldn't make a worktree of ${folder} for this worker: ${messageOf(error)}`)
+        throw new Error(`Couldn't make a worktree of ${folder} for this subagent: ${messageOf(error)}`)
       }
     },
 
@@ -217,8 +217,8 @@ export function openWorkerCheckouts<S extends Space>(deps: {
      */
     async merge(space: S, workerId: string, how: MergeHow): Promise<MergeResult> {
       const entry = branchesOf(space)[workerId]
-      if (!entry) throw new Error('That worker has no changes waiting')
-      if (entry.state === 'working') throw new Error('That worker is still running. Stop it first, or wait for its report')
+      if (!entry) throw new Error('That subagent has no changes waiting')
+      if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
       const result: MergeResult = { merged: [], conflicts: [], unchanged: [] }
       const left: WorkerRepo[] = []
       for (const repo of entry.repos) {
@@ -242,7 +242,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
             await run(target.path, [...ids, 'merge', '--squash', repo.branch])
             await run(target.path, [...ids, 'commit', '-q', '--no-verify', '-m', entry.name])
           } else {
-            await run(target.path, [...ids, 'merge', '--no-ff', '--no-edit', '-m', `Merge worker "${entry.name}"`, repo.branch])
+            await run(target.path, [...ids, 'merge', '--no-ff', '--no-edit', '-m', `Merge subagent "${entry.name}"`, repo.branch])
           }
           result.merged.push(repo.folder)
           await removeWorktree(repo, true)
@@ -263,8 +263,8 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     /** Removes the worker's worktrees and branches, and whatever they held. Only on the user's say. */
     async discard(space: S, workerId: string) {
       const entry = branchesOf(space)[workerId]
-      if (!entry) throw new Error('That worker has no changes waiting')
-      if (entry.state === 'working') throw new Error('That worker is still running. Stop it first, or wait for its report')
+      if (!entry) throw new Error('That subagent has no changes waiting')
+      if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
       for (const repo of entry.repos) await removeWorktree(repo, true)
       save(space, workerId, undefined)
     },
@@ -272,8 +272,8 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     /** Leaves the worker's branches as they are, out of the way, for the user to deal with later. */
     keep(space: S, workerId: string) {
       const entry = branchesOf(space)[workerId]
-      if (!entry) throw new Error('That worker has no changes waiting')
-      if (entry.state === 'working') throw new Error('That worker is still running')
+      if (!entry) throw new Error('That subagent has no changes waiting')
+      if (entry.state === 'working') throw new Error('That subagent is still running')
       save(space, workerId, { ...entry, state: 'kept' })
     },
 
@@ -299,19 +299,19 @@ const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Sq
 
 /** What a review did, as the space's note and the lead's tool result say it. */
 export function reviewText(name: string, action: ReviewAction, into: string[], result?: MergeResult) {
-  if (action === 'discard') return `Discarded worker "${name}"'s changes, with its worktrees and branches.`
-  if (action === 'keep') return `Kept worker "${name}"'s branches as they are, for later.`
+  if (action === 'discard') return `Discarded subagent "${name}"'s changes, with its worktrees and branches.`
+  if (action === 'keep') return `Kept subagent "${name}"'s branches as they are, for later.`
   const lines: string[] = []
   // Folders by name: their paths are in the Changes tab, and a note is read at a glance.
   const names = (folders: string[]) => folders.map((f) => basename(f)).join(', ')
   if (result?.merged.length) {
-    lines.push(`${ACTION_DONE[action]} worker "${name}"'s changes into ${[...new Set(into)].join(', ')} (${names(result.merged)}).`)
+    lines.push(`${ACTION_DONE[action]} subagent "${name}"'s changes into ${[...new Set(into)].join(', ')} (${names(result.merged)}).`)
   }
   if (result?.unchanged.length) lines.push(`Nothing new to merge in ${names(result.unchanged)}.`)
   for (const { folder, files } of result?.conflicts ?? []) {
     lines.push(`${basename(folder)} conflicts, so it was left as it was (the merge undone), its branch waiting: ${files.join(', ')}.`)
   }
-  return lines.join('\n') || `Nothing to merge from worker "${name}".`
+  return lines.join('\n') || `Nothing to merge from subagent "${name}".`
 }
 
 /** A worker's own folder in its space's work folder, where its worktrees go. */

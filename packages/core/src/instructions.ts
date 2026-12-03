@@ -128,7 +128,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(toolbox ? [{ ...core('What you can use', toolbox), settings: corePromptLink('combine') }] : []),
     ...extensions.map((text, i) => from(ids[i], 'Instructions', text)),
     ...(workers !== undefined
-      ? [{ ...core('Workers: when to start workers', workers), settings: `${WORKERS_PROMPT.page}#prompt-${WORKERS_PROMPT.page}-${WORKERS_PROMPT.id}` }]
+      ? [{ ...core('Subagents: when to start subagents', workers), settings: `${WORKERS_PROMPT.page}#prompt-${WORKERS_PROMPT.page}-${WORKERS_PROMPT.id}` }]
       : []),
     ...memory.map((text) => from(parts.sources?.memory, 'How to read the memory', text)),
     ...(worker ? [core('When your turn ends', WORKER_END_RULES)] : []),

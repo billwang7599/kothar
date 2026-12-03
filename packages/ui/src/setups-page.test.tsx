@@ -108,13 +108,13 @@ test('edits a setup in place, keeping its id and what it sets', () => {
   // Only extensions that are on are listed; the setup's own left-out one shows off.
   const switches = [...host.querySelectorAll('[role="switch"]')].map((s) => [s.getAttribute('aria-label'), s.getAttribute('aria-checked')])
   expect(switches).toEqual([
-    ['Agents start workers in this setup', 'true'],
+    ['Agents start subagents in this setup', 'true'],
     ['Browser in this setup', 'false'],
     ['Notes in this setup', 'true'],
   ])
   act(() => host.querySelector<HTMLButtonElement>('[aria-label="Notes in this setup"]')!.click())
   // Workers are the core's: a setup keeps its chats from starting them with workers: false.
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Agents start workers in this setup"]')!.click())
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Agents start subagents in this setup"]')!.click())
   submit('Save')
   expect(sent).toEqual([{ type: 'setup.save', setup: { ...reviewer, extensionsOff: ['browser', 'notes'], workers: false } }])
 })
@@ -164,7 +164,7 @@ test("doesn't list an extension with a chat of its own (Home) to leave out", () 
   renderPage([reviewer], undefined, [], [...extensions, { ...extension('home', 'Home'), ownsChat: true }])
   click('Edit')
   const labels = [...host.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'))
-  expect(labels).toEqual(['Agents start workers in this setup', 'Browser in this setup', 'Notes in this setup'])
+  expect(labels).toEqual(['Agents start subagents in this setup', 'Browser in this setup', 'Notes in this setup'])
 })
 
 const space: ChatView = {
@@ -243,7 +243,7 @@ test('the model menu’s Setup group lists None and each setup, ticks the chat�
   expect(host.querySelector('button[aria-label="Model"]')!.textContent).toBe('Opus')
 })
 
-test('with no setups the group offers Make a setup…; a worker’s menu has no Setup group', () => {
+test('with no setups the group offers Make a setup…; a subagent’s menu has no Setup group', () => {
   renderComposer(space, { list: [], edit: () => {} })
   expect(optionLabels()).toEqual(['Opus', 'None (in use)', 'Make a setup…'])
   act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))

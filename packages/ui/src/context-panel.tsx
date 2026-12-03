@@ -43,7 +43,7 @@ export const SECTIONS: Record<ContextSection, { label: string; about: string; in
   agents: {
     label: 'AGENTS.md',
     about: 'Instructions: the global ones first, then each chat’s from the top down',
-    inherited: 'The global AGENTS.md, and for a worker, its parent’s',
+    inherited: 'The global AGENTS.md, and for a subagent, its parent’s',
   },
   folders: {
     label: 'Folders',
@@ -64,7 +64,7 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
     label: 'Allow all',
     about:
       'On: no sandbox, and every request is approved without asking, logins and keys included, and so are merging or ' +
-      'discarding a worker’s changes and an agent’s forget. Only folders set to Read only stay read only. The other ' +
+      'discarding a subagent’s changes and an agent’s forget. Only folders set to Read only stay read only. The other ' +
       'switches are kept for when you turn it off. From the chat’s next message.',
     amberWhileOn: true,
   },
@@ -115,7 +115,7 @@ export const ALLOW_ALL_ON = 'No sandbox, and every request is approved without a
 export async function setAllowAll(enabled: boolean, scope: string, apply: (enabled: boolean) => void) {
   const body =
     'Agents run without the sandbox, and every request is approved without asking: logins and keys, merging or ' +
-    'discarding a worker’s changes, and forget. Only folders set to Read only stay read only.'
+    'discarding a subagent’s changes, and forget. Only folders set to Read only stay read only.'
   if (enabled && !(await confirm({ text: `Allow everything ${scope}?`, body, ok: 'Allow all', danger: true }))) return
   apply(enabled)
 }
@@ -130,10 +130,11 @@ const EMPTY_SECTION: Record<ContextSection, string> = {
 export const AGENTS_EMPTY = {
   global: 'Empty. Instructions here go to every agent, in every space.',
   own: 'Empty. Instructions here go to every agent in this space.',
-  worker: 'Empty. Instructions here go to this worker only.',
+  worker: 'Empty. Instructions here go to this subagent only.',
 }
 const GLOBAL_SOURCE = 'Global'
-const THIS_CHAT = 'This chat'
+/** What a chat's own items are labelled: a space's are the space's, a subagent's its own. */
+export const OWN_SOURCE = { space: 'This space', subagent: 'This subagent' }
 const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
 const CHAT_INTRO = 'Each message gets the items that are on, the global AGENTS.md first.'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
@@ -154,7 +155,7 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
   readOnly: { label: 'Read only', about: 'Agents read this folder but never write in it.' },
 }
 export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
-const FOLDER_MODE_HINT ='A pick here is for this chat and the workers it starts. From the chat’s next message.'
+const FOLDER_MODE_HINT ='A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 const COLLAPSED_KEY = 'kothar.contextCollapsed'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
 
@@ -162,6 +163,8 @@ type ItemProps = {
   item: ContextItem
   chatId: string
   source: string
+  /** What the chat's own items are labelled: This space, or This subagent. */
+  ownLabel: string
   readOnly: boolean
   send: (m: ClientMessage) => void
 }
@@ -226,8 +229,8 @@ function useCollapsed(item: ContextItem) {
 }
 
 /** Where a card's item comes from, in the words every card uses. */
-const sourceWords = (item: ContextItem, chatId: string, source: string) =>
-  item.from === chatId ? THIS_CHAT : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
+const sourceWords = (item: ContextItem, chatId: string, source: string, own: string) =>
+  item.from === chatId ? own : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
 
 /** A card's name and fold button; its click area stretches over the whole header row, under the row's own controls. */
 function CardToggle({ name, collapsed, toggle }: { name: string; collapsed: boolean; toggle: () => void }) {
@@ -372,7 +375,7 @@ function SaveStatus({ save, theirs, keepMine, useTheirs }: Pick<ReturnType<typeo
   )
 }
 
-function AgentsCard({ item, chatId, source, readOnly, send, worker }: ItemProps & { worker?: boolean }) {
+function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: ItemProps & { worker?: boolean }) {
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
   const own = item.from === chatId
@@ -386,7 +389,7 @@ function AgentsCard({ item, chatId, source, readOnly, send, worker }: ItemProps 
         <span className={`flex min-w-0 items-center gap-6 ${dim}`}>
           <Hint text={global && GLOBAL_HINT} align="start">
             <span className="flex min-w-0">
-              <CardToggle name={sourceWords(item, chatId, source)} collapsed={collapsed} toggle={toggle} />
+              <CardToggle name={sourceWords(item, chatId, source, ownLabel)} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
         </span>
@@ -464,6 +467,7 @@ function PathCard({
   item,
   chatId,
   source,
+  ownLabel,
   readOnly,
   send,
   worktree,
@@ -486,9 +490,9 @@ function PathCard({
               <CardToggle name={name} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
-          <Hint text={sourceWords(item, chatId, source)} whenCut>
+          <Hint text={sourceWords(item, chatId, source, ownLabel)} whenCut>
             <span className={`${PILL} max-w-[50%] truncate`} data-source-pill>
-              {sourceWords(item, chatId, source)}
+              {sourceWords(item, chatId, source, ownLabel)}
             </span>
           </Hint>
           {item.missing && (
@@ -753,7 +757,7 @@ function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) 
 }
 
 const STEPS_LABEL = 'Thinking and tool calls'
-const REPORTS_LABEL = 'Worker reports'
+const REPORTS_LABEL = 'Subagent reports'
 function FoldPicker({ label, shown, choose }: { label: string; shown: boolean; choose: (shown: boolean) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-6 rounded-lg border px-10 py-8">
@@ -920,9 +924,9 @@ function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   )
 }
 
-export const SETUP_SCRIPT_ABOUT = 'Runs in each new worker worktree before its first message, such as npm ci.'
+export const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's copy of a git folder before its first message, such as npm ci."
 
-// A space's setup script for its workers' own worktrees, saved when the field loses focus.
+// A space's install command for its subagents' own copies (worktrees), saved when the field loses focus.
 function SetupScriptRow({ chatId, script, disabled, send }: {
   chatId: string
   script: string
@@ -936,12 +940,12 @@ function SetupScriptRow({ chatId, script, disabled, send }: {
     setDraft(script)
   }
   return (
-    <section className="flex flex-col gap-4" aria-label="Worker setup script">
-      <h3 className="font-semibold">Worker setup script</h3>
+    <section className="flex flex-col gap-4" aria-label="Install command">
+      <h3 className="font-semibold">Install command</h3>
       <span className="text-xs text-muted">{SETUP_SCRIPT_ABOUT}</span>
       <textarea
         className="block w-full resize-y px-8 py-6 font-mono text-xs leading-[1.5] focus:border-accent disabled:text-muted"
-        aria-label="Worker setup script"
+        aria-label="Install command"
         placeholder="npm ci"
         rows={Math.min(8, Math.max(2, draft.split('\n').length))}
         spellCheck={false}
@@ -1168,6 +1172,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const sourceOf = (item: ContextItem) =>
     item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : (chats.find((c) => c.id === item.from)?.name ?? item.from)
   const chat = chats.find((c) => c.id === chatId)
+  const ownSource = OWN_SOURCE[chat?.parentId ? 'subagent' : 'space']
   // A worker follows its space's switches unless it has its own.
   const above = chat ? lineOf(chats, chat).slice(1) : []
   // The space's work folder, once its first message has picked one.
@@ -1225,12 +1230,13 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                   {listed.map((item) => (
                     <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
                       {section === 'agents' ? (
-                        <AgentsCard item={item} chatId={chatId} source={sourceOf(item)} readOnly={locked} send={send} worker={chat?.worker} />
+                        <AgentsCard item={item} chatId={chatId} source={sourceOf(item)} ownLabel={ownSource} readOnly={locked} send={send} worker={chat?.worker} />
                       ) : (
                         <PathCard
                           item={item}
                           chatId={chatId}
                           source={sourceOf(item)}
+                          ownLabel={ownSource}
                           readOnly={locked}
                           send={send}
                           worktree={chats.find((c) => c.id === item.from)?.worktrees?.[item.path]}

@@ -65,7 +65,7 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
 - **`instructions`** tell agents to use its tools instead of running things in the background. It returns text only
   when `tools` is `true`, since a session without Kothar's MCP server can't call them.
 - **`tools`**: `start_process`, `list_processes`, `read_output` and `stop_process`. Each finds the caller's space with
-  `host.space(caller.id)`, so a lead and its workers share one list.
+  `host.space(caller.id)`, so a lead and its subagents share one list.
 - **`host.spawn`** with `chat` set runs each command sandboxed as the space's own commands are. `onOutput` collects
   the output; `onExit` records how it ended and writes a `host.note` that opens the panel.
 - **`panels`**: a Processes tab and a `placement: 'popup'` panel for one process's output. `shown` hides the tab

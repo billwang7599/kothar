@@ -111,7 +111,7 @@ export function cleaned(raw: Record<string, unknown>): Setup {
   // Workers became part of the core: an older setup that left the Workers extension out now says workers: false.
   const extensionsOff = [...new Set(off as string[])].filter((id) => id !== 'workers')
   const workers = raw.workers === false || (off as string[]).includes('workers') ? false : undefined
-  if (raw.workers !== undefined && raw.workers !== false && raw.workers !== true) throw new Error('workers must be true or false')
+  if (raw.workers !== undefined && raw.workers !== false && raw.workers !== true) throw new Error('subagents must be true or false')
   return {
     id,
     name,
@@ -179,4 +179,4 @@ export function openChatSetups(deps: {
   return { setupNamed, setChatSetup, saveSetup, removeSetup }
 }
 
-export const WORKER_SETUP = "A worker uses its space's setup and can't have its own"
+export const WORKER_SETUP = "A subagent uses its space's setup and can't have its own"
