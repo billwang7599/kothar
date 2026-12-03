@@ -331,3 +331,28 @@ How setup behaves:
 - The user can cancel an install. After that, the next `run` call rejects with "Cancelled".
 
 List `setup` in the manifest's `uses`.
+
+## Needs
+
+When the extension waits on something the user does outside Kothar, with nothing to install, such as pairing a browser
+extension or signing in somewhere, return it from `needs`. While the extension is on, the text shows inline in amber
+under its row on the Extensions page, with a **How to set it up** link to its page, and on its page. Return nothing once
+it works.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+let connected = false // set by your connection code, which then calls host.refresh()
+
+const extension: Extension = {
+  id: 'my-browser',
+  name: 'My browser',
+  description: 'Drives your browser.',
+  enabledByDefault: true,
+  needs: () => (connected ? undefined : 'Needs the Chrome extension'),
+}
+```
+
+Keep it quick and synchronous, and call `host.refresh()` when the answer changes, so the row updates. A `needs` that
+throws counts as nothing needed. Say how to set it up on the extension's own page, such as in its
+[settings view](#a-view-of-its-own). Browser uses it until the Kothar Chrome extension connects.
