@@ -16,6 +16,7 @@ const ICONS: Record<Icon | 'none', string> = {
   book: 'M3 3.5h3.5A1.5 1.5 0 0 1 8 5v8a1.5 1.5 0 0 0-1.5-1.5H3zM13 3.5H9.5A1.5 1.5 0 0 0 8 5v8a1.5 1.5 0 0 1 1.5-1.5H13z',
   sparkle: 'M8 2.5l1.3 3.7 3.7 1.3-3.7 1.3L8 12.5l-1.3-3.7L3 7.5l3.7-1.3z',
   bolt: 'M9 2.5L4 9h4l-1 4.5L12 7H8z',
+  checklist: 'M2.5 4.5l1.2 1.2 2-2.2M2.5 10l1.2 1.2 2-2.2M8 4.8h5.5M8 10.3h5.5',
   // No mode picked: three sliders.
   none: 'M3 4.5h10M3 8h10M3 11.5h10M6 3v3M10.5 6.5v3M5 10v3',
 }

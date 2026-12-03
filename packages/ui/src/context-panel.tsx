@@ -1159,7 +1159,23 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
       >
-        {!opensWith(extensionTab ? tabView : undefined, panelTitle) && <PanelHeading title={panelTitle} />}
+        {!opensWith(extensionTab ? tabView : undefined, panelTitle) && (
+          <PanelHeading
+            title={panelTitle}
+            actions={
+              extensionTab && tabView?.type === 'stack' && tabView.header?.length ? (
+                <ExtensionViewer
+                  extension={extensionTab.extension}
+                  view={{ type: 'row', children: tabView.header }}
+                  name={panelTitle}
+                  act={(action) => send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })}
+                  set={(key, value) => send({ type: 'extension.space.set', chatId, extension: extensionTab.extension, key, value })}
+                  reveal={(path) => send({ type: 'reveal', path })}
+                />
+              ) : undefined
+            }
+          />
+        )}
         {shown === 'context' && (
           <About intro={`${intro} Edits apply from the next message.`} notes={sections.map((s) => SECTIONS[s])} />
         )}
