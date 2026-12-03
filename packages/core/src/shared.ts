@@ -284,8 +284,9 @@ export interface Adapter {
   steering?: boolean
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
-  // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar. Today
-  // only recentFolders (Import projects); more fields may join. Without it, the engine suggests nothing.
+  // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
+  // (Import from your setup): recent project folders, MCP servers, skill folders and global instruction files. Read
+  // only. Without it, the engine suggests nothing.
   userSetup?(machine: Machine): Promise<UserSetup>
   // The engine's built-in tools it knows, which Kothar can switch on and off per session (SessionOptions.tools,
   // noTools). Without it, the engine's tools can't be switched.
@@ -776,9 +777,50 @@ export const looksBinary = (bytes: Uint8Array) => bytes.subarray(0, BINARY_SNIFF
 // A folder an engine worked in, and when it last did (an ISO time).
 export type RecentFolder = { path: string; at: string }
 
-// Adapter.userSetup's answer. recentFolders: where the engine's sessions ran lately, newest first, read from its own
-// session history (only each session's working folder and time; adapters/history.ts).
-export type UserSetup = { recentFolders?: RecentFolder[] }
+// Why an MCP server found in another app's setup may not work once copied into Kothar, for Import to say inline.
+// token: it reads a key or token Kothar won't have (an empty or placeholder value, or one taken from the user's shell);
+// signIn: a remote server with no key set, which will likely ask the user to sign in; program: what it runs isn't
+// installed (or isn't on Kothar's PATH).
+export type SetupAttention = { kind: 'token' | 'signIn' | 'program'; text: string }
+
+// An MCP server set up in another app (UserSetup.mcpServers), as its config file has it. app: the app it's set up in,
+// when that isn't the engine itself (Claude Desktop for Claude Code). attention is filled in by Import, not adapters.
+export type SetupServer = {
+  name: string
+  file: string
+  app?: string
+  transport: 'stdio' | 'http' | 'sse'
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  url?: string
+  headers?: Record<string, string>
+  attention?: SetupAttention[]
+}
+
+// A folder of skills (one subfolder with a SKILL.md each) another app reads, and how many it holds now.
+export type SetupSkills = { path: string; count: number }
+
+// A global instruction file another app gives every session of its own (~/.claude/CLAUDE.md), and its size.
+export type SetupInstructions = { path: string; bytes: number }
+
+// Adapter.userSetup's answer: what the engine's own files say about the user's setup. recentFolders: where its sessions
+// ran lately, newest first, from its session history (only each session's working folder and time; adapters/history.ts).
+// mcpServers, skills, instructions: its MCP servers, skill folders and global instruction files (adapters/setup.ts).
+// Every read is a config file under the user's home config folders, never a project folder.
+export type UserSetup = {
+  recentFolders?: RecentFolder[]
+  mcpServers?: SetupServer[]
+  skills?: SetupSkills[]
+  instructions?: SetupInstructions[]
+}
+
+// What Import from your setup offers beyond projects, joined across engines: each with the engine ids it came from.
+export type DetectedSetup = {
+  servers: (SetupServer & { engines: string[] })[]
+  skills: (SetupSkills & { engines: string[] })[]
+  instructions: (SetupInstructions & { engines: string[] })[]
+}
 
 // A folder Import projects suggests making a space of: one the engines worked in lately, not already a space.
 // git: whether it's a git repo; absent when Kothar didn't look, as macOS asks the user before an app reads a folder in

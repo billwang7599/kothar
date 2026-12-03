@@ -1,0 +1,91 @@
+// Import from your setup: the engines' servers, skills and instructions joined into one list each, and the servers
+// marked with what they need from the user.
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createFakeAdapter } from './adapters/fake.ts'
+import { openImportProjects } from './import-projects.ts'
+import { localMachine } from './machine.ts'
+import { attentionOf, joinSetups, missingPrograms } from './setup-detect.ts'
+import type { Adapter, Machine, UserSetup } from './shared.ts'
+
+const roots: string[] = []
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+const newHome = () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-setup-join-')))
+  roots.push(home)
+  return home
+}
+
+describe('what a server needs', () => {
+  it('names keys taken from the shell, and secret-named values left as placeholders', () => {
+    expect(attentionOf({ name: 'a', file: '/f', transport: 'stdio', command: 'a', env: { API_KEY: '<your-key>', MODE: 'fast', T: '${TOKEN}' } })).toEqual([
+      { kind: 'token', text: 'Needs API_KEY, TOKEN' },
+    ])
+    expect(attentionOf({ name: 'a', file: '/f', transport: 'stdio', command: 'a', env: { API_KEY: 'sk-real' } })).toEqual([])
+  })
+
+  it('expects a remote server with no headers to ask for a sign-in', () => {
+    expect(attentionOf({ name: 'r', file: '/f', transport: 'http', url: 'https://x' })).toEqual([{ kind: 'signIn', text: 'May ask you to sign in' }])
+    expect(attentionOf({ name: 'r', file: '/f', transport: 'http', url: 'https://x', headers: { Authorization: 'Bearer abc' } })).toEqual([])
+  })
+
+  it('finds programs that aren’t installed, and never looks inside a guarded folder', async () => {
+    const home = newHome()
+    const tool = join(home, 'bin', 'tool')
+    mkdirSync(join(home, 'bin'))
+    writeFileSync(tool, '#!/bin/sh\n')
+    chmodSync(tool, 0o755)
+    const guarded = join(home, 'Documents')
+    const missing = await missingPrograms(['sh', tool, join(home, 'gone'), 'no-such-program-kothar', join(guarded, 'server')], {
+      machine: localMachine,
+      home,
+      prompted: [guarded],
+    })
+    expect([...missing].sort()).toEqual([join(home, 'gone'), 'no-such-program-kothar'].sort())
+  })
+
+  it('says nothing is missing when the check can’t run', async () => {
+    const broken: Machine = { ...localMachine, run: async () => ({ code: 1, stdout: 'x\n', stderr: '' }) }
+    expect(await missingPrograms(['x'], { machine: broken, home: '/', prompted: [] })).toEqual(new Set())
+  })
+})
+
+describe('joining engines’ setups', () => {
+  it('lists a server, skills folder or instruction file found by two engines once, with both', async () => {
+    const shared = { name: 'fs', file: '/a', transport: 'stdio' as const, command: 'sh', args: ['-c', 'x'] }
+    const setups: UserSetup[] = [
+      { mcpServers: [shared, { name: 'gone', file: '/a', transport: 'stdio', command: 'no-such-program-kothar' }], skills: [{ path: '/s', count: 2 }], instructions: [{ path: '/c.md', bytes: 3 }] },
+      { mcpServers: [{ ...shared, name: 'files', file: '/b' }], skills: [{ path: '/s', count: 2 }] },
+    ]
+    const setup = await joinSetups([{ id: 'claude-code' }, { id: 'codex' }], setups, { machine: localMachine, home: newHome(), prompted: [] })
+    expect(setup).toEqual({
+      servers: [
+        { ...shared, engines: ['claude-code', 'codex'] },
+        { name: 'gone', file: '/a', transport: 'stdio', command: 'no-such-program-kothar', engines: ['claude-code'], attention: [{ kind: 'program', text: 'no-such-program-kothar isn’t installed' }] },
+      ],
+      skills: [{ path: '/s', count: 2, engines: ['claude-code', 'codex'] }],
+      instructions: [{ path: '/c.md', bytes: 3, engines: ['claude-code'] }],
+    })
+  })
+
+  it('reads each engine’s setup once for projects and setup together', async () => {
+    const home = newHome()
+    let calls = 0
+    const adapter: Adapter = {
+      ...createFakeAdapter(),
+      id: 'one',
+      userSetup: async () => {
+        calls++
+        return { recentFolders: [], instructions: [{ path: '/i.md', bytes: 1 }] }
+      },
+    }
+    const failing: Adapter = { ...createFakeAdapter(), id: 'two', userSetup: async () => Promise.reject(new Error('x')) }
+    const { scan } = openImportProjects({ adapters: () => [adapter, failing], machine: localMachine, home, platform: 'linux', kothar: () => [], spaceFolders: () => [], temporary: [] })
+    expect(await scan()).toEqual({ folders: [], setup: { servers: [], skills: [], instructions: [{ path: '/i.md', bytes: 1, engines: ['one'] }] } })
+    expect(calls).toBe(1)
+  })
+})
