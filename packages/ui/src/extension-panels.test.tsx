@@ -87,7 +87,7 @@ function render(
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               readOnly={false}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
               extensionUi={ui}
               extensions={extensions}
               panelViews={panelViews}

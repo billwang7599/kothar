@@ -125,7 +125,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
     handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel: 'pinned' } as never)
     await new Promise((resolve) => setTimeout(resolve, 20))
     const shown = [...messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'pinned')
-    return (shown as { view?: { children: { type: string; items?: { label: string }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] } }).view!
+    return (shown as { view?: { badges?: { text: string; hint?: string }[]; children: { type: string; items?: { label: string; detail?: string }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] } }).view!
   }
   // Where a message is in the chat's log (its entry), by its type and text.
   const entryOf = (chatId: string, type: string, text: string) =>
@@ -605,12 +605,16 @@ describe('the Pinned section', () => {
     const t = await start()
     const chatId = t.space()
     t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n- The box is 10.0.0.7 (you pinned 5)\n')
-    const { children } = await t.view(chatId)
+    const { children, badges } = await t.view(chatId)
     expect(children.map((c) => c.type)).toEqual(['row', 'list'])
     const numbers = children[0]!.children!
     expect(numbers.map((c) => c.text ?? c.label)).toEqual(['Messages', '#3', '#5'])
-    expect(numbers.slice(1).map((c) => c.hint)).toEqual(['Ship it today', 'The box is 10.0.0.7'])
+    // Each line's ≈tokens: a message's in its number's hint, a rule's as its row's quiet detail.
+    expect(numbers.slice(1).map((c) => c.hint)).toEqual([expect.stringMatching(/^Ship it today · ≈\d+$/), expect.stringMatching(/^The box is 10\.0\.0\.7 · ≈\d+$/)])
     expect(children[1]!.items!.map((i) => i.label)).toEqual(['Always stack PRs', 'Use tabs'])
+    expect(children[1]!.items!.map((i) => i.detail)).toEqual(['≈7', '≈5'])
+    // The header: what Pinned adds to every message, as sent.
+    expect(badges!.map((b) => b.text)).toEqual(['4', expect.stringMatching(/^≈\d+ tokens per message$/)])
   })
 
   it('opens a picked rule’s controls right under it, and picks no message', async () => {

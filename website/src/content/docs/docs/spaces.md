@@ -161,6 +161,11 @@ Each card's header says where its item comes from: **This space** (or **This sub
 while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can
 turn any item off for one chat. Changes apply from the next message.
 
+Every card also shows roughly how many tokens it adds to each message (≈, about 4 characters a token): a folder
+counts its instruction files that are on, and each file row shows its own. The top of the tab has the total every
+message starts with, Pinned and tool descriptions included, the same number as **Settings → Tools and context**
+for this space; hover it for how much is instructions and how much is tools.
+
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows
 its size, and the composer warns when a file is over 20 MB or the files are over 75 MB together, since big files are

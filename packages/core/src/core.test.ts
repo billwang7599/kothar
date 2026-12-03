@@ -3835,7 +3835,11 @@ describe('context', () => {
     t.handle({ type: 'context.get', chatId })
     const reply = t.replies.findLast((m) => m.type === 'chat.context')
     if (reply?.type !== 'chat.context' || reply.chatId !== chatId) throw new Error('no chat.context')
-    return reply.items
+    // The items as they are; their ≈tokens are tested in tool-cost.test.ts.
+    return reply.items.map(({ tokens: _, ...item }) => ({
+      ...item,
+      ...(item.instructions && { instructions: item.instructions.map(({ tokens: _t, ...file }) => file) }),
+    }))
   }
   const sessionOf = async (t: ReturnType<typeof setup>, chatId: string) => {
     t.handle({ type: 'chat.send', chatId, text: 'hi' })

@@ -68,7 +68,7 @@ function render(items: ContextItem[], readOnly = false) {
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               readOnly={readOnly}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>

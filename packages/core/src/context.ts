@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'no
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
 import { hasNoCommits } from './checkouts.ts'
+import { withTokens } from './instructions.ts'
 import type { Settings } from './chat-store.ts'
 import type { openFolderCopies } from './folder-copies.ts'
 import { blockedWhy, checkGitMode, checkMode, gitModeOf, modeOf } from './folder-modes.ts'
@@ -174,7 +175,7 @@ export function openContext(deps: ContextDeps) {
 
   const broadcastContext = (chat: Chat) =>
     familyOf(chat).forEach((c) => {
-      broadcast({ type: 'chat.context', chatId: c.info.id, items: contextItems(c) })
+      broadcast({ type: 'chat.context', chatId: c.info.id, items: withTokens(contextItems(c)) })
       broadcast(extensionsOf(c))
     })
 

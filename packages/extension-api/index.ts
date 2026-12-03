@@ -513,6 +513,10 @@ export type ExtensionHost = {
   // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
   // chat is gone, writes and appends are dropped.
   chatStorage(chatId: string): ExtensionStorage
+  // Roughly how many tokens text adds to a message, by the one estimate every count in Kothar uses (characters / 4), so
+  // a count an extension shows matches Settings → Tools and context. label: the count as Kothar writes it, "≈840" or
+  // "≈1.2k".
+  estimateTokens(text: string): { tokens: number; label: string }
   // The chatStorage of every chat Kothar keeps, by chat id: spaces, workers, archived chats, and an extension's own chat
   // (Home) even while that extension is off and its chat isn't shown. For housekeeping across chats, such as how much
   // disk an extension's files take, or removing them; not for reading chats the user can't see.

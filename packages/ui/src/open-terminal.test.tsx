@@ -63,7 +63,7 @@ function render(tab: 'context' | 'general', chatId = 'space', terminalErrors: St
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               readOnly={false}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
               terminalErrors={terminalErrors}
             />
           </Tooltip.Provider>

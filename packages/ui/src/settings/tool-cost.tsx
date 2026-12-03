@@ -5,7 +5,9 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { formatTokens, type ClientMessage, type CoreMessage, type ExtensionInfo, type ToolCost, type ToolCostItem } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
 
-let cost: ToolCost | undefined
+// The latest space's (asked without a chat), and each chat's asked by id, such as the Context tab's.
+let latest: ToolCost | undefined
+const byChat = new Map<string, ToolCost>()
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -14,17 +16,21 @@ const subscribe = (listener: () => void) => {
 
 /** Keeps the core's latest count. */
 export function receiveToolCost(message: Extract<CoreMessage, { type: 'toolCost' }>) {
-  cost = message.cost
+  if (message.for === undefined) latest = message.cost
+  else byChat.set(message.for, message.cost)
   listeners.forEach((listener) => listener())
 }
 
-/** The latest count, asked for again when connected, chatId or the extensions (on, off, settings) change. */
-export function useToolCost(send: (message: ClientMessage) => void, connected: boolean, extensions: readonly ExtensionInfo[], chatId?: string) {
-  const known = useSyncExternalStore(subscribe, () => cost)
+/**
+ * The latest count, for chatId or else the latest space, asked for again when connected, chatId, the extensions (on,
+ * off, settings) or again (anything else it depends on, such as the chat's context items) change.
+ */
+export function useToolCost(send: (message: ClientMessage) => void, connected: boolean, extensions: readonly ExtensionInfo[], chatId?: string, again = '') {
+  const known = useSyncExternalStore(subscribe, () => (chatId === undefined ? latest : byChat.get(chatId)))
   const changed = extensions.map((e) => `${e.id}:${e.enabled}:${JSON.stringify(e.values)}`).join('|')
   useEffect(() => {
     if (connected) send({ type: 'toolCost.get', ...(chatId && { chatId }) })
-  }, [connected, send, chatId, changed])
+  }, [connected, send, chatId, changed, again])
   return known
 }
 

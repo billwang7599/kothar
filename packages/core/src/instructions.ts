@@ -1,7 +1,7 @@
 // Joins a session's instructions from plain data, in the README's order (Instructions). The core gathers each part
 // (asking extensions, reading files) and this only orders and formats them, so it can be tested alone.
 import { folderLines, type FolderPlace } from './folder-modes.ts'
-import type { ContextItem } from './shared.ts'
+import { estimateTokens, type ContextItem } from './shared.ts'
 import { WORKERS_PROMPT } from './workers.ts'
 import { corePromptLink } from './core-prompts.ts'
 
@@ -89,6 +89,19 @@ export type InstructionParts = {
 // A context item as the session sees it: a file pasted in full and tagged, a folder as its instruction files that
 // are on (each once), other items as they are.
 export const contextTextOf = (items: ContextItem[]) => contextPartsOf(items).map((part) => part.text)
+
+// The Context tab's counts: each item's ≈tokens as a session gets it when on (a folder: its instruction files that are
+// on), and each instruction file's own. The same text and estimate as Settings → Tools and context.
+export const withTokens = (items: ContextItem[]): ContextItem[] =>
+  items.map((item) => {
+    if (item.instructions) {
+      const instructions = item.instructions.map((file) => (file.sameAs ? file : { ...file, tokens: estimateTokens(file.text.trim()) }))
+      const tokens = instructions.reduce((sum, file) => sum + (file.enabled ? (file.tokens ?? 0) : 0), 0)
+      return { ...item, instructions, tokens }
+    }
+    const tokens = contextPartsOf([{ ...item, enabled: true }]).reduce((sum, part) => sum + estimateTokens(part.text), 0)
+    return { ...item, tokens }
+  })
 
 // Each piece of text an item gives the session, with the file it comes from.
 const contextPartsOf = (items: ContextItem[]) =>

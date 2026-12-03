@@ -799,6 +799,8 @@ export type ContextItem = {
   // each read-only, read fresh every session and switched on or off per chat by its own path. Unset on an item built
   // before these existed: then text is the folder's AGENTS.md.
   instructions?: FolderInstruction[]
+  // ≈tokens it adds to every message when on (estimateTokens, of the text the session gets): set for the Context tab.
+  tokens?: number
 }
 
 /** The instruction files a folder's root may hold, in the order agents get them. Kothar reads each; engines don't. */
@@ -814,6 +816,8 @@ export type FolderInstruction = {
   text: string
   enabled: boolean
   sameAs?: string
+  // ≈tokens it adds to every message (estimateTokens), whether it's on or not; none for one that's sameAs another.
+  tokens?: number
 }
 
 /** A file the agents changed in a folder's copy. conflict: the original changed since the copy was made. */
@@ -1310,7 +1314,8 @@ export type CoreMessage =
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[] }
   | { type: 'projects.suggested'; folders: SuggestedFolder[]; setup?: DetectedSetup }
   | ({ type: 'setup.imported' } & SetupImported)
-  | { type: 'toolCost'; cost: ToolCost }
+  // for: the chat asked about, if one was (none: the latest space).
+  | { type: 'toolCost'; cost: ToolCost; for?: string }
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
