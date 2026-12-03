@@ -10,6 +10,8 @@ import {
   rollingView,
   type Rolling,
 } from './rolling.ts'
+import { MEMORY_NAME } from './name.ts'
+import { createMemoryPanels } from './panel.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
@@ -34,7 +36,7 @@ export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's m
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
-// Its prompts (Settings → Extensions → Memory → Prompts).
+// Its prompts (Settings → Extensions → Memory Tree → Prompts).
 export const PROMPTS = [
   { id: 'rolling', label: 'How to read the memory (Rolling summary)', text: ROLLING_INSTRUCTIONS, where: 'instructions' },
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
@@ -58,7 +60,8 @@ export const PROMPTS = [
 ] as const satisfies Extension['prompts']
 const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) => prompt.id === id)!.text
 
-const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'tree' ? 'tree' : 'rolling')
+// Summary tree is the default; a saved 'rolling' keeps the rolling summary.
+const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
 
 // Draws the chat's General tab line again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
@@ -230,13 +233,25 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
   const PARENT = { type: 'boolean', description: "A worker's parent chat, as it was at launch" }
 
+  // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
+  const view = createMemoryPanels({
+    mode: (context) => modeOf(context.values),
+    messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
+    tree: (context, chatId) => treeOf(remember(context), chatId),
+    rolling(context, chatId, messages) {
+      const host = remember(context)
+      checkRolling(host, chatId, messages)
+      return readRolling(host.chatStorage(chatId), messages)
+    },
+  })
+
   return {
     async whenIdle() {
       await compactors?.tree.whenIdle()
       await compactors?.rolling.whenIdle()
     },
     id: 'memory',
-    name: 'Memory',
+    name: MEMORY_NAME,
     description:
       'Every chat remembers its whole conversation: older messages as short summaries an agent can zoom back into. ' +
       'Off, a fresh session sees only the latest messages that fit.',
@@ -247,16 +262,16 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'mode',
         label: 'Older messages',
         description:
-          'How a chat remembers what no longer fits in full. Rolling summary (the default): one summary of everything ' +
-          'older than the latest messages, rewritten as they leave; few summary calls. Summary tree: a line per ' +
-          'message and per block, finer toward the present, which agents can zoom into; more detail, many more summary ' +
+          'How a chat remembers what no longer fits in full. Summary tree (the default): a line per message and per ' +
+          'block, finer toward the present, which agents can zoom into; more detail, many more summary calls. Rolling ' +
+          'summary: one summary of everything older than the latest messages, rewritten as they leave; few summary ' +
           'calls.',
         type: 'select',
         options: [
-          { value: 'rolling', label: 'Rolling summary' },
           { value: 'tree', label: 'Summary tree (zoomable)' },
+          { value: 'rolling', label: 'Rolling summary' },
         ],
-        default: 'rolling',
+        default: 'tree',
       },
     ],
     tools: [
@@ -321,6 +336,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       const tree = treeOf(host, chat.id)
       return statusLineOf(mode, messages.filter((message, id) => tree.get(id, 1)?.at === message.at).length, messages.length)
     },
+    panels: view.panels,
     settingsView: {
       render(context) {
         remember(context)
@@ -361,8 +377,10 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       compactors?.rolling.forget(chat.id)
       trees.delete(chat.id)
       rollingChecked.delete(chat.id)
+      view.forget(chat.id)
     },
     onMessagesRemoved({ chat, firstMessage }, context) {
+      view.forget(chat.id)
       forgetFrom(remember(context), chat.id, firstMessage)
     },
   }

@@ -51,9 +51,13 @@ for (const dir of readdirSync(join(root, 'extensions'), { withFileTypes: true })
   const index = join(root, 'extensions', dir.name, 'index.ts')
   if (!dir.isDirectory() || !existsSync(index)) continue
   const source = read(index)
-  const name = source.match(/^\s*id: [^,\n]+,\s*name: '([^']+)'/m)?.[1]
-  if (!name) continue
   const own = readdirSync(join(root, 'extensions', dir.name)).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+  // The name as a string, or as a constant one of the extension's own files sets (export const MEMORY_NAME = '…').
+  const named = source.match(/^\s*id: [^,\n]+,\s*name: (?:'([^']+)'|([A-Z_]+)),/m)
+  const constant = (ident) =>
+    own.map((f) => read(join(root, 'extensions', dir.name, f)).match(new RegExp(`^export const ${ident} = '([^']+)'`, 'm'))?.[1]).find(Boolean)
+  const name = named?.[1] ?? (named?.[2] && constant(named[2]))
+  if (!name) continue
   pages.push({
     extension: true,
     title: name,

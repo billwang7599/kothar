@@ -79,6 +79,7 @@ export const PANEL_ICONS = [
   'clock',
   'star',
   'gauge',
+  'tree',
 ] as const satisfies readonly PanelIcon[]
 // And the list misses none of them.
 const _everyPanelIcon: readonly (typeof PANEL_ICONS)[number][] = [] as PanelIcon[]
