@@ -1,5 +1,6 @@
-// The composer's permission chip: the chat's permission profile (Always ask, Read only, Allow all, one of the user's
-// own from Settings → Permissions, or Custom when its switches match none), and a menu that picks one for this chat.
+// The composer's permission chip: the chat's permission profile (Always ask, Read only, Allow within space, Allow all,
+// one of the user's own from Settings → Permissions, or Custom when its switches match none), and a menu that picks one
+// for this chat.
 // A profile is only a set of the permission switches: picking one has the core write its values onto the chat
 // (chat.setProfile, core profiles.ts). Allow all still goes through the same danger confirm. A chat's switches are only
 // rewritten when the user picks, so an old chat keeps exactly what it had (and reads Custom) until then.
@@ -7,6 +8,7 @@ import { useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import {
   BUILT_IN_PROFILES,
+  PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
   profileOf,
   switchedOn,
@@ -39,7 +41,8 @@ export function permissionProfile({ chat, above, workFolder }: View): string {
   const layers = [chat, ...above]
   if (switchedOn('allowAll', ...layers, workFolder)) return 'allow-all'
   const matches = (switches: Partial<Record<PermissionSwitch, boolean>>) =>
-    PERMISSION_SWITCHES.every((name) => switchedOn(name, ...layers, workFolder) === switches[name])
+    // A switch added after a profile was saved counts at its default, as Settings shows it.
+    PERMISSION_SWITCHES.every((name) => switchedOn(name, ...layers, workFolder) === (switches[name] ?? PERMISSION_DEFAULTS[name]))
   const match = [...BUILT_IN_PROFILES.filter((p) => p.id !== 'allow-all'), ...custom].find((p) => matches(p.switches))
   return match?.id ?? 'custom'
 }
@@ -58,7 +61,7 @@ export function switchesSummary(switches: Partial<Record<PermissionSwitch, boole
   const free = [
     switches.autoRunCommands && (switches.autoNetworkCommands ? 'commands, network too' : 'commands'),
     switches.autoEnvCommands && switches.autoRunCommands && '.env files',
-    switches.autoRead && 'reads',
+    switches.autoRead ? 'reads' : switches.autoReadInSpace && 'reads in the space',
     switches.autoFetch && 'web pages',
     hosts > 0 && `${hosts} SSH host${hosts === 1 ? '' : 's'}`,
   ].filter(Boolean)

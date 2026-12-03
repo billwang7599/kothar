@@ -71,6 +71,7 @@ const settle = () => act(async () => {})
 const setProfile = (profile: string) => ({ type: 'chat.setProfile', chatId: 'c1', profile })
 const ALWAYS_ASK = BUILT_IN_PROFILES[0]!.switches
 const READ_ONLY = BUILT_IN_PROFILES[1]!.switches
+const WITHIN_SPACE = BUILT_IN_PROFILES.find((p) => p.id === 'allow-within-space')!.switches
 const every = (on: boolean) => Object.fromEntries(PERMISSION_SWITCHES.map((s) => [s, on])) as Record<PermissionSwitch, boolean>
 const careful: PermissionProfile = { id: 'careful', name: 'Careful', switches: { ...every(false), autoRunCommands: true } }
 const withCareful: WorkFolder = { ...workFolder, profiles: [careful] }
@@ -94,6 +95,10 @@ describe('permissionProfile', () => {
     expect(permissionProfile(view({}, [], { ...workFolder, ...READ_ONLY }))).toBe('read-only')
     expect(permissionProfile(view(careful.switches, [], withCareful))).toBe('careful')
     expect(permissionProfile(view({}, [{ ...space, allowAll: true }]))).toBe('allow-all')
+    expect(permissionProfile(view(WITHIN_SPACE))).toBe('allow-within-space')
+    // A profile saved before Read in the space without asking existed lacks it, and still matches at its default (off).
+    const { autoReadInSpace: _, ...saved } = careful.switches
+    expect(permissionProfile(view(careful.switches, [], { ...workFolder, profiles: [{ ...careful, switches: saved as typeof careful.switches }] }))).toBe('careful')
     // Out of the box commands run without asking, which no profile here does: an old chat reads Custom.
     expect(permissionProfile(view({}))).toBe('custom')
   })
@@ -103,6 +108,9 @@ test('switchesSummary sums up what runs without asking', () => {
   expect(switchesSummary(every(false))).toBe('Everything asks. Sandboxed.')
   expect(switchesSummary({ ...every(false), autoRunCommands: true, autoRead: true }, 2)).toBe('Without asking: commands, reads, 2 SSH hosts. Sandboxed.')
   expect(switchesSummary({ allowAll: true })).toContain('No sandbox')
+  expect(switchesSummary({ ...every(false), autoRunCommands: true, autoReadInSpace: true })).toBe('Without asking: commands, reads in the space. Sandboxed.')
+  // Read anywhere covers the space too.
+  expect(switchesSummary({ ...every(false), autoRead: true, autoReadInSpace: true })).toBe('Without asking: reads. Sandboxed.')
 })
 
 describe('the permission chip', () => {
@@ -139,13 +147,29 @@ describe('the permission chip', () => {
     show({}, sent, { folder: withCareful })
     open()
     const ids = [...document.querySelectorAll<HTMLElement>('[data-permission-profile]')].map((e) => e.dataset.permissionProfile)
-    expect(ids).toEqual(['always-ask', 'read-only', 'allow-all', 'careful', 'custom', 'manage'])
+    expect(ids).toEqual(['always-ask', 'read-only', 'allow-within-space', 'allow-all', 'careful', 'custom', 'manage'])
     act(() => item('careful')!.click())
     expect(sent).toEqual([setProfile('careful')])
     sent.length = 0
     pick('read-only')
     expect(sent).toEqual([setProfile('read-only')])
     expect(confirmDialog()).toBeNull()
+  })
+
+  test('Allow within space is listed with what it does, picks without a confirm, and names a chat on its switches', () => {
+    const sent: ClientMessage[] = []
+    show(ALWAYS_ASK, sent)
+    open()
+    expect(item('allow-within-space')!.textContent).toBe(
+      'Allow within spaceReads, searches and edits in the space, and commands, run without asking. Anything outside the space, network commands, web pages and MCP tools ask. Sandboxed.',
+    )
+    act(() => item('allow-within-space')!.click())
+    expect(confirmDialog()).toBeNull()
+    expect(sent).toEqual([setProfile('allow-within-space')])
+    show(WITHIN_SPACE, sent)
+    expect(chip().textContent).toBe('Allow within space')
+    expect(chip().className).not.toContain('text-amber')
+    expect(chipHint('allow-within-space', [], view(WITHIN_SPACE))).toContain('reads outside the space ask')
   })
 
   test('with no profiles of the user’s, there’s no Your profiles group', () => {

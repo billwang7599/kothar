@@ -333,6 +333,9 @@ export const PERMISSION_DEFAULTS = {
   autoNetworkCommands: false,
   autoEnvCommands: false,
   autoFetch: true,
+  // Reads and searches inside the space (its work folder, checkouts and context folders) run without asking. Only
+  // matters while autoRead is off. Off by default, so chats from before it behave as they did.
+  autoReadInSpace: false,
   autoRead: true,
 }
 
@@ -368,7 +371,7 @@ export const switchedOn = (name: PermissionSwitch, ...layers: PermissionSwitches
 // onto the chat as the chat's own switches; it's not a separate permission engine. The built-in ones can't be edited;
 // the user's own are kept in settings.json (permissionProfiles).
 export type PermissionProfile = { id: string; name: string; switches: Record<PermissionSwitch, boolean>; sshHosts?: SshHost[] }
-export type BuiltInProfileId = 'always-ask' | 'read-only' | 'allow-all'
+export type BuiltInProfileId = 'always-ask' | 'read-only' | 'allow-within-space' | 'allow-all'
 
 const EVERY_SWITCH_OFF = Object.fromEntries(Object.keys(PERMISSION_DEFAULTS).map((name) => [name, false])) as Record<PermissionSwitch, boolean>
 
@@ -385,6 +388,14 @@ export const BUILT_IN_PROFILES: readonly { id: BuiltInProfileId; name: string; a
     name: 'Read only',
     about: 'Reads, searches and web pages run without asking. Edits outside, commands and MCP tools ask. Sandboxed.',
     switches: { ...EVERY_SWITCH_OFF, autoRead: true, autoFetch: true },
+  },
+  {
+    id: 'allow-within-space',
+    name: 'Allow within space',
+    about:
+      'Reads, searches and edits in the space, and commands, run without asking. Anything outside the space, network ' +
+      'commands, web pages and MCP tools ask. Sandboxed.',
+    switches: { ...EVERY_SWITCH_OFF, autoReadInSpace: true, autoRunCommands: true },
   },
   {
     id: 'allow-all',

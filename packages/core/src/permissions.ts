@@ -52,6 +52,7 @@ const SWITCH_NAMES: Record<PermissionSwitch, string> = {
   allowAll: 'Allow all',
   editAnywhere: 'Allow edits outside the work folder, asking first',
   autoRead: 'Read anywhere without asking',
+  autoReadInSpace: 'Read in the space without asking',
   autoFetch: 'Fetch web pages without asking',
   autoRunCommands: 'Run commands without asking',
   autoNetworkCommands: 'Run network commands without asking',
@@ -60,6 +61,16 @@ const SWITCH_NAMES: Record<PermissionSwitch, string> = {
 // The rule of an Allow all answer: it stands over extensions' policies too.
 export const ALLOW_ALL_RULE = 'Switch: Allow all'
 const switchRule = (...names: PermissionSwitch[]) => `Switch: ${names.map((name) => SWITCH_NAMES[name] ?? name).join(' + ')}`
+
+/**
+ * Whether a path lies in the space: its work folder (with its checkouts), or a folder in its context (by the folder
+ * itself, or by where it's checked out or copied). Real paths, so `..` and symlinks that lead out count as outside.
+ */
+export const inSpace = (path: string, { cwd, workDir, folders = [] }: Pick<PermissionContext, 'cwd' | 'workDir' | 'folders'>) => {
+  const target = realPath(resolve(cwd, path))
+  const roots = [workDir, ...folders.flatMap((place) => [place.path, ...(place.where ? [place.where] : [])])]
+  return roots.some((root) => within(target, realPath(root)))
+}
 
 // verdictOf, with the rule behind each answer.
 export const decide = (request: PermissionRequest, context: PermissionContext): RuledVerdict | undefined => {
@@ -102,11 +113,14 @@ export const decide = (request: PermissionRequest, context: PermissionContext): 
   const envFiles = sandboxed && on('autoRunCommands') && on('autoEnvCommands')
   const sandboxedReading = { ...reading, envFiles }
   if (request.kind === 'read' || request.kind === 'search') {
-    if (!on('autoRead')) return
-    if (request.kind === 'read') {
-      return request.path !== undefined && !isSecret(request.path, sandboxedReading) ? { allow: true, rule: switchRule('autoRead') } : undefined
-    }
-    return searchReachesSecret(request.path ?? cwd, sandboxedReading) ? undefined : { allow: true, rule: switchRule('autoRead') }
+    // A search without a path searches where the session runs; a read without one can't be placed, so it asks.
+    const path = request.kind === 'search' ? (request.path ?? cwd) : request.path
+    if (path === undefined) return
+    // Read anywhere, else only in the space (Allow within space): anything outside asks.
+    const rule = on('autoRead') ? switchRule('autoRead') : on('autoReadInSpace') && inSpace(path, context) ? switchRule('autoReadInSpace') : undefined
+    if (!rule) return
+    const secret = request.kind === 'read' ? isSecret(path, sandboxedReading) : searchReachesSecret(path, sandboxedReading)
+    return secret ? undefined : { allow: true, rule }
   }
   if (request.kind !== 'shell' || request.command === undefined) return
   if (on('autoRead') && isReadOnlyCommand(request.command, reading)) return { allow: true, rule: `${switchRule('autoRead')} (a command that only reads)` }

@@ -93,6 +93,13 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
     label: 'Fetch web pages without asking',
     about: 'Agents read web pages and search the web without asking you first.',
   },
+  autoReadInSpace: {
+    label: 'Read in the space without asking',
+    about:
+      'Agents read and search files in the space without asking you first: its work folder, its checkouts and the ' +
+      'folders in its Context. Reads outside it ask, as do paths that lead out through .. or a symlink. Logins, keys ' +
+      'and .env files still ask. Only matters while Read anywhere without asking is off.',
+  },
   autoRead: {
     label: 'Read anywhere without asking',
     about:
@@ -755,7 +762,8 @@ export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFold
   if (allowsAll(...layers, workFolder)) return { parts: ['Allow all', 'no sandbox', 'nothing asks'], warn: true }
   const inPlace = items.filter((i) => i.section === 'folders' && i.enabled && i.mode === 'edit' && !i.git && !i.blocked && !i.missing).length
   const writes = `writes in work folder${inPlace ? ` + ${inPlace} folder${inPlace === 1 ? '' : 's'}` : ''}`
-  const asks = [...(on('autoRead') ? [] : ['reads outside ask']), ...(on('autoFetch') ? [] : ['web pages ask'])]
+  const reads = on('autoRead') ? [] : [on('autoReadInSpace') ? 'reads outside the space ask' : 'reads outside ask']
+  const asks = [...reads, ...(on('autoFetch') ? [] : ['web pages ask'])]
   if (editsAnywhere(...layers, workFolder)) return { parts: ['Not sandboxed', `${writes}, elsewhere asks`, 'commands ask', ...asks], warn: true }
   if (!workFolder.canSandbox) return { parts: ['Not sandboxed', 'runs only with edits outside allowed'], warn: true }
   const commands = !on('autoRunCommands') ? 'commands ask' : on('autoNetworkCommands') ? 'commands run' : 'network asks'

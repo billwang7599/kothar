@@ -108,7 +108,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },
   { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start subagents', text: 'subagents prompt instructions', advanced: true },
   // Permissions
-  { page: 'permissions', anchor: ANCHORS.profiles, section: 'Profiles', label: 'Profiles', aliases: ['Permission profiles', 'Always ask', 'Read only'], text: 'profile preset auto approve allow ask read only custom duplicate rename' },
+  { page: 'permissions', anchor: ANCHORS.profiles, section: 'Profiles', label: 'Profiles', aliases: ['Permission profiles', 'Always ask', 'Read only', 'Allow within space'], text: 'profile preset auto approve allow ask read only within space custom duplicate rename' },
   { page: 'permissions', anchor: ANCHORS.defaultProfile, section: 'Profiles', label: 'Default profile', aliases: ['Profile for new spaces'], text: 'default profile new space permissions make default' },
   ...PERMISSION_SWITCHES.map((name) => ({
     page: 'permissions',
