@@ -85,7 +85,7 @@ it('says inline where New research runs, and starts each one at Settings’ dept
   expect(texts(view)).toContain('It runs in “Site”, and its card shows progress there.')
   expect(nodes(view).find((n) => n.type === 'heading' && n.text === 'New research')).toMatchObject({ text: 'New research' })
   expect(nodes(view).some((n) => n.type === 'heading' && 'hint' in n && n.hint)).toBe(false)
-  expect(nodeOf(view, 'segmented')).toMatchObject({ label: 'Show research from' })
+  expect(nodeOf(view, 'breadcrumb')).toMatchObject({ label: 'Research folders' })
   const depth = () => nodes(view).find((n): n is Extract<ExtensionView, { type: 'segmented' }> => n.type === 'segmented' && n.label === 'Depth')!
   expect(depth().value).toBe('standard')
   expect(nodes(view).find((n) => n.type === 'link')).toMatchObject({ text: 'Default in Settings', url: 'kothar:settings/extension:deep-research' })
