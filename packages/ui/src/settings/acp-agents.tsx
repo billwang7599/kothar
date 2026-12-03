@@ -6,7 +6,7 @@ import { Button, confirm, useEscCancels } from '../controls.tsx'
 
 export const ACP_ABOUT =
   'Any agent that speaks the Agent Client Protocol (agentclientprotocol.com) can run here, such as Gemini CLI ' +
-  '(gemini --experimental-acp) or Claude Code through claude-code-acp. Kothar starts it in each chat\'s folder, ' +
+  '(gemini --acp) or Claude Code through claude-code-acp. Kothar starts it in each chat\'s folder, ' +
   'sandboxed, with its own config and logins.'
 
 // One line of arguments, split like a shell does at spaces, with "…" or '…' keeping spaces in one.
