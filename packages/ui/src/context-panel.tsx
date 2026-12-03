@@ -38,23 +38,17 @@ import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
 
-export const SECTIONS: Record<ContextSection, { label: string; about: string; inherited: string }> = {
+export const SECTIONS: Record<ContextSection, { label: string; inherited: string }> = {
   agents: {
     label: 'AGENTS.md',
-    about: 'Instructions: the global ones first, then each chat’s from the top down',
     inherited: 'The global AGENTS.md, and for a subagent, its parent’s',
   },
   folders: {
     label: 'Folders',
-    about:
-      'Each folder’s AGENTS.md is read in. A git folder is checked out in the work folder on a branch of its own, ' +
-      'from its last commit, so changes you haven’t committed aren’t in it, and agents work and commit there; for any ' +
-      'other folder, its mode sets whether agents write in it',
     inherited: `The folders of the ${CHAT_NOUN.many} above, with their AGENTS.md`,
   },
   files: {
     label: 'Files',
-    about: 'Text is pasted in full into the instructions; other files go by path',
     inherited: `The files of the ${CHAT_NOUN.many} above`,
   },
 }
@@ -135,7 +129,6 @@ const GLOBAL_SOURCE = 'Global'
 /** What a chat's own items are labelled: a space's are the space's, a subagent's its own. */
 export const OWN_SOURCE = { space: 'This space', subagent: 'This subagent' }
 const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
-const CHAT_INTRO = 'Each message gets the items that are on, the global AGENTS.md first.'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
 const NOT_FOUND = 'ml-6 shrink-0 self-center rounded-full bg-amber/10 px-8 py-2 text-xs font-normal text-amber'
 const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
@@ -925,30 +918,6 @@ export function opensWith(view: ExtensionView | undefined, title: string): boole
   return text !== undefined && text.trim().toLowerCase() === title.trim().toLowerCase()
 }
 
-/** A tab's how-it-works notes, folded under one quiet line until asked for. */
-function About({ intro, notes, title = 'How this works' }: {
-  intro: string
-  notes: readonly { label: string; about: string }[]
-  title?: string
-}) {
-  return (
-    <details className="group text-sm text-muted">
-      <summary className="flex min-h-24 w-fit cursor-pointer list-none items-center gap-6 text-faint transition-colors hover:text-muted">
-        <Chevron />
-        {title}
-      </summary>
-      <div className="mt-6 flex flex-col gap-6">
-        <p>{intro}</p>
-        {notes.map((n) => (
-          <p key={n.label}>
-            <span className="text-text">{n.label}:</span> {n.about}
-          </p>
-        ))}
-      </div>
-    </details>
-  )
-}
-
 export type ContextPanelProps = {
   chatId: string
   items?: ContextItem[]
@@ -1131,7 +1100,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   // The space's work folder, once its first message has picked one.
   const workDir = chat && !chat.extension ? (above.at(-1) ?? chat).workDir : undefined
   const sections: readonly ContextSection[] = chat?.extension ? ['agents'] : CONTEXT_SECTIONS
-  const intro = chat?.extension ? `${chat.name} keeps no folders, files or AGENTS.md of its own.` : CHAT_INTRO
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx).
   const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'context' && p.tab !== false) : []
@@ -1175,9 +1143,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
               ) : undefined
             }
           />
-        )}
-        {shown === 'context' && (
-          <About intro={`${intro} Edits apply from the next message.`} notes={sections.map((s) => SECTIONS[s])} />
         )}
         {shown === 'context' &&
           failures.map((failure) => <DropFailed key={failure.path} failure={failure} dismiss={() => dismiss(failure.path)} />)}
