@@ -58,6 +58,9 @@ opening its popup, then your spaces. The right sidebar's tabs are **Context** an
 - Spaces and Context can't be hidden.
 - **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
   **Settings → Appearance → Icons**.
+- **Settings → Appearance → Font** and **Font size** set the text for the whole app: **Default** (Archivo),
+  **System**, **Inter** or **Atkinson Hyperlegible**, at **Small**, **Default**, **Large** or **Larger**. Code keeps its
+  monospace font. Both are kept in this window, like the theme.
 
 ## Inbox
 
