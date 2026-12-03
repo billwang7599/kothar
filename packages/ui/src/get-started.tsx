@@ -39,8 +39,11 @@ type Props = {
   /** Settings at a page, scrolled to the anchor (an engine's accounts). */
   openSettings: (page: string, anchor?: string) => void
   newSpace: () => void
-  /** Import from your setup: the engines' recent folders as spaces, and their MCP servers, skills and instructions. */
-  importProjects?: () => void
+  /**
+   * Import from your setup: the engines' recent folders as spaces, and their MCP servers, skills and instructions;
+   * 'carryover' opens it at Bring what your old agent knows.
+   */
+  importProjects?: (start?: 'carryover') => void
 }
 
 export function GetStartedDialog({ open, close, engines, accounts, chats, connected, send, ...actions }: Props) {
@@ -166,7 +169,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                           size="small"
                           variant={engineReady ? 'primary' : 'default'}
                           disabled={!connected}
-                          onClick={actions.importProjects}
+                          onClick={() => actions.importProjects?.()}
                         >
                           Import from your setup…
                         </Button>
@@ -180,6 +183,14 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                         New {CHAT_NOUN.one}…
                       </Button>
                     </div>
+                    {actions.importProjects && !spaceMade && (
+                      <p className="flex flex-wrap items-center gap-x-8 text-sm text-muted">
+                        Used another coding agent?
+                        <Button size="small" variant="ghost" disabled={!connected} onClick={() => actions.importProjects?.('carryover')}>
+                          Bring what it knows…
+                        </Button>
+                      </p>
+                    )}
                   </Step>
                 </ol>
                 <div className="flex flex-wrap items-center justify-end gap-x-12 gap-y-8 pr-14">

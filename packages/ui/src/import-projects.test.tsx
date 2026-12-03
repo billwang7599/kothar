@@ -6,9 +6,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SuggestedFolder } from '@kothar/core/shared'
+import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, type DetectedSetup, type EngineInfo, type SuggestedFolder } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
 import { foundText, GetStartedDialog } from './get-started.tsx'
+import { CARRYOVER_PERMISSIONS_NOTE, readText, receiveCarryover, resetCarryover } from './carryover.tsx'
 import { ImportSetupDialog, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
 import { NameDialog } from './sidebar.tsx'
@@ -20,6 +21,7 @@ let container: HTMLElement
 
 beforeEach(() => {
   resetSuggestions()
+  resetCarryover()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -71,6 +73,7 @@ const SETUP: DetectedSetup = {
   instructions: [{ path: '/Users/me/.claude/CLAUDE.md', bytes: 120, engines: ['claude-code'] }],
   commands: [],
 }
+const CARRY = 'Bring what your old agent knows'
 const EMPTY_SETUP: DetectedSetup = { servers: [], skills: [], instructions: [], commands: [] }
 
 function open(props: { chats?: ChatInfo[]; pickFolders?: (title?: string) => Promise<string[]> } = {}) {
@@ -113,7 +116,7 @@ test('suggestions list newest first with their engines; git repos and unlooked f
   expect(box('site').checked).toBe(true)
   expect(button('Import selected')!.disabled).toBe(false)
   // Nothing else was found, so only Projects shows.
-  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects'])
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', CARRY])
 })
 
 test('importing sends the picked folders in one setup.import, then shows what it did, and Done opens the last space', () => {
@@ -135,7 +138,7 @@ test('importing sends the picked folders in one setup.import, then shows what it
 test('MCP servers, skills and instructions show in their own groups, all picked, with warnings inline', () => {
   const { sent } = open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
-  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers', 'Skills', 'Instructions'])
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers', 'Skills', 'Instructions', CARRY])
   const servers = dialog()!.querySelector('[aria-label="MCP servers"] ul')!
   expect(servers.textContent).toContain('Needs GH')
   expect(servers.textContent).toContain('May ask you to sign in')
@@ -168,7 +171,7 @@ test('MCP servers, skills and instructions show in their own groups, all picked,
 test('with nothing from Claude Code, the permissions line doesn’t show; empty groups hide', () => {
   open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, skills: [{ path: '/h/.codex/skills', count: 1, engines: ['codex'] }] } }))
-  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Skills'])
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Skills', CARRY])
   expect(dialog()!.textContent).not.toContain(PERMISSIONS_NOTE)
 })
 
@@ -320,7 +323,7 @@ test('Claude Code’s commands are a Commands group, unticked, with an opt-in fo
   const { sent } = open()
   const command = { name: 'review-pr', file: '/Users/me/.claude/commands/review-pr.md', description: 'Review a pull request', body: 'Review $ARGUMENTS', engines: ['claude-code'] }
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, commands: [command] } }))
-  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Commands'])
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Commands', CARRY])
   expect(box('/review-pr').checked).toBe(false)
   expect(box('Commands in the projects you import').checked).toBe(false)
   expect(dialog()!.textContent).toContain('Review a pull request')
@@ -342,7 +345,7 @@ test('Cursor’s servers show under its name, with an unticked opt-in for the im
       setup: { ...EMPTY_SETUP, servers: [server], skills: [{ path: '/Users/me/.cursor/skills', count: 2, engines: ['Cursor'] }], projectServers: [{ source: 'Cursor', file: '.cursor/mcp.json' }] },
     }),
   )
-  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers', 'Skills'])
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers', 'Skills', CARRY])
   const servers = dialog()!.querySelector('section[aria-label="MCP servers"]')!
   expect(servers.textContent).toContain('Cursor')
   expect(servers.textContent).toContain('.cursor/mcp.json')
@@ -357,11 +360,100 @@ test('Cursor’s servers show under its name, with an unticked opt-in for the im
 test('the projects’ Cursor servers alone still show the MCP servers group, and hide with no projects', () => {
   open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, projectServers: [{ source: 'Cursor', file: '.cursor/mcp.json' }] } }))
-  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers'])
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers', CARRY])
   act(() => root.unmount())
   resetSuggestions()
   root = createRoot(container)
   open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: { ...EMPTY_SETUP, projectServers: [{ source: 'Cursor', file: '.cursor/mcp.json' }] } }))
-  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects'])
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', CARRY])
+})
+
+const PARSED: CarryOver = {
+  from: 'Codex',
+  about: ['Backend engineer, mostly Go'],
+  rules: ['Always run the tests', 'Never push to main'],
+  permissions: ['Run go test without asking'],
+  projects: ['/code/api'],
+  missing: ['/code/gone'],
+  secrets: 2,
+}
+const answerBox = () => dialog()!.querySelector<HTMLTextAreaElement>('textarea')!
+const typeArea = (area: HTMLTextAreaElement, value: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, value)
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+test('Bring what your old agent knows: Copy prompt copies the fixed prompt, and Read answer sends the pasted text to the core', async () => {
+  const copied: string[] = []
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void copied.push(text) }, configurable: true })
+  const { sent } = open()
+  const section = dialog()!.querySelector(`section[aria-label="${CARRY}"]`)!
+  expect(section.textContent).toContain('Paste this prompt into your old agent')
+  expect(section.querySelector('pre')!.textContent).toBe(CARRYOVER_PROMPT)
+  expect(button('Read answer')!.disabled).toBe(true)
+  await act(async () => button('Copy prompt')!.click())
+  expect(copied).toEqual([CARRYOVER_PROMPT])
+  expect(section.textContent).toContain('Copied')
+  typeArea(answerBox(), '## Rules\n- Be brief')
+  click(button('Read answer')!)
+  expect(sent.at(-1)).toEqual({ type: 'carryover.parse', text: '## Rules\n- Be brief' })
+})
+
+test('what was read shows ticked, with its ≈tokens; projects join Projects; permissions are shown but never sent', () => {
+  const { sent } = open()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [] }))
+  act(() => receiveCarryover({ type: 'carryover.parsed', carryover: PARSED }))
+  const text = dialog()!.textContent!
+  expect(text).toContain(readText(PARSED))
+  expect(text).toContain('Dropped 2 lines that looked like a key or token.')
+  expect(text).toContain('/code/gone')
+  expect(text).toMatch(/Adds ≈\d+ tokens to every message, under “Imported from Codex”/)
+  expect(text).toContain(CARRYOVER_PERMISSIONS_NOTE)
+  // Permissions are a plain list, with no checkbox to apply them.
+  expect(dialog()!.querySelector('section[aria-label="Permissions"] input')).toBeNull()
+  // The folder it named joins Projects, picked, labelled with the app.
+  expect(box('api').checked).toBe(true)
+  expect(dialog()!.querySelector('[aria-label="Projects"]')!.textContent).toContain('Codex')
+  expect(box('Always run the tests').checked).toBe(true)
+  click(box('Never push to main'))
+  click(button('Import selected')!)
+  const sentImport = lastImport(sent)
+  expect(sentImport).toMatchObject({ folders: ['/code/api'], carryover: { from: 'Codex', about: ['Backend engineer, mostly Go'], rules: ['Always run the tests'] } })
+  expect(JSON.stringify(sentImport)).not.toContain('go test')
+})
+
+test('an answer without the headings can go to AGENTS.md whole, only if ticked', () => {
+  const { sent } = open()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [] }))
+  act(() => receiveCarryover({ type: 'carryover.parsed', carryover: { about: [], rules: [], permissions: [], projects: [], missing: [], secrets: 0, unparsed: 'You like Go.' } }))
+  expect(dialog()!.textContent).toContain('Couldn’t find the headings from the prompt in this answer.')
+  const whole = box('Add the whole answer to your global AGENTS.md')
+  expect(whole.checked).toBe(false)
+  expect(button('Import selected')!.disabled).toBe(true)
+  click(whole)
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toMatchObject({ carryover: { about: [], rules: [], text: 'You like Go.' } })
+})
+
+test('Get started offers Bring what it knows…, which opens the import there', () => {
+  let started: unknown
+  render(
+    <GetStartedDialog
+      open
+      close={() => {}}
+      engines={[ready]}
+      accounts={[]}
+      chats={[]}
+      connected
+      send={() => {}}
+      openSettings={() => {}}
+      newSpace={() => {}}
+      importProjects={(start) => (started = start)}
+    />,
+  )
+  click(button('Bring what it knows…')!)
+  expect(started).toBe('carryover')
+  expect(mainSource).toContain("if (action.type === 'carryover.parsed') return receiveCarryover(action)")
 })

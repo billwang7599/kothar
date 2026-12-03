@@ -51,6 +51,7 @@ import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
 import { openAppSettings } from './settings.ts'
 import { openProfiles } from './profiles.ts'
+import { parseCarryover } from './carryover.ts'
 import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
@@ -1133,6 +1134,7 @@ function assembleCore(options: {
     linkInstructions,
     unlinkInstructions,
     writeInstructions,
+    appendInstructions,
   } = openContext({
     garage,
     home,
@@ -1482,6 +1484,7 @@ function assembleCore(options: {
   const importSetup = openImportSetup({
     createChat,
     linkInstructions,
+    appendInstructions,
     importers: () =>
       watchersOf('importSetup').map((extension) => ({ name: extension.name, run: (picked) => extension.importSetup!(picked, contextOf(extension)) })),
     contextChanged: contextChangedEverywhere,
@@ -1500,6 +1503,7 @@ function assembleCore(options: {
       return { ...found, setup: { ...found.setup, instructions: found.setup.instructions.filter((f) => !linked.includes(f.path)) } }
     },
     importSetup: importSetup.apply,
+    parseCarryover: (text) => parseCarryover(text, { home }),
     unlinkInstructions: (path) => {
       unlinkInstructions(path)
       contextChangedEverywhere()

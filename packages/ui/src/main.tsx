@@ -50,6 +50,7 @@ import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { ImportSetupDialog, receiveImported, receiveSuggestions } from './import-projects.tsx'
+import { receiveCarryover } from './carryover.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
@@ -141,6 +142,7 @@ function App() {
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
       if (action.type === 'projects.suggested') return receiveSuggestions(action)
       if (action.type === 'setup.imported') return receiveImported(action)
+      if (action.type === 'carryover.parsed') return receiveCarryover(action)
       if (action.type === 'toolCost') return receiveToolCost(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
@@ -377,8 +379,10 @@ function App() {
   }, [state.loaded, state.chats, state.selectedId, getStarted, select, contextDocks])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
-  const [importing, setImporting] = useState(false)
-  const importProjects = useCallback(() => setImporting(true), [])
+  // true, or 'carryover' when opened at Bring what your old agent knows (Get started).
+  const [importing, setImporting] = useState<boolean | 'carryover'>(false)
+  // Called from click handlers too, whose event isn't a start.
+  const importProjects = useCallback((start?: unknown) => setImporting(start === 'carryover' ? 'carryover' : true), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).
   const recentRef = useRef<string[]>([])
@@ -749,8 +753,13 @@ function App() {
             }}
           />
           <ImportSetupDialog
-            open={importing}
+            open={!!importing}
+            start={importing === 'carryover' ? 'carryover' : undefined}
             close={() => setImporting(false)}
+            openPermissions={() => {
+              setImporting(false)
+              openSettings('permissions')
+            }}
             chats={state.chats}
             engines={state.engines}
             connected={connected}

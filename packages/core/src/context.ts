@@ -303,6 +303,13 @@ export function openContext(deps: ContextDeps) {
     linkInstructions,
     unlinkInstructions,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
+    // Import → Bring what your old agent knows: a block at the end of the global AGENTS.md, after a blank line; what
+    // was there stays.
+    appendInstructions: (block: string) => {
+      const current = readBytes(globalAgentsFile).toString('utf8')
+      const gap = !current ? '' : current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n'
+      writeAgentsFile(globalAgentsFile, `${current}${gap}${block.trimEnd()}\n`, current)
+    },
   }
 }
 

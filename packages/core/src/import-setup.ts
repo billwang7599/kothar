@@ -4,7 +4,8 @@
 // then each picked folder becomes a space named after it. Nothing is written to the other apps' files.
 import { basename } from 'node:path'
 import type { SetupImport, SetupImportCommand, SetupImportResult } from '@kothar/extension-api'
-import type { ChatInfo, NewChat, SetupImported, SetupServer } from './shared.ts'
+import { checkCarryoverPick } from './carryover.ts'
+import { carryoverBlock, type CarryOverPick, type ChatInfo, type NewChat, type SetupImported, type SetupServer } from './shared.ts'
 
 // commands: slash commands to copy as skills; projectCommands: also those in each picked folder's own commands folder;
 // projectServers: also the servers each picked folder keeps for an app an extension knows (Extension.findSetup).
@@ -16,11 +17,15 @@ export type SetupChoice = {
   commands: SetupImportCommand[]
   projectCommands: boolean
   projectServers: boolean
+  // What the user picked from their old agent's answer (carryover.ts): appended to the global AGENTS.md.
+  carryover?: CarryOverPick
 }
 
 export type ImportSetupDeps = {
   createChat: (spec: NewChat) => ChatInfo
   linkInstructions: (paths: string[]) => string[]
+  // Adds a block at the end of the global AGENTS.md, keeping what's there.
+  appendInstructions: (block: string) => void
   // The extensions that are on and take imports, each with its name and a call with its context.
   importers: () => { name: string; run: (picked: SetupImport) => SetupImportResult | Promise<SetupImportResult> }[]
   // Every chat's context changed (linked instructions): send it again.
@@ -50,6 +55,7 @@ export function checkChoice(raw: Record<string, unknown>): SetupChoice {
     commands,
     projectCommands: raw.projectCommands === true,
     projectServers: raw.projectServers === true,
+    ...(checkCarryoverPick(raw.carryover) && { carryover: checkCarryoverPick(raw.carryover) }),
   }
 }
 
@@ -69,6 +75,21 @@ export function openImportSetup(deps: ImportSetupDeps) {
         if (linked.length < choice.instructions.length) skipped.push('Some instruction files were already linked')
       } catch (error) {
         skipped.push(`Instructions: ${messageOf(error)}`)
+      }
+    }
+
+    // What the old agent knew, appended to the global AGENTS.md. Its permissions never come this way.
+    if (choice.carryover) {
+      const block = carryoverBlock(choice.carryover)
+      try {
+        if (block) {
+          deps.appendInstructions(block)
+          const lines = choice.carryover.about.length + choice.carryover.rules.length
+          done.push(choice.carryover.text ? 'Added its answer to your global AGENTS.md' : `Added ${lines === 1 ? '1 line' : `${lines} lines`} to your global AGENTS.md`)
+          deps.contextChanged()
+        }
+      } catch (error) {
+        skipped.push(`AGENTS.md: ${messageOf(error)}`)
       }
     }
 
