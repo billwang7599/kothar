@@ -1,0 +1,524 @@
+// Pinned: rules the model keeps for itself. Fixtures and a scripted summary model only; no real model is called.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { startCore } from '@kothar/core/main'
+import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
+import { sandboxingMachine } from '@kothar/core/test-machine'
+import { createMemoryExtension } from './index.ts'
+import { firstLine } from './pinned-panel.ts'
+import {
+  fitPinned,
+  MESSAGE_PIN_MAX_CHARS,
+  messagePin,
+  migratePinned,
+  PINNED_FILE,
+  PINNED_MAX_CHARS,
+  PINNED_STATE_FILE,
+  parsePinned,
+  pinnedText,
+  remapUserPins,
+  SHORT_PIN_CHARS,
+} from './pinned.ts'
+
+const SUMMARY_MODEL = 'claude-haiku-5-5'
+const SECRET = 'sk-SECRET-123456'
+
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+async function until(check: () => boolean, timeoutMs = 5000) {
+  const start = Date.now()
+  while (!check()) {
+    if (Date.now() - start > timeoutMs) throw new Error('timed out')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+// What the scripted model gets for Pinned: the extractor's prompt (<messages>) or the fold's (<list>).
+type Script = (request: CompleteOptions) => string | Promise<string>
+
+async function start(options: { learn?: Script; settings?: object; garage?: string } = {}) {
+  const garage = options.garage ?? realpathSync(mkdtempSync(join(tmpdir(), 'kothar-pinned-')))
+  if (!options.garage) cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+  if (options.settings) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { memory: options.settings } }))
+  const memory = createMemoryExtension({ debounceMs: 0, pinnedDebounceMs: 0, pinnedRetryBaseMs: 5 })
+  const sessions: { options: SessionOptions; prompt?: string; end(reply?: string): void }[] = []
+  const learnCalls: CompleteOptions[] = []
+  const held: Adapter = {
+    id: 'held',
+    kotharMcp: true,
+    detect: async () => ({ installed: true, signedIn: true, models: ['large', SUMMARY_MODEL] }),
+    async complete(_machine, request) {
+      if (request.prompt.includes('<messages>') || request.prompt.includes('<list>')) {
+        learnCalls.push(request)
+        if (options.learn) return options.learn(request)
+        return JSON.stringify({ lines: [] })
+      }
+      const keys = [...request.prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => key)
+      return keys.length ? JSON.stringify({ summaries: keys.map((key) => ({ key, text: `summary of ${key}` })) }) : 'rolled'
+    },
+    start(_machine, sessionOptions, emit: (event: EngineEvent) => void) {
+      const session: (typeof sessions)[number] = {
+        options: sessionOptions,
+        end(reply) {
+          if (reply !== undefined) emit({ type: 'text.completed', text: reply })
+          emit({ type: 'turn.completed' })
+        },
+      }
+      sessions.push(session)
+      return {
+        prompt(text) {
+          session.prompt = text
+          emit({ type: 'turn.started' })
+        },
+        interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }),
+        respond() {},
+        close() {},
+      }
+    },
+  }
+  const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_PORT: '0', KOTHAR_WORK: join(garage, 'work') }
+  const messages: CoreMessage[] = []
+  const kothar = await startCore({ env, adapters: [held], extensions: [memory], machine: sandboxingMachine })
+  kothar.core.onMessage((m) => messages.push(m))
+  cleanups.push(() => kothar.close(true))
+  const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
+  const send = (chatId: string, text: string) => {
+    handle({ type: 'chat.send', chatId, text })
+    return sessions.at(-1)!
+  }
+  const tool = async (token: string, name: string, args: object = {}) => {
+    const response = await fetch(`http://127.0.0.1:${kothar.port}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    const { result, error } = await response.json()
+    if (error) return { isError: true, text: String(error.message) }
+    return { isError: result.isError === true, text: result.content[0].text as string }
+  }
+  const space = (name = 'App') => {
+    handle({ type: 'chat.create', name })
+    return kothar.core.chats().find((c) => c.name === name)!.id
+  }
+  const dir = (chatId: string) => join(garage, 'chats', chatId)
+  const lines = (chatId: string) => parsePinned(existsSync(join(dir(chatId), PINNED_FILE)) ? readFileSync(join(dir(chatId), PINNED_FILE), 'utf8') : '')
+  const writePinned = (chatId: string, text: string) => writeFileSync(join(dir(chatId), PINNED_FILE), text)
+  const panelAction = async (chatId: string, action: { name: string; value?: unknown }) => {
+    handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'pinned', action } as never)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  // Where a message is in the chat's log (its entry), by its type and text.
+  const entryOf = (chatId: string, type: string, text: string) =>
+    readFileSync(join(dir(chatId), 'log.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .findIndex((line) => {
+        const entry = JSON.parse(line) as { type?: string; text?: string }
+        return entry.type === type && entry.text === text
+      })
+  const pinMessage = async (chatId: string, entry: number) => {
+    handle({ type: 'extension.message.action', chatId, extension: 'memory', action: 'pin', entry })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  const marked = (chatId: string) => {
+    const ui = [...messages].reverse().find((m) => m.type === 'chat.extensions' && (m as { chatId?: string }).chatId === chatId) as
+      | { messageActions?: { extension: string; id: string; marked?: number[] }[] }
+      | undefined
+    return ui?.messageActions?.find((a) => a.extension === 'memory' && a.id === 'pin')?.marked ?? []
+  }
+  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, entryOf, pinMessage, marked }
+}
+
+// The extractor's reply: the current lines kept as they are, plus these, minus these numbers.
+const reply = (request: CompleteOptions, add: { text: string; from: number[] }[] = [], removed: number[] = []) => {
+  const current = request.prompt.match(/<current>\n([\s\S]*?)\n<\/current>/)![1]!
+  const kept = [...current.matchAll(/^(\d+)\. (.*?)(?: \(from ([\d, ]+)\))?$/gm)].map(([, , text, from]) => ({
+    text: text!,
+    from: from ? from.split(', ').map(Number) : [],
+  }))
+  return JSON.stringify({ lines: [...kept, ...add], removed })
+}
+
+describe('pin', () => {
+  it('writes a line with the message it came from, and goes into the next session', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const first = t.send(chatId, 'Always stack PRs on the open stack')
+    const result = await t.tool(first.options.kotharMcp!.token, 'pin', { text: 'Always stack PRs on the open stack' })
+    expect(result.isError).toBe(false)
+    expect(readFileSync(join(t.dir(chatId), PINNED_FILE), 'utf8')).toBe('- Always stack PRs on the open stack (from 0)\n')
+    first.end('ok')
+    const next = t.send(chatId, 'next')
+    expect(next.options.instructions).toContain('- Always stack PRs on the open stack (from 0)')
+  })
+
+  it('replaces an earlier line, and unpin removes one', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Never merge PRs (from 0)\n- Use tabs (from 0)\n')
+    const s = t.send(chatId, 'Actually, you may merge #621')
+    const token = s.options.kotharMcp!.token
+    await t.tool(token, 'pin', { text: 'PR #621 may be merged', replaces: 'Never merge PRs' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Use tabs', 'PR #621 may be merged'])
+    await t.tool(token, 'unpin', { line: '1' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['PR #621 may be merged'])
+  })
+
+  it('never pins a secret', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const s = t.send(chatId, `my key is ${SECRET}`)
+    const result = await t.tool(s.options.kotharMcp!.token, 'pin', { text: `The API key is ${SECRET}` })
+    expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/secret/) })
+    expect(existsSync(join(t.dir(chatId), PINNED_FILE))).toBe(false)
+  })
+})
+
+describe('injection', () => {
+  it('goes right after the chat’s own AGENTS.md, before its files', async () => {
+    const t = await start()
+    const chatId = t.space()
+    writeFileSync(join(t.dir(chatId), 'AGENTS.md'), 'SPACE RULES')
+    const file = join(t.garage, 'notes.md')
+    writeFileSync(file, 'FILE TEXT')
+    t.handle({ type: 'context.add', chatId, section: 'files', path: file })
+    t.writePinned(chatId, '- Always run the tests (from 0)\n')
+    const instructions = t.send(chatId, 'hi').options.instructions
+    const agents = instructions.indexOf('SPACE RULES')
+    const pinned = instructions.indexOf('- Always run the tests')
+    expect(agents).toBeGreaterThan(-1)
+    expect(pinned).toBeGreaterThan(agents)
+    expect(instructions.indexOf('FILE TEXT')).toBeGreaterThan(pinned)
+    // Nothing between AGENTS.md and Pinned.
+    expect(instructions.slice(agents + 'SPACE RULES'.length, pinned).trim()).toMatch(/^Pinned in this chat/)
+  })
+
+  it('a worker gets its lead’s Pinned, then its own', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Never merge anything (from 0)\n')
+    const lead = t.send(chatId, 'Plan the release')
+    await t.tool(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Check the changelog' })
+    const worker = t.sessions.at(-1)!
+    expect(worker.options.instructions).toContain("Pinned in your lead's chat")
+    expect(worker.options.instructions).toContain('- Never merge anything (from 0)')
+    worker.end('Checked')
+  })
+
+  it('the off switch leaves it out, and the default in Settings applies', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Always run the tests (from 0)\n')
+    writeFileSync(join(t.dir(chatId), PINNED_STATE_FILE), JSON.stringify({ on: false }))
+    const off = t.send(chatId, 'hi')
+    expect(off.options.instructions).not.toContain('Always run the tests')
+    expect(off.options.instructions).not.toContain('Pin on your own')
+    off.end('ok')
+
+    const d = await start({ settings: { learned: false } })
+    const other = d.space()
+    d.writePinned(other, '- Always run the tests (from 0)\n')
+    expect(d.send(other, 'hi').options.instructions).not.toContain('Always run the tests')
+  })
+})
+
+describe('the background pass', () => {
+  it('adds "always X" from a user message, on its own', async () => {
+    const t = await start({ learn: (r) => reply(r, r.prompt.includes('always run the tests') ? [{ text: 'Always run the tests first', from: [0] }] : []) })
+    const chatId = t.space()
+    t.send(chatId, 'From now on, always run the tests first').end('Will do')
+    await until(() => t.lines(chatId).length > 0)
+    expect(t.lines(chatId)).toEqual([{ text: 'Always run the tests first', from: [0] }])
+    expect(t.send(chatId, 'next').options.instructions).toContain('- Always run the tests first (from 0)')
+  })
+
+  it('a later contradiction replaces the old line', async () => {
+    const t = await start({
+      learn: (r) =>
+        r.prompt.includes('do merge #621') ? reply(r, [{ text: 'PR #621 may be merged', from: [2] }], [1]) : reply(r, [{ text: 'Never merge PRs', from: [0] }]),
+    })
+    const chatId = t.space()
+    t.send(chatId, 'Never merge PRs').end('ok')
+    await until(() => t.lines(chatId).length === 1)
+    t.send(chatId, 'Actually, do merge #621').end('ok')
+    await until(() => t.lines(chatId)[0]?.text === 'PR #621 may be merged')
+    expect(t.lines(chatId)).toEqual([{ text: 'PR #621 may be merged', from: [2] }])
+  })
+
+  it('keeps a line the reply left out without removing it', async () => {
+    const t = await start({ learn: () => JSON.stringify({ lines: [{ text: 'Use pnpm', from: [0] }] }) })
+    const chatId = t.space()
+    t.writePinned(chatId, '- Never merge PRs (from 0)\n')
+    t.send(chatId, 'Use pnpm').end('ok')
+    await until(() => t.lines(chatId).length === 2)
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Never merge PRs', 'Use pnpm'])
+  })
+
+  it("doesn't add back a line the user deleted", async () => {
+    const t = await start({ learn: (r) => reply(r, [{ text: 'Always use tabs', from: [0] }]) })
+    const chatId = t.space()
+    t.send(chatId, 'Always use tabs').end('ok')
+    await until(() => t.lines(chatId).length === 1)
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 0 })
+    await t.panelAction(chatId, { name: 'pinned-delete' })
+    expect(t.lines(chatId)).toEqual([])
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), PINNED_STATE_FILE), 'utf8')).dismissed).toEqual(['Always use tabs'])
+
+    t.send(chatId, 'Something else').end('ok')
+    await until(() => t.learnCalls.length === 2)
+    await t.memory.whenPinned()
+    expect(t.learnCalls[1]!.prompt).toContain('<deleted>\n- Always use tabs\n</deleted>')
+    expect(t.lines(chatId)).toEqual([])
+    // Nor can the agent pin it again.
+    const s = t.send(chatId, 'again')
+    expect((await t.tool(s.options.kotharMcp!.token, 'pin', { text: 'Always use tabs' })).text).toMatch(/unpinned/)
+    expect(t.lines(chatId)).toEqual([])
+  })
+
+  it('never sends or pins a secret', async () => {
+    const t = await start({ learn: (r) => reply(r, [{ text: `Deploy with key ${SECRET}`, from: [0] }, { text: 'Deploy on Fridays', from: [0] }]) })
+    const chatId = t.space()
+    t.send(chatId, `Deploy with key ${SECRET}, and always deploy on Fridays`).end('ok')
+    await until(() => t.lines(chatId).length > 0)
+    expect(t.learnCalls[0]!.prompt).not.toContain(SECRET)
+    expect(readFileSync(join(t.dir(chatId), PINNED_FILE), 'utf8')).not.toContain(SECRET)
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Deploy on Fridays'])
+  })
+
+  it('reads each message once', async () => {
+    const t = await start({ learn: (r) => reply(r) })
+    const chatId = t.space()
+    t.send(chatId, 'first message').end('reply one')
+    await until(() => t.learnCalls.length === 1)
+    await t.memory.whenPinned()
+    t.send(chatId, 'second message').end('reply two')
+    await until(() => t.learnCalls.length === 2)
+    await t.memory.whenPinned()
+    expect(t.learnCalls[0]!.prompt).toContain('first message')
+    expect(t.learnCalls[1]!.prompt).toContain('second message')
+    expect(t.learnCalls[1]!.prompt).not.toContain('first message')
+    expect(t.learnCalls[1]!.prompt).not.toContain('reply one')
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), PINNED_STATE_FILE), 'utf8')).cursor).toBe(4)
+  })
+
+  it('gives up on a batch after a few failed calls and moves on', async () => {
+    const t = await start({ learn: () => 'not json' })
+    const chatId = t.space()
+    t.send(chatId, 'Always do X').end('ok')
+    await until(() => t.learnCalls.length === 3)
+    await t.memory.whenPinned()
+    expect(t.learnCalls).toHaveLength(3)
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), PINNED_STATE_FILE), 'utf8')).cursor).toBe(2)
+  })
+
+  it('folds a list over the cap into fewer lines and drops none', async () => {
+    const long = Array.from({ length: 30 }, (_, i) => `- Rule number ${i} says to do thing ${i} the careful way, every single time, and check it twice (from ${i})`)
+    // A fold that merges in fives but loses rule 29, which must come back.
+    const t = await start({
+      learn: (r) => {
+        if (!r.prompt.includes('<list>')) return reply(r)
+        const lines = Array.from({ length: 6 }, (_, g) => ({
+          text: `Rules ${g * 5}–${g * 5 + 4}: do each thing carefully`,
+          from: Array.from({ length: 5 }, (_, k) => g * 5 + k).filter((id) => id !== 29),
+        }))
+        return JSON.stringify({ lines })
+      },
+    })
+    const chatId = t.space()
+    for (let i = 0; i < 31; i++) t.send(chatId, `message ${i}`).end('ok')
+    await t.memory.whenPinned()
+    t.writePinned(chatId, long.join('\n') + '\n')
+    expect(readFileSync(join(t.dir(chatId), PINNED_FILE), 'utf8').length).toBeGreaterThan(PINNED_MAX_CHARS)
+    const s = t.send(chatId, 'Also, always lint')
+    await t.tool(s.options.kotharMcp!.token, 'pin', { text: 'Always lint' })
+    await until(() => readFileSync(join(t.dir(chatId), PINNED_FILE), 'utf8').length <= PINNED_MAX_CHARS)
+    const after = t.lines(chatId)
+    const sources = new Set(after.flatMap((l) => l.from))
+    for (let i = 0; i < 30; i++) expect(sources.has(i)).toBe(true)
+    expect(after.some((l) => l.text === 'Always lint')).toBe(true)
+    expect(after.some((l) => l.text.startsWith('Rule number 29'))).toBe(true)
+    s.end('ok')
+  })
+})
+
+describe('Move to instructions', () => {
+  it('moves a line into the chat’s AGENTS.md or the global one, out of Pinned', async () => {
+    const t = await start()
+    const chatId = t.space()
+    mkdirSync(t.dir(chatId), { recursive: true })
+    writeFileSync(join(t.dir(chatId), 'AGENTS.md'), 'Mine')
+    t.writePinned(chatId, '- Always stack PRs (from 0)\n- Use tabs (from 0)\n')
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 0 })
+    await t.panelAction(chatId, { name: 'pinned-move', value: 'chat' })
+    expect(readFileSync(join(t.dir(chatId), 'AGENTS.md'), 'utf8')).toBe('Mine\n- Always stack PRs\n')
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 0 })
+    await t.panelAction(chatId, { name: 'pinned-move', value: 'global' })
+    expect(readFileSync(join(t.garage, 'AGENTS.md'), 'utf8')).toBe('- Use tabs\n')
+    expect(t.lines(chatId)).toEqual([])
+  })
+})
+
+describe('messages the user pins', () => {
+  it('pins and unpins a message into the same list, marked, and every session gets it', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const first = t.send(chatId, 'The staging box is at 10.0.0.7')
+    first.end('Noted')
+    const entry = t.entryOf(chatId, 'user.message', 'The staging box is at 10.0.0.7')
+    expect(entry).toBeGreaterThanOrEqual(0)
+    await t.pinMessage(chatId, entry)
+    expect(t.lines(chatId)).toEqual([{ text: 'The staging box is at 10.0.0.7', from: [0], by: 'user' }])
+    expect(readFileSync(join(t.dir(chatId), PINNED_FILE), 'utf8')).toBe('- The staging box is at 10.0.0.7 (you pinned 0)\n')
+    expect(t.marked(chatId)).toEqual([entry])
+    expect(t.send(chatId, 'next').options.instructions).toContain('- The staging box is at 10.0.0.7 (you pinned 0)')
+    await t.pinMessage(chatId, entry)
+    expect(t.lines(chatId)).toEqual([])
+  })
+
+  it('cuts a long pinned message, with its number to open it whole', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const long = `Release steps: ${'x'.repeat(2000)}`
+    t.send(chatId, long).end('ok')
+    await t.pinMessage(chatId, t.entryOf(chatId, 'user.message', long))
+    const [line] = t.lines(chatId)
+    expect(line!.text.length).toBe(MESSAGE_PIN_MAX_CHARS)
+    expect(line!.text.endsWith('…')).toBe(true)
+    expect(line!.from).toEqual([0])
+  })
+
+  it('the background pass and its fold never change a message the user pinned', async () => {
+    const t = await start({
+      learn: (request) =>
+        request.prompt.includes('<list>')
+          ? JSON.stringify({ lines: [{ text: 'Folded', from: [0] }] })
+          : JSON.stringify({ lines: [], removed: [1, 2, 3] }),
+    })
+    const chatId = t.space()
+    t.send(chatId, 'Keep this message').end('ok')
+    await t.pinMessage(chatId, t.entryOf(chatId, 'user.message', 'Keep this message'))
+    t.send(chatId, 'more').end('ok')
+    await t.memory.whenPinned()
+    expect(t.learnCalls.length).toBeGreaterThan(0)
+    // The model's list (<current>) has only the agent's lines: the user's pin isn't offered for removal.
+    for (const call of t.learnCalls) expect(call.prompt.match(/<current>[\s\S]*?<\/current>/)?.[0] ?? '').not.toContain('Keep this message')
+    expect(t.lines(chatId)).toContainEqual({ text: 'Keep this message', from: [0], by: 'user' })
+  })
+
+  it('a pin follows its message when an earlier one is deleted, and goes with its own', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'first').end('one')
+    t.send(chatId, 'second').end('two')
+    const second = t.entryOf(chatId, 'user.message', 'second')
+    await t.pinMessage(chatId, second)
+    expect(t.lines(chatId)[0]!.from).toEqual([2])
+    t.handle({ type: 'chat.deleteMessage', chatId, entry: t.entryOf(chatId, 'user.message', 'first') } as never)
+    await until(() => t.lines(chatId)[0]?.from[0] !== 2)
+    expect(t.lines(chatId)).toEqual([{ text: 'second', from: [1], by: 'user' }])
+  })
+})
+
+describe('the size cap', () => {
+  it('shortens the oldest pinned messages, then points to them, to fit a session', () => {
+    const user = (n: number) => ({ text: `${n} ${'m'.repeat(490)}`, from: [n], by: 'user' as const })
+    const rule = { text: 'Always run the tests', from: [1] }
+    const lines = [user(0), rule, ...Array.from({ length: 20 }, (_, i) => user(i + 2))]
+    const fitted = fitPinned(lines, 6_000)
+    expect(pinnedText(fitted).length).toBeLessThanOrEqual(6_000)
+    expect(fitted[1]).toEqual(rule)
+    expect(fitted[0]!.text.length).toBeLessThanOrEqual(SHORT_PIN_CHARS)
+    expect(fitted.at(-1)).toEqual(lines.at(-1))
+    const tiny = fitPinned(lines, 1_500)
+    expect(tiny[0]!.text).toMatch(/zoom/)
+    expect(tiny.every((line, i) => line.from[0] === lines[i]!.from[0])).toBe(true)
+  })
+})
+
+describe('moving in the lists from before Pinned', () => {
+  // Storage as the host gives it, in memory.
+  const memoryStorage = (files: Record<string, string>) => ({
+    read: (name: string) => files[name],
+    write: (name: string, text: string) => void (files[name] = text),
+    append: (name: string, text: string) => void (files[name] = (files[name] ?? '') + text),
+    remove: (name: string) => void delete files[name],
+    list: () => Object.keys(files),
+  })
+
+  it("moves Learned's lines and state and the Pins extension's pins in, losing none", () => {
+    const files: Record<string, string> = {
+      'learned.md': '- Always run the tests (from 3)\n- Never merge (from 9)\n',
+      'learned.json': JSON.stringify({ cursor: 12, dismissed: ['Use tabs'], on: true }),
+      'pins.json': JSON.stringify({ pins: [{ entry: 4, pinnedAt: '2026-11-30T10:00:00.000Z' }, { entry: 40, pinnedAt: '2026-12-01T10:00:00.000Z' }, { entry: 99, pinnedAt: 'x' }] }),
+    }
+    const storage = memoryStorage(files)
+    const log: Record<number, { id: number; text: string }> = { 4: { id: 2, text: 'Deploys go\nthrough CI' }, 40: { id: 11, text: 'The key is in 1Password' } }
+    const moved = migratePinned(storage as never, (entry) => {
+      const m = log[entry]
+      return m && messagePin(m.text, m.id)
+    })
+    expect(moved).toBe(true)
+    expect(parsePinned(files[PINNED_FILE])).toEqual([
+      { text: 'Deploys go through CI', from: [2], by: 'user' },
+      { text: 'Always run the tests', from: [3] },
+      { text: 'Never merge', from: [9] },
+      { text: 'The key is in 1Password', from: [11], by: 'user' },
+    ])
+    expect(JSON.parse(files[PINNED_STATE_FILE]!)).toEqual({ cursor: 12, dismissed: ['Use tabs'], on: true })
+    expect(Object.keys(files).sort()).toEqual([PINNED_FILE, PINNED_STATE_FILE].sort())
+    // Run again, nothing moves and nothing doubles.
+    expect(migratePinned(storage as never, () => undefined)).toBe(false)
+    expect(parsePinned(files[PINNED_FILE])).toHaveLength(4)
+  })
+
+  it('a chat from before Pinned keeps its lines and pins after an update', async () => {
+    const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-pinned-')))
+    cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+    const before = await start({ garage })
+    const chatId = before.space()
+    before.send(chatId, 'Ship on Fridays only').end('ok')
+    const entry = before.entryOf(chatId, 'user.message', 'Ship on Fridays only')
+    await before.close(true)
+    // As Kothar left them before Pinned: Learned's files and Pins' file, and no pinned.md.
+    rmSync(join(before.dir(chatId), PINNED_FILE), { force: true })
+    writeFileSync(join(before.dir(chatId), 'learned.md'), '- Always stack PRs (from 0)\n')
+    writeFileSync(join(before.dir(chatId), 'pins.json'), JSON.stringify({ pins: [{ entry, pinnedAt: '2026-12-01T00:00:00.000Z' }] }))
+    const after = await start({ garage })
+    const instructions = after.send(chatId, 'next').options.instructions
+    expect(instructions).toContain('- Ship on Fridays only (you pinned 0)')
+    expect(instructions).toContain('- Always stack PRs (from 0)')
+    expect(existsSync(join(after.dir(chatId), 'learned.md'))).toBe(false)
+    expect(existsSync(join(after.dir(chatId), 'pins.json'))).toBe(false)
+    expect(after.marked(chatId)).toEqual([])
+  })
+})
+
+describe('remapUserPins', () => {
+  it('moves pins after a deletion to their new ids and drops pins of deleted messages', () => {
+    const lines = [
+      { text: 'a', from: [0], by: 'user' as const },
+      { text: 'rule', from: [1] },
+      { text: 'c', from: [2], by: 'user' as const },
+      { text: 'd', from: [3], by: 'user' as const },
+    ]
+    // Messages were at entries 1, 2, 5, 7; entry 2 (message 1) and 5 (message 2) were deleted.
+    expect(remapUserPins(lines, [1, 7], [2, 5])).toEqual([
+      { text: 'a', from: [0], by: 'user' },
+      { text: 'rule', from: [1] },
+      { text: 'd', from: [1], by: 'user' },
+    ])
+  })
+})
+
+describe('the Pinned row', () => {
+  it('shows a pinned message by its first line, with … when more follows', () => {
+    expect(firstLine('Ship it today')).toBe('Ship it today')
+    expect(firstLine('\n  Ship it today  \n\nThen tag v0.5.0\nand post')).toBe('Ship it today …')
+    expect(firstLine('')).toBe('')
+  })
+})

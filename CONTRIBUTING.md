@@ -137,7 +137,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
   sign-in and meant signing in twice. Don't bring back a second browser mode.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
-- **Fresh installs start with Browser, Deep Research and Git on;** Account rotation and Pins start off. The Marketplace has its own switch, on by default.
+- **Fresh installs start with Browser, Deep Research and Git on;** Account rotation starts off. The Marketplace has its own switch, on by default.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.

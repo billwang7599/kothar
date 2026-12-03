@@ -178,7 +178,13 @@ export function createMemoryPanels(deps: PanelDeps) {
     id: TAB_ID,
     title: MEMORY_NAME,
     icon: 'tree',
-    render(chat, context) {
+    render: (chat, context) => memoryTab(chat, context),
+    onAction(action, chat, context) {
+      if (action.name === 'pick') pick(chat, context, action)
+    },
+  }
+
+  const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
       const { mode, messages, summaries, map } = mapOf(context, chat)
       if (!messages.length) return { type: 'empty', text: 'No messages yet.' }
       const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
@@ -214,10 +220,6 @@ export function createMemoryPanels(deps: PanelDeps) {
           { type: 'button', label: 'Open map', action: { name: 'pick', value: null }, popup: MAP_ID },
         ],
       }
-    },
-    onAction(action, chat, context) {
-      if (action.name === 'pick') pick(chat, context, action)
-    },
   }
 
   // Picks a node (or a part, in rolling mode). In tree mode the chart moves to show it, if it doesn't, and a list of

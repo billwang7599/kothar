@@ -303,3 +303,26 @@ test('followed output shows its last lines and stays at the end as it grows, unl
   render({ [key]: { view: log(8) } })
   expect(scrolls).toEqual([1000, 100, 800, 1000])
 })
+
+test("a Context section (placement 'context') draws in the Context tab after AGENTS.md, with no tab of its own", () => {
+  localStorage.setItem('kothar.panelTab', 'context')
+  const ui: State['extensionUi'] = { chatId: 'space', panels: [{ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' }], commands: [] }
+  const pinned: ExtensionView = {
+    type: 'section',
+    title: 'Pinned',
+    open: true,
+    children: [{ type: 'list', label: 'Pinned', items: [{ key: 'l0', label: 'Always run the tests', action: { name: 'pinned-pick', value: 0 } }] }],
+  }
+  render({ [panelKey('space', 'memory', 'pinned')]: { view: pinned } }, ui, [extension('memory', 'Memory Tree')])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
+  expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'pinned' })
+  const region = host.querySelector('[role="region"][aria-label="Pinned"]')!
+  expect(region.textContent).toContain('Always run the tests')
+  // Right after the Instructions section, before Folders.
+  const order = [...host.querySelectorAll('section[aria-label], [role="region"][aria-label="Pinned"]')].map((e) => e.getAttribute('aria-label'))
+  expect(order.indexOf('Pinned')).toBe(order.indexOf('AGENTS.md') + 1)
+  sent = []
+  const row = [...region.querySelectorAll<HTMLElement>('button, [role="option"], [role="button"]')].find((b) => b.textContent?.includes('Always run the tests'))!
+  act(() => row.click())
+  expect(sent.at(-1)).toMatchObject({ type: 'extension.panel.action', chatId: 'space', extension: 'memory', panel: 'pinned' })
+})

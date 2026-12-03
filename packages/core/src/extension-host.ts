@@ -134,6 +134,8 @@ export type HostDeps<C extends HostChat> = {
   isOnFor: (extension: Extension, chat: C) => boolean
   /** Adds a file to the chat's own context (Context → Files), as the user adding it there does. */
   addContextFile: (chat: C, path: string) => void
+  /** Adds a line to the chat's own AGENTS.md, or the global one without a chat (host.addInstruction). */
+  addInstruction: (chat: C | undefined, text: string) => void
   /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn.ts). */
   requestPermission: (chat: C, request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean) => Promise<ExtensionPermissionAnswer>
   /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn.ts). */
@@ -418,7 +420,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           chatId: chat.info.id,
           extension: extension.id,
           panel: found.id,
-          placement: found.placement === 'dock' ? 'dock' : 'tab',
+          placement: found.placement === 'dock' || found.placement === 'context' ? found.placement : 'tab',
         })
       },
       closePanel(chatId, panel) {
@@ -579,6 +581,8 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         }
       },
       addContextFile: (chatId, path) => deps.addContextFile(chatFor(deps.spaceOf(chatFor(String(chatId))).id), String(path)),
+      addInstruction: (text, chatId) =>
+        deps.addInstruction(chatId === undefined ? undefined : chatFor(deps.spaceOf(chatFor(String(chatId))).id), String(text)),
     }
     const uses = deps.usesOf(extension)
     const given = uses ? guardHost(host, extension, uses) : host
