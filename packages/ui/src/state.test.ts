@@ -189,7 +189,7 @@ describe('reduce', () => {
     )
     expect(items(state).slice(-3)).toEqual([
       { kind: 'error', text: 'Out of usage', entry: 5 },
-      { kind: 'note', text: 'Switched to Spare' },
+      { kind: 'note', text: 'Switched to Spare', entry: 6 },
       { kind: 'user', text: 'hi', entry: 7 },
     ])
     const rows = foldSteps(items(state), false)
