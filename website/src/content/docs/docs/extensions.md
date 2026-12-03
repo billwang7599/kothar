@@ -28,7 +28,20 @@ On and off apply from the next message.
 | **Processes** | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
 | **Reconnect** | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
 | **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. Type `/` at the start of a message to hand the agent one yourself. |
+| **Second opinion** | Off | A reviewer on a different engine checks a finished change or answer and reports back like any subagent. See [Second opinion](#second-opinion). |
 | **Account rotation** | Off | When a turn hits its account's usage limit, switches to the next saved account and carries on. |
+
+### Second opinion
+
+Turn on **Second opinion** in **Settings → Extensions** to have a model from another provider check your agent's work.
+Ask for it in your own words ("get a second opinion on this fix"), or pick **Get a second opinion** in the command
+palette (⌘P) to review the chat's last reply. A subagent named **Second opinion** starts below the chat. It can only
+read, never edit, and its report comes back like any subagent's; your agent then tells you what it found.
+
+It runs on the **Review** list in **Settings → Engines → Models**, using the first model there whose engine differs
+from the chat's: a chat on Claude Code gets a review from Codex or Antigravity, if you've added one. With an empty
+Review list it uses the Chat list. If no model in it runs on another engine, it reviews on the same engine and says so.
+The reviewer's instructions are under **Prompts** on its Settings page.
 
 ### Other spaces' notes, artifacts and research
 

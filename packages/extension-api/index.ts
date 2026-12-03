@@ -390,6 +390,10 @@ export type NewChatSpec = {
   // folder, made from the space's checkout, whose changes wait in its report for review (merge or discard); 'shared'
   // has it work in the space's checkouts. Absent: Settings → Workers' default for a shown child, 'shared' for a quiet one.
   checkout?: 'own' | 'shared'
+  // Only with parentId and no engine: an engine id the child should not run on, such as its parent's, for a second
+  // opinion from another provider. It runs on the first model in its role's list (Settings → Models) on another engine
+  // that can run; when there's none, on its list as usual (host.chat(id).engine tells which it got).
+  avoidEngine?: string
 }
 
 // A result of an extension's background work, for ExtensionHost.report.

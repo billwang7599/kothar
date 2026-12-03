@@ -75,7 +75,8 @@ switch one off to leave it out, and move them up or down to set the order they'r
 ## Models
 
 **Settings → Engines → Models** lists your preferred models per engine, in order, for each role: chatting, subagents, and roles
-extensions add, such as Planning (Plan) and Searching (Research). A chat runs its own pick, or else the first
+extensions add, such as Planning (Plan), Searching (Research) and Review (Second opinion, which picks the first model
+on another engine than the chat's). A chat runs its own pick, or else the first
 listed model the engine offers.
 
 ## Engine tools

@@ -122,6 +122,10 @@ export function openModels({
     engineFor: (role?: ModelRole, setup?: SetupChoice) =>
       runOf({ engine: firstOn(), role, setup })?.engine ?? setup?.engine ?? firstOn(),
 
+    /** The engine of the first row in `role`'s list (or the Chat list) that can run and isn't on `engine`, if any. */
+    engineOtherThan: (engine: string, role?: ModelRole) =>
+      listOf(role).find((r) => r.engine !== engine && canRun(engineOf(r.engine), r.model))?.engine,
+
     /** A chat's own pick on `engine`: the first model of its list there, else the engine's default model. */
     pinOn(engine: string, role?: ModelRole): Pick<ChatInfo, 'model' | 'thinking'> | undefined {
       const info = engineOf(engine)
