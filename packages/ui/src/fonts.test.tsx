@@ -4,6 +4,7 @@ import { Tooltip } from 'radix-ui'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { DEFAULT_FONTS, FONT_CHOICES, setFonts, SIZE_CHOICES, startFonts, storedFonts } from './fonts.ts'
 import { AppearancePage } from './settings/appearance.tsx'
@@ -11,7 +12,7 @@ import { searchSettings, settingsIndex } from './settings/search.ts'
 import appearanceSource from './settings/appearance.tsx?raw'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+const styles = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
 
 const html = document.documentElement
 let root: Root
