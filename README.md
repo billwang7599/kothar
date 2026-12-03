@@ -85,7 +85,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Processes | Dev servers and watchers that keep running between messages | Yes |
 | Reconnect | Carries a turn on when the connection or the engine's service comes back | Yes |
 | Skills | Agent Skills (`SKILL.md` folders) on every engine | Yes |
-| Account rotation | Switches to your next saved account when one hits its usage limit | No |
+| Usage limits | At a usage limit, switches to your next saved account, then to the next model in your list on another engine | No |
 
 Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions → Community). It has its own
 switch there, on unless you turn it off; while it's off, ⌘⇧X opens your own and the built-in

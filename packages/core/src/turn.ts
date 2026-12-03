@@ -473,7 +473,7 @@ export function openTurns(deps: TurnDeps) {
     model: string | undefined,
     { message, resetsAt }: NonNullable<Chat['limit']>,
   ) => {
-    const { engine } = chat.info
+    const engine = chat.runEngine ?? chat.info.engine
     const limit = {
       chat: summaryOf(chat.info),
       engine,
@@ -778,10 +778,12 @@ export function openTurns(deps: TurnDeps) {
     checkActive(chat)
     const roleRun = role && models.lists()[role]?.length ? models.runOf({ engine: chat.info.engine, role }) : undefined
     const run = roleRun ?? models.runOf(choosesOf(chat))
-    if (run && !roleRun && run.engine !== chat.info.engine) updateChat(chat, { engine: run.engine })
+    // A chat that follows its list moves to the engine it picks; one whose own pick is on a skipped engine
+    // (host.skipEngine) runs this turn on its list and keeps its pick for later.
+    if (run && !roleRun && run.engine !== chat.info.engine && chat.info.model === undefined) updateChat(chat, { engine: run.engine })
     const cant = run ? undefined : models.whyNot(choosesOf(chat))
     if (cant) throw new Error(cant)
-    const adapter = adapterFor(roleRun?.engine ?? chat.info.engine)!
+    const adapter = adapterFor(run?.engine ?? chat.info.engine)!
     const editAnywhere = editsAnywhere(...switchesOf(chat))
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
       throw new Error("Kothar can't sandbox engines on this system yet. Put this chat on a profile with Allow edits outside the work folder, asking first, from the shield in its message box, or make one the default in Settings → Permissions, to run it unsandboxed.")
@@ -874,6 +876,7 @@ export function openTurns(deps: TurnDeps) {
         ...deps.engineToolsFor?.(chat, adapter.id),
       }
       chat.account = accounts.activeOf(adapter.id)
+      chat.runEngine = adapter.id
       chat.runModel = model
       chat.sentTurn = randomBytes(6).toString('hex')
       const { sent } = plan
@@ -1071,7 +1074,7 @@ export function openTurns(deps: TurnDeps) {
 
   const steer = (chat: Chat, message: Omit<QueuedMessage, 'id'>) => {
     const session = chat.session!
-    const adapter = adapterFor(chat.info.engine)!
+    const adapter = adapterFor(chat.runEngine ?? chat.info.engine)!
     const { text, attachments = [] } = message
     const id = randomBytes(4).toString('hex')
     // A mode sent with it is on for the rest of the turn it joins.

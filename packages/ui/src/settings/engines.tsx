@@ -1,5 +1,5 @@
 // Settings → Engines: Get started until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
-// Add ACP agent), the accounts of the engines that are on with Account rotation's state, the model lists, then (under Advanced) each engine's
+// Add ACP agent), the accounts of the engines that are on with Usage limits' state, the model lists, then (under Advanced) each engine's
 // built-in tools.
 import { useState } from 'react'
 import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
@@ -80,15 +80,15 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           <div className={`${GROUP} mt-12`}>
             <SettingRow
               id={ANCHORS.accountRotation}
-              name="Account rotation"
+              name="Usage limits"
               description={
                 rotation.enabled
-                  ? 'On. At a usage limit, the engine moves to the next account you picked in Options.'
+                  ? 'On. At a usage limit, the chat moves to the next account you picked in Options, then to the next model in its list.'
                   : 'Off. A turn that hits a usage limit stops.'
               }
             >
               {openPage && (
-                <Button size="small" aria-label="Account rotation options" onClick={() => openPage(`extension:${ACCOUNT_ROTATION}`)}>
+                <Button size="small" aria-label="Usage limits options" onClick={() => openPage(`extension:${ACCOUNT_ROTATION}`)}>
                   Options…
                 </Button>
               )}
