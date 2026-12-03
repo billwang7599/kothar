@@ -132,6 +132,10 @@ Kothar, so this needs no other extension:
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares
   ([`modelRoles`](extension.md#model-roles)), such as Research's `searching`. Any other role is refused. Use
   `role` only with `parentId`.
+- `avoidEngine: '<engine id>'` (with `parentId`, without `engine`) starts it on the first model in its role's list
+  that runs on another engine, such as a reviewer on a different provider from its parent's (`avoidEngine:
+  caller.engine`). When no model there runs on another engine, it runs on its list as usual; `chat(id).engine` says
+  which it got. Second opinion uses it.
 - Its final reply joins the parent's queue as a report and wakes the parent. Then the child is removed.
 - With `quiet: true`, its final reply goes to your extension instead: read it in
   [`onTurnCompleted`](events.md) (`turn.text`, with `turn.chat` the child). The parent gets no report and isn't woken.
