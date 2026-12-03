@@ -32,7 +32,7 @@ it('opens the library on this space, its newest artifact open, so one more click
 
 it('opens on this space in a worker too', async () => {
   const { app, tool, library, sessions } = await twoSpaces()
-  const spawned = await tool(app, 'spawn_worker', { task: 'Look' })
+  const spawned = await tool(app, 'spawn_subagent', { task: 'Look' })
   await until(() => sessions.at(-1)!.prompt === 'Look')
   const worker = JSON.parse(spawned.text).chatId as string
   const view = await library(worker)

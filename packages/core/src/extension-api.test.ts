@@ -446,7 +446,7 @@ describe('a wait as the turn ends', () => {
 })
 
 describe('start a subagent', () => {
-  it('starts one with a task exactly as spawn_worker does: named after it, sent it, and it reports and wakes its parent', async () => {
+  it('starts one with a task exactly as spawn_subagent does: named after it, sent it, and it reports and wakes its parent', async () => {
     const t = withHost()
     const space = t.create()
     const worker = t.host().createChat({ parentId: space, task: 'Count the files in the repo' })

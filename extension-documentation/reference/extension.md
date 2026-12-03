@@ -100,7 +100,7 @@ a list in Settings → Engines → Models, under its `label` with its `descripti
 
 - as `role` in [`host.createChat`](host.md#start-a-subagent) with a `parentId`, for the subagents it starts;
 - as `role` in [`turnOptions`](events.md#turnoptions), for a turn of a chat it's on for;
-- by agents, as `spawn_worker`'s `role`, in chats the extension is on for.
+- by agents, as `spawn_subagent`'s `role`, in chats the extension is on for.
 
 A role whose list is empty runs on the Chat list. While the extension is off, its lists are hidden and kept, a role it
 declares is refused where one is given, and a chat already on one runs on the Chat list.

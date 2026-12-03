@@ -8,7 +8,7 @@ export type ToolLabel = { label: string; detail?: string }
 // kothar/x or kothar.x (ACP agents).
 const KOTHAR_TOOL = /^(?:mcp__kothar__|kothar[_/.])([a-z_]+)$/
 
-/** The bare name of a Kothar tool (spawn_worker), or undefined for any other tool. */
+/** The bare name of a Kothar tool (spawn_subagent), or undefined for any other tool. */
 export function kotharToolName(name: string): string | undefined {
   return KOTHAR_TOOL.exec(name)?.[1]
 }
@@ -32,6 +32,8 @@ const labeled = (label: string, detail?: string): ToolLabel => (detail === undef
 
 const LABELS: Record<string, Labeler> = {
   // Workers and other chats
+  spawn_subagent: (a) => labeled('Started subagent', text(a.task)),
+  // Its old name, still offered and in older chats' logs.
   spawn_worker: (a) => labeled('Started subagent', text(a.task)),
   send_message: (a, name) => labeled(`Sent message to ${name(String(a.chatId ?? ''))}`, text(a.text)),
   read_chat: (a, name) => labeled(`Read chat ${name(String(a.chatId ?? ''))}`),

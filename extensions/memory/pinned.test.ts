@@ -215,7 +215,7 @@ describe('injection', () => {
     const chatId = t.space()
     t.writePinned(chatId, '- Never merge anything (from 0)\n')
     const lead = t.send(chatId, 'Plan the release')
-    await t.tool(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Check the changelog' })
+    await t.tool(lead.options.kotharMcp!.token, 'spawn_subagent', { task: 'Check the changelog' })
     const worker = t.sessions.at(-1)!
     expect(worker.options.instructions).toContain("Pinned in your lead's chat")
     expect(worker.options.instructions).toContain('- Never merge anything (from 0)')
