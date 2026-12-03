@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { ChatHeader } from './chat/header.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
-import { INBOX_ID, setWaiting, sidebarToggleLabel } from './inbox.ts'
+import { INBOX_ID, setWaiting } from './inbox.ts'
 import { openPopup } from './panel-tab.ts'
 import { formatBinding } from './shortcuts.ts'
 import type { ChatView, Permission } from './state.ts'
@@ -99,25 +99,33 @@ test("an Inbox entry under its space's heading names only a worker, never the sp
   expect(heads).toContainEqual(expect.stringMatching(/^Refunds worker · waiting /))
 })
 
-test('the button that shows a hidden left sidebar carries the Inbox count, in its name too', () => {
-  render(header(false))
-  const toggle = () => host.querySelector<HTMLButtonElement>('button[aria-pressed]')!
-  expect(host.querySelector('[data-inbox-count]')).toBeNull()
-  expect(toggle().getAttribute('aria-label')).toBe('Left sidebar')
-  act(() => setWaiting(3))
-  expect(host.querySelector('[data-inbox-count]')!.textContent).toBe('3')
-  expect(host.querySelector('[data-inbox-count]')!.getAttribute('aria-hidden')).toBe('true')
-  expect(toggle().getAttribute('aria-label')).toBe('Left sidebar, 3 waiting in the Inbox')
-  render(header(true))
-  expect(host.querySelector('[data-inbox-count]')).toBeNull()
-  expect(toggle().getAttribute('aria-label')).toBe('Left sidebar')
+test('the top bar has an Inbox button, before the right sidebar toggle, carrying the count, in its name too', () => {
+  for (const open of [false, true]) {
+    act(() => setWaiting(0))
+    render(header(open))
+    const bar = host.querySelector('header')!
+    const buttons = [...bar.querySelectorAll('button')]
+    const inbox = () => bar.querySelector<HTMLButtonElement>('[data-inbox-button] button')!
+    // Last but one: the right sidebar toggle ends the bar.
+    expect(buttons.at(-2)).toBe(inbox())
+    expect(buttons.at(-1)!.getAttribute('aria-label')).toBe('Right sidebar')
+    expect(inbox().getAttribute('aria-label')).toBe('Inbox')
+    expect(host.querySelector('[data-inbox-count]')).toBeNull()
+    act(() => setWaiting(3))
+    expect(host.querySelector('[data-inbox-count]')!.textContent).toBe('3')
+    expect(host.querySelector('[data-inbox-count]')!.getAttribute('aria-hidden')).toBe('true')
+    expect(inbox().getAttribute('aria-label')).toBe('Inbox, 3 waiting')
+    // The left sidebar's toggle no longer carries it, open or not.
+    expect(bar.querySelector('button[aria-label^="Left sidebar"]')!.getAttribute('aria-label')).toBe('Left sidebar')
+    act(() => openPopup(null))
+  }
 })
 
-test('the count caps at 99+ and the label stays plain while the sidebar shows', () => {
+test('the count caps at 99+', () => {
   render(header(false))
   act(() => setWaiting(140))
   expect(host.querySelector('[data-inbox-count]')!.textContent).toBe('99+')
-  expect(sidebarToggleLabel('Sidebar', true, 5)).toBe('Sidebar')
+  act(() => setWaiting(0))
 })
 
 test('↩ is drawn as text, not an emoji', () => {

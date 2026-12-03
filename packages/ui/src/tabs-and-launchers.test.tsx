@@ -120,7 +120,7 @@ describe('the row', () => {
     // The left row holds tabs only; its launchers are labelled rows under the Spaces list.
     expect(row('left')).toEqual(['Spaces'])
     expect(hairline('left')).toBeNull()
-    expect(launcherRows()).toEqual(['Inbox', 'Notes', 'Artifacts'])
+    expect(launcherRows()).toEqual(['Notes', 'Artifacts'])
     expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
     expect(hairline('right')).toBeNull()
     act(() => root.unmount())
@@ -128,7 +128,7 @@ describe('the row', () => {
     launchersRight()
     render()
     expect(halves('right')).toEqual([['Context', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
-    expect(launcherRows()).toEqual(['Inbox'])
+    expect(launcherRows()).toEqual([])
   })
 
   test('a saved layout that mixes kinds loads grouped, each kind in its order', () => {
@@ -136,7 +136,7 @@ describe('the row', () => {
     reloadSides()
     render()
     expect(row('left')).toEqual(['Spaces', 'Changes', 'Plan'])
-    expect(launcherRows()).toEqual(['Inbox', 'Artifacts', 'Notes'])
+    expect(launcherRows()).toEqual(['Artifacts', 'Notes'])
   })
 
   test('tabs sit in a tablist of their own; launchers are buttons beside it in the toolbar', () => {

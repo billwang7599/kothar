@@ -6,7 +6,6 @@ import { formatBinding } from './shortcuts.ts'
 import { PanelBody, type ContextPanelProps } from './context-panel.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
-import { INBOX_ID, inboxLabel, openInbox } from './inbox.ts'
 import { arrange, FIXED, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, useSideTab } from './panel-tab.ts'
 import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
@@ -24,8 +23,6 @@ type LeftSidebarProps = {
   footer: ReactNode
   // The open chat, for a tab moved here from the right sidebar; without one, only Spaces shows.
   body?: ContextPanelProps
-  // How many cards wait in the Inbox.
-  waiting?: number
   // Closes the sidebar while it's shown over the chat; docked, it has no close button of its own.
   hide?: () => void
 }
@@ -33,11 +30,11 @@ type LeftSidebarProps = {
 /**
  * The left sidebar: an icon row like the right sidebar's, then the open tab, then the footer. Its first icon is always
  * Spaces (Home, Pinned, the spaces and groups), which can't move, followed by any tab the user moved here from the
- * right (panel-sides.ts), which shows here, headed by its name, as it would there. The Inbox and the launchers (Notes,
- * Artifacts, Research) are labelled rows at the end of the Spaces list, above Settings, so a new user can read what
+ * right (panel-sides.ts), which shows here, headed by its name, as it would there. The launchers (Notes, Artifacts,
+ * Research) are labelled rows at the end of the Spaces list, above Settings, so a new user can read what
  * each one is. Spaces has its own section labels, so it gets no heading.
  */
-export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: LeftSidebarProps) {
+export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProps) {
   const tab = useSideTab('left')
   const items = sideItems(panels, !!body)
   const arranged = arrange(items, useSides())
@@ -49,15 +46,8 @@ export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: Le
   const choices = useIconChoices()
   const entries = sideEntries(arranged.left, panels, keys)
   const tabs: TabEntry[] = rowEntries([{ id: FIXED.left, label: SPACES, icon: 'chat' }, ...entries.filter((e) => !e.open)], shown, choices)
-  // The Inbox, then the launchers on this side, as rows (icons hidden in Settings → Appearance stay out).
-  const launchers: TabEntry[] = rowEntries(
-    [
-      { id: INBOX_ID, label: inboxLabel(waiting), icon: 'inbox', open: openInbox, keys: keys.inbox ?? null, badge: waiting },
-      ...entries.filter((e) => e.open),
-    ],
-    '',
-    choices,
-  )
+  // The launchers on this side, as rows (icons hidden in Settings → Appearance stay out). The Inbox is in the top bar.
+  const launchers: TabEntry[] = rowEntries(entries.filter((e) => e.open), '', choices)
   const movable = useRowItems(items)
   return (
     <>
@@ -85,7 +75,7 @@ export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: Le
   )
 }
 
-/** The Inbox and the launchers as rows: icon, name, and their keys, each opening its popup. */
+/** The launchers as rows: icon, name, and their keys, each opening its popup. */
 function LauncherRows({ launchers }: { launchers: TabEntry[] }) {
   if (!launchers.length) return null
   return (
@@ -103,7 +93,7 @@ function LauncherRows({ launchers }: { launchers: TabEntry[] }) {
           >
             <PanelIcon icon={l.icon} title={l.label} />
             <span className="min-w-0 flex-1 truncate" data-launcher-name>
-              {l.id === INBOX_ID ? 'Inbox' : l.label}
+              {l.label}
             </span>
             {!!l.badge && (
               <span className="rounded-full bg-amber/15 px-6 text-xs text-amber" data-badge>
@@ -114,7 +104,7 @@ function LauncherRows({ launchers }: { launchers: TabEntry[] }) {
           </button>
         )
         return l.keys ? (
-          <Hint key={l.id} text={`${l.id === INBOX_ID ? 'Inbox' : l.label} (${formatBinding(l.keys)})`}>
+          <Hint key={l.id} text={`${l.label} (${formatBinding(l.keys)})`}>
             {row}
           </Hint>
         ) : (

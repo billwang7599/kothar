@@ -192,7 +192,7 @@ test('launchers are labelled rows under the Spaces list, above Settings; they op
   // The icon row holds Spaces only; the launchers are rows with their names, after the spaces list.
   const row = [...container.querySelectorAll('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
   expect(row).toEqual(['Spaces'])
-  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Inbox', 'Notes', 'Artifacts'])
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Notes', 'Artifacts'])
   expect(follows(rowOf('Home'), notes)).toBe(true)
   expect(launcherIcon('Notes')).toBeNull()
   // They open popups, so they're never a selected tab.

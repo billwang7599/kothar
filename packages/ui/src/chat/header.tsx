@@ -1,10 +1,9 @@
-// The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used
-// and the account picker.
+// The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used,
+// the account picker and the Inbox.
 import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type WorkFolder } from '@kothar/core/shared'
 import { Hint, PanelToggle, Select } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
-import { InboxCountBadge } from '../inbox-badge.tsx'
-import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
+import { InboxButton } from '../inbox-badge.tsx'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
@@ -52,21 +51,10 @@ export function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   const paths = usePathsShown()
-  const waiting = useWaiting()
   const listed = accounts && listedAccounts(accounts)
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
-      <span className="relative flex shrink-0">
-        <PanelToggle
-          side="left"
-          label={sidebarToggleLabel('Left sidebar', sidebarOpen, waiting)}
-          noun="left sidebar"
-          open={sidebarOpen}
-          toggle={toggleSidebar}
-          action="toggleSidebar"
-        />
-        {!sidebarOpen && <InboxCountBadge waiting={waiting} />}
-      </span>
+      <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
       <div className="flex min-w-64 flex-1 items-baseline gap-10 pl-2 whitespace-nowrap">
         <Hint
           text={
@@ -129,6 +117,7 @@ export function ChatHeader(props: ChatHeaderProps) {
           }
         />
       )}
+      <InboxButton />
       <PanelToggle
         side="right"
         label="Right sidebar"
