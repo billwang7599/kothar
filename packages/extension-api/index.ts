@@ -193,6 +193,8 @@ export type ChatEntry = { at: string } & (
       card?: ExtensionNoteCard
       // A live card the extension draws (ExtensionNoteView); extension is set with it.
       view?: ExtensionNoteViewRef
+      // Shown in place of the error the turn before it ended with (ExtensionNoteOptions.replacesError).
+      replacesError?: true
     }
   // What's left of an entry the user deleted (a message, or a reply with its tool calls and thinking): only when it was
   // logged, so every later entry keeps its index and no index is used twice. Memory and the transcript skip it.
@@ -466,7 +468,9 @@ export type ExtensionHost = {
   // A short line in the chat's transcript, for the user. Agents don't see it. With panel, clicking it opens that
   // panel of this extension's, and with action too, then sends the panel that action (as if clicked in it), such as
   // which item to show. With card, it's drawn as a card instead (see ExtensionNoteCard), which stays in view when the
-  // turn's steps fold away: for something the user will come back to, such as an artifact an agent made.
+  // turn's steps fold away: for something the user will come back to, such as an artifact an agent made. With
+  // replacesError, it shows in place of the error the chat's last turn ended with, which it got past (such as a usage
+  // limit it switched around), and stays in view when the steps fold.
   note(chatId: string, text: string, options?: ExtensionNoteOptions): void
   // An error for the user, shown as one from a hook that throws is: after the extension's name. For background work.
   error(text: string): void
@@ -649,7 +653,16 @@ export type ActivityInput = { kind: ActivityKind; title: string; chatId?: string
 export type ExtensionNoteCard = { title: string; badge?: string; detail?: string }
 // view: the note is a live card the extension draws, one of its noteViews by id, for key (what it shows, such as a
 // run's id). text is what shows when the extension can't draw it (it's off, or left out of the chat).
-export type ExtensionNoteOptions = { panel?: string; action?: ExtensionAction; card?: ExtensionNoteCard; view?: ExtensionNoteViewRef }
+// replacesError: the note says how the chat got past the error its last turn ended with, such as a usage limit it
+// switched around (onLimitReached). That error's red line no longer shows, and the note stays in view, in its place,
+// when the turn's steps fold. A note with nothing to replace shows as any other.
+export type ExtensionNoteOptions = {
+  panel?: string
+  action?: ExtensionAction
+  card?: ExtensionNoteCard
+  view?: ExtensionNoteViewRef
+  replacesError?: boolean
+}
 export type ExtensionNoteViewRef = { id: string; key: string }
 
 // A live card in the transcript, drawn by the extension as a panel is, such as a research run's progress: host.note

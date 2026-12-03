@@ -130,6 +130,42 @@ it('switches to the next account in order, skipping limited ones, and sends the 
   expect(t.active()).toBe('default')
 })
 
+// Each note's text, and whether it shows in place of the limit's red line (replacesError).
+const notesOf = (entries: { type: string; text?: string; replacesError?: true }[]) =>
+  entries.flatMap((e) => (e.type === 'extension.note' ? [{ text: e.text!, replacesError: e.replacesError === true }] : []))
+// Whether a turn in entries ended on the usage limit, which is what the red line shows.
+const limitEnded = (entries: { type: string; errorKind?: string }[]) =>
+  entries.some((e) => e.type === 'turn.completed' && e.errorKind === 'rate_limit')
+
+describe('the limit’s red line', () => {
+  it('gives way to the note when an account switch follows', async () => {
+    const t = await start(['A'])
+    t.limited.set('default', HOUR)
+    const entries = await t.send('Build it')
+    expect(limitEnded(entries)).toBe(true)
+    expect(notesOf(entries)).toEqual([{ text: 'Default hit its usage limit, switched to A', replacesError: true }])
+  })
+
+  it('gives way to the note when the turn carries on on the next account', async () => {
+    const t = await start(['A'], [{ type: 'text.completed', text: 'Half done' }])
+    t.limited.set('default', HOUR)
+    const entries = await t.send('Build it')
+    expect(notesOf(entries)).toEqual([{ text: 'Default hit its usage limit, switched to A and continued', replacesError: true }])
+  })
+
+  it('stays when nothing could switch, with a plain note beside it', async () => {
+    const t = await start(['A'])
+    t.limited.set('default', HOUR)
+    t.limited.set('a', HOUR)
+    const entries = await t.send('Build it')
+    expect(limitEnded(entries)).toBe(true)
+    const notes = notesOf(entries)
+    expect(notes.at(-1)).toEqual({ text: expect.stringMatching(/^Every account in the rotation has hit its usage limit/), replacesError: false })
+    // The one switch that did happen (Default to A) still replaced its own turn's line.
+    expect(notes.slice(0, -1).every((n) => n.replacesError)).toBe(true)
+  })
+})
+
 it('rotates only through the accounts on in its page, in that order', async () => {
   const t = await start(['A', 'B', 'C'])
   // C first, then A; B off.
@@ -417,6 +453,22 @@ describe('at the end of the accounts, the next model in the list', () => {
     // And the next message goes there too, while the limit lasts.
     await t.send('Again')
     expect(t.beta.prompts).toHaveLength(2)
+  })
+
+  it('shows the move in place of the limit’s red line', async () => {
+    const t = await startTwo(['first'], { before: [{ type: 'text.completed', text: 'Half done' }] })
+    const entries = await t.send('Hello')
+    const moved = notesOf(entries).find((n) => n.text.includes('moved to'))
+    expect(moved).toEqual({ text: expect.stringMatching(/and continued$/), replacesError: true })
+  })
+
+  it('keeps the limit’s red line when no other engine can run', async () => {
+    const t = await startTwo([])
+    t.beta.limited = true
+    t.handle({ type: 'models.setList', role: 'chat', models: [{ engine: 'fake', model: 'fake-large', thinking: 'high' }] })
+    const entries = await t.send('Hello')
+    expect(limitEnded(entries)).toBe(true)
+    expect(notesOf(entries).some((n) => n.replacesError)).toBe(false)
   })
 
   it('sends the message again on the new engine when nothing had run yet', async () => {

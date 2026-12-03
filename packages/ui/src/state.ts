@@ -109,6 +109,9 @@ export type Item =
       action?: ExtensionAction
       card?: ExtensionNoteCard
       view?: { id: string; key: string }
+      // Says how the chat got past the error its turn ended with (a usage limit it switched around): drawn in that
+      // error's place, which then doesn't show, and kept in view when the turn's steps fold.
+      replacesError?: true
     }
 
 // Thinking as it streams in: never logged, but kept with the entries so items can be rebuilt from them.
@@ -380,15 +383,19 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }), ...at }]
     }
     case 'extension.note': {
-      const { text, extension, panel, action, card, view } = entry
+      const { text, extension, panel, action, card, view, replacesError } = entry
+      // The error it replaces: the last one since the turn's message, if any.
+      const since = items.findLastIndex((i) => i.kind === 'user' || i.kind === 'report')
+      const error = replacesError ? items.findLastIndex((i, at) => at > since && i.kind === 'error') : -1
       return [
-        ...items,
+        ...(error < 0 ? items : items.toSpliced(error, 1)),
         {
           kind: 'note',
           text,
           ...(extension && panel && { extension, panel, ...(action && { action }) }),
           ...(card && { card }),
           ...(extension && view && { extension, view }),
+          ...(replacesError && { replacesError }),
         },
       ]
     }
@@ -450,6 +457,9 @@ const askedUser = (item: Item) =>
   (item.kind === 'permission' && !item.auto) ||
   (item.kind === 'tool' && !!item.permission && !item.permission.auto)
 
+// A note in place of an error (a usage limit the chat switched around) stays in view, as the error would have.
+const notice = (item: Item) => item.kind === 'note' && item.replacesError === true
+
 const carded = (item: Item) =>
   (item.kind === 'note' && (item.card !== undefined || item.view !== undefined)) || (item.kind === 'tool' && item.frame !== undefined)
 
@@ -464,13 +474,16 @@ export const failedStep = (item: Item) => item.kind === 'tool' && item.state ===
 export const noteViewKey = (chatId: string, extension: string, view: string, key: string) => `${chatId}/note/${extension}/${view}/${key}`
 
 // Folds each run of steps in a turn into one row. A turn's text stays in view as a reply wherever it falls: only the
-// tool calls, thinking and notes between two texts fold, and a run of one step shows as it is. The last turn stays
+// tool calls, thinking and notes between two texts fold, and a run of one step shows as it is. A note in place of an
+// error (notice) stays in view too, between the steps before and after it. The last turn stays
 // unfolded with `unfoldLast`, while a request in it waits, and while it's `live` once it has asked the user anything;
 // waiting questions and extensions' cards stay in view.
 export function foldSteps(items: Item[], unfoldLast: boolean, live = false): TranscriptRow[] {
   const rows: TranscriptRow[] = []
   let turn: ShownItem[] = []
-  const isStep = (s: ShownItem) => s.item.kind !== 'text' && !asking(s.item) && !carded(s.item)
+  const isStep = (s: ShownItem) => s.item.kind !== 'text' && !asking(s.item) && !carded(s.item) && !notice(s.item)
+  // What splits a turn's steps into runs, each folding on its own.
+  const splits = (s: ShownItem) => s.item.kind === 'text' || notice(s.item)
   const endTurn = (open: boolean) => {
     let end = turn.length
     while (turn[end - 1]?.item.kind === 'error' || turn[end - 1]?.item.kind === 'note') end--
@@ -486,7 +499,7 @@ export function foldSteps(items: Item[], unfoldLast: boolean, live = false): Tra
       run = []
     }
     for (const s of body) {
-      if (s.item.kind !== 'text') run.push(s)
+      if (!splits(s)) run.push(s)
       else {
         endRun()
         rows.push(s)
