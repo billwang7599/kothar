@@ -50,7 +50,7 @@ function render(props: Partial<Parameters<typeof WorkFolderDialog>[0]> = {}, sen
               open
               workFolder={workFolder}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
               toasts={[]}
               {...props}
             />
@@ -128,7 +128,7 @@ function renderSettings(
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -336,7 +336,7 @@ function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent:
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -530,7 +530,7 @@ test('Settings → Models lists each role once across engines, each model with i
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>

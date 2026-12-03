@@ -50,6 +50,7 @@ import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { ImportSetupDialog, receiveImported, receiveSuggestions } from './import-projects.tsx'
+import { receiveToolCost } from './settings/tool-cost.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
 import { useSheetEscape } from './sheet.ts'
@@ -140,6 +141,7 @@ function App() {
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
       if (action.type === 'projects.suggested') return receiveSuggestions(action)
       if (action.type === 'setup.imported') return receiveImported(action)
+      if (action.type === 'toolCost') return receiveToolCost(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
         if (!showsFor(chats, selectedId, action.chatId)) return
