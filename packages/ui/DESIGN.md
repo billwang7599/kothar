@@ -82,6 +82,11 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
   memory tree's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
   hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
+- **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
+  never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)
+  options a search box tops the menu, focused as it opens; it matches every typed word anywhere in a row's label or
+  group, hides empty groups, says `No models match`, and Enter picks the first match. Letters typed on a row go to the
+  box rather than the menu's jump-to-letter, Up from the first row returns to it, and Escape clears it before closing.
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
 - **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
 

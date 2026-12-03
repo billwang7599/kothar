@@ -5,6 +5,8 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type ReactNode,
 } from 'react'
@@ -331,6 +333,9 @@ const SELECT_TRIGGERS = {
   chip: 'h-26 max-w-220 gap-6 rounded border border-transparent pr-6 pl-8 text-sm text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised disabled:text-faint data-[state=open]:border-border data-[state=open]:text-text max-[900px]:max-w-150',
 }
 
+// A searchable list's menu: about ten rows and its search box, never taller than the room beside the trigger.
+const SEARCH_MAX_H = 'max-h-[min(360px,var(--radix-select-content-available-height))]'
+
 // group: options with one sit under its heading, in the order the groups first appear.
 export type SelectOption = { value: string; label: string; disabled?: boolean; group?: string }
 
@@ -345,19 +350,84 @@ type SelectProps = {
   variant?: keyof typeof SELECT_TRIGGERS
   /** Extra classes on the trigger, such as how it shrinks in a row. */
   className?: string
+  /**
+   * For a list that can grow long (models): the menu's height is capped so its rows scroll, and past SEARCH_AFTER
+   * options a search box tops it. `label` names the box; `empty` is what shows when nothing matches.
+   */
+  search?: { label: string; empty: string }
 }
 
-export function Select({ label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '' }: SelectProps) {
+/** A searchable Select shows its search box only with more options than this; a short list stays as it is. */
+export const SEARCH_AFTER = 8
+
+/** Whether an option matches what's typed: every word, anywhere in its label or group, in any case. */
+export function optionMatches(option: SelectOption, query: string) {
+  const text = `${option.label} ${option.group ?? ''}`.toLowerCase()
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
+}
+
+export function Select({ label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search }: SelectProps) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  // Radix focuses the checked row as the menu opens (scrolling it into view), and again, or the menu itself, when a search
+  // hides or shows it. Focus stays in the search box unless an arrow key or the pointer moved it to a row.
+  const toRows = useRef(false)
+  const searching = !!search && options.length > SEARCH_AFTER
+  const shown = searching && query.trim() ? options.filter((o) => optionMatches(o, query.trim())) : options
+  const find = (text: string) => {
+    toRows.current = false
+    setQuery(text)
+  }
+  const setOpenAndReset = (next: boolean) => {
+    setOpen(next)
+    toRows.current = false
+    if (!next) setQuery('')
+  }
+  const firstRow = (content: Element) => content.querySelector<HTMLElement>('[role="option"]:not([data-disabled])')
+  const searchProps = searching && {
+    onFocus: (e: ReactFocusEvent<HTMLDivElement>) => {
+      if (e.target !== input.current && !toRows.current) input.current?.focus({ preventScroll: true })
+    },
+    onPointerMove: () => (toRows.current = true),
+    // A key typed on a row (the pointer focuses rows) searches instead of jumping to a row by its first letters.
+    onKeyDownCapture: (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const onRow = e.target !== input.current
+      const typed = e.key.length === 1 && (e.key !== ' ' || query !== '')
+      if (onRow && (typed || e.key === 'Backspace')) {
+        e.preventDefault()
+        e.stopPropagation()
+        find(typed ? query + e.key : query.slice(0, -1))
+        input.current?.focus()
+      } else if (onRow && e.key === 'ArrowUp' && e.target === firstRow(e.currentTarget)) {
+        e.preventDefault()
+        e.stopPropagation()
+        toRows.current = false
+        input.current?.focus()
+      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) && (onRow || e.key.startsWith('Arrow'))) {
+        toRows.current = true
+      }
+    },
+    onEscapeKeyDown: (e: KeyboardEvent) => {
+      if (!query) return
+      e.preventDefault()
+      find('')
+      input.current?.focus()
+    },
+  }
   return (
-    <SelectPrimitive.Root value={value} onValueChange={onChange} disabled={disabled} open={open} onOpenChange={setOpen}>
+    <SelectPrimitive.Root value={value} onValueChange={onChange} disabled={disabled} open={open} onOpenChange={setOpenAndReset}>
       <SelectPrimitive.Trigger asChild aria-label={label}>
         <Hint text={!open && hint}>
           <button
             className={`flex min-w-0 items-center whitespace-nowrap transition-[background-color,border-color,color,box-shadow] data-placeholder:text-muted ${SELECT_TRIGGERS[variant]} ${className}`}
           >
             <span className="min-w-0 truncate">
-              <SelectPrimitive.Value placeholder={placeholder} />
+              {/* A search can hide the checked row, which would take its text off the trigger, so it's given here. */}
+              <SelectPrimitive.Value placeholder={placeholder}>
+                {search ? options.find((o) => o.value === value)?.label : undefined}
+              </SelectPrimitive.Value>
             </span>
             <SelectPrimitive.Icon className="shrink-0 text-faint">
               <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true">
@@ -372,15 +442,48 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
           position="popper"
           sideOffset={4}
           collisionPadding={8}
-          className="z-40 max-h-(--radix-select-content-available-height) max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border bg-panel text-text shadow-floating"
+          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border bg-panel text-text shadow-floating`}
+          {...searchProps}
         >
-          <SelectPrimitive.Viewport className="p-4">
-            {groupsOf(options).map(({ group, items }) =>
+          {searching && (
+            <div className="shrink-0 p-4">
+              <input
+                ref={input}
+                type="search"
+                aria-label={search.label}
+                placeholder={search.label}
+                spellCheck={false}
+                className="h-26 w-full min-w-0 text-sm"
+                value={query}
+                onChange={(e) => find(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    // Picks the first row that matches, as the command palette does.
+                    e.preventDefault()
+                    e.stopPropagation()
+                    const first = shown.find((o) => !o.disabled)
+                    if (first) {
+                      onChange(first.value)
+                      setOpenAndReset(false)
+                    }
+                  } else if (!['ArrowDown', 'ArrowUp', 'Tab', 'Escape'].includes(e.key)) {
+                    // The menu's own keys (jump to a row by its first letters, Home, End) stay out of the box.
+                    e.stopPropagation()
+                  }
+                }}
+              />
+            </div>
+          )}
+          <SelectPrimitive.Viewport className={searching ? 'px-4 pb-4' : 'p-4'}>
+            {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
+            {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
                 items.map(selectItem)
               ) : (
                 <SelectPrimitive.Group key={group} className="not-first:pt-4">
-                  <SelectPrimitive.Label className="flex h-22 items-center px-8 text-xs text-faint">
+                  <SelectPrimitive.Label
+                    className={`flex h-22 items-center px-8 text-xs text-faint ${search ? 'sticky top-0 z-1 bg-panel' : ''}`}
+                  >
                     {group}
                   </SelectPrimitive.Label>
                   {items.map(selectItem)}
