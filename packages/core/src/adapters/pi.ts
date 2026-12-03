@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { type Adapter, type EngineToolSpec, type Sandbox, type SessionOptions, type ThinkingLevel, type ToolKind, type Usage } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
+import { recentFoldersIn } from './history.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
@@ -134,6 +135,8 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
     kotharMcp: true,
     steering: true,
     tools: PI_TOOLS,
+
+    userSetup: async (machine) => ({ recentFolders: await recentFoldersIn(machine, { kind: 'perProject', root: join(stateDir(user), 'sessions') }) }),
 
     async detect(machine) {
       const options = { cwd: '/' }

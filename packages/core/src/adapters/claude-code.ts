@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
+import { recentFoldersIn } from './history.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
@@ -270,6 +271,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     kotharMcp: true,
     steering: true,
     tools: CLAUDE_TOOLS,
+
+    userSetup: async (machine) => ({ recentFolders: await recentFoldersIn(machine, { kind: 'perProject', root: join(user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude'), 'projects') }) }),
 
     async detect(machine) {
       const options = { cwd: '/' }

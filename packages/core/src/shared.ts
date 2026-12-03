@@ -284,6 +284,9 @@ export interface Adapter {
   steering?: boolean
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
+  // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar. Today
+  // only recentFolders (Import projects); more fields may join. Without it, the engine suggests nothing.
+  userSetup?(machine: Machine): Promise<UserSetup>
   // The engine's built-in tools it knows, which Kothar can switch on and off per session (SessionOptions.tools,
   // noTools). Without it, the engine's tools can't be switched.
   tools?: EngineToolSpec[]
@@ -751,6 +754,19 @@ const BINARY_SNIFF_BYTES = 8192
 
 export const looksBinary = (bytes: Uint8Array) => bytes.subarray(0, BINARY_SNIFF_BYTES).includes(0)
 
+// A folder an engine worked in, and when it last did (an ISO time).
+export type RecentFolder = { path: string; at: string }
+
+// Adapter.userSetup's answer. recentFolders: where the engine's sessions ran lately, newest first, read from its own
+// session history (only each session's working folder and time; adapters/history.ts).
+export type UserSetup = { recentFolders?: RecentFolder[] }
+
+// A folder Import projects suggests making a space of: one the engines worked in lately, not already a space.
+// git: whether it's a git repo; absent when Kothar didn't look, as macOS asks the user before an app reads a folder in
+// Documents, Desktop or Downloads, and a list of suggestions shouldn't set off that prompt. engines: the engine ids that
+// worked there. at: the latest time any did.
+export type SuggestedFolder = { path: string; name: string; engines: string[]; at: string; git?: boolean }
+
 export type NewChat = { name: string; engine?: string; folders?: string[]; files?: string[] }
 
 // Under the largest attachment (attachmentLimitOf), past these sizes the composer warns that a file, or a message's
@@ -919,6 +935,8 @@ export type ClientMessage =
   | { type: 'acpAgent.save'; agent: Omit<AcpAgent, 'id'> & { id?: string } }
   | { type: 'acpAgent.remove'; engine: string }
   | ({ type: 'chat.create' } & NewChat)
+  // Import projects: the folders the engines worked in lately that aren't spaces yet (answered with projects.suggested).
+  | { type: 'projects.suggest' }
   | { type: 'chat.rename'; chatId: string; name: string }
   | { type: 'chat.archive'; chatId: string; archived: boolean }
   // Moves a space to `index` among the active spaces that are (un)pinned like `pinned`, pinning or unpinning it. With
@@ -1138,6 +1156,7 @@ export type CoreMessage =
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }
   // The answer to chat.history: the log's entries from `from` up to `before`.
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[] }
+  | { type: 'projects.suggested'; folders: SuggestedFolder[] }
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
