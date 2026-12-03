@@ -537,7 +537,7 @@ Each item in a `list` has:
 | `badges` | `{ text, tone?, hint? }[]` |
 | `dot` | A status dot before the label, in a tone. |
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
-| `selected` | Show the row as selected. |
+| `selected` | Show the row as the open one: raised, with an accent edge on its left. Hovered rows only get a lighter wash. |
 | `action` | Clicking the row sends this action. |
 | `hint` | Shown on hover. When the row's label, detail or description is cut short, its tooltip starts with them, whole, with or without a hint. |
 

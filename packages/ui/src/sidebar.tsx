@@ -9,6 +9,7 @@ import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type
 import { Keys } from './shortcuts-page.tsx'
 import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
+import { ROW_HOVER, ROW_SELECTED } from './row-states.ts'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
@@ -29,10 +30,6 @@ const BUSIEST: ChatStatus[] = ['waiting', 'stopping', 'running', 'idle']
 // Each level puts a worker's dot under its parent's name; deeper levels stop there, so a long chain of workers never
 // pushes the row sideways.
 const INDENTS = ['pl-8', 'pl-22', 'pl-36', 'pl-50']
-// Selected rows are filled; hovered ones get a lighter wash, so the open chat stays distinct under the pointer.
-// The open chat: a raised row with the accent down its left edge, like the website's selected Wiki page.
-const ROW_SELECTED = 'bg-raised text-text shadow-[inset_2px_0_0_var(--accent)]'
-const ROW_HOVER = 'hover:bg-raised/50 has-data-[state=open]:bg-raised/50 has-data-[state=open]:text-text'
 // A row's ⋯: shown on hover, on keyboard focus and while its menu is open. Its place is always kept (never display:
 // none), so nothing in the row moves when the pointer comes in: the workers chevron beside it stays put under the click.
 const ROW_ACTION =

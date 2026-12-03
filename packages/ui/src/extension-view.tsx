@@ -17,6 +17,7 @@ import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
+import { ROW_PRESSABLE } from './row-states.ts'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -544,7 +545,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 {item.action ? (
                   <button
                     data-row
-                    className={`${row} hover:bg-hover aria-pressed:bg-hover`}
+                    className={`${row} ${ROW_PRESSABLE}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
                     onClick={() => {

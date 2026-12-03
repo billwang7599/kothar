@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react'
 import type { ExtensionAction, ExtensionIcicleCell, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { Hint } from './controls.tsx'
+import { ROW_PRESSABLE } from './row-states.ts'
 
 type IcicleNode = Extract<ExtensionView, { type: 'icicle' }>
 type Act = (action: ExtensionAction) => void
@@ -174,7 +175,7 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
                       data-icicle-item
                       aria-pressed={cell.key === node.selected}
                       onClick={() => pick(cell)}
-                      className={`flex w-full min-w-0 items-start gap-8 rounded px-6 py-4 text-left hover:bg-hover aria-pressed:bg-hover ${marked.has(cell.key) ? 'bg-accent/10' : ''}`}
+                      className={`flex w-full min-w-0 items-start gap-8 rounded px-6 py-4 text-left ${marked.has(cell.key) ? 'bg-accent/10' : ''} ${ROW_PRESSABLE}`}
                     >
                       <span className={`mt-5 size-7 shrink-0 rounded-full ${cell.tone ? DOT[cell.tone] : 'border border-border bg-raised'}`} />
                       <span className="flex min-w-0 flex-col gap-2">
