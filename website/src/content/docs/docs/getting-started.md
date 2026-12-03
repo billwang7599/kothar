@@ -36,11 +36,28 @@ A **space** is a project with its own agent, context and history. In the checkli
 **Make your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
 fills in from the folder; change it if you like. Click **Create**.
 
-Coming from Claude Code, Codex or pi? If they've worked in folders on this Mac, the step says **Found N projects your
-engines worked in** and offers **Import projects…** first. It lists those folders, newest first, with the engines that
-worked there. Git repos are already ticked. Tick the ones you want and click **Import N projects**: each becomes a
-space named after its folder. **Add folder…** adds any others. Kothar reads only which folder each past session ran in
-and when, never what was said.
+Coming from Claude Code, Codex, Antigravity or pi? If Kothar finds their setup on this Mac, the step says what it
+found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import
+from your setup…** first. The dialog has a ticked group for each kind of thing it found; a group with nothing in it
+doesn't show:
+
+- **Projects**: the folders those apps worked in lately, newest first, with the apps that worked there. Git repos are
+  ticked. Each becomes a space named after its folder. **Add folder…** adds others. Kothar reads only which folder
+  each past session ran in and when, never what was said. A folder in Documents, Desktop or Downloads is only listed,
+  not looked inside, until you import it, so macOS doesn't ask for access just to show the list.
+- **MCP servers**: copied into Kothar and turned on. A server that still needs you says so in amber on its row:
+  **Needs GITHUB_TOKEN** (a key it took from your shell, which you set in Settings → MCP servers), **May ask you to
+  sign in**, or **npx isn't installed**. It imports anyway.
+- **Skills**: each skills folder is linked, not copied, so agents on every engine see its skills and edits made there
+  show up on the next message.
+- **Instructions**: your global instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)
+  are linked for every space, after Kothar's own global `AGENTS.md`. They're read fresh each message and never
+  changed by Kothar. Each shows read-only in the Context tab, where you can switch it off for a space or **Unlink** it.
+
+Claude Code's permission rules aren't imported: Kothar starts on **Always ask**, and you choose what agents may do in
+Settings → Permissions. Click **Import selected**. The dialog then lists what it did and anything it left out (such as
+a server you already have), and **Done** opens the last new space. Kothar only reads the other apps' files; it never
+writes to them.
 
 The checklist closes itself, and the new space opens with **Start working in** and its name in the middle. The
 first time, the right sidebar opens on **Context** too: what the agent is given (instructions, folders, files).

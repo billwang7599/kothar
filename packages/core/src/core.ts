@@ -83,6 +83,7 @@ import { openMessageEdits } from './message-edits.ts'
 import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
 import { openImportProjects } from './import-projects.ts'
+import { openImportSetup } from './import-setup.ts'
 
 // Kept here too, for code that imports them from the core.
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
@@ -1120,6 +1121,8 @@ function assembleCore(options: {
     writeContext,
     addInstruction,
     setContextDefault,
+    linkInstructions,
+    unlinkInstructions,
     writeInstructions,
   } = openContext({
     garage,
@@ -1424,9 +1427,29 @@ function assembleCore(options: {
     spaceFolders: () => [...chats.values()].filter((c) => !c.info.parentId && !c.info.worker).flatMap((c) => c.info.folders),
   })
 
+  // Import from your setup: the picks applied in one go (import-setup.ts).
+  const contextChangedEverywhere = () => [...chats.values()].filter((c) => !c.info.parentId && shown(c)).forEach((c) => broadcastContext(c))
+  const importSetup = openImportSetup({
+    createChat,
+    linkInstructions,
+    importers: () =>
+      watchersOf('importSetup').map((extension) => ({ name: extension.name, run: (picked) => extension.importSetup!(picked, contextOf(extension)) })),
+    contextChanged: contextChangedEverywhere,
+  })
+
   const handle = openProtocol({
     broadcast,
-    suggestProjects: importProjects.suggest,
+    // Instruction files already linked aren't offered again.
+    scanSetup: async () => {
+      const found = await importProjects.scan()
+      const linked = settings.linkedInstructions ?? []
+      return { ...found, setup: { ...found.setup, instructions: found.setup.instructions.filter((f) => !linked.includes(f.path)) } }
+    },
+    importSetup: importSetup.apply,
+    unlinkInstructions: (path) => {
+      unlinkInstructions(path)
+      contextChangedEverywhere()
+    },
     now,
     isQuitting: () => quitting,
     restart: options.restart,

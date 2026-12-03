@@ -11,6 +11,9 @@ import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from
 export type Settings = PermissionSwitches &
   ModelSettings & {
     context?: Partial<Record<ContextSection, boolean>>
+    // Other apps' global instruction files (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md) linked by
+    // Import from your setup: given to every chat after the global AGENTS.md, read live, never written (context.ts).
+    linkedInstructions?: string[]
     extensions?: Record<string, Record<string, unknown>>
     // The version of each extension's saved settings (Extension.settingsVersion), once one has been migrated.
     extensionVersions?: Record<string, number>

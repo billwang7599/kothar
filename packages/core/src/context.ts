@@ -78,10 +78,17 @@ export function openContext(deps: ContextDeps) {
           ],
     )
     const seen = new Set<string>()
-    return [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...owned].flatMap((item): ContextItem[] => {
+    const linked = (settings.linkedInstructions ?? []).map((path) => ({ section: 'agents' as const, path, from: GLOBAL_CONTEXT, linked: true as const }))
+    const global = [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...linked]
+    return [...global, ...owned].flatMap((item): ContextItem[] => {
       if (seen.has(item.path)) return []
       seen.add(item.path)
       const enabled = switchOf(chat, item)
+      // Another app's instruction file, read live and read-only; gone from disk, agents don't get it.
+      if ('linked' in item) {
+        const linked = { section: 'agents' as const, path: item.path, from: GLOBAL_CONTEXT, linked: true as const, enabled }
+        return [realOf(item.path) ? { ...linked, text: readBytes(item.path).toString('utf8') } : { ...linked, text: '', missing: true as const }]
+      }
       if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, enabled, text: '', missing: true }]
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
@@ -239,6 +246,22 @@ export function openContext(deps: ContextDeps) {
     writeAgentsFile(path, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
   }
 
+  // Import from your setup: other apps' global instruction files, linked for every chat (read live, never written).
+  // unlink: drops one. Every chat's context is sent again.
+  const linkInstructions = (rawPaths: unknown[]) => {
+    const paths = rawPaths.map((p) => checkPath(p, 'files', home)).filter((p) => p !== globalAgentsFile && !(settings.linkedInstructions ?? []).includes(p))
+    if (!paths.length) return []
+    settings.linkedInstructions = [...(settings.linkedInstructions ?? []), ...new Set(paths)]
+    saveSettings()
+    return paths
+  }
+  const unlinkInstructions = (path: unknown) => {
+    const list = settings.linkedInstructions ?? []
+    if (!list.includes(String(path))) throw new Error(`${path} isn't a linked instruction file`)
+    settings.linkedInstructions = list.filter((p) => p !== path)
+    saveSettings()
+  }
+
   const setContextDefault = (section: ContextSection, enabled: boolean) => {
     settings.context = { ...settings.context, [section]: enabled }
     saveSettings()
@@ -258,6 +281,8 @@ export function openContext(deps: ContextDeps) {
     writeContext,
     addInstruction,
     setContextDefault,
+    linkInstructions,
+    unlinkInstructions,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
   }
 }

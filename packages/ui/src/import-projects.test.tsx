@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
-// Import projects: the dialog lists the core's suggestions, picks git repos, adds folders, and makes one space per
-// folder; New space and ⌘P lead to it.
+// Import from your setup: the dialog lists the core's suggestions in checkbox groups (projects, MCP servers, skills,
+// instructions), picks git repos, adds folders, and sends one setup.import; New space, ⌘P and Get started lead to it.
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import type { ChatInfo, ClientMessage, EngineInfo, SuggestedFolder } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SuggestedFolder } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
-import { GetStartedDialog } from './get-started.tsx'
-import { ImportProjectsDialog, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
+import { foundText, GetStartedDialog } from './get-started.tsx'
+import { ImportSetupDialog, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
 import { NameDialog } from './sidebar.tsx'
 
@@ -61,12 +61,25 @@ const ENGINES = [
 ]
 const space = (name: string): ChatInfo => ({ id: name, name, folders: [], files: [], engine: 'fake', archived: false, createdAt: now })
 
+const SETUP: DetectedSetup = {
+  servers: [
+    { name: 'github', file: '/h/.claude.json', transport: 'http', url: 'https://api.github.com/mcp', headers: { Authorization: 'Bearer ${GH}' }, engines: ['claude-code'], attention: [{ kind: 'token', text: 'Needs GH' }] },
+    { name: 'files', file: '/h/.codex/config.toml', transport: 'stdio', command: 'npx', args: ['-y', 'fs'], engines: ['codex'] },
+    { name: 'linear', file: '/h/desktop.json', app: 'Claude Desktop', transport: 'sse', url: 'https://mcp.linear.app/sse', engines: ['claude-code'], attention: [{ kind: 'signIn', text: 'May ask you to sign in' }] },
+  ],
+  skills: [{ path: '/Users/me/.claude/skills', count: 4, engines: ['claude-code'] }],
+  instructions: [{ path: '/Users/me/.claude/CLAUDE.md', bytes: 120, engines: ['claude-code'] }],
+}
+const EMPTY_SETUP: DetectedSetup = { servers: [], skills: [], instructions: [] }
+
 function open(props: { chats?: ChatInfo[]; pickFolders?: (title?: string) => Promise<string[]> } = {}) {
   const sent: ClientMessage[] = []
   let closed = 0
+  const opened: string[] = []
   render(
-    <ImportProjectsDialog
+    <ImportSetupDialog
       open
+      openChat={(id) => opened.push(id)}
       close={() => closed++}
       chats={props.chats ?? []}
       engines={ENGINES}
@@ -75,14 +88,17 @@ function open(props: { chats?: ChatInfo[]; pickFolders?: (title?: string) => Pro
       pickFolders={props.pickFolders}
     />,
   )
-  return { sent, closed: () => closed }
+  return { sent, closed: () => closed, opened }
 }
+const lastImport = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'setup.import').at(-1)
 
 test('it asks the core for suggestions and waits for them', () => {
   const { sent } = open()
   expect(sent).toEqual([{ type: 'projects.suggest' }])
-  expect(dialog()!.textContent).toContain('Looking for projects…')
-  expect(button('Import 0 projects')!.disabled).toBe(true)
+  expect(dialog()!.textContent).toContain('Looking at your setup…')
+  expect(button('Import selected')!.disabled).toBe(true)
+  // The title follows Settings → Appearance's font size.
+  expect(dialog()!.querySelector('h2')!.className).toContain('text-title')
 })
 
 test('suggestions list newest first with their engines; git repos and unlooked folders start picked', () => {
@@ -94,28 +110,70 @@ test('suggestions list newest first with their engines; git repos and unlooked f
   expect(box('app').checked).toBe(true)
   expect(box('notes').checked).toBe(false)
   expect(box('site').checked).toBe(true)
-  expect(button('Import 2 projects')).toBeTruthy()
+  expect(button('Import selected')!.disabled).toBe(false)
+  // Nothing else was found, so only Projects shows.
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects'])
 })
 
-test('importing makes one space per picked folder, named after it, and closes', () => {
-  const { sent, closed } = open()
+test('importing sends the picked folders in one setup.import, then shows what it did, and Done opens the last space', () => {
+  const { sent, closed, opened } = open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
   click(box('notes'))
   click(box('site'))
-  click(button('Import 2 projects')!)
-  expect(sent.slice(1)).toEqual([
-    { type: 'chat.create', name: 'app', folders: ['/code/app'] },
-    { type: 'chat.create', name: 'notes', folders: ['/code/notes'] },
-  ])
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toEqual({ type: 'setup.import', folders: ['/code/app', '/code/notes'], servers: [], skills: [], instructions: [] })
+  expect(dialog()!.textContent).toContain('Importing…')
+  act(() => receiveImported({ type: 'setup.imported', spaces: ['s1', 's2'], done: ['Made 2 spaces'], skipped: ['x: already linked'] }))
+  expect(dialog()!.textContent).toContain('Made 2 spaces')
+  expect(dialog()!.querySelector('[aria-label="Left out"]')!.textContent).toBe('x: already linked')
+  click(button('Done')!)
   expect(closed()).toBe(1)
+  expect(opened).toEqual(['s2'])
+})
+
+test('MCP servers, skills and instructions show in their own groups, all picked, with warnings inline', () => {
+  const { sent } = open()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers', 'Skills', 'Instructions'])
+  const servers = dialog()!.querySelector('[aria-label="MCP servers"] ul')!
+  expect(servers.textContent).toContain('Needs GH')
+  expect(servers.textContent).toContain('May ask you to sign in')
+  expect(servers.textContent).toContain('Claude Desktop')
+  expect(servers.textContent).toContain('runs npx')
+  expect(box('github').checked).toBe(true)
+  expect(box('4 skills').checked).toBe(true)
+  expect(box('CLAUDE.md').checked).toBe(true)
+  expect(dialog()!.textContent).toContain('~/.claude/CLAUDE.md')
+  expect(dialog()!.textContent).toContain('linked, read-only')
+  // Claude Code's permissions aren't imported, and the dialog says so.
+  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
+  click(box('files'))
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toEqual({
+    type: 'setup.import',
+    folders: [],
+    servers: [
+      { name: 'github', file: '/h/.claude.json', app: 'Claude Code', transport: 'http', url: 'https://api.github.com/mcp', headers: { Authorization: 'Bearer ${GH}' } },
+      { name: 'linear', file: '/h/desktop.json', app: 'Claude Desktop', transport: 'sse', url: 'https://mcp.linear.app/sse' },
+    ],
+    skills: ['/Users/me/.claude/skills'],
+    instructions: ['/Users/me/.claude/CLAUDE.md'],
+  })
+})
+
+test('with nothing from Claude Code, the permissions line doesn’t show; empty groups hide', () => {
+  open()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, skills: [{ path: '/h/.codex/skills', count: 1, engines: ['codex'] }] } }))
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Skills'])
+  expect(dialog()!.textContent).not.toContain(PERMISSIONS_NOTE)
 })
 
 test('a name another space has is marked, and still imports under that name', () => {
   const { sent } = open({ chats: [space('App')] })
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS.slice(0, 1) }))
   expect(dialog()!.textContent).toContain('Name taken')
-  click(button('Import 1 project')!)
-  expect(sent.at(-1)).toEqual({ type: 'chat.create', name: 'app', folders: ['/code/app'] })
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toMatchObject({ folders: ['/code/app'] })
 })
 
 test('with nothing found, it says so and a typed folder can still be added and imported', () => {
@@ -125,8 +183,8 @@ test('with nothing found, it says so and a typed folder can still be added and i
   type(dialog()!.querySelector<HTMLInputElement>('input[placeholder="~/code/project"]')!, '/srv/tool')
   click(button('Add folder')!)
   expect(box('tool').checked).toBe(true)
-  click(button('Import 1 project')!)
-  expect(sent.at(-1)).toEqual({ type: 'chat.create', name: 'tool', folders: ['/srv/tool'] })
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toMatchObject({ folders: ['/srv/tool'] })
 })
 
 test('in the desktop app, Add folder… picks several folders at once', async () => {
@@ -139,20 +197,20 @@ test('in the desktop app, Add folder… picks several folders at once', async ()
   // Added first and picked; one already suggested isn't listed twice.
   const names = [...dialog()!.querySelectorAll('input[type="checkbox"]')].map((b) => b.getAttribute('aria-label'))
   expect(names).toEqual(['one', 'two', 'app', 'notes', 'site'])
-  expect(button('Import 4 projects')).toBeTruthy()
+  expect(button('Import selected')!.disabled).toBe(false)
 })
 
-test('New space offers Import projects…, and Rename doesn’t', () => {
+test('New space offers Import from your setup…, and Rename doesn’t', () => {
   let imported = 0
   const props = { connected: true, send: () => {}, close: () => {}, importProjects: () => imported++ }
   render(<NameDialog request={{ kind: 'new' }} {...props} />)
-  click(button('Import projects…')!)
+  click(button('Import from your setup…')!)
   expect(imported).toBe(1)
   render(<NameDialog request={{ kind: 'rename', chatId: 'a', name: 'A' }} {...props} />)
-  expect(button('Import projects…')).toBeUndefined()
+  expect(button('Import from your setup…')).toBeUndefined()
 })
 
-test('⌘P lists Import projects… while connected, found by words a switcher would type', () => {
+test('⌘P lists Import from your setup… while connected, found by words a switcher would type', () => {
   const noop = () => {}
   const context = (change: Partial<AppCommandsContext>): AppCommandsContext => ({
     panels: [],
@@ -176,13 +234,15 @@ test('⌘P lists Import projects… while connected, found by words a switcher w
   })
   let ran = 0
   const command = appCommands(context({ importProjects: () => ran++ })).find((c) => c.id === 'importProjects')!
-  expect(command.label).toBe('Import projects…')
+  expect(command.label).toBe('Import from your setup…')
   expect(command.words).toContain('repos')
+  expect(command.words).toContain('mcp')
   command.run()
   expect(ran).toBe(1)
   expect(appCommands(context({})).some((c) => c.id === 'importProjects')).toBe(false)
   // The window routes the core's answer to the dialog and passes the desktop picker.
   expect(mainSource).toContain("if (action.type === 'projects.suggested') return receiveSuggestions(action)")
+  expect(mainSource).toContain("if (action.type === 'setup.imported') return receiveImported(action)")
   expect(mainSource).toContain('pickFolders={window.kothar?.pickFolders}')
 })
 
@@ -212,20 +272,22 @@ test('Get started leads its space step with Import projects when the engines wor
   const { sent, imported } = getStarted()
   expect(sent).toEqual([{ type: 'projects.suggest' }])
   // Until the core answers, and with nothing found, the step is New space alone.
-  expect(button('Import projects…')).toBeUndefined()
+  expect(button('Import from your setup…')).toBeUndefined()
   expect(isPrimary(button('New space…')!)).toBe(true)
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
-  expect(dialog()!.textContent).toContain('Found 3 projects your engines worked in.')
-  expect(isPrimary(button('Import projects…')!)).toBe(true)
+  expect(dialog()!.textContent).toContain('Found 3 projects from your other agent apps.')
+  // The dialog's title follows the font size too.
+  expect(dialog()!.querySelector('h2')!.className).toContain('text-title')
+  expect(isPrimary(button('Import from your setup…')!)).toBe(true)
   expect(isPrimary(button('New space…')!)).toBe(false)
-  click(button('Import projects…')!)
+  click(button('Import from your setup…')!)
   expect(imported()).toBe(1)
 })
 
 test('Get started skips the import when nothing is found, and once a space exists', () => {
   getStarted()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: [] }))
-  expect(button('Import projects…')).toBeUndefined()
+  expect(button('Import from your setup…')).toBeUndefined()
   expect(dialog()!.textContent).not.toContain('Found')
   act(() => root.unmount())
   root = createRoot(container)
@@ -233,5 +295,19 @@ test('Get started skips the import when nothing is found, and once a space exist
   const { sent } = getStarted([space('storefront')])
   // The step is done (folded), and the core isn't asked.
   expect(sent).toEqual([])
-  expect(button('Import projects…')).toBeUndefined()
+  expect(button('Import from your setup…')).toBeUndefined()
+})
+
+test('Get started counts what the setup offers beyond projects, and leads with the import for it alone', () => {
+  getStarted()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
+  expect(dialog()!.textContent).toContain('Found 3 MCP servers, 4 skills and your CLAUDE.md from your other agent apps.')
+  expect(button('Import from your setup…')).toBeTruthy()
+})
+
+test('Get started’s found line joins what it found', () => {
+  expect(foundText(1, undefined)).toBe('Found 1 project from your other agent apps.')
+  expect(foundText(2, { ...EMPTY_SETUP, instructions: [{ path: '/a/CLAUDE.md', bytes: 1, engines: [] }, { path: '/b/AGENTS.md', bytes: 1, engines: [] }] })).toBe(
+    'Found 2 projects and 2 instruction files from your other agent apps.',
+  )
 })

@@ -49,7 +49,7 @@ import { Banner, EngineBanner } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
-import { ImportProjectsDialog, receiveSuggestions } from './import-projects.tsx'
+import { ImportSetupDialog, receiveImported, receiveSuggestions } from './import-projects.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
 import { useSheetEscape } from './sheet.ts'
@@ -139,6 +139,7 @@ function App() {
       }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
       if (action.type === 'projects.suggested') return receiveSuggestions(action)
+      if (action.type === 'setup.imported') return receiveImported(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
         if (!showsFor(chats, selectedId, action.chatId)) return
@@ -373,7 +374,7 @@ function App() {
     }
   }, [state.loaded, state.chats, state.selectedId, getStarted, select, contextDocks])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
-  // Import projects: folders the engines worked in, made into spaces (import-projects.tsx).
+  // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
   const [importing, setImporting] = useState(false)
   const importProjects = useCallback(() => setImporting(true), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
@@ -671,7 +672,7 @@ function App() {
                         New {CHAT_NOUN.one}…
                       </Button>
                       <Button disabled={!connected} onClick={importProjects}>
-                        Import projects…
+                        Import from your setup…
                       </Button>
                     </div>
                   )}
@@ -745,7 +746,7 @@ function App() {
               importProjects()
             }}
           />
-          <ImportProjectsDialog
+          <ImportSetupDialog
             open={importing}
             close={() => setImporting(false)}
             chats={state.chats}
@@ -753,6 +754,7 @@ function App() {
             connected={connected}
             send={send}
             pickFolders={window.kothar?.pickFolders}
+            openChat={select}
           />
           <WorkFolderDialog
             open={(firstRun && defaultRefused) || changingWorkFolder}

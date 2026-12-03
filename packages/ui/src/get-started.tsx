@@ -1,18 +1,18 @@
 // Get started: the one first-run screen (the work folder takes its default without asking), a short checklist that opens until every step is done or the user closes
 // it (remembered in localStorage, like the window's other preferences). Settings → Engines and the Get started
 // shortcut open it again. Engine status comes from the adapters' own detection (EngineInfo), never from engine names.
-// Only the two steps a first task needs; the second offers Import projects first when the engines' history found
-// folders to bring over (import-projects.tsx), else New space alone; extensions and the Marketplace live in Settings and ⌘⇧X, and the hotkey row
+// Only the two steps a first task needs; the second offers Import from your setup first when the engines found
+// projects, MCP servers, skills or instructions to bring over (import-projects.tsx), else New space alone; extensions and the Marketplace live in Settings and ⌘⇧X, and the hotkey row
 // shows in the empty chat, not here.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Chevron, MOTION, useReturnFocus } from './controls.tsx'
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain, type EngineReadiness } from './engine-state.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { engineName } from './state.ts'
-import { useSuggestions } from './import-projects.tsx'
+import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.tsx'
 
 const DISMISSED_KEY = 'kothar.getStarted.dismissed'
 
@@ -39,7 +39,7 @@ type Props = {
   /** Settings at a page, scrolled to the anchor (an engine's accounts). */
   openSettings: (page: string, anchor?: string) => void
   newSpace: () => void
-  /** Import projects: the engines' recent folders, each made a space. */
+  /** Import from your setup: the engines' recent folders as spaces, and their MCP servers, skills and instructions. */
   importProjects?: () => void
 }
 
@@ -73,9 +73,11 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
   }, [open, done, close])
 
   const check = useCheckAgain(engines, send)
-  // Folders the engines worked in: with any, the space step leads with importing them.
+  // What the engines' own files hold: with anything, the space step leads with importing it.
   const suggestions = useSuggestions(open && !spaceMade && !!actions.importProjects, connected, send)
-  const found = actions.importProjects && !spaceMade ? (suggestions?.length ?? 0) : 0
+  const setup = useDetectedSetup()
+  const projects = suggestions?.length ?? 0
+  const found = actions.importProjects && !spaceMade ? projects + setupCount(setup) : 0
   const skillsKeys = useBindings().marketplace
   // Signing in happens in Settings → Accounts, which lists an engine's accounts only while it's on.
   const signIn = (engine: EngineInfo) => {
@@ -113,7 +115,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-4">
-                  <Dialog.Title className="display text-[16px] leading-[1.2]">Get started</Dialog.Title>
+                  <Dialog.Title className="display text-title leading-[1.2]">Get started</Dialog.Title>
                   <p className="text-sm text-muted">{doneCount} of 2 required steps done</p>
                 </div>
                 <ol className="flex flex-col gap-16 pr-14">
@@ -156,9 +158,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     about="A folder you work in, with its own agent, context and history."
                   >
                     {found > 0 && (
-                      <p className="text-sm">
-                        Found {found} {found === 1 ? 'project' : 'projects'} your engines worked in.
-                      </p>
+                      <p className="text-sm">{foundText(projects, setup)}</p>
                     )}
                     <div className="flex flex-wrap gap-8">
                       {found > 0 && (
@@ -168,7 +168,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                           disabled={!connected}
                           onClick={actions.importProjects}
                         >
-                          Import projects…
+                          Import from your setup…
                         </Button>
                       )}
                       <Button
@@ -290,4 +290,18 @@ function EngineLine({ engine, state, canSignIn, connected, primary, signIn, turn
       {note && <span className="text-sm text-muted wrap-anywhere">{note}</span>}
     </li>
   )
+}
+
+/** What Get started says it found: "Found 3 projects, 2 MCP servers and your CLAUDE.md." */
+export function foundText(projects: number, setup: DetectedSetup | undefined) {
+  const count = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : [])
+  const files = (setup?.instructions ?? []).map((f) => f.path.split('/').at(-1)!)
+  const parts = [
+    ...count(projects, 'project', 'projects'),
+    ...count(setup?.servers.length ?? 0, 'MCP server', 'MCP servers'),
+    ...count(setup?.skills.reduce((n, s) => n + s.count, 0) ?? 0, 'skill', 'skills'),
+    ...(files.length === 1 ? [`your ${files[0]}`] : count(files.length, 'instruction file', 'instruction files')),
+  ]
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '')
+  return `Found ${list} from your other agent apps.`
 }

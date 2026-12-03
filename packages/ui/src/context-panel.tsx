@@ -144,6 +144,7 @@ const GLOBAL_SOURCE = 'Global'
 /** What a chat's own items are labelled: a space's are the space's, a subagent's its own. */
 export const OWN_SOURCE = { space: 'This space', subagent: 'This subagent' }
 const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
+const LINKED_HINT = 'Linked from another app by Import from your setup. Every chat gets it, read fresh each message; Kothar never changes it, so edit it where it lives'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
 const NOT_FOUND = 'ml-6 shrink-0 self-center rounded-full bg-amber/10 px-8 py-2 text-xs font-normal text-amber'
 const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
@@ -217,7 +218,7 @@ function TerminalError({ chatId, path, errors }: { chatId: string; path: string;
 }
 
 function useCollapsed(item: ContextItem) {
-  const key = item.from === GLOBAL_CONTEXT ? GLOBAL_CONTEXT : item.path
+  const key = item.from === GLOBAL_CONTEXT && !item.linked ? GLOBAL_CONTEXT : item.path
   const saved = (): string[] => {
     try {
       const keys = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')
@@ -237,7 +238,10 @@ function useCollapsed(item: ContextItem) {
 
 /** Where a card's item comes from, in the words every card uses. */
 const sourceWords = (item: ContextItem, chatId: string, source: string, own: string) =>
-  item.from === chatId ? own : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
+  item.from === chatId ? own : item.linked ? linkedName(item.path) : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
+
+/** A linked instruction file's card title: its home-relative path, such as ~/.claude/CLAUDE.md. */
+const linkedName = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')
 
 /** A card's name and fold button; its click area stretches over the whole header row, under the row's own controls. */
 function CardToggle({ name, collapsed, toggle }: { name: string; collapsed: boolean; toggle: () => void }) {
@@ -386,7 +390,8 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
   const own = item.from === chatId
-  const global = item.from === GLOBAL_CONTEXT
+  const linked = !!item.linked
+  const global = item.from === GLOBAL_CONTEXT && !linked
   const writable = (own || global) && !readOnly
   const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable, send })
   const dim = item.enabled ? '' : 'opacity-55'
@@ -394,14 +399,22 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
     <div className={`mb-8 flex flex-col rounded-lg border p-10 ${item.enabled && (own || global) ? 'bg-bg shadow-raised' : ''}`}>
       <div className="relative flex min-h-28 items-center justify-between gap-8">
         <span className={`flex min-w-0 items-center gap-6 ${dim}`}>
-          <Hint text={global && GLOBAL_HINT} align="start">
+          <Hint text={linked ? LINKED_HINT : global && GLOBAL_HINT} align="start">
             <span className="flex min-w-0">
               <CardToggle name={sourceWords(item, chatId, source, ownLabel)} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
         </span>
+        {linked && (
+          <span className="relative ml-auto flex items-center gap-8">
+            {item.missing && <span className="text-xs text-amber">Not found</span>}
+            <Button size="small" variant="ghost" disabled={readOnly} onClick={() => send({ type: 'instructions.unlink', path: item.path })}>
+              Unlink
+            </Button>
+          </span>
+        )}
         <Switch
-          label={`Use the AGENTS.md of ${source}`}
+          label={linked ? `Use ${linkedName(item.path)}` : `Use the AGENTS.md of ${source}`}
           checked={item.enabled}
           disabled={readOnly}
           onChange={(enabled) => send({ type: 'context.set', chatId, path: item.path, enabled })}
@@ -419,7 +432,7 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
           rows={own || global ? 6 : 2}
           spellCheck={false}
           readOnly={!writable}
-          aria-label={`AGENTS.md of ${source}`}
+          aria-label={linked ? linkedName(item.path) : `AGENTS.md of ${source}`}
           placeholder={
             global
               ? AGENTS_EMPTY.global

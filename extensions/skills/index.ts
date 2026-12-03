@@ -589,6 +589,28 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     description:
       'Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a SKILL.md). Agents on every engine see a one-line list and read a skill when a task fits it.',
     enabledByDefault: true,
+    // Import from your setup: each picked skills folder linked, read live as the Skills tab's Link does.
+    importSetup(picked, context) {
+      const library = libraryOf(context.host)
+      const home = homeOf(context.host)
+      const done: string[] = []
+      const skipped: string[] = []
+      for (const dir of picked.skillFolders) {
+        const shown = homePath(dir, home)
+        if (library.links().includes(dir)) {
+          skipped.push(`${shown}: already linked`)
+          continue
+        }
+        try {
+          library.link(dir)
+          done.push(`Linked skills from ${shown}`)
+        } catch (error) {
+          skipped.push(`${shown}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      if (done.length) context.host.refresh()
+      return { done, skipped }
+    },
     // Engines' own skill tools read the engine's skills, which Kothar's clean sessions leave out; these are Kothar's.
     replaces: ['skills'],
     prompts: [

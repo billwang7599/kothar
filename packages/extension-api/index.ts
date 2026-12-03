@@ -709,6 +709,26 @@ export type ExtensionProcessRow = {
 
 export type ExtensionContext = { values: ExtensionValues; host: ExtensionHost }
 
+// An MCP server set up in another app, as its config file has it (Extension.importSetup). file: that config file; app:
+// the app, when it isn't the engine itself. A value taken from the user's shell comes as ${NAME}.
+export type SetupImportServer = {
+  name: string
+  file: string
+  app?: string
+  transport: 'stdio' | 'http' | 'sse'
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  url?: string
+  headers?: Record<string, string>
+}
+
+// What Import from your setup hands extensions: the servers and skill folders (to link live) the user picked.
+export type SetupImport = { mcpServers: SetupImportServer[]; skillFolders: string[] }
+
+// What an extension did with an import: what it took, and what it left and why, one short line each.
+export type SetupImportResult = { done: string[]; skipped?: string[] }
+
 // account is the one the turn ran on, absent if the engine keeps no accounts; the active account may have changed
 // since. model is the one the turn ran on, in the engine's own id, absent if Kothar didn't pick one. resetsAt is ISO, if the engine said. output: the engine had written, thought or called a tool since the
 // chat's last message (across continuations), so sending that message again would redo work.
@@ -1605,6 +1625,10 @@ export type Extension = {
   // in its list runs on the Chat list.
   modelRoles?: ExtensionModelRole[]
   memory?: ExtensionMemory
+  // Import from your setup: the user picked these from another app's setup (Claude Code, Codex, …) in one click. An
+  // extension takes what's its own (the MCP servers extension the servers, Skills the folders) and says what it did,
+  // one short line each, for the import's summary. Only called while the extension is on.
+  importSetup?(picked: SetupImport, context: ExtensionContext): SetupImportResult | Promise<SetupImportResult>
   // Kothar is ready for model calls (engines detected, a work folder chosen), or the extension was turned on after
   // that. For background work, such as summarizing chats.
   onStart?(context: ExtensionContext): void | Promise<void>
