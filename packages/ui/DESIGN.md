@@ -98,11 +98,17 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 | Press | `--fast` 150 ms | styles.css |
 | Hover, colour, Motion's default | `--base` 220 ms; `TRANSITION` 0.22 s | styles.css, controls.tsx |
 | Menus and tooltips | 150 ms rise of 4 px | `MOTION.menu` |
+| Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
 
 - **Buttons** (`press` utility): on hover a main button lifts 1 px with a hard 1 px line under it, like a key; on
   press it drops back and shrinks to 98%.
-- **Reduced motion:** `MotionConfig reducedMotion="user"` in `main.tsx` stops Motion's animations; `press` drops its
-  lift and scale; shimmer and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
+- **Tooltip to tooltip:** once a tooltip shows, the next trigger's opens at once (the Provider's skip delay) and its
+  box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
+  never blinks. A closing tooltip leaves a ghost (a copy hidden from screen readers) for 120 ms to bridge the gap
+  between triggers; a click or key closes with no ghost. Only the first tooltip waits for the open delay.
+- **Reduced motion:** `MotionConfig reducedMotion="user"` in `main.tsx` stops Motion's animations and the tooltip
+  glide and ghost (tooltips swap at once); `press` drops its lift and scale; shimmer
+  and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
 - Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars.
 - **Loops are cheap:** every endless animation uses `steps()` at about 20 frames a second, never a smooth curve, and
