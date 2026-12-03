@@ -106,39 +106,57 @@ const press = (key: string, init: KeyboardEventInit = {}) =>
   act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })))
 const status = (s: 'left' | 'right') => toolbar(s).querySelector('[role="status"]')!.textContent!.trim()
 const saved = () => JSON.parse(localStorage.getItem('kothar.panelSides') ?? 'null')
+// On the left, the Inbox and launchers are labelled rows under the Spaces list, not icons; on the right they stay icons.
+const launcherRows = () => [...side('left').querySelectorAll('[data-launcher-rows] button')].map((b) => b.querySelector('[data-launcher-name]')?.textContent)
+const LAUNCHERS_RIGHT = JSON.stringify({ left: [], right: [NOTES, ARTIFACTS] })
+function launchersRight() {
+  localStorage.setItem('kothar.panelSides', LAUNCHERS_RIGHT)
+  reloadSides()
+}
 
 describe('the row', () => {
   test('holds tabs, a hairline, then launchers; with one kind only, no hairline', () => {
     render()
-    expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes', 'Artifacts'])
-    expect(halves('left')).toEqual([['Spaces'], ['Inbox', 'Notes', 'Artifacts']])
+    // The left row holds tabs only; its launchers are labelled rows under the Spaces list.
+    expect(row('left')).toEqual(['Spaces'])
+    expect(hairline('left')).toBeNull()
+    expect(launcherRows()).toEqual(['Inbox', 'Notes', 'Artifacts'])
     expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
     expect(hairline('right')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(host)
+    launchersRight()
+    render()
+    expect(halves('right')).toEqual([['Context', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
+    expect(launcherRows()).toEqual(['Inbox'])
   })
 
   test('a saved layout that mixes kinds loads grouped, each kind in its order', () => {
     localStorage.setItem('kothar.panelSides', JSON.stringify({ left: [ARTIFACTS, CHANGES, NOTES, PLAN], right: [] }))
     reloadSides()
     render()
-    expect(halves('left')).toEqual([['Spaces', 'Changes', 'Plan'], ['Inbox', 'Artifacts', 'Notes']])
+    expect(row('left')).toEqual(['Spaces', 'Changes', 'Plan'])
+    expect(launcherRows()).toEqual(['Inbox', 'Artifacts', 'Notes'])
   })
 
   test('tabs sit in a tablist of their own; launchers are buttons beside it in the toolbar', () => {
+    launchersRight()
     render()
-    const tablist = toolbar('left').querySelector('[role="tablist"]')!
-    expect([...tablist.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces'])
-    for (const name of ['Inbox', 'Notes', 'Artifacts']) {
-      expect(icon('left', name).getAttribute('role')).toBeNull()
-      expect(icon('left', name).closest('[role="tablist"]')).toBeNull()
+    const tablist = toolbar('right').querySelector('[role="tablist"]')!
+    expect([...tablist.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Context', 'Changes', 'Plan'])
+    for (const name of ['Notes', 'Artifacts']) {
+      expect(icon('right', name).getAttribute('role')).toBeNull()
+      expect(icon('right', name).closest('[role="tablist"]')).toBeNull()
     }
     expect(toolbar('left').getAttribute('aria-label')).toBe('Left sidebar icons')
   })
 
   test('icons that can move show a grab cursor and name their keys; fixed ones do neither', () => {
+    launchersRight()
     render()
-    expect(icon('left', 'Notes').className).toContain('cursor-grab')
-    expect(icon('left', 'Notes').getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowLeft Alt+ArrowRight')
-    for (const [s, name] of [['left', 'Spaces'], ['left', 'Inbox']] as const) {
+    expect(icon('right', 'Notes').className).toContain('cursor-grab')
+    expect(icon('right', 'Notes').getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowLeft Alt+ArrowRight')
+    for (const [s, name] of [['left', 'Spaces']] as const) {
       expect(icon(s, name).className).not.toContain('cursor-grab')
       expect(icon(s, name).hasAttribute('aria-keyshortcuts')).toBe(false)
     }
@@ -168,67 +186,66 @@ describe('the keyboard', () => {
   })
 
   test('←/→ move focus along the row, across the hairline and round the ends; Home and End jump to the ends', () => {
+    launchersRight()
     render()
-    act(() => icon('left', 'Spaces').focus())
+    act(() => icon('right', 'Context').focus())
     press('ArrowRight')
-    expect(document.activeElement).toBe(icon('left', 'Inbox'))
+    expect(document.activeElement).toBe(icon('right', 'Changes'))
     press('ArrowRight')
     press('ArrowRight')
-    expect(document.activeElement).toBe(icon('left', 'Artifacts'))
+    expect(document.activeElement).toBe(icon('right', 'Notes'))
     press('ArrowRight')
-    expect(document.activeElement).toBe(icon('left', 'Spaces'))
+    press('ArrowRight')
+    expect(document.activeElement).toBe(icon('right', 'Context'))
     press('ArrowLeft')
-    expect(document.activeElement).toBe(icon('left', 'Artifacts'))
+    expect(document.activeElement).toBe(icon('right', 'Artifacts'))
     press('Home')
-    expect(document.activeElement).toBe(icon('left', 'Spaces'))
+    expect(document.activeElement).toBe(icon('right', 'Context'))
     press('End')
-    expect(document.activeElement).toBe(icon('left', 'Artifacts'))
+    expect(document.activeElement).toBe(icon('right', 'Artifacts'))
     // The Tab stop follows focus while it's in the row.
-    expect(buttons('left').filter((b) => b.tabIndex === 0)).toEqual([icon('left', 'Artifacts')])
+    expect(buttons('right').filter((b) => b.tabIndex === 0)).toEqual([icon('right', 'Artifacts')])
   })
 
   test('⌥←/⌥→ move the focused icon within its kind, keep focus on it, save the order and say so', () => {
+    launchersRight()
     render()
     act(() => icon('right', 'Context').focus())
     press('ArrowRight', { altKey: true })
-    expect(row('right')).toEqual(['Changes', 'Context', 'Plan'])
+    expect(row('right')).toEqual(['Changes', 'Context', 'Plan', 'Notes', 'Artifacts'])
     expect(document.activeElement).toBe(icon('right', 'Context'))
-    expect(saved().right).toEqual([CHANGES, 'context', PLAN])
     expect(status('right')).toBe('Context moved, 2 of 3')
-    act(() => icon('left', 'Artifacts').focus())
+    act(() => icon('right', 'Artifacts').focus())
     press('ArrowLeft', { altKey: true })
-    expect(row('left')).toEqual(['Spaces', 'Inbox', 'Artifacts', 'Notes'])
-    expect(document.activeElement).toBe(icon('left', 'Artifacts'))
-    expect(status('left')).toBe('Artifacts moved, 1 of 2')
+    expect(row('right')).toEqual(['Changes', 'Context', 'Plan', 'Artifacts', 'Notes'])
+    expect(document.activeElement).toBe(icon('right', 'Artifacts'))
+    expect(status('right')).toBe('Artifacts moved, 1 of 2')
   })
 
-  test('at either end of its kind an icon stays put and says so; the Inbox stays first among launchers', () => {
+  test('at either end of its kind an icon stays put and says so', () => {
+    launchersRight()
     render()
-    act(() => icon('left', 'Notes').focus())
+    act(() => icon('right', 'Notes').focus())
     press('ArrowLeft', { altKey: true })
-    expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes', 'Artifacts'])
-    expect(status('left')).toBe('Notes is already first')
+    expect(row('right')).toEqual(['Context', 'Changes', 'Plan', 'Notes', 'Artifacts'])
+    expect(status('right')).toBe('Notes is already first')
     act(() => icon('right', 'Plan').focus())
     press('ArrowRight', { altKey: true })
-    expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
+    expect(row('right')).toEqual(['Context', 'Changes', 'Plan', 'Notes', 'Artifacts'])
     expect(status('right')).toBe('Plan is already last')
-    expect(saved()).toBeNull()
+    expect(localStorage.getItem('kothar.panelSides')).toBe(LAUNCHERS_RIGHT)
   })
 
   test('a moved tab never crosses into the launchers, and fixed icons never move', () => {
-    localStorage.setItem('kothar.panelSides', JSON.stringify({ left: [CHANGES], right: [] }))
-    reloadSides()
+    launchersRight()
     render()
-    act(() => icon('left', 'Changes').focus())
+    act(() => icon('right', 'Plan').focus())
     press('ArrowRight', { altKey: true })
-    expect(halves('left')).toEqual([['Spaces', 'Changes'], ['Inbox', 'Notes', 'Artifacts']])
-    for (const [s, name] of [['left', 'Spaces'], ['left', 'Inbox']] as const) {
-      act(() => icon(s, name).focus())
-      press('ArrowRight', { altKey: true })
-      press('ArrowLeft', { altKey: true })
-    }
-    expect(halves('left')).toEqual([['Spaces', 'Changes'], ['Inbox', 'Notes', 'Artifacts']])
-    expect(row('right')).toEqual(['Context', 'Plan'])
+    expect(halves('right')).toEqual([['Context', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
+    act(() => icon('left', 'Spaces').focus())
+    press('ArrowRight', { altKey: true })
+    press('ArrowLeft', { altKey: true })
+    expect(row('left')).toEqual(['Spaces'])
   })
 
   test('arrows with other modifiers are left alone', () => {

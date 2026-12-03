@@ -184,7 +184,7 @@ test('the shortcut opens and closes the Inbox, and focus comes back on close', a
   await vi.waitFor(() => expect(document.activeElement).toBe(opener))
 })
 
-test('the Inbox icon sits fixed under Spaces with its count, even with a saved order from before it', () => {
+test('the Inbox is the first labelled row under the Spaces list, with its count, even with a saved order from before', () => {
   localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['extension:notes/notes', 'context'], right: [] }))
   reloadSides()
   const panels: PanelTab[] = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true }]
@@ -192,10 +192,11 @@ test('the Inbox icon sits fixed under Spaces with its count, even with a saved o
   const count = inboxEntries(chats).length
   act(() => root.render(wrap(<LeftSidebar panels={panels} nav={<nav />} footer={null} waiting={count} />)))
   const row = [...host.querySelectorAll('header [role="toolbar"] button')]
-  expect(row.map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces', 'Context', inboxLabel(2), 'Notes'])
-  const inbox = row[2] as HTMLButtonElement
+  expect(row.map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces', 'Context'])
+  const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-launcher-rows] button')]
+  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual([inboxLabel(2), 'Notes'])
+  const inbox = rows[0]!
   expect(inbox.getAttribute('aria-label')).toBe('Inbox, 2 waiting')
-  expect(inbox.hasAttribute('data-movable')).toBe(false)
   expect(inbox.querySelector('[data-badge]')!.textContent).toBe('2')
   act(() => inbox.click())
   expect(currentPopup()).toBe(INBOX_ID)
