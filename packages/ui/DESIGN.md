@@ -105,6 +105,10 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
   lift and scale; shimmer and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
 - Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars.
+- **Loops are cheap:** every endless animation uses `steps()` at about 20 frames a second, never a smooth curve, and
+  holds still while the window is unfocused or hidden (`window-focus.ts` sets `html[data-unfocused]`). Smooth loops
+  repainted every display frame for as long as a chat ran: with three running chats, about 25% CPU against 4% stepped
+  and 0.5% paused (kothar-ci). `window-focus.test.ts` checks both.
 
 ## Width
 

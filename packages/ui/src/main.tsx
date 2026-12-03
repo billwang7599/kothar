@@ -51,11 +51,14 @@ import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { ImportProjectsDialog, receiveSuggestions } from './import-projects.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
+import { followWindowFocus } from './window-focus.ts'
 import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
 import './styles.css'
+
+followWindowFocus()
 
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
