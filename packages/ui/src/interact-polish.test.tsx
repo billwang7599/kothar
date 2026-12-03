@@ -127,21 +127,18 @@ describe('keys for Run and ticks', () => {
 })
 
 describe('the composer while a card waits', () => {
-  it('says the turn is paused instead of offering to queue for after it', () => {
-    expect(composerWords({ status: 'waiting', steers: true, questionWaits: false }, true).teach).toBe(
-      'The turn is paused until you answer the card above',
+  it("Send's hint says the turn is paused instead of offering to queue for after it", () => {
+    expect(composerWords({ status: 'waiting', steers: true, questionWaits: false }, true).hint).toMatch(
+      /^Steers it into the turn, which is paused until you answer the card above\./,
     )
-    expect(composerWords({ status: 'running', steers: true, questionWaits: true }, true).teach).toBe(
-      'The turn is paused until you answer the question above',
+    expect(composerWords({ status: 'running', steers: true, questionWaits: true }, true).hint).toMatch(
+      /^Steers it into the turn, which is paused until you answer the question above\./,
     )
   })
 
-  it('keeps the steering, queueing and idle lines as they were', () => {
-    expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true).teach).toBe('⌥↩︎ to queue it for after this turn instead')
-    expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true).teach).toBe('⌘↩︎ to interrupt and send instead')
-    expect(composerWords({ status: 'waiting', steers: true, questionWaits: false, queued: 1 }).teach).toBe(
-      "Enter in the empty box stops the turn and sends what's queued",
-    )
-    expect(composerWords({ status: 'idle', steers: true, questionWaits: false }).teach).toBeUndefined()
+  it('keeps the steering, queueing and idle hints', () => {
+    expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true).hint).toMatch(/⌥↩︎ queues it for after the turn instead\.$/)
+    expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true).hint).toMatch(/⌘↩︎ interrupts and sends it now instead\.$/)
+    expect(composerWords({ status: 'idle', steers: true, questionWaits: false }).hint).toBe('Enter to send · Shift+Enter for a new line')
   })
 })

@@ -1,9 +1,7 @@
-// The message box: typing (with its draft kept), attachments, model and thinking pickers, and Send, Steer, Queue or Stop.
+// The message box: typing (with its draft kept), attachments, model and thinking pickers, Send, and Stop while a turn runs.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { DropdownMenu } from 'radix-ui'
-import { AnimatePresence, m } from 'motion/react'
 import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type Setup, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
-import { Button, Hint, MOTION, Select } from '../controls.tsx'
+import { Button, Hint, Select } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
@@ -18,9 +16,14 @@ import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } from './slash-skills.tsx'
 
 const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
-const QUEUE_HINT = 'Sends it when this turn ends'
-const STEER_HINT = 'Hands it to the running turn, which reads it at its next step'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
+/**
+ * Stop's hint while the turn runs: where interrupt-and-send went once the ⋯ beside Stop was dropped, and, with something
+ * queued and the box empty, that Enter sends what's queued now.
+ */
+export const stopHint = (mac?: boolean, queuedNow = false) =>
+  `Stops the turn. ${formatBinding('Mod+Enter', mac)} in the message box stops it and sends what you typed.` +
+  (queuedNow ? ` Enter in the empty box stops it and sends what's queued.` : '')
 const MODEL_HINT = 'Model'
 const THINKING_HINT = 'Thinking level'
 
@@ -33,36 +36,36 @@ const WAITING_ON: Record<ChatStatus, string> = {
 
 export type ComposerWords = {
   placeholder: string
-  /** The button that does what Enter does. */
-  button: 'Send' | 'Steer' | 'Queue'
-  /** One faint line above the box teaching the other key, shown only while a turn runs. */
-  teach?: string
+  /** Send's hover hint: what Send (and Enter) does now, and the other key. Send itself never changes. */
+  hint: string
 }
 
 /**
- * What Enter does in each state, said the same way by the placeholder, the button and the teaching line. A steering
- * engine takes a message into a running or waiting turn; while stopping, or on one that can't steer, it's queued.
+ * What Enter and Send do in each state, said the same way by the placeholder and Send's hint. A steering engine takes
+ * a message into a running or waiting turn; while stopping, or on one that can't steer, it's queued. The box never
+ * grows a button or a line of text for this: Send stays Send, and its hint explains.
  */
 export function composerWords(
-  { status, steers, questionWaits, queued = 0, typed = false }: { status: ChatStatus; steers: boolean; questionWaits: boolean; queued?: number; typed?: boolean },
+  { status, steers, questionWaits }: { status: ChatStatus; steers: boolean; questionWaits: boolean },
   mac?: boolean,
 ): ComposerWords {
-  if (status === 'idle') return { placeholder: WAITING_ON.idle, button: 'Send' }
+  if (status === 'idle') return { placeholder: WAITING_ON.idle, hint: SEND_HINT }
   const waitingOn = questionWaits ? 'Waiting for your answer…' : WAITING_ON[status]
-  if (status === 'stopping') return { placeholder: `${waitingOn} Enter queues it for the next turn`, button: 'Queue' }
-  const interrupt = formatBinding('Mod+Enter', mac)
-  const cardWaits = steers && (questionWaits || status === 'waiting')
-  const teach =
-    !typed && queued > 0
-      ? `Enter in the empty box stops the turn and sends what's queued`
-      : cardWaits
-        ? `The turn is paused until you answer the ${questionWaits ? 'question' : 'card'} above`
-        : steers
-        ? `${formatBinding('Alt+Enter', mac)} to queue it for after this turn instead`
-        : `${interrupt} to interrupt and send instead`
-  return steers
-    ? { placeholder: `${waitingOn} Enter steers it in at the next step`, button: 'Steer', teach }
-    : { placeholder: `${waitingOn} Enter queues it for after this turn`, button: 'Queue', teach }
+  if (status === 'stopping') return { placeholder: `${waitingOn} Enter queues it for the next turn`, hint: 'Queues it for the next turn' }
+  if (!steers) {
+    return {
+      placeholder: `${waitingOn} Enter queues it for after this turn`,
+      hint: `Sends it when this turn ends. ${formatBinding('Mod+Enter', mac)} interrupts and sends it now instead.`,
+    }
+  }
+  const cardWaits = questionWaits || status === 'waiting'
+  const steer = cardWaits
+    ? `Steers it into the turn, which is paused until you answer the ${questionWaits ? 'question' : 'card'} above.`
+    : 'Steers it into the running turn at its next step.'
+  return {
+    placeholder: `${waitingOn} Enter steers it in at the next step`,
+    hint: `${steer} ${formatBinding('Alt+Enter', mac)} queues it for after the turn instead.`,
+  }
 }
 
 /** The placeholder for a narrow box: what Enter does, without when. */
@@ -154,31 +157,22 @@ export function Composer(props: ComposerProps) {
   const working = busy && !archived && !text
   const canAttach = canSend || canQueue
   const hasContent = text.trim() !== '' || pending.length > 0
-  const words = composerWords({ status: chat.status, steers, questionWaits, queued: chat.queue.length, typed: hasContent })
+  const words = composerWords({ status: chat.status, steers, questionWaits })
   const placeholder = words.placeholder
-  const teach = archived ? undefined : words.teach
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
   const submit = (steer = false) => {
     if (!props.submit(text, steer)) return
     setTyped('')
     saveDraft(chat.id, '')
   }
+  // Nothing to send (an empty or all-whitespace box, no files, nothing queued): ⌘Enter does nothing, so it never stops a turn.
   const interruptAndSend = () => {
-    if (!canQueue) return
+    if (!canInterruptAndSend) return
     submit()
     props.interrupt()
   }
   return (
     <div data-composer className="mx-auto max-w-column">
-      <AnimatePresence initial={false}>
-        {teach && (
-          <Hint key="teach" text={teach} whenCut>
-            <m.p {...MOTION.collapse} className="truncate px-12 text-sm text-faint" data-composer-teach>
-              <span className="block pb-4">{teach}</span>
-            </m.p>
-          </Hint>
-        )}
-      </AnimatePresence>
       {props.send && <ProfileNotice chat={chat} send={props.send} />}
       <div
         className={`@container rounded-lg border transition-[border-color,box-shadow] has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-panel shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
@@ -285,7 +279,7 @@ export function Composer(props: ComposerProps) {
             />
           </span>
           <span
-            className={`ml-auto flex min-w-0 grow items-center justify-end gap-6 ${busy && hasContent ? 'basis-280' : 'basis-200'}`}
+            className={`ml-auto flex min-w-0 grow items-center justify-end gap-6 ${busy ? 'basis-280' : 'basis-200'}`}
           >
             {menu.value && (
               <Select
@@ -330,104 +324,36 @@ export function Composer(props: ComposerProps) {
             {props.toggles && props.send && (
               <ModePicker modes={props.toggles} chatId={chat.id} disabled={!connected || archived} send={props.send} />
             )}
-            {busy ? (
-              <>
-                {hasContent && (
-                  <Hint text={words.button === 'Steer' ? STEER_HINT : QUEUE_HINT}>
-                    <Button size="small" className="shrink-0" disabled={!canQueue} onClick={() => submit(words.button === 'Steer')}>
-                      {words.button}
-                    </Button>
-                  </Hint>
-                )}
-                <SendMenu
-                  disabledReason={
-                    chat.status === 'stopping'
-                      ? 'The turn is already stopping'
-                      : canInterruptAndSend
-                        ? undefined
-                        : 'Type a message first'
-                  }
-                  disabled={!canQueue}
-                  interruptAndSend={interruptAndSend}
-                />
-                <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
-                  <Button
-                    variant="danger"
-                    className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
-                    disabled={!connected}
-                    onClick={stop}
-                  >
-                    {chat.status === 'stopping' ? 'Stopping…' : 'Stop'}
-                  </Button>
-                </Hint>
-              </>
-            ) : (
-              <Hint text={SEND_HINT}>
-                <span className="flex shrink-0">
-                  <Button
-                    variant="primary"
-                    className="disabled:pointer-events-none"
-                    disabled={!canSend || !hasContent}
-                    onClick={() => submit()}
-                  >
-                    Send
-                  </Button>
-                </span>
+            {/* While a turn runs, Stop joins Send; typing never adds, removes or relabels a button (Send's hint says what it does). */}
+            {busy && (
+              <Hint text={chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(undefined, !hasContent && chat.queue.length > 0)}>
+                <Button
+                  variant="danger"
+                  className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
+                  disabled={!connected}
+                  onClick={stop}
+                >
+                  {chat.status === 'stopping' ? 'Stopping…' : 'Stop'}
+                </Button>
               </Hint>
             )}
+            {/* Send does what Enter does: sends when idle, steers or queues while a turn runs. */}
+            <Hint text={words.hint}>
+              <span className="flex shrink-0">
+                <Button
+                  variant="primary"
+                  className="disabled:pointer-events-none"
+                  disabled={!(busy ? canQueue : canSend) || !hasContent}
+                  onClick={() => submit(busy && steers)}
+                >
+                  Send
+                </Button>
+              </span>
+            </Hint>
           </span>
         </div>
       </div>
     </div>
-  )
-}
-
-type SendMenuProps = { disabled: boolean; disabledReason?: string; interruptAndSend: () => void }
-
-/** The ⋯ beside Stop: Interrupt and send, with its keys, so it can be found without hovering. */
-function SendMenu({ disabled, disabledReason, interruptAndSend }: SendMenuProps) {
-  return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text="More ways to send">
-        <DropdownMenu.Trigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="grid shrink-0 place-items-center data-[state=open]:bg-raised data-[state=open]:text-text"
-            aria-label="More ways to send"
-            disabled={disabled}
-            data-send-menu
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <circle cx="3.5" cy="8" r="1.25" />
-              <circle cx="8" cy="8" r="1.25" />
-              <circle cx="12.5" cy="8" r="1.25" />
-            </svg>
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" side="top" sideOffset={4}>
-          <m.div
-            className="z-20 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            <Hint text={disabledReason} side="left">
-              <DropdownMenu.Item
-                disabled={!!disabledReason}
-                onSelect={interruptAndSend}
-                className="flex h-26 items-center gap-16 rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised"
-              >
-                <span className="flex-1">Interrupt and send</span>
-                <kbd className="font-sans text-faint">{formatBinding('Mod+Enter')}</kbd>
-              </DropdownMenu.Item>
-            </Hint>
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
   )
 }
 
