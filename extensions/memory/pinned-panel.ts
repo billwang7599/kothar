@@ -1,5 +1,6 @@
-// The Pinned section of the Context tab (an ExtensionPanel with placement 'context'), right after AGENTS.md: each line
-// with who pinned it and a link to its message, and for the picked one Edit, Unpin and Move to instructions.
+// The Pinned section of the Context tab (an ExtensionPanel with placement 'context'), right after AGENTS.md: the
+// messages the user pinned as a row of their numbers, each opening its message, then the rules the agent pinned as text.
+// Clicking a rule unfolds it in place, as the tab's own items do, with Edit, Unpin and Move to instructions under it.
 import type { ChatDetail, ExtensionAction, ExtensionContext, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import {
   agentLines,
@@ -7,7 +8,6 @@ import {
   dismiss,
   isUserPin,
   messageEntries,
-  messagePin,
   PINNED_MAX_CHARS,
   pinnedChars,
   readLines,
@@ -26,7 +26,7 @@ export type PinnedPanelDeps = {
   changed(chatId: string): void
 }
 
-// A pinned message's first line that has text, with … when more follows.
+// A pinned message's first line that has text, with … when more follows: its number's hover hint.
 export function firstLine(text: string): string {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
   return lines.length > 1 ? `${lines[0]} …` : (lines[0] ?? '')
@@ -47,39 +47,99 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
     const lines = readLines(storage)
     const on = deps.isOn(context, chat)
     const state = stateOf(chat.id)
-    if (state.picked !== undefined && state.picked >= lines.length) Object.assign(state, { picked: undefined, editing: false })
+    // Only a rule can be picked: a message is opened, not edited here.
+    const pickedLine = state.picked !== undefined ? lines[state.picked] : undefined
+    if (state.picked !== undefined && (!pickedLine || isUserPin(pickedLine))) Object.assign(state, { picked: undefined, editing: false })
     const parent = chat.worker ? deps.parentLines(context, chat) : []
-    const items: ExtensionListItem[] = lines.map((line, i) => {
-      const source = isUserPin(line) ? line.from[0] : line.from.at(-1)
-      const user = isUserPin(line)
+    const numbered = lines.map((line, i) => ({ line, i }))
+    const messages = numbered.filter(({ line }) => isUserPin(line) && line.from[0] !== undefined)
+    const rules = numbered.filter(({ line }) => !isUserPin(line))
+    const ruleItem = ({ line, i }: { line: PinnedLine; i: number }): ExtensionListItem => {
+      const source = line.from.at(-1)
       return {
         key: `l${i}`,
-        // A pinned message can be long: its first line, cut to the row, with its number to open it whole. A rule is short
-        // and wraps.
-        label: user ? firstLine(line.text) : line.text,
-        wrap: !user,
-        badges: [user ? { text: 'You', hint: 'You pinned this message' } : { text: 'Agent', tone: 'muted', hint: 'The agent pinned this rule' }],
+        label: line.text,
+        wrap: true,
         selected: state.picked === i,
         action: { name: 'pinned-pick', value: state.picked === i ? null : i },
+        hint: state.picked === i ? 'Fold it away' : 'Edit, unpin, or move it to your instructions',
         ...(source !== undefined && {
-          button: {
-            label: `#${source}`,
-            action: { name: 'pinned-go', value: source },
-            hint: user ? 'Show the whole message in the chat' : 'Go to the message it came from',
-          },
+          button: { label: `#${source}`, action: { name: 'pinned-go', value: source }, hint: 'Go to the message it came from' },
         }),
       }
-    })
+    }
     const picked = state.picked !== undefined ? lines[state.picked] : undefined
     const space = chat.worker ? "this space's" : "this chat's"
     const over = pinnedChars(agentLines(lines)) > PINNED_MAX_CHARS
+    // The picked rule's controls go right under it: the list is cut in two there, so they never land below a long list.
+    const at = rules.findIndex(({ i }) => i === state.picked)
+    const before = at < 0 ? rules : rules.slice(0, at + 1)
+    const after = at < 0 ? [] : rules.slice(at + 1)
+    const controls: ExtensionView[] = !picked
+      ? []
+      : state.editing
+        ? [
+            {
+              type: 'form',
+              key: `pinned-edit-${state.picked}-${picked.text}`,
+              fields: [{ name: 'text', label: 'Rule', value: picked.text, rows: 2 }],
+              submit: { label: 'Save', action: 'pinned-save' },
+              cancel: { label: 'Cancel', action: { name: 'pinned-cancel' } },
+              ...(state.error && { error: state.error }),
+            },
+          ]
+        : [
+            {
+              type: 'row',
+              children: [
+                { type: 'button', label: 'Edit', action: { name: 'pinned-edit' } },
+                {
+                  type: 'button',
+                  label: 'Unpin',
+                  action: { name: 'pinned-delete' },
+                  hint: 'Sessions stop getting it, and the agent won’t pin it again.',
+                },
+                {
+                  type: 'menu',
+                  label: 'Move to instructions',
+                  items: [
+                    {
+                      label: `Move to ${space} AGENTS.md`,
+                      action: { name: 'pinned-move', value: 'chat' },
+                      disabled: !chat.keepsContext,
+                      ...(!chat.keepsContext && { hint: `${chat.name} keeps no AGENTS.md of its own` }),
+                    },
+                    { label: 'Move to the global AGENTS.md', action: { name: 'pinned-move', value: 'global' } },
+                  ],
+                },
+              ],
+            },
+          ]
+    const messageRow: ExtensionView[] = messages.length
+      ? [
+          {
+            type: 'row',
+            children: [
+              { type: 'text', text: 'Messages', small: true, tone: 'muted' },
+              ...messages.map(({ line }): ExtensionView => ({
+                type: 'button',
+                label: `#${line.from[0]}`,
+                variant: 'ghost',
+                action: { name: 'pinned-go', value: line.from[0]! },
+                hint: firstLine(line.text) || 'Open the message',
+              })),
+            ],
+          },
+        ]
+      : []
     return {
       type: 'section',
       title: 'Pinned',
       hint:
         'What every session of this chat gets, right after your AGENTS.md, so it lasts after old messages are ' +
-        'summarized: messages you pin (the pin beside a message’s Copy), and rules the agent pins itself, such as ' +
-        '"always run the tests". A long message is cut short here; its number opens it whole.',
+        'summarized. Messages you pin (the pin beside a message’s Copy) show by number: click one to read it, and ' +
+        'unpin it from the message. Rules the agent pins itself, such as "always run the tests", show as text: click ' +
+        'one to edit, unpin or move it.',
       // A count only when there's something to count: an empty list says so in words below.
       badges: !on ? [{ text: 'Off', tone: 'muted' }] : lines.length ? [{ text: `${lines.length}`, hint: 'Pinned' }] : [],
       buttons: [
@@ -96,51 +156,14 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         ...(parent.length
           ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `Also gets ${parent.length} pinned from its lead’s chat.` }]
           : []),
-        lines.length
-          ? { type: 'list', label: 'Pinned', items }
-          : { type: 'text', small: true, tone: 'muted', text: 'Nothing pinned. Pin a message, or give a rule like “always run the tests”.' },
+        ...(lines.length
+          ? []
+          : [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Nothing pinned. Pin a message, or give a rule like “always run the tests”.' }]),
+        ...messageRow,
+        ...(before.length ? [{ type: 'list' as const, label: 'Pinned rules', items: before.map(ruleItem) }] : []),
+        ...controls,
+        ...(after.length ? [{ type: 'list' as const, label: 'More pinned rules', items: after.map(ruleItem) }] : []),
         ...(over ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: 'Over the size limit: folding the agent’s similar rules together.' }] : []),
-        ...(picked && state.editing
-          ? [
-              {
-                type: 'form' as const,
-                key: `pinned-edit-${state.picked}-${picked.text}`,
-                fields: [{ name: 'text', label: isUserPin(picked) ? 'Pinned message' : 'Rule', value: picked.text, rows: isUserPin(picked) ? 4 : 2 }],
-                submit: { label: 'Save', action: 'pinned-save' },
-                cancel: { label: 'Cancel', action: { name: 'pinned-cancel' } },
-                ...(state.error && { error: state.error }),
-              },
-            ]
-          : []),
-        ...(picked && !state.editing
-          ? [
-              {
-                type: 'row' as const,
-                children: [
-                  { type: 'button' as const, label: 'Edit', action: { name: 'pinned-edit' } },
-                  {
-                    type: 'button' as const,
-                    label: 'Unpin',
-                    action: { name: 'pinned-delete' },
-                    hint: isUserPin(picked) ? 'Sessions stop getting this message.' : 'Sessions stop getting it, and the agent won’t pin it again.',
-                  },
-                  {
-                    type: 'menu' as const,
-                    label: 'Move to instructions',
-                    items: [
-                      {
-                        label: `Move to ${space} AGENTS.md`,
-                        action: { name: 'pinned-move', value: 'chat' },
-                        disabled: !chat.keepsContext,
-                        ...(!chat.keepsContext && { hint: `${chat.name} keeps no AGENTS.md of its own` }),
-                      },
-                      { label: 'Move to the global AGENTS.md', action: { name: 'pinned-move', value: 'global' } },
-                    ],
-                  },
-                ],
-              },
-            ]
-          : []),
       ],
     }
   }
@@ -158,9 +181,12 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
       deps.changed(chat.id)
     }
     switch (action.name) {
-      case 'pinned-pick':
-        Object.assign(state, { picked: typeof action.value === 'number' ? action.value : undefined, editing: false, error: undefined })
+      case 'pinned-pick': {
+        const i = typeof action.value === 'number' ? action.value : undefined
+        const line = i !== undefined ? lines[i] : undefined
+        Object.assign(state, { picked: line && !isUserPin(line) ? i : undefined, editing: false, error: undefined })
         break
+      }
       case 'pinned-go': {
         const id = Number(action.value)
         const entry = messageEntries(host.read(chat.id))[id]
@@ -177,29 +203,23 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         Object.assign(state, { editing: false, error: undefined })
         break
       case 'pinned-save': {
-        if (!picked) break
-        const value = (action.value as { text?: unknown } | null)?.text
-        // A pinned message stays the user's, and may be longer than a rule; a secret in it is taken out, not refused.
-        const line = isUserPin(picked)
-          ? typeof value === 'string' && picked.from[0] !== undefined
-            ? messagePin(value, picked.from[0])
-            : undefined
-          : cleanLine(value, picked.from, Number.MAX_SAFE_INTEGER)
+        if (!picked || isUserPin(picked)) break
+        const line = cleanLine((action.value as { text?: unknown } | null)?.text, picked.from, Number.MAX_SAFE_INTEGER)
         if (!line) throw new Error('Write the text, without secrets (keys, tokens or passwords).')
         // The old wording goes on the deleted list, so the background pass doesn't bring it back.
-        if (!isUserPin(picked) && line.text !== picked.text) dismiss(storage, picked.text)
+        if (line.text !== picked.text) dismiss(storage, picked.text)
         save(lines.map((l, i) => (i === state.picked ? line : l)))
         Object.assign(state, { editing: false, error: undefined })
         break
       }
       case 'pinned-delete':
-        if (!picked) break
-        if (!isUserPin(picked)) dismiss(storage, picked.text)
+        if (!picked || isUserPin(picked)) break
+        dismiss(storage, picked.text)
         save(lines.filter((_, i) => i !== state.picked))
         state.picked = undefined
         break
       case 'pinned-move':
-        if (!picked) break
+        if (!picked || isUserPin(picked)) break
         host.addInstruction(picked.text, action.value === 'chat' ? chat.id : undefined)
         // It's the user's now: out of Pinned, and not noted again.
         dismiss(storage, picked.text)

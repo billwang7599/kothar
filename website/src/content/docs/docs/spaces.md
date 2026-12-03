@@ -122,8 +122,8 @@ for every chat in **Settings → Appearance**. Every message gets the items that
 3. Its **folders**. Each folder's own `AGENTS.md` is read in.
 4. Its **files**. Text files are pasted in full; other files go by path.
 
-Right under `AGENTS.md`, the Context tab has **Pinned**: messages you pin (the pin beside a message's **Copy**) and the
-standing rules the agent pins from the chat, such as "always run the tests". Every message gets it right after the
+Right under `AGENTS.md`, the Context tab has **Pinned**: the numbers of messages you pin (the pin beside a message's
+**Copy**), and the standing rules the agent pins from the chat, such as "always run the tests". Every message gets it right after the
 space's own `AGENTS.md`, so your instructions come first; see [Pinned](/docs/memory/#pinned). To make a pinned rule
 part of your instructions, click it and use **Move to instructions**.
 
