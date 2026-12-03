@@ -53,8 +53,9 @@ describe('Plan editing', () => {
     await until(() => t.stored(id)?.goal === EDITED.goal)
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting' }, { text: 'Draw the switch' }] })
     expect(t.chatOf(id).status).toBe('waiting')
-    expect(t.chatOf(id).waits?.[0]?.text).toContain(EDITED.goal)
-    expect(t.chatOf(id).waits?.[0]?.text).toContain('2 steps')
+    // The bar only says a plan waits; the edits show on the card.
+    expect(t.chatOf(id).waits?.map((w) => w.text)).toEqual(['Plan ready'])
+    expect(textOf(await t.card(id))).toContain(EDITED.goal)
     expect(t.sessions.length).toBe(before)
     expect(JSON.stringify(await t.panel(id))).not.toContain('"type":"form"')
 

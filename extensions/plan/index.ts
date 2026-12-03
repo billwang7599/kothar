@@ -304,9 +304,10 @@ const planOn = (host: ExtensionHost, chatId: string) => {
 // Chats with a space to plan changes in, that the user types in: not one that keeps no context (Home), not workers.
 const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.keepsContext && !chat.worker
 
-// The amber bar: what waits, and where. Its choices are on the plan's card in the chat, so they show once.
-const waitText = (plan: Plan) =>
-  `Plan ready: ${titleOf(plan.goal, 90)} (${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}). Approve it on its card in the chat.`
+// The amber bar: just that a plan waits. The plan and its choices are on its card in the chat, so they show once, and
+// the bar's one button scrolls up to it.
+export const WAIT_TEXT = 'Plan ready'
+export const SHOW_PLAN = { id: 'show', label: 'Show plan', primary: true, hint: 'Scroll up to the plan in the chat, where you approve, edit or cancel it' }
 
 // The card's note in the chat's log, for scrolling to it.
 const cardEntry = (host: ExtensionHost, chatId: string, key: string) => {
@@ -337,16 +338,13 @@ export function createPlanExtension(): Extension {
   const handedIn = new Set<string>()
   // Chats whose Plan tab shows the edit form. A waiting plan's bar stays up meanwhile, so the agent keeps waiting.
   const editing = new Set<string>()
-  // Chats held after their turn by the plan's bar, so a saved edit can redraw the bar.
-  const held = new Set<string>()
   // Chats whose Plan tab is choosing which steps to approve: the indexes of the steps it would send back.
   const choosing = new Map<string, Set<number>>()
 
-  const showWait = (host: ExtensionHost, chatId: string, plan: Plan) => {
-    held.add(chatId)
+  const showWait = (host: ExtensionHost, chatId: string) => {
     host.wait(chatId, {
-      text: waitText(plan),
-      buttons: [{ id: 'show', label: 'Show plan', primary: true, hint: 'Scroll to the plan in the chat, with its Approve' }],
+      text: WAIT_TEXT,
+      buttons: [SHOW_PLAN],
     })
   }
 
@@ -768,7 +766,6 @@ export function createPlanExtension(): Extension {
       if ('error' in next) throw Object.assign(new Error(next.error), { field: next.field })
       plans.write(next)
       editing.delete(owner)
-      if (next.status === 'proposed' && held.has(owner)) showWait(host, owner, next)
       return host.refresh(owner)
     }
   }
@@ -946,7 +943,7 @@ export function createPlanExtension(): Extension {
       const plan = store(host, chatId).read()
       if (!plan || plan.status !== 'proposed' || turn.errorKind === 'interrupted') return
       // Synchronously, so the chat is held after its turn until the user answers.
-      showWait(host, chatId, plan)
+      showWait(host, chatId)
     },
 
     onWaitAction(chat, answer, { host }) {
@@ -955,7 +952,7 @@ export function createPlanExtension(): Extension {
         host.endWait(chat.id)
         return
       }
-      if (answer.button !== 'show') return
+      if (answer.button !== SHOW_PLAN.id) return
       // The bar's one button: to the plan's card, where its choices are.
       const plan = store(host, chat.id).read()
       const entry = plan && cardEntry(host, chat.id, plan.createdAt)
@@ -981,23 +978,17 @@ export function createPlanExtension(): Extension {
       },
     ],
 
-    onStatusChanged(chat, status) {
-      if (status === 'idle') held.delete(chat.id)
-    },
-
     onChatRemoved(chat) {
       // Its chat storage (plan.json) went with the chat's folder; only memory is left to forget.
       handedIn.delete(chat.id)
       editing.delete(chat.id)
       choosing.delete(chat.id)
-      held.delete(chat.id)
     },
 
     onStop() {
       handedIn.clear()
       editing.clear()
       choosing.clear()
-      held.clear()
     },
   }
   return extension

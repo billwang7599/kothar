@@ -139,7 +139,7 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
   const submit = (input: Record<string, unknown> = PLAN): Agent => (chatId, h) => h.callTool(chatId, 'submit_plan', input)
   return {
     core, garage, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, answerBar, card, cardKey, cardAction,
-    panel, panelAction,
+    panel, panelAction, replies,
     resolved, stored, submit, sessions, extension, host: () => host!,
     // An agent for the next session the test doesn't send itself (an approval's continuation, a worker's turn).
     queueAgent: (agent: Agent) => void agents.push(agent),
