@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Extension, ExtensionView } from '@kothar/extension-api'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
-import plan, { APPROVED_PROMPT, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
+import plan, { APPROVED_PROMPT, CARD, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
 import { type Agent, PLAN, TRIES, buttonsOf, start, textOf } from './plan-test-kit.ts'
 
 describe('Plan', () => {
@@ -73,8 +73,8 @@ describe('Plan', () => {
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
     const [wait] = t.chatOf(id).waits!
-    expect(wait!.text).toContain('Add a dark mode switch to Settings')
-    expect(wait!.text).not.toContain('Plan tab')
+    // The bar is short: the goal, the steps and the choices are on the card.
+    expect(wait!.text).toBe('Plan ready')
     // The bar's one button goes to the card; the choices show once, on the card.
     expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes])).toEqual([['show', 'Show plan', true, false]])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
@@ -86,8 +86,12 @@ describe('Plan', () => {
     const last = (card as { children: ExtensionView[] }).children.at(-1)!
     expect(buttonsOf(last)).toEqual(['Approve', 'Edit', 'Choose steps', 'Cancel'])
     expect(JSON.stringify(last)).toContain('Cancel this plan?')
-    // Show plan keeps the plan waiting.
+    // Show plan opens the chat at the card's note in the log (the UI loads older history back to it and highlights
+    // it), and keeps the plan waiting.
+    const entry = t.chatOf(id).entries.findLastIndex((e) => e.type === 'extension.note' && e.view?.id === CARD)
+    const before = t.replies.length
     t.answerBar(id, 'show')
+    expect(t.replies.slice(before)).toContainEqual(expect.objectContaining({ type: 'extension.chat.open', chatId: id, extension: 'plan', entry }))
     expect(t.chatOf(id).status).toBe('waiting')
   })
 

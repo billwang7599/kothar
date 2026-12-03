@@ -65,8 +65,8 @@ export type Permission = {
   buttons?: { allow: string; deny: string; danger?: boolean }
 }
 
-// entry: where a message (the user's, a report or a reply) is in the chat's log, for extensions' message actions and
-// jumps to it; absent when the view can't tell.
+// entry: where a message (the user's, a report or a reply) or a note is in the chat's log, for extensions' message
+// actions and jumps to it; absent when the view can't tell.
 export type Item =
   | { kind: 'user'; text: string; attachments?: Attachment[]; midTurn?: true; entry?: number }
   // from: an extension's report of its own background work (such as a research run), not a worker's.
@@ -112,6 +112,8 @@ export type Item =
       // Says how the chat got past the error its turn ended with (a usage limit it switched around): drawn in that
       // error's place, which then doesn't show, and kept in view when the turn's steps fold.
       replacesError?: true
+      // Where it is in the log, so a jump to it (host.openChat with its entry, such as Plan's Show plan) lands on it.
+      entry?: number
     }
 
 // Thinking as it streams in: never logged, but kept with the entries so items can be rebuilt from them.
@@ -396,6 +398,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           ...(card && { card }),
           ...(extension && view && { extension, view }),
           ...(replacesError && { replacesError }),
+          ...at,
         },
       ]
     }

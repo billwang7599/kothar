@@ -6,9 +6,10 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ChatDetail, ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage } from '@kothar/core/shared'
-import { CARD, PLAN_FILE, createPlanExtension } from '../../../extensions/plan/index.ts'
+import { CARD, PLAN_FILE, SHOW_PLAN, WAIT_TEXT, createPlanExtension } from '../../../extensions/plan/index.ts'
+import { Waits } from './chat/above-composer.tsx'
 import { NoteView } from './chat/note-view.tsx'
-import { noteViewKey } from './state.ts'
+import { noteViewKey, type ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -88,4 +89,22 @@ test('an approved plan’s card keeps its status and steps, without the choices'
   expect(container.textContent).toContain('Draw the switch')
   expect(button('Approve')).toBeUndefined()
   expect(button('Open plan')).toBeDefined()
+})
+
+test('the bar above the message box only says Plan ready, with one Show plan button that goes to the card', () => {
+  const sent: ClientMessage[] = []
+  const chat = { id: 'c', name: 'Space' } as ChatView
+  act(() =>
+    root.render(
+      <Tooltip.Provider delayDuration={0}>
+        <Waits chat={chat} waits={[{ chat, wait: { extension: 'plan', text: WAIT_TEXT, buttons: [SHOW_PLAN] } }]} connected send={(m) => sent.push(m)} />
+      </Tooltip.Provider>,
+    ),
+  )
+  const bar = container.querySelector('[aria-label="Waiting for you"] li')!
+  expect(bar.querySelector('span')!.textContent).toBe('Plan ready')
+  expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Show plan'])
+  expect(bar.textContent).not.toMatch(/Approve|Cancel|step/)
+  act(() => button('Show plan')!.click())
+  expect(sent).toEqual([{ type: 'extension.wait.answer', chatId: 'c', extension: 'plan', button: 'show' }])
 })
