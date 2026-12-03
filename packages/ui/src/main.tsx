@@ -686,6 +686,7 @@ function App() {
             send={send}
             openSettings={openSettingsLink}
             newSpace={newSpace}
+            importProjects={importProjects}
           />
           <MarketplaceDialog
             open={marketplace}
