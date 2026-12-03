@@ -879,12 +879,15 @@ export type UserSetup = {
 // did and each it left out.
 export type SetupImported = { spaces: string[]; done: string[]; skipped: string[] }
 
-// What Import from your setup offers beyond projects, joined across engines: each with the engine ids it came from.
+// What Import from your setup offers beyond projects, joined across engines: each with the engine ids it came from, or
+// the name of an app an extension found it in (Extension.findSetup: "Cursor"). projectServers: the files the projects
+// being imported may keep servers in, each with its app, read on Import only if the user ticks it.
 export type DetectedSetup = {
   servers: (SetupServer & { engines: string[] })[]
   skills: (SetupSkills & { engines: string[] })[]
   instructions: (SetupInstructions & { engines: string[] })[]
   commands: (SetupImportCommand & { engines: string[] })[]
+  projectServers?: { source: string; file: string }[]
 }
 
 // A folder Import projects suggests making a space of: one the engines worked in lately, not already a space.
@@ -1074,6 +1077,8 @@ export type ClientMessage =
       instructions: string[]
       commands?: SetupImportCommand[]
       projectCommands?: boolean
+      // Also the servers each imported folder keeps for an app (DetectedSetup.projectServers), read on Import.
+      projectServers?: boolean
     }
   // Unlink another app's instruction file that Import linked for every chat.
   | { type: 'instructions.unlink'; path: string }

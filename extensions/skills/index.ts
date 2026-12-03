@@ -1,4 +1,5 @@
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type LinkedFolder, type ShadowedSkill, type Skill } from './library.ts'
@@ -66,6 +67,15 @@ export function sourceBadge(source: string) {
 }
 
 const looksBinary = (data: Buffer) => data.subarray(0, 8000).includes(0)
+
+/** How many skills a folder holds (subfolders with a SKILL.md), 0 when it's missing. */
+export function skillCount(dir: string): number {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => (entry.isDirectory() || entry.isSymbolicLink()) && existsSync(join(dir, entry.name, 'SKILL.md'))).length
+  } catch {
+    return 0
+  }
+}
 
 /** A skill's whole SKILL.md instructions, to edit, or undefined if unreadable. */
 function fullBody(dir: string): string | undefined {
@@ -590,6 +600,13 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     description:
       'Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a SKILL.md). Agents on every engine see a one-line list and read a skill when a task fits it.',
     enabledByDefault: true,
+    // Import from your setup: Cursor's own skills folder (no engine reads Cursor's files), unless it's linked already.
+    findSetup(context) {
+      const dir = join(homeOf(context.host), '.cursor', 'skills')
+      const count = skillCount(dir)
+      if (!count || libraryOf(context.host).links().includes(dir)) return undefined
+      return { source: 'Cursor', skills: [{ path: dir, count }] }
+    },
     // Import from your setup: each picked skills folder linked, read live as the Skills tab's Link does.
     importSetup(picked, context) {
       const library = libraryOf(context.host)

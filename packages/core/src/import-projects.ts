@@ -10,6 +10,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import type { SetupFound } from '@kothar/extension-api'
 import type { Adapter, DetectedSetup, Machine, RecentFolder, SuggestedFolder, UserSetup } from './shared.ts'
 import { joinSetups } from './setup-detect.ts'
 import { within } from './util.ts'
@@ -29,6 +30,8 @@ export type ImportProjectsDeps = {
   spaceFolders: () => string[]
   // Temporary folders, never suggested (tests pass their own); by default the OS's.
   temporary?: string[]
+  // What extensions that are on find in apps that aren't engines (Extension.findSetup), each a call that may fail.
+  found?: () => (() => SetupFound | undefined | Promise<SetupFound | undefined>)[]
 }
 
 /** Folders macOS guards with a prompt: looking inside one from a list would ask the user, so suggestions don't. */
@@ -54,15 +57,36 @@ export function openImportProjects(deps: ImportProjectsDeps) {
     }
   }
 
-  /** What Import from your setup offers: the projects, newest first, and the engines' MCP servers, skills and instructions. */
+  // What one extension found, or nothing if it fails or is slow.
+  const foundOf = async (find: () => SetupFound | undefined | Promise<SetupFound | undefined>): Promise<SetupFound | undefined> => {
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ENGINE_TIMEOUT_MS)))
+    try {
+      return await Promise.race([Promise.resolve().then(find).catch(() => undefined), late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /**
+   * What Import from your setup offers: the projects, newest first, and the MCP servers, skills and instructions of the
+   * engines and of the apps extensions know (each listed under the app's name).
+   */
   const scan = async (): Promise<{ folders: SuggestedFolder[]; setup: DetectedSetup }> => {
     const adapters = deps.adapters()
-    const setups = await Promise.all(adapters.map(setupOf))
+    const [setups, found] = await Promise.all([Promise.all(adapters.map(setupOf)), Promise.all((deps.found?.() ?? []).map(foundOf))])
+    const apps = found.filter((one): one is SetupFound => !!one?.source)
+    const sources = [...adapters.map(({ id }) => ({ id })), ...apps.map(({ source }) => ({ id: source }))]
+    const extra: UserSetup[] = apps.map((app) => ({
+      mcpServers: (app.mcpServers ?? []).map((server) => ({ ...server, app: server.app ?? app.source })),
+      skills: app.skills ?? [],
+    }))
     const [folders, setup] = await Promise.all([
       foldersOf(adapters, setups.map((one) => one.recentFolders ?? [])),
-      joinSetups(adapters, setups, { machine: deps.machine, home: deps.home, prompted: promptedFolders(deps.home, platform) }),
+      joinSetups(sources, [...setups, ...extra], { machine: deps.machine, home: deps.home, prompted: promptedFolders(deps.home, platform) }),
     ])
-    return { folders, setup }
+    const projectServers = apps.flatMap((app) => (app.projectServers ? [{ source: app.source, file: app.projectServers }] : []))
+    return { folders, setup: { ...setup, ...(projectServers.length && { projectServers }) } }
   }
 
   /** What Import projects offers, newest first. */

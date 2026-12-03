@@ -122,7 +122,7 @@ test('importing sends the picked folders in one setup.import, then shows what it
   click(box('notes'))
   click(box('site'))
   click(button('Import selected')!)
-  expect(lastImport(sent)).toEqual({ type: 'setup.import', folders: ['/code/app', '/code/notes'], servers: [], skills: [], instructions: [], commands: [], projectCommands: false })
+  expect(lastImport(sent)).toEqual({ type: 'setup.import', folders: ['/code/app', '/code/notes'], servers: [], skills: [], instructions: [], commands: [], projectCommands: false, projectServers: false })
   expect(dialog()!.textContent).toContain('Importing…')
   act(() => receiveImported({ type: 'setup.imported', spaces: ['s1', 's2'], done: ['Made 2 spaces'], skipped: ['x: already linked'] }))
   expect(dialog()!.textContent).toContain('Made 2 spaces')
@@ -161,6 +161,7 @@ test('MCP servers, skills and instructions show in their own groups, all picked,
     instructions: ['/Users/me/.claude/CLAUDE.md'],
     commands: [],
     projectCommands: false,
+    projectServers: false,
   })
 })
 
@@ -329,4 +330,38 @@ test('Claude Code’s commands are a Commands group, unticked, with an opt-in fo
   click(button('Import selected')!)
   const { engines: _, ...picked } = command
   expect(lastImport(sent)).toMatchObject({ commands: [picked], projectCommands: true })
+})
+
+test('Cursor’s servers show under its name, with an unticked opt-in for the imported projects’ own', () => {
+  const { sent } = open()
+  const server = { name: 'linear', file: '/Users/me/.cursor/mcp.json', app: 'Cursor', transport: 'sse' as const, url: 'https://mcp.linear.app/sse', engines: ['Cursor'] }
+  act(() =>
+    receiveSuggestions({
+      type: 'projects.suggested',
+      folders: FOLDERS,
+      setup: { ...EMPTY_SETUP, servers: [server], skills: [{ path: '/Users/me/.cursor/skills', count: 2, engines: ['Cursor'] }], projectServers: [{ source: 'Cursor', file: '.cursor/mcp.json' }] },
+    }),
+  )
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers', 'Skills'])
+  const servers = dialog()!.querySelector('section[aria-label="MCP servers"]')!
+  expect(servers.textContent).toContain('Cursor')
+  expect(servers.textContent).toContain('.cursor/mcp.json')
+  expect(dialog()!.querySelector('section[aria-label="Skills"]')!.textContent).toContain('Cursor')
+  expect(box('Servers in the projects you import').checked).toBe(false)
+  click(box('Servers in the projects you import'))
+  click(button('Import selected')!)
+  const { engines: _, ...picked } = server
+  expect(lastImport(sent)).toMatchObject({ servers: [picked], skills: ['/Users/me/.cursor/skills'], projectServers: true })
+})
+
+test('the projects’ Cursor servers alone still show the MCP servers group, and hide with no projects', () => {
+  open()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, projectServers: [{ source: 'Cursor', file: '.cursor/mcp.json' }] } }))
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'MCP servers'])
+  act(() => root.unmount())
+  resetSuggestions()
+  root = createRoot(container)
+  open()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: { ...EMPTY_SETUP, projectServers: [{ source: 'Cursor', file: '.cursor/mcp.json' }] } }))
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects'])
 })

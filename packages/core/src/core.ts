@@ -1466,13 +1466,15 @@ function assembleCore(options: {
     })
   }
 
-  // Import projects: where the engines worked lately, offered as new spaces.
+  // Import projects: where the engines worked lately, offered as new spaces, and what the engines and the apps extensions
+  // know (Extension.findSetup) have set up.
   const importProjects = openImportProjects({
     adapters: () => adapters,
     machine,
     home,
     kothar: () => [garage, settings.workFolder],
     spaceFolders: () => [...chats.values()].filter((c) => !c.info.parentId && !c.info.worker).flatMap((c) => c.info.folders),
+    found: () => watchersOf('findSetup').map((extension) => () => extension.findSetup!(contextOf(extension))),
   })
 
   // Import from your setup: the picks applied in one go (import-setup.ts).

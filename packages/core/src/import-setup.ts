@@ -6,7 +6,8 @@ import { basename } from 'node:path'
 import type { SetupImport, SetupImportCommand, SetupImportResult } from '@kothar/extension-api'
 import type { ChatInfo, NewChat, SetupImported, SetupServer } from './shared.ts'
 
-// commands: slash commands to copy as skills; projectCommands: also those in each picked folder's own commands folder.
+// commands: slash commands to copy as skills; projectCommands: also those in each picked folder's own commands folder;
+// projectServers: also the servers each picked folder keeps for an app an extension knows (Extension.findSetup).
 export type SetupChoice = {
   folders: string[]
   servers: SetupServer[]
@@ -14,6 +15,7 @@ export type SetupChoice = {
   instructions: string[]
   commands: SetupImportCommand[]
   projectCommands: boolean
+  projectServers: boolean
 }
 
 export type ImportSetupDeps = {
@@ -47,6 +49,7 @@ export function checkChoice(raw: Record<string, unknown>): SetupChoice {
     instructions: strings(raw.instructions),
     commands,
     projectCommands: raw.projectCommands === true,
+    projectServers: raw.projectServers === true,
   }
 }
 
@@ -75,8 +78,13 @@ export function openImportSetup(deps: ImportSetupDeps) {
       const found = await deps.projectCommands(choice.folders).catch(() => [])
       commands.push(...found.filter((c) => !commands.some((picked) => picked.name === c.name)))
     }
-    const picked: SetupImport = { mcpServers: choice.servers.map(({ attention: _, ...server }) => server), skillFolders: choice.skills, commands }
-    if (picked.mcpServers.length || picked.skillFolders.length || picked.commands.length) {
+    const picked: SetupImport = {
+      mcpServers: choice.servers.map(({ attention: _, ...server }) => server),
+      skillFolders: choice.skills,
+      commands,
+      projectFolders: choice.projectServers ? choice.folders : [],
+    }
+    if (picked.mcpServers.length || picked.skillFolders.length || picked.commands.length || picked.projectFolders.length) {
       const importers = deps.importers()
       if (!importers.length) skipped.push('MCP servers and skills: turn on the MCP servers and Skills extensions in Settings first')
       for (const importer of importers) {

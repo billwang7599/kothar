@@ -1,5 +1,5 @@
-// Import from your setup: what the user's other agent apps already have, found by the engines' adapters (the core's
-// projects.suggested): project folders (each made a space of its own, named after its folder; git repos start
+// Import from your setup: what the user's other agent apps already have, found by the engines' adapters and by
+// extensions that know an app that isn't an engine, such as Cursor (the core's projects.suggested): project folders (each made a space of its own, named after its folder; git repos start
 // picked), MCP servers, skills folders and global instruction files, in one dialog of checkbox groups with one Import
 // selected button (the core's setup.import applies it all at once). Add folder… adds other projects: the desktop app's
 // picker (several at once), or a typed path in a browser. Folders in places macOS guards are only listed, never looked
@@ -178,6 +178,7 @@ const INSTRUCTIONS_HINT =
 const SERVERS_HINT = 'Copied into Kothar and turned on. Keys go in Kothar’s secrets file, readable only by you. Kothar never changes the other app’s files'
 const COMMANDS_HINT =
   'Copied into your Kothar skills, since a command is one file rather than a skill folder: later edits in Claude Code don’t follow. Agents on every engine can use them, and they show in the message box’s / menu. Where a command says $ARGUMENTS, the agent uses the details you give with your request'
+const PROJECT_SERVERS_HINT = 'Read from each imported project when you import, not before, so Kothar doesn’t look inside the folders now'
 const PROJECT_COMMANDS_HINT = 'Read from each imported project’s .claude/commands when you import, not before, so Kothar doesn’t look inside the folders now'
 export const PERMISSIONS_NOTE = 'Claude Code’s permission rules aren’t imported: Kothar starts on Always ask.'
 const PERMISSIONS_HINT =
@@ -242,6 +243,8 @@ export function useSetupPicks(setup: DetectedSetup | undefined) {
   // Commands start unpicked: their wording assumes Claude Code's tools, so the user opts in.
   const [commandKeys, setCommandKeys] = useState<Set<string>>(new Set())
   const [projectCommands, setProjectCommands] = useState(false)
+  // A project's own servers too (DetectedSetup.projectServers): read on Import, so the user opts in.
+  const [projectServers, setProjectServers] = useState(false)
   const toggleCommand = (name: string) =>
     setCommandKeys((was) => {
       const next = new Set(was)
@@ -257,8 +260,23 @@ export function useSetupPicks(setup: DetectedSetup | undefined) {
     setUnpicked(new Set())
     setCommandKeys(new Set())
     setProjectCommands(false)
+    setProjectServers(false)
   }
-  return { toggle, picked, servers, skills, instructions, commands, commandKeys, toggleCommand, projectCommands, setProjectCommands, reset }
+  return {
+    toggle,
+    picked,
+    servers,
+    skills,
+    instructions,
+    commands,
+    commandKeys,
+    toggleCommand,
+    projectCommands,
+    setProjectCommands,
+    projectServers,
+    setProjectServers,
+    reset,
+  }
 }
 
 type Props = {
@@ -317,6 +335,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       instructions: picks.instructions.map((s) => s.path),
       commands: picks.commands.map(({ engines: _, ...command }) => command),
       projectCommands: picks.projectCommands && projects.count > 0,
+      projectServers: picks.projectServers && projects.count > 0,
     })
   }
   const finish = () => {
@@ -325,6 +344,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     if (last) openChat?.(last)
   }
   const looking = folders === undefined && !projects.rows.length
+  const projectServers = projects.rows.length > 0 ? (setup?.projectServers ?? []) : []
   const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions, ...setup.commands].some((s) => s.engines.includes('claude-code'))
 
   return (
@@ -385,10 +405,10 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         </form>
                       )}
                     </Group>
-                    {!!setup?.servers.length && (
-                      <Group label="MCP servers" hint={SERVERS_HINT} count={setup.servers.length}>
+                    {(!!setup?.servers.length || !!projectServers.length) && (
+                      <Group label="MCP servers" hint={SERVERS_HINT} count={setup?.servers.length ?? 0}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="MCP servers">
-                          {setup.servers.map((server) => (
+                          {setup?.servers.map((server) => (
                             <CheckRow
                               key={serverKey(server)}
                               label={server.name}
@@ -409,6 +429,30 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               end={<span>{server.app ?? engineLabel(server.engines)}</span>}
                             />
                           ))}
+                          {projectServers.length > 0 && (
+                            <li>
+                              <label className={`flex items-center gap-10 rounded px-4 py-4 text-sm ${ROW_HOVER}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={picks.projectServers}
+                                  onChange={() => picks.setProjectServers(!picks.projectServers)}
+                                  aria-label="Servers in the projects you import"
+                                />
+                                <Hint text={PROJECT_SERVERS_HINT} align="start">
+                                  <span>
+                                    Also the servers in the projects you import{' '}
+                                    {projectServers.map((one, i) => (
+                                      <span key={one.file}>
+                                        {i > 0 && ', '}
+                                        <span className="font-mono text-xs text-muted">{one.file}</span>
+                                      </span>
+                                    ))}
+                                  </span>
+                                </Hint>
+                                <span className="ml-auto shrink-0 text-xs text-faint">{[...new Set(projectServers.map((one) => one.source))].join(', ')}</span>
+                              </label>
+                            </li>
+                          )}
                         </ul>
                       </Group>
                     )}
