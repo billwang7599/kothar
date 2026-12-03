@@ -212,11 +212,14 @@ test("an extension that's on but not set up says so and links to its page; a blo
   expect(line('Research').querySelector<HTMLButtonElement>('button[role="switch"]')!.disabled).toBe(true)
 })
 
-test('the Marketplace opens only once its switch is on', () => {
+test('with the switch off the step opens Skills and tools; on, the Marketplace', () => {
   const t = show({ engines: [ready], marketplace: false })
   const section = step('Marketplace')
   expect(section.textContent).toContain('Optional')
-  expect(button('Open the Marketplace…').disabled).toBe(true)
+  // Off, the same window opens as Skills and tools, named as ⌘⇧X names it; there's no Marketplace button to grey out.
+  expect(section.textContent).not.toContain('Open the Marketplace…')
+  click(button('Open Skills and tools…'))
+  expect(t.openMarketplace).toHaveBeenCalled()
   const toggle = section.querySelector<HTMLElement>('button[role="switch"][aria-label="Enable the Marketplace"]')!
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   click(toggle)

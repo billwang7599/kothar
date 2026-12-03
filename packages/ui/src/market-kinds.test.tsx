@@ -93,6 +93,7 @@ test('the kinds are All, Extensions, Tools, Themes and Skills, and All lists eve
   show({})
   expect(kindButtons().map((b) => b.textContent)).toEqual(['All', 'Extensions', 'Tools', 'Themes', 'Skills'])
   expect(options()).toEqual(['Pomodoro', 'GitHub', 'Linear', 'release-notes'])
+  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Tool')
   const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
   expect(search.placeholder).toBe('Search everything')
 })
@@ -100,8 +101,11 @@ test('the kinds are All, Extensions, Tools, Themes and Skills, and All lists eve
 test('Tools lists what MCP servers offers, labelled Tool, and Installed keeps the added ones', () => {
   show({})
   pickKind('Tools')
-  expect(options()).toEqual(['GitHub', 'Linear'])
-  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Tool')
+  // What the user has comes first, under Installed; the rest under Available.
+  expect(options()).toEqual(['Linear', 'GitHub'])
+  expect([...document.querySelectorAll('[data-market-group]')].map((g) => g.querySelector('[id^="market-group-"]')!.textContent)).toEqual(['Installed1', 'Available1'])
+  // The tab says what kind they are, so the rows don't; All does.
+  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).not.toContain('Tool')
   expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Official')
   expect(document.querySelector('[role="option"][aria-label="Linear"]')!.textContent).toContain('Installed')
 })
@@ -169,4 +173,65 @@ test('opening asks each extension with a tab for fresh rows', () => {
 test('the state keeps each pane by extension and row', () => {
   const state = reduce(initialState, { type: 'extension.marketView', extensionId: 'mcp', item: 'github', view: { type: 'empty', text: 'x' } })
   expect(state.marketViews['mcp:github']).toEqual({ view: { type: 'empty', text: 'x' }, error: undefined })
+})
+
+const withAdd = (items: NonNullable<ExtensionInfo['market']>['items']) =>
+  info({ ...skills(), market: { kind: 'skill', uninstall: true, items, add: { label: 'Add skill', item: '+add', hint: 'Write or import one' } } })
+const addButton = () => document.querySelector('[data-market-add]') as HTMLButtonElement | null
+
+test('the Skills tab has Add skill at the top, which opens the pane its extension draws; All has none', () => {
+  const sent = show({ extensions: [withAdd([{ id: 'tidy', name: 'tidy', installed: true }, { id: 'pdf', name: 'PDF', author: 'Anthropic' }])] })
+  expect(addButton()).toBeNull()
+  pickKind('Skills')
+  expect(addButton()!.textContent).toBe('+ Add skill')
+  expect(options()).toEqual(['tidy', 'PDF'])
+  expect(document.querySelector('input[aria-label="Search the marketplace"]')!.getAttribute('placeholder')).toBe('Search skills')
+  act(() => addButton()!.click())
+  expect(addButton()!.getAttribute('aria-pressed')).toBe('true')
+  expect(pane('Add skill')).not.toBeNull()
+  expect(document.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(0)
+  expect(sent).toContainEqual({ type: 'extension.market.view', extensionId: 'skills', item: '+add' })
+  // Picking a row leaves the Add pane.
+  pick('PDF')
+  expect(pane('Add skill')).toBeNull()
+  expect(addButton()!.getAttribute('aria-pressed')).toBe('false')
+})
+
+test('a skill saved from the Add pane is picked once its extension lists it', () => {
+  const state = { ...initialState, catalog: { entries: [] }, extensions: [withAdd([{ id: 'pdf', name: 'PDF' }])] }
+  const sent: ClientMessage[] = []
+  const draw = (extensions: ExtensionInfo[]) =>
+    render(
+      <MarketplaceDialog
+        open
+        startKind="skill"
+        close={() => {}}
+        market={{ ...state, marketFailures: {}, extensions, marketViews: { 'skills:+add': { view: { type: 'button', label: 'Save skill', action: { name: 'write' } } } } }}
+        connected
+        send={(m) => sent.push(m)}
+      />,
+    )
+  draw(state.extensions)
+  act(() => addButton()!.click())
+  const save = [...pane('Add skill').querySelectorAll('button')].find((b) => b.textContent === 'Save skill')!
+  act(() => save.click())
+  expect(sent).toContainEqual({ type: 'extension.market.action', extensionId: 'skills', item: '+add', action: { name: 'write' } })
+  draw([withAdd([{ id: 'tidy', name: 'tidy', installed: true }, { id: 'pdf', name: 'PDF' }])])
+  expect(pane('Add skill')).toBeNull()
+  expect(pane('tidy')).not.toBeNull()
+  expect(document.querySelector('[role="option"][aria-label="tidy"]')!.getAttribute('aria-selected')).toBe('true')
+})
+
+test('with nothing installed, Installed says how to add one; a search hides the empty group', () => {
+  show({ extensions: [withAdd([{ id: 'pdf', name: 'PDF' }])] })
+  pickKind('Skills')
+  const installed = document.querySelector('[data-market-group="installed"]')!
+  expect(installed.textContent).toBe('Installed0No skills yet. Add skill adds one.')
+  const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'pdf')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(document.querySelector('[data-market-group="installed"]')).toBeNull()
+  expect(options()).toEqual(['PDF'])
 })

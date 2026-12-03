@@ -443,7 +443,8 @@ function assembleCore(options: {
     promptsOf: prompts.infoOf,
     needs: neededBy,
     switchedOn,
-    marketListed: (kind) => marketplace.listedFor(kind),
+    // The Marketplace's catalog only while its switch is on; off, Skills and Tools list what's built in and installed.
+    marketListed: (kind) => (settings.marketplace === false ? [] : marketplace.listedFor(kind)),
   })
   const saveChat = ({ info, dir, context }: Chat) => saveChatFile(dir, info, context)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
@@ -1474,7 +1475,11 @@ function assembleCore(options: {
     marketListedChanged: () => extensions.filter((extension) => extension.marketplace).forEach(settingsViewChanged),
     setCommunityExtensions,
     marketplaceOn,
-    setMarketplace,
+    // Turning the switch on or off changes what Skills and Tools list (the catalog's entries or none), so they list again.
+    setMarketplace: (enabled) => {
+      setMarketplace(enabled)
+      for (const extension of extensions) if (extension.marketplace) settingsViewChanged(extension)
+    },
     marketplace,
     builtInIds,
     communityChanged,

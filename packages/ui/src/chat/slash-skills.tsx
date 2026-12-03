@@ -33,7 +33,7 @@ export const slashSkillsOf = (extensions: readonly ExtensionInfo[]): SlashSkill[
   extensions
     .filter((info) => info.enabled && info.market?.kind === 'skill')
     .flatMap((info) => info.market?.items ?? [])
-    .filter((item) => item.installed && !item.off)
+    .filter((item) => item.installed && !item.off && !item.error)
     .map((item) => ({
       name: item.id,
       ...(item.name !== item.id && { title: item.name }),

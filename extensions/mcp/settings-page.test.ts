@@ -1,10 +1,11 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ExtensionHost, ExtensionView } from '@kothar/extension-api'
+import type { ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import { afterEach, expect, it } from 'vitest'
 import { BUNDLED } from './catalog.ts'
 import { openClients } from './clients.ts'
+import { ADD_OWN, marketSection } from './market.ts'
 import { pageAction, renderPage, type PageState } from './settings-view.ts'
 import { openStore, type ServerConfig } from './store.ts'
 
@@ -40,11 +41,18 @@ function page() {
       { id: 's2', name: 'Site', archived: false, keepsContext: true },
     ],
   } as unknown as ExtensionHost
-  const state: PageState = { query: '' }
+  const state: PageState = {}
   const deps = { store, clients, catalog: () => BUNDLED, host }
   const view = () => renderPage(state, deps)
   const act = (name: string, value?: unknown) => pageAction({ name, ...(value !== undefined && { value: value as never }) }, state, deps)
-  return { store, state, view, act }
+  // The Tools tab, where servers are added: a row's pane, and its actions.
+  const tools = marketSection(() => deps)
+  const context = { host, values: {} } as ExtensionContext
+  const tab = {
+    view: (item: string) => tools.render(item, context) as Promise<ExtensionView>,
+    act: (item: string, name: string, value?: unknown) => tools.onAction!({ name, ...(value !== undefined && { value: value as never }) }, item, context),
+  }
+  return { store, state, view, act, tab }
 }
 
 // Every view in the tree, depth first, with the card it's in.
@@ -67,19 +75,26 @@ it('shows a Test connection result in its server’s card, not at the top of the
   expect(textsIn(p.view(), 'Broken').filter((t) => t.includes('bad token'))).toHaveLength(1)
 })
 
-it('shows an Add error under its form, and says beside Add that a new server stays off', async () => {
+it('has no Add of its own: adding servers is the Tools tab’s, and Your servers stays', () => {
   const p = page()
-  await p.act('pick', 'brave-search')
-  await p.act('add', { token: '' })
-  const card = flat(p.view()).find((v) => v.view.type === 'card' && v.view.title.startsWith('Add '))!.view
+  const shown = JSON.stringify(p.view())
+  expect(shown).toContain('"text":"Your servers"')
+  for (const gone of ['Add a server', 'Search the catalog', '"label":"Catalog"', '"label":"Check"', 'Import from other apps']) expect(shown).not.toContain(gone)
+  expect(shown).toContain('Add one in the Tools tab (Open Tools, above)')
+})
+
+it('in the Tools tab, shows an Add error under its form, and says beside Add that a new server stays off', async () => {
+  const p = page()
+  await p.tab.act('brave-search', 'add', { token: '' })
+  const card = flat(await p.tab.view('brave-search')).find((v) => v.view.type === 'card' && v.view.title.startsWith('Add '))!.view
   const form = flat(card).find((v) => v.view.type === 'form')!.view as { error?: string; submit: { label: string } }
   expect(form.submit.label).toBe('Add')
   expect(form.error).toBeTruthy()
   expect(JSON.stringify(card)).toContain('It stays off until you turn it on.')
-  await p.act('pastePreview', { text: 'npx -y some-mcp' })
-  const shown = JSON.stringify(p.view())
+  await p.tab.act(ADD_OWN, 'pastePreview', { text: 'npx -y some-mcp' })
+  const shown = JSON.stringify(await p.tab.view(ADD_OWN))
   expect(shown).toContain('"label":"Add","variant":"primary"')
-  expect(shown.match(/It stays off until you turn it on\./g)?.length).toBe(2)
+  expect(shown.match(/It stays off until you turn it on\./g)?.length).toBe(1)
 })
 
 it('has two pickers on each server, Ask before calls and Spaces, and keeps only Remove in ⋯', async () => {

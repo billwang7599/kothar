@@ -185,7 +185,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Step
                     n={4}
                     title="Marketplace"
-                    about="Themes and community extensions made by other people. Turn a community extension on from its page in the Marketplace."
+                    about="Themes, community extensions, and skills and tools made by other people. Your own skills and tools work without it."
                     optional
                   >
                     <div className="flex flex-wrap items-center gap-x-16 gap-y-8">
@@ -198,15 +198,10 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                         />
                         <span>Enable the Marketplace</span>
                       </label>
-                      {marketplace ? (
-                        <Button size="small" onClick={actions.openMarketplace}>
-                          Open the Marketplace…
-                        </Button>
-                      ) : (
-                        <Button size="small" disabled>
-                          Open the Marketplace…
-                        </Button>
-                      )}
+                      {/* Off, the same window opens as Skills and tools (⌘⇧X's name follows the switch, too). */}
+                      <Button size="small" onClick={actions.openMarketplace}>
+                        {marketplace ? 'Open the Marketplace…' : 'Open Skills and tools…'}
+                      </Button>
                     </div>
                   </Step>
                 </ol>

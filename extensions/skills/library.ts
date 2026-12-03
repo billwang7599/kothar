@@ -14,12 +14,18 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { ExtensionStorage } from '@kothar/extension-api'
-import { parseSkill, skillId, skillText } from './skill-md.ts'
+import { editedSkillText, parseSkill, skillId, skillText } from './skill-md.ts'
 import type { ZipEntry } from './zip.ts'
 
 // The user's skills: one folder each in <garage>/extensions/skills/skills/<id>/, holding its SKILL.md and whatever it
 // bundles, plain files the user can edit. state.json beside them keeps which are off and where each came from. A folder
 // the user puts there by hand is a skill like any other, on, from "Added by hand".
+//
+// Linked folders: folders elsewhere on the disk (an engine's ~/.claude/skills, any folder the user picks) whose skills
+// are used where they are, with no copy, read again every time the list is asked for, so a change made outside Kothar
+// (an automation updating ~/.claude/skills) reaches the next message. Only folders the user linked are read: sessions
+// still start clean. A name in more than one place: Kothar's own library wins, then linked folders in the order they
+// were linked; the others are shadowed, listed but not used.
 
 export type Skill = {
   id: string
@@ -30,10 +36,19 @@ export type Skill = {
   dir: string
   on: boolean
   source: string
+  // The linked folder it's read from, live; undefined for a skill in Kothar's own library.
+  linked?: string
 }
 
-// A folder in the library that isn't a skill agents can use, and why.
-export type InvalidSkill = { id: string; dir: string; error: string }
+// A linked skill not used because one with the same id comes first (Kothar's own, or an earlier linked folder's).
+export type ShadowedSkill = Skill & { by: Skill }
+
+// A folder in the library that isn't a skill agents can use, and why. linked: the linked folder it's in.
+export type InvalidSkill = { id: string; dir: string; error: string; linked?: string }
+
+// A linked folder as read just now: why it can't be read, or its skills (all of them, shadowed ones too) and its
+// skill folders whose SKILL.md doesn't parse.
+export type LinkedFolder = { dir: string; error?: string; skills: Skill[]; invalid: InvalidSkill[] }
 
 // What an engine's skills folder holds: whether it's there, its skills the library doesn't have, and how many it has
 // that the library does.
@@ -41,7 +56,13 @@ export type FolderScan = { exists: boolean; fresh: string[]; have: number }
 
 export type ImportResult = { source: string; imported: string[]; skipped: { name: string; why: string }[] }
 
-type State = { off: string[]; sources: Record<string, { from: string; at: string; title?: string }> }
+// links: linked folders, in the order they were linked. linkOff: per linked folder, the ids of its skills turned off.
+type State = {
+  off: string[]
+  sources: Record<string, { from: string; at: string; title?: string }>
+  links: string[]
+  linkOff: Record<string, string[]>
+}
 
 const SKILLS_DIR = 'skills'
 const STATE = 'state.json'
@@ -67,9 +88,14 @@ export function createLibrary(storage: ExtensionStorage) {
   const state = (): State => {
     try {
       const saved = JSON.parse(storage.read(STATE) ?? '{}') as Partial<State>
-      return { off: Array.isArray(saved.off) ? saved.off : [], sources: saved.sources ?? {} }
+      return {
+        off: Array.isArray(saved.off) ? saved.off : [],
+        sources: saved.sources ?? {},
+        links: Array.isArray(saved.links) ? saved.links.filter((dir) => typeof dir === 'string') : [],
+        linkOff: saved.linkOff && typeof saved.linkOff === 'object' ? saved.linkOff : {},
+      }
     } catch {
-      return { off: [], sources: {} }
+      return { off: [], sources: {}, links: [], linkOff: {} }
     }
   }
   const save = (next: State) => storage.write(STATE, `${JSON.stringify(next, null, 2)}\n`)
@@ -92,9 +118,9 @@ export function createLibrary(storage: ExtensionStorage) {
     }
   }
 
-  // Every skill in the library whose SKILL.md reads, by name.
-  const list = (): Skill[] => {
-    const { off, sources } = state()
+  // Every skill in Kothar's own library whose SKILL.md reads, by name.
+  const own = (saved = state()): Skill[] => {
+    const { off, sources } = saved
     return folders().flatMap((id) => {
       const parsed = read(id)
       if ('error' in parsed) return []
@@ -103,7 +129,76 @@ export function createLibrary(storage: ExtensionStorage) {
     })
   }
 
-  // The library's folders agents never see because their SKILL.md is missing or doesn't read.
+  // One linked folder, read now: its skills, its invalid skill folders, or why it can't be read.
+  const readLinked = (dir: string, saved: State): LinkedFolder => {
+    const folder: LinkedFolder = { dir, skills: [], invalid: [] }
+    let stat
+    try {
+      stat = statSync(dir)
+    } catch {
+      return { ...folder, error: 'The folder is gone: it was moved or deleted' }
+    }
+    if (!stat.isDirectory()) return { ...folder, error: "It isn't a folder any more" }
+    try {
+      readdirSync(dir)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      return { ...folder, error: code === 'EACCES' || code === 'EPERM' ? "Kothar isn't allowed to read it" : "It can't be read" }
+    }
+    const off = saved.linkOff[dir] ?? []
+    for (const path of findSkills(dir, true)) {
+      const base = path.split(sep).at(-1)!
+      let parsed
+      try {
+        parsed = parseSkill(readFileSync(join(path, 'SKILL.md'), 'utf8'))
+      } catch {
+        parsed = { error: "its SKILL.md can't be read" }
+      }
+      if ('error' in parsed) {
+        folder.invalid.push({ id: skillId(base) || base, dir: path, error: parsed.error, linked: dir })
+        continue
+      }
+      const id = skillId(parsed.name) || skillId(base)
+      if (!id) {
+        folder.invalid.push({ id: base, dir: path, error: 'its name has no letters or digits', linked: dir })
+        continue
+      }
+      folder.skills.push({ id, name: parsed.name, title: parsed.name, description: parsed.description, dir: path, on: !off.includes(id), source: `Linked folder ${dir}`, linked: dir })
+    }
+    return folder
+  }
+
+  // Every linked folder, in link order, as read now.
+  const linkedFolders = (saved = state()) => saved.links.map((dir) => readLinked(dir, saved))
+
+  // What agents can use and what's shadowed: Kothar's own skills first, then each linked folder's, in link order, a
+  // name already taken shadowed.
+  const resolveAll = () => {
+    const saved = state()
+    const used = own(saved)
+    const taken = new Map(used.map((skill) => [skill.id, skill]))
+    const shadowed: ShadowedSkill[] = []
+    for (const folder of linkedFolders(saved)) {
+      for (const skill of folder.skills) {
+        const by = taken.get(skill.id)
+        if (by) shadowed.push({ ...skill, by })
+        else {
+          taken.set(skill.id, skill)
+          used.push(skill)
+        }
+      }
+    }
+    return { used, shadowed }
+  }
+
+  // Every skill agents can use (on or off): the library's own, then linked folders' not shadowed.
+  const list = (): Skill[] => resolveAll().used
+
+  // Linked skills not used because a skill with the same name comes first.
+  const shadowed = (): ShadowedSkill[] => resolveAll().shadowed
+
+  // The library's folders agents never see because their SKILL.md is missing or doesn't read. Linked folders' own
+  // invalid skills are in linkedFolders().
   const invalid = (): InvalidSkill[] =>
     folders().flatMap((id) => {
       const parsed = read(id)
@@ -112,12 +207,45 @@ export function createLibrary(storage: ExtensionStorage) {
 
   const get = (id: string) => list().find((skill) => skill.id === skillId(id) || skill.name === id)
 
+  // On or off: a linked skill's is kept per linked folder, so a Kothar skill of the same name keeps its own.
   const setOn = (id: string, on: boolean) => {
+    const skill = get(id)
     const next = state()
-    next.off = next.off.filter((other) => other !== id)
-    if (!on) next.off.push(id)
+    if (skill?.linked) {
+      const off = (next.linkOff[skill.linked] ?? []).filter((other) => other !== skill.id)
+      if (!on) off.push(skill.id)
+      next.linkOff[skill.linked] = off
+    } else {
+      next.off = next.off.filter((other) => other !== id)
+      if (!on) next.off.push(id)
+    }
     save(next)
   }
+
+  // Links a folder: its skills are used where they are, read again each time. Nothing is copied.
+  const link = (dir: string) => {
+    const path = resolve(dir)
+    if (!isDir(path)) throw new Error(`${path} isn't a folder`)
+    if (path === root || path.startsWith(root + sep) || root.startsWith(path + sep)) {
+      throw new Error("That's Kothar's own skills folder, or holds it; its skills are already used")
+    }
+    const next = state()
+    if (next.links.includes(path)) throw new Error(`${path} is already linked`)
+    next.links.push(path)
+    save(next)
+    return path
+  }
+
+  // Stops using a linked folder's skills; the folder and its files stay as they are.
+  const unlink = (dir: string) => {
+    const next = state()
+    if (!next.links.includes(dir)) throw new Error(`${dir} isn't linked`)
+    next.links = next.links.filter((other) => other !== dir)
+    delete next.linkOff[dir]
+    save(next)
+  }
+
+  const links = () => state().links
 
   // Keeps the name a catalog listed a skill under, for a skill whose SKILL.md names it only by its id.
   const setTitle = (id: string, title: string) => {
@@ -130,7 +258,11 @@ export function createLibrary(storage: ExtensionStorage) {
 
   const remove = (id: string) => {
     const dir = join(root, id)
-    if (!folders().includes(id)) throw new Error(`There is no skill named ${id}`)
+    if (!folders().includes(id)) {
+      const linked = get(id)?.linked
+      if (linked) throw new Error(`${id} is in a linked folder, ${linked}; Kothar doesn't delete it. Turn it off, or unlink the folder.`)
+      throw new Error(`There is no skill named ${id}`)
+    }
     rmSync(dir, { recursive: true, force: true })
     const next = state()
     next.off = next.off.filter((other) => other !== id)
@@ -312,6 +444,28 @@ export function createLibrary(storage: ExtensionStorage) {
     return id
   }
 
+  // Copies a linked skill into Kothar's own library, to edit there; the copy then comes first and the linked one is
+  // shadowed. The copy no longer follows changes to the linked folder.
+  const copyLinked = (id: string, source: string) => {
+    const skill = get(id)
+    if (!skill?.linked) throw new Error(`${id} isn't a linked skill`)
+    const result = importDir(skill.dir, source, { on: skill.on, follow: true })
+    if (!result.imported.length) throw new Error(`Couldn't copy ${id}: ${result.skipped[0]?.why ?? 'nothing to copy'}`)
+    return result.imported[0]!
+  }
+
+  // A new description and instructions for a skill, written into its SKILL.md; the rest of its front matter stays.
+  const edit = (id: string, description: string, body: string) => {
+    const skill = get(id)
+    if (!skill) throw new Error(`There is no skill named ${id}`)
+    if (skill.linked) throw new Error(`${id} is in a linked folder; make a Kothar copy to edit it`)
+    const file = join(skill.dir, 'SKILL.md')
+    const text = editedSkillText(readFileSync(file, 'utf8'), description, body)
+    const parsed = parseSkill(text)
+    if ('error' in parsed) throw new Error(`The skill can't be saved: ${parsed.error.replace(/^its SKILL.md has /, 'it has ')}`)
+    writeFileSync(file, text)
+  }
+
   // A skill's files below its folder, as relative paths, SKILL.md first.
   const filesOf = (skill: Skill, max = 200) => {
     const files: string[] = []
@@ -339,7 +493,30 @@ export function createLibrary(storage: ExtensionStorage) {
     return real
   }
 
-  return { root, list, invalid, get, setOn, setTitle, remove, newIn, scan, importDir, importEntries, create, filesOf, fileOf, scratch }
+  return {
+    root,
+    list,
+    invalid,
+    shadowed,
+    get,
+    setOn,
+    setTitle,
+    remove,
+    newIn,
+    scan,
+    importDir,
+    importEntries,
+    create,
+    edit,
+    filesOf,
+    fileOf,
+    scratch,
+    link,
+    unlink,
+    links,
+    linkedFolders: () => linkedFolders(),
+    copyLinked,
+  }
 }
 
 export type Library = ReturnType<typeof createLibrary>

@@ -23,6 +23,8 @@ export type ShortcutAction = {
   desktopOnly?: boolean
   /** Shown in the desktop app's menu, which mirrors the user's bindings so the two never disagree. */
   menu?: boolean
+  /** The menu item's own wording when it differs from label, such as an ellipsis for one that opens a window. */
+  menuLabel?: string
 }
 
 const STORAGE_KEY = 'kothar.shortcuts'
@@ -66,7 +68,8 @@ const actions: ShortcutAction[] = [
   { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
   // VS Code's key for extensions. Off macOS, Firefox's Ctrl+Shift+X flips text direction.
-  { id: 'marketplace', label: 'Marketplace', defaultKeys: isMac() ? 'Mod+Shift+X' : 'Alt+Shift+X', menu: true },
+  // Named for what it opens: the Marketplace with its switch on, else Skills and tools (nameMarketplaceAction).
+  { id: 'marketplace', label: 'Marketplace', menuLabel: 'Marketplace…', defaultKeys: isMac() ? 'Mod+Shift+X' : 'Alt+Shift+X', menu: true },
   { id: 'getStarted', label: 'Get started', defaultKeys: null },
   { id: 'reportBug', label: 'Report a bug', defaultKeys: null, menu: true },
   { id: 'requestFeature', label: 'Request a feature', defaultKeys: null, menu: true },
@@ -82,6 +85,20 @@ export function registerShortcut(action: ShortcutAction) {
   else actions[at] = action
   current = resolve(saved)
   emit()
+}
+
+/**
+ * What ⌘⇧X opens, by the Marketplace's switch: the Marketplace, or with it off the built-in Skills and tools (the same
+ * window, without the community catalog). The switch itself is always called Marketplace.
+ */
+export const marketplaceName = (catalogOn: boolean) => (catalogOn ? 'Marketplace' : 'Skills and tools')
+
+/** Names ⌘⇧X's action for the switch, so Settings' Shortcuts list, the palette and the app menu match the window it opens. */
+export function nameMarketplaceAction(catalogOn: boolean) {
+  const action = actions.find((a) => a.id === 'marketplace')
+  const label = marketplaceName(catalogOn)
+  if (!action || action.label === label) return
+  registerShortcut({ ...action, label, menuLabel: `${label}…` })
 }
 
 /** Every action, in the order Settings lists them. */
@@ -364,6 +381,7 @@ export function useShortcuts(handlers: ShortcutHandlers) {
   useEffect(() => {
     window.kothar?.setMenuShortcuts?.(
       Object.fromEntries(actions.filter((a) => a.menu).map((a) => [a.id, acceleratorOf(keys[a.id] ?? null)])),
+      Object.fromEntries(actions.filter((a) => a.menu && a.menuLabel).map((a) => [a.id, a.menuLabel!])),
     )
   }, [keys])
 }
