@@ -82,7 +82,7 @@ export const PROMPTS: NonNullable<Extension['prompts']> = [
     where: 'instructions',
     description: 'Without Kothar’s tools, “ by calling submit_plan once” is left out.',
   },
-  { id: 'planning-worker', label: 'A subagent while its lead plans', text: PLANNING_WORKER_INSTRUCTIONS, where: 'instructions' },
+  { id: 'planning-worker', label: 'A subagent while its space plans', text: PLANNING_WORKER_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'approved',
     label: 'Once a plan is approved',
@@ -92,7 +92,7 @@ export const PROMPTS: NonNullable<Extension['prompts']> = [
   },
   {
     id: 'approved-worker',
-    label: 'A subagent while its lead carries out a plan',
+    label: 'A subagent while its space carries out a plan',
     text: APPROVED_WORKER_INSTRUCTIONS,
     where: 'instructions',
     description: 'The step tracking line and the plan follow it.',
@@ -418,7 +418,7 @@ export function createPlanExtension(): Extension {
     const owner = ownerOf(chat)
     const plan = store(host, owner).read()
     if (!plan) {
-      if (chat.worker) return { type: 'empty', title: 'No plan yet', text: 'Your lead has no plan.' }
+      if (chat.worker) return { type: 'empty', title: 'No plan yet', text: 'The chat that started this subagent has no plan.' }
       return host.toggled(chat.id, TOGGLE)
         ? { type: 'empty', title: 'No plan yet', text: 'Plan first is on: ask for a change, and the agent proposes a plan for you to approve.' }
         : {

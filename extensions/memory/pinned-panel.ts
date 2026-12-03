@@ -154,7 +154,7 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
       open: true,
       children: [
         ...(parent.length
-          ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `Also gets ${parent.length} pinned from its lead’s chat.` }]
+          ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `Also gets ${parent.length} pinned from the chat that started it.` }]
           : []),
         ...(lines.length
           ? []
