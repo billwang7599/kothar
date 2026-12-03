@@ -64,7 +64,7 @@ describe('a refused draft comes back', () => {
     expect(t.entries()).toEqual([])
     // The streamed file is staged again under its id, so sending it again works; nothing is left in attachments.
     expect(readdirSync(join(t.garage, 'uploads'))).toEqual([big.uploadId])
-    expect(readdirSync(join(t.garage, 'chats', 'main'))).not.toContain('attachments')
+    expect(readdirSync(join(t.garage, 'chats', 'main', 'attachments'))).toEqual([])
   })
 
   it('with the engine off', () => {

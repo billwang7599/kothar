@@ -355,7 +355,7 @@ test('sending scrolls your message to the top once, and it stays there while the
   const send = vi.fn()
   render({ items: [USER, REPLY] }, send)
   type('Next')
-  expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next' })
+  expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next', draft: true })
   // Where the new message sits in the transcript's content, by layout.
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
     configurable: true,
@@ -1307,7 +1307,7 @@ test('an unsent message stays in its chat across a switch and a reload, and is c
   const sent: ClientMessage[] = []
   reopen('c1', (m) => sent.push(m))
   act(() => box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'half a thought' }])
+  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'half a thought', draft: true }])
   expect(box().value).toBe('')
   reopen('c1')
   expect(box().value).toBe('')
@@ -1346,10 +1346,10 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   render({ status: 'idle', items: [USER] }, (m) => sent.push(m), { steering: true })
   type('fresh')
   expect(sent.filter((m) => m.type === 'chat.send')).toEqual([
-    { type: 'chat.send', chatId: 'c1', text: 'use y', steer: true },
-    { type: 'chat.send', chatId: 'c1', text: 'then z' },
-    { type: 'chat.send', chatId: 'c1', text: 'plain' },
-    { type: 'chat.send', chatId: 'c1', text: 'fresh' },
+    { type: 'chat.send', chatId: 'c1', text: 'use y', steer: true, draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'then z', draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'plain', draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'fresh', draft: true },
   ])
 })
 
@@ -1739,7 +1739,7 @@ test('the composer sends its message as a draft, clears the box, and takes a ref
   expect(area().value).toBe('')
   // The core refused it (state.ts turns chat.refused into restored): it's back, with its file.
   const file = { name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }
-  render({ restored: { text: 'my long message', attachments: [file], nonce: 1 } }, (m) => sent.push(m))
+  render({ restored: { text: 'my long message', attachments: [file], nonce: 101 } }, (m) => sent.push(m))
   expect(area().value).toBe('my long message')
   expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
   localStorage.clear()
