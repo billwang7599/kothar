@@ -11,7 +11,6 @@ import { CommunitySection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { ExtensionTabs } from './settings/extension-tabs.tsx'
 import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
-import { Section } from './settings/rows.tsx'
 import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
@@ -22,14 +21,7 @@ const PAGES = [
   {
     id: 'general',
     title: 'General',
-    body: (props: PageProps) => (
-      <>
-        <GeneralPage {...props} />
-        <Section id={ANCHORS.shortcuts} title="Shortcuts" hint="Click an action’s keys, then press new ones. Esc cancels, Delete clears." plain>
-          <ShortcutsPage />
-        </Section>
-      </>
-    ),
+    body: (props: PageProps) => <GeneralPage {...props} />,
   },
   {
     id: 'engines',
@@ -53,6 +45,17 @@ const PAGES = [
     id: 'appearance',
     title: 'Appearance',
     body: ({ openMarketplace, extensions }: PageProps) => <AppearancePage openMarketplace={openMarketplace} extensions={extensions} />,
+  },
+  {
+    // A page of its own, as ⌘/ and search treat it, rather than the end of General.
+    id: 'shortcuts',
+    title: 'Shortcuts',
+    intro: 'Click an action’s keys, then press new ones. Esc cancels, Delete clears.',
+    body: () => (
+      <section id={ANCHORS.shortcuts}>
+        <ShortcutsPage />
+      </section>
+    ),
   },
   {
     id: 'extensions',
@@ -92,7 +95,6 @@ const COMMUNITY_HINT =
  */
 export const MOVED_PAGES = {
   work: { page: 'general' },
-  shortcuts: { page: 'general', anchor: 'section-shortcuts' },
   'community-extensions': { page: 'extensions', anchor: 'section-community-hub' },
   accounts: { page: 'engines', anchor: 'section-accounts' },
   models: { page: 'engines', anchor: 'section-models' },
@@ -110,6 +112,8 @@ export type SettingsPage = PageId | `${PageId}#${string}`
 /** The page a link to page opens, and where on it to go: the anchor it names, else where a moved page went. */
 export const pageOf = (link: string): { page: string; anchor?: string } => {
   const [page = '', anchor] = link.split(/#(.*)/s)
+  // Shortcuts was the end of General; old general#…shortcut… links land on its own page.
+  if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved
 }
