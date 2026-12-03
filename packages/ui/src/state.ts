@@ -814,6 +814,8 @@ function reduceAll(state: State, action: Action): State {
     case 'file.shown':
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
+    // Kept by Import projects (import-projects.tsx).
+    case 'projects.suggested':
     case 'context.reply':
     case 'toolFrame':
     case 'toolFrame.reply':

@@ -82,6 +82,7 @@ import { addUsage, appendUsage, carryUsage, cleanUsage, sumTotals, totalsOf as u
 import { openMessageEdits } from './message-edits.ts'
 import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
+import { openImportProjects } from './import-projects.ts'
 
 // Kept here too, for code that imports them from the core.
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
@@ -1414,8 +1415,18 @@ function assembleCore(options: {
     note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }),
   })
 
+  // Import projects: where the engines worked lately, offered as new spaces.
+  const importProjects = openImportProjects({
+    adapters: () => adapters,
+    machine,
+    home,
+    kothar: () => [garage, settings.workFolder],
+    spaceFolders: () => [...chats.values()].filter((c) => !c.info.parentId && !c.info.worker).flatMap((c) => c.info.folders),
+  })
+
   const handle = openProtocol({
     broadcast,
+    suggestProjects: importProjects.suggest,
     now,
     isQuitting: () => quitting,
     restart: options.restart,

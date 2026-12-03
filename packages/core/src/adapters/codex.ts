@@ -13,6 +13,7 @@ import {
 } from '../shared.ts'
 import { cleanUsage } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
+import { recentFoldersIn } from './history.ts'
 import { rpcClient } from './rpc.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
@@ -390,6 +391,8 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
     imageInput: true,
     kotharMcp: true,
     steering: true,
+
+    userSetup: async (machine) => ({ recentFolders: await recentFoldersIn(machine, { kind: 'newestFiles', root: join(user.env.CODEX_HOME ?? join(user.home, '.codex'), 'sessions'), pattern: 'rollout-*.jsonl' }) }),
 
     async detect(machine) {
       const version = await machine.run('codex', ['--version'], { cwd: '/' }).catch(() => null)

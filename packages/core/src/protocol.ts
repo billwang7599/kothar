@@ -26,6 +26,7 @@ import {
   type NewChat,
   type QueuedMessage,
   type Setup,
+  type SuggestedFolder,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
@@ -155,6 +156,9 @@ export type ProtocolDeps = {
   marketChanged: (kind: MarketKind) => void
   uninstallExtension: (id: string) => void
 
+  // Import projects (import-projects.ts)
+  suggestProjects: () => Promise<SuggestedFolder[]>
+
   // The computer
   reveal: (path: unknown) => Promise<void>
   terminalFor: (chat: Chat, path: unknown) => Promise<void>
@@ -179,6 +183,11 @@ export function openProtocol(deps: ProtocolDeps) {
         folders: message.folders,
         files: message.files,
       }),
+    'projects.suggest': (_message, reply) =>
+      void deps.suggestProjects().then(
+        (folders) => reply({ type: 'projects.suggested', folders }),
+        (error) => reply({ type: 'error', message: messageOf(error) }),
+      ),
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>
