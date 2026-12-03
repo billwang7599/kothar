@@ -1278,8 +1278,10 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           return {
             type: 'stack',
             gap: 'normal',
+            // Refresh is about the whole tab: on its title line.
+            header: [refreshButton],
             children: [
-              { type: 'row', justify: 'end', children: [...sendButton(comments.length), refreshButton] },
+              ...(comments.length ? [{ type: 'row' as const, justify: 'end' as const, children: sendButton(comments.length) }] : []),
               { type: 'list', label: 'Checkouts', items: states.map((s) => checkoutItem(s, { comments, checks: checks.get(s.target.path) })) },
             ],
           }

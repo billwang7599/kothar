@@ -129,7 +129,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 
 | `type` | Fields | What it draws |
 |---|---|---|
-| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'loose'` | Children one under another. |
+| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'loose'`, `header?` | Children one under another. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. |
 | `row` | `children`, `justify?: 'start' \| 'between' \| 'end'` | Children side by side. |
 | `card` | `title`, `children`, `badges?`, `open?` | A titled card that folds. `open` says how it starts. |
 | `heading` | `text`, `hint?` | A section heading. |
@@ -981,7 +981,7 @@ const terse: Extension = {
 |---|---|
 | `id` | Unique within the extension. Another extension may use the same id. |
 | `label` | Short; shown in the picker and on it while picked. |
-| `icon?` | One of `search`, `globe`, `book`, `sparkle` or `bolt`. A fixed set keeps every mode in the same style and lets no extension inject markup into the composer. Without one, the label shows alone. |
+| `icon?` | One of `search`, `globe`, `book`, `sparkle`, `bolt` or `checklist`. A fixed set keeps every mode in the same style and lets no extension inject markup into the composer. Without one, the label shows alone. |
 | `hint?` | One line under the label in the menu, saying what the mode does. |
 | `activeHint?` | Shown on hover over the picker while the mode is picked. Defaults to `hint`, then `label`. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |

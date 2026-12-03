@@ -278,7 +278,8 @@ export type ExtensionComposerToggle = {
   id: string
   // Short, such as "Deep research"; shown in the picker.
   label: string
-  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt'
+  // checklist: the same icon as a panel's 'checklist' (Plan first wears its tab's).
+  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt' | 'checklist'
   // Explanations on hover, while it's off and while it's on; both default to label.
   hint?: string
   activeHint?: string
@@ -939,7 +940,15 @@ export type ExtensionMenuItem =
   | { type: 'divider' }
 
 export type ExtensionView =
-  | { type: 'stack'; children: ExtensionView[]; gap?: 'tight' | 'normal' | 'loose' }
+  // header: a tab's own actions, drawn as icon buttons and ⋯ menus on the tab's title line, right-aligned (a button
+  // with an icon shows only it, its label naming it for screen readers and on hover). Read only on the stack a tab's
+  // render returns; elsewhere it's ignored. Use it for actions about the whole tab, such as Refresh.
+  | {
+      type: 'stack'
+      children: ExtensionView[]
+      gap?: 'tight' | 'normal' | 'loose'
+      header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
+    }
   | { type: 'row'; children: ExtensionView[]; justify?: 'start' | 'between' | 'end' }
   | { type: 'heading'; text: string; hint?: string }
   // copy: a button beside it that copies the text, such as a path. reveal: a Show in Finder button for the path the text
