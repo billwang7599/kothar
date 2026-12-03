@@ -16,6 +16,23 @@ yet*, since Kothar doesn't start a server just to count. An extension that's off
 were on. Settings search finds an extension on either tab.
 On and off apply from the next message.
 
+### Tools and context
+
+**Settings → Tools and context** shows what every message in a space starts with, before you type anything, in
+tokens (≈, about 4 characters a token, the same count everywhere in Kothar). At the top is the total for your latest
+space; the menu beside it picks another, since each space's folders, `AGENTS.md` and MCP servers differ. Below,
+each source folds open, biggest first:
+
+- **Instructions:** what Kothar tells the agent, part by part: where it may write, how to read its memory, your
+  `AGENTS.md` files and Pinned, and what each extension adds.
+- **Kothar** and each extension: the tools it offers, each with its count. MCP servers' tools sit under the
+  **MCP servers** extension, by server.
+- **Engine tools:** each engine's built-in tools, with their switches. These aren't counted, and neither is the
+  engine's own prompt or the conversation itself.
+
+The filter finds a tool or part by name or description. Turning an extension or an MCP server off drops its tools
+from the total.
+
 ## Built-in extensions
 
 | Extension | Starts | What it does |

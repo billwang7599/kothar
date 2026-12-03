@@ -36,6 +36,8 @@ export const ANCHORS = {
   accounts: 'section-accounts',
   models: 'section-models',
   engineTools: 'section-engine-tools',
+  toolsSummary: 'section-tools-total',
+  toolsSections: 'section-tools-sources',
   workers: 'section-workers',
   setups: 'section-setups',
   context: 'section-context',
@@ -92,7 +94,9 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
   { page: 'engines', anchor: ANCHORS.accounts, section: 'Accounts', label: 'Accounts', aliases: ['Sign in', 'API key'], text: 'sign in log in api key active account login' },
   { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', aliases: ['Default model'], text: 'model list thinking level order' },
-  { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore', advanced: true },
+  { page: 'tools', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore' },
+  { page: 'tools', anchor: ANCHORS.toolsSummary, label: 'Tools and context', aliases: ['Tokens', 'Context size', 'Tool cost'], text: 'tokens context window cost how much before first message instructions tools mcp extension' },
+  { page: 'tools', anchor: ANCHORS.toolsSections, section: 'Tools and context', label: 'Tools by source', text: 'kothar extension mcp server instructions tokens each tool' },
   // Agents
   { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Subagents', label: 'Let agents start subagents', aliases: ['Subagents'], text: 'spawn_subagent subagents' },
   { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own copy per subagent', text: 'branch checkout git worktree' },
@@ -175,7 +179,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   for (const engine of engineTools?.engines ?? []) {
     if (!on.has(engine.engine)) continue
     for (const tool of engine.tools) {
-      entries.push({ page: 'engines', anchor: engineToolAnchor(engine.engine, tool.name), section: `${engine.name} tools`, label: tool.name, text: `engine tool ${tool.capability ?? ''} ${TOOL_GROUP_LABELS[tool.group]}`, advanced: true })
+      entries.push({ page: 'tools', anchor: engineToolAnchor(engine.engine, tool.name), section: `${engine.name} tools`, label: tool.name, text: `engine tool ${tool.capability ?? ''} ${TOOL_GROUP_LABELS[tool.group]}` })
     }
   }
   for (const role of modelRolesOf(extensions)) {

@@ -110,9 +110,9 @@ const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"
 const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
-test('the nav has the six pages and one Extensions entry, and no entry per extension', () => {
+test('the nav has the seven pages and one Extensions entry, and no entry per extension', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
   for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -172,7 +172,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
+const tabsWide = ['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')

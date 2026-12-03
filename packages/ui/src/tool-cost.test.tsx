@@ -5,6 +5,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ExtensionInfo, ToolCost } from '@kothar/core/shared'
 import { ExtensionTools, receiveToolCost, useToolCost } from './settings/tool-cost.tsx'
+import { ToolsPage } from './settings/tools-page.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -96,4 +97,59 @@ test("lists an off extension's own tools, and says when one adds none", () => {
   root = createRoot(container)
   render('plain')
   expect(container.textContent).toContain('Adds no tools.')
+})
+
+const PAGE_COST: ToolCost = {
+  ...COST,
+  tokens: 1590,
+  sections: [
+    { id: 'context', source: 'context', label: 'Instructions', tokens: 1200, items: [{ name: 'Where you can write', tokens: 1200 }] },
+    ...COST.sections,
+  ],
+}
+
+function renderPage() {
+  const sent: ClientMessage[] = []
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ToolsPage
+          engines={[]}
+          accounts={[]}
+          contextDefaults={{ agents: true, folders: true, files: true }}
+          extensions={[]}
+          modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
+          workFolder={{ defaultPath: '/w', canSandbox: true }}
+          chooseWorkFolder={() => {}}
+          connected
+          send={(m) => sent.push(m)}
+        />
+      </Tooltip.Provider>,
+    ),
+  )
+  act(() => receiveToolCost({ type: 'toolCost', cost: PAGE_COST }))
+  return sent
+}
+
+const summaries = () => [...container.querySelectorAll('summary')].map((s) => s.textContent)
+
+test('Tools and context totals what a session gets, then each source folded, biggest first', () => {
+  const sent = renderPage()
+  expect(sent).toEqual([{ type: 'toolCost.get' }])
+  expect(container.querySelector('[data-testid="tools-total"]')!.textContent).toBe('≈1.6k tokens before your first message')
+  expect(container.textContent).toContain('Not counted: Fake’s own prompt and built-in tools')
+  expect(summaries()).toEqual(['Instructions1 part≈1.2k tokens', 'Notes2 tools≈300 tokens', 'MCP servers1 tool · 1 not counted yet≈90 tokens'])
+  expect([...container.querySelectorAll('details')].every((d) => !d.open)).toBe(true)
+})
+
+test('the filter keeps the sources with a matching tool, opened', () => {
+  renderPage()
+  const input = container.querySelector('input[type="search"]') as HTMLInputElement
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'read')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(summaries()).toEqual(['Notes1 tool≈300 tokens'])
+  expect(container.querySelector('details')!.open).toBe(true)
+  expect(rows()).toEqual(['read_noteReads one≈120'])
 })
