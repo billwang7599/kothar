@@ -875,3 +875,16 @@
   color: var(--faint);
   font-style: italic;
 }
+
+/* A revealed message (search, a quoted message, Plan's Show plan) tints its row; when the row holds an extension's card,
+   which is narrower than the column, the card itself lights up instead of the row's empty width beside it. */
+[data-revealed]:has([data-note-view]) {
+  background-color: transparent;
+}
+[data-note-view] {
+  transition: box-shadow 700ms, background-color 700ms;
+}
+[data-revealed] [data-note-view] {
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
