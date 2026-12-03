@@ -272,7 +272,7 @@ describe('Esc in Settings (D-01, A-08)', () => {
     const close = renderSettings('agents#section-setups')
     act(() => buttonNamed('New setup')!.click())
     type(dialog()!.querySelector<HTMLInputElement>('form[aria-label="New setup"] input')!, 'Reviewer')
-    act(() => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close settings"], button[aria-label="Close"]')!.click())
+    act(() => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close Settings"]')!.click())
     await act(async () => {})
     const ask = document.querySelector('[role="alertdialog"]')!
     expect(ask.textContent).toContain('Settings closes and what you typed is lost.')

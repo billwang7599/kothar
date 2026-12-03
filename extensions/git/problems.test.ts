@@ -104,7 +104,9 @@ const views = (view: ExtensionView): ExtensionView[] => [
 ]
 const texts = (view: ExtensionView) => views(view).flatMap((v) => (v.type === 'text' ? [v.text] : v.type === 'empty' ? [v.title ?? '', v.text] : []))
 const rows = (view: ExtensionView): ExtensionListItem[] => views(view).flatMap((v) => (v.type === 'list' ? v.items : []))
-const buttons = (view: ExtensionView) => views(view).flatMap((v) => (v.type === 'button' ? [v.label] : []))
+// Buttons and ⋯ menu items, by label: the popup keeps Run checks in its ⋯.
+const buttons = (view: ExtensionView) =>
+  views(view).flatMap((v) => (v.type === 'button' ? [v.label] : v.type === 'menu' ? v.items.flatMap((i) => ('label' in i ? [i.label] : [])) : []))
 const diffOf = (view: ExtensionView) => views(view).find((v) => v.type === 'diff') as Extract<ExtensionView, { type: 'diff' }> | undefined
 
 it('Run checks runs the repo’s tsc in its root, sandboxed to the space, and draws its problems', async () => {

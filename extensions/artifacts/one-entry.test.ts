@@ -97,9 +97,10 @@ it('opens the library at All from the dock’s All spaces, as the old link to ev
   const { app, library, panel } = await twoSpaces()
   await library(app, { name: 'space', value: app })
   const dock = await panel(app, { name: 'list', value: true })
-  const all = button(dock, 'All spaces')!
-  expect(all).toMatchObject({ popup: 'library', action: { name: 'all-spaces' } })
-  await panel(app, all.action)
+  const path = crumbs(dock) as Extract<ExtensionView, { type: 'breadcrumb' }>
+  const all = path.items[0]!
+  expect(all).toMatchObject({ label: 'All', action: { name: 'all-spaces' } })
+  await panel(app, all.action!)
   expect(heading(await library(app))).toBe('All')
 })
 
@@ -108,7 +109,7 @@ it('says a space has none yet, and offers all spaces when others have some', asy
   const empty = create('Empty')
   let view = await library(empty)
   expect(heading(view)).toBe('Empty')
-  expect(nodeOf(view, 'list')).toBeUndefined()
+  expect(nodeOf(view, 'list')).toMatchObject({ items: [] })
   const none = nodeOf(view, 'empty')!
   expect(none).toMatchObject({ title: 'No artifacts in this space yet', action: { label: 'Show all spaces', action: { name: 'space', value: null } } })
   view = await library(empty, none.action!.action)

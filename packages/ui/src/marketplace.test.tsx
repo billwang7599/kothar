@@ -112,7 +112,7 @@ test('opens as its own window, asks the core for the catalog and shows skeleton 
   const sent = show({ marketFailures: {} })
   expect(sent).toEqual([{ type: 'marketplace.list' }])
   const dialog = document.querySelector('[role="dialog"]')!
-  expect(dialog.querySelector('h2')?.textContent).toBe('Marketplace')
+  expect(dialog.querySelector('[data-popup-title]')?.textContent).toBe('Marketplace')
   expect(dialog.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0)
   expect(dialog.querySelector('[role="listbox"]')!.getAttribute('aria-busy')).toBe('true')
   expect(dialog.textContent).toContain('Loading the marketplace…')

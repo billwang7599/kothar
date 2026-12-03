@@ -64,9 +64,11 @@ serves them itself. Never add a font CDN.
 | Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), panel tabs, Settings section headings, Markdown table heads |
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Get started, Marketplace, New space, the work folder, extension setup, Settings pages |
 | Markdown headings | Archivo 800 (h1 19 px, h2 16 px), 700 below, 104% wide | `.markdown` in styles.css |
-| Main buttons | `BUTTON_FACE`: 11.5 px mono capitals, 600, +0.05em | `Button` with `size="normal"`, any variant but ghost |
+| Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
 
-Small, icon and ghost buttons stay in Archivo: they sit in dense rows where capitals would crowd. Text is never
+Every button in the app reads in sentence case, core or extension, full size or small, so two side by side never look
+like different kinds of thing. Header actions (refresh, close, maximise) are icons from `panel-icons.tsx`, never text
+glyphs such as ↻ or ×. Text is never
 written in capitals in the source; `uppercase` does it, so screen readers and tests read the words as written.
 
 ## Shape and depth
@@ -98,7 +100,7 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 ## Width
 
 The app is checked at window widths **1400, 900, 650 and 450 px**, in dark and light. Nothing may scroll sideways:
-mono capitals are wider than Archivo, so anything new in `label-k` or `BUTTON_FACE` needs checking at 450 px.
+mono capitals are wider than Archivo, so anything new in `label-k` needs checking at 450 px.
 
 ## When to use a tooltip
 

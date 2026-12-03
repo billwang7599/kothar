@@ -79,7 +79,7 @@ function show({ catalogOn, startKind, showSwitch }: { catalogOn: boolean; startK
 const kinds = () => [...document.querySelectorAll('[role="group"][aria-label="Kind"] button')].map((b) => b.textContent)
 const pressed = () => document.querySelector('[role="group"][aria-label="Kind"] button[aria-pressed="true"]')?.textContent
 const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))
-const title = () => document.querySelector('[role="dialog"] h2')?.textContent
+const title = () => document.querySelector('[role="dialog"] [data-popup-title]')?.textContent
 
 test('off, it opens as Skills and tools: only those tabs, no catalog asked for, and Add skill works', () => {
   const sent = show({ catalogOn: false, startKind: 'skill' })
