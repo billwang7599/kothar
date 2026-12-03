@@ -14,6 +14,9 @@ import { MEMORY_NAME } from './name.ts'
 import { createPinnedSection } from './pinned-panel.ts'
 import {
   EXTRACT_INSTRUCTIONS,
+  extractInstructions,
+  NOTICE_KIND_KEYS,
+  PIN_RULE,
   findLine,
   pinnedBlock,
   pinnedChars,
@@ -76,10 +79,13 @@ export const PROMPTS = [
   { id: 'learned-pin', label: 'When to pin (Pinned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'learned-notice',
-    label: 'The instructions for noticing rules (Pinned)',
-    text: EXTRACT_INSTRUCTIONS,
+    label: 'What counts as a rule',
+    text: PIN_RULE,
     where: 'background',
-    description: 'Sent to the model that reads each turn’s new messages for rules and facts to add to Pinned.',
+    setting: 'learnedNotice',
+    description:
+      'Sent after each turn, with the kinds ticked above, to the model that writes memory summaries (a small one, such ' +
+      'as Claude Haiku). Your edit is used from the next turn.',
   },
   {
     id: 'summarizer-rolling',
@@ -97,6 +103,11 @@ export const PROMPTS = [
   },
 ] as const satisfies Extension['prompts']
 const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) => prompt.id === id)!.text
+
+// The kinds of thing Notice rules looks for, as ticked in Settings.
+const noticeKinds = (values: ExtensionValues) => NOTICE_KIND_KEYS.filter((kind) => values[kind] !== false)
+// Whether the background pass notices rules at all: its switch on (off for new installs) and at least one kind ticked.
+const noticing = (values: ExtensionValues) => values.learnedNotice === true && noticeKinds(values).length > 0
 
 // Summary tree is the default; a saved 'rolling' keeps the rolling summary.
 const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
@@ -349,10 +360,16 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         const chat = host.chat(chatId)
         const messages = messagesOf(host, chatId)
         if (!chat || !messages) return undefined
-        const notices = !chat.worker && values.learnedNotice !== false && pinnedOn(host, values, chat)
+        const notices = !chat.worker && noticing(values) && pinnedOn(host, values, chat)
         return { messages, storage: pinnedStorage(host, chatId), notices }
       },
-      complete: (request) => host.complete({ ...request, ...(request.system !== EXTRACT_INSTRUCTIONS ? {} : { system: promptOf(host, 'learned-notice', EXTRACT_INSTRUCTIONS) }) }),
+      // The notice pass gets the rule as the user left it and the kinds they ticked, read at each call.
+      complete: (request) =>
+        host.complete(
+          request.system !== EXTRACT_INSTRUCTIONS
+            ? request
+            : { ...request, system: extractInstructions(promptOf(host, 'learned-notice', PIN_RULE), noticeKinds(values)) },
+        ),
       changed: (chatId) => redraw(host, chatId),
       onFailure: (message) => host.error(message),
       ...(options.pinnedDebounceMs !== undefined && { debounceMs: options.pinnedDebounceMs }),
@@ -407,6 +424,12 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       'Off, a fresh session sees only the latest messages that fit.',
     enabledByDefault: true,
     prompts: [...PROMPTS],
+    // 1: Notice rules starts off for new installs; a garage from before keeps it on unless it was turned off.
+    settingsVersion: 1,
+    migrateSettings(saved, from, where) {
+      if (from >= 1 || where.spaceId !== undefined || 'learnedNotice' in saved) return saved
+      return { ...saved, learnedNotice: true }
+    },
     settings: [
       {
         key: 'mode',
@@ -436,13 +459,17 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       {
         key: 'learnedNotice',
         label: 'Notice rules in new messages',
-        description:
-          'After each turn, the summary model reads your new messages and adds standing rules, preferences and the ' +
-          'core project context every session needs to Pinned; events and one-off details stay in memory. Off, only ' +
-          'the agent’s pin tool and your own pins add to it.',
+        description: 'After each turn, one small model call on your own login reads your new messages and pins the rules it finds.',
+        hint:
+          'It’s off for new installs because it spends your usage after every turn, even when there’s nothing to pin. ' +
+          'Off, the agent still pins rules with its pin tool, and you can pin any message yourself. It runs on the model ' +
+          'that writes memory summaries, a small one such as Claude Haiku.',
         type: 'boolean',
-        default: true,
+        default: false,
       },
+      { key: 'noticeRules', label: 'Rules and preferences', under: 'learnedNotice', type: 'boolean', default: true },
+      { key: 'noticeCorrections', label: 'Corrections', under: 'learnedNotice', type: 'boolean', default: true },
+      { key: 'noticeFacts', label: 'Facts about you and the project', under: 'learnedNotice', type: 'boolean', default: true },
     ],
     tools: [
       {
