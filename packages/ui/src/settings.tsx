@@ -8,6 +8,7 @@ import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
 import { CommunitySection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
+import { ExtensionTabs } from './settings/extension-tabs.tsx'
 import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
 import { Section } from './settings/rows.tsx'
 import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
@@ -57,13 +58,23 @@ const PAGES = [
     title: 'Extensions',
     intro: 'Turn extensions on or off. Options… opens one’s settings, whether it’s on or off.',
     body: (props: PageProps) => (
-      <>
-        <MarketplaceRow {...props} />
-        <BuiltInSection {...props} />
-        <Section id="section-community-hub" title="Community" hint={COMMUNITY_HINT} plain>
-          <CommunitySection {...props} />
-        </Section>
-      </>
+      <ExtensionTabs
+        builtIn={<BuiltInSection {...props} />}
+        communityCount={props.extensions.filter((e) => e.community).length}
+        community={
+          <>
+            <section id="section-community-hub" aria-label="Community extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
+              <p className="pb-12 text-sm text-muted" data-section-hint>
+                {COMMUNITY_HINT}
+              </p>
+              <CommunitySection {...props} />
+            </section>
+            <div className="mt-24">
+              <MarketplaceRow {...props} />
+            </div>
+          </>
+        }
+      />
     ),
   },
 ] as const satisfies readonly Page[]

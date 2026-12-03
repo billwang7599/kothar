@@ -236,8 +236,14 @@ const FOUND = ['bg-accent/12', 'ring-4', 'ring-accent/12']
 let seeking: string | undefined
 
 /**
+ * Fired (bubbling) on what revealSetting found, before it scrolls there, so a tab that hides it can show it first, as
+ * the Extensions page's Built-in and Community tabs do.
+ */
+export const REVEAL_EVENT = 'kothar-settings-reveal'
+
+/**
  * Shows the element with id anchor once it's drawn: opens each folded part around it (the page's Advanced) without
- * that part remembering it, scrolls to it and flashes it.
+ * that part remembering it, shows the tab it's on, scrolls to it and flashes it.
  */
 export function revealSetting(anchor: string) {
   seeking = anchor
@@ -256,6 +262,7 @@ export function revealSetting(anchor: string) {
       details.dataset.revealed = ''
       details.open = true
     }
+    target.dispatchEvent(new CustomEvent(REVEAL_EVENT, { bubbles: true }))
     target.scrollIntoView?.({ block: 'start' })
     target.classList.add(...FOUND)
     setTimeout(() => target.classList.remove(...FOUND), 1600)
