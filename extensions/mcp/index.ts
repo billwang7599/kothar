@@ -13,7 +13,7 @@ import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
 import { join } from 'node:path'
 import { openClients, type Clients } from './clients.ts'
 import { detectAuth } from './detect.ts'
-import { findImports, openImportChoice, type Found } from './imports.ts'
+import { findImports, importSetupServers, openImportChoice, type Found } from './imports.ts'
 import { openInBrowser, openOAuth, type OAuth } from './oauth.ts'
 import { marketSection, withListed } from './market.ts'
 import { relayedName } from './names.ts'
@@ -426,6 +426,13 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
 
     onStart(context) {
       open(context)
+    },
+    importSetup(picked, context) {
+      if (!picked.mcpServers.length) return { done: [] }
+      open(context)
+      const result = importSetupServers(store!, picked.mcpServers, context.host.now())
+      context.host.refresh()
+      return result
     },
     onSettingsChanged(_changed, context) {
       values = context.values

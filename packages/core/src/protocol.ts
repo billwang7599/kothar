@@ -27,6 +27,8 @@ import {
   type QueuedMessage,
   type Setup,
   type SuggestedFolder,
+  type DetectedSetup,
+  type SetupImported,
   type Upload,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
@@ -34,6 +36,7 @@ import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
+import { checkChoice, type SetupChoice } from './import-setup.ts'
 import { plainFsError } from './fs-errors.ts'
 import type { Workers } from './workers.ts'
 import type { ToolFrames } from './tool-frames.ts'
@@ -160,7 +163,9 @@ export type ProtocolDeps = {
   uninstallExtension: (id: string) => void
 
   // Import projects (import-projects.ts)
-  suggestProjects: () => Promise<SuggestedFolder[]>
+  scanSetup: () => Promise<{ folders: SuggestedFolder[]; setup: DetectedSetup }>
+  importSetup: (choice: SetupChoice) => Promise<SetupImported>
+  unlinkInstructions: (path: unknown) => void
 
   // The computer
   reveal: (path: unknown) => Promise<void>
@@ -187,10 +192,16 @@ export function openProtocol(deps: ProtocolDeps) {
         files: message.files,
       }),
     'projects.suggest': (_message, reply) =>
-      void deps.suggestProjects().then(
-        (folders) => reply({ type: 'projects.suggested', folders }),
+      void deps.scanSetup().then(
+        ({ folders, setup }) => reply({ type: 'projects.suggested', folders, setup }),
         (error) => reply({ type: 'error', message: messageOf(error) }),
       ),
+    'setup.import': (message, reply) =>
+      void deps.importSetup(checkChoice(message as unknown as Record<string, unknown>)).then(
+        (imported) => reply({ type: 'setup.imported', ...imported }),
+        (error) => reply({ type: 'error', message: messageOf(error) }),
+      ),
+    'instructions.unlink': (message) => deps.unlinkInstructions(message.path),
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>

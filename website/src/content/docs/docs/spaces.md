@@ -11,8 +11,10 @@ own space.
 - **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
   one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder.
-- **Import projects…** makes several spaces at once, one per folder. It lists the folders Claude Code, Codex and pi
-  worked in lately (from their own history: only each session's folder and time), newest first, with git repos
+- **Import from your setup…** makes several spaces at once, one per folder, and brings over your other agent apps'
+  MCP servers, skills folders and global instruction files in the same click (see
+  [Getting started](/docs/getting-started/#3-make-a-space-for-your-project)). It lists the folders Claude Code, Codex
+  and pi worked in lately (from their own history: only each session's folder and time), newest first, with git repos
   ticked. **Add folder…** adds others. Find it in the **New space** dialog, on the screen with no space open, and in
   the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
   macOS doesn't ask for access just to show the list.

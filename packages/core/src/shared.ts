@@ -19,6 +19,7 @@ import type {
   ExtensionView,
   ExtensionWait,
   PanelIcon,
+  SetupImportServer,
   Usage,
   UsageTotals,
 } from '@kothar/extension-api'
@@ -735,8 +736,11 @@ export type ContextItem = {
   blocked?: string
   // Set to Work on a copy, once the copy is made: its path in the work folder.
   copy?: string
-  // Folders and files: gone from disk, or no longer the kind it was added as, so agents don't get it.
+  // Folders and files, and linked files: gone from disk, or no longer the kind it was added as, so agents don't get it.
   missing?: true
+  // An instructions file of another app's (~/.claude/CLAUDE.md), linked for every chat by Import from your setup: read
+  // live and read-only (Settings.linkedInstructions).
+  linked?: true
   // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order) that exist,
   // each read-only, read fresh every session and switched on or off per chat by its own path. Unset on an item built
   // before these existed: then text is the folder's AGENTS.md.
@@ -783,20 +787,9 @@ export type RecentFolder = { path: string; at: string }
 // installed (or isn't on Kothar's PATH).
 export type SetupAttention = { kind: 'token' | 'signIn' | 'program'; text: string }
 
-// An MCP server set up in another app (UserSetup.mcpServers), as its config file has it. app: the app it's set up in,
-// when that isn't the engine itself (Claude Desktop for Claude Code). attention is filled in by Import, not adapters.
-export type SetupServer = {
-  name: string
-  file: string
-  app?: string
-  transport: 'stdio' | 'http' | 'sse'
-  command?: string
-  args?: string[]
-  env?: Record<string, string>
-  url?: string
-  headers?: Record<string, string>
-  attention?: SetupAttention[]
-}
+// An MCP server set up in another app (UserSetup.mcpServers), as its config file has it (the extension API's
+// SetupImportServer). attention is filled in by Import, not adapters.
+export type SetupServer = SetupImportServer & { attention?: SetupAttention[] }
 
 // A folder of skills (one subfolder with a SKILL.md each) another app reads, and how many it holds now.
 export type SetupSkills = { path: string; count: number }
@@ -814,6 +807,10 @@ export type UserSetup = {
   skills?: SetupSkills[]
   instructions?: SetupInstructions[]
 }
+
+// What Import from your setup did (setup.imported): the spaces it made, by id, and one short line for each thing it
+// did and each it left out.
+export type SetupImported = { spaces: string[]; done: string[]; skipped: string[] }
 
 // What Import from your setup offers beyond projects, joined across engines: each with the engine ids it came from.
 export type DetectedSetup = {
@@ -998,6 +995,11 @@ export type ClientMessage =
   | ({ type: 'chat.create' } & NewChat)
   // Import projects: the folders the engines worked in lately that aren't spaces yet (answered with projects.suggested).
   | { type: 'projects.suggest' }
+  // Import from your setup: make a space of each folder, hand the servers and skill folders to the extensions that take
+  // them, and link the instruction files for every chat (answered with setup.imported).
+  | { type: 'setup.import'; folders: string[]; servers: SetupServer[]; skills: string[]; instructions: string[] }
+  // Unlink another app's instruction file that Import linked for every chat.
+  | { type: 'instructions.unlink'; path: string }
   | { type: 'chat.rename'; chatId: string; name: string }
   | { type: 'chat.archive'; chatId: string; archived: boolean }
   // Moves a space to `index` among the active spaces that are (un)pinned like `pinned`, pinning or unpinning it. With
@@ -1219,7 +1221,8 @@ export type CoreMessage =
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }
   // The answer to chat.history: the log's entries from `from` up to `before`.
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[] }
-  | { type: 'projects.suggested'; folders: SuggestedFolder[] }
+  | { type: 'projects.suggested'; folders: SuggestedFolder[]; setup?: DetectedSetup }
+  | ({ type: 'setup.imported' } & SetupImported)
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.

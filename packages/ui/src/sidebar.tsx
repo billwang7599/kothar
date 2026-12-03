@@ -1010,7 +1010,7 @@ type NameDialogProps = {
   connected: boolean
   send: (m: ClientMessage) => void
   close: () => void
-  /** Import projects instead: several folders at once, each its own space. */
+  /** Import from your setup instead: several folders at once, each its own space, and other apps' config. */
   importProjects?: () => void
 }
 
@@ -1152,9 +1152,9 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                 )}
                 <div className="flex flex-wrap justify-end gap-8">
                   {isNew && importProjects && (
-                    <Hint text="Make spaces from several folders at once, such as the ones your engines worked in">
+                    <Hint text="Make spaces from several folders at once, such as the ones your engines worked in, and bring over your MCP servers, skills and instructions">
                       <Button type="button" variant="ghost" className="mr-auto" disabled={!connected} onClick={importProjects}>
-                        Import projects…
+                        Import from your setup…
                       </Button>
                     </Hint>
                   )}

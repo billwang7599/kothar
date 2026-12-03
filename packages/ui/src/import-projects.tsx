@@ -1,11 +1,14 @@
-// Import projects: the folders the user's engines worked in lately (the core's projects.suggested, from each engine's
-// own history), each picked with a checkbox and made into a space of its own, named after its folder. Git repos start
-// picked. Add folder… adds others: the desktop app's picker (several at once), or a typed path in a browser. The
-// core's answer is kept here, outside the app's state, as only this dialog and Get started read it.
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
+// Import from your setup: what the user's other agent apps already have, found by the engines' adapters (the core's
+// projects.suggested): project folders (each made a space of its own, named after its folder; git repos start
+// picked), MCP servers, skills folders and global instruction files, in one dialog of checkbox groups with one Import
+// selected button (the core's setup.import applies it all at once). Add folder… adds other projects: the desktop app's
+// picker (several at once), or a typed path in a browser. Folders in places macOS guards are only listed, never looked
+// in, until imported. The core's answers are kept here, outside the app's state, as only this dialog and Get started
+// read them.
+import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ChatInfo, ClientMessage, CoreMessage, EngineInfo, SuggestedFolder } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, CoreMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { ROW_HOVER } from './row-states.ts'
 import { ago } from './search.tsx'
@@ -13,6 +16,8 @@ import { nameTaken } from './sidebar.tsx'
 import { engineName, folderName } from './state.ts'
 
 let suggested: SuggestedFolder[] | undefined
+let detected: DetectedSetup | undefined
+let imported: SetupImported | undefined
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -22,12 +27,21 @@ const subscribe = (listener: () => void) => {
 /** Keeps the core's latest suggestions. */
 export function receiveSuggestions(message: Extract<CoreMessage, { type: 'projects.suggested' }>) {
   suggested = message.folders
+  detected = message.setup
+  listeners.forEach((listener) => listener())
+}
+
+/** Keeps what the core's last import did, for the dialog's summary. */
+export function receiveImported(message: Extract<CoreMessage, { type: 'setup.imported' }>) {
+  imported = { spaces: message.spaces, done: message.done, skipped: message.skipped }
   listeners.forEach((listener) => listener())
 }
 
 /** For tests: forget the suggestions, as a new window would. */
 export function resetSuggestions() {
   suggested = undefined
+  detected = undefined
+  imported = undefined
   listeners.forEach((listener) => listener())
 }
 
@@ -39,6 +53,12 @@ export function useSuggestions(ask: boolean, connected: boolean, send: (m: Clien
   }, [ask, connected, send])
   return folders
 }
+
+/** The MCP servers, skills and instructions found, from the same answer as the suggestions. */
+export const useDetectedSetup = () => useSyncExternalStore(subscribe, () => detected)
+
+/** How much the setup offers beyond projects, for Get started's count. */
+export const setupCount = (setup: DetectedSetup | undefined) => (setup ? setup.servers.length + setup.skills.length + setup.instructions.length : 0)
 
 /** What starts picked: git repos, and folders Kothar didn't look in (macOS guards them), which engines worked in. */
 export const pickedAtFirst = (folder: SuggestedFolder) => folder.git !== false
@@ -94,7 +114,7 @@ export function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectLis
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
   return (
     <ul
-      className="-mr-14 -ml-4 flex min-h-0 flex-col gap-1 scroll-inset scroll-inset-tight overflow-y-auto py-2 pl-4"
+      className="-ml-4 flex flex-col gap-1 py-2 pl-4"
       aria-label="Projects"
     >
       {rows.map((row) => (
@@ -145,6 +165,82 @@ export function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectLis
   )
 }
 
+// Why each kind of server warning shows, and what to do about it.
+const ATTENTION_HINT: Record<SetupAttention['kind'], string> = {
+  token: 'Its key or token came from your shell or was left blank, so it isn’t copied. It imports, and asks for the key in Settings → MCP servers',
+  signIn: 'A remote server with no key set usually asks you to sign in the first time it’s used. It imports; sign in from Settings → MCP servers',
+  program: 'Kothar couldn’t find what it runs. It imports, but won’t start until that program is installed',
+}
+const SKILLS_HINT = 'Linked, not copied: agents on every engine see these skills, and changes made there reach the next message. Kothar never changes the folder'
+const INSTRUCTIONS_HINT =
+  'Linked, not copied: every space gets this file after your global AGENTS.md, read fresh each message. Kothar never changes it; switch it off per space in Context'
+const SERVERS_HINT = 'Copied into Kothar and turned on. Keys go in Kothar’s secrets file, readable only by you. Kothar never changes the other app’s files'
+export const PERMISSIONS_NOTE = 'Claude Code’s permission rules aren’t imported: Kothar starts on Always ask.'
+const PERMISSIONS_HINT =
+  'Its rules match Claude Code’s own tool names and patterns, which don’t map one to one onto Kothar’s. Copying them could quietly allow more than you meant, so you choose in Settings → Permissions'
+
+/** A row's key for a server: where it's set up, and its name. */
+export const serverKey = (server: Pick<SetupServer, 'file' | 'name'>) => `${server.file}\u0000${server.name}`
+
+/** A path with the home folder as ~, when the path says where home is (/Users/x or /home/x). */
+const shortPath = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~')
+
+const kindOf = (server: SetupServer) =>
+  server.transport === 'stdio' ? `runs ${(server.command ?? '').split('/').at(-1)}` : server.transport === 'sse' ? 'remote (SSE)' : 'remote'
+
+/** A checkbox group of the dialog: a heading with its count and a hint, then its rows. Hidden when empty. */
+function Group({ label, hint, count, children }: { label: string; hint: string; count: number; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4" aria-label={label}>
+      <h3 className="flex items-baseline gap-6 font-semibold">
+        <Hint text={hint} align="start">
+          <span>{label}</span>
+        </Hint>
+        <span className="text-sm font-normal text-faint">{count}</span>
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+/** One checkbox row: a name with badges, a path or detail under it, and something small at its end. */
+function CheckRow(props: { label: string; checked: boolean; toggle: () => void; detail: ReactNode; title?: string; end?: ReactNode; badges?: ReactNode }) {
+  return (
+    <li>
+      <label className={`flex items-center gap-10 rounded px-4 py-4 text-sm ${ROW_HOVER}`}>
+        <input type="checkbox" checked={props.checked} onChange={props.toggle} aria-label={props.label} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-8">
+            <span className="truncate font-medium">{props.label}</span>
+            {props.badges}
+          </span>
+          <span className="truncate font-mono text-xs text-muted" title={props.title}>
+            {props.detail}
+          </span>
+        </span>
+        {props.end && <span className="flex shrink-0 flex-col items-end text-xs text-faint">{props.end}</span>}
+      </label>
+    </li>
+  )
+}
+
+/** Which servers, skills folders and instruction files are picked: all of them at first. */
+export function useSetupPicks(setup: DetectedSetup | undefined) {
+  const [unpicked, setUnpicked] = useState<Set<string>>(new Set())
+  const toggle = (key: string) =>
+    setUnpicked((was) => {
+      const next = new Set(was)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const picked = (key: string) => !unpicked.has(key)
+  const servers = (setup?.servers ?? []).filter((s) => picked(serverKey(s)))
+  const skills = (setup?.skills ?? []).filter((s) => picked(s.path))
+  const instructions = (setup?.instructions ?? []).filter((s) => picked(s.path))
+  return { toggle, picked, servers, skills, instructions, reset: () => setUnpicked(new Set()) }
+}
+
 type Props = {
   open: boolean
   close: () => void
@@ -154,34 +250,60 @@ type Props = {
   send: (m: ClientMessage) => void
   /** The desktop app's picker, several folders at once; a browser types a path instead. */
   pickFolders?: (title?: string) => Promise<string[]>
+  /** Opens a space Import made. */
+  openChat?: (chatId: string) => void
 }
 
-export function ImportProjectsDialog({ open, close, chats, engines, connected, send, pickFolders }: Props) {
+export function ImportSetupDialog({ open, close, chats, engines, connected, send, pickFolders, openChat }: Props) {
   const focus = useReturnFocus()
   const folders = useSuggestions(open, connected, send)
-  const { rows, chosen, toggle, add, count, reset } = useProjectPicks(folders)
+  const setup = useDetectedSetup()
+  const result = useSyncExternalStore(subscribe, () => imported)
+  const projects = useProjectPicks(folders)
+  const picks = useSetupPicks(setup)
   const [typed, setTyped] = useState('')
   const [shown, setShown] = useState(false)
+  // The import sent and not yet answered; then its answer shows in place of the groups.
+  const [waiting, setWaiting] = useState<SetupImported | undefined | 'sent'>(undefined)
   const pathId = useId()
-  // Each opening starts over: the suggestions as the core found them, git repos picked.
+  // Each opening starts over: what the core found, everything picked but folders that aren't git repos.
   if (open !== shown) {
     setShown(open)
     if (open) {
-      reset()
+      projects.reset()
+      picks.reset()
       setTyped('')
+      setWaiting(undefined)
     }
   }
+  if (waiting === 'sent' && result) setWaiting(result)
+  const summary = waiting && waiting !== 'sent' ? waiting : undefined
   const addTyped = (e: FormEvent) => {
     e.preventDefault()
-    add([typed])
+    projects.add([typed])
     setTyped('')
   }
+  const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
+  const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length
   const importPicked = () => {
-    for (const row of rows) {
-      if (chosen.has(row.path)) send({ type: 'chat.create', name: row.name, folders: [row.path] })
-    }
-    close()
+    imported = undefined
+    setWaiting('sent')
+    send({
+      type: 'setup.import',
+      folders: projects.rows.filter((r) => projects.chosen.has(r.path)).map((r) => r.path),
+      // The app it came from, so its row in Settings → MCP servers says so.
+      servers: picks.servers.map(({ engines: from, attention: _, ...server }) => ({ ...server, app: server.app ?? engineLabel(from.slice(0, 1)) })),
+      skills: picks.skills.map((s) => s.path),
+      instructions: picks.instructions.map((s) => s.path),
+    })
   }
+  const finish = () => {
+    const last = summary?.spaces.at(-1)
+    close()
+    if (last) openChat?.(last)
+  }
+  const looking = folders === undefined && !projects.rows.length
+  const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions].some((s) => s.engines.includes('claude-code'))
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
@@ -199,57 +321,144 @@ export function ImportProjectsDialog({ open, close, chats, engines, connected, s
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(560px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-panel p-16 pt-14 text-text shadow-overlay"
+                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(600px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-panel p-16 pt-14 text-text shadow-overlay"
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-4">
-                  <Dialog.Title className="display text-[16px] leading-[1.2]">Import projects</Dialog.Title>
+                  <Dialog.Title className="display text-title leading-[1.2]">Import from your setup</Dialog.Title>
                   <p className="text-sm text-muted">
-                    Each folder becomes a {CHAT_NOUN.one}. Suggested from where your engines worked lately.
+                    {summary ? 'Done.' : 'What your other agent apps already have. Kothar only reads their files.'}
                   </p>
                 </div>
-                {folders === undefined && !rows.length ? (
-                  <p className="text-sm text-muted">Looking for projects…</p>
-                ) : !rows.length ? (
-                  <p className="text-sm text-muted">No recent projects found. Add a folder instead.</p>
+                {summary ? (
+                  <ImportSummary summary={summary} />
+                ) : waiting === 'sent' ? (
+                  <p className="text-sm text-muted">Importing…</p>
                 ) : (
-                  <ProjectList rows={rows} chosen={chosen} toggle={toggle} chats={chats} engines={engines} />
-                )}
-                {!pickFolders && (
-                  <form className="flex gap-6" onSubmit={addTyped}>
-                    <label htmlFor={pathId} className="sr-only">
-                      Folder path
-                    </label>
-                    <input
-                      id={pathId}
-                      className="min-w-0 flex-1 font-mono text-sm"
-                      value={typed}
-                      placeholder="~/code/project"
-                      spellCheck={false}
-                      onChange={(e) => setTyped(e.target.value)}
-                    />
-                    <Button type="submit" disabled={!typed.trim()}>
-                      Add folder
-                    </Button>
-                  </form>
+                  <div className="-mr-14 flex min-h-0 flex-col gap-16 scroll-inset scroll-inset-tight overflow-y-auto pr-14">
+                    <Group label="Projects" hint={`Each folder becomes a ${CHAT_NOUN.one}, named after it. Suggested from where your engines worked lately`} count={projects.rows.length}>
+                      {looking ? (
+                        <p className="text-sm text-muted">Looking at your setup…</p>
+                      ) : !projects.rows.length ? (
+                        <p className="text-sm text-muted">No recent projects found. Add a folder instead.</p>
+                      ) : (
+                        <ProjectList rows={projects.rows} chosen={projects.chosen} toggle={projects.toggle} chats={chats} engines={engines} />
+                      )}
+                      {!pickFolders && (
+                        <form className="flex gap-6" onSubmit={addTyped}>
+                          <label htmlFor={pathId} className="sr-only">
+                            Folder path
+                          </label>
+                          <input
+                            id={pathId}
+                            className="min-w-0 flex-1 font-mono text-sm"
+                            value={typed}
+                            placeholder="~/code/project"
+                            spellCheck={false}
+                            onChange={(e) => setTyped(e.target.value)}
+                          />
+                          <Button type="submit" disabled={!typed.trim()}>
+                            Add folder
+                          </Button>
+                        </form>
+                      )}
+                    </Group>
+                    {!!setup?.servers.length && (
+                      <Group label="MCP servers" hint={SERVERS_HINT} count={setup.servers.length}>
+                        <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="MCP servers">
+                          {setup.servers.map((server) => (
+                            <CheckRow
+                              key={serverKey(server)}
+                              label={server.name}
+                              checked={picks.picked(serverKey(server))}
+                              toggle={() => picks.toggle(serverKey(server))}
+                              detail={server.transport === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : server.url}
+                              title={server.file}
+                              badges={
+                                <>
+                                  <span className="shrink-0 text-xs text-faint">{kindOf(server)}</span>
+                                  {server.attention?.map((a) => (
+                                    <Hint key={a.kind} text={ATTENTION_HINT[a.kind]}>
+                                      <span className="shrink-0 text-xs text-amber">{a.text}</span>
+                                    </Hint>
+                                  ))}
+                                </>
+                              }
+                              end={<span>{server.app ?? engineLabel(server.engines)}</span>}
+                            />
+                          ))}
+                        </ul>
+                      </Group>
+                    )}
+                    {!!setup?.skills.length && (
+                      <Group label="Skills" hint={SKILLS_HINT} count={setup.skills.length}>
+                        <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Skills">
+                          {setup.skills.map((folder) => (
+                            <CheckRow
+                              key={folder.path}
+                              label={folder.count === 1 ? '1 skill' : `${folder.count} skills`}
+                              checked={picks.picked(folder.path)}
+                              toggle={() => picks.toggle(folder.path)}
+                              detail={shortPath(folder.path)}
+                              title={folder.path}
+                              end={<span>{engineLabel(folder.engines)}</span>}
+                            />
+                          ))}
+                        </ul>
+                      </Group>
+                    )}
+                    {!!setup?.instructions.length && (
+                      <Group label="Instructions" hint={INSTRUCTIONS_HINT} count={setup.instructions.length}>
+                        <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Instructions">
+                          {setup.instructions.map((file) => (
+                            <CheckRow
+                              key={file.path}
+                              label={file.path.split('/').at(-1)!}
+                              checked={picks.picked(file.path)}
+                              toggle={() => picks.toggle(file.path)}
+                              detail={shortPath(file.path)}
+                              title={file.path}
+                              badges={<span className="shrink-0 text-xs text-faint">linked, read-only</span>}
+                              end={<span>{engineLabel(file.engines)}</span>}
+                            />
+                          ))}
+                        </ul>
+                      </Group>
+                    )}
+                    {claudeCode && (
+                      <p className="text-xs text-muted">
+                        <Hint text={PERMISSIONS_HINT} align="start">
+                          <span>{PERMISSIONS_NOTE}</span>
+                        </Hint>
+                      </p>
+                    )}
+                  </div>
                 )}
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-8" data-dialog-buttons>
-                  {pickFolders && (
-                    <Button
-                      type="button"
-                      className="mr-auto"
-                      disabled={!connected}
-                      onClick={() => void pickFolders('Add project folders').then(add)}
-                    >
-                      Add folder…
+                  {summary ? (
+                    <Button variant="primary" onClick={finish}>
+                      Done
                     </Button>
+                  ) : (
+                    <>
+                      {pickFolders && (
+                        <Button
+                          type="button"
+                          className="mr-auto"
+                          disabled={!connected || !!waiting}
+                          onClick={() => void pickFolders('Add project folders').then(projects.add)}
+                        >
+                          Add folder…
+                        </Button>
+                      )}
+                      <Dialog.Close asChild>
+                        <Button type="button">Cancel</Button>
+                      </Dialog.Close>
+                      <Button variant="primary" disabled={!connected || !total || !!waiting} onClick={importPicked}>
+                        Import selected
+                      </Button>
+                    </>
                   )}
-                  <Dialog.Close asChild>
-                    <Button type="button">Cancel</Button>
-                  </Dialog.Close>
-                  <Button variant="primary" disabled={!connected || !count} onClick={importPicked}>
-                    Import {count} {count === 1 ? 'project' : 'projects'}
-                  </Button>
                 </div>
               </m.div>
             </Dialog.Content>
@@ -257,5 +466,28 @@ export function ImportProjectsDialog({ open, close, chats, engines, connected, s
         )}
       </AnimatePresence>
     </Dialog.Root>
+  )
+}
+
+/** What the import did, and what it left out and why. */
+function ImportSummary({ summary }: { summary: SetupImported }) {
+  return (
+    <div className="flex min-h-0 flex-col gap-8 overflow-y-auto text-sm">
+      {summary.done.length > 0 && (
+        <ul className="flex flex-col gap-2" aria-label="Imported">
+          {summary.done.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {!summary.done.length && <p className="text-muted">Nothing was imported.</p>}
+      {summary.skipped.length > 0 && (
+        <ul className="flex flex-col gap-2 text-amber" aria-label="Left out">
+          {summary.skipped.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

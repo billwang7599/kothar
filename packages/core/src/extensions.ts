@@ -97,6 +97,7 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['chats', 'chats'],
   ['setup', 'setup'],
   ['memory', 'memory'],
+  ['importSetup', 'settings'],
   ['onStart', 'events'],
   ['onDependencyChanged', 'events'],
   ['onStop', 'events'],

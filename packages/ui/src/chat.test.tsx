@@ -976,6 +976,24 @@ test('each context card collapses to its header, its switch still working, and s
   localStorage.clear()
 })
 
+test('another app’s linked instruction file shows read-only under its own path, with a switch and Unlink', () => {
+  localStorage.clear()
+  const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: '' }
+  const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'Be brief.' }
+  const sent: ClientMessage[] = []
+  render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [global, linked] })
+  const box = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="~/.claude/CLAUDE.md"]')!
+  expect(box.value).toBe('Be brief.')
+  expect(box.readOnly).toBe(true)
+  // The garage's global AGENTS.md stays editable.
+  expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Global"]')!.readOnly).toBe(false)
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use ~/.claude/CLAUDE.md"]')!.click())
+  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: linked.path, enabled: false })
+  act(() => [...container.querySelectorAll('aside button')].find((b) => b.textContent === 'Unlink')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: linked.path })
+  localStorage.clear()
+})
+
 const SPACE = viewOf({ id: 'p1', name: 'Space' })
 const pendingTool = (outcome: 'pending' | 'allowed') =>
   tool(outcome === 'pending' ? 'waiting' : 'running', '', {

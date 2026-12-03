@@ -3,7 +3,10 @@
 // them at session start (sessions start clean), only when the Tools tab or the Settings page is drawn.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fromObject, type Draft } from './paste.ts'
+import type { SetupImportResult, SetupImportServer } from '@kothar/extension-api'
+import { fromObject, serverFromDraft, type Draft } from './paste.ts'
+import { sameServer } from './settings-view.ts'
+import type { Store } from './store.ts'
 
 export type Found = {
   // Stable within one scan: app, file and name.
@@ -93,4 +96,35 @@ export function openImportChoice(dir: () => string | undefined) {
       writeFileSync(at, `${JSON.stringify({ dismissed: true })}\n`)
     },
   }
+}
+
+// Import from your setup (Extension.importSetup): the servers the user ticked, added and turned on. Whether each is
+// on in every space stays the user's Settings choice (a new server's default). Keys go to the secrets file as the
+// paste box puts them; one taken from the user's shell, or left as a placeholder, is left unset and named, so the
+// server's row asks for it. A server the user already has is left out.
+export function importSetupServers(store: Store, servers: SetupImportServer[], now: Date): SetupImportResult {
+  const done: string[] = []
+  const skipped: string[] = []
+  for (const one of servers) {
+    const draft: Draft = {
+      name: one.name,
+      transport: one.transport,
+      ...(one.command !== undefined && { command: one.command, args: one.args ?? [] }),
+      ...(one.url !== undefined && { url: one.url }),
+      env: one.env ?? {},
+      headers: one.headers ?? {},
+    }
+    const dup = store.servers().find((server) => sameServer(draft, server))
+    if (dup) {
+      skipped.push(`${one.name}: you already have it as ${dup.name}`)
+      continue
+    }
+    const made = serverFromDraft(draft, store.servers().map((s) => s.id), now)
+    made.server.enabled = true
+    if (one.app) made.server.publisher = one.app
+    store.put(made.server)
+    if (made.secrets.env || made.secrets.headers) store.setSecrets(made.server.id, made.secrets)
+    done.push(made.unset.length ? `Added ${made.server.name}: set ${made.unset.join(', ')} in Settings → MCP servers` : `Added ${made.server.name}`)
+  }
+  return { done, skipped }
 }
