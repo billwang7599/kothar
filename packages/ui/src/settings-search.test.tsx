@@ -141,6 +141,21 @@ test('picking a result opens its page and its Advanced, shows it, and Advanced d
   expect(localStorage.getItem('kothar.settings.advanced.general')).toBeNull()
 })
 
+test('searching "icons" lands on Appearance’s Icons section, the real section on the page', async () => {
+  const openPage = vi.fn()
+  render('appearance', openPage)
+  expect(searchSettings(settingsIndex(props), 'hide icons')[0]?.label).toBe('Icons')
+  typeSearch('icons')
+  const result = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')][0]!
+  expect(result.textContent).toContain('Icons')
+  expect(result.textContent).toContain('Appearance')
+  act(() => (result as HTMLButtonElement).click())
+  expect(openPage).toHaveBeenCalledWith('appearance')
+  await frames()
+  expect(scrolled.at(-1)).toBe('section-icons')
+  expect(dialog().querySelector('#section-icons')).not.toBeNull()
+})
+
 test('Enter goes to the first match, and Esc clears the search before it closes Settings', async () => {
   const openPage = vi.fn()
   render('general', openPage)

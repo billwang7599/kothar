@@ -85,13 +85,20 @@ function showChat(chat: ChatView, folder?: string) {
 
 const empty = () => host.querySelector<HTMLElement>('[data-empty-chat]')!
 
+/** What an empty chat says, without its row of key hints. */
+const said = () => {
+  const copy = empty().cloneNode(true) as HTMLElement
+  copy.querySelector('[data-key-hints]')?.remove()
+  return copy.textContent
+}
+
 test("an empty space names it in the body font, wraps its folder, and says one sentence and one thing to do", () => {
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  expect(empty().textContent).toBe(
-    `Start working in Billing serviceEach message starts Fake in ${folder}.Drop files here to attach them.`,
-  )
+  expect(said()).toBe(`Start working in Billing serviceEach message starts Fake in ${folder}.Drop files here to attach them.`)
+  // Then a quiet row of key hints, the palette first (key-hints.test.tsx).
+  expect(empty().querySelector('[data-key-hints]')!.textContent).toContain('Commands')
   expect(empty().querySelector('strong')!.querySelector('.font-mono')).toBeNull()
   const path = [...empty().querySelectorAll('span')].find((s) => s.textContent === folder)!
   expect(path.className).toContain('font-mono')
@@ -119,8 +126,8 @@ test('an empty Home says what Home is for, with New space… as its one action',
       <EmptyChat name="Home" home engine="Fake" canAttach connected />
     </>,
   )
-  expect(empty().textContent).toBe('Ask Home anything.For work in a project, make a space.New space…')
-  const buttons = empty().querySelectorAll('button')
+  expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…')
+  const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]'))
   expect(buttons).toHaveLength(1)
   act(() => buttons[0]!.click())
   expect(newSpace).toHaveBeenCalledOnce()

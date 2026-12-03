@@ -51,8 +51,8 @@ function ShownPaths() {
   )
 }
 
-// The Icons section's anchor, for links and (once it lists it) settings search.
-export const ICONS_ANCHOR = 'section-icons'
+// The Icons section's anchor, for links and settings search.
+export const ICONS_ANCHOR = ANCHORS.icons
 
 /**
  * Which icons the sidebars' rows show (icon-visibility.ts): each one, with its icon and where it comes from, and a

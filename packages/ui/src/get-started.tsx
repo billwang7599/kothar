@@ -9,6 +9,7 @@ import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Chevron, Hint, MOTION, Switch, useReturnFocus } from './controls.tsx'
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain, type EngineReadiness } from './engine-state.tsx'
+import { KeyHints } from './key-hints.tsx'
 import { engineName } from './state.ts'
 
 const DISMISSED_KEY = 'kothar.getStarted.dismissed'
@@ -209,6 +210,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     </div>
                   </Step>
                 </ol>
+                <KeyHints align="start" className="pr-14" />
                 <div className="flex flex-wrap items-center justify-end gap-x-12 gap-y-8 pr-14">
                   <span className="text-sm text-muted">Reopen from Settings → Engines.</span>
                   <Dialog.Close asChild>

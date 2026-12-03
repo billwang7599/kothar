@@ -95,8 +95,18 @@ step. Type your next message whenever you like, even while a turn runs.
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.
 
-To find any action without hunting for its button, press **⌘P** (**Ctrl+P** on Windows and Linux) for the command
-palette, and **⌘O** (**Ctrl+O**) to search your spaces. See [Search and commands](/docs/spaces/#search-and-commands).
+An empty chat and the Get started checklist show a row of four keys worth knowing. On Windows and Linux, read Ctrl
+for ⌘:
+
+| Keys | What they do |
+|---|---|
+| **⌘P** | The command palette: any panel, setting or action, including panels whose icon is hidden, such as Activity |
+| **⌘O** | Search your spaces and chats |
+| **⌘N** | New space |
+| **⌘/** | Every shortcut, each one remappable |
+
+The row reads your own keys, so a shortcut you change in **Settings → General → Shortcuts** shows as changed. Click a
+hint to do the same as its keys. See [Search and commands](/docs/spaces/#search-and-commands).
 
 When a new version is out, Kothar asks whether to install it, and installs it only if you click **Update**. If you
 have v0.1.0, which came before that, download the newest release by hand once. Older versions are on
