@@ -134,7 +134,7 @@ const lowBit = (b: number) => b & -b
 const floorPow2 = (x: number) => 2 ** (31 - Math.clz32(x))
 export const escapeTag = (text: string, tag: string) => text.replace(new RegExp(`</(${tag})`, 'gi'), '<\\/$1')
 
-function lineReader(messages: MemoryMessage[], summaries: Summaries): LineOf {
+export function lineReader(messages: MemoryMessage[], summaries: Summaries): LineOf {
   const memo = new Map<string, string | undefined>()
   const lineOf: LineOf = (id, n) => {
     if (id + n > messages.length) return undefined
@@ -161,18 +161,32 @@ function lineReader(messages: MemoryMessage[], summaries: Summaries): LineOf {
   return lineOf
 }
 
-function blockLines(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block, zoomable: boolean): string[] {
+// A view line: the block it covers and its text; pending: no summary yet, so the text is a clipped stand-in.
+export type ViewLine = { id: number; n: number; text: string; pending: boolean }
+
+function blockItems(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block): ViewLine[] {
   const line = lineOf(id, n)
-  if (line !== undefined) return [`${id}+${n}|${line}`]
+  if (line !== undefined) return [{ id, n, text: line, pending: false }]
   const half = n / 2
   const left = n > 1 ? lineOf(id, half) : undefined
   const right = n > 1 ? lineOf(id + half, half) : undefined
-  if (left !== undefined && right !== undefined) return [`${id}+${half}|${left}`, `${id + half}+${half}|${right}`]
-  const missing = zoomable ? ' (not summarized yet: zoom it)' : ''
-  return [`${id}+${n}|${fallbackLine(messages, lineOf, { id, n })}${missing}`]
+  if (left !== undefined && right !== undefined) {
+    return [
+      { id, n: half, text: left, pending: false },
+      { id: id + half, n: half, text: right, pending: false },
+    ]
+  }
+  return [{ id, n, text: fallbackLine(messages, lineOf, { id, n }), pending: true }]
 }
 
-function fallbackLine(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block): string {
+const lineText = ({ id, n, text, pending }: ViewLine, zoomable: boolean) =>
+  `${id}+${n}|${text}${pending && zoomable ? ' (not summarized yet: zoom it)' : ''}`
+
+function blockLines(messages: MemoryMessage[], lineOf: LineOf, block: Block, zoomable: boolean): string[] {
+  return blockItems(messages, lineOf, block).map((line) => lineText(line, zoomable))
+}
+
+export function fallbackLine(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block): string {
   if (n === 1) return clip(oneLine(`${messages[id]!.kind}: ${messages[id]!.text}`), lineMaxChars(1))
   const halfChars = Math.floor((lineMaxChars(n) - 1) / 2)
   const half = (start: number) =>
@@ -208,8 +222,12 @@ export function fullMessage({ id, kind, text }: MemoryMessage, zoomable: boolean
   return `<message id="${id}" kind="${kind}">\n${escapeTag(body, 'message')}\n</message>`
 }
 
-export function memoryView(messages: MemoryMessage[], summaries: Summaries, { zoom: zoomable }: { zoom: boolean }) {
-  if (!messages.length) return ''
+// What a session's view is made of, oldest first: summary lines (ViewLine) and the messages sent in full. memoryView
+// joins them into the text; the Memory panel (map.ts) draws them.
+export type ViewItem = (ViewLine & { full?: undefined }) | { id: number; n: 1; text: string; full: true }
+
+export function viewItems(messages: MemoryMessage[], summaries: Summaries, { zoom: zoomable }: { zoom: boolean }): ViewItem[] {
+  if (!messages.length) return []
   const asked = messages.findLastIndex((m) => m.kind === 'user' || m.kind === 'work')
   const lastTalk = messages.findLastIndex((m) => m.kind === 'talk')
   const full = new Map<number, string>()
@@ -232,18 +250,23 @@ export function memoryView(messages: MemoryMessage[], summaries: Summaries, { zo
     end = id
   }
   const lineOf = lineReader(messages, summaries)
-  let lines: { id: number; text: string }[] = []
+  let lines: ViewLine[] = []
   for (const perLevel of LINES_PER_LEVEL) {
-    lines = coverOf(ranges, perLevel).reverse().flatMap((block) =>
-      blockLines(messages, lineOf, block, zoomable).map((text) => ({ id: block.id, text })),
-    )
-    if (lines.reduce((sum, line) => sum + line.text.length + 1, 0) <= VIEW_MAX_CHARS) break
+    lines = coverOf(ranges, perLevel).reverse().flatMap((block) => blockItems(messages, lineOf, block))
+    if (lines.reduce((sum, line) => sum + lineText(line, zoomable).length + 1, 0) <= VIEW_MAX_CHARS) break
   }
 
-  const items = [...lines, ...[...full].map(([id, text]) => ({ id, text, full: true }))]
-  items.sort((a, b) => a.id - b.id)
+  const items: ViewItem[] = [...lines, ...[...full].map(([id, text]) => ({ id, n: 1 as const, text, full: true as const }))]
+  return items.sort((a, b) => a.id - b.id)
+}
+
+// The text of one view item as the session gets it.
+export const itemText = (item: ViewItem, zoomable: boolean) => (item.full ? item.text : lineText(item, zoomable))
+
+export function memoryView(messages: MemoryMessage[], summaries: Summaries, options: { zoom: boolean }) {
+  const items = viewItems(messages, summaries, options)
   return items
-    .map((item, i) => (i === 0 ? '' : 'full' in item || 'full' in items[i - 1]! ? '\n\n' : '\n') + item.text)
+    .map((item, i) => (i === 0 ? '' : item.full || items[i - 1]!.full ? '\n\n' : '\n') + itemText(item, options.zoom))
     .join('')
 }
 

@@ -1,3 +1,4 @@
+import { MEMORY_NAME } from './name.ts'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -70,7 +71,7 @@ async function start(
     complete?: Adapter['complete']
     extensions?: Extension[]
     memory?: Extension
-    // A mode the user saved in Settings; without one the extension's default (Rolling summary) applies.
+    // A mode the user saved in Settings; without one the extension's default (Summary tree) applies.
     mode?: 'tree' | 'rolling'
   } = {},
 ) {
@@ -217,7 +218,7 @@ describe('Summary tree mode, saved by the user', () => {
     })
     await until(() => t.completions.length >= 3)
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([
-      { type: 'error', message: 'Memory: summaries are failing: usage limit reached. Retrying.' },
+      { type: 'error', message: `${MEMORY_NAME}: summaries are failing: usage limit reached. Retrying.` },
     ])
   })
 
@@ -291,13 +292,28 @@ describe('Memory extension off', () => {
   })
 })
 
-describe('Rolling summary mode (the default)', () => {
+describe('Summary tree, the default', () => {
+  it('summarizes into the tree when no mode was saved', async () => {
+    const garage = tempGarage()
+    writeLog(garage, 'aaaa0001', 120)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({ garage })
+    await until(() => existsSync(summariesFile(garage, 'aaaa0001')) && t.completions.length >= 1)
+    expect(t.completions.some((c) => c.prompt.includes('<item key='))).toBe(true)
+    expect(existsSync(join(garage, 'chats', 'aaaa0001', ROLLING_FILE))).toBe(false)
+    const next = t.send('aaaa0001', 'next')
+    expect(next.options.instructions).toContain(MEMORY_INSTRUCTIONS)
+    expect(next.options.instructions).not.toContain(ROLLING_INSTRUCTIONS)
+  })
+})
+
+describe('Rolling summary mode, saved by the user', () => {
   it('folds what leaves the tail into one summary, shown before the latest messages', async () => {
     const garage = tempGarage()
     writeLog(garage, 'aaaa0001', 120)
     writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
-    // No saved mode: Rolling summary is the default.
-    const t = await start({ garage })
+    // A saved 'rolling' keeps the rolling summary, though the default is now the tree.
+    const t = await start({ garage, mode: 'rolling' })
     const rolling = join(garage, 'chats', 'aaaa0001', ROLLING_FILE)
     await until(() => existsSync(rolling) && t.completions.length >= 2)
     await new Promise((resolve) => setTimeout(resolve, 30))

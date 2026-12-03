@@ -1,0 +1,572 @@
+import type { ChatDetail, ExtensionAction, ExtensionContext, ExtensionListItem, ExtensionPanel, ExtensionTone, ExtensionView, MemoryMessage } from '@kothar/extension-api'
+import {
+  frameFor,
+  fullKey,
+  isFrame,
+  latestFrame,
+  outerFrame,
+  parseFullKey,
+  partsOf,
+  STATE_HINT,
+  STATE_LABEL,
+  STATE_TONE,
+  treeChart,
+  type Block,
+  type CellState,
+  type Chart,
+} from './chart.ts'
+import {
+  approxTokens,
+  isNode,
+  keyOf,
+  parseKey,
+  pendingCount,
+  rollingMap,
+  treeMap,
+  ZOOMABLE,
+  type MapPart,
+  type MemoryMap,
+  type NodeState,
+  type PartKind,
+} from './map.ts'
+import { MEMORY_NAME } from './name.ts'
+import { rollingParts, type Rolling } from './rolling.ts'
+import { oneLine, type Summaries } from './tree.ts'
+
+// The Memory panels: a short tab in the right sidebar (what the next session sees, in sizes) and a popup map (the
+// summary tree as an icicle chart, chart.ts, or the rolling summary and the messages after it). Read-only. What the user opened and
+// picked is kept per chat in memory only; nothing is written.
+
+export const TAB_ID = 'memory'
+export const MAP_ID = 'memory-map'
+// The longest message text the map shows whole; past it, the rest is cut (the log on disk keeps it all).
+export const MESSAGE_SHOWN_CHARS = 20_000
+
+type Mode = 'tree' | 'rolling'
+export type PanelDeps = {
+  mode(context: ExtensionContext): Mode
+  messages(context: ExtensionContext, chatId: string): MemoryMessage[]
+  tree(context: ExtensionContext, chatId: string): Summaries
+  rolling(context: ExtensionContext, chatId: string, messages: MemoryMessage[]): Rolling | undefined
+}
+
+const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
+
+export const PART_LABEL: Record<PartKind, string> = {
+  full: 'In full',
+  summary: 'Summaries',
+  pending: 'Not summarized yet',
+  lines: 'One line each',
+  'left out': 'Left out',
+}
+const PART_TONE: Record<PartKind, ExtensionTone> = {
+  full: 'accent',
+  summary: 'success',
+  pending: 'warning',
+  lines: 'muted',
+  'left out': 'faint',
+}
+// Said on hover of a part's row: what it means for the agent.
+const PART_HINT: Record<PartKind, string> = {
+  full: 'The latest messages, sent word for word.',
+  summary: 'Sent as summaries the model wrote. Agents can zoom back into the messages.',
+  pending: 'Their summaries aren’t written yet, so the agent gets a clipped stand-in until they are.',
+  lines: 'Each message as one short line.',
+  'left out': 'Newer than the summary and too far back for the lines: the agent sees only that they exist, and can zoom them by id.',
+}
+const ORDER: PartKind[] = ['summary', 'pending', 'lines', 'left out', 'full']
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+export const formatChars = (chars: number) =>
+  chars < 1000 ? `${chars}` : chars < 1_000_000 ? `${(chars / 1000).toFixed(chars < 10_000 ? 1 : 0)}k` : `${(chars / 1_000_000).toFixed(1)}M`
+export const rangeText = (from: number, to: number) => (to - from === 1 ? `#${from}` : `#${from}–${to - 1}`)
+const sizeText = (chars: number, sent: number) =>
+  sent ? `${formatChars(chars)} chars → ${formatChars(sent)} sent (~${formatChars(approxTokens(sent))} tokens)` : `${formatChars(chars)} chars, not sent`
+
+// The strip: the whole log left to right, by message, coloured by how each run is sent. Drawn in a frame of its own
+// (html view, theme: true), so its colours are the palette's, written out for light and dark. mark: a range to
+// underline, such as the picked node.
+export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }) {
+  const total = Math.max(1, map.messages)
+  const pct = (count: number) => `${((count / total) * 100).toFixed(3)}%`
+  const bars = map.parts
+    .map((part) => `<i class="${part.kind.replace(' ', '-')}" style="width:${pct(part.to - part.from)}"></i>`)
+    .join('')
+  const marker = mark ? `<b style="left:${pct(mark.from)};width:${pct(mark.to - mark.from)}"></b>` : ''
+  return `<!doctype html><style>
+:root{--full:#2563d9;--summary:#3f7a4a;--pending:#9a6400;--lines:#5e626c;--out:#cfcdc4;--muted:#4a4f5c}
+@media (prefers-color-scheme:dark){:root{--full:#8a9dc4;--summary:#73b07f;--pending:#d9a24a;--lines:#85847e;--out:#2c2f38;--muted:#a9a8a2}}
+html,body{margin:0;background:transparent;overflow:hidden}
+body{font:11px ui-monospace,"IBM Plex Mono",monospace;color:var(--muted)}
+.bar{display:flex;height:14px;gap:1px;position:relative}
+.bar i{display:block;min-width:2px;height:100%}
+.full{background:var(--full)}.summary{background:var(--summary)}.pending{background:var(--pending)}
+.lines{background:var(--lines)}.left-out{background:repeating-linear-gradient(135deg,var(--out) 0 3px,transparent 3px 6px);outline:1px solid var(--out);outline-offset:-1px}
+.track{position:relative;height:4px;margin-top:2px}.track b{position:absolute;top:0;height:3px;min-width:3px;background:var(--muted)}
+.ends{display:flex;justify-content:space-between;margin-top:2px}
+</style><div class="bar">${bars}</div><div class="track">${marker}</div><div class="ends"><span>#0</span><span>#${map.messages - 1}</span></div>`
+}
+
+const strip = (map: MemoryMap, mark?: { from: number; to: number }): ExtensionView => ({
+  type: 'html',
+  html: stripHtml(map, mark),
+  label: `How the ${plural(map.messages, 'message')} of this chat reach the next session`,
+  height: 36,
+  theme: true,
+})
+
+// Totals per kind, for the short tab.
+export function totalsOf(map: MemoryMap) {
+  const totals = new Map<PartKind, { count: number; chars: number; sent: number }>()
+  for (const part of map.parts) {
+    const total = totals.get(part.kind) ?? { count: 0, chars: 0, sent: 0 }
+    totals.set(part.kind, { count: total.count + part.to - part.from, chars: total.chars + part.chars, sent: total.sent + part.sent })
+  }
+  return ORDER.flatMap((kind) => (totals.has(kind) ? [{ kind, ...totals.get(kind)! }] : []))
+}
+
+const totalLine = (map: MemoryMap): ExtensionView => ({
+  type: 'text',
+  small: true,
+  tone: 'muted',
+  text: `Next session: ~${formatChars(approxTokens(map.sent))} tokens of memory (${formatChars(map.sent)} of ${formatChars(map.chars)} chars)`,
+})
+
+const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: nothing is summarized.', tone: 'muted' }
+
+// The picks: a tree node's key ("id+n") or a run sent in full ("full:a-b"), or in rolling mode "summary", "left out"
+// or a message "m<id>". frame: the block the tree chart is drawn from (none: the whole chat). reading: the node whose
+// messages are listed, shown at a time (PAGE more each Show more).
+type Picked = string | undefined
+type ChatState = { picked: Picked; frame?: Block; reading?: string; shown: number }
+const PAGE = 20
+
+export function createMemoryPanels(deps: PanelDeps) {
+  const states = new Map<string, ChatState>()
+  const stateOf = (chatId: string) => {
+    let state = states.get(chatId)
+    if (!state) states.set(chatId, (state = { picked: undefined, shown: PAGE }))
+    return state
+  }
+
+  const mapOf = (context: ExtensionContext, chat: ChatDetail) => {
+    const messages = deps.messages(context, chat.id)
+    const mode = deps.mode(context)
+    if (mode === 'tree') {
+      const summaries = deps.tree(context, chat.id)
+      return { mode, messages, summaries, map: treeMap(messages, summaries) }
+    }
+    const rolling = deps.rolling(context, chat.id, messages)
+    return { mode, messages, rolling, map: rollingMap(messages, rolling) }
+  }
+
+  // The pick that opens a part in the map: its first node or message.
+  const pickOfPart = (mode: Mode, part: MapPart): string => {
+    if (mode === 'tree') return part.kind === 'full' ? fullKey(part.from, part.to) : keyOf(part.from, largestNodeAt(part))
+    if (part.kind === 'summary') return 'summary'
+    if (part.kind === 'left out') return 'left out'
+    return `m${part.from}`
+  }
+  // The block the tree's view starts the part with: the largest aligned one from part.from inside the part.
+  const largestNodeAt = ({ from, to }: MapPart) => {
+    let n = 1
+    while (from % (n * 2) === 0 && from + n * 2 <= to) n *= 2
+    return n
+  }
+
+  const tab: ExtensionPanel = {
+    id: TAB_ID,
+    title: MEMORY_NAME,
+    icon: 'tree',
+    render(chat, context) {
+      const { mode, messages, summaries, map } = mapOf(context, chat)
+      if (!messages.length) return { type: 'empty', text: 'No messages yet.' }
+      const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
+        key: kind,
+        label: PART_LABEL[kind],
+        detail: plural(count, 'message'),
+        description: sizeText(chars, sent),
+        dot: PART_TONE[kind],
+        hint: PART_HINT[kind],
+        popup: MAP_ID,
+        action: { name: 'pick', value: pickOfPart(mode, map.parts.find((part) => part.kind === kind)!) },
+      }))
+      const waiting = summaries && !map.whole ? pendingCount(messages, summaries).pending : 0
+      return {
+        type: 'stack',
+        gap: 'normal',
+        children: [
+          {
+            type: 'row',
+            justify: 'between',
+            children: [
+              { type: 'badge', text: MODE_LABEL[mode] },
+              { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message') },
+            ],
+          },
+          strip(map),
+          ...(map.whole ? [wholeLine] : []),
+          { type: 'list', label: 'How the messages are sent', items: rows },
+          totalLine(map),
+          ...(waiting
+            ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write` }]
+            : []),
+          { type: 'button', label: 'Open map', action: { name: 'pick', value: null }, popup: MAP_ID },
+        ],
+      }
+    },
+    onAction(action, chat, context) {
+      if (action.name === 'pick') pick(chat, context, action)
+    },
+  }
+
+  // Picks a node (or a part, in rolling mode). In tree mode the chart moves to show it, if it doesn't, and a list of
+  // messages opened for another node closes.
+  const pick = (chat: ChatDetail, context: ExtensionContext, action: ExtensionAction) => {
+    const state = stateOf(chat.id)
+    const value = typeof action.value === 'string' ? action.value : undefined
+    state.picked = value
+    if (value !== state.reading) [state.reading, state.shown] = [undefined, PAGE]
+    // Open map (no pick) starts from the whole chat.
+    if (!value) state.frame = undefined
+    if (value && deps.mode(context) === 'tree') {
+      const messages = deps.messages(context, chat.id)
+      state.frame = frameFor(messages, deps.tree(context, chat.id), isFrame(messages.length, state.frame) ? state.frame : undefined, value)
+    }
+  }
+
+  const STATE_TEXT: Record<NodeState, { badge: string; tone: ExtensionTone; line: string }> = {
+    full: { badge: 'In full', tone: 'accent', line: 'The next session gets this message word for word.' },
+    summary: { badge: 'Summarized', tone: 'success', line: 'Written by the summary model.' },
+    pending: {
+      badge: 'Not summarized yet',
+      tone: 'warning',
+      line: 'Its summary isn’t written yet. Until it is, sessions get this clipped stand-in.',
+    },
+    'own words': { badge: 'Own words', tone: 'muted', line: 'Short enough to need no summary: the message’s own words.' },
+  }
+
+  const messageView = (message: MemoryMessage): ExtensionView[] => {
+    const cut = message.text.length > MESSAGE_SHOWN_CHARS
+    return [
+      { type: 'text', small: true, tone: 'muted', text: `${message.kind} · ${message.at} · ${formatChars(message.text.length)} chars` },
+      { type: 'markdown', text: cut ? message.text.slice(0, MESSAGE_SHOWN_CHARS) : message.text },
+      ...(cut
+        ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `Cut at ${MESSAGE_SHOWN_CHARS.toLocaleString('en-US')} of ${message.text.length.toLocaleString('en-US')} chars.` }]
+        : []),
+    ]
+  }
+
+  // The originals of messages from..to, a page at a time: each one's start, picked to read it whole.
+  const originals = (messages: MemoryMessage[], from: number, to: number, shown: number): ExtensionView[] => {
+    const end = Math.min(to, from + shown)
+    const items: ExtensionListItem[] = []
+    for (let id = from; id < end; id++) {
+      const message = messages[id]!
+      items.push({
+        key: `m${id}`,
+        label: `#${id} ${message.kind}`,
+        detail: `${formatChars(message.text.length)} chars`,
+        description: oneLine(message.text).slice(0, 300),
+        action: { name: 'pick', value: keyOf(id, 1) },
+      })
+    }
+    return [
+      { type: 'list', label: `Messages ${rangeText(from, to)}`, items },
+      ...(end < to
+        ? [
+            {
+              type: 'row' as const,
+              children: [
+                { type: 'button' as const, label: `Show ${Math.min(PAGE, to - end)} more`, action: { name: 'more' } },
+                { type: 'text' as const, small: true, tone: 'muted' as const, text: `${end - from} of ${to - from} shown` },
+              ],
+            },
+          ]
+        : []),
+    ]
+  }
+
+  // Under the chart: what the picked cell holds.
+  const treeDetail = (messages: MemoryMessage[], chart: Chart, state: ChatState): ExtensionView[] => {
+    const picked = state.picked
+    const run = picked ? parseFullKey(picked) : undefined
+    if (run && run.to <= messages.length) {
+      return [
+        { type: 'heading', text: `In full ${rangeText(run.from, run.to)}` },
+        { type: 'row', children: [{ type: 'badge', text: STATE_LABEL.full, tone: 'accent' }, { type: 'badge', text: plural(run.to - run.from, 'message') }] },
+        { type: 'text', small: true, tone: 'muted', text: 'The latest messages: the next session gets them word for word, after the summaries.' },
+        ...originals(messages, run.from, run.to, state.shown),
+      ]
+    }
+    const node = picked ? parseKey(picked) : undefined
+    if (!node || !isNode(messages.length, node.id, node.n)) {
+      return [{ type: 'text', small: true, tone: 'muted', text: 'Pick a block to read its summary and open its messages. Each row halves the one above it; the bottom row is what the next session gets.' }]
+    }
+    const { id, n } = node
+    const { state: cell, text } = chart.stateOf(id, n)
+    const chars = messages.slice(id, id + n).reduce((sum, message) => sum + message.text.length, 0)
+    const halves = n > 1 ? [keyOf(id, n / 2), keyOf(id + n / 2, n / 2)] : []
+    const reading = state.reading === picked
+    const written = cell !== 'pending' && cell !== 'unwritten' && cell !== 'full'
+    return [
+      { type: 'heading', text: n === 1 ? `Message #${id}` : `Messages #${id}–${id + n - 1}` },
+      {
+        type: 'row',
+        children: [
+          { type: 'badge', text: STATE_LABEL[cell], tone: STATE_TONE[cell] ?? 'normal', hint: STATE_HINT[cell] },
+          { type: 'badge', text: plural(n, 'message') },
+          { type: 'text', small: true, tone: 'muted', text: `${formatChars(chars)} chars${written ? ` → ${formatChars(text.length)} in its summary (~${formatChars(approxTokens(text.length))} tokens)` : ''}` },
+        ],
+      },
+      ...(cell === 'full' ? [] : [{ type: 'text' as const, text }]),
+      ...(cell === 'pending' || cell === 'unwritten'
+        ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: STATE_TEXT.pending.line }]
+        : []),
+      ...(halves.length
+        ? [
+            {
+              type: 'row' as const,
+              children: [
+                { type: 'text' as const, small: true, tone: 'muted' as const, text: 'Its halves:' },
+                ...halves.map((key) => {
+                  const half = parseKey(key)!
+                  return { type: 'button' as const, label: rangeText(half.id, half.id + half.n), variant: 'ghost' as const, action: { name: 'pick', value: key } }
+                }),
+              ],
+            },
+          ]
+        : []),
+      {
+        type: 'row',
+        children: [
+          ...(n > 1
+            ? [{ type: 'button' as const, label: reading ? 'Hide messages' : 'Zoom into messages', action: { name: 'read', value: reading ? null : picked! } }]
+            : []),
+          ...(n >= 4 && (state.frame?.id !== id || state.frame?.n !== n)
+            ? [{ type: 'button' as const, label: 'Chart this block', variant: 'ghost' as const, action: { name: 'frame', value: picked! }, hint: 'Draw the chart from this block down, to see its smaller parts.' }]
+            : []),
+          { type: 'text', mono: true, tone: 'muted', small: true, text: `zoom(${id}, ${n})`, hint: 'The call an agent makes to open this block.' },
+        ],
+      },
+      ...(n === 1 ? [{ type: 'divider' as const }, ...messageView(messages[id]!)] : []),
+      ...(reading && n > 1 ? [{ type: 'divider' as const }, ...originals(messages, id, id + n, state.shown)] : []),
+    ]
+  }
+
+  const treePopup = (map: MemoryMap, messages: MemoryMessage[], summaries: Summaries, state: ChatState): ExtensionView => {
+    const count = messages.length
+    if (!isFrame(count, state.frame)) state.frame = undefined
+    const chart = treeChart(messages, summaries, state.frame)
+    const latest = latestFrame(count)
+    const onLatest = !!latest && state.frame?.id === latest.id && state.frame?.n === latest.n
+    const legendStates = new Set(chart.rows.flatMap((row) => row.cells.map((cell) => (cell as { state?: CellState }).state)))
+    const legend = (['sent', 'pending', 'own words', 'full', 'kept', 'unwritten'] as const)
+      .filter((key) => legendStates.has(key))
+      .map((key) => ({ ...(STATE_TONE[key] && { tone: STATE_TONE[key] }), label: STATE_LABEL[key], hint: STATE_HINT[key] }))
+    return {
+      type: 'stack',
+      gap: 'normal',
+      children: [
+        {
+          type: 'row',
+          justify: 'between',
+          children: [
+            {
+              type: 'heading',
+              text: state.frame ? `Summary tree · ${rangeText(chart.from, chart.to)}` : 'Summary tree',
+              hint: 'Every block of messages has a one-line summary, and each two merge into the one above. The next session gets the lines in the bottom row; agents can zoom into the rest.',
+            },
+            { type: 'text', small: true, tone: 'muted', text: `${plural(count, 'message')} · next session ~${formatChars(approxTokens(map.sent))} tokens` },
+          ],
+        },
+        {
+          type: 'row',
+          children: [
+            { type: 'button', label: 'Whole chat', variant: state.frame ? 'normal' : 'primary', action: { name: 'frame', value: null } },
+            ...(latest ? [{ type: 'button' as const, label: 'Latest messages', variant: onLatest ? ('primary' as const) : ('normal' as const), action: { name: 'frame', value: 'latest' } }] : []),
+            ...(state.frame ? [{ type: 'button' as const, label: 'Zoom out', variant: 'ghost' as const, action: { name: 'frame', value: 'out' } }] : []),
+          ],
+        },
+        {
+          type: 'icicle',
+          label: `Summary tree of messages ${rangeText(chart.from, chart.to)}`,
+          from: chart.from,
+          to: chart.to,
+          action: 'pick',
+          rows: chart.rows.map((row) => ({ label: row.label, cells: row.cells.map(({ state: _, ...cell }) => cell) })),
+          ...(state.picked && { selected: state.picked, marked: partsOf(chart, state.picked) }),
+          legend,
+          ends: [`#${chart.from}`, `#${chart.to - 1}`],
+        },
+        waitingLine(messages, summaries),
+        { type: 'divider' },
+        ...treeDetail(messages, chart, state),
+      ].filter((view): view is ExtensionView => !!view),
+    }
+  }
+
+  const waitingLine = (messages: MemoryMessage[], summaries: Summaries): ExtensionView | undefined => {
+    const waiting = pendingCount(messages, summaries).pending
+    return waiting ? { type: 'text', small: true, tone: 'warning', text: `${plural(waiting, 'summary', 'summaries')} still to write` } : undefined
+  }
+
+  const overview = (map: MemoryMap, mode: Mode): ExtensionView => ({
+    type: 'stack',
+    gap: 'normal',
+    children: [
+      strip(map),
+      ...(map.whole ? [wholeLine] : []),
+      {
+        type: 'list',
+        label: 'Parts of the log',
+        items: map.parts.map((part) => ({
+          key: `${part.kind}:${part.from}`,
+          label: `${PART_LABEL[part.kind]} ${rangeText(part.from, part.to)}`,
+          detail: part.sent ? `${formatChars(part.sent)} sent` : 'Not sent',
+          description: `${plural(part.to - part.from, 'message')} · ${sizeText(part.chars, part.sent)}`,
+          dot: PART_TONE[part.kind],
+          hint: PART_HINT[part.kind],
+          action: { name: 'pick', value: pickOfPart(mode, part) },
+        })),
+      },
+      totalLine(map),
+    ],
+  })
+
+  const rollingSide = (messages: MemoryMessage[], rolling: Rolling | undefined, picked: Picked): ExtensionView => {
+    const { summary, from, omitted, start } = rollingParts(messages, rolling, ZOOMABLE)
+    const messageRow = (id: number, full: boolean): ExtensionListItem => ({
+      key: `m${id}`,
+      label: `#${id} ${oneLine(`${messages[id]!.kind}: ${messages[id]!.text}`)}`,
+      selected: picked === `m${id}`,
+      action: { name: 'pick', value: `m${id}` },
+      ...(full && { badges: [{ text: 'Full', tone: 'accent' as const }] }),
+    })
+    const items: ExtensionListItem[] = [
+      ...(summary
+        ? [{ key: 'summary', label: `Summary ${rangeText(0, summary.upTo)}`, dot: 'success' as const, selected: picked === 'summary', action: { name: 'pick', value: 'summary' } }]
+        : []),
+      ...(omitted > from
+        ? [{ key: 'left out', label: `Left out ${rangeText(from, omitted)}`, dot: 'faint' as const, selected: picked === 'left out', action: { name: 'pick', value: 'left out' } }]
+        : []),
+    ]
+    for (let id = omitted; id < start; id++) items.push(messageRow(id, false))
+    for (let id = start; id < messages.length; id++) items.push(messageRow(id, true))
+    return {
+      type: 'stack',
+      gap: 'tight',
+      children: [
+        { type: 'heading', text: 'Rolling summary', hint: 'In the order the next session reads them: the summary, then one line per message, then the latest in full.' },
+        { type: 'list', label: 'Rolling summary', items },
+      ],
+    }
+  }
+
+  const rollingMain = (map: MemoryMap, messages: MemoryMessage[], rolling: Rolling | undefined, picked: Picked): ExtensionView => {
+    const { summary, from, omitted, start } = rollingParts(messages, rolling, ZOOMABLE)
+    if (picked === 'summary' && summary) {
+      return {
+        type: 'stack',
+        gap: 'normal',
+        children: [
+          strip(map, { from: 0, to: from }),
+          { type: 'heading', text: `Summary of messages ${rangeText(0, summary.upTo)}` },
+          {
+            type: 'text',
+            small: true,
+            tone: 'muted',
+            text: `Covers ${plural(summary.upTo, 'message')}, up to ${summary.at}. ${formatChars(summary.text.length)} chars (~${formatChars(approxTokens(summary.text.length))} tokens).`,
+          },
+          { type: 'text', text: summary.text },
+        ],
+      }
+    }
+    if (picked === 'left out' && omitted > from) {
+      return {
+        type: 'stack',
+        gap: 'normal',
+        children: [
+          strip(map, { from, to: omitted }),
+          { type: 'heading', text: `Messages ${rangeText(from, omitted)}` },
+          { type: 'text', text: PART_HINT['left out'] },
+          { type: 'text', small: true, tone: 'muted', text: 'The next fold of the summary takes them in.' },
+        ],
+      }
+    }
+    const id = picked?.startsWith('m') ? Number(picked.slice(1)) : NaN
+    if (Number.isInteger(id) && id >= omitted && id < messages.length) {
+      const full = id >= start
+      return {
+        type: 'stack',
+        gap: 'normal',
+        children: [
+          strip(map, { from: id, to: id + 1 }),
+          { type: 'heading', text: `Message #${id}` },
+          { type: 'row', children: [{ type: 'badge', text: full ? 'In full' : 'One line', tone: full ? 'accent' : 'muted' }] },
+          ...(full ? [] : [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Sent as one line until the next fold takes it into the summary.' }]),
+          { type: 'divider' },
+          ...messageView(messages[id]!),
+        ],
+      }
+    }
+    return overview(map, 'rolling')
+  }
+
+  const map: ExtensionPanel = {
+    id: MAP_ID,
+    title: `${MEMORY_NAME} map`,
+    icon: 'tree',
+    placement: 'popup',
+    render(chat, context) {
+      const view = mapOf(context, chat)
+      const state = stateOf(chat.id)
+      if (!view.messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
+      if (view.map.whole && view.mode === 'rolling') {
+        return { type: 'stack', gap: 'normal', children: [strip(view.map), wholeLine, totalLine(view.map)] }
+      }
+      if (view.summaries) {
+        if (view.map.whole) {
+          return {
+            type: 'empty',
+            title: 'Nothing summarized yet',
+            text: 'This chat fits in full: the next session gets every message word for word. The summary tree starts once the chat outgrows that.',
+          }
+        }
+        return treePopup(view.map, view.messages, view.summaries, state)
+      }
+      const side = rollingSide(view.messages, view.rolling, state.picked)
+      const main = rollingMain(view.map, view.messages, view.rolling, state.picked)
+      return { type: 'split', side, main, open: state.picked !== undefined, back: { name: 'back' } }
+    },
+    onAction(action, chat, context) {
+      const state = stateOf(chat.id)
+      if (action.name === 'back') state.picked = undefined
+      if (action.name === 'pick') pick(chat, context, action)
+      if (action.name === 'read') [state.reading, state.shown] = [typeof action.value === 'string' ? action.value : undefined, PAGE]
+      if (action.name === 'more') state.shown += PAGE
+      if (action.name === 'frame') {
+        const count = deps.messages(context, chat.id).length
+        const value = action.value
+        if (value === null || value === undefined) state.frame = undefined
+        else if (value === 'latest') state.frame = latestFrame(count)
+        else if (value === 'out') state.frame = state.frame && outerFrame(count, state.frame)
+        else if (typeof value === 'string') {
+          const block = parseKey(value)
+          if (isFrame(count, block)) state.frame = block
+        }
+      }
+    },
+    onOpen(chat) {
+      Object.assign(stateOf(chat.id), { picked: undefined, frame: undefined, reading: undefined, shown: PAGE })
+    },
+  }
+
+  return {
+    panels: [tab, map],
+    // The chat is gone, or its messages were renumbered: what was opened or picked may point elsewhere now.
+    forget(chatId: string) {
+      states.delete(chatId)
+    },
+  }
+}
