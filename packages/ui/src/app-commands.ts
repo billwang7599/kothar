@@ -5,6 +5,7 @@ import type { ClientMessage, CommandInfo, ExtensionInfo, PanelTab } from '@kotha
 import type { PaletteCommand } from './command-palette.tsx'
 import { openFromLauncher } from './extension-popups.tsx'
 import { extensionTabId, showPanelTab } from './panel-tab.ts'
+import { marketplaceName } from './shortcuts.ts'
 
 type Scheme = 'system' | 'light' | 'dark'
 
@@ -29,6 +30,11 @@ export type AppCommandsContext = {
   search: () => void
   inbox: () => void
   openMarketplace: () => void
+  /** The Marketplace's switch: off, its command opens and is named Skills and tools. */
+  marketplaceOn?: boolean
+  /** The Marketplace's Skills or Tools tab, which open whether or not its switch is on. */
+  openSkills?: () => void
+  openTools?: () => void
   getStarted: () => void
   reportBug: () => void
   requestFeature: () => void
@@ -71,7 +77,9 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
       ? [{ id: 'newSpaceFromFolder', label: 'New space from folder…', group: 'General', shortcut: 'newSpaceFromFolder', words: 'create chat open', run: c.newSpaceFromFolder }]
       : []),
     { id: 'inbox', label: 'Inbox', group: 'General', shortcut: 'inbox', words: 'waiting approvals cards', run: c.inbox },
-    { id: 'marketplace', label: 'Open Marketplace', group: 'General', shortcut: 'marketplace', words: 'extensions themes skills tools install browse', run: c.openMarketplace },
+    { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools install browse', run: c.openMarketplace },
+    ...(c.openSkills ? [{ id: 'skills', label: 'Open Skills', group: 'General', words: 'skill write import add library', run: c.openSkills }] : []),
+    ...(c.openTools ? [{ id: 'tools', label: 'Open Tools', group: 'General', words: 'mcp server add connect', run: c.openTools }] : []),
     { id: 'getStarted', label: 'Get started', group: 'General', shortcut: 'getStarted', words: 'setup welcome', run: c.getStarted },
     { id: 'reportBug', label: 'Report a bug…', group: 'General', shortcut: 'reportBug', words: 'issue problem crash feedback', run: c.reportBug },
     { id: 'requestFeature', label: 'Request a feature…', group: 'General', shortcut: 'requestFeature', words: 'idea suggest feedback', run: c.requestFeature },

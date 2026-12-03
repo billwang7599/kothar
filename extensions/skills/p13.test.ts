@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ExtensionContext, ExtensionStorage, ExtensionView } from '@kothar/extension-api'
-import { createSkillsExtension } from './index.ts'
+import { ADD_ITEM, createSkillsExtension } from './index.ts'
 import { createLibrary } from './library.ts'
 
 const cleanups: (() => void)[] = []
@@ -31,54 +31,80 @@ function page() {
     write: (name: string, text: string) => write(join(dir, name), text),
   }
   const context = { host: { storage, home, refresh() {} } } as unknown as ExtensionContext
-  const skills = createSkillsExtension({ home, env: {} }).settingsView!
+  const extension = createSkillsExtension({ home, env: {} })
+  const skills = extension.settingsView!
   return {
     home,
     root: join(dir, 'skills'),
     render: () => skills.render(context),
+    addPane: () => extension.marketplace!.render(ADD_ITEM, context),
+    items: () => extension.marketplace!.items([], context),
+    pane: (item: string) => extension.marketplace!.render(item, context),
+    marketAct: (item: string, name: string, value?: string) => extension.marketplace!.onAction!({ name, value }, item, context),
+    uninstall: (item: string) => extension.marketplace!.uninstall!(item, context),
     act: (name: string, value?: string) => skills.onAction!({ name, value }, context),
   }
 }
 
 const viewsIn = (view: ExtensionView): ExtensionView[] => [view, ...('children' in view ? view.children.flatMap(viewsIn) : [])]
 
-it('lists an invalid skill with its error and an Invalid badge, counts it apart, and deletes it', async () => {
+it('Settings only counts skills and shows their folder; invalid ones are in the Skills tab', () => {
   const p = page()
   write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   write(join(p.root, 'changelog-style', 'SKILL.md'), skillMd('changelog-style'))
   write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
   const views = viewsIn(p.render())
-  expect(views.find((v) => v.type === 'heading')).toMatchObject({ text: 'Your skills (1 skill, 2 invalid)' })
-  const cards = views.filter((v) => v.type === 'card' && v.title !== 'SKILL.md')
-  expect(cards.map((c) => c.type === 'card' && [c.title, c.badges?.map((b) => b.text)])).toEqual([
-    ['release-notes', ['Agents see it', 'By hand']],
-    ['changelog-style', ['Invalid']],
-    ['pdf-forms', ['Invalid']],
-  ])
-  const texts = views.flatMap((v) => (v.type === 'text' ? [v.text] : []))
-  expect(texts).toContain("Agents don't see it: its SKILL.md has no description. Fix its SKILL.md, or delete it.")
-  expect(texts).toContain("Agents don't see it: it has no SKILL.md. Fix its SKILL.md, or delete it.")
+  expect(views.find((v) => v.type === 'text')).toMatchObject({ text: '1 skill, 1 on, 2 invalid' })
+  expect(views.filter((v) => v.type === 'card')).toEqual([])
+  expect(views.flatMap((v) => (v.type === 'text' && v.mono ? [v.text] : []))).toHaveLength(1)
+})
 
-  await p.act('delete', 'pdf-forms')
+it("lists an invalid skill in the Skills tab as installed, with its error and an Invalid badge, and deletes it there", async () => {
+  const p = page()
+  write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
+  write(join(p.root, 'changelog-style', 'SKILL.md'), skillMd('changelog-style'))
+  write(join(p.root, 'pdf-forms', 'README.md'), '# PDF forms')
+  const mine = p.items().filter((item) => item.installed)
+  expect(mine.map((item) => [item.id, item.badge?.text, item.error])).toEqual([
+    ['release-notes', 'On', undefined],
+    ['changelog-style', 'Invalid', "Agents don't see it: its SKILL.md has no description. Fix its SKILL.md, or delete it."],
+    ['pdf-forms', 'Invalid', "Agents don't see it: it has no SKILL.md. Fix its SKILL.md, or delete it."],
+  ])
+  // Its pane: its folder and Delete, which asks first.
+  const pane = viewsIn(await p.pane('pdf-forms'))
+  expect(pane.find((v) => v.type === 'card')).toMatchObject({ title: 'pdf-forms', badges: [{ text: 'Invalid' }] })
+  expect(pane.find((v) => v.type === 'button' && v.label === 'Delete')).toMatchObject({ action: { name: 'delete', value: 'pdf-forms' }, confirm: { ok: 'Delete' } })
+
+  await p.marketAct('pdf-forms', 'delete', 'pdf-forms')
   expect(existsSync(join(p.root, 'pdf-forms'))).toBe(false)
+  // The Marketplace's own Uninstall removes one too.
+  await p.uninstall('changelog-style')
+  expect(existsSync(join(p.root, 'changelog-style'))).toBe(false)
+  expect(p.items().filter((item) => item.installed).map((item) => item.id)).toEqual(['release-notes'])
   await expect(p.act('delete', '..')).rejects.toThrow('There is no skill named ..')
 })
 
-it("says what each engine's skills folder holds, offers Copy only with something new, and says why otherwise", () => {
+it("lists each engine's skills folder with how many skills it has, and Link or Unlink", async () => {
   const p = page()
   write(join(p.root, 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   write(join(p.home, '.claude', 'skills', 'api-docs', 'SKILL.md'), skillMd('api-docs', 'Drafts API pages'))
   write(join(p.home, '.claude', 'skills', 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   write(join(p.home, '.codex', 'skills', 'release-notes', 'SKILL.md'), skillMd('release-notes', 'Writes release notes'))
   mkdirSync(join(p.home, '.agents', 'skills'), { recursive: true })
-  const list = viewsIn(p.render()).find((v) => v.type === 'list' && v.label === "Copy from an engine's skills folder")
-  const rows = list?.type === 'list' ? list.items.map((i) => [i.label, i.description, i.button?.label]) : []
-  expect(rows).toEqual([
-    ['Claude Code', '1 new, 1 already in Kothar', 'Copy 1'],
-    ['Codex', 'Nothing new: 1 already in Kothar', undefined],
-    ['Shared agents', 'Nothing to copy: its folder has no skills', undefined],
+  const rows = async () => {
+    const list = viewsIn(await p.addPane()).find((v) => v.type === 'list' && v.label === "Engines' skills folders")
+    return list?.type === 'list' ? list.items.map((i) => [i.label, i.description, i.button?.label]) : []
+  }
+  expect(await rows()).toEqual([
+    ['Claude Code', '~/.claude/skills · 2 skills', 'Link'],
+    ['Codex', '~/.codex/skills · 1 skill', 'Link'],
+    ['Shared agents', '~/.agents/skills · no skills yet', 'Link'],
     ['pi', 'No skills folder at ~/.pi/agent/skills', undefined],
   ])
+  await p.marketAct(ADD_ITEM, 'link', join(p.home, '.claude', 'skills'))
+  expect((await rows())[0]).toEqual(['Claude Code', '~/.claude/skills · 2 skills · linked', 'Unlink'])
+  await p.marketAct(ADD_ITEM, 'unlink', join(p.home, '.claude', 'skills'))
+  expect((await rows())[0]![2]).toBe('Link')
 })
 
 it('scans a folder for skills new and had', () => {

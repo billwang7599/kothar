@@ -2,10 +2,11 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ExtensionHost } from '@kothar/extension-api'
+import type { ExtensionContext, ExtensionHost } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUNDLED, checkedEntry, freeId, mergedCatalog, parseCatalog, searched, serverFromEntry } from './catalog.ts'
 import { openClients } from './clients.ts'
+import { marketSection } from './market.ts'
 import { MANY_TOOLS, pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
 import { openStore } from './store.ts'
 
@@ -83,22 +84,33 @@ describe('Settings page', () => {
         { id: 'h', name: 'Home', archived: false, extension: 'home', keepsContext: false },
       ],
     } as unknown as ExtensionHost
-    const state: PageState = { query: '' }
+    const state: PageState = {}
     const deps = { store, clients, catalog: () => BUNDLED, host, ...(oauth && { oauth }) }
     const view = () => JSON.stringify(renderPage(state, deps))
     const act = (name: string, value?: unknown) => pageAction({ name, ...(value !== undefined && { value: value as never }) }, state, deps)
-    return { store, clients, state, view, act, refreshed: () => refreshed }
+    // The Tools tab, where servers are added: a row's pane, and its actions.
+    const tools = marketSection(() => deps)
+    const context = { host, values: {} } as ExtensionContext
+    const tab = {
+      view: async (item: string) => JSON.stringify(await tools.render(item, context)),
+      act: (item: string, name: string, value?: unknown) => tools.onAction!({ name, ...(value !== undefined && { value: value as never }) }, item, context),
+    }
+    return { store, clients, state, view, act, tab, refreshed: () => refreshed }
   }
 
-  it('adds a catalog server off, shows what it runs and asks before running it', async () => {
+  it('adds a catalog server off in the Tools tab, shows what it runs and asks before running it; Settings lists it', async () => {
     const p = page()
-    await p.act('pick', 'brave-search')
-    expect(p.view()).toContain('npx -y @brave/brave-search-mcp-server')
-    await p.act('add', { token: '' })
-    expect(p.state.message?.tone).toBe('error')
-    await p.act('add', { token: 'BSA-key-987654' })
+    // Settings has no Add of its own: an empty list points at the Tools tab.
+    expect(p.view()).toContain('Add one in the Tools tab')
+    expect(p.view()).not.toContain('Add a server')
+    expect(await p.tab.view('brave-search')).toContain('npx -y @brave/brave-search-mcp-server')
+    await p.tab.act('brave-search', 'add', { token: '' })
+    expect(await p.tab.view('brave-search')).toContain('needs its Brave Search API key')
+    expect(p.store.servers()).toEqual([])
+    await p.tab.act('brave-search', 'add', { token: 'BSA-key-987654' })
     expect(p.store.server('brave-search')).toMatchObject({ enabled: false })
-    const page1 = p.view()
+    const page1 = await p.tab.view('brave-search')
+    expect(p.view()).toContain('"label":"Brave Search"')
     expect(page1).toContain('Run Brave Search on your Mac?')
     expect(page1).toContain('Brave · official')
     expect(page1).not.toContain('BSA-key-987654')
@@ -153,24 +165,26 @@ describe('Settings page', () => {
       signOut: () => void (signedIn = false),
     }
     const p = page(oauth)
-    await p.act('pick', 'notion')
-    expect(p.view()).toContain('press Sign in')
-    await p.act('add', {})
-    const id = p.state.open!
-    expect(p.view()).toContain('Not signed in')
-    expect(p.view()).toContain('"label":"Sign in"')
-    await p.act('signin', id)
-    expect(p.view()).toContain('Open the sign-in page')
-    expect(p.view()).toContain('https://auth.example/authorize?x=1')
-    expect(p.view()).toContain('Cancel sign-in')
+    const view = () => p.tab.view('notion')
+    expect(await view()).toContain('press Sign in')
+    await p.tab.act('notion', 'add', {})
+    const id = p.store.servers()[0]!.id
+    expect(await view()).toContain('Not signed in')
+    expect(await view()).toContain('"label":"Sign in"')
+    // Settings' list says so too, with its own Sign in.
+    expect(p.view()).toContain('Needs sign-in')
+    await p.tab.act('notion', 'signin', id)
+    expect(await view()).toContain('Open the sign-in page')
+    expect(await view()).toContain('https://auth.example/authorize?x=1')
+    expect(await view()).toContain('Cancel sign-in')
     signedIn = true
     pending = undefined
     finish()
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(p.view()).toContain('Sign in again')
-    expect(p.view()).toContain('Sign out')
-    await p.act('signout', id)
-    expect(p.state.message?.text).toContain('Signed out')
-    expect(p.view()).toContain('Not signed in')
+    expect(await view()).toContain('Sign in again')
+    expect(await view()).toContain('Sign out')
+    await p.tab.act('notion', 'signout', id)
+    expect(await view()).toContain('Signed out')
+    expect(await view()).toContain('Not signed in')
   })
 })

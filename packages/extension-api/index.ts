@@ -1338,7 +1338,8 @@ export type ExtensionMarketKind = 'tool' | 'skill'
 
 // An entry of this kind in the Marketplace's own catalog (kothar-marketplace's catalog.json), handed to items() so the
 // extension can offer it: repo is the author's GitHub repo; path a folder in it (a skill); server what to add (a tool),
-// as the extension reads it. Kothar checks only id, name, author, description and repo.
+// as the extension reads it. Kothar checks only id, name, author, description and repo. While the Marketplace's switch
+// is off there are none, but the tab still opens: list what's built in and what the user has.
 export type ExtensionMarketListing = {
   id: string
   name: string
@@ -1352,7 +1353,10 @@ export type ExtensionMarketListing = {
 // One row in the extension's Marketplace tab. installed: the user has it (a tool added, a skill in the library); the
 // Installed filter shows these, and Uninstall shows for them while the section has uninstall. badge: a short word
 // beside the name, such as "Official" or "Off". off: installed but switched off; for a skill, the composer's / picker
-// leaves it out.
+// leaves it out. error: the user has it but it can't be used (a skill whose SKILL.md doesn't parse), and why; the row
+// shows the reason in place of its description, the pane shows it above the extension's view, and the / picker
+// leaves it out. removable: false for one the user has that the extension doesn't own, so can't remove (a skill read
+// from a folder the user linked); its pane shows no Uninstall, and the extension's view offers what it can do instead.
 export type ExtensionMarketItem = {
   id: string
   name: string
@@ -1360,6 +1364,8 @@ export type ExtensionMarketItem = {
   author?: string
   installed?: boolean
   off?: boolean
+  error?: string
+  removable?: false
   badge?: { text: string; tone?: ExtensionTone }
 }
 
@@ -1376,6 +1382,11 @@ export type ExtensionMarketSection = {
   uninstall?(item: string, context: ExtensionContext): void | Promise<void>
   // What the tab says when items is empty, such as where else to add some.
   empty?: string
+  // A primary button at the top of the tab's list, such as "Add skill", for adding one that isn't listed (writing one,
+  // importing one). Pressing it shows render(item) in the pane, with its actions sent to onAction with that item, as
+  // for a row; item must not be any row's id. When an action there adds a row the user has (installed), the
+  // Marketplace picks that row, so the user sees what they added.
+  add?: { label: string; item: string; hint?: string }
 }
 
 // An action listed in the chat's General tab.

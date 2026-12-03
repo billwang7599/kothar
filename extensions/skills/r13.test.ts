@@ -25,32 +25,37 @@ function page() {
     write: (name: string, text: string) => write(join(dir, name), text),
   }
   const context = { host: { storage, home, refresh() {}, reveal: async () => {} } } as unknown as ExtensionContext
-  const skills = createSkillsExtension({ home, env: {} }).settingsView!
-  return { root: join(dir, 'skills'), render: () => skills.render(context), act: (name: string, value: string) => skills.onAction!({ name, value }, context) }
+  // A skill's pane in the Skills tab.
+  const market = createSkillsExtension({ home, env: {} }).marketplace!
+  return {
+    root: join(dir, 'skills'),
+    render: (item: string) => market.render(item, context),
+    act: (name: string, value: string) => market.onAction!({ name, value }, value, context),
+  }
 }
 
 const viewsIn = (view: ExtensionView): ExtensionView[] => [view, ...('children' in view ? view.children.flatMap(viewsIn) : [])]
 const cardOf = (view: ExtensionView, title: string) => viewsIn(view).find((v) => v.type === 'card' && v.title === title)
 
-it('folds out each skill’s SKILL.md, closed, without its front matter', () => {
+it('shows a skill’s SKILL.md without its front matter', async () => {
   const p = page()
   write(join(p.root, 'release-notes', 'SKILL.md'), '---\nname: release-notes\ndescription: Writes release notes\n---\n\n# Release notes\n\nList each change.\n')
-  const card = cardOf(p.render(), 'release-notes')!
+  const card = cardOf(await p.render('release-notes'), 'release-notes')!
   const body = cardOf(card, 'SKILL.md')
-  expect(body).toMatchObject({ type: 'card', open: false, children: [{ type: 'markdown', text: '# Release notes\n\nList each change.' }] })
+  expect(body).toMatchObject({ type: 'card', open: true, children: [{ type: 'markdown', text: '# Release notes\n\nList each change.' }] })
 })
 
 it('says whether agents see a skill', async () => {
   const p = page()
   write(join(p.root, 'release-notes', 'SKILL.md'), '---\nname: release-notes\ndescription: Writes release notes\n---\nBody\n')
-  const badges = () => {
-    const card = cardOf(p.render(), 'release-notes')!
+  const badges = async () => {
+    const card = cardOf(await p.render('release-notes'), 'release-notes')!
     return card.type === 'card' ? card.badges?.map((b) => b.text) : undefined
   }
-  expect(badges()).toContain('Agents see it')
+  expect(await badges()).toContain('Agents see it')
   await p.act('off', 'release-notes')
-  expect(badges()).toContain('Off')
-  expect(badges()).not.toContain('Agents see it')
+  expect(await badges()).toContain('Off')
+  expect(await badges()).not.toContain('Agents see it')
 })
 
 it('cuts a long SKILL.md, and gives nothing for one it can’t read', () => {

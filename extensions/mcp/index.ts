@@ -55,7 +55,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
   let apps: Apps | undefined
   let values: ExtensionContext['values'] = {}
   // What the Settings page shows between renders, and the remote catalog's entries once read.
-  const page: PageState = { query: '' }
+  const page: PageState = {}
   let remote: CatalogEntry[] = []
   let remoteFrom = ''
   // Servers being listed for the first time, so each starts once.

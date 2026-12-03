@@ -11,8 +11,9 @@ contextBridge.exposeInMainWorld('kothar', {
     ipcRenderer.on('shortcut', handler)
     return () => ipcRenderer.removeListener('shortcut', handler)
   },
-  setMenuShortcuts: (/** @type {Record<string, string | null>} */ accelerators) =>
-    ipcRenderer.send('set-menu-shortcuts', accelerators),
+  // labels: items whose wording follows the app's state, such as ⌘⇧X's Marketplace… or Skills and tools….
+  setMenuShortcuts: (/** @type {Record<string, string | null>} */ accelerators, /** @type {Record<string, string> | undefined} */ labels) =>
+    ipcRenderer.send('set-menu-shortcuts', accelerators, labels),
   onQuitting: (/** @type {() => void} */ listener) => {
     const handler = () => listener()
     ipcRenderer.on('quitting', handler)

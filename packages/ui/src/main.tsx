@@ -39,7 +39,7 @@ import { useOpenDock } from './extension-dock.tsx'
 import type { PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
-import { panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
+import { nameMarketplaceAction, panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
 import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } from './themes.tsx'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
@@ -78,7 +78,7 @@ declare global {
       /** The desktop menu's items run the same actions as their shortcuts. */
       onShortcut?(listener: (action: string) => void): () => void
       /** Shows the user's keys on the menu's items, as Electron accelerators by action id. */
-      setMenuShortcuts?(accelerators: Record<string, string | null>): void
+      setMenuShortcuts?(accelerators: Record<string, string | null>, labels?: Record<string, string>): void
       onQuitting(listener: () => void): () => void
       forceQuit(): Promise<void>
       vibrancy: boolean
@@ -272,26 +272,36 @@ function App() {
   const [searching, setSearching] = useState(false)
   // The command palette (⌘P); only one of it and search is open at a time.
   const [commanding, setCommanding] = useState(false)
-  const [marketplaceAsked, setMarketplace] = useState(false)
-  // While the Marketplace's switch is off it doesn't open: its shortcut and Browse buttons show its switch in Settings.
-  const marketplace = marketplaceAsked && marketplaceOn
+  // The Marketplace. Its Skills and Tools tabs (built-in extensions) open whatever its switch says; off, the window is
+  // Skills and tools, with what's built in and what the user added, and the rest (the catalog, extensions, themes) waits
+  // for the switch, which Settings' Browse buttons show instead.
+  const [marketplace, setMarketplace] = useState(false)
   // Opened from Settings, the Marketplace takes its place, and closing it hands focus to the message box.
   const fromSettings = useRef(false)
-  const openMarketplace = useCallback(async () => {
-    if (!marketplaceOn) return openSettings('community-extensions#section-marketplace')
-    const ask = settingsOpen && unsavedChanges()
-    if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
-    fromSettings.current = settingsOpen
-    setSettingsOpen(false)
-    setMarketplace(true)
-  }, [marketplaceOn, openSettings, settingsOpen])
   // The kind the Marketplace opens on: Skills from the / picker's Browse skills…, else All.
   const [marketKind, setMarketKind] = useState<MarketKindFilter>('all')
-  const browseSkills = useCallback(() => {
-    setMarketKind('skill')
-    void openMarketplace()
-  }, [openMarketplace])
+  const openMarketplace = useCallback(
+    async (kind?: 'tool' | 'skill') => {
+      if (!marketplaceOn && !kind) return openSettings('community-extensions#section-marketplace')
+      const ask = settingsOpen && unsavedChanges()
+      if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
+      setMarketKind(kind ?? 'all')
+      fromSettings.current = settingsOpen
+      setSettingsOpen(false)
+      setMarketplace(true)
+    },
+    [marketplaceOn, openSettings, settingsOpen],
+  )
+  const browseSkills = useCallback(() => void openMarketplace('skill'), [openMarketplace])
+  // ⌘⇧X, the menu, the palettes and Get started: the Marketplace, or with its switch off Skills and tools, named to match.
+  const openSkillsAndTools = useCallback(() => void openMarketplace(marketplaceOn ? undefined : 'skill'), [marketplaceOn, openMarketplace])
+  useEffect(() => nameMarketplaceAction(marketplaceOn), [marketplaceOn])
   useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
+  // From Settings: on an extension's tab (its page's Open Skills), else All.
+  const openMarketplaceOn = useCallback(
+    (kind?: unknown) => void openMarketplace(kind === 'tool' || kind === 'skill' ? kind : undefined),
+    [openMarketplace],
+  )
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
     setMarketKind('all')
@@ -380,7 +390,7 @@ function App() {
       setSearching(false)
       setCommanding((open) => !open)
     },
-    marketplace: () => (marketplace ? closeMarketplace() : openMarketplace()),
+    marketplace: () => (marketplace ? closeMarketplace() : openSkillsAndTools()),
     getStarted: openGetStarted,
     reportBug: () => void openIssue('bug', selected, state.engines),
     requestFeature: () => void openIssue('feature', selected, state.engines),
@@ -422,7 +432,10 @@ function App() {
         ...(window.kothar && connected && { newSpaceFromFolder: () => void newChatFromFolder() }),
         search: () => setSearching(true),
         inbox: toggleInbox,
-        openMarketplace: () => void openMarketplace(),
+        openMarketplace: openSkillsAndTools,
+        marketplaceOn,
+        openSkills: () => void openMarketplace('skill'),
+        openTools: () => void openMarketplace('tool'),
         getStarted: openGetStarted,
         reportBug: () => void openIssue('bug', selected, state.engines),
         requestFeature: () => void openIssue('feature', selected, state.engines),
@@ -572,7 +585,7 @@ function App() {
               restart={state.restart}
               running={running}
               chats={state.chats}
-              openMarketplace={openMarketplace}
+              openMarketplace={openMarketplaceOn}
               pickFolder={window.kothar?.pickFolder}
               connected={connected}
               send={send}
@@ -656,7 +669,7 @@ function App() {
             send={send}
             openSettings={openSettingsLink}
             newSpace={newSpace}
-            openMarketplace={openMarketplace}
+            openMarketplace={openSkillsAndTools}
             extensions={state.extensions}
             marketplace={marketplaceOn}
           />
@@ -670,6 +683,11 @@ function App() {
             pickFolder={window.kothar?.pickFolder}
             restart={state.restart}
             running={running}
+            catalogOn={marketplaceOn}
+            showSwitch={() => {
+              closeMarketplace()
+              openSettings('community-extensions#section-marketplace')
+            }}
           />
           {selected && (
             <ExtensionPopup
@@ -690,7 +708,8 @@ function App() {
             connected={connected}
             send={send}
             select={select}
-            openMarketplace={openMarketplace}
+            openMarketplace={openSkillsAndTools}
+            marketplaceOn={marketplaceOn}
             openIssue={(kind) => void openIssue(kind, selected, state.engines)}
           />
           <CommandPalette open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
