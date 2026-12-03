@@ -112,6 +112,13 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
     handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'pinned', action } as never)
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
+  // The Pinned section as the Context tab draws it now.
+  const view = async (chatId: string) => {
+    handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel: 'pinned' } as never)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const shown = [...messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'pinned')
+    return (shown as { view?: { children: { type: string; items?: { label: string }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] } }).view!
+  }
   // Where a message is in the chat's log (its entry), by its type and text.
   const entryOf = (chatId: string, type: string, text: string) =>
     readFileSync(join(dir(chatId), 'log.jsonl'), 'utf8')
@@ -131,7 +138,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
       | undefined
     return ui?.messageActions?.find((a) => a.extension === 'memory' && a.id === 'pin')?.marked ?? []
   }
-  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, entryOf, pinMessage, marked }
+  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, view, entryOf, pinMessage, marked }
 }
 
 // The extractor's reply: the current lines kept as they are, plus these, minus these numbers.
@@ -515,7 +522,36 @@ describe('remapUserPins', () => {
   })
 })
 
-describe('the Pinned row', () => {
+describe('the Pinned section', () => {
+  it('shows pinned messages as a row of their numbers and the agent’s rules as text', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n- The box is 10.0.0.7 (you pinned 5)\n')
+    const { children } = await t.view(chatId)
+    expect(children.map((c) => c.type)).toEqual(['row', 'list'])
+    const numbers = children[0]!.children!
+    expect(numbers.map((c) => c.text ?? c.label)).toEqual(['Messages', '#3', '#5'])
+    expect(numbers.slice(1).map((c) => c.hint)).toEqual(['Ship it today', 'The box is 10.0.0.7'])
+    expect(children[1]!.items!.map((i) => i.label)).toEqual(['Always stack PRs', 'Use tabs'])
+  })
+
+  it('opens a picked rule’s controls right under it, and picks no message', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 1 })
+    const picked = await t.view(chatId)
+    expect(picked.children.map((c) => c.type)).toEqual(['row', 'list', 'row', 'list'])
+    expect(picked.children[1]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
+    expect(picked.children[2]!.children!.map((c) => c.label)).toEqual(['Edit', 'Unpin', 'Move to instructions'])
+    expect(picked.children[3]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
+    // A message isn't picked: its number opens it, and Unpin there would do nothing.
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 0 })
+    expect((await t.view(chatId)).children.map((c) => c.type)).toEqual(['row', 'list'])
+    await t.panelAction(chatId, { name: 'pinned-delete' })
+    expect(t.lines(chatId)).toHaveLength(3)
+  })
+
   it('shows a pinned message by its first line, with … when more follows', () => {
     expect(firstLine('Ship it today')).toBe('Ship it today')
     expect(firstLine('\n  Ship it today  \n\nThen tag v0.5.0\nand post')).toBe('Ship it today …')

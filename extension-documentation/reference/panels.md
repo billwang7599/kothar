@@ -551,6 +551,10 @@ the Context tab shows, and redraws as a tab does. Return a `section` view, so it
 text into the sessions is a separate job: the panel only shows it ([`instructions`](agents.md), or a memory's
 `pinned`). [`host.showPanel(chatId, id)`](host.md) shows the Context tab.
 
+The Context tab's items open in place, so a row you click there should too: put its controls right under the clicked
+row, not after the whole list, where they land out of sight. Cut the list in two at that row (one `list` up to and
+including it, the controls, then a `list` of the rest); Pinned does this for a picked rule.
+
 ```ts
 import type { Extension } from '@kothar/extension-api'
 
