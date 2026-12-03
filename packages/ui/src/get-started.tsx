@@ -1,7 +1,8 @@
 // Get started: the one first-run screen (the work folder takes its default without asking), a short checklist that opens until every step is done or the user closes
 // it (remembered in localStorage, like the window's other preferences). Settings → Engines and the Get started
 // shortcut open it again. Engine status comes from the adapters' own detection (EngineInfo), never from engine names.
-// Only the two steps a first task needs; extensions and the Marketplace live in Settings and ⌘⇧X, and the hotkey row
+// Only the two steps a first task needs; the second offers Import projects first when the engines' history found
+// folders to bring over (import-projects.tsx), else New space alone; extensions and the Marketplace live in Settings and ⌘⇧X, and the hotkey row
 // shows in the empty chat, not here.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
@@ -11,6 +12,7 @@ import { Button, CHAT_NOUN, Chevron, MOTION, useReturnFocus } from './controls.t
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain, type EngineReadiness } from './engine-state.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { engineName } from './state.ts'
+import { useSuggestions } from './import-projects.tsx'
 
 const DISMISSED_KEY = 'kothar.getStarted.dismissed'
 
@@ -37,6 +39,8 @@ type Props = {
   /** Settings at a page, scrolled to the anchor (an engine's accounts). */
   openSettings: (page: string, anchor?: string) => void
   newSpace: () => void
+  /** Import projects: the engines' recent folders, each made a space. */
+  importProjects?: () => void
 }
 
 export function GetStartedDialog({ open, close, engines, accounts, chats, connected, send, ...actions }: Props) {
@@ -69,6 +73,9 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
   }, [open, done, close])
 
   const check = useCheckAgain(engines, send)
+  // Folders the engines worked in: with any, the space step leads with importing them.
+  const suggestions = useSuggestions(open && !spaceMade && !!actions.importProjects, connected, send)
+  const found = actions.importProjects && !spaceMade ? (suggestions?.length ?? 0) : 0
   const skillsKeys = useBindings().marketplace
   // Signing in happens in Settings → Accounts, which lists an engine's accounts only while it's on.
   const signIn = (engine: EngineInfo) => {
@@ -148,10 +155,25 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     title={`Make your first ${CHAT_NOUN.one}`}
                     about="A folder you work in, with its own agent, context and history."
                   >
-                    <div>
+                    {found > 0 && (
+                      <p className="text-sm">
+                        Found {found} {found === 1 ? 'project' : 'projects'} your engines worked in.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-8">
+                      {found > 0 && (
+                        <Button
+                          size="small"
+                          variant={engineReady ? 'primary' : 'default'}
+                          disabled={!connected}
+                          onClick={actions.importProjects}
+                        >
+                          Import projects…
+                        </Button>
+                      )}
                       <Button
                         size="small"
-                        variant={engineReady ? 'primary' : 'default'}
+                        variant={engineReady && !found ? 'primary' : 'default'}
                         disabled={!connected}
                         onClick={actions.newSpace}
                       >

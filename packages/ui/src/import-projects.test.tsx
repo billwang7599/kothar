@@ -6,8 +6,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import type { ChatInfo, ClientMessage, SuggestedFolder } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, EngineInfo, SuggestedFolder } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
+import { GetStartedDialog } from './get-started.tsx'
 import { ImportProjectsDialog, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
 import { NameDialog } from './sidebar.tsx'
@@ -183,4 +184,54 @@ test('⌘P lists Import projects… while connected, found by words a switcher w
   // The window routes the core's answer to the dialog and passes the desktop picker.
   expect(mainSource).toContain("if (action.type === 'projects.suggested') return receiveSuggestions(action)")
   expect(mainSource).toContain('pickFolders={window.kothar?.pickFolders}')
+})
+
+const ready = { id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true } as EngineInfo
+function getStarted(chats: ChatInfo[] = []) {
+  const sent: ClientMessage[] = []
+  let imported = 0
+  render(
+    <GetStartedDialog
+      open
+      close={() => {}}
+      engines={[ready]}
+      accounts={[]}
+      chats={chats}
+      connected
+      send={(m) => sent.push(m)}
+      openSettings={() => {}}
+      newSpace={() => {}}
+      importProjects={() => imported++}
+    />,
+  )
+  return { sent, imported: () => imported }
+}
+const isPrimary = (b: Element) => b.className.split(' ').includes('enabled:bg-accent')
+
+test('Get started leads its space step with Import projects when the engines worked in folders', () => {
+  const { sent, imported } = getStarted()
+  expect(sent).toEqual([{ type: 'projects.suggest' }])
+  // Until the core answers, and with nothing found, the step is New space alone.
+  expect(button('Import projects…')).toBeUndefined()
+  expect(isPrimary(button('New space…')!)).toBe(true)
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
+  expect(dialog()!.textContent).toContain('Found 3 projects your engines worked in.')
+  expect(isPrimary(button('Import projects…')!)).toBe(true)
+  expect(isPrimary(button('New space…')!)).toBe(false)
+  click(button('Import projects…')!)
+  expect(imported()).toBe(1)
+})
+
+test('Get started skips the import when nothing is found, and once a space exists', () => {
+  getStarted()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [] }))
+  expect(button('Import projects…')).toBeUndefined()
+  expect(dialog()!.textContent).not.toContain('Found')
+  act(() => root.unmount())
+  root = createRoot(container)
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
+  const { sent } = getStarted([space('storefront')])
+  // The step is done (folded), and the core isn't asked.
+  expect(sent).toEqual([])
+  expect(button('Import projects…')).toBeUndefined()
 })

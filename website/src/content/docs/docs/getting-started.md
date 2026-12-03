@@ -36,6 +36,12 @@ A **space** is a project with its own agent, context and history. In the checkli
 **Make your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
 fills in from the folder; change it if you like. Click **Create**.
 
+Coming from Claude Code, Codex or pi? If they've worked in folders on this Mac, the step says **Found N projects your
+engines worked in** and offers **Import projects…** first. It lists those folders, newest first, with the engines that
+worked there. Git repos are already ticked. Tick the ones you want and click **Import N projects**: each becomes a
+space named after its folder. **Add folder…** adds any others. Kothar reads only which folder each past session ran in
+and when, never what was said.
+
 The checklist closes itself, and the new space opens with **Start working in** and its name in the middle. The
 first time, the right sidebar opens on **Context** too: what the agent is given (instructions, folders, files).
 
