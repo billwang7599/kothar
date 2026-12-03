@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
-import { AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
+import { ABOUT_YOU, AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
@@ -831,7 +831,7 @@ test('the global AGENTS.md is editable in every chat, Home too, and saves as the
     expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: typed, base: 'OLD', requestId: expect.any(String) })
   }
   localStorage.clear()
-  const pill = [...container.querySelectorAll('aside[aria-label="Context"] button span')].find((s) => s.textContent === 'Global')!
+  const pill = [...container.querySelectorAll('aside[aria-label="Context"] button span')].find((s) => s.textContent === ABOUT_YOU)!
   expect(await hintOf(pill)).toContain('changes it everywhere')
 })
 
@@ -884,7 +884,7 @@ test('the right panel opens on Context, with no General tab and no permissions p
   expect(container.querySelector('aside [role="toolbar"]')).toBeNull()
   expect(container.querySelector('aside h2')!.textContent).toBe('Context')
   expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
-  expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
+  expect(container.querySelector('aside section[aria-label="You"]')).not.toBeNull()
   expect(container.querySelector('aside section[aria-label="View"]')).toBeNull()
   const advanced = [...container.querySelectorAll('aside details')].find((d) => d.querySelector('summary')?.textContent === 'Advanced')!
   expect(advanced.querySelector('section[aria-label="Install command"]')).not.toBeNull()
@@ -956,10 +956,10 @@ test('each context card collapses to its header, its switch still working, and s
   const folderPath = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === folder.path)
   showPaths('context', true)
   show()
-  expect(toggle('Global').getAttribute('aria-expanded')).toBe('true')
-  act(() => toggle('Global').click())
+  expect(toggle(ABOUT_YOU).getAttribute('aria-expanded')).toBe('true')
+  act(() => toggle(ABOUT_YOU).click())
   await vi.waitFor(() => expect(globalBox()).toBeNull())
-  expect(toggle('Global').getAttribute('aria-expanded')).toBe('false')
+  expect(toggle(ABOUT_YOU).getAttribute('aria-expanded')).toBe('false')
   expect(folderPath()).toBeDefined()
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use the AGENTS.md of Global"]')!.click())
   expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: global.path, enabled: false })
@@ -972,7 +972,7 @@ test('each context card collapses to its header, its switch still working, and s
   show()
   expect(globalBox()).toBeNull()
   expect(folderPath()).toBeUndefined()
-  act(() => toggle('Global').click())
+  act(() => toggle(ABOUT_YOU).click())
   await vi.waitFor(() => expect(globalBox()).not.toBeNull())
   showPaths('context', false)
   localStorage.clear()

@@ -317,7 +317,7 @@ test('followed output shows its last lines and stays at the end as it grows, unl
   expect(scrolls).toEqual([1000, 100, 800, 1000])
 })
 
-test("a Context section (placement 'context') draws in the Context tab after AGENTS.md, with no tab of its own", () => {
+test("a Context section (placement 'context') draws in the Context tab's This chat group, with no tab of its own", () => {
   localStorage.setItem('kothar.panelTab', 'context')
   const ui: State['extensionUi'] = { chatId: 'space', panels: [{ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' }], commands: [] }
   const pinned: ExtensionView = {
@@ -331,9 +331,10 @@ test("a Context section (placement 'context') draws in the Context tab after AGE
   expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'pinned' })
   const region = host.querySelector('[role="region"][aria-label="Pinned"]')!
   expect(region.textContent).toContain('Always run the tests')
-  // Right after the Instructions section, before Folders.
-  const order = [...host.querySelectorAll('section[aria-label], [role="region"][aria-label="Pinned"]')].map((e) => e.getAttribute('aria-label'))
-  expect(order.indexOf('Pinned')).toBe(order.indexOf('AGENTS.md') + 1)
+  // In This chat, the last group, after You and This space.
+  expect(region.closest('section[data-context-group]')!.getAttribute('data-context-group')).toBe('chat')
+  const groups = [...host.querySelectorAll('section[data-context-group]')].map((e) => e.getAttribute('data-context-group'))
+  expect(groups).toEqual(['you', 'space', 'chat'])
   sent = []
   const row = [...region.querySelectorAll<HTMLElement>('button, [role="option"], [role="button"]')].find((b) => b.textContent?.includes('Always run the tests'))!
   act(() => row.click())

@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+// The Context tab's groups by reach: You (every chat), This space, This chat; each folds and shows its ≈tokens.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { GLOBAL_CONTEXT, type ContextItem, type WorkFolder } from '@kothar/core/shared'
+import { ABOUT_YOU, PanelBody, SPACE_INSTRUCTIONS } from './context-panel.tsx'
+import type { ChatView, State } from './state.ts'
+import { receiveToolCost } from './settings/tool-cost.tsx'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+beforeEach(() => {
+  localStorage.clear()
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  localStorage.clear()
+})
+
+const chat: ChatView = {
+  id: 'c1',
+  name: 'Payments API',
+  folders: ['/p/api'],
+  files: [],
+  engine: 'fake',
+  archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  status: 'idle',
+  items: [],
+  draft: '',
+  queue: [],
+}
+const workFolder: WorkFolder = { defaultPath: '/garage/work', canSandbox: true }
+const items: ContextItem[] = [
+  { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'Be brief.', tokens: 300 },
+  { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'x', tokens: 200 },
+  { section: 'agents', path: '/s/AGENTS.md', from: 'c1', enabled: true, text: 'Use pnpm.', tokens: 50 },
+  { section: 'folders', path: '/p/api', from: 'c1', enabled: true, text: '', tokens: 400 },
+  { section: 'files', path: '/p/notes.md', from: 'c1', enabled: false, text: 'notes', tokens: 900 },
+]
+const ui: State['extensionUi'] = { chatId: 'c1', panels: [{ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' }], commands: [] }
+
+function show(extensionUi?: State['extensionUi']) {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            <PanelBody chatId="c1" items={items} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" extensionUi={extensionUi} />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+}
+
+const group = (id: string) => container.querySelector<HTMLElement>(`section[data-context-group="${id}"]`)
+const total = (id: string) => group(id)!.querySelector(':scope > div [data-tokens]')?.textContent
+const cardNames = (id: string) => [...group(id)!.querySelectorAll('button[aria-expanded] > span.truncate')].map((s) => s.textContent).slice(1)
+
+test('groups the items by reach, and names the two AGENTS.md cards for who they reach', () => {
+  show(ui)
+  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['you', 'space', 'chat'])
+  expect(group('you')!.textContent).toContain('every chat')
+  expect(cardNames('you')).toEqual([ABOUT_YOU, '~/.claude/CLAUDE.md'])
+  expect(cardNames('space')[0]).toBe(SPACE_INSTRUCTIONS)
+  expect(group('space')!.querySelector('section[aria-label="Folders"]')).not.toBeNull()
+  expect(group('space')!.querySelector('section[aria-label="Files"]')).not.toBeNull()
+  expect(group('chat')!.querySelector('[role="region"][aria-label="Pinned"]')).not.toBeNull()
+})
+
+test('each group shows what its items that are on add, and This chat what Pinned adds', () => {
+  show(ui)
+  expect(total('you')).toBe('≈500')
+  // The space's AGENTS.md and the folder; the file is off.
+  expect(total('space')).toBe('≈450')
+  expect(total('chat')).toBeUndefined()
+  act(() =>
+    receiveToolCost({
+      type: 'toolCost',
+      for: 'c1',
+      cost: {
+        chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
+        tokens: 8000,
+        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 1200, items: [{ name: 'Memory Tree: pinned', tokens: 250, pinned: true }, { name: 'Showing files', tokens: 90 }] }],
+        declared: {},
+      },
+    }),
+  )
+  expect(total('chat')).toBe('≈250')
+})
+
+test('no This chat group without a Context section, and no This space for an extension’s own chat', () => {
+  show()
+  expect(group('chat')).toBeNull()
+  act(() => root.unmount())
+  root = createRoot(container)
+  const home: ChatView = { ...chat, id: 'c1', extension: 'home' }
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider>
+          <PanelBody chatId="c1" items={items.slice(0, 2)} chats={[home]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  expect(group('you')).not.toBeNull()
+  expect(group('space')).toBeNull()
+})
+
+test('a group folds to its header and stays folded after a remount', async () => {
+  show(ui)
+  const toggle = () => container.querySelector<HTMLButtonElement>('button[aria-label$=" This space"][aria-expanded]')!
+  expect(toggle().getAttribute('aria-expanded')).toBe('true')
+  act(() => toggle().click())
+  await vi.waitFor(() => expect(group('space')!.querySelector('section[aria-label="Folders"]')).toBeNull())
+  // Its total stays in view while folded.
+  expect(total('space')).toBe('≈450')
+  act(() => root.render(<></>))
+  show(ui)
+  expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  expect(group('you')!.querySelector('textarea')).not.toBeNull()
+})
