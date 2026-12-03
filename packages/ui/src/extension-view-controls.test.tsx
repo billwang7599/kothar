@@ -198,3 +198,19 @@ test("a card's long title wraps instead of being cut short, and its badges wrap 
   expect(shown.className).not.toContain('truncate')
   expect(shown.parentElement!.parentElement!.className).toContain('flex-wrap')
 })
+
+test('a button with an icon is drawn as the icon alone, named by its label, and still sends its action', () => {
+  const acted: unknown[] = []
+  const view: ExtensionView = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'primary', action: { name: 'refresh' }, hint: 'Look at git again' }
+  act(() => root.render(<Tooltip.Provider><ExtensionViewer view={view} act={(a) => acted.push(a)} /></Tooltip.Provider>))
+  const button = host.querySelector('button')!
+  expect(button.getAttribute('aria-label')).toBe('Refresh')
+  expect(button.dataset.iconButton).toBe('refresh')
+  expect(button.textContent).toBe('')
+  expect(button.querySelector('svg path')!.getAttribute('d')).toBeTruthy()
+  // Always a ghost square, whatever the variant: an icon button is a quiet tool.
+  expect(button.className).toContain('size-24')
+  expect(button.className).toContain('place-items-center')
+  act(() => button.click())
+  expect(acted).toEqual([{ name: 'refresh' }])
+})
