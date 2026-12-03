@@ -178,27 +178,24 @@ function renderLaunchers() {
   )
 }
 
-const launcherButton = (label: string) =>
-  [...container.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined
 const launcherIcon = (label: string) => container.querySelector<HTMLButtonElement>(`header button[aria-label="${label}"]`)
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-test('launchers are icons in the row after Spaces, apart from Settings; they open their popup', () => {
+test('launchers are labelled rows under the Spaces list, above Settings; they open their popup', () => {
   localStorage.clear()
   reloadSides()
   openPopup(null)
   renderLaunchers()
-  const notes = launcherIcon('Notes')!
-  const artifacts = launcherIcon('Artifacts')!
+  const rowNamed = (name: string) => container.querySelector<HTMLButtonElement>(`[data-launcher-rows] button[aria-label="${name}"]`)!
+  const notes = rowNamed('Notes')
+  const artifacts = rowNamed('Artifacts')
+  // The icon row holds Spaces only; the launchers are rows with their names, after the spaces list.
   const row = [...container.querySelectorAll('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
-  expect(row).toEqual(['Spaces', 'Inbox', 'Notes', 'Artifacts'])
-  expect(follows(notes, rowOf('Home'))).toBe(true)
-  // No text rows for them in the list, and Settings is alone at the bottom.
-  expect(launcherButton('Notes')).toBeUndefined()
-  const footer = buttonsEnding('Settings')[0]!.parentElement!.closest('div.flex-col')!
-  expect([...footer.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['⚙Settings'])
-  // Each has its name (and keys, where it has them) on hover; they open popups, so they're never a selected tab.
-  expect(notes.hasAttribute('data-hint')).toBe(true)
+  expect(row).toEqual(['Spaces'])
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Inbox', 'Notes', 'Artifacts'])
+  expect(follows(rowOf('Home'), notes)).toBe(true)
+  expect(launcherIcon('Notes')).toBeNull()
+  // They open popups, so they're never a selected tab.
   expect(notes.getAttribute('aria-haspopup')).toBe('dialog')
   expect(notes.getAttribute('role')).toBeNull()
   act(() => notes.click())

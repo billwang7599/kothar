@@ -91,6 +91,8 @@ function render({ waiting = 0, extensions = EXTENSIONS }: { waiting?: number; ex
 }
 
 const part = (s: string) => host.querySelector<HTMLElement>(`[data-testid="${s}"]`)!
+// The Inbox and launchers on the left are labelled rows under the Spaces list.
+const launchers = () => [...part('left').querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)
 const row = (s: 'left' | 'right') =>
   [...part(s).querySelectorAll<HTMLButtonElement>('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
 const icons = () => part('settings').querySelector<HTMLElement>('#section-icons')!
@@ -127,7 +129,7 @@ test('hiding an icon drops it from its row, keyed by its id; showing it again br
   expect(row('right')).toEqual(['Context', 'Activity'])
   expect(saved()).toEqual({ 'extension:inspector/activity': true, 'extension:git/changes': false })
   click(toggle('Notes'))
-  expect(row('left')).toEqual(['Spaces', 'Inbox'])
+  expect(launchers()).toEqual(['Inbox'])
   click(toggle('Changes'))
   expect(row('right')).toEqual(['Context', 'Changes', 'Activity'])
   expect(toggle('Changes').getAttribute('aria-checked')).toBe('true')
@@ -142,7 +144,7 @@ test('Show all brings every hidden icon back, including one hidden by default, a
   expect(showAll().disabled).toBe(false)
   click(showAll())
   expect(row('right')).toEqual(['Context', 'Changes', 'Activity'])
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
+  expect(launchers()).toEqual(['Inbox', 'Notes'])
   expect(showAll().disabled).toBe(true)
 })
 
@@ -176,9 +178,9 @@ test('a hidden panel still opens from ⌘P, and its icon stays in the row until 
 test('a hidden Inbox shows again while cards wait in it', () => {
   render()
   click(toggle('Inbox'))
-  expect(row('left')).toEqual(['Spaces', 'Notes'])
+  expect(launchers()).toEqual(['Notes'])
   render({ waiting: 2 })
-  expect(row('left')[1]).toMatch(/^Inbox/)
+  expect(launchers()[0]).toBe('Inbox')
 })
 
 test('saved ids no icon has are ignored; a turned-off extension’s icons aren’t listed', () => {

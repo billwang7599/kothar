@@ -132,8 +132,8 @@ function drag(el: HTMLElement, x: number, y = 13) {
   release(el, x, y)
 }
 // The pointer's x that drops an icon into slot `n` of a row (after the fixed icon): the icon's left edge on the slot.
-// The left row starts with two fixed icons (Spaces, Inbox); the right has none since General went.
-const slotX = (s: 'left' | 'right', n: number) => BASE[s] + (s === 'left' ? 56 : 0) + n * 28 + 13
+// The left row starts with one fixed icon (Spaces; the Inbox and launchers are rows under the list); the right has none.
+const slotX = (s: 'left' | 'right', n: number) => BASE[s] + (s === 'left' ? 28 : 0) + n * 28 + 13
 const lifted = () => document.querySelector('[data-lifted]')
 const offset = (s: 'left' | 'right', name: string) => Number(icon(s, name).closest<HTMLElement>('[data-slot]')!.dataset.offset)
 
@@ -162,7 +162,7 @@ describe('arranging', () => {
 
 test('the left row starts with Spaces, which shows the spaces list with no heading of its own', () => {
   render()
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
+  expect(row('left')).toEqual(['Spaces'])
   expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
   expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
   expect(side('left').textContent).toContain('the spaces list')
@@ -188,15 +188,12 @@ test('Spaces can’t be dragged, and nothing lands in front of it; the others ca
     expect(lifted()).toBeNull()
     release(icon(s, name), at.x + 40)
   }
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
+  expect(row('left')).toEqual(['Spaces'])
   expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
   expect(icon('right', 'Changes').hasAttribute('data-movable')).toBe(true)
-  expect(icon('left', 'Notes').hasAttribute('data-movable')).toBe(true)
   // Dropped at the right row's start (and further left still), Plan lands first; a launcher still goes after the tabs.
   drag(icon('right', 'Plan'), BASE.right + 5)
   expect(row('right')).toEqual(['Plan', 'Context', 'Changes'])
-  drag(icon('left', 'Notes'), BASE.right + 2)
-  expect(row('right')).toEqual(['Plan', 'Context', 'Changes', 'Notes'])
 })
 
 test('while dragging, the icon is lifted off its row and the other row opens a gap where it would land', () => {
@@ -208,12 +205,10 @@ test('while dragging, the icon is lifted off its row and the other row opens a g
   // Lifted: a copy follows the pointer, and its place in the row is a hole.
   expect(lifted()!.getAttribute('data-lifted')).toBe('extension:plan/plan')
   expect(plan.className).toContain('opacity-0')
-  // Over the left row's first slot: Notes slides one slot right to make room.
+  // Over the left row's first slot after Spaces, then back over its own row, before Context: Context and Changes slide
+  // right into Plan's hole.
   moveTo(slotX('left', 0))
-  expect(offset('left', 'Notes')).toBe(28)
-  // Back over its own row, before Context: Context and Changes slide right into Plan's hole; Notes slides back.
   moveTo(slotX('right', 0))
-  expect(offset('left', 'Notes')).toBe(0)
   expect(offset('right', 'Context')).toBe(28)
   expect(offset('right', 'Changes')).toBe(28)
   release(plan, slotX('right', 0))
@@ -229,7 +224,7 @@ test('dragging a tab onto the other sidebar puts it there, where it shows its pa
   layOut()
   render()
   drag(icon('right', 'Changes'), slotX('left', 1))
-  expect(row('left')).toEqual(['Spaces', 'Changes', 'Inbox', 'Notes'])
+  expect(row('left')).toEqual(['Spaces', 'Changes'])
   expect(row('right')).toEqual(['Context', 'Plan'])
   // The drop didn't count as a click on anything.
   expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
@@ -246,11 +241,13 @@ test('dragging a tab onto the other sidebar puts it there, where it shows its pa
   expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
 })
 
-test('a launcher dragged to the right still opens its popup', () => {
+test('a launcher placed on the right is an icon there and still opens its popup; on the left it is a row', () => {
+  localStorage.setItem('kothar.panelSides', JSON.stringify({ left: [], right: [NOTES] }))
+  reloadSides()
   layOut()
   render()
-  drag(icon('left', 'Notes'), slotX('right', 3))
-  expect(row('left')).toEqual(['Spaces', 'Inbox'])
+  expect(row('left')).toEqual(['Spaces'])
+  expect(side('left').querySelector('[data-launcher-rows] [data-launcher="extension:notes/notes"]')).toBeNull()
   expect(row('right')).toEqual(['Context', 'Changes', 'Plan', 'Notes'])
   expect(currentPopup()).toBeNull()
   act(() => icon('right', 'Notes').click())
@@ -287,9 +284,8 @@ test('Esc, or letting go away from both rows, puts the icon back', () => {
   moveTo(slotX('left', 0))
   act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
   expect(lifted()).toBeNull()
-  expect(offset('left', 'Notes')).toBe(0)
   release(changes, slotX('left', 0))
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
+  expect(row('left')).toEqual(['Spaces'])
   expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
   // The release after Esc isn't a click either.
   expect(changes.getAttribute('aria-selected')).toBe('false')
@@ -334,7 +330,7 @@ test('placement survives a reload', () => {
   reloadSides()
   root = createRoot(host)
   render()
-  expect(row('left')).toEqual(['Spaces', 'Changes', 'Inbox', 'Notes'])
+  expect(row('left')).toEqual(['Spaces', 'Changes'])
   expect(row('right')).toEqual(['Context', 'Plan'])
   // The left remembers its open tab, as the right does.
   expect(icon('left', 'Changes').getAttribute('aria-selected')).toBe('true')
@@ -345,9 +341,9 @@ test('saved panels this chat doesn’t have are ignored, and kept for when it do
   reloadSides()
   layOut()
   render()
-  expect(row('left')).toEqual(['Spaces', 'Context', 'Inbox', 'Notes'])
+  expect(row('left')).toEqual(['Spaces', 'Context'])
   expect(row('right')).toEqual(['Changes', 'Plan'])
-  drag(icon('right', 'Plan'), slotX('left', 2))
+  drag(icon('right', 'Plan'), slotX('left', 1))
   const saved = JSON.parse(localStorage.getItem('kothar.panelSides')!)
   // The old General id is kept like any id this chat lacks.
   expect(saved.left).toEqual(['context', 'extension:plan/plan', NOTES, 'extension:gone/panel', 'general'])
