@@ -833,13 +833,13 @@ test('the global AGENTS.md is editable in every chat, Home too, and saves as the
   expect(await hintOf(pill)).toContain('changes it everywhere')
 })
 
-test("each panel tab folds its explanations under How this works, not in tooltips", () => {
+test('the Context tab has no How this works fold and no explanation tooltips', () => {
   localStorage.clear()
   render({}, () => {}, { contextOpen: true })
-  const about = () => container.querySelector<HTMLDetailsElement>('aside details')!
-  expect(about().open).toBe(false)
-  expect(about().querySelector('summary')!.textContent).toBe('How this works')
-  expect(about().textContent).toContain('Folders:')
+  const panel = container.querySelector('aside [role="tabpanel"]')!
+  expect(panel.querySelector('details > summary')?.textContent ?? '').not.toContain('How this works')
+  expect(panel.textContent).not.toContain('How this works')
+  expect(panel.querySelector('section[aria-label="Folders"]')).not.toBeNull()
   expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
   // Explanations stay out of tooltips; only the icon tabs' names are hints.
   expect(container.querySelectorAll('aside [role="tabpanel"] [data-hint]').length).toBe(0)

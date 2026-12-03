@@ -75,7 +75,7 @@ Things get pinned three ways:
 
 Messages you pin are yours: the cheap model never rewrites, folds or removes them.
 
-Each entry says who pinned it (**You** or **Agent**) and which message it came from, such as `#4812`. Sessions get
+Sessions get
 Pinned right after the chat's own `AGENTS.md`, so your instructions come first and win if the two disagree. A subagent
 gets its lead's Pinned, then its own.
 
@@ -85,8 +85,10 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
 
 **See and change it** in the **Pinned** section of the chat's **Context** tab, right under `AGENTS.md`:
 
-- **#number** jumps to the message an entry came from.
-- Click an entry, then:
+- **Messages** lists the messages you pinned by number, such as `#4812`. Hover a number to see the message's first
+  line; click it to open the whole message in the chat. To unpin one, use the pin beside that message.
+- The agent's rules follow as text, each with the `#number` of the message it came from. Click a rule, and its
+  controls open right under it:
   - **Edit** rewrites it.
   - **Unpin** removes it. The agent won't pin an unpinned rule again.
   - **Move to instructions** puts it in the chat's `AGENTS.md` or the global one. It's then yours, and the agent stops
