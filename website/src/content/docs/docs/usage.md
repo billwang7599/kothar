@@ -14,6 +14,7 @@ memory summaries.
 | pi | Yes | Yes |
 | OpenCode | Yes | Yes |
 | Codex | Yes | No |
+| Antigravity CLI | Yes | No |
 
 Costs are the engines' own figures at API prices. On a subscription, your bill is worked out differently, so read them
 as a guide.

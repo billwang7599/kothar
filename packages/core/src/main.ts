@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Extension } from '@kothar/extension-api'
+import { antigravity } from './adapters/antigravity.ts'
 import { claudeCode } from './adapters/claude-code.ts'
 import { codex } from './adapters/codex.ts'
 import { createFakeAdapter } from './adapters/fake.ts'
@@ -18,7 +19,7 @@ import type { Adapter, Machine } from './shared.ts'
 
 export { ALREADY_RUNNING } from './garage-lock.ts'
 
-const ENGINES: Adapter[] = [claudeCode, pi, codex, opencode]
+const ENGINES: Adapter[] = [claudeCode, pi, codex, opencode, antigravity]
 const STOCK_EXTENSIONS_DIR = fileURLToPath(new URL('../../../extensions/', import.meta.url))
 
 export function envVar(env: Record<string, string | undefined>, name: string): string | undefined {
