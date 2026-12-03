@@ -90,6 +90,19 @@ export function chatImageUrl(socketUrl: string, chatId: string, path: string) {
 export const windowChatImageUrl = (chatId: string, path: string) =>
   chatImageUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)), chatId, path)
 
+/** Where a file an extension's file view shows is served (core.chatFile, a PDF); the core finds it in the chat's places. */
+export function chatFileUrl(socketUrl: string, chatId: string, path: string) {
+  const url = new URL(socketUrl)
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+  url.pathname = `/chats/${encodeURIComponent(chatId)}/file`
+  url.searchParams.set('path', path)
+  return url.href
+}
+
+/** The URL of a file an extension's file view shows, from this window (its core and token). */
+export const windowChatFileUrl = (chatId: string, path: string) =>
+  chatFileUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)), chatId, path)
+
 /** Where a picture in an extension's own folders is served (core.extensionFile); the core checks the path. */
 export function extensionFileUrl(socketUrl: string, extension: string, path: string) {
   const url = new URL(socketUrl)

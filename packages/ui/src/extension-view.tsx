@@ -11,7 +11,7 @@ import { Breadcrumb } from './extension-breadcrumb.tsx'
 import { SortControl } from './extension-sort.tsx'
 import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
-import { windowExtensionFileUrl } from './connection.ts'
+import { windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
 import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
@@ -1004,9 +1004,17 @@ export function downloadText(text: string, filename: string, mimeType = 'text/pl
 const fills = (node: ExtensionView): boolean =>
   node.type === 'html'
     ? node.height === undefined
-    : node.type === 'code' || node.type === 'diff'
+    : node.type === 'file'
+      ? true
+      : node.type === 'code' || node.type === 'diff'
       ? node.fill === true
       : (node.type === 'stack' || node.type === 'section') && node.children.some(fills)
+
+// A file shown as it is (a PDF in the window's own viewer), served from its chat's places; other kinds have no preview.
+function FileView({ node }: { node: Extract<ExtensionView, { type: 'file' }> }) {
+  if (!/\.pdf$/i.test(node.path)) return <p className="py-16 text-center text-muted">No preview for this kind of file.</p>
+  return <iframe src={windowChatFileUrl(node.chat, node.path)} title={node.label} className="min-h-320 w-full flex-1 rounded border bg-white" />
+}
 
 function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
   switch (node.type) {
@@ -1133,6 +1141,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           onSend={node.send ? (text) => act({ name: node.send!, value: text }) : undefined}
         />
       )
+    case 'file':
+      return <FileView node={node} />
     case 'icicle':
       return <Icicle node={node} act={act} />
     case 'breadcrumb':
