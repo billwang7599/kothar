@@ -258,6 +258,11 @@ the user otherwise, or when the file isn't there. A `diff` view's `open` sends t
 `view: { id, key }`, the note is a live card your extension draws (see
 [Live cards](panels.md#live-cards)); `text` shows only while it can't be drawn.
 
+With `replacesError: true`, the note says how the chat got past the error its last turn ended with, such as a usage
+limit you switched around in [`onLimitReached`](events.md#onlimitreached). The transcript then drops that error's red line
+and shows the note in its place, in view even when the turn's steps fold. Leave it off when nothing got past the error,
+so the error still shows with its own words. A note with no error before it in its turn shows as any other.
+
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'
 

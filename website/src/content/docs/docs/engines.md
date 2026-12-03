@@ -82,8 +82,9 @@ The **Usage limits** extension (off by default) keeps a chat going when it hits 
 3. When the limit resets, chats go back to the first model in their list.
 
 The agent continues from where it stopped, or gets your message again if it hadn't started. A line in the chat says what
-happened, such as *Claude Code hit its usage limit, moved to Codex · gpt-6 until 3:00 PM and continued*. If nothing
-else can run, the limit shows as usual, with when it resets.
+happened, such as *Claude Code hit its usage limit, moved to Codex · gpt-6 until 3:00 PM and continued*. It takes the
+place of the red usage-limit error and stays in view when the turn's steps fold. If nothing else can run, the limit
+shows as usual, as a red error with when it resets.
 
 Its **Options…** have one switch, **Then move to the next model in the list** (on), and list each engine's saved
 accounts: switch one off to leave it out, and move them up or down to set the order they're tried in. The order of

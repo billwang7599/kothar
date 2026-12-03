@@ -98,7 +98,7 @@ Usage limits switches to the next saved account when a turn hits its usage limit
    accounts without a `provider` rather than guess.
 3. If the turn hadn't produced anything yet (`limit.output` is `false`), `host.retry` sends the message again.
    Otherwise `host.continue` carries on the turn, with a prompt that tells the agent not to redo finished work.
-4. `host.note` tells you what happened.
+4. `host.note` tells you what happened, with `{ replacesError: true }` so it shows in place of the limit's red line.
 5. When no account is left (or the engine keeps none), and its one setting `nextModel` is on, it calls
    `host.skipEngine(limit.engine, until)` with the first reset time. Kothar then runs the chat on the next model in
    its list on another engine; `host.chat(id)` shows where (`runEngine ?? engine`, and `model`). If that's still the
@@ -120,7 +120,7 @@ const rotate: Extension = {
     const at = saved.accounts.findIndex((account) => account.id === saved.active)
     const next = saved.accounts[(at + 1) % saved.accounts.length]!
     host.useAccount(limit.engine, next.id)
-    host.note(limit.chat.id, `Switched to ${next.name}`)
+    host.note(limit.chat.id, `Switched to ${next.name}`, { replacesError: true })
     if (limit.output) host.continue(limit.chat.id, 'Continue from where you stopped. Don’t redo finished work.')
     else host.retry(limit.chat.id)
   },
