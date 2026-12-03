@@ -61,7 +61,7 @@ to pick one for this chat only, from its next message:
 |---|---|
 | **Always ask** | Every switch off: commands, reads outside the work folder and web pages all ask you first. Sandboxed. |
 | **Read only** | Reads, searches and web pages run without asking. Commands, MCP tools and edits outside the work folder ask. Sandboxed. |
-| **Allow within space** | Reads, searches and edits in the space, and commands, run without asking. Anything outside the space, network commands, web pages and MCP tools ask. Sandboxed. |
+| **Allow within space** | Reads, searches and edits in the space, commands, web pages and MCP tools run without asking. Anything outside the space and network commands ask. Sandboxed. |
 | **Allow all** | No sandbox, and every request is approved without asking. It asks you first, and the chip turns amber. |
 
 **Allow within space** in full. The space is its work folder (with its checkouts) and the folders in its Context, by
@@ -69,10 +69,12 @@ their real paths, so a path that leads out through `..` or a symlink counts as o
 folders.
 
 - **Without asking:** reads and searches in the space (a search with no path searches where the session runs); edits
-  in the work folder and in folders set to Edit in place; shell commands, while the chat is sandboxed.
+  in the work folder and in folders set to Edit in place; shell commands, while the chat is sandboxed; web pages and
+  web searches; tools of the MCP servers turned on in the space.
 - **Asks:** reads and searches outside the space, and reads with no path; shell commands while the chat isn't
-  sandboxed; commands that publish or reach the network; logins, keys and `.env` files, even inside the space; web
-  pages; MCP tools; and anything Allow all alone approves, such as merging or discarding a subagent's changes.
+  sandboxed; commands that publish or reach the network; logins, keys and `.env` files, even inside the space; the
+  Browser's own asks (each action, uploads, DevTools); and anything Allow all alone approves, such as merging or
+  discarding a subagent's changes.
 - **Refused:** edits outside the space, since the sandbox would fail them anyway, and edits in a Read only folder.
 - The sandbox limits where commands write, not what they read, so a command can still read a file outside the space.
   On engines that never ask, such as pi, only the sandbox applies.
@@ -128,6 +130,7 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Agents read web pages and search without asking. |
+| **Use MCP tools without asking** | Tools of the MCP servers turned on in the space run without asking. They run on their own servers, outside the sandbox. Kothar's own tools never ask. |
 | **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Only Read only folders stay read only. |
 
 Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches and the SSH hosts are

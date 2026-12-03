@@ -63,6 +63,7 @@ export function switchesSummary(switches: Partial<Record<PermissionSwitch, boole
     switches.autoEnvCommands && switches.autoRunCommands && '.env files',
     switches.autoRead ? 'reads' : switches.autoReadInSpace && 'reads in the space',
     switches.autoFetch && 'web pages',
+    switches.autoMcp && 'MCP tools',
     hosts > 0 && `${hosts} SSH host${hosts === 1 ? '' : 's'}`,
   ].filter(Boolean)
   const runs = free.length ? `Without asking: ${free.join(', ')}.` : 'Everything asks.'

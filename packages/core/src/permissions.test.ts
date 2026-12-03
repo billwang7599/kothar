@@ -118,6 +118,23 @@ describe('autoFetch', () => {
   })
 })
 
+describe('autoMcp', () => {
+  it('asks for MCP tools by default, sandboxed or not', () => {
+    expect(switchedOn('autoMcp')).toBe(false)
+    expect(verdictOf(request('mcp'), contextOf())).toBeUndefined()
+    expect(verdictOf(request('mcp'), contextOf({}, false))).toBeUndefined()
+  })
+
+  it('allows them when on', () => {
+    expect(decide(request('mcp'), contextOf({ autoMcp: true }))).toEqual({ allow: true, rule: 'Switch: Use MCP tools without asking' })
+  })
+
+  it('is on only in Allow within space and Allow all', () => {
+    const on = BUILT_IN_PROFILES.filter((p) => verdictOf(request('mcp'), contextOf(p.switches))?.allow).map((p) => p.id)
+    expect(on).toEqual(['allow-within-space', 'allow-all'])
+  })
+})
+
 describe('autoRead', () => {
   it('allows reads and searches by default', () => {
     expect(verdictOf(request('read', { path: join(project, 'a.ts') }), contextOf())).toEqual(ALLOW)
@@ -319,7 +336,7 @@ describe('Allow within space', () => {
   it('is built in, between Read only and Allow all, and sets only switches that exist', () => {
     expect(BUILT_IN_PROFILES.map((p) => p.name)).toEqual(['Always ask', 'Read only', 'Allow within space', 'Allow all'])
     expect(Object.keys(within).sort()).toEqual([...PERMISSION_SWITCHES].sort())
-    expect(within).toMatchObject({ allowAll: false, editAnywhere: false, autoRead: false, autoReadInSpace: true, autoRunCommands: true, autoFetch: false })
+    expect(within).toMatchObject({ allowAll: false, editAnywhere: false, autoRead: false, autoReadInSpace: true, autoRunCommands: true, autoFetch: true, autoMcp: true })
   })
 
   it('reads and searches in the work folder, its checkouts and its context folders without asking', () => {
@@ -365,8 +382,12 @@ describe('Allow within space', () => {
     expect(verdictOf(shell('cat .env'), spaceContext())).toBeUndefined()
   })
 
-  it('asks for web pages, MCP tools and anything else', () => {
-    for (const kind of ['fetch', 'mcp', 'other'] as const) expect(verdictOf(request(kind, { path: join(workDir, 'a') }), spaceContext()), kind).toBeUndefined()
+  it('fetches web pages and uses MCP tools without asking, sandboxed or not; anything else asks', () => {
+    for (const sandboxed of [true, false]) {
+      expect(decide(request('fetch'), spaceContext(sandboxed))).toEqual({ allow: true, rule: 'Switch: Fetch web pages without asking' })
+      expect(decide(request('mcp'), spaceContext(sandboxed))).toEqual({ allow: true, rule: 'Switch: Use MCP tools without asking' })
+    }
+    expect(verdictOf(request('other', { path: join(workDir, 'a') }), spaceContext())).toBeUndefined()
   })
 
   it('reads anywhere once Read anywhere is on; changes nothing on its own for Always ask or Read only', () => {
