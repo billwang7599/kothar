@@ -6,8 +6,10 @@ description: The built-in extensions, their settings, and community extensions f
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-Turn built-in extensions on or off in **Settings → Extensions**. An extension with settings has an **Options…** button
-there that opens its own page, where its prompts and tool descriptions are also editable; **‹ Extensions** goes back.
+**Settings → Extensions** has two tabs. **Built-in** (the first) turns the extensions Kothar ships with on or off.
+**Community** has the switch for community extensions, the ones you installed, and the Marketplace. An extension with
+settings has an **Options…** button that opens its own page, where its prompts and tool descriptions are also
+editable; **‹ Extensions** goes back to the tab you came from. Settings search finds an extension on either tab.
 On and off apply from the next message.
 
 ## Built-in extensions
@@ -37,7 +39,7 @@ own, such as handing a deep research run to a worker.
 Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
-   search, or click **Browse…** in **Settings → Extensions**.
+   search, or click **Browse…** in **Settings → Extensions → Community**.
 2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
    them together. Pick an extension and click **Install**.
 3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
@@ -53,7 +55,7 @@ and starts on once installed. Nothing is downloaded until you open one.
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, at the top of **Settings → Extensions** and in **Get started**. It's on
+The Marketplace has a switch of its own, in **Settings → Extensions → Community** and in **Get started**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays.
 
