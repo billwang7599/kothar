@@ -52,15 +52,59 @@ project out to let agents write."
 
 ## Switches
 
-Each chat has these switches at the top of its **General** tab, under **Permissions**. The top of its **Context** tab
-sums them up in one line, such as "Sandboxed · writes in work folder + 2 folders · network asks"; **Change…** opens
-them.
+### From the message box
 
-Each switch is **On** or **Off**, and shows what the chat actually gets. Until you change it, it follows **Settings →
-Permissions**, or for a worker, its space; a worker's row says **From** its space when the space sets it. Picking the
-other value sets it for that chat only, and the row says **Set here**. Picking the value it would get anyway follows
-Settings or the space again. **Use Settings for all** (for a worker, **Use** its space's **for all**) makes every row
-set here follow again, with an **Undo**. The **More** fold says how many of its switches are on or set here.
+The shield chip beside the model and thinking level in the message box shows the chat's permission profile. Click it
+to pick one for this chat only, from its next message:
+
+| Profile | What it sets |
+|---|---|
+| **Always ask** | Every switch off: commands, reads outside the work folder and web pages all ask you first. Sandboxed. |
+| **Read only** | Reads, searches and web pages run without asking. Commands, MCP tools and edits outside the work folder ask. Sandboxed. |
+| **Allow all** | No sandbox, and every request is approved without asking. It asks you first, and the chip turns amber. |
+
+Your own profiles from **Settings → Permissions** follow, under **Your profiles**, and **Manage profiles…** opens that
+page with the chat's profile picked. A profile is only a set of the switches below: picking one writes its values onto the chat, and
+never changes Settings. Changing one of the chat's switches by hand takes it off its profile. When a chat's switches
+match no profile, as an older chat's do, the chip says **Custom**, and nothing about the chat changes until you pick one.
+
+**Shift+Tab** in the message box switches between Always ask and Read only, never into Allow all. On a list line it
+still outdents the line, and while a card waits for your answer it still leaves the box to reach the card. In a narrow
+message box the chip shows only its shield. Some engines, such as pi, never ask before running a tool; for them only the
+sandbox and Allow all make a difference.
+
+### Profiles in Settings
+
+**Settings → Permissions** starts with the list of profiles: the three built-in ones, then yours. Pick one to see what
+it allows below the list: every switch, then its allowed SSH hosts.
+
+- **Built-in profiles never change.** Changing a switch or an SSH host on one saves a copy named **Custom** (or
+  **Custom 2**…) with your change, and picks it. If the built-in one was the default, the copy becomes the default.
+- **Your own profiles** change as you click, with no Save. Each has a **Name** box, **Duplicate** and **Delete**.
+  **New profile** starts from Always ask. Turning Allow all on in a profile asks you first.
+- **Default** marks the profile new spaces start on. Every space and worker without switches of its own follows it too.
+  **Make default** picks another one; picking Allow all asks you first.
+- **Custom (your current switches)** shows when Settings' switches match no profile, as they do on a new install (commands,
+  reads and web pages run without asking) or from before profiles existed. It's the default, and its switches change
+  in place, so nothing is lost; **Save as profile** turns it into a named profile.
+- Editing a profile updates every chat on it, from its next message.
+- Deleting one moves its chats to Always ask, and each says so above its message box until you click **OK** or pick
+  another profile.
+
+Profiles are kept in `settings.json` as `permissionProfiles` and `defaultProfile`, and the default's values as the
+top-level switches and `sshHosts`; a chat's `chat.json` keeps the id of the profile it was put on as `profile`.
+
+### Only in the message box
+
+The shield chip is the one place to pick a chat's profile; the sidebar has no picker and no switches. Hover the chip
+for what the profile allows, what agents may do right now (such as "Sandboxed · writes in work folder · commands
+ask") and, for a worker with no switches of its own, whose profile it follows ("from Storefront"). The top of the
+**Context** tab sums permissions up in the same kind of line; its **Change…** opens the chip's menu. Profiles are made
+and edited in **Settings → Permissions**.
+
+### The switches
+
+Each profile sets these. Hover a switch's name in Settings for what it does in full.
 
 | Switch | On means |
 |---|---|
@@ -68,15 +112,15 @@ set here follow again, with an **Undo**. The **More** fold says how many of its 
 | **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
 | **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
-| **Let commands use .env files without asking** | Under **More** in a chat, **Advanced** in Settings. Sandboxed commands may read and edit a project's `.env` files. |
-| **Fetch web pages without asking** | Under **More** in a chat, **Advanced** in Settings. Agents read web pages and search without asking. |
-| **Allow all** | In its own group, **Skip every check**, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
+| **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
+| **Fetch web pages without asking** | Agents read web pages and search without asking. |
+| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a worker's changes and its `forget`. Only Read only folders stay read only. |
 
-Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches are folded away and
-kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
+Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches and the SSH hosts are
+hidden and kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
 
 The header's amber chips, **Allow all** and **Edits anywhere** (or **Not sandboxed**), are buttons: each opens the
-**General** tab with its switch's row highlighted and focused.
+message box's shield menu.
 
 ## Read-only turns
 
@@ -87,8 +131,8 @@ every engine, by the sandbox and by Kothar's answers, until you approve the plan
 
 **Allowed SSH hosts** let `ssh`, `scp` and `rsync` to servers you trust (with the key you name) run without asking.
 
-- Set them in **Settings → Permissions → Advanced** for all spaces, or in a space's **General** tab, under
-  **Permissions**, for that space. A space trusts both lists together.
+- Set them on a profile in **Settings → Permissions**, for the spaces on it; the default profile's list is the one for
+  all spaces. A space trusts both lists together.
 - A card for a command that reaches an SSH server offers **Always allow &lt;host&gt;**, for this space or for all
   spaces. It approves the command and adds the server to that list.
 

@@ -1,7 +1,7 @@
 // Settings search: every setting with the page it's on and the anchor its row carries, matched against what's typed,
 // and revealSetting, which shows one (opening its page's Advanced if it's in there) and flashes it.
 import { CONTEXT_SECTIONS, PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo, type ToolGroup } from '@kothar/core/shared'
-import { MORE_SWITCHES, PERMISSIONS, SECTIONS } from '../context-panel.tsx'
+import { PERMISSIONS, SECTIONS } from '../context-panel.tsx'
 import { SSH_HOSTS_ABOUT } from '../ssh-hosts.tsx'
 import { shortcutActions } from '../shortcuts.ts'
 import { engineName, modelRolesOf } from '../state.ts'
@@ -40,6 +40,8 @@ export const ANCHORS = {
   context: 'section-context',
   prompts: 'section-prompts',
   permissions: 'section-permissions',
+  profiles: 'section-profiles',
+  defaultProfile: 'setting-default-profile',
   sshHosts: 'setting-ssh-hosts',
   theme: 'section-theme',
   display: 'section-display',
@@ -106,15 +108,16 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },
   { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start workers', text: 'workers prompt instructions', advanced: true },
   // Permissions
+  { page: 'permissions', anchor: ANCHORS.profiles, section: 'Profiles', label: 'Profiles', aliases: ['Permission profiles', 'Always ask', 'Read only'], text: 'profile preset auto approve allow ask read only custom duplicate rename' },
+  { page: 'permissions', anchor: ANCHORS.defaultProfile, section: 'Profiles', label: 'Default profile', aliases: ['Profile for new spaces'], text: 'default profile new space permissions make default' },
   ...PERMISSION_SWITCHES.map((name) => ({
     page: 'permissions',
     anchor: settingAnchor('permission', name),
     label: PERMISSIONS[name].label,
     ...(name === 'autoRunCommands' && { aliases: ['Allow commands'] }),
     text: `${PERMISSIONS[name].about} sandbox ask approve`,
-    advanced: MORE_SWITCHES.includes(name),
   })),
-  { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: SSH_HOSTS_ABOUT, advanced: true },
+  { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: SSH_HOSTS_ABOUT },
   // Appearance
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
   { page: 'appearance', anchor: ANCHORS.icons, label: 'Icons', aliases: ['Hide icons', 'Show icons', 'Sidebar icons'], text: 'icon row tabs launchers hide show sidebar panel' },

@@ -80,13 +80,13 @@ Agents need a work folder to work in. Click **Change…** under **Settings → G
 
 The tool row says **Denied**, with the rule "Kothar core: the sandbox keeps edits in the work folder", and the agent is
 told "Kothar lets this chat edit only inside …". To let agents edit a folder of yours, add it in the chat's **Context**
-tab and set its mode to **Edit in place**. Or, in the chat's **General** tab under **Permissions**, turn on **Allow
-edits outside the work folder, asking first**. See [Permissions](/docs/permissions/).
+tab and set its mode to **Edit in place**. Or put the chat on a profile with **Allow edits outside the work folder,
+asking first** on, from the shield in its message box. See [Permissions](/docs/permissions/).
 
 ### On Linux: "Kothar can't sandbox engines on this system yet"
 
-The sandbox is macOS only. To run an engine without it, turn on **Allow edits outside the work folder, asking first**
-in the chat's **General** tab, or for every chat in **Settings → Permissions**.
+The sandbox is macOS only. To run an engine without it, put the chat on a profile with **Allow edits outside the work
+folder, asking first** on, from the shield in its message box, or make one the default in **Settings → Permissions**.
 
 ### A bar says "Restart Kothar to apply community extension changes"
 

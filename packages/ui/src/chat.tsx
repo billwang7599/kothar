@@ -43,6 +43,7 @@ import { columnSlider } from './layout.ts'
 import { localNth, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'
+import { ANCHORS, settingAnchor } from './settings/search.ts'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
@@ -781,6 +782,8 @@ export function Chat(props: ChatProps) {
               submit={submit}
               interrupt={interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
+              setups={chat.worker ? undefined : { list: props.setups ?? [], edit: () => openSettings('setups') }}
+              permissions={{ above: line.slice(1), workFolder, manage: (profile) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`) }}
               send={send}
             />
           )}
@@ -828,8 +831,6 @@ export function Chat(props: ChatProps) {
               panelViews={props.panelViews}
               terminalErrors={props.terminalErrors}
               pickers={window.kothar}
-              setups={props.setups}
-              openSetups={() => openSettings('setups')}
             />
           </SidePanel>
         )}

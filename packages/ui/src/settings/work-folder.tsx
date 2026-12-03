@@ -1,5 +1,5 @@
 // Settings → General (the work folder, what opens files and terminals, notifications, updates, Full Disk Access, the
-// largest attachment), Settings → Permissions (the default permission switches every chat follows), and the dialog that
+// largest attachment), Settings → Permissions (the permission profiles, profiles.tsx), and the dialog that
 // picks the work folder (also shown before the first space).
 import { useState, type FormEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
@@ -9,29 +9,17 @@ import {
   attachmentLimitOf,
   DEFAULT_ATTACHMENT_LIMIT,
   formatBytes,
-  sshHostsOf,
-  switchedOn,
   type ClientMessage,
-  type PermissionSwitch,
   type WorkFolder,
 } from '@kothar/core/shared'
-import {
-  ALLOW_ALL_GROUP,
-  ALLOW_ALL_ON,
-  FOLDED_SWITCHES,
-  MORE_SWITCHES,
-  PERMISSIONS,
-  setAllowAll,
-  switchesShown,
-} from '../context-panel.tsx'
-import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, useReturnFocus, type ToastItem } from '../controls.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
 import { FullDiskAccessSection } from './full-disk-access.tsx'
-import { ANCHORS, settingAnchor } from './search.ts'
-import { SSH_HOSTS_ABOUT, SshHostsEditor } from '../ssh-hosts.tsx'
+import { ANCHORS } from './search.ts'
 import type { PageProps } from './types.ts'
+import { ProfilesSection } from './profiles.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT =
@@ -49,7 +37,7 @@ const ATTACHMENT_LIMIT_HINT =
   'Files bigger than this are refused when you attach them, and the core refuses them too. Under it, files over ' +
   '20 MB (or 75 MB together) still get a warning by the message box.'
 
-export const PERMISSIONS_INTRO = `The default for every ${CHAT_NOUN.one} and worker. Each can choose otherwise in its General tab.`
+export const PERMISSIONS_INTRO = `What agents may do without asking. A ${CHAT_NOUN.one} picks its profile from the shield in its message box.`
 
 // Settings → General.
 export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: PageProps) {
@@ -94,64 +82,9 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
   )
 }
 
-// Settings → Permissions: the switches most people set, Allow all in its own group below them, then the rest (and the
-// SSH hosts) under Advanced, which says how many of them are on so none is on unseen.
+// Settings → Permissions: the profiles, and what the picked one allows (profiles.tsx).
 export function PermissionsPage({ workFolder, connected, send }: PageProps) {
-  const allowAll = switchedOn('allowAll', workFolder)
-  const row = (name: PermissionSwitch) => {
-    const { label, about, amberWhileOn } = PERMISSIONS[name]
-    const on = switchedOn(name, workFolder)
-    const apply = (enabled: boolean) => send({ type: 'permission.setDefault', name, enabled })
-    return (
-      <SettingRow
-        key={name}
-        id={settingAnchor('permission', name)}
-        name={<span className={amberWhileOn && on ? 'text-amber' : ''}>{label}</span>}
-        hint={about}
-        description={name === 'allowAll' && on && <span className="text-amber">{ALLOW_ALL_ON}</span>}
-      >
-        <Switch
-          label={label}
-          checked={on}
-          disabled={!connected}
-          onChange={(enabled) =>
-            name === 'allowAll' ? void setAllowAll(enabled, `for every ${CHAT_NOUN.one} and worker`, apply) : apply(enabled)
-          }
-        />
-      </SettingRow>
-    )
-  }
-  const moreOn = MORE_SWITCHES.filter((name) => switchedOn(name, workFolder)).length
-  return (
-    <>
-      <div id={ANCHORS.permissions} className="scroll-mt-12">
-        {allowAll ? (
-          <p className="text-sm text-muted">{FOLDED_SWITCHES}</p>
-        ) : (
-          <div className={GROUP}>{switchesShown(allowAll).map(row)}</div>
-        )}
-      </div>
-      <section aria-label={ALLOW_ALL_GROUP} className="flex flex-col pt-24">
-        <h3 className="pb-8 label-k text-muted">{ALLOW_ALL_GROUP}</h3>
-        <div className={`${GROUP} ${allowAll ? 'border-l-3 border-l-amber' : ''}`}>{row('allowAll')}</div>
-      </section>
-      {!allowAll && (
-        <Advanced page="permissions" note={moreOn > 0 ? `${moreOn} on` : undefined}>
-          <div className={GROUP}>
-            {MORE_SWITCHES.map(row)}
-            <div id={ANCHORS.sshHosts} className="scroll-mt-12 rounded-sm border-t py-12 transition-[background-color,box-shadow]">
-              <SshHostsEditor
-                hosts={sshHostsOf(workFolder)}
-                about={SSH_HOSTS_ABOUT}
-                disabled={!connected}
-                onChange={(hosts) => send({ type: 'permission.setSshHosts', hosts })}
-              />
-            </div>
-          </div>
-        </Advanced>
-      )}
-    </>
-  )
+  return <ProfilesSection workFolder={workFolder} connected={connected} send={send} />
 }
 
 // The largest file a message may carry; the Select's values are byte counts as text, '0' for no limit.
