@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Extension } from '@kothar/extension-api'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
-import plan, { APPROVED_PROMPT, PLAN_FILE, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
+import plan, { APPROVED_PROMPT, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
 import { type Agent, PLAN, TRIES, start, textOf } from './plan-test-kit.ts'
 
 describe('Plan', () => {
@@ -186,7 +186,7 @@ describe('Plan', () => {
     t.flip(id, true)
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
-    const list = JSON.stringify(await t.panel(id))
+    const list = JSON.stringify(await t.panel(id, POPUP))
     expect(list).toMatch(/"label":"○ 1\. [^"]*","wrap":true/)
   })
 
@@ -223,10 +223,12 @@ describe('Plan', () => {
     await until(() => t.sessions.length > before)
     await t.settled(id)
     expect(t.stored(id)!.steps.map((s) => s.status)).toEqual(['done', 'todo', 'skipped'])
-    const shown = textOf(await t.panel(id))
+    const shown = textOf(await t.panel(id, POPUP))
     expect(shown).toContain('1 done, 1 skipped, 1 to go')
     expect(shown).toContain('Added theme to settings.json')
     expect(shown).toContain('Skipped')
+    // The tab keeps it to a count.
+    expect(textOf(await t.panel(id))).toContain('2 of 3 done')
   })
 
   it('read_plan gives the plan back in a later session, after the conversation was summarised away', async () => {

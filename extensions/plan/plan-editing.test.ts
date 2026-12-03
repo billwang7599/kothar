@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
-import { planFrom, progressText, type Plan } from './index.ts'
+import { POPUP, planFrom, progressText, type Plan } from './index.ts'
 import { type Agent, PLAN, start, textOf } from './plan-test-kit.ts'
 
 const EDITED = { goal: 'Dark mode, toggled in Settings', steps: 'Add a theme setting\nDraw the switch', files: 'src/settings.tsx', risks: '', tests: 'A settings test' }
@@ -70,7 +70,7 @@ describe('Plan editing', () => {
     t.answer(id, 'edit')
     await t.panel(id)
     await t.panelAction(id, { name: 'stopEditing' })
-    const view = await t.panel(id)
+    const view = await t.panel(id, POPUP)
     expect(t.stored(id)?.goal).toBe(PLAN.goal)
     expect(t.chatOf(id).waits).toHaveLength(1)
     expect(buttonsOf(view)).toEqual(['Approve', 'Edit', 'Choose steps'])
@@ -104,7 +104,7 @@ describe('Plan editing', () => {
     expect(seen.some((m) => m.type === 'error')).toBe(false)
     expect(t.chatOf(id).waits ?? []).toEqual([])
     expect(t.chatOf(id).status).toBe('idle')
-    expect(buttonsOf(await t.panel(id))).toEqual(['Approve', 'Edit', 'Choose steps'])
+    expect(buttonsOf(await t.panel(id, POPUP))).toEqual(['Approve', 'Edit', 'Choose steps'])
   })
 })
 
@@ -120,7 +120,7 @@ describe('Plan steps', () => {
     t.answer(id, 'approve')
     await until(() => t.sessions.length > before)
     await t.settled(id)
-    const list = (await t.panel(id)) as { children: { type: string; items?: { label: string; badges?: { text: string }[] }[] }[] }
+    const list = ((await t.panel(id, POPUP)) as { main: unknown }).main as { children: { type: string; items?: { label: string; badges?: { text: string }[] }[] }[] }
     const items = list.children.find((child) => child.type === 'list')!.items!
     expect(items.map((item) => [item.label, item.badges?.map((b) => b.text)])).toEqual([
       ['– 1. Add a theme setting', ['Skipped']],
@@ -133,9 +133,10 @@ describe('Plan steps', () => {
 
   it('a waiting plan’s steps are all to do, with no Next mark', async () => {
     const { t, id } = await waitingPlan()
-    const view = JSON.stringify(await t.panel(id))
+    const view = JSON.stringify(await t.panel(id, POPUP))
     expect(view).toContain('"label":"○ 1. Add a theme setting"')
     expect(view).not.toContain('"text":"Next"')
+    expect(textOf(await t.panel(id, POPUP))).toContain('3 steps')
     expect(textOf(await t.panel(id))).toContain('3 steps')
   })
 
