@@ -68,6 +68,9 @@ const PAGES = [
   },
 ] as const satisfies readonly Page[]
 
+/** Each page in Settings' list, by id and title, for the command palette (⌘P). */
+export const SETTINGS_PAGES: readonly { id: string; title: string }[] = PAGES.map(({ id, title }) => ({ id, title }))
+
 const COMMUNITY_HINT =
   'Extensions installed from the Marketplace or a folder. Each stays off until you turn it on, and changes apply when Kothar restarts.'
 
