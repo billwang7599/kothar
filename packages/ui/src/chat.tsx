@@ -186,7 +186,7 @@ const entryOf = (item: Item) => ('entry' in item && item.entry !== undefined ? [
 export function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
-  // An undone message comes back to the composer: its text before anything already typed, its files with the others.
+  // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
   const restored = chat.restored
   const [composerKey, setComposerKey] = useState(0)
@@ -447,7 +447,8 @@ export function Chat(props: ChatProps) {
     }
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
     const steering = steer && steers
-    send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }) })
+    // draft: a refused message comes back (chat.refused), so nothing typed is lost.
+    send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true })
     if (chat.status === 'idle') {
       const users = listRef.current?.querySelectorAll('[data-item-kind="user"]').length ?? 0
       pin.current = { users, held: true }

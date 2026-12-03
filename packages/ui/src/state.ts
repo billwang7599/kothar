@@ -674,6 +674,15 @@ function reduceAll(state: State, action: Action): State {
         ...c,
         restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
       }))
+    // A message the core refused goes back to the composer the same way, and a toast says why.
+    case 'chat.refused':
+      return withToast(
+        updateChat(state, action.chatId, (c) => ({
+          ...c,
+          restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
+        })),
+        { message: action.error, kind: 'error' },
+      )
     case 'chat.delta':
       return updateChat(state, action.chatId, (c) => ({ ...c, draft: c.draft + action.text }))
     case 'chat.thinking':

@@ -1729,6 +1729,22 @@ test('an undone message comes back to the composer once, before what was typed, 
   localStorage.clear()
 })
 
+test('the composer sends its message as a draft, clears the box, and takes a refused one back with its files', () => {
+  localStorage.clear()
+  const sent: ClientMessage[] = []
+  render({}, (m) => sent.push(m))
+  const area = () => container.querySelector('textarea')!
+  type('my long message')
+  expect(sent.find((m) => m.type === 'chat.send')).toMatchObject({ text: 'my long message', draft: true })
+  expect(area().value).toBe('')
+  // The core refused it (state.ts turns chat.refused into restored): it's back, with its file.
+  const file = { name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }
+  render({ restored: { text: 'my long message', attachments: [file], nonce: 1 } }, (m) => sent.push(m))
+  expect(area().value).toBe('my long message')
+  expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
+  localStorage.clear()
+})
+
 test('waiting files show their sizes, their total, and inline warnings when large, and a big one sends by upload id', () => {
   localStorage.clear()
   const sent: ClientMessage[] = []
