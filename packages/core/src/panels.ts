@@ -349,12 +349,13 @@ export function openPanels(deps: PanelDeps) {
     }
     return {
       text: wait.text,
-      buttons: wait.buttons.map(({ id, label, primary, hint, closes, confirm }) => ({
+      buttons: wait.buttons.map(({ id, label, primary, hint, closes, inbox, confirm }) => ({
         id,
         label,
         ...(primary && { primary }),
         ...(hint && { hint }),
         ...(closes && { closes }),
+        ...(inbox && { inbox }),
         ...(typeof confirm?.text === 'string' && { confirm }),
       })),
     }
