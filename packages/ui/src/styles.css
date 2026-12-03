@@ -5,14 +5,23 @@
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
 @import '@fontsource/ibm-plex-mono/600.css';
+/* Settings → Appearance → Font (fonts.ts): Inter and Atkinson Hyperlegible Next, both SIL OFL 1.1. A font's files load
+   only once it shows. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 /* KaTeX's own styles and fonts, bundled (nothing loads from the web), in the base layer so the math rules below win. */
 @import 'katex/dist/katex.min.css' layer(base);
 
 :root {
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-ui: 13px;
-  --text-body: 14px;
+  /* Settings → Appearance → Font size (fonts.ts) sets --text-scale on <html>; every text size multiplies it. */
+  --text-scale: 1;
+  --text-2xs: calc(10px * var(--text-scale));
+  --text-xs: calc(11px * var(--text-scale));
+  --text-sm: calc(12px * var(--text-scale));
+  --text-ui: calc(13px * var(--text-scale));
+  --text-body: calc(14px * var(--text-scale));
+  --text-title: calc(16px * var(--text-scale));
+  --text-page: calc(18px * var(--text-scale));
   --sans: 'Archivo Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   /* Near-square corners, as on the website's buttons and cards. */
@@ -87,10 +96,13 @@
   --color-backdrop: rgb(0 0 0 / 0.45);
 
   --text-*: initial;
+  --text-2xs: var(--text-2xs);
   --text-xs: var(--text-xs);
   --text-sm: var(--text-sm);
   --text-ui: var(--text-ui);
   --text-body: var(--text-body);
+  --text-title: var(--text-title);
+  --text-page: var(--text-page);
   --font-sans: var(--sans);
   --font-mono: var(--mono);
   --radius-*: initial;
@@ -322,12 +334,12 @@
   }
 
   .markdown h1 {
-    font-size: 19px;
+    font-size: calc(19px * var(--text-scale));
     font-weight: 800;
   }
 
   .markdown h2 {
-    font-size: 16px;
+    font-size: var(--text-title);
     font-weight: 800;
   }
 
@@ -452,7 +464,7 @@
     word-break: normal;
     overflow-x: auto;
     padding: 10px 12px;
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--text-scale));
   }
 
   .markdown pre[data-wrap] {

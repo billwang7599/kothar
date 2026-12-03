@@ -1001,7 +1001,7 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
   return (
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
       <div className="flex flex-col gap-4">
-        <h3 className="flex flex-wrap items-baseline gap-x-10 text-[18px] font-bold [font-stretch:104%]">
+        <h3 className="flex flex-wrap items-baseline gap-x-10 text-page font-bold [font-stretch:104%]">
           {row.name}
           <span className="text-sm font-normal text-faint">{KIND_WORDS[row.kind].one}</span>
         </h3>
@@ -1055,7 +1055,7 @@ function AddDetail({ add, market, connected, send, acted }: {
   return (
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={add.label} data-market-add-pane>
       <div className="flex flex-col gap-4">
-        <h3 className="text-[18px] font-bold [font-stretch:104%]">{add.label}</h3>
+        <h3 className="text-page font-bold [font-stretch:104%]">{add.label}</h3>
         <span className="text-sm text-faint">from {add.name}</span>
       </div>
       <ExtensionViewer
@@ -1221,7 +1221,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   return (
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
       <div className="flex flex-col gap-4">
-        <h3 className="flex flex-wrap items-baseline gap-x-10 text-[18px] font-bold [font-stretch:104%]">
+        <h3 className="flex flex-wrap items-baseline gap-x-10 text-page font-bold [font-stretch:104%]">
           {row.name}
           <span className="text-sm font-normal text-faint">{KIND_WORDS[row.kind].one}</span>
         </h3>

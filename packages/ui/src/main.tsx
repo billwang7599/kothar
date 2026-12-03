@@ -41,6 +41,7 @@ import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
 import { nameMarketplaceAction, panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
 import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } from './themes.tsx'
+import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
@@ -768,6 +769,7 @@ function App() {
 }
 
 startAppearance()
+startFonts()
 createRoot(document.getElementById('root')!).render(
   <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
     <App />

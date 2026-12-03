@@ -125,6 +125,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: ANCHORS.icons, label: 'Icons', aliases: ['Hide icons', 'Show icons', 'Sidebar icons'], text: 'icon row tabs launchers hide show sidebar panel' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
   { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Subagent reports unfolded', text: 'fold report' },
+  { page: 'appearance', anchor: settingAnchor('font'), section: 'Display', label: 'Font', aliases: ['Typeface'], text: 'font family archivo system inter atkinson hyperlegible' },
+  { page: 'appearance', anchor: settingAnchor('font-size'), section: 'Display', label: 'Font size', aliases: ['Text size', 'Zoom'], text: 'font text size bigger smaller larger' },
   { page: 'appearance', anchor: settingAnchor('chat-width'), section: 'Display', label: 'Chat width', text: 'column narrow wide messages' },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the Context panel', text: 'file paths', advanced: true },

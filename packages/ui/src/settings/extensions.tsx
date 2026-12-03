@@ -138,7 +138,7 @@ function ExtensionSetupDialog({ open, extension, connected, send, close }: Setup
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-4">
-                  <AlertDialog.Title className="display text-[16px] leading-[1.2]">{setupTitle(extension)}</AlertDialog.Title>
+                  <AlertDialog.Title className="display text-title leading-[1.2]">{setupTitle(extension)}</AlertDialog.Title>
                   {extension.setup?.description && <p className="text-sm text-muted">{linked(extension.setup.description)}</p>}
                 </div>
                 <SetupStatus extension={extension} />
@@ -311,7 +311,7 @@ const WHERE: Record<PromptInfo['where'], string> = {
 function PromptsSection({ extension, connected, send }: SetupProps) {
   return (
     <section aria-label="Prompts" className="flex flex-col">
-      <h3 className="text-[13px] font-semibold">Prompts</h3>
+      <h3 className="text-ui font-semibold">Prompts</h3>
       <p className="pb-4 text-sm text-muted">
         What {extension.name} tells agents. Your edits are sent instead of the defaults; the Inspector shows each where
         it’s sent.
