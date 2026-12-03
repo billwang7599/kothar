@@ -72,7 +72,7 @@ export function startReview(host: ExtensionHost, chat: ChatSummary, what: string
   reviewers(host).add(id)
   host.send(id, task)
   const started = host.chat(id)
-  const engine = started?.engine ?? chat.engine
+  const engine = started?.runEngine ?? started?.engine ?? chat.engine
   const on = started?.model ? `${engine} · ${started.model}` : engine
   const sameEngine = engine === chat.engine
   return {
