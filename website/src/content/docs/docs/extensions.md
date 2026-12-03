@@ -58,8 +58,9 @@ open at **All**.
 - **Pinned global notes** stay on top in every space's folder.
 - **Opening a popup again** starts on your space, whatever folder you left it in.
 
-Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents combine them on their
-own, such as handing a deep research run to a subagent.
+Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents use them when they
+help with what you asked, such as handing a long research run to a subagent, and do simple work themselves. You can
+change this text in **Settings → Agents → Advanced → Prompts**.
 
 ## Community extensions and themes
 
