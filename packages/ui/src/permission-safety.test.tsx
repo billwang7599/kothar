@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
-import { ALLOW_ALL_ON, EDIT_IN_PLACE_WARNING, FolderModeRow, Permissions } from './context-panel.tsx'
+import { ALLOW_ALL_ON, EDIT_IN_PLACE_WARNING, FolderModeRow } from './context-panel.tsx'
 import { PermissionsPage } from './settings/work-folder.tsx'
 import type { PageProps } from './settings/types.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
@@ -57,20 +57,11 @@ function show(node: ReactNode) {
 
 const settings = (folder: WorkFolder, sent: ClientMessage[]) =>
   show(<PermissionsPage {...({ workFolder: folder, connected: true, send: (m: ClientMessage) => sent.push(m) } as unknown as PageProps)} />)
-const chatTab = (own: Partial<ChatView>, sent: ClientMessage[]) =>
-  show(<Permissions chat={{ ...chat, ...own }} above={[]} workFolder={workFolder} disabled={false} send={(m) => sent.push(m)} />)
 
 const confirmDialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
 const buttonIn = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement
 const settle = () => act(async () => {})
-const pickInChat = (value: 'On' | 'Off') => {
-  const select = container.querySelector<HTMLButtonElement>('button[aria-label="Allow all"]')!
-  act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === value)!
-  act(() => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-}
-const labelsInOrder = () => [...container.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label'))
 
 test('Settings asks before Allow all turns on, starting on Cancel, and Cancel leaves it off', async () => {
   const sent: ClientMessage[] = []
@@ -90,47 +81,23 @@ test('Settings turns Allow all on once the confirm says yes, and off without ask
   act(() => buttonIn(confirmDialog()!, 'Allow all').click())
   await settle()
   expect(sent).toEqual([{ type: 'permission.setDefault', name: 'allowAll', enabled: true }])
+  // On the built-in Allow all, turning it off never asks: it saves a Custom copy without it, which becomes the default.
+  sent.length = 0
   settings({ ...workFolder, allowAll: true }, sent)
   expect(container.textContent).toContain(ALLOW_ALL_ON)
   act(() => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Allow all"]')!.click())
   await settle()
   expect(confirmDialog()).toBeNull()
-  expect(sent.at(-1)).toEqual({ type: 'permission.setDefault', name: 'allowAll', enabled: false })
+  const saved = sent[0] as Extract<ClientMessage, { type: 'profiles.set' }>
+  expect(saved.profiles[0]).toMatchObject({ name: 'Custom', switches: { allowAll: false } })
+  expect(sent[1]).toEqual({ type: 'profiles.setDefault', profile: saved.profiles[0]!.id })
 })
 
-test('Settings puts Allow all in its own group below the everyday switches', () => {
+test('Settings shows Allow all as the last switch, below the ones it overrides', () => {
   settings(workFolder, [])
-  const labels = labelsInOrder()
-  expect(labels.indexOf('Allow all')).toBeGreaterThan(labels.indexOf('Run commands without asking'))
-  expect(container.querySelector('section[aria-label="Skip every check"] [aria-label="Allow all"]')).not.toBeNull()
-  expect(container.textContent).not.toContain(ALLOW_ALL_ON)
-})
-
-test("a chat's Permissions tab asks before Allow all turns on, and Cancel leaves it off", async () => {
-  const sent: ClientMessage[] = []
-  chatTab({}, sent)
-  pickInChat('On')
-  expect(confirmDialog()!.textContent).toContain('Allow everything in Payments API?')
-  act(() => buttonIn(confirmDialog()!, 'Cancel').click())
-  await settle()
-  expect(sent).toEqual([])
-  pickInChat('On')
-  act(() => buttonIn(confirmDialog()!, 'Allow all').click())
-  await settle()
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'c1', name: 'allowAll', enabled: true }])
-})
-
-test("a chat's Permissions tab turns Allow all off without asking, and lists it last", async () => {
-  const sent: ClientMessage[] = []
-  chatTab({}, sent)
-  const labels = labelsInOrder()
-  expect(labels.indexOf('Allow all')).toBeGreaterThan(labels.indexOf('Allowed SSH hosts'))
-  chatTab({ allowAll: true }, sent)
-  expect(container.textContent).toContain(ALLOW_ALL_ON)
-  pickInChat('Off')
-  await settle()
-  expect(confirmDialog()).toBeNull()
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'c1', name: 'allowAll' }])
+  const labels = [...container.querySelectorAll('[role="switch"]')].map((el) => el.getAttribute('aria-label'))
+  expect(labels.at(-1)).toBe('Allow all')
+  expect(container.querySelector('section[aria-label="Skip every check"]')).toBeNull()
 })
 
 test('an approval card shows Deny as a default button, not a red one', () => {

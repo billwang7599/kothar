@@ -98,6 +98,12 @@ export type ProtocolDeps = {
   setWorkFolder: (path: unknown) => void
   setPermissionDefault: (name: unknown, enabled: boolean) => void
   setSshHostsDefault: (hosts: unknown) => void
+  profiles: {
+    setChatProfile: (chat: Chat, profile: unknown) => void
+    dismissNotice: (chat: Chat) => void
+    setProfiles: (profiles: unknown) => void
+    setDefault: (profile: unknown) => void
+  }
   setTerminal: (terminal: unknown) => void
   setMemory: (engine?: string, model?: string) => void
   workers: Pick<Workers, 'set' | 'setInstructions'>
@@ -208,13 +214,24 @@ export function openProtocol(deps: ProtocolDeps) {
       const chat = chatFor(message.chatId)
       const name = checkSwitch(message.name)
       deps.checkActive(chat)
-      return deps.updateChat(chat, { [name]: typeof message.enabled === 'boolean' ? message.enabled : undefined })
+      // A switch changed by hand: the chat is no longer on its profile.
+      return deps.updateChat(chat, {
+        [name]: typeof message.enabled === 'boolean' ? message.enabled : undefined,
+        profile: undefined,
+        profileNotice: undefined,
+      })
     },
+    'chat.setProfile': (message) => {
+      const chat = chatFor(message.chatId)
+      deps.checkActive(chat)
+      return deps.profiles.setChatProfile(chat, message.profile)
+    },
+    'chat.dismissProfileNotice': (message) => deps.profiles.dismissNotice(chatFor(message.chatId)),
     'chat.setSshHosts': (message) => {
       const chat = chatFor(message.chatId)
       const hosts = message.hosts === undefined ? undefined : checkSshHosts(message.hosts)
       deps.checkActive(chat)
-      return deps.updateChat(chat, { sshHosts: hosts })
+      return deps.updateChat(chat, { sshHosts: hosts, profile: undefined, profileNotice: undefined })
     },
     'worker.review': (message, reply) => {
       const chat = chatFor(message.chatId)
@@ -378,6 +395,8 @@ export function openProtocol(deps: ProtocolDeps) {
     },
     'permission.setDefault': (message) => deps.setPermissionDefault(message.name, message.enabled === true),
     'permission.setSshHosts': (message) => deps.setSshHostsDefault(message.hosts),
+    'profiles.set': (message) => deps.profiles.setProfiles(message.profiles),
+    'profiles.setDefault': (message) => deps.profiles.setDefault(message.profile),
     'terminal.set': (message) => deps.setTerminal(message.terminal),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),

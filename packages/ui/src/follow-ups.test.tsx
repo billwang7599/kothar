@@ -256,21 +256,18 @@ describe('the Context panel', () => {
     expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Space"]')!.placeholder).toBe(AGENTS_EMPTY.own)
   })
 
-  test("Setup's fold sits under its row and says it's about setups", () => {
+  test('General has no Setup row: setups are picked from the model menu in the message box', () => {
     panel('general')
-    const setup = container.querySelector('section[aria-label="Setup"]')!
-    const fold = setup.querySelector('details')!
-    expect(fold.querySelector('summary')!.textContent).toBe('How setups work')
-    expect(setup.lastElementChild).toBe(fold)
+    expect(container.querySelector('section[aria-label="Setup"]')).toBeNull()
   })
 
-  test('Change… shows General through the opener, so the sidebar holding it opens', () => {
+  test('Change… opens no sidebar and stays on Context: it asks the message box’s chip for its menu', () => {
     const opened: string[] = []
     setSideOpener((side) => opened.push(side))
     panel('context')
     act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-    expect(opened).toEqual(['right'])
-    expect(localStorage.getItem('kothar.panelTab')).toBe('general')
+    expect(opened).toEqual([])
+    expect(localStorage.getItem('kothar.panelTab')).toBe('context')
     setSideOpener(() => {})
   })
 })

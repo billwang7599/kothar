@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
+// The Context panel picks no permissions and no setup: the message box's chip and model menu do (Bill: keep it in the
+// composer). What the General tab's Permissions block said moved into the chip's hint.
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ClientMessage, WorkFolder } from '@kothar/core/shared'
+import { BUILT_IN_PROFILES, type ClientMessage, type WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog, setToastSink } from './controls.tsx'
-import { ContextPanel, PERMISSIONS } from './context-panel.tsx'
+import { ContextPanel } from './context-panel.tsx'
+import { chipHint, inheritedFrom } from './chat/permission-chip.tsx'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -54,12 +57,12 @@ const worker = (extra: Partial<ChatView> = {}): ChatView => ({
   ...extra,
 })
 
-function panel(chats: ChatView[], chatId: string, sent: ClientMessage[] = []) {
+function panel(chats: ChatView[], chatId: string, sent: ClientMessage[] = [], workFolder: WorkFolder = sandboxed) {
   const node: ReactNode = (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig transition={{ duration: 0 }}>
         <Tooltip.Provider delayDuration={0}>
-          <ContextPanel chatId={chatId} items={[]} chats={chats} workFolder={sandboxed} readOnly={false} connected send={(m) => sent.push(m)} />
+          <ContextPanel chatId={chatId} items={[]} chats={chats} workFolder={workFolder} readOnly={false} connected send={(m) => sent.push(m)} />
           <ConfirmDialog />
         </Tooltip.Provider>
       </MotionConfig>
@@ -69,53 +72,32 @@ function panel(chats: ChatView[], chatId: string, sent: ClientMessage[] = []) {
   return sent
 }
 
-const row = (name: keyof typeof PERMISSIONS) => host.querySelector<HTMLElement>(`[data-permission="${name}"]`)!
-const select = (name: keyof typeof PERMISSIONS) =>
-  host.querySelector<HTMLButtonElement>(`button[aria-label="${PERMISSIONS[name].label}"]`)!
-function options(name: keyof typeof PERMISSIONS) {
-  act(() => select(name).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  return [...document.querySelectorAll('[role="option"]')]
-}
-function choose(name: keyof typeof PERMISSIONS, option: 'On' | 'Off') {
-  const item = options(name).find((o) => o.textContent?.replace('✓', '') === option)!
-  act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-}
+const READ_ONLY = BUILT_IN_PROFILES[1]!.switches
+const buttonText = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)
 
-test('each row offers only On and Off', () => {
-  panel([space()], 'space')
-  expect(options('autoFetch').map((o) => o.textContent?.replace('✓', ''))).toEqual(['On', 'Off'])
+test.each([
+  ['a space', [space({ setup: 'aa11' })], 'space'],
+  ['a worker', [space(), worker()], 'sub'],
+] as const)('the General tab of %s has no permissions select, no Setup select and no Permissions heading', (_, chats, id) => {
+  panel([...chats], id)
+  expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('General')
+  expect(host.querySelector('button[aria-label="Permission profile"]')).toBeNull()
+  expect(host.querySelector('button[aria-label="Setup"]')).toBeNull()
+  expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()
+  expect(host.querySelector('section[aria-label="Setup"]')).toBeNull()
+  expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0)
+  for (const text of ['Edit profiles in Settings', 'Edit setups…', 'Make a setup…', 'About permissions', 'How setups work'])
+    expect(host.textContent, text).not.toContain(text)
+  // General keeps what isn't permissions or setup.
+  expect(host.querySelector('section[aria-label="View"]')).not.toBeNull()
 })
 
-test('picking the value the space gives clears the worker’s own setting', () => {
-  const sent = panel([space({ autoNetworkCommands: true }), worker({ autoNetworkCommands: false })], 'sub')
-  expect(select('autoNetworkCommands').textContent).toBe('Off')
-  expect(row('autoNetworkCommands').textContent).toContain('Set here')
-  choose('autoNetworkCommands', 'On')
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'sub', name: 'autoNetworkCommands' }])
-})
-
-test('picking the other value sets it for this chat', () => {
-  const sent = panel([space({ autoNetworkCommands: true }), worker()], 'sub')
-  expect(row('autoNetworkCommands').textContent).toContain('From Storefront')
-  choose('autoNetworkCommands', 'Off')
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'sub', name: 'autoNetworkCommands', enabled: false }])
-})
-
-test('a row that follows its space switches when the space’s value changes', () => {
-  panel([space({ autoFetch: false }), worker()], 'sub')
-  expect(select('autoFetch').textContent).toBe('Off')
-  panel([space({ autoFetch: true }), worker()], 'sub')
-  expect(select('autoFetch').textContent).toBe('On')
-  expect(row('autoFetch').textContent).not.toContain('Set here')
-})
-
-test('turning Allow all on asks first, and sends only once the user says yes', async () => {
-  const sent = panel([space()], 'space')
-  choose('allowAll', 'On')
-  expect(sent).toEqual([])
-  const ok = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button, [role="dialog"] button')].find(
-    (b) => b.textContent === 'Allow all',
-  )!
-  await act(async () => ok.click())
-  expect(sent).toEqual([{ type: 'chat.setPermission', chatId: 'space', name: 'allowAll', enabled: true }])
+test('what the General tab said moved into the chip’s hint: what agents may do, and whose profile a worker follows', () => {
+  const view = { chat: worker(), above: [space({ ...READ_ONLY, profile: 'read-only' })], workFolder: sandboxed }
+  expect(inheritedFrom(view)).toBe('Storefront')
+  const hint = chipHint('read-only', [], view)
+  expect(hint).toContain('Permissions in this chat: Read only, from Storefront.')
+  expect(hint).toContain('Now: Sandboxed · writes in work folder · commands ask')
+  expect(inheritedFrom({ chat: worker({ autoRead: true }), above: view.above })).toBeUndefined()
+  expect(buttonText('Change…')).toBeUndefined()
 })

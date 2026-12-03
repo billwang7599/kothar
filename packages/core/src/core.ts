@@ -49,6 +49,7 @@ import { sentTurnOf } from './sent.ts'
 import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
 import { openAppSettings } from './settings.ts'
+import { openProfiles } from './profiles.ts'
 import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
@@ -985,6 +986,7 @@ function assembleCore(options: {
     queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
     hasGroup: spaceGroups.has,
     ownCheckouts: () => workers.ownCheckouts(),
+    newSpacePermissions: () => profiles.forNewSpace(),
   })
   loadAll()
   const groupActions = openGroupActions({
@@ -1014,6 +1016,14 @@ function assembleCore(options: {
     saveChat(chat)
     broadcast({ type: 'chat.updated', chat: withRun(chat) })
   }
+
+  const profiles = openProfiles({
+    settings,
+    saveSettings,
+    settingsChanged: () => broadcast({ type: 'workFolder.updated', workFolder: workFolder() }),
+    chats: () => chats.values(),
+    updateChat: (chat, change) => updateChat(chat as Chat, change),
+  })
 
   const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, communityChanged, uninstallExtension, approvalOf } =
     openExtensionSwitches({
@@ -1255,7 +1265,7 @@ function assembleCore(options: {
   const commandPlaceOf = async (chat: Chat) => {
     const editAnywhere = editsAnywhere(...switchesOf(chat))
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
-      throw new Error("Kothar can't sandbox commands on this system yet. Turn on Allow edits outside the work folder, asking first, in this chat's General tab first.")
+      throw new Error("Kothar can't sandbox commands on this system yet. Put this chat on a profile with Allow edits outside the work folder, asking first, from the shield in its message box first.")
     }
     const workDir = workDirOf(chat)
     mkdirSync(workDir, { recursive: true })
@@ -1434,6 +1444,7 @@ function assembleCore(options: {
     setWorkFolder,
     setPermissionDefault,
     setSshHostsDefault,
+    profiles,
     setTerminal,
     setMemory,
     workers,

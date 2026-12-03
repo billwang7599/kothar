@@ -7,8 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineInfo, ExtensionInfo, Setup } from '@kothar/core/shared'
 import type { ChatView } from './state.ts'
 import { SetupsPage, summaryOf } from './setups-page.tsx'
-import { ContextPanel } from './context-panel.tsx'
-import { choosePanelTab } from './panel-tab.ts'
+import { Composer } from './chat/composer.tsx'
+import { modelKey, type modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -181,39 +181,72 @@ const space: ChatView = {
   queue: [],
 }
 
-function renderPanel(chat: ChatView, setups: Setup[], openSetups = () => {}) {
-  choosePanelTab('general')
+const choice = { engine: 'cc', model: 'opus', label: 'Opus', group: 'Claude Code' }
+const menu = { value: modelKey(choice), choices: [choice], levels: [], thinking: undefined, runnable: true } as unknown as ReturnType<typeof modelMenu>
+
+/** The message box, with the chat's setups in its model menu's Setup group (undefined: a worker, which has none). */
+function renderComposer(chat: ChatView, setups: { list: Setup[]; edit?: () => void } | undefined, sent: ClientMessage[] = [], setModel = vi.fn()) {
   act(() =>
     root.render(
       wrap(
-        <ContextPanel
-          chatId={chat.id}
-          items={[]}
-          chats={[chat]}
-          workFolder={{ defaultPath: '/w', canSandbox: true }}
-          readOnly={false}
+        <Composer
+          chat={chat}
           connected
-          send={() => {}}
+          pending={[]}
+          unattach={() => {}}
+          attach={async () => {}}
+          canSend
+          canQueue={false}
+          canChange
+          steers={false}
+          questionWaits={false}
+          menu={menu}
+          setModel={setModel}
+          stop={() => {}}
+          submit={() => true}
+          interrupt={() => {}}
           setups={setups}
-          openSetups={openSetups}
+          send={(m) => sent.push(m)}
         />,
       ),
     ),
   )
+  return { sent, setModel }
 }
 
-test("shows the chat's setup in its General tab, with a way to Settings → Setups", () => {
-  const openSetups = vi.fn()
-  renderPanel({ ...space, setup: 'aa11' }, [reviewer], openSetups)
-  expect(host.querySelector('button[aria-label="Setup"]')!.textContent).toBe('Reviewer')
-  click('Edit setups…')
-  expect(openSetups).toHaveBeenCalled()
-  renderPanel(space, [])
-  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Setup"]')!.disabled).toBe(true)
-  expect(button('Make a setup…')).toBeDefined()
+const modelOptions = () => {
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!
+  act(() => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  return [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+}
+const optionLabels = () => modelOptions().map((o) => o.textContent!.replace('✓', ''))
+const chooseModelOption = (label: string) => {
+  const option = modelOptions().find((o) => o.textContent!.replace('✓', '').replace(' (in use)', '') === label)!
+  act(() => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+}
+
+test('the model menu’s Setup group lists None and each setup, ticks the chat’s, and picking one sets it', () => {
+  const edit = vi.fn()
+  const { sent, setModel } = renderComposer({ ...space, setup: 'aa11' }, { list: [reviewer], edit })
+  expect(optionLabels()).toEqual(['Opus', 'None', 'Reviewer (in use)', 'Edit setups…'])
+  expect(document.body.textContent).toContain('Setup')
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  chooseModelOption('None')
+  expect(sent).toEqual([{ type: 'chat.setSetup', chatId: 'space' }])
+  renderComposer(space, { list: [reviewer], edit }, sent, setModel)
+  chooseModelOption('Reviewer')
+  expect(sent.at(-1)).toEqual({ type: 'chat.setSetup', chatId: 'space', setup: 'aa11' })
+  chooseModelOption('Edit setups…')
+  expect(edit).toHaveBeenCalledOnce()
+  // A setup pick never changes the model, and the model chip still shows it.
+  expect(setModel).not.toHaveBeenCalled()
+  expect(host.querySelector('button[aria-label="Model"]')!.textContent).toBe('Opus')
 })
 
-test('shows no setup picker for a worker, which uses its space’s setup', () => {
-  renderPanel({ ...space, id: 'w1', name: 'Worker', parentId: 'space', worker: true }, [reviewer])
-  expect(host.querySelector('button[aria-label="Setup"]')).toBeNull()
+test('with no setups the group offers Make a setup…; a worker’s menu has no Setup group', () => {
+  renderComposer(space, { list: [], edit: () => {} })
+  expect(optionLabels()).toEqual(['Opus', 'None (in use)', 'Make a setup…'])
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  renderComposer({ ...space, id: 'w1', parentId: 'space', worker: true }, undefined)
+  expect(optionLabels()).toEqual(['Opus'])
 })

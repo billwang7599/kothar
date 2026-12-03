@@ -2,7 +2,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { AnimatePresence, m } from 'motion/react'
-import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel } from '@kothar/core/shared'
+import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type Setup, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint, MOTION, Select } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
@@ -12,6 +12,7 @@ import { FILE_CHIP, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
+import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { withQuote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } from './slash-skills.tsx'
@@ -89,6 +90,10 @@ type ComposerProps = {
   /** Extensions' modes for this chat, in the mode picker beside the thinking level. */
   toggles?: readonly ComposerToggleInfo[]
   send?: (m: ClientMessage) => void
+  /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
+  permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: (profile: string) => void }
+  /** The chat's setup choices, in the model menu's Setup group (not for a worker, which uses its space's). */
+  setups?: { list: Setup[]; edit?: () => void }
   /** Set to a function that puts text selected in the transcript into the box as a quote (chat/quote.tsx). */
   quoteRef?: RefObject<((text: string) => void) | null>
 }
@@ -174,6 +179,7 @@ export function Composer(props: ComposerProps) {
           </Hint>
         )}
       </AnimatePresence>
+      {props.send && <ProfileNotice chat={chat} send={props.send} />}
       <div
         className={`@container rounded-lg border transition-[border-color,box-shadow] has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-panel shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
       >
@@ -223,9 +229,18 @@ export function Composer(props: ComposerProps) {
                 const box = e.currentTarget
                 const { value, selectionStart, selectionEnd } = box
                 const edit = e.key === 'Tab' ? indentList(value, selectionStart, selectionEnd, e.shiftKey) : continueList(value, selectionStart, selectionEnd)
-                if (!edit) return
+                if (edit) {
+                  e.preventDefault()
+                  applyEdit(box, edit)
+                  return
+                }
+              }
+              // Shift+Tab off a list line switches the chat between Always ask and Read only. While a card waits for an
+              // answer, it still leaves the box backwards, which reaches the card (as the wiki says).
+              const waits = chat.status === 'waiting' || questionWaits
+              if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !waits && props.permissions && props.send && connected && !archived) {
                 e.preventDefault()
-                applyEdit(box, edit)
+                cycleProfile({ chat, ...props.permissions, send: props.send })
                 return
               }
               if (e.key !== 'Enter' || e.shiftKey) return
@@ -280,8 +295,13 @@ export function Composer(props: ComposerProps) {
                 hint={MODEL_HINT}
                 value={menu.value}
                 disabled={!canChange}
-                options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group }))}
-                onChange={(key) => setModel(key, menu.thinking)}
+                options={[
+                  ...menu.choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group })),
+                  ...setupOptions(chat, props.setups),
+                ]}
+                onChange={(key) => {
+                  if (!pickSetup(key, chat, props.setups, props.send)) setModel(key, menu.thinking)
+                }}
               />
             )}
             {menu.levels.length > 0 && (
@@ -295,6 +315,16 @@ export function Composer(props: ComposerProps) {
                 disabled={!canChange}
                 options={menu.levels.map((l) => ({ value: l, label: THINKING_LABELS[l] }))}
                 onChange={(thinking) => setModel(menu.value, thinking as ThinkingLevel)}
+              />
+            )}
+            {props.permissions && props.send && (
+              <PermissionChip
+                chat={chat}
+                above={props.permissions.above}
+                workFolder={props.permissions.workFolder}
+                manage={props.permissions.manage}
+                disabled={!connected || archived}
+                send={props.send}
               />
             )}
             {props.toggles && props.send && (
@@ -399,6 +429,30 @@ function SendMenu({ disabled, disabledReason, interruptAndSend }: SendMenuProps)
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
+}
+
+const SETUP = 'setup:'
+const EDIT_SETUPS = 'setup-edit:'
+
+/** The model menu's Setup group: None, each setup (the chat's says in use), then Edit setups… or Make a setup…. */
+export function setupOptions(chat: ChatView, setups?: { list: Setup[]; edit?: () => void }) {
+  if (!setups) return []
+  // The menu's own ✓ marks the model; the setup in use says so in words, so the two don't read as one choice.
+  const tick = (id?: string) => (chat.setup === id || (!id && !setups.list.some((s) => s.id === chat.setup)) ? ' (in use)' : '')
+  return [
+    { value: SETUP, label: `None${tick()}`, group: 'Setup' },
+    ...setups.list.map((s) => ({ value: `${SETUP}${s.id}`, label: `${s.name}${tick(s.id)}`, group: 'Setup' })),
+    ...(setups.edit ? [{ value: EDIT_SETUPS, label: setups.list.length ? 'Edit setups…' : 'Make a setup…', group: 'Setup' }] : []),
+  ]
+}
+
+/** Handles a Setup group pick from the model menu; false for a model, which the caller sets. */
+export function pickSetup(key: string, chat: ChatView, setups?: { edit?: () => void }, send?: (m: ClientMessage) => void) {
+  if (key === EDIT_SETUPS) return setups?.edit?.(), true
+  if (!key.startsWith(SETUP)) return false
+  const setup = key.slice(SETUP.length)
+  send?.({ type: 'chat.setSetup', chatId: chat.id, ...(setup && { setup }) })
+  return true
 }
 
 /** A waiting file's size, or how far its upload has got; amber once it's large. */
