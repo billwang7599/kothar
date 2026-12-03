@@ -759,7 +759,7 @@ export function ConfirmDialog() {
               >
                 <div className="flex flex-col gap-8">
                   <AlertDialog.Title
-                    className={`leading-[1.4] whitespace-pre-line ${body ? 'text-[16px] font-bold [font-stretch:104%]' : 'text-body'}`}
+                    className={`leading-[1.4] whitespace-pre-line ${body ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
                   >
                     {text}
                   </AlertDialog.Title>

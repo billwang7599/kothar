@@ -503,7 +503,7 @@ function ToolRow({ engine, tool, live, connected, send }: RowProps) {
       className="flex min-h-30 scroll-mt-12 items-center gap-8 rounded-sm py-2 transition-[background-color,box-shadow] not-first:border-t not-first:border-border/50"
     >
       <Hint text={tool.name} whenCut>
-        <span className="min-w-0 shrink truncate font-mono text-[12.5px]">
+        <span className="min-w-0 shrink truncate font-mono text-[length:calc(12.5px*var(--text-scale))]">
           {tool.name}
         </span>
       </Hint>

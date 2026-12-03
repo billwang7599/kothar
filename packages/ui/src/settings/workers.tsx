@@ -148,7 +148,7 @@ export function AgentsPage(props: PageProps) {
           <CorePrompts prompts={corePrompts} connected={connected} send={send} />
           {extensions.filter(promptsOnly).map((extension) => (
             <section key={extension.id} aria-label={extension.name} className="flex flex-col">
-              <h3 className="pt-12 text-[13px] font-semibold">{extension.name}</h3>
+              <h3 className="pt-12 text-ui font-semibold">{extension.name}</h3>
               {extension.prompts!.map((prompt) => (
                 <PromptRow
                   key={prompt.id}

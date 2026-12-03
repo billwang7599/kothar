@@ -2,6 +2,7 @@
 // These live in this window, not the garage.
 import type { ExtensionInfo } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Select, Switch } from '../controls.tsx'
+import { FONT_CHOICES, setFonts, SIZE_CHOICES, useFonts, type FontChoice } from '../fonts.ts'
 import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
 import { PanelIcon } from '../panel-icons.tsx'
@@ -34,8 +35,34 @@ function Display() {
       >
         <Switch label="Show subagent reports unfolded" checked={reports} onChange={showReportsByDefault} />
       </SettingRow>
+      <FontRows />
       <ChatWidthRow />
     </Section>
+  )
+}
+
+// The interface font and text size (fonts.ts), for every chat and panel. Code keeps its monospace font.
+function FontRows() {
+  const { font, size } = useFonts()
+  return (
+    <>
+      <SettingRow id={settingAnchor('font')} name="Font" hint="For the whole app. Default is Archivo; code keeps its monospace font">
+        <Select
+          label="Font"
+          value={font}
+          options={FONT_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
+          onChange={(value) => setFonts({ font: value as FontChoice })}
+        />
+      </SettingRow>
+      <SettingRow id={settingAnchor('font-size')} name="Font size">
+        <Select
+          label="Font size"
+          value={String(size)}
+          options={SIZE_CHOICES.map((c) => ({ value: String(c.value), label: c.label }))}
+          onChange={(value) => setFonts({ size: Number(value) })}
+        />
+      </SettingRow>
+    </>
   )
 }
 
