@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { followWindowFocus } from './window-focus.ts'
 
-const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+// By folder name: under jsdom import.meta.url isn't a file URL.
+const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
 const marked = () => document.documentElement.hasAttribute('data-unfocused')
 let stop: (() => void) | undefined
 let focused = true
