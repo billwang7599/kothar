@@ -1226,6 +1226,11 @@ export type ExtensionView =
       theme?: boolean
       libraries?: HtmlLibrary[]
     }
+  // A file on disk shown as it is, filling the room it's given: today a PDF (.pdf), drawn by the window's own PDF
+  // viewer; any other kind says there's no preview. chat: the chat whose places the file is in (its folders, work
+  // folder and checkouts, as a file link's): Kothar serves it from there only, and says it's missing otherwise or once
+  // it's gone. label names it for screen readers. Nothing is copied: change the file and the view shows the change.
+  | { type: 'file'; chat: string; path: string; label: string }
   // Nested ranges along one axis, as rows of cells (an icicle chart), such as a summary tree over a chat's messages:
   // the axis runs from `from` to `to` (left to right), and each row is a list of cells, each spanning [from, to) of it,
   // drawn as wide as its share (cut at the axis' ends). A cell shows its label (such as "#0–31") and, as far as it

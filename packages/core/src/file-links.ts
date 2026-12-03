@@ -33,6 +33,11 @@ export const CHAT_IMAGE_TYPES: Record<string, string> = {
 }
 export const MAX_CHAT_IMAGE_BYTES = 25 * 1024 * 1024
 
+// Files an extension's file view shows (GET /chats/<id>/file?path=…, server.ts), by extension: today only PDFs, which
+// the window draws in a frame. Served under a CSP sandbox, so nothing in them runs as Kothar.
+export const CHAT_FILE_TYPES: Record<string, string> = { '.pdf': 'application/pdf' }
+export const MAX_CHAT_FILE_BYTES = 500 * 1024 * 1024
+
 /** Why a chat's image wasn't served: each becomes its own HTTP status, which the window turns into a message. */
 export type ChatImageRefusal = 'not-found' | 'not-image' | 'too-big'
 export type ChatImage = { path: string; mimeType: string; size: number } | { error: ChatImageRefusal }
@@ -141,11 +146,11 @@ export function openFileLinks(deps: FileLinkDeps) {
     await deps.openTerminalAt(statSync(path).isDirectory() ? path : dirname(path))
   }
 
-  // A picture a reply shows inline: an absolute path, ~/…, file://… or a path relative to the chat's places, found
-  // as a file link is. Only inside the chat's places, through symlinks, and only picture types (by the real file's
-  // name too, so a link named .png can't serve another kind of file). Outside the chat's places reads as not found,
-  // so the answer doesn't tell what exists elsewhere.
-  const image = (chat: Chat, rawPath: unknown): ChatImage => {
+  // A file the window shows from the chat's places: an absolute path, ~/…, file://… or a path relative to the chat's
+  // places, found as a file link is. Only inside the chat's places, through symlinks, and only the given types (by the
+  // real file's name too, so a link named .png can't serve another kind of file). Outside the chat's places reads as
+  // not found, so the answer doesn't tell what exists elsewhere.
+  const served = (chat: Chat, rawPath: unknown, types: Record<string, string>, maxBytes: number): ChatImage => {
     let path = typeof rawPath === 'string' ? rawPath.trim() : ''
     if (/^file:\/\//i.test(path)) {
       try {
@@ -154,12 +159,12 @@ export function openFileLinks(deps: FileLinkDeps) {
         return { error: 'not-found' }
       }
     }
-    const mimeType = CHAT_IMAGE_TYPES[extname(path).toLowerCase()]
+    const mimeType = types[extname(path).toLowerCase()]
     if (!mimeType) return { error: 'not-image' }
     const found = find(chat, path)
     if (!found) return { error: 'not-found' }
     const real = realOr(found)
-    if (CHAT_IMAGE_TYPES[extname(real).toLowerCase()] !== mimeType) return { error: 'not-image' }
+    if (types[extname(real).toLowerCase()] !== mimeType) return { error: 'not-image' }
     let stat
     try {
       stat = statSync(real)
@@ -167,9 +172,13 @@ export function openFileLinks(deps: FileLinkDeps) {
       return { error: 'not-found' }
     }
     if (!stat.isFile()) return { error: 'not-found' }
-    if (stat.size > MAX_CHAT_IMAGE_BYTES) return { error: 'too-big' }
+    if (stat.size > maxBytes) return { error: 'too-big' }
     return { path: real, mimeType, size: stat.size }
   }
+  // A picture a reply shows inline.
+  const image = (chat: Chat, rawPath: unknown) => served(chat, rawPath, CHAT_IMAGE_TYPES, MAX_CHAT_IMAGE_BYTES)
+  // A file an extension's file view shows (a PDF); 'not-image' then means not a kind it shows.
+  const file = (chat: Chat, rawPath: unknown) => served(chat, rawPath, CHAT_FILE_TYPES, MAX_CHAT_FILE_BYTES)
 
-  return { checkPaths, checked, openFile, openTerminalAtFile, image }
+  return { checkPaths, checked, openFile, openTerminalAtFile, image, file }
 }

@@ -1590,6 +1590,11 @@ function assembleCore(options: {
       const chat = chats.get(chatId)
       return chat && shown(chat) ? fileLinks.image(chat, path) : undefined
     },
+    // A file an extension's file view shows (file-links.ts file, a PDF); undefined for an unknown or hidden chat.
+    chatFile(chatId: string, path: string) {
+      const chat = chats.get(chatId)
+      return chat && shown(chat) ? fileLinks.file(chat, path) : undefined
+    },
     // A picture in one of an extension's own folders, for the window to show (extension-files.ts); undefined if it may
     // not be served, or the extension is unknown or off.
     extensionFile(extensionId: string, path: string) {
