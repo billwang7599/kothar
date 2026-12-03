@@ -34,6 +34,9 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --fast: 150ms;
   --base: 220ms;
+  /* Hover washes: on at once, off over 150 ms (base rules below). */
+  --hover-in: 0ms;
+  --hover-out: 150ms;
 
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
@@ -246,6 +249,26 @@
 
   [data-hint]:not(button, a, input, [role]) {
     cursor: help;
+  }
+
+  /* Hover washes trail off instead of blinking: a row or button lights at once under the pointer and fades out over
+     --hover-out as the pointer moves on, so sweeping down a list leaves a short tail rather than a flicker. :where()
+     keeps this at zero specificity, so a transition utility on the element (press, transition-transform) wins. */
+  :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']) {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--hover-out);
+    transition-timing-function: var(--ease);
+  }
+  :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']):where(
+      :hover,
+      [data-highlighted]
+    ) {
+    transition-duration: var(--hover-in);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']) {
+      transition-duration: 0ms;
+    }
   }
 
   :focus-visible {

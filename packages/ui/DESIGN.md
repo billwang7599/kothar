@@ -99,6 +99,7 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 | Hover, colour, Motion's default | `--base` 220 ms; `TRANSITION` 0.22 s | styles.css, controls.tsx |
 | Menus and tooltips | 150 ms rise of 4 px | `MOTION.menu` |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
+| Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
 - **Buttons** (`press` utility): on hover a main button lifts 1 px with a hard 1 px line under it, like a key; on
   press it drops back and shrinks to 98%.
@@ -106,8 +107,11 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
   never blinks. A closing tooltip leaves a ghost (a copy hidden from screen readers) for 120 ms to bridge the gap
   between triggers; a click or key closes with no ghost. Only the first tooltip waits for the open delay.
+- **Hover washes trail:** a button, link, menu item, tab or anything with a `hover:` class lights at once under the
+  pointer and fades out over 150 ms (zero-specificity base rules, so an element's own `transition-*` utility wins).
+  No sliding shared highlight: the hovered row's half wash stays per row.
 - **Reduced motion:** `MotionConfig reducedMotion="user"` in `main.tsx` stops Motion's animations and the tooltip
-  glide and ghost (tooltips swap at once); `press` drops its lift and scale; shimmer
+  glide and ghost (tooltips swap at once); hover washes switch with no fade; `press` drops its lift and scale; shimmer
   and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
 - Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars.
