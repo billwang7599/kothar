@@ -983,7 +983,7 @@ describe('note folders', () => {
     return found ? (JSON.parse(found[1]!) as { label: string }[]).map((i) => i.label) : []
   }
   const list = (view: ExtensionView, label: string) => {
-    const found: { key: string; label: string; detail?: string; badges?: unknown }[] = []
+    const found: { key: string; label: string; detail?: string; badges?: unknown; selected?: boolean }[] = []
     const walk = (node: unknown) => {
       if (!node || typeof node !== 'object') return
       const n = node as { type?: string; label?: string; items?: typeof found }
@@ -1076,6 +1076,62 @@ describe('note folders', () => {
     view = await panel(app, { name: 'open', value: tone.key })
     expect(crumbs(view)).toEqual(['All', 'Docs'])
     expect(JSON.stringify(view)).toContain('"type":"editor"')
+  })
+
+  // The editor's note, and the row highlighted as open.
+  const editorOf = (view: ExtensionView): string | undefined => {
+    let label: string | undefined
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return
+      const n = node as { type?: string; label?: string }
+      if (n.type === 'editor') label = n.label
+      for (const child of Object.values(node)) walk(child)
+    }
+    walk(view)
+    return label
+  }
+  const selectedOf = (view: ExtensionView, label: string) => list(view, label).filter((i) => i.selected).map((i) => i.label)
+
+  it('opens a note of the folder picked when the open one isn’t in it, so the editor and the highlighted row agree', async () => {
+    const { app, docs, panel, tool } = await threeFolders()
+    // Style, a global note, is open; then All, then Docs (as in the Notes popup: Global › Style, All › Docs).
+    await panel(app, { name: 'place', value: 'global' })
+    let view = await panel(app, { name: 'open', value: 'global:style.md' })
+    expect(editorOf(view)).toBe('Style')
+    view = await panel(app, { name: 'place', value: 'all' })
+    expect(editorOf(view)).toBe('Style')
+    view = await panel(app, { name: 'place', value: docs })
+    expect(editorOf(view)).toBe('Tone')
+    expect(selectedOf(view, 'Docs')).toEqual(['Tone'])
+    // A note in the folder picked stays open.
+    await panel(app, { name: 'open', value: `${docs}:glossary.md` })
+    view = await panel(app, { name: 'place', value: docs })
+    expect(editorOf(view)).toBe('Glossary')
+    expect(selectedOf(view, 'Docs')).toEqual(['Glossary'])
+    // At All another space's note is out of reach and closes; picking a folder then opens its last note.
+    view = await panel(app, { name: 'place', value: 'all' })
+    expect(editorOf(view)).toBeUndefined()
+    view = await panel(app, { name: 'place', value: docs })
+    expect(editorOf(view)).toBe('Tone')
+    // A folder with no notes closes it, for its empty state.
+    await tool(app, 'delete_note', { name: 'Deploys' })
+    view = await panel(app, { name: 'place', value: app })
+    expect(editorOf(view)).toBeUndefined()
+    expect(JSON.stringify(view)).toContain('"title":"No notes here yet"')
+  })
+
+  it('opens this space’s last note again on reopening when the open one was another folder’s', async () => {
+    const { app, docs, panel, handle, views } = await threeFolders()
+    await panel(app, { name: 'place', value: docs })
+    await panel(app, { name: 'open', value: `${docs}:glossary.md` })
+    const seen = views(app).length
+    handle({ type: 'extension.panel.get', chatId: app, extension: 'notes', panel: 'notes', opened: true } as ClientMessage)
+    await until(() => views(app).length > seen)
+    const last = views(app).at(-1)
+    const view = last?.type === 'extension.panel' ? last.view! : (undefined as never)
+    expect(crumbs(view)).toEqual(['All', 'App'])
+    expect(editorOf(view)).toBe('Deploys')
+    expect(selectedOf(view, 'This space')).toEqual(['Deploys'])
   })
 
   it('keeps pinned global notes on top in a space’s folder, and starts each opening on this space again', async () => {

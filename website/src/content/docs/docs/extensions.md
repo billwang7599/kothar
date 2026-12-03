@@ -35,7 +35,8 @@ On and off apply from the next message.
 Notes, the Artifacts library and Research all open on the space you're in, with its name at the top: **All › Kothar**.
 Click **All**, the ← before it, or press Backspace or ⌘↑ (when you aren't typing in a box) to go up a level. There,
 each space is a folder with how many items it holds and when one last changed, your space first. Notes also has a
-**Global** folder for notes every space sees. Click a folder to open it. In Home, which keeps no notes of its own, they
+**Global** folder for notes every space sees. Click a folder to open it. In Notes, if the open note isn't in the folder
+you pick, that folder's last edited note opens instead. In Home, which keeps no notes of its own, they
 open at **All**.
 
 - **Search** looks in the folder you're in. At **All** it looks in every folder and shows where each result is.

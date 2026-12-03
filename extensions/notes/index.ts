@@ -188,6 +188,9 @@ type PopupState = {
   // Which folder the list shows: 'all' (Global and every space, as folders), 'global', or a space's id. Unset: the
   // chat's own space (All in Home). Each opening from the launcher or keys starts there again.
   place?: string
+  // Opened again from the launcher or keys, back on the chat's own folder: the open note is checked against it on the
+  // next look (followPlace).
+  moved?: boolean
 }
 
 // Where the popup works: the chat whose notes it reaches (the chat itself, or another space browsed from All), whether
@@ -820,6 +823,30 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     delete state.quiet
   }
 
+  // After the list moves to another folder: a note open from the folder before, which isn't in this one's list (or no
+  // note), gives way to the note last edited here, opened quietly, so the editor and the highlighted row are the same
+  // note. A folder with no notes of its own closes it, for its empty state. All keeps it: its list is folders.
+  const followPlace = (host: ExtensionHost, chat: ChatDetail, state: PopupState) => {
+    const work = workOf(host, chat, state)
+    if (work.place === 'all') return
+    const notes = notesFor(host, work.as)
+    // A folder's list: its own notes, plus pinned global ones on top in a space's folder.
+    const listed = (note: Note) => work.shows(note) || (work.place !== 'global' && note.scope === 'global' && !!note.pinned)
+    const open = notes.find((note) => note.key === state.open)
+    if (open && listed(open)) return
+    const recent = sortNotes(notes.filter(work.shows), 'edited')[0]
+    if (recent) {
+      openNote(state, recent.key)
+      state.quiet = true
+      return
+    }
+    delete state.open
+    delete state.doc
+    delete state.renaming
+    delete state.auto
+    delete state.jump
+  }
+
   return {
     id: 'notes',
     name: 'Notes',
@@ -960,6 +987,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           // Another space's folder is watched too, while the popup is in it.
           if (work.as !== chat.id) watcher.add(spaceDir(host, work.as), work.as)
           const notes = notesFor(host, work.as)
+          if (state.moved) {
+            delete state.moved
+            if (!state.fresh) followPlace(host, chat, state)
+          }
           if (state.fresh) {
             delete state.fresh
             const here = notes.filter(work.shows)
@@ -996,6 +1027,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           delete state.importing
           delete state.allTags
           delete state.allRows
+          if (state.place) state.moved = true
           delete state.place
           if (state.open) state.quiet = true
         },
@@ -1046,6 +1078,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               state.query = ''
               delete state.tag
               delete state.allRows
+              followPlace(host, chat, state)
               return
             }
             // Enter in the search box: the best match opens, or a note named as typed is made, as a quick switcher does.
