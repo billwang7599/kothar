@@ -51,7 +51,7 @@ packages/
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed
     src/adapters/        one file per engine (claude-code, codex, opencode, pi, acp-agent, fake) and helpers
-    src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, spawn_worker, ...)
+    src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, spawn_subagent, ...)
   ui/              React app (Tailwind, Radix, Motion) over a WebSocket (@kothar/ui)
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
   cli/             the kothar command, a WebSocket client of a running core (@kothar/cli)
@@ -74,7 +74,7 @@ changes need a restart; on/off and settings apply from the next message.
 | Session | One run of an engine. Every message starts a fresh one; nothing resumes. |
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
 | Space | A top-level chat with its own folders, files and `AGENTS.md`. Its agent is the **lead**. |
-| Subagent | A child chat for one task (`spawn_worker`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
+| Subagent | A child chat for one task (`spawn_subagent`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
 | Home | The main chat (id `main`), always on, written as an extension (`extensions/home`, `alwaysOn`). |
 | Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
@@ -113,7 +113,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
-  counts every running child; over it, `spawn_worker` fails but an extension's subagent waits for a slot.
+  counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
 - **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-worker/<space>/<id>-<task>`, because shared
   checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.

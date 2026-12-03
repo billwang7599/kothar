@@ -1,10 +1,10 @@
 // Workers: a chat hands a task to a new chat below it, which reports back when it ends. They're part of the core, not
-// an extension: child chats are the core's own chat tree, spawn_worker is a Kothar MCP tool (kothar-mcp.ts), and
+// an extension: child chats are the core's own chat tree, spawn_subagent is a Kothar MCP tool (kothar-mcp.ts), and
 // extensions start workers through host.createChat({ parentId }), so every engine and extension can count on them.
 // Their settings live in settings.json under `workers` (Settings → Workers):
-// - start: whether agents may start workers with spawn_worker (default on). Off, chats get neither the tool nor the
+// - start: whether agents may start workers with spawn_subagent (default on). Off, chats get neither the tool nor the
 //   instructions; extensions can still start workers for their own work (Deep Research's searches).
-// - limit: how many workers one chat runs at once (-1: no limit), counting every child, spawn_worker's and extensions'.
+// - limit: how many workers one chat runs at once (-1: no limit), counting every child, spawn_subagent's and extensions'.
 //   New installs save NEW_INSTALL_WORKER_LIMIT; none saved means DEFAULT_WORKER_LIMIT, what older installs ran. A limit
 //   the user sets is always saved, even at either default.
 // - checkout: 'shared' when new workers work in the space's checkouts rather than worktrees of their own
@@ -17,7 +17,7 @@ import { MAX_PROMPT_CHARS } from './prompts.ts'
 import type { CoreMessage, Setup, WorkersSettings } from './shared.ts'
 
 export const WORKER_INSTRUCTIONS =
-  'Do the work yourself by default. Start a subagent with spawn_worker only for a task that runs long or can run in ' +
+  'Do the work yourself by default. Start a subagent with spawn_subagent only for a task that runs long or can run in ' +
   'parallel with other work, or when the user asks for one. Give each subagent a whole task it can finish on its ' +
   "own. Its final reply comes back to you as a message, so don't wait for it or poll it; tell the user what you " +
   'started and carry on. To stop a subagent you no longer need, use stop_chat.'
@@ -149,7 +149,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
 
 export type Workers = ReturnType<typeof openWorkers>
 
-// Whether a chat may start workers itself (spawn_worker): agents may (Settings → Workers), it isn't a worker, and its
+// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Workers), it isn't a worker, and its
 // setup doesn't leave workers out.
 export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>, setup: Setup | undefined) =>
   !chat.info.worker && workers.start() && !setupStopsWorkers(setup)
@@ -158,7 +158,7 @@ export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>, 
 export const workerInstructionsFor = (chat: Chat, workers: Pick<Workers, 'start' | 'instructions'>, setup: Setup | undefined) =>
   agentStartsWorkers(chat, workers, setup) ? workers.instructions() : undefined
 
-// How many of a chat's children run now (any worker, quiet or not, spawn_worker's or an extension's): what the limit
+// How many of a chat's children run now (any worker, quiet or not, spawn_subagent's or an extension's): what the limit
 // counts.
 export const runningChildren = (parentId: string, chats: Iterable<{ info: { parentId?: string; worker?: boolean }; status: string }>) =>
   [...chats].filter((c) => c.info.parentId === parentId && c.info.worker && c.status !== 'idle').length

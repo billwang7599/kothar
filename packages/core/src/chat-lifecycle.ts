@@ -227,7 +227,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     const pin = named === undefined ? undefined : models.pinOn(named, role)
     const engine = named ?? models.engineFor(role, setup)
     if (parent) deps.checkActive(parent)
-    // An agent's worker can't start workers itself (spawn_worker isn't offered to it), but an extension it uses can,
+    // An agent's worker can't start workers itself (spawn_subagent isn't offered to it), but an extension it uses can,
     // one level down, so research it runs doesn't wait for the slot its own worker holds. No deeper.
     if (parent?.info.worker && deps.parentOf(parent)?.info.worker) throw new Error("A subagent's subagent cannot start chats")
     const folders = [...new Set((spec.folders ?? []).map((path) => checkPath(path, 'folders', deps.home)))]
@@ -265,7 +265,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     return chat.info
   }
 
-  // A chat below another, for one task: what spawn_worker and an extension's host.createChat with a parentId both make.
+  // A chat below another, for one task: what spawn_subagent and an extension's host.createChat with a parentId both make.
   const createChild = (
     parentId: string,
     spec: NewChat & { role?: ModelRole; quiet?: boolean; showReport?: boolean; checkout?: WorkerCheckout; avoidEngine?: string },

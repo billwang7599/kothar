@@ -92,7 +92,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', aliases: ['Default model'], text: 'model list thinking level order' },
   { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore', advanced: true },
   // Agents
-  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Subagents', label: 'Let agents start subagents', aliases: ['Subagents'], text: 'spawn_worker subagents' },
+  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Subagents', label: 'Let agents start subagents', aliases: ['Subagents'], text: 'spawn_subagent subagents' },
   { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own copy per subagent', text: 'branch checkout git worktree' },
   { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Subagents', label: 'Max running per chat', aliases: ['Subagent limit', 'Max subagents'], text: 'subagents limit parallel at once' },
   { page: 'agents', anchor: ANCHORS.workerModels, section: 'Subagents', label: 'Subagent models', aliases: ['Default subagent model', 'Default model for subagents'], text: 'model subagents use subagents list' },

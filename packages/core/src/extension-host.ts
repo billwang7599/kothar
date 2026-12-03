@@ -285,7 +285,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           ...(role !== undefined && { detail: `On the ${role} model list` }),
           ...(task !== undefined && { sections: [{ label: 'Its task', text: task }] }),
         }))
-        // Its task goes as its first message, as spawn_worker's does; over the limit it waits for a slot (turn.ts).
+        // Its task goes as its first message, as spawn_subagent's does; over the limit it waits for a slot (turn.ts).
         if (task !== undefined) deps.enqueue(chatFor(info.id), { text: task })
         return info
       },

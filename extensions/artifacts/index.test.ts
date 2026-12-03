@@ -61,7 +61,7 @@ it('makes, updates, lists and reads artifacts of every type as plain files in th
   expect((await tool(app, 'read_artifact', { artifact: 'counter', version: 9 })).isError).toBe(true)
 
   // A worker shares its space's artifacts.
-  const spawned = await tool(app, 'spawn_worker', { task: 'Look' })
+  const spawned = await tool(app, 'spawn_subagent', { task: 'Look' })
   await until(() => sessions.at(-1)!.prompt === 'Look')
   const worker = JSON.parse(spawned.text).chatId as string
   expect((await tool(worker, 'update_artifact', { artifact: 'plan', content: '# Plan v2' })).isError).toBe(false)
@@ -273,7 +273,7 @@ it('lists and searches only this spaceâ€™s artifacts beside the chat, a workerâ€
   expect(nodeOf(view, 'list')!.empty).toBe('Nothing matches.')
 
   // A worker's dock shows its space's.
-  const spawned = await tool(app, 'spawn_worker', { task: 'Look' })
+  const spawned = await tool(app, 'spawn_subagent', { task: 'Look' })
   await until(() => sessions.at(-1)!.prompt === 'Look')
   const worker = JSON.parse(spawned.text).chatId as string
   expect(listed(await panel(worker, { name: 'list', value: true }))).toEqual(['Notes', 'Sales chart'])

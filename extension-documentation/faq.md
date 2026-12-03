@@ -56,7 +56,7 @@ what each session gets at its start. See the [Introduction](introduction.md#what
 
 ## Can an extension add a subagent under a space?
 
-Yes. `host.createChat` with `parentId` makes a subagent, just as `spawn_worker` does. Subagents are part of Kothar, so it
+Yes. `host.createChat` with `parentId` makes a subagent, just as `spawn_subagent` does. Subagents are part of Kothar, so it
 needs no other extension. It counts toward the user's limit in Settings → Agents → Subagents, and one over it waits for a slot. See
 [Child chats](reference/host.md#start-a-subagent).
 

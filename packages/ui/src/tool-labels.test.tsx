@@ -13,6 +13,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 describe('kotharToolName', () => {
   test.each([
+    ['mcp__kothar__spawn_subagent', 'spawn_subagent'],
     ['mcp__kothar__spawn_worker', 'spawn_worker'],
     ['kothar_send_message', 'send_message'],
     ['kothar/search_notes', 'search_notes'],
@@ -32,6 +33,11 @@ describe('toolLabel', () => {
   const chatName = (id: string) => names[id] ?? id
 
   test('fills labels in from the arguments', () => {
+    expect(toolLabel('mcp__kothar__spawn_subagent', { task: 'Fix the\n  login bug' })).toEqual({
+      label: 'Started subagent',
+      detail: 'Fix the login bug',
+    })
+    // Its old name, in older chats' logs.
     expect(toolLabel('mcp__kothar__spawn_worker', { task: 'Fix the\n  login bug' })).toEqual({
       label: 'Started subagent',
       detail: 'Fix the login bug',

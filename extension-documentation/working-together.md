@@ -12,7 +12,7 @@ chat can use right now:
 What you can use, from Kothar and from the extensions the user turned on, is listed below. They work together: when a
 task needs more than one, combine them on your own, without being asked. […]
 
-- Workers (spawn_worker, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
+- Workers (spawn_subagent, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
 - Research (deep_research): Long, multi-source research that ends in a cited report.
 - Notes (list_notes, read_note, write_note, search_notes): …
 - Your extension (your_tool): the first sentence of your description.
@@ -25,7 +25,7 @@ listed. The user can change the intro in **Settings → Agents → Advanced → 
 
 ## Subagents get your tools too
 
-A subagent (a chat an agent starts with `spawn_worker`, or an extension with
+A subagent (a chat an agent starts with `spawn_subagent`, or an extension with
 [`host.createChat({ parentId })`](reference/host.md#start-a-subagent)) gets the same extension tools as the chat that
 started it, under the same switches: its space's setup and per-chat settings apply. The only thing a subagent can't do
 is start subagents itself. So "run this in a subagent" works for any tool you write.

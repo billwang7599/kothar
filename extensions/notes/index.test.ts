@@ -204,7 +204,7 @@ it('puts no notes in any prompt: agents reach the global notes and their spaceâ€
   expect(JSON.parse(again.text).replaced).toBe(true)
 
   // A worker reaches its space's notes, and saves into its space.
-  const spawned = await tool(app, 'spawn_worker', { task: 'Look' })
+  const spawned = await tool(app, 'spawn_subagent', { task: 'Look' })
   expect(spawned.isError).toBe(false)
   await until(() => sessions.at(-1)!.prompt === 'Look')
   const worker = JSON.parse(spawned.text).chatId as string
@@ -375,7 +375,7 @@ it('deletes a note by name, from the callerâ€™s space or global notes, asking wh
   expect(existsSync(join(spaceDir, 'deploys.md'))).toBe(true)
 
   // A worker deletes from its space; Home reaches global notes only.
-  const spawned = await tool(app, 'spawn_worker', { task: 'Look' })
+  const spawned = await tool(app, 'spawn_subagent', { task: 'Look' })
   await until(() => sessions.at(-1)!.prompt === 'Look')
   const worker = JSON.parse(spawned.text).chatId as string
   expect((await tool(worker, 'delete_note', { name: 'Deploys' })).isError).toBe(false)
@@ -1012,7 +1012,7 @@ describe('note folders', () => {
     expect(list(view, 'This space').map((i) => i.label)).toEqual(['Deploys'])
     expect(JSON.stringify(view)).toContain('"up":{"name":"place","value":"all"}')
 
-    const spawned = await tool(app, 'spawn_worker', { task: 'Look' })
+    const spawned = await tool(app, 'spawn_subagent', { task: 'Look' })
     await until(() => sessions.at(-1)!.prompt === 'Look')
     const worker = JSON.parse(spawned.text).chatId as string
     expect(crumbs(await panel(worker))).toEqual(['All', 'App'])

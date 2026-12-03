@@ -11,8 +11,8 @@ import { ANCHORS, promptsOnly, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 export const WORKERS_INTRO =
-  'A subagent is a chat started below another for one task, which reports back when it ends. Agents start them with ' +
-  'spawn_worker, and extensions start them for their own work, such as Research’s searches.'
+  'A subagent is a chat started below another for one task, which reports back when it ends. Agents start them, and ' +
+  'extensions start them for their own work, such as Research’s searches.'
 
 const LIMIT = {
   key: 'limit',
@@ -38,7 +38,7 @@ function WorkersSection({ workers, connected, send }: Props) {
       <SettingRow
         id={settingAnchor('workers', 'start')}
         name="Let agents start subagents"
-        hint="Off: chats get no spawn_worker tool and no instructions about it. Extensions can still start subagents for their own work."
+        hint="Off: agents can’t start subagents and aren’t told about them. Extensions can still start subagents for their own work."
       >
         <Switch
           label="Let agents start subagents"

@@ -116,7 +116,7 @@ Here the review turn only sends again if it edited files.
 
 ### Start a subagent
 
-`createChat` with `parentId` starts a subagent below that chat, exactly as `spawn_worker` does. Subagents are part of
+`createChat` with `parentId` starts a subagent below that chat, exactly as `spawn_subagent` does. Subagents are part of
 Kothar, so this needs no other extension:
 
 - Give it a `task`: that's its first message, sent at once (or as soon as a slot frees, see below), and its name in the
@@ -146,13 +146,13 @@ Kothar, so this needs no other extension:
   though the parent's memory includes it. Research uses it for its "Show research subagents’ reports in the chat" setting.
 - Stop it with `interrupt(id)`, as `stop_chat` does: it reports what it has and is removed.
 - Its parent must not be archived. An extension may start a subagent below a subagent (one level, no deeper), so a subagent
-  that runs your tool can hand parts of it out; the agent's own `spawn_worker` is never offered to subagents.
+  that runs your tool can hand parts of it out; the agent's own `spawn_subagent` is never offered to subagents.
 
-Every running child counts toward **Settings → Agents → Subagents → Max running per chat**, the same limit `spawn_worker` keeps,
+Every running child counts toward **Settings → Agents → Subagents → Max running per chat**, the same limit `spawn_subagent` keeps,
 whether it's quiet or not and whichever extension started it. A child started while its parent is at the limit isn't
 refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's subagents is done (the
 parent's Activity says so). So start as many as your work needs; don't keep your own count. The user's **Let agents
-start subagents** switch only concerns `spawn_worker`; your extension can start subagents either way.
+start subagents** switch only concerns `spawn_subagent`; your extension can start subagents either way.
 
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'
