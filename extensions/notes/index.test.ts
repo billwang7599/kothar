@@ -675,9 +675,16 @@ it('pins notes on top, sorts by edited, made or title, and moves a note between 
   }
   // Last edited first out of the box.
   expect(labels(await panel(app), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'])
-  expect(labels(await panel(app, { name: 'sort', value: 'title' }), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))
+  // The order picked in the ⋯ menu before the sort control still counts until another is picked.
+  mkdirSync(join(garage, 'extensions', 'notes'), { recursive: true })
+  writeFileSync(join(garage, 'extensions', 'notes', '.prefs.json'), '{"sort":"title"}')
+  expect(JSON.stringify(await panel(app))).toContain('"type":"sort","value":"title","direction":"asc"')
+  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } }), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'])
+  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'desc' } }), 'This space')).toEqual(['Note 10', 'Note 2', 'Alpha'])
+  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'edited', direction: 'asc' } }), 'This space')).toEqual(['Note 10', 'Note 2', 'Alpha'])
   // The order is kept for every chat, in a hidden file that isn't a note.
-  expect(readFileSync(join(garage, 'extensions', 'notes', '.prefs.json'), 'utf8')).toBe('{"sort":"title"}')
+  expect(JSON.parse(readFileSync(join(garage, 'extensions', 'notes', '.list-sort.json'), 'utf8'))).toEqual({ notes: { by: 'edited', direction: 'asc' } })
+  await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } })
   const pinned = await panel(app, { name: 'pin', value: `${app}:note-10.md` })
   expect(labels(pinned, 'Pinned')).toEqual(['Note 10'])
   expect(labels(pinned, 'This space')).toEqual(['Alpha', 'Note 2'])
@@ -948,7 +955,10 @@ it('keeps the popup quiet: New note and Today and a ⋯ menu for the rest, a not
   const menus = sideViews.filter((v) => v.type === 'menu')
   expect(menus).toHaveLength(1)
   const labels = menus[0]!.type === 'menu' ? menus[0]!.items.map((i) => ('label' in i ? i.label : '—')) : []
-  expect(labels).toEqual(['New global note', '—', 'Sort by edited', 'Sort by created', 'Sort by title', '—', 'Import folder…', 'Import from path…', 'Show folder'])
+  expect(labels).toEqual(['New global note', '—', 'Import folder…', 'Import from path…', 'Show folder'])
+  // The order is the sort control's, beside the search box, as in every library popup.
+  const sort = sideViews.find((v) => v.type === 'sort')
+  expect(sort?.type === 'sort' && [sort.value, sort.direction, sort.options.map((o) => o.label)]).toEqual(['edited', 'desc', ['Last edited', 'Created', 'Title']])
 
   const open = viewsIn((await panel(app, { name: 'open', value: `${app}:deploys.md` })) as ExtensionView)
   // No badges or always-on metadata: where it's kept, when edited and how long show on hovering the name.
@@ -1020,6 +1030,20 @@ describe('note folders', () => {
     expect(folders.map((f) => `${f.label}: ${f.detail?.split(' · ')[0]}`)).toEqual(['Global: 1 note', 'App: 1 note', 'Docs: 2 notes'])
     expect(folders[1]).toMatchObject({ badges: [{ text: 'This space' }] })
     expect(folders[2]).toMatchObject({ key: expect.any(String) })
+  })
+
+  it('sorts the folders at All by what’s picked, Global and this space on top, with no order to pick while searching', async () => {
+    const { app, panel } = await threeFolders()
+    let view = await panel(app, { name: 'place', value: 'all' })
+    const sort = () => JSON.stringify(view).match(/"type":"sort","value":"(\w+)","direction":"(\w+)"/)?.slice(1)
+    expect(sort()).toEqual(['activity', 'desc'])
+    view = await panel(app, { name: 'sort-folders', value: { by: 'count', direction: 'asc' } })
+    expect(sort()).toEqual(['count', 'asc'])
+    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['Global', 'App', 'Docs'])
+    view = await panel(app, { name: 'sort-folders', value: { by: 'name', direction: 'desc' } })
+    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['Global', 'App', 'Docs'])
+    view = await panel(app, { name: 'search', value: 'words' })
+    expect(sort()).toBeUndefined()
   })
 
   it('opens another space’s folder to read and write, its links resolving there', async () => {
