@@ -527,8 +527,10 @@ export function Chat(props: ChatProps) {
       const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
       if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
       if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
+      // A Context section shows with the Context tab.
+      const tab = placement === 'context' ? 'context' : extensionTabId(extension, panel)
       // The tab shows in whichever sidebar the user keeps it, which opens.
-      if (choosePanelTab(extensionTabId(extension, panel)) === 'left') {
+      if (choosePanelTab(tab) === 'left') {
         if (!props.sidebarOpen) props.toggleSidebar()
       } else if (!props.contextOpen) props.toggleContext()
     },

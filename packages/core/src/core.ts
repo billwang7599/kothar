@@ -916,6 +916,7 @@ function assembleCore(options: {
     requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
     askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
+    addInstruction: (chat, text) => addInstruction(chat, text),
     accounts,
     run: () => runFor(),
     complete: completeFor,
@@ -1093,6 +1094,7 @@ function assembleCore(options: {
     copyBack,
     broadcastContext,
     writeContext,
+    addInstruction,
     setContextDefault,
     writeInstructions,
   } = openContext({

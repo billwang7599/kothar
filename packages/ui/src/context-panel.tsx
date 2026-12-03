@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import {
   allowsAll,
@@ -1312,6 +1312,42 @@ function usePanelDrop(props: ContextPanelProps, shown: string) {
   return { handlers: drop.handlers, overlay, failures, dismiss }
 }
 
+/**
+ * An extension's section of the Context tab (ExtensionPanel placement 'context'), such as Pinned: its view, fetched
+ * when the Context tab shows it and drawn again as the extension refreshes, with its actions sent as a tab's are.
+ */
+function ContextExtensionSection({ chatId, panel, view, connected, send, hide }: {
+  chatId: string
+  panel: ExtensionTab
+  view: NonNullable<ContextPanelProps['panelViews']>[string] | undefined
+  connected: boolean
+  send: (m: ClientMessage) => void
+  hide?: () => void
+}) {
+  const { extension, id } = panel
+  useEffect(() => {
+    if (connected) send({ type: 'extension.panel.get', chatId, extension, panel: id })
+  }, [chatId, connected, extension, id, send])
+  return (
+    <div className="flex flex-col pr-12" aria-label={panel.title} role="region" {...whileStale(view?.stale)}>
+      <ExtensionViewer
+        extension={extension}
+        view={view?.view}
+        error={view?.error}
+        name={panel.title}
+        retry={() => send({ type: 'extension.panel.get', chatId, extension, panel: id })}
+        act={(action) => send({ type: 'extension.panel.action', chatId, extension, panel: id, action })}
+        set={(key, value) => send({ type: 'extension.space.set', chatId, extension, key, value })}
+        reveal={(path) => send({ type: 'reveal', path })}
+        showMessage={(entry) => {
+          revealLater({ chatId, entry })
+          hide?.()
+        }}
+      />
+    </div>
+  )
+}
+
 type DropFailure = { path: string; error: string }
 const dropFailureText = ({ path, error }: DropFailure) => `Couldn't add ${folderName(path)}. ${error}`
 
@@ -1351,7 +1387,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const intro = chat?.extension ? `${chat.name} keeps no folders, files or AGENTS.md of its own.` : CHAT_INTRO
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx).
-  const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.tab !== false) : []
+  const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'context' && p.tab !== false) : []
+  const contextSections = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement === 'context') : []
   const extensionNames = useMemo(() => new Map((props.extensions ?? []).map((e) => [e.id, e.name])), [props.extensions])
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
@@ -1395,7 +1432,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
             const listed = items?.filter((item) => item.section === section) ?? []
             const names = distinctNames(listed.map((item) => item.path))
             return (
-              <section key={section} className="flex flex-col" aria-label={SECTIONS[section].label}>
+              <Fragment key={section}>
+              <section className="flex flex-col" aria-label={SECTIONS[section].label}>
                 <SectionHeading label={SECTIONS[section].label} missing={listed.filter((i) => i.missing).length} />
                 <AnimatePresence initial={false}>
                   {listed.map((item) => (
@@ -1424,6 +1462,20 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                   <AddPath section={section} chatId={chatId} disabled={locked} send={send} pickers={pickers} />
                 )}
               </section>
+              {/* Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned, right after AGENTS.md. */}
+              {section === 'agents' &&
+                contextSections.map((panel) => (
+                  <ContextExtensionSection
+                    key={extensionTabId(panel.extension, panel.id)}
+                    chatId={chatId}
+                    panel={panel}
+                    view={props.panelViews?.[panelKey(chatId, panel.extension, panel.id)]}
+                    connected={connected}
+                    send={send}
+                    hide={hide}
+                  />
+                ))}
+              </Fragment>
             )
           })}
         {shown === 'general' && chat && (

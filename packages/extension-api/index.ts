@@ -484,6 +484,12 @@ export type ExtensionHost = {
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
   // such as Home).
   addContextFile(chatId: string, path: string): void
+  // Adds a line to the end of an AGENTS.md the user edits in the Context panel: with chatId, the chat's own (a worker's
+  // goes to its space's), without one, the global AGENTS.md. Kothar writes "- text" on a line of its own. These files
+  // are the user's: only in answer to the user's own click in one of this extension's panels, such as "Move to
+  // instructions"; never on the extension's own. Throws with a short message for the user when the chat keeps no
+  // AGENTS.md of its own (an extension's own chat, such as Home).
+  addInstruction(text: string, chatId?: string): void
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
   // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
   // chat is gone, writes and appends are dropped.
@@ -843,6 +849,11 @@ export type ExtensionMemory = {
   // How to read the view, for the session's instructions, where the memory goes: after extensions' instructions, before
   // the chat's context.
   instructions?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
+  // What the memory keeps in front of every session, whether or not the agent thinks to look: rules and facts it
+  // pinned in the chat (and, for a worker, its parent's), such as "always stack PRs". Placed in the instructions right
+  // after the chat's own AGENTS.md (after the last instructions file among its context items), so the user's own
+  // instructions come first and the agent reads what it pinned next to them. Nothing to add: return nothing.
+  pinned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
 }
 
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }
@@ -876,6 +887,7 @@ export type ExtensionListItem = {
   // Cut to one line when the row is short of room, whole on hover; with wrap, it wraps instead.
   label: string
   // The label wraps onto as many lines as it needs instead of being cut, for rows that are prose, such as a plan's steps.
+  // In a narrow list (under about 360 px) the row's button and link go under it instead of beside it.
   wrap?: boolean
   // A second, quieter column at the end of the row, for something short such as a count or a status. The label wins:
   // the detail takes at most about a third of the row, and in a narrow row (under about 360 px) it goes under the label
@@ -1265,7 +1277,8 @@ export type PanelIcon =
   | 'gauge'
   | 'tree'
 
-// A tab beside General and Context in the right sidebar, or a popup over the chat.
+// A tab beside General and Context in the right sidebar, a popup over the chat, a dock beside it, or a section of
+// the Context tab.
 export type ExtensionPanel = {
   id: string
   title: string
@@ -1282,7 +1295,11 @@ export type ExtensionPanel = {
   // A tab is a menu, not a reading pane: it's narrow, beside the chat. Keep it to short things (switches, short lists,
   // status). Anything long, such as a diff, a report, a document or a log, gets one line in the tab (an
   // ExtensionListItem with a short detail) that opens it in a popup panel (ExtensionListItem.popup).
-  placement?: 'tab' | 'popup' | 'dock'
+  //
+  // 'context': a section of the Context tab, right after the Instructions (AGENTS.md) section, for something every
+  // session of the chat gets, such as pinned rules. No icon, tab, launcher or keys of its own; it draws and takes
+  // actions as a tab does, whenever the Context tab shows. host.showPanel shows the Context tab.
+  placement?: 'tab' | 'popup' | 'dock' | 'context'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
   // off; pick ones that are free.

@@ -51,6 +51,12 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
     if (!extension?.memory?.instructions) return []
     return textFrom(extension, 'memory.instructions', () => extension.memory!.instructions!(forSession, deps.contextOf(extension)), deps.extensionError)
   }
+  // What the memory pinned in the chat (ExtensionMemory.pinned), placed after the chat's own AGENTS.md.
+  const memoryPinned = (forSession: ExtensionInstructionsFor, chat: Chat) => {
+    const extension = deps.memoryExtension(chat)
+    if (!extension?.memory?.pinned) return []
+    return textFrom(extension, 'memory.pinned', () => extension.memory!.pinned!(forSession, deps.contextOf(extension)), deps.extensionError)
+  }
 
   // zoomable: the session gets the Kothar MCP server's tools (zoom, workers and the rest).
   const instructionPartsOf = (chat: Chat, zoomable: boolean): SessionParts => {
@@ -62,16 +68,17 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
     const workers = zoomable ? deps.workerInstructions(chat) : undefined
     const toolbox = zoomable ? deps.toolbox?.(chat) : undefined
     const memory = memoryInstructions(forSession, chat)
+    const pinned = memoryPinned(forSession, chat)
     const ids: string[] = []
     const extensions = deps.watchersOf('instructions', chat).flatMap((extension) => {
       const text = textFrom(extension, 'instructions', () => extension.instructions!(forSession, deps.contextOf(extension)), deps.extensionError)
       for (const _ of text) ids.push(extension.id)
       return text
     })
-    const memoryId = memory.length ? deps.memoryExtension(chat)?.id : undefined
+    const memoryId = memory.length || pinned.length ? deps.memoryExtension(chat)?.id : undefined
     const roleId = role ? deps.roleOwnerOf?.(chat) : undefined
     const sources = { extensions: ids, ...(memoryId && { memory: memoryId }), ...(roleId && { role: roleId }) }
-    return { role, ...(toolbox && { toolbox }), extensions, workers, memory, parentView, ...(chat.info.worker && { worker: true }), setup, items, sources }
+    return { role, ...(toolbox && { toolbox }), extensions, workers, memory, ...(pinned.length > 0 && { pinned }), parentView, ...(chat.info.worker && { worker: true }), setup, items, sources }
   }
 
   return { instructionPartsOf }

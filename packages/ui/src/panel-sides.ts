@@ -93,6 +93,8 @@ export function sideItems(panels: PanelTab[], hasChat: boolean): SideItem[] {
     const id = extensionTabId(p.extension, p.id)
     // A popup isn't a tab; it opens from its launcher (and its keys). A panel that asks for no tab has none. Tabs need
     // a chat to show in.
+    // A Context section (placement 'context') draws inside the Context tab: no icon of its own.
+    if (p.placement === 'context') continue
     if (p.placement !== 'popup' && p.tab !== false) {
       if (hasChat) items.push({ id, label: p.title, icon: p.icon, kind: 'tab', home: 'right' })
     }

@@ -192,6 +192,21 @@ export function openContext(deps: ContextDeps) {
     writeAgentsFile(join(chat.dir, 'AGENTS.md'), text, base)
   }
 
+  // One line at the end of an AGENTS.md (an extension's host.addInstruction, at the user's click): the chat's own, or
+  // the global one without a chat.
+  const addInstruction = (chat: Chat | undefined, rawText: unknown) => {
+    const text = String(rawText ?? '').replace(/\s+/g, ' ').trim()
+    if (!text) throw new Error('There is nothing to add')
+    if (chat) {
+      checkActive(chat)
+      checkOwnsContext(chat)
+    }
+    const path = chat ? join(chat.dir, 'AGENTS.md') : globalAgentsFile
+    const current = readBytes(path).toString('utf8')
+    const line = text.startsWith('- ') ? text : `- ${text}`
+    writeAgentsFile(path, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
+  }
+
   const setContextDefault = (section: ContextSection, enabled: boolean) => {
     settings.context = { ...settings.context, [section]: enabled }
     saveSettings()
@@ -209,6 +224,7 @@ export function openContext(deps: ContextDeps) {
     copyBack,
     broadcastContext,
     writeContext,
+    addInstruction,
     setContextDefault,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
   }

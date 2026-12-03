@@ -80,14 +80,13 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Git | A Changes tab with each checkout's branch, diffs and pull request | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
-| Memory Tree | Summaries that let every chat remember its whole conversation | Yes |
+| Memory Tree | Summaries that let every chat remember its whole conversation, and Pinned: messages and rules every session gets | Yes |
 | Notes | Obsidian-style Markdown notes in a popup (⌘⇧N), with `[[links]]`, tags and search | Yes |
 | Plan | A Plan first mode: the agent only reads until you approve its plan | Yes |
 | Processes | Dev servers and watchers that keep running between messages | Yes |
 | Reconnect | Carries a turn on when the connection or the engine's service comes back | Yes |
 | Skills | Agent Skills (`SKILL.md` folders) on every engine | Yes |
 | Account rotation | Switches to your next saved account when one hits its usage limit | No |
-| Pins | Pin messages and find them again in the Pinned tab | No |
 
 Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions → Community). It has its own
 switch there and in Get started, on unless you turn it off; while it's off, ⌘⇧X opens your own and the built-in
