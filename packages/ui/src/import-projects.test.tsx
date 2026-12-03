@@ -69,8 +69,9 @@ const SETUP: DetectedSetup = {
   ],
   skills: [{ path: '/Users/me/.claude/skills', count: 4, engines: ['claude-code'] }],
   instructions: [{ path: '/Users/me/.claude/CLAUDE.md', bytes: 120, engines: ['claude-code'] }],
+  commands: [],
 }
-const EMPTY_SETUP: DetectedSetup = { servers: [], skills: [], instructions: [] }
+const EMPTY_SETUP: DetectedSetup = { servers: [], skills: [], instructions: [], commands: [] }
 
 function open(props: { chats?: ChatInfo[]; pickFolders?: (title?: string) => Promise<string[]> } = {}) {
   const sent: ClientMessage[] = []
@@ -121,7 +122,7 @@ test('importing sends the picked folders in one setup.import, then shows what it
   click(box('notes'))
   click(box('site'))
   click(button('Import selected')!)
-  expect(lastImport(sent)).toEqual({ type: 'setup.import', folders: ['/code/app', '/code/notes'], servers: [], skills: [], instructions: [] })
+  expect(lastImport(sent)).toEqual({ type: 'setup.import', folders: ['/code/app', '/code/notes'], servers: [], skills: [], instructions: [], commands: [], projectCommands: false })
   expect(dialog()!.textContent).toContain('Importing…')
   act(() => receiveImported({ type: 'setup.imported', spaces: ['s1', 's2'], done: ['Made 2 spaces'], skipped: ['x: already linked'] }))
   expect(dialog()!.textContent).toContain('Made 2 spaces')
@@ -158,6 +159,8 @@ test('MCP servers, skills and instructions show in their own groups, all picked,
     ],
     skills: ['/Users/me/.claude/skills'],
     instructions: ['/Users/me/.claude/CLAUDE.md'],
+    commands: [],
+    projectCommands: false,
   })
 })
 
@@ -310,4 +313,20 @@ test('Get started’s found line joins what it found', () => {
   expect(foundText(2, { ...EMPTY_SETUP, instructions: [{ path: '/a/CLAUDE.md', bytes: 1, engines: [] }, { path: '/b/AGENTS.md', bytes: 1, engines: [] }] })).toBe(
     'Found 2 projects and 2 instruction files from your other agent apps.',
   )
+})
+
+test('Claude Code’s commands are a Commands group, unticked, with an opt-in for the imported projects’ own', () => {
+  const { sent } = open()
+  const command = { name: 'review-pr', file: '/Users/me/.claude/commands/review-pr.md', description: 'Review a pull request', body: 'Review $ARGUMENTS', engines: ['claude-code'] }
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, commands: [command] } }))
+  expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Commands'])
+  expect(box('/review-pr').checked).toBe(false)
+  expect(box('Commands in the projects you import').checked).toBe(false)
+  expect(dialog()!.textContent).toContain('Review a pull request')
+  expect(dialog()!.textContent).toContain('as a skill')
+  click(box('/review-pr'))
+  click(box('Commands in the projects you import'))
+  click(button('Import selected')!)
+  const { engines: _, ...picked } = command
+  expect(lastImport(sent)).toMatchObject({ commands: [picked], projectCommands: true })
 })

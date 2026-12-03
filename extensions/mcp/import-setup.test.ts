@@ -31,12 +31,23 @@ const snapshot = (dir: string): string[] =>
     .map((path) => `${path} ${statSync(join(dir, path)).mtimeMs}`)
 
 async function start(home: string) {
+  // A project's commands, as Claude Code's adapter finds them in .claude/commands (read for real in its own tests).
+  const commandsIn: Adapter['commandsIn'] = async (_machine, folders) =>
+    folders.flatMap((folder) => {
+      const file = join(folder, '.claude', 'commands', 'deploy.md')
+      try {
+        return [{ name: 'deploy', file, description: 'Deploy the shop', body: readFileSync(file, 'utf8') }]
+      } catch {
+        return []
+      }
+    })
   const garage = temp('kothar-import-setup-')
   const sessions: SessionOptions[] = []
   const held: Adapter = {
     id: 'held',
     kotharMcp: true,
     detect: async () => ({ installed: true, signedIn: true }),
+    commandsIn,
     start(_machine, options, emit) {
       sessions.push(options)
       return { prompt: () => emit({ type: 'turn.started' }), interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }), respond() {}, close() {} }
@@ -136,4 +147,31 @@ it('says so when a picked folder can’t be a space, and still does the rest', a
   const result = t.messages.find((m) => m.type === 'setup.imported')!
   expect(result.type === 'setup.imported' && result.spaces).toEqual([])
   expect(result.type === 'setup.imported' && result.skipped.length).toBe(2)
+})
+
+it('copies the picked Claude Code commands, and the imported projects’ own, as skills', async () => {
+  const home = temp('kothar-import-home-')
+  const project = join(home, 'code', 'shop')
+  put(join(project, '.claude', 'commands', 'deploy.md'), '---\ndescription: Deploy the shop\n---\nDeploy to $1.\n')
+  const t = await start(home)
+  const command = { name: 'review-pr', file: join(home, '.claude', 'commands', 'review-pr.md'), description: 'Review a pull request', body: 'Review PR $ARGUMENTS.', argumentHint: '[number]' }
+  t.handle({ type: 'setup.import', folders: [project], servers: [], skills: [], instructions: [], commands: [command], projectCommands: true })
+  await until(() => t.messages.some((m) => m.type === 'setup.imported'))
+  const result = t.messages.find((m) => m.type === 'setup.imported')!
+  expect(result.type === 'setup.imported' && result.done).toEqual(['Made 1 space', 'Copied 2 commands as skills (copies: later edits in Claude Code don’t follow)'])
+  // Each is a skill of Kothar's own, in the agents' skill list.
+  const space = t.core.chats().find((c) => c.name === 'shop')!
+  t.handle({ type: 'chat.send', chatId: space.id, text: 'Hi' })
+  await until(() => t.sessions.length > 0)
+  expect(t.sessions[0]!.instructions).toContain('review-pr')
+  expect(t.sessions[0]!.instructions).toContain('Deploy the shop')
+  const skill = readFileSync(join(t.garage, 'extensions', 'skills', 'skills', 'review-pr', 'SKILL.md'), 'utf8')
+  expect(skill).toContain('This was the Claude Code command /review-pr')
+  expect(skill).toContain('(expected: [number])')
+  expect(skill).toContain('Review PR $ARGUMENTS.')
+  // Again: a skill of that name is there, so it's left out.
+  t.handle({ type: 'setup.import', folders: [], servers: [], skills: [], instructions: [], commands: [command] })
+  await until(() => t.messages.filter((m) => m.type === 'setup.imported').length === 2)
+  const again = t.messages.findLast((m) => m.type === 'setup.imported')!
+  expect(again.type === 'setup.imported' && again.skipped).toEqual(['/review-pr: A skill named review-pr already exists'])
 })

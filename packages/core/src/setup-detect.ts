@@ -50,6 +50,7 @@ export async function joinSetups(adapters: Pick<Adapter, 'id'>[], setups: UserSe
   const servers = new Map<string, DetectedSetup['servers'][number]>()
   const skills = new Map<string, DetectedSetup['skills'][number]>()
   const instructions = new Map<string, DetectedSetup['instructions'][number]>()
+  const commands = new Map<string, DetectedSetup['commands'][number]>()
   const add = <T extends { engines: string[] }>(map: Map<string, T>, key: string, item: Omit<T, 'engines'>, engine: string) => {
     const seen = map.get(key)
     if (!seen) map.set(key, { ...item, engines: [engine] } as T)
@@ -60,6 +61,7 @@ export async function joinSetups(adapters: Pick<Adapter, 'id'>[], setups: UserSe
     for (const server of setup.mcpServers ?? []) add(servers, sameServer(server), server, engine)
     for (const folder of setup.skills ?? []) add(skills, folder.path, folder, engine)
     for (const file of setup.instructions ?? []) add(instructions, file.path, file, engine)
+    for (const command of setup.commands ?? []) add(commands, command.name, command, engine)
   })
   const list = [...servers.values()].map((server) => ({ ...server, attention: attentionOf(server) }))
   const missing = await missingPrograms(
@@ -73,6 +75,7 @@ export async function joinSetups(adapters: Pick<Adapter, 'id'>[], setups: UserSe
     servers: list.map(({ attention, ...server }) => ({ ...server, ...(attention.length && { attention }) })),
     skills: [...skills.values()],
     instructions: [...instructions.values()],
+    commands: [...commands.values()],
   }
 }
 

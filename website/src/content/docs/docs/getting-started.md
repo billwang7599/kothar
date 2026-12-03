@@ -53,6 +53,12 @@ doesn't show:
 - **Instructions**: your global instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)
   are linked for every space, after Kothar's own global `AGENTS.md`. They're read fresh each message and never
   changed by Kothar. Each shows read-only in the Context tab, where you can switch it off for a space or **Unlink** it.
+- **Commands**: Claude Code's slash commands (`~/.claude/commands`), unticked until you pick them. Each becomes a skill
+  of Kothar's own with the same name, so agents on every engine can use it and it shows in the message box's **/**
+  menu. Because a command is one file, not a skill folder, it's a copy: later edits in Claude Code don't follow. Where a
+  command says `$ARGUMENTS` (or `$1`, `$2`), the agent uses the details you give when you ask for it, and asks if
+  you gave none. **Also the commands in the projects you import** adds each imported project's `.claude/commands`,
+  read only when you click Import.
 
 Claude Code's permission rules aren't imported: Kothar starts on **Always ask**, and you choose what agents may do in
 Settings → Permissions. Click **Import selected**. The dialog then lists what it did and anything it left out (such as
