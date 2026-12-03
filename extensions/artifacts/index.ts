@@ -79,13 +79,29 @@ export function plainError(error: string) {
   return first.replace(/^Uncaught\s+/, '')
 }
 
-export function ago(at: string, now = Date.now()) {
-  const seconds = Math.max(0, (now - Date.parse(at)) / 1000)
-  if (seconds < 60) return 'just now'
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`
-  if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)}d ago`
-  return new Date(at).toLocaleDateString()
+/**
+ * A time as the Artifacts lists show it, the same as Notes' lists (notes/store.ts shortTime): just now, 5m, 3h,
+ * yesterday, a weekday this week, then the date, with the year only when it isn't this year. Copied rather than
+ * imported, since each extension loads on its own and either can be off.
+ */
+export function ago(at: string, now = Date.now()): string {
+  const minutes = Math.floor((now - Date.parse(at)) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const day = new Date(at)
+  const days = Math.floor(hours / 24)
+  if (days < 2) return 'yesterday'
+  if (days < 7) return day.toLocaleDateString(undefined, { weekday: 'short' })
+  const thisYear = day.getFullYear() === new Date(now).getFullYear()
+  return day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(!thisYear && { year: 'numeric' }) })
+}
+
+/** The same time in a sentence, as Notes says "Edited 3h ago": counts get "ago", words and dates don't. */
+export const agoPhrase = (at: string, now = Date.now()) => {
+  const short = ago(at, now)
+  return /^\d/.test(short) ? `${short} ago` : short
 }
 
 // Read when a session starts, so they can't follow the Make artifacts setting; they say only when asked, and the
@@ -291,7 +307,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     const errorAt = errorKey(artifact, shown.n)
     const error = errors.get(errorAt)
     const versionHint = (v: ArtifactVersion) =>
-      [v.restored !== undefined ? `Restored from v${v.restored}` : v.change, new Date(v.at).toLocaleString()].filter(Boolean).join(' · ')
+      [v.restored !== undefined ? `Restored from v${v.restored}` : v.change, agoPhrase(v.at)].filter(Boolean).join(' · ')
 
     // The rarer actions, out of sight until asked for.
     const more: ExtensionView = {
