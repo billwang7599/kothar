@@ -6,6 +6,7 @@ import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
 import { fixPath } from './shell-path.ts'
 import { leavesSrcdoc } from './frame-guard.ts'
 import { createUpdates, type Updates } from './updates.ts'
+import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
 // scripts/stage.mjs); from the repo, each sits where the source tree has it.
@@ -91,7 +92,12 @@ async function start() {
       sandbox: true,
       plugins: true,
       // Tells the preload to offer the updater (window.kothar.updates), which only the packaged app runs.
-      ...(packaged && { additionalArguments: ['--kothar-updates'] }),
+      // --kothar-full-disk-access offers Settings' Full Disk Access row: only the packaged Mac app is the app macOS
+      // asks about (run from the repo, it's Electron or the terminal that started it).
+      additionalArguments: [
+        ...(packaged ? ['--kothar-updates'] : []),
+        ...(packaged && process.platform === 'darwin' ? ['--kothar-full-disk-access'] : []),
+      ],
     },
   })
   window.once('ready-to-show', () => window.show())
@@ -172,6 +178,11 @@ async function start() {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   }
   ipcMain.handle('pick-folder', (_event, title?: string) => pickFolder(title))
+  // Settings → General → macOS: whether Kothar has Full Disk Access, and the System Settings page that turns it on.
+  ipcMain.handle('full-disk-access', () => (process.platform === 'darwin' ? fullDiskAccess(app.getPath('home')) : 'unknown'))
+  ipcMain.on('open-full-disk-access', () => {
+    if (process.platform === 'darwin') void shell.openExternal(FULL_DISK_ACCESS_URL).catch((error: unknown) => console.warn('[full disk access]', error))
+  })
   ipcMain.handle('pick-files', async (_event, title = 'Choose files') => {
     const result = await dialog.showOpenDialog(window, { title, properties: ['openFile', 'multiSelections'] })
     return result.canceled ? [] : result.filePaths

@@ -31,6 +31,13 @@ contextBridge.exposeInMainWorld('kothar', {
   // For a bug report's macOS field. A sandboxed preload's process still has getSystemVersion.
   macosVersion: process.platform === 'darwin' ? process.getSystemVersion() : undefined,
   setAppearance: (/** @type {unknown} */ appearance) => ipcRenderer.send('set-appearance', appearance),
+  // Full Disk Access (src/full-disk-access.ts), only in the packaged Mac app: main.ts passes --kothar-full-disk-access.
+  ...(process.argv.includes('--kothar-full-disk-access') && {
+    fullDiskAccess: {
+      status: () => ipcRenderer.invoke('full-disk-access'),
+      open: () => ipcRenderer.send('open-full-disk-access'),
+    },
+  }),
   // The updater (src/updates.ts), only in the packaged app: main.ts passes --kothar-updates there. The UI shows no
   // update banner or setting without it.
   ...(process.argv.includes('--kothar-updates') && {

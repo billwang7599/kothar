@@ -29,6 +29,7 @@ export const ANCHORS = {
   attachments: 'setting-largest-attachment',
   notifications: 'section-notifications',
   updates: 'section-updates',
+  fullDiskAccess: 'setting-full-disk-access',
   getStarted: 'setting-get-started',
   engines: 'section-engines',
   accounts: 'section-accounts',
@@ -70,6 +71,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: ANCHORS.editor, section: 'Work folder', label: 'Open files with', text: 'editor file links click vscode cursor command' },
   { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
   { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now download restart release' },
+  { page: 'general', anchor: ANCHORS.fullDiskAccess, section: 'macOS', label: 'Full Disk Access', aliases: ['Folder access'], text: 'macos privacy prompt documents desktop downloads icloud drive external folder allow system settings tcc' },
   { page: 'general', anchor: settingAnchor('notifications'), section: 'Notifications', label: 'Show notifications', text: 'notify alerts' },
   { page: 'general', anchor: settingAnchor('notify', 'needsYou'), section: 'Notifications', label: 'Needs you', text: 'notify permission request question waiting' },
   { page: 'general', anchor: settingAnchor('notify', 'finished'), section: 'Notifications', label: 'Finished', text: 'notify done turn' },
@@ -147,6 +149,8 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
       (e.anchor !== ANCHORS.terminal || !!workFolder?.terminals) &&
       // Updates show only in the packaged desktop app.
       (e.anchor !== settingAnchor('updates') || !!window.kothar?.updates) &&
+      // Full Disk Access shows only in the packaged Mac app.
+      (e.anchor !== ANCHORS.fullDiskAccess || !!window.kothar?.fullDiskAccess) &&
       (e.anchor !== ANCHORS.getStarted || !setUp) &&
       (e.anchor !== ANCHORS.accountRotation || extensions.some((x) => x.id === ACCOUNT_ROTATION)),
   )
