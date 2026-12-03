@@ -18,8 +18,8 @@ import { FIXED, type Kind, type Side } from './panel-sides.ts'
 export const ICON_DEFAULTS: Record<string, boolean> = {
   context: true,
   [INBOX_ID]: true,
-  // The Inspector's Activity log: a debugging view, also in ⌘P.
-  [extensionTabId('inspector', 'activity')]: true,
+  // The Inspector's Activity log: a debugging view most people never open, so it starts hidden. ⌘P still opens it.
+  [extensionTabId('inspector', 'activity')]: false,
 }
 
 /** Icons that are the only way into their view, so they always show: Spaces (the chat list) and General. */

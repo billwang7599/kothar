@@ -1,4 +1,5 @@
 import { Button } from '../controls.tsx'
+import { KeyHints } from '../key-hints.tsx'
 import { usePathsShown } from '../paths.ts'
 import { runShortcut } from '../shortcuts.ts'
 import { folderName } from '../state.ts'
@@ -15,11 +16,11 @@ type EmptyChatProps = {
   addFolder?: () => void
 }
 
-/** What a chat with no messages yet says: one sentence on where messages go, and one thing to do. */
+/** What a chat with no messages yet says: one sentence on where messages go, one thing to do, and the keys worth knowing. */
 export function EmptyChat({ name, home, engine, folder, canAttach, connected, addFolder }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
-    <div className="m-auto flex max-w-420 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
+    <div className="m-auto flex max-w-480 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
       {home ? (
         <>
           <strong className="text-body font-semibold text-text">Ask {name} anything.</strong>
@@ -48,6 +49,7 @@ export function EmptyChat({ name, home, engine, folder, canAttach, connected, ad
           )}
         </>
       )}
+      <KeyHints className="mt-16" />
     </div>
   )
 }
