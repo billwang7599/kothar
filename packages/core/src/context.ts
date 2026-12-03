@@ -1,5 +1,6 @@
-// A chat's context items: the global AGENTS.md, then each chat's folders, AGENTS.md and files from its space down,
-// each switched on or off per chat (defaults in Settings). The core passes in the chats' tree and how to save them.
+// A chat's context items: the global AGENTS.md, then each chat's folders (with their AGENTS.md, CLAUDE.md and
+// GEMINI.md), AGENTS.md and files from its space down, each switched on or off per chat (defaults in Settings).
+// The core passes in the chats' tree and how to save them.
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
@@ -7,7 +8,17 @@ import { hasNoCommits } from './checkouts.ts'
 import type { Settings } from './chat-store.ts'
 import type { openFolderCopies } from './folder-copies.ts'
 import { blockedWhy, checkMode, modeOf } from './folder-modes.ts'
-import { GLOBAL_CONTEXT, looksBinary, type ChatInfo, type ContextItem, type ContextRestore, type ContextSection, type CoreMessage } from './shared.ts'
+import {
+  FOLDER_INSTRUCTION_FILES,
+  GLOBAL_CONTEXT,
+  looksBinary,
+  type ChatInfo,
+  type ContextItem,
+  type ContextRestore,
+  type ContextSection,
+  type CoreMessage,
+  type FolderInstruction,
+} from './shared.ts'
 import { readBytes } from './util.ts'
 
 export type ContextDeps = {
@@ -75,10 +86,31 @@ export function openContext(deps: ContextDeps) {
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
       const text = binary ? '' : bytes.toString('utf8')
-      const folder = item.section === 'folders' ? folderOf(chat, item.path) : {}
+      const folder = item.section === 'folders' ? { ...folderOf(chat, item.path), instructions: instructionsOf(chat, item) } : {}
       return [{ ...item, enabled, text, ...(binary && { binary }), ...folder }]
     })
   }
+
+  // A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root), each switched by its own path and on
+  // by default as its folder is. A link to, or a copy of, an earlier one is listed with sameAs and not read twice.
+  const instructionsOf = (chat: Chat, folder: Pick<ContextItem, 'path' | 'from'>): FolderInstruction[] => {
+    const read: { name: string; real: string; bytes: Buffer }[] = []
+    return FOLDER_INSTRUCTION_FILES.flatMap((name): FolderInstruction[] => {
+      const path = join(folder.path, name)
+      const real = realOf(path)
+      if (!real) return []
+      const bytes = readBytes(path)
+      const enabled = switchOf(chat, { section: 'folders', path, from: folder.from })
+      const same = read.find((r) => r.real === real || r.bytes.equals(bytes))
+      if (same) return [{ name, path, text: '', enabled, sameAs: same.name }]
+      read.push({ name, real, bytes })
+      return [{ name, path, text: bytes.toString('utf8'), enabled }]
+    })
+  }
+
+  // Every path a chat can switch: its items, and each folder's instruction files.
+  const switchable = (chat: Chat) =>
+    contextItems(chat).flatMap((item) => [item.path, ...(item.instructions ?? []).map((file) => file.path)])
 
   // A folder's place: a git repo (checked out whatever its mode), or its mode and why Kothar refuses it, if it does.
   // A repo with no commits yet has nothing to check out, so it's a plain folder with its mode until its first commit.
@@ -126,7 +158,7 @@ export function openContext(deps: ContextDeps) {
 
   const setContext = (chat: Chat, path: unknown, enabled: boolean) => {
     checkActive(chat)
-    if (!contextItems(chat).some((item) => item.path === path)) {
+    if (!switchable(chat).includes(String(path))) {
       throw new Error(`This chat has no context item "${path}"`)
     }
     chat.context = { ...chat.context, [String(path)]: enabled }
@@ -227,6 +259,15 @@ export function openContext(deps: ContextDeps) {
     addInstruction,
     setContextDefault,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
+  }
+}
+
+// A file's real path, or none when it isn't a file Kothar can read.
+const realOf = (path: string) => {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ? realpathSync(path) : undefined
+  } catch {
+    return undefined
   }
 }
 

@@ -736,6 +736,25 @@ export type ContextItem = {
   copy?: string
   // Folders and files: gone from disk, or no longer the kind it was added as, so agents don't get it.
   missing?: true
+  // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order) that exist,
+  // each read-only, read fresh every session and switched on or off per chat by its own path. Unset on an item built
+  // before these existed: then text is the folder's AGENTS.md.
+  instructions?: FolderInstruction[]
+}
+
+/** The instruction files a folder's root may hold, in the order agents get them. Kothar reads each; engines don't. */
+export const FOLDER_INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'] as const
+
+/**
+ * One instruction file at a folder's root. sameAs: the name of an earlier file it's a link to or a byte-for-byte copy
+ * of, so agents get that one only (its text is then empty).
+ */
+export type FolderInstruction = {
+  name: (typeof FOLDER_INSTRUCTION_FILES)[number]
+  path: string
+  text: string
+  enabled: boolean
+  sameAs?: string
 }
 
 /** A file the agents changed in a folder's copy. conflict: the original changed since the copy was made. */

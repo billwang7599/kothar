@@ -3874,10 +3874,74 @@ describe('context', () => {
     expect(itemsOf(t, 'main')).toEqual([global])
     expect(itemsOf(t, chat.id)).toEqual([
       global,
-      { section: 'folders', path: repo, from: chat.id, enabled: true, text: 'REPO RULES', mode: 'edit' },
+      {
+        section: 'folders',
+        path: repo,
+        from: chat.id,
+        enabled: true,
+        text: 'REPO RULES',
+        mode: 'edit',
+        instructions: [{ name: 'AGENTS.md', path: join(repo, 'AGENTS.md'), text: 'REPO RULES', enabled: true }],
+      },
       { section: 'agents', path: own, from: chat.id, enabled: true, text: '' },
       { section: 'files', path: notes, from: chat.id, enabled: true, text: 'NOTES' },
     ])
+  })
+
+  describe("a folder's CLAUDE.md and GEMINI.md", () => {
+    const folderOf = (files: Record<string, string>) => {
+      const dir = realpathSync(tempDir())
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text)
+      return dir
+    }
+    const filesOf = (t: ReturnType<typeof open>, chatId: string, folder: string) =>
+      itemsOf(t, chatId).find((i) => i.path === folder)?.instructions
+
+    it('reads a CLAUDE.md when the folder has no AGENTS.md, and lists it as its own read-only item', async () => {
+      const t = setup(textScript)
+      const repo = folderOf({ 'CLAUDE.md': 'CLAUDE RULES' })
+      const chat = createChat(t, { name: 'App', folders: [repo] })
+      expect(filesOf(t, chat.id, repo)).toEqual([{ name: 'CLAUDE.md', path: join(repo, 'CLAUDE.md'), text: 'CLAUDE RULES', enabled: true }])
+      expect(await instructionsOf(t, chat.id)).toBe('CLAUDE RULES')
+    })
+
+    it('reads AGENTS.md, then CLAUDE.md, then GEMINI.md, each once, and lists none when there are none', async () => {
+      const t = setup(textScript)
+      const repo = folderOf({ 'GEMINI.md': 'GEMINI RULES', 'CLAUDE.md': 'CLAUDE RULES', 'AGENTS.md': 'AGENTS RULES' })
+      const bare = folderOf({ 'README.md': 'not instructions' })
+      const chat = createChat(t, { name: 'App', folders: [repo, bare] })
+      expect(filesOf(t, chat.id, repo)?.map((f) => f.name)).toEqual(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'])
+      expect(filesOf(t, chat.id, bare)).toEqual([])
+      expect(await instructionsOf(t, chat.id)).toBe('AGENTS RULES\n\nCLAUDE RULES\n\nGEMINI RULES')
+    })
+
+    it('reads a CLAUDE.md that links to, or copies, the AGENTS.md only once, and says which it matches', async () => {
+      const t = setup(textScript)
+      const linked = folderOf({ 'AGENTS.md': 'SHARED RULES' })
+      symlinkSync('AGENTS.md', join(linked, 'CLAUDE.md'))
+      const copied = folderOf({ 'AGENTS.md': 'COPIED RULES', 'CLAUDE.md': 'COPIED RULES', 'GEMINI.md': 'COPIED RULES' })
+      const chat = createChat(t, { name: 'App', folders: [linked, copied] })
+      expect(filesOf(t, chat.id, linked)?.[1]).toEqual({ name: 'CLAUDE.md', path: join(linked, 'CLAUDE.md'), text: '', enabled: true, sameAs: 'AGENTS.md' })
+      expect(filesOf(t, chat.id, copied)?.map((f) => f.sameAs)).toEqual([undefined, 'AGENTS.md', 'AGENTS.md'])
+      expect(await instructionsOf(t, chat.id)).toBe('SHARED RULES\n\nCOPIED RULES')
+    })
+
+    it('leaves out a file switched off, for the chat and the subagents below it, and reads edits fresh', async () => {
+      const first = setup(textScript)
+      const repo = folderOf({ 'AGENTS.md': 'AGENTS RULES', 'CLAUDE.md': 'CLAUDE RULES' })
+      const app = createChat(first, { name: 'App', folders: [repo] })
+      first.handle({ type: 'context.set', chatId: app.id, path: join(repo, 'AGENTS.md'), enabled: false })
+      expect(filesOf(first, app.id, repo)?.map((f) => f.enabled)).toEqual([false, true])
+      expect(await instructionsOf(first, app.id)).toBe('CLAUDE RULES')
+      writeFileSync(join(repo, 'CLAUDE.md'), 'NEW CLAUDE RULES')
+      expect(await instructionsOf(first, app.id)).toBe('NEW CLAUDE RULES')
+
+      const { t, workerId } = reopenWithWorker(first, app.id)
+      expect(filesOf(t, workerId, repo)?.map((f) => f.enabled)).toEqual([false, true])
+      t.handle({ type: 'context.set', chatId: app.id, path: repo, enabled: false })
+      expect(await instructionsOf(t, app.id)).toBe('')
+      expect(() => t.handle({ type: 'context.set', chatId: app.id, path: join(repo, 'GEMINI.md'), enabled: false })).toThrow('no context item')
+    })
   })
 
   it("injects enabled items global first, after the instructions an extension's own chat gets", async () => {

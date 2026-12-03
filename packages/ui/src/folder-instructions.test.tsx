@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+// A folder's AGENTS.md, CLAUDE.md and GEMINI.md in the Context panel: one read-only row each, under the folder.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import type { ClientMessage, ContextItem, FolderInstruction, WorkFolder } from '@kothar/core/shared'
+import { NO_FOLDER_INSTRUCTIONS, PanelBody } from './context-panel.tsx'
+import type { ChatView } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+beforeEach(() => {
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+const chat: ChatView = {
+  id: 'c1',
+  name: 'Payments API',
+  folders: ['/p/api'],
+  files: [],
+  engine: 'fake',
+  archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  status: 'idle',
+  items: [],
+  draft: '',
+  queue: [],
+}
+const workFolder: WorkFolder = { defaultPath: '/garage/work', canSandbox: true }
+
+const file = (name: FolderInstruction['name'], more: Partial<FolderInstruction> = {}): FolderInstruction => ({
+  name,
+  path: `/p/api/${name}`,
+  text: `${name} rules`,
+  enabled: true,
+  ...more,
+})
+const folder = (instructions: FolderInstruction[], more: Partial<ContextItem> = {}): ContextItem => ({
+  section: 'folders',
+  path: '/p/api',
+  from: 'c1',
+  enabled: true,
+  text: '',
+  git: true,
+  instructions,
+  ...more,
+})
+
+function show(items: ContextItem[], send: (m: ClientMessage) => void = () => {}) {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            <PanelBody chatId="c1" items={items} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={send} tab="context" />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+}
+
+const rows = () => [...container.querySelectorAll('[data-instruction-file]')]
+
+test('lists AGENTS.md then CLAUDE.md under their folder, each read-only with its own switch', () => {
+  show([folder([file('AGENTS.md'), file('CLAUDE.md')])])
+  expect(rows().map((r) => r.getAttribute('data-instruction-file'))).toEqual(['AGENTS.md', 'CLAUDE.md'])
+  for (const row of rows()) expect(row.textContent).toContain('Read-only')
+  expect(container.querySelector('[aria-label="Use /p/api/AGENTS.md"]')).not.toBeNull()
+  expect(container.querySelector('[aria-label="Use /p/api/CLAUDE.md"]')).not.toBeNull()
+  expect(container.querySelector('textarea[aria-label*="/p/api"]')).toBeNull()
+})
+
+test("a folder with only a CLAUDE.md doesn't say it has no AGENTS.md", () => {
+  show([folder([file('CLAUDE.md')])])
+  expect(rows()).toHaveLength(1)
+  expect(container.textContent).not.toContain('No AGENTS.md')
+})
+
+test('a folder with none says so, naming all three', () => {
+  show([folder([])])
+  expect(container.textContent).toContain(NO_FOLDER_INSTRUCTIONS)
+})
+
+test('switching a file off sends its own path, and an off file looks off', () => {
+  const sent: ClientMessage[] = []
+  show([folder([file('AGENTS.md'), file('CLAUDE.md', { enabled: false })])], (m) => sent.push(m))
+  const claude = container.querySelector<HTMLButtonElement>('[aria-label="Use /p/api/CLAUDE.md"]')!
+  expect(claude.getAttribute('aria-checked')).toBe('false')
+  act(() => claude.click())
+  expect(sent).toEqual([{ type: 'context.set', chatId: 'c1', path: '/p/api/CLAUDE.md', enabled: true }])
+})
+
+test('a copy of an earlier file says which, with no switch of its own', () => {
+  show([folder([file('AGENTS.md'), file('CLAUDE.md', { text: '', sameAs: 'AGENTS.md' })])])
+  expect(rows()[1]!.textContent).toContain('CLAUDE.md: same as AGENTS.md')
+  expect(container.querySelector('[aria-label="Use /p/api/CLAUDE.md"]')).toBeNull()
+})
+
+test("a folder switched off turns its files' switches off too", () => {
+  show([folder([file('AGENTS.md')], { enabled: false })])
+  expect(container.querySelector<HTMLButtonElement>('[aria-label="Use /p/api/AGENTS.md"]')!.disabled).toBe(true)
+})

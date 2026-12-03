@@ -46,7 +46,7 @@ export const SECTIONS: Record<ContextSection, { label: string; inherited: string
   },
   folders: {
     label: 'Folders',
-    inherited: `The folders of the ${CHAT_NOUN.many} above, with their AGENTS.md`,
+    inherited: `The folders of the ${CHAT_NOUN.many} above, with their AGENTS.md, CLAUDE.md and GEMINI.md`,
   },
   files: {
     label: 'Files',
@@ -484,7 +484,7 @@ function PathCard({
 }: ItemProps & { worktree?: Worktree; terminalErrors?: TerminalErrors; connected: boolean; place: number; name?: string }) {
   const folder = item.section === 'folders'
   const own = item.from === chatId
-  const preview = item.section === 'folders' ? 'AGENTS.md' : 'Contents'
+  const preview = folder ? 'AGENTS.md' : 'Contents'
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
   return (
@@ -567,7 +567,9 @@ function PathCard({
           {item.section === 'files' && !item.missing && (
             <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
           )}
-          {item.binary || item.missing ? null : item.text.trim() ? (
+          {item.instructions && !item.missing ? (
+            <FolderInstructions item={item} chatId={chatId} readOnly={readOnly} send={send} />
+          ) : item.binary || item.missing ? null : item.text.trim() ? (
             <details className="group min-w-0 flex-1">
               <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
                 <Chevron />
@@ -581,6 +583,58 @@ function PathCard({
         </div>
       </CardBody>
     </div>
+  )
+}
+
+/** What a folder with no instruction files at its root says. */
+export const NO_FOLDER_INSTRUCTIONS = 'No AGENTS.md, CLAUDE.md or GEMINI.md'
+
+/**
+ * A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root), one row each: its text to unfold, and
+ * its own switch. They're read-only here: the user edits them in the folder. A link to or copy of an earlier one says
+ * so and has no switch, as agents get it only once.
+ */
+function FolderInstructions({ item, chatId, readOnly, send }: {
+  item: ContextItem
+  chatId: string
+  readOnly: boolean
+  send: (m: ClientMessage) => void
+}) {
+  const files = item.instructions ?? []
+  if (!files.length) return <span className="py-2">{NO_FOLDER_INSTRUCTIONS}</span>
+  return (
+    <ul className="flex min-w-0 flex-1 flex-col gap-2" aria-label={`Instruction files in ${item.path}`}>
+      {files.map((file) => (
+        <li key={file.name} className="flex min-w-0 items-start gap-6" data-instruction-file={file.name}>
+          {file.sameAs ? (
+            <span className="flex-1 py-2">
+              <span className="font-mono">{file.name}</span>: same as {file.sameAs}
+            </span>
+          ) : (
+            <details className={`group min-w-0 flex-1 ${file.enabled ? '' : 'opacity-55'}`}>
+              <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
+                <Chevron />
+                <span className="font-mono">{file.name}</span>
+                {!file.text.trim() && <span>· Empty</span>}
+              </summary>
+              {file.text.trim() && <pre className={PREVIEW}>{file.text}</pre>}
+            </details>
+          )}
+          <Hint text="Read-only: edit it in the folder">
+            <span className={PILL}>Read-only</span>
+          </Hint>
+          {!file.sameAs && (
+            <Switch
+              size="small"
+              label={`Use ${file.path}`}
+              checked={file.enabled}
+              disabled={readOnly || !item.enabled}
+              onChange={(enabled) => send({ type: 'context.set', chatId, path: file.path, enabled })}
+            />
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 
