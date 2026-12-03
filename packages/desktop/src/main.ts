@@ -179,6 +179,11 @@ async function start() {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   }
   ipcMain.handle('pick-folder', (_event, title?: string) => pickFolder(title))
+  // Import projects: several folders at once.
+  ipcMain.handle('pick-folders', async (_event, title = 'Add project folders') => {
+    const result = await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'multiSelections'] })
+    return result.canceled ? [] : result.filePaths
+  })
   // Settings → General → macOS: whether Kothar has Full Disk Access, and the System Settings page that turns it on.
   ipcMain.handle('full-disk-access', () => (process.platform === 'darwin' ? fullDiskAccess(app.getPath('home')) : 'unknown'))
   ipcMain.on('open-full-disk-access', () => {

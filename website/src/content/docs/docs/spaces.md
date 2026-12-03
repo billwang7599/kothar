@@ -11,6 +11,11 @@ own space.
 - **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
   one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder.
+- **Import projects…** makes several spaces at once, one per folder. It lists the folders Claude Code, Codex and pi
+  worked in lately (from their own history: only each session's folder and time), newest first, with git repos
+  ticked. **Add folder…** adds others. Find it in the **New space** dialog, on the screen with no space open, and in
+  the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
+  macOS doesn't ask for access just to show the list.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
   [subagents](/docs/workers/).
 - Each space works in its own folder inside your work folder. Git folders are checked out there as worktrees, on a
