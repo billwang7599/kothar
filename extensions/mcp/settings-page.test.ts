@@ -97,7 +97,7 @@ it('in the Tools tab, shows an Add error under its form, and says beside Add tha
   expect(shown.match(/It stays off until you turn it on\./g)?.length).toBe(1)
 })
 
-it('has two pickers on each server, Ask before calls and Spaces, and keeps only Remove in ⋯', async () => {
+it('has two pickers on each server, Ask before calls and Spaces (on in every space, or off unless a space turns it on), and keeps only Remove in ⋯', async () => {
   const p = page()
   p.store.put(server())
   await p.act('open', 'broken')
@@ -105,17 +105,19 @@ it('has two pickers on each server, Ask before calls and Spaces, and keeps only 
   const pickers = flat(card).filter((v) => v.view.type === 'segmented').map((v) => v.view as { label: string; action: string; value: string })
   expect(pickers.map((s) => [s.label, s.value])).toEqual([
     ['Ask before Broken\'s calls', 'ask'],
-    ['Spaces that get Broken', 'all'],
+    ['Whether spaces get Broken', 'all'],
   ])
   const menu = flat(card).find((v) => v.view.type === 'menu')!.view as { items: { label?: string }[] }
   expect(menu.items.map((i) => i.label)).toEqual(['Remove'])
   await p.act('approval:broken', 'reads')
   expect(p.store.server('broken')!.approval).toBe('reads')
   await p.act('spaces:broken', 'some')
-  expect(p.store.server('broken')!.spaces).toEqual(['s1', 's2'])
-  await p.act('scope', { id: 'broken', space: 's2' })
-  expect(p.store.server('broken')!.spaces).toEqual(['s1'])
-  expect(JSON.stringify(p.view())).toContain('"label":"Site","dot":"faint","detail":"Doesn’t"')
+  // Off unless a space turns it on: no space has it yet, and Settings lists no spaces (each space switches its own).
+  expect(p.store.server('broken')!.spaces).toEqual([])
+  expect(JSON.stringify(p.view())).not.toContain('"label":"Site"')
+  // A space that turned it on is named in the option's hint.
+  p.store.put({ ...p.store.server('broken')!, spaces: ['s2'] })
+  expect(JSON.stringify(p.view())).toContain('On now in: Site')
   await p.act('spaces:broken', 'all')
   expect(p.store.server('broken')!.spaces).toBe('all')
 })

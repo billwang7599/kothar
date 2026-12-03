@@ -3,8 +3,10 @@
 // <server>__<tool>, so engines see only Kothar's server: pi works as the others do, secrets stay in Kothar, and
 // every call is checked (Kothar's permission card, or the server's "allow" setting) and recorded in the Activity.
 //
-// Which servers a chat gets: those switched on, on for its space (all spaces or chosen ones), and not switched off for
-// the chat. A change counts from the chat's next message, since each message's session lists its tools once.
+// Which servers a chat gets: those switched on in Settings, then on in its space, and not switched off for the chat. A
+// server is on in every space by default (spaces 'all'), unless a space switches it off (its lead chat's off file); or
+// off unless a space turns it on (spaces lists those). Each space switches them in its MCP tab, or asks its agent to
+// (the mcp_servers tool). A change counts from the chat's next message, since each message's session lists its tools once.
 import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHost, ExtensionTool, ExtensionView, McpToolResult, ToolFrameSource } from '@kothar/extension-api'
 import { forModel, openApps, type Apps } from './apps.ts'
 import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
@@ -162,45 +164,94 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
       return []
     }
   }
-  // A worker follows its lead's per-chat switches as well as its own.
-  const chatOff = (chat: ChatSummary) => [...offFor(chat.id), ...(chat.parentId ? offFor(chat.parentId) : [])]
+  // The space a chat is in: its top chat's id (a space's lead chat, or Home), which is the space's own id.
+  const spaceOf = (chat: ChatSummary) => spaceIdOf(chat.id) ?? (chat.parentId ? spaceIdOf(chat.parentId) : chat.id)
+  // What a space switched off, kept in its lead chat's off file; and what a subagent also switched off for itself
+  // alone (and its own lead, when it sits below another subagent).
+  const chatOff = (chat: ChatSummary) => {
+    const spaceId = spaceOf(chat)
+    return [...new Set([...offFor(chat.id), ...(chat.parentId ? offFor(chat.parentId) : []), ...(spaceId && spaceId !== chat.id ? offFor(spaceId) : [])])]
+  }
   const onInSpace = (server: ServerConfig, spaceId: string | undefined) =>
     server.spaces === 'all' || (spaceId !== undefined && server.spaces.includes(spaceId))
+  // Whether a server is on in a space: on in Settings, then its default ('all': on in every space; a list: off unless
+  // the space is in it), unless the space switched it off.
+  const onForSpace = (server: ServerConfig, spaceId: string | undefined) =>
+    server.enabled && spaceId !== undefined && onInSpace(server, spaceId) && !offFor(spaceId).includes(server.id)
   const serversFor = (chat: ChatSummary) => {
     if (!store) return []
     const off = chatOff(chat)
-    const spaceId = spaceIdOf(chat.id)
+    const spaceId = spaceOf(chat)
     return store.servers().filter((server) => server.enabled && onInSpace(server, spaceId) && !off.includes(server.id))
   }
 
   const setOff = (chatId: string, serverIds: string[]) =>
     host?.chatStorage(chatId).write(CHAT_OFF_FILE, `${JSON.stringify([...new Set(serverIds)])}\n`)
-  // The servers on for the chat's space, whether or not the chat switched them off.
-  const serversInSpace = (chat: ChatSummary) => {
-    const spaceId = spaceIdOf(chat.id)
-    return store?.servers().filter((server) => server.enabled && onInSpace(server, spaceId)) ?? []
+  // Turns a server on or off for a whole space, from its next message. A server on in every space by default is turned
+  // off with the space's off file; one off by default is turned on by adding the space to its list. Both are formats
+  // Kothar 0.4.1 reads the same way.
+  const setForSpace = (spaceId: string, serverId: string, on: boolean) => {
+    const server = store?.server(serverId)
+    if (!server) return
+    const off = offFor(spaceId)
+    const rest = off.filter((id) => id !== serverId)
+    if (on) {
+      if (rest.length !== off.length) setOff(spaceId, rest)
+      if (server.spaces !== 'all' && !server.spaces.includes(spaceId)) store!.put({ ...server, spaces: [...server.spaces, spaceId] })
+    } else if (server.spaces === 'all') {
+      setOff(spaceId, [...off, serverId])
+    } else {
+      if (server.spaces.includes(spaceId)) store!.put({ ...server, spaces: server.spaces.filter((id) => id !== spaceId) })
+      if (rest.length !== off.length) setOff(spaceId, rest)
+    }
   }
-  // The chat's MCP tab: each server on for its space, with a switch for this chat alone.
+  // The servers on for the chat's space, whether or not a subagent switched them off for itself.
+  const serversInSpace = (chat: ChatSummary) => {
+    const spaceId = spaceOf(chat)
+    return store?.servers().filter((server) => onForSpace(server, spaceId)) ?? []
+  }
+  // Which servers the chat's MCP tab lists: in a space's lead chat (or Home) every server on in Settings, each switched
+  // for the whole space; in a subagent, the ones on in its space, each switched for it alone.
+  const tabServers = (chat: ChatSummary) => (chat.parentId ? serversInSpace(chat) : (store?.servers().filter((server) => server.enabled) ?? []))
+  // Why a server is on or off in this space, for the row's hint.
+  const whyHint = (server: ServerConfig, on: boolean) =>
+    server.spaces === 'all'
+      ? on
+        ? 'On in every space by default (Settings)'
+        : 'On in every space by default; this space turned it off'
+      : on
+        ? 'Off unless a space turns it on (Settings); this space turned it on'
+        : 'Off unless a space turns it on (Settings)'
+  // The chat's MCP tab: one row per server, with its switch.
   const chatTab = (chat: ChatDetail): ExtensionView => {
+    const lead = !chat.parentId
+    const spaceId = spaceOf(chat)
     const off = chatOff(chat)
     return {
       type: 'stack',
       children: [
         {
           type: 'list',
-          items: serversInSpace(chat).map((server) => {
-            const isOff = off.includes(server.id)
+          items: tabServers(chat).map((server) => {
+            const isOff = lead ? !onForSpace(server, spaceId) : off.includes(server.id)
             const status = clients!.status(server.id)
             const broken = !isOff && (status.state === 'failed' || status.state === 'needs-sign-in')
             return {
               key: server.id,
               label: server.name,
               dot: isOff ? ('faint' as const) : status.state === 'failed' ? ('error' as const) : status.state === 'needs-sign-in' ? ('warning' as const) : ('success' as const),
-              detail: isOff ? 'Off for this chat' : `${clients!.tools(server.id).length} tools`,
+              detail: isOff ? 'Off' : `${clients!.tools(server.id).length} tools`,
+              hint: lead
+                ? whyHint(server, !isOff)
+                : `Follows its space: the lead chat's MCP tab turns servers on and off for the whole space. This switch is for this subagent alone.`,
               ...(broken && { description: problemOf(status) }),
               ...(broken
                 ? { link: { text: 'Fix in Settings', url: SETTINGS_LINK } }
-                : { button: isOff ? { label: 'Turn on here', action: { name: 'on', value: server.id } } : { label: 'Turn off here', action: { name: 'off', value: server.id } } }),
+                : {
+                    button: isOff
+                      ? { label: 'Turn on here', action: { name: 'on', value: server.id }, hint: lead ? 'For every chat in this space' : 'For this subagent' }
+                      : { label: 'Turn off here', action: { name: 'off', value: server.id }, hint: lead ? 'For every chat in this space' : 'For this subagent' },
+                  }),
             }
           }),
         },
@@ -213,6 +264,61 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         { type: 'link', text: 'Add servers and keys in Settings', url: SETTINGS_LINK },
       ],
     }
+  }
+
+  // The agent's own switch: list the servers and whether each is on in its space, or turn one on or off there.
+  const serversTool: ExtensionTool = {
+    name: 'mcp_servers',
+    description:
+      "The user's MCP servers in this space. action 'list': each server, whether it's on in this space, and its tool count. " +
+      "action 'set' with server (an id from list) and on (true or false): turns it on or off for this whole space, from the " +
+      'next message. Turning one on asks the user first. Only a space\'s lead chat can change them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'set'] },
+        server: { type: 'string', description: "A server's id, as list shows it" },
+        on: { type: 'boolean', description: 'true to turn it on in this space, false to turn it off' },
+      },
+      required: ['action'],
+    },
+    offered: () => true,
+    async run(input, { caller, host: callHost }) {
+      if (!store || !clients) throw new Error('MCP servers are still starting; try again in a moment')
+      const spaceId = spaceOf(caller)
+      if (input.action === 'list') {
+        const servers = store.servers()
+        if (!servers.length) return 'No MCP servers yet. The user adds them in Settings → MCP servers.'
+        const lines = servers.map((server) => {
+          const count = clients!.tools(server.id).length
+          const state = !server.enabled
+            ? 'off in Settings (only the user can turn it on there)'
+            : `${onForSpace(server, spaceId) ? 'on' : 'off'} in this space (${server.spaces === 'all' ? 'on in every space by default' : 'off unless a space turns it on'})`
+          return `- ${server.id} (${server.name}): ${state}, ${count} tools`
+        })
+        return `${lines.join('\n')}\nChanges count from the next message.`
+      }
+      if (input.action !== 'set') throw new Error("action must be 'list' or 'set'")
+      if (caller.parentId) throw new Error("A subagent can't change its space's MCP servers. Ask your lead chat, or the user, to change them in the space's MCP tab.")
+      if (spaceId === undefined) throw new Error('This chat is in no space')
+      const server = store.server(String(input.server ?? ''))
+      if (!server) throw new Error(`No MCP server with the id ${JSON.stringify(input.server ?? '')}; call list for the ids`)
+      if (typeof input.on !== 'boolean') throw new Error('on must be true or false')
+      if (!server.enabled) throw new Error(`${server.name} is off in Settings, so it's off in every space. Only the user can turn it on there.`)
+      const now = onForSpace(server, spaceId)
+      if (now === input.on) return `${server.name} is already ${now ? 'on' : 'off'} in this space.`
+      if (input.on) {
+        const answer = await callHost.requestPermission(
+          caller.id,
+          { name: `Turn on MCP server ${server.id}`, summary: `Turn on ${server.name} in this space (adds its tools from the next message)`, kind: 'other', input: { server: server.id } },
+          { changes: true },
+        )
+        if (!answer.allow) throw new Error(answer.message ?? `The user didn't allow turning on ${server.name}`)
+      }
+      setForSpace(spaceId, server.id, input.on)
+      callHost.refresh(caller.id)
+      return `${server.name} is ${input.on ? 'on' : 'off'} in this space from the next message.`
+    },
   }
 
   const deny = (text: string): McpToolResult => ({ content: [{ type: 'text', text }], isError: true })
@@ -295,18 +401,24 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         id: 'servers',
         title: 'MCP',
         icon: 'plug',
-        shown: (chat) => !!store && serversInSpace(chat).length > 0,
+        shown: (chat) => !!store && tabServers(chat).length > 0,
         render: (chat) => chatTab(chat),
         onAction(action, chat, context) {
           open(context)
           const id = String(action.value ?? '')
-          const off = offFor(chat.id)
-          if (action.name === 'off') setOff(chat.id, [...off, id])
-          if (action.name === 'on') setOff(chat.id, off.filter((other) => other !== id))
+          if (action.name !== 'on' && action.name !== 'off') return
+          const spaceId = spaceOf(chat)
+          // A space's lead chat (or Home) switches the server for the whole space; a subagent for itself alone.
+          if (!chat.parentId && spaceId !== undefined) setForSpace(spaceId, id, action.name === 'on')
+          else {
+            const off = offFor(chat.id)
+            setOff(chat.id, action.name === 'off' ? [...off, id] : off.filter((other) => other !== id))
+          }
           context.host.refresh(chat.id)
         },
       },
     ],
+    tools: [serversTool],
     state: () => ({ store, clients, oauth }),
     setChatOff: (chatId, serverIds) => setOff(chatId, serverIds),
 
