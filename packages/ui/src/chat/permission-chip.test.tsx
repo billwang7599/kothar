@@ -108,6 +108,7 @@ test('switchesSummary sums up what runs without asking', () => {
   expect(switchesSummary(every(false))).toBe('Everything asks. Sandboxed.')
   expect(switchesSummary({ ...every(false), autoRunCommands: true, autoRead: true }, 2)).toBe('Without asking: commands, reads, 2 SSH hosts. Sandboxed.')
   expect(switchesSummary({ allowAll: true })).toContain('No sandbox')
+  expect(switchesSummary({ ...every(false), autoFetch: true, autoMcp: true })).toBe('Without asking: web pages, MCP tools. Sandboxed.')
   expect(switchesSummary({ ...every(false), autoRunCommands: true, autoReadInSpace: true })).toBe('Without asking: commands, reads in the space. Sandboxed.')
   // Read anywhere covers the space too.
   expect(switchesSummary({ ...every(false), autoRead: true, autoReadInSpace: true })).toBe('Without asking: reads. Sandboxed.')
@@ -161,7 +162,7 @@ describe('the permission chip', () => {
     show(ALWAYS_ASK, sent)
     open()
     expect(item('allow-within-space')!.textContent).toBe(
-      'Allow within spaceReads, searches and edits in the space, and commands, run without asking. Anything outside the space, network commands, web pages and MCP tools ask. Sandboxed.',
+      'Allow within spaceReads, searches and edits in the space, commands, web pages and MCP tools run without asking. Anything outside the space and network commands ask. Sandboxed.',
     )
     act(() => item('allow-within-space')!.click())
     expect(confirmDialog()).toBeNull()

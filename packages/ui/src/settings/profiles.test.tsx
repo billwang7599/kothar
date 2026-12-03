@@ -106,11 +106,11 @@ test('Allow within space shows what it allows, and changing a switch on it saves
   show(asking, sent)
   pick('allow-within-space')
   expect(switchOn('Read in the space without asking')).toBe(true)
-  expect(switchOn('Run commands without asking')).toBe(true)
-  for (const off of ['Read anywhere without asking', 'Fetch web pages without asking', 'Run network commands without asking', 'Allow all'])
+  for (const on of ['Run commands without asking', 'Fetch web pages without asking', 'Use MCP tools without asking']) expect(switchOn(on), on).toBe(true)
+  for (const off of ['Read anywhere without asking', 'Run network commands without asking', 'Allow all'])
     expect(switchOn(off), off).toBe(false)
   expect(button('Delete Allow within space')).toBeUndefined()
-  toggle('Fetch web pages without asking')
+  toggle('Use MCP tools without asking')
   expect(profilesSent(sent)[0]!.profiles).toEqual([
     { id: expect.stringMatching(/^p-/), name: 'Custom', switches: { ...every(false), autoReadInSpace: true, autoRunCommands: true, autoFetch: true } },
   ])

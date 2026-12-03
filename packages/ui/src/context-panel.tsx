@@ -93,6 +93,12 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
     label: 'Fetch web pages without asking',
     about: 'Agents read web pages and search the web without asking you first.',
   },
+  autoMcp: {
+    label: 'Use MCP tools without asking',
+    about:
+      'Agents use the tools of the MCP servers turned on in the space without asking you first. They run on their own ' +
+      'servers, outside the sandbox. Kothar’s own tools never ask.',
+  },
   autoReadInSpace: {
     label: 'Read in the space without asking',
     about:

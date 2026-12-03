@@ -333,6 +333,9 @@ export const PERMISSION_DEFAULTS = {
   autoNetworkCommands: false,
   autoEnvCommands: false,
   autoFetch: true,
+  // MCP tools from servers other than Kothar's own (which never ask) run without asking. Off by default, so chats
+  // from before it behave as they did.
+  autoMcp: false,
   // Reads and searches inside the space (its work folder, checkouts and context folders) run without asking. Only
   // matters while autoRead is off. Off by default, so chats from before it behave as they did.
   autoReadInSpace: false,
@@ -393,9 +396,9 @@ export const BUILT_IN_PROFILES: readonly { id: BuiltInProfileId; name: string; a
     id: 'allow-within-space',
     name: 'Allow within space',
     about:
-      'Reads, searches and edits in the space, and commands, run without asking. Anything outside the space, network ' +
-      'commands, web pages and MCP tools ask. Sandboxed.',
-    switches: { ...EVERY_SWITCH_OFF, autoReadInSpace: true, autoRunCommands: true },
+      'Reads, searches and edits in the space, commands, web pages and MCP tools run without asking. Anything outside ' +
+      'the space and network commands ask. Sandboxed.',
+    switches: { ...EVERY_SWITCH_OFF, autoReadInSpace: true, autoRunCommands: true, autoFetch: true, autoMcp: true },
   },
   {
     id: 'allow-all',

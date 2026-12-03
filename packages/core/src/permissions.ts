@@ -54,6 +54,7 @@ const SWITCH_NAMES: Record<PermissionSwitch, string> = {
   autoRead: 'Read anywhere without asking',
   autoReadInSpace: 'Read in the space without asking',
   autoFetch: 'Fetch web pages without asking',
+  autoMcp: 'Use MCP tools without asking',
   autoRunCommands: 'Run commands without asking',
   autoNetworkCommands: 'Run network commands without asking',
   autoEnvCommands: 'Let commands use .env files without asking',
@@ -107,6 +108,8 @@ export const decide = (request: PermissionRequest, context: PermissionContext): 
   const on = (name: PermissionSwitch) => switchedOn(name, ...switches)
   // Fetching writes nothing, so it needs no sandbox.
   if (request.kind === 'fetch') return on('autoFetch') ? { allow: true, rule: switchRule('autoFetch') } : undefined
+  // MCP tools run on their own servers, outside the sandbox, so the switch alone decides.
+  if (request.kind === 'mcp') return on('autoMcp') ? { allow: true, rule: switchRule('autoMcp') } : undefined
   // Reading writes nothing either, but logins and keys still ask.
   const reading = { cwd, home, secrets: secretPathsOf(home, garage) }
   // .env files are let through only where commands run without asking: sandboxed, both switches on.
