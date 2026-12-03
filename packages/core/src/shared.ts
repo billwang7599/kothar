@@ -219,6 +219,42 @@ export type EngineToolRow = {
   replacedBy?: string
 }
 
+// ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, the Context tab), so
+// they all match. Characters / 4, rounded up: no tokenizer, since each engine's model splits text its own way and this
+// only needs to be close enough to compare (docs/decisions.md, "Token estimates").
+export const CHARS_PER_TOKEN = 4
+export const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN)
+// A tool as the model sees it: its name, description and JSON input schema.
+export const toolTokens = (tool: { name: string; description: string; schema: unknown }) =>
+  estimateTokens(`${tool.name}\n${tool.description}\n${JSON.stringify(tool.schema ?? {})}`)
+// "≈840", "≈1.2k", "≈12k".
+export const formatTokens = (tokens: number) =>
+  `≈${tokens < 1000 ? tokens : tokens < 10_000 ? `${(tokens / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${Math.round(tokens / 1000)}k`}`
+
+// What a chat's sessions get before its first message, with ≈tokens (tool-cost.ts): Settings → Tools and context.
+// An item without tokens isn't counted: an engine's built-in tools (the engine's own text, which Kothar can't see).
+export type ToolCostItem = { name: string; description?: string; tokens?: number; group?: string }
+// source: context: the instructions Kothar joins (instructions.ts), item by item; kothar: Kothar's own tools; extension:
+// one extension's tools (group: an MCP server's, say); engine: the engine's built-in tools, not counted.
+// pending: what an extension will add tools from but hasn't listed yet (an MCP server not started): "not counted yet".
+export type ToolCostSection = {
+  id: string
+  source: 'context' | 'kothar' | 'extension' | 'engine'
+  label: string
+  extension?: string
+  tokens: number
+  items: ToolCostItem[]
+  pending?: string[]
+}
+// chat: whose sessions these are (the newest space, else Home); none when there's no chat yet. declared: every
+// extension's own tools, on or off (its fixed ones, and for one that's on, those it makes for this chat).
+export type ToolCost = {
+  chat?: { id: string; name: string; engine: string; engineName: string }
+  tokens: number
+  sections: ToolCostSection[]
+  declared: Record<string, ToolCostItem[]>
+}
+
 // Settings → Engines → Tools. enabled: the master switch for every engine. Per engine whose tools can be switched: its
 // own master switch and its tools; the per-tool choices stay as saved while a master is off.
 export type EngineToolsSettings = {
@@ -1000,6 +1036,8 @@ export type ClientMessage =
   | { type: 'setup.import'; folders: string[]; servers: SetupServer[]; skills: string[]; instructions: string[] }
   // Unlink another app's instruction file that Import linked for every chat.
   | { type: 'instructions.unlink'; path: string }
+  // Settings → Tools and context: what a chat's sessions get, with ≈tokens (answered with toolCost); none: the newest space.
+  | { type: 'toolCost.get'; chatId?: string }
   | { type: 'chat.rename'; chatId: string; name: string }
   | { type: 'chat.archive'; chatId: string; archived: boolean }
   // Moves a space to `index` among the active spaces that are (un)pinned like `pinned`, pinning or unpinning it. With
@@ -1223,6 +1261,7 @@ export type CoreMessage =
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[] }
   | { type: 'projects.suggested'; folders: SuggestedFolder[]; setup?: DetectedSetup }
   | ({ type: 'setup.imported' } & SetupImported)
+  | { type: 'toolCost'; cost: ToolCost }
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.

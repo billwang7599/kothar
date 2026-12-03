@@ -22,7 +22,8 @@ export type InstructionPartsDeps = {
   // Settings → Workers' instructions, for a chat that may start workers (workers.ts); undefined for one that may not.
   workerInstructions: (chat: Chat) => string | undefined
   // "What you can use" for a session with Kothar's tools (core-prompts.ts); undefined when there's nothing to list.
-  toolbox?: (chat: Chat) => string | undefined
+  // listing: only counting (Settings → Tools and context), so extensions start nothing to list their tools.
+  toolbox?: (chat: Chat, listing?: boolean) => string | undefined
   detailOf: (chat: Chat) => ChatDetail
   // The extension that provides memory for this chat, if any.
   memoryExtension: (chat: Chat) => Extension | undefined
@@ -59,14 +60,15 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
   }
 
   // zoomable: the session gets the Kothar MCP server's tools (zoom, workers and the rest).
-  const instructionPartsOf = (chat: Chat, zoomable: boolean): SessionParts => {
+  // listing: for Settings → Tools and context, not a session starting.
+  const instructionPartsOf = (chat: Chat, zoomable: boolean, listing = false): SessionParts => {
     const items = deps.contextItems(chat).filter((item) => item.enabled && !item.missing)
     const setup = deps.setupOf(chat)
     const role = deps.roleOf(chat)
     const parentView = readBytes(join(chat.dir, PARENT_VIEW_FILE)).toString('utf8')
     const forSession = { chat: deps.detailOf(chat), tools: zoomable }
     const workers = zoomable ? deps.workerInstructions(chat) : undefined
-    const toolbox = zoomable ? deps.toolbox?.(chat) : undefined
+    const toolbox = zoomable ? (listing ? deps.toolbox?.(chat, true) : deps.toolbox?.(chat)) : undefined
     const memory = memoryInstructions(forSession, chat)
     const pinned = memoryPinned(forSession, chat)
     const ids: string[] = []
