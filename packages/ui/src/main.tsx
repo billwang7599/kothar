@@ -45,7 +45,7 @@ import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
 import { Banner, EngineBanner } from './banners.tsx'
-import { dockedPanels, MIN_WINDOW_PX, storedColumn } from './layout.ts'
+import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
@@ -61,7 +61,6 @@ const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'
 const NO_PANELS: PanelTab[] = []
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
-const COLUMN_KEY = 'kothar.columnWidth'
 const HINT_DELAY_MS = 400
 
 type Overlay = 'sidebar' | 'context' | null
@@ -248,8 +247,7 @@ function App() {
   }, [contextDocks, hasDock, selectedId])
   const closeOverlay = useCallback(() => setOverlay(null), [])
   useSheetEscape(!!overlay, closeOverlay)
-  const [columnPx, setColumnPx] = useState(() => storedColumn(localStorage.getItem(COLUMN_KEY)))
-  useEffect(() => localStorage.setItem(COLUMN_KEY, String(columnPx)), [columnPx])
+  const columnPx = useColumnPx()
   const selected = state.chats.find((c) => c.id === state.selectedId)
   const looking = useLooking()
   useMarkRead(selected, looking && state.connected, send)
@@ -632,7 +630,6 @@ function App() {
                 contextOverlay={!contextDocks}
                 toggleContext={toggleContext}
                 columnPx={columnPx}
-                setColumnPx={setColumnPx}
                 notify={notify}
                 contextItems={state.context?.chatId === selected.id ? state.context.items : undefined}
                 contextStale={state.context?.stale}

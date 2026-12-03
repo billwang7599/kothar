@@ -96,7 +96,6 @@ function render(chat: ChatView, { chats = [chat], covered = false }: { chats?: C
               toggleContext={() => {}}
               contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
-              setColumnPx={() => {}}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}
             />
