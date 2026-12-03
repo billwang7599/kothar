@@ -1215,12 +1215,12 @@ export function openTurns(deps: TurnDeps) {
       if (typeof base64 === 'string') {
         const bytes = Buffer.from(base64, 'base64')
         checkSize(bytes.length)
-        return { name, mimeType: type, size: bytes.length, uploadId: undefined, save: (path: string) => writeFileSync(path, bytes, { flag: 'wx' }) }
+        return { name, mimeType: type, size: bytes.length, uploadId: undefined as string | undefined, save: (path: string) => writeFileSync(path, bytes, { flag: 'wx' }) }
       }
       const size = deps.uploads.sizeOf(uploadId)
       if (size === undefined) throw new Error(`${name} is no longer waiting to be sent. Attach it again`)
       checkSize(size)
-      return { name, mimeType: type, size, uploadId, save: (path: string) => deps.uploads.take(uploadId, path) }
+      return { name, mimeType: type, size, uploadId: String(uploadId), save: (path: string) => deps.uploads.take(uploadId, path) }
     })
     const text = typeof rawText === 'string' && rawText.trim() ? rawText : ''
     if (!text && !files.length) throw new Error('Message is empty')
