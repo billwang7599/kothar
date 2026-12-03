@@ -186,7 +186,7 @@ export function createMemoryPanels(deps: PanelDeps) {
 
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
       const { mode, messages, summaries, map } = mapOf(context, chat)
-      if (!messages.length) return { type: 'empty', text: 'No messages yet.' }
+      if (!messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
         key: kind,
         label: PART_LABEL[kind],
@@ -217,7 +217,6 @@ export function createMemoryPanels(deps: PanelDeps) {
           ...(waiting
             ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write` }]
             : []),
-          { type: 'button', label: 'Open map', action: { name: 'pick', value: null }, popup: MAP_ID },
         ],
       }
   }

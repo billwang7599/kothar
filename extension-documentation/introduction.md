@@ -42,7 +42,7 @@ Extensions reach engines only through surfaces that every engine shares:
 - **Session start.** An extension can give each session MCP servers, tools and extra instructions.
 
 On top of those, an extension can add tabs to the sidebars, popups and docks over the chat, commands and a status line
-to a chat's General tab, settings to Kothar's Settings, chats of its own, and a setup step that installs what it needs.
+to a chat's Context tab (under **Advanced**), settings to Kothar's Settings, chats of its own, and a setup step that installs what it needs.
 
 ## What extensions can't do
 

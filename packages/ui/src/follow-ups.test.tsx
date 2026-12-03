@@ -256,19 +256,9 @@ describe('the Context panel', () => {
     expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Space"]')!.placeholder).toBe(AGENTS_EMPTY.own)
   })
 
-  test('General has no Setup row: setups are picked from the model menu in the message box', () => {
-    panel('general')
-    expect(container.querySelector('section[aria-label="Setup"]')).toBeNull()
-  })
-
-  test('Change… opens no sidebar and stays on Context: it asks the message box’s chip for its menu', () => {
-    const opened: string[] = []
-    setSideOpener((side) => opened.push(side))
+  test('Context has no Setup row: setups are picked from the model menu in the message box', () => {
     panel('context')
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-    expect(opened).toEqual([])
-    expect(localStorage.getItem('kothar.panelTab')).toBe('context')
-    setSideOpener(() => {})
+    expect(container.querySelector('section[aria-label="Setup"]')).toBeNull()
   })
 })
 
@@ -278,10 +268,12 @@ describe('showPanelTab', () => {
     setSideOpener((side) => opened.push(side))
     localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['context'], right: [] }))
     reloadSides()
-    showPanelTab('general')
+    showPanelTab('extension:git/changes')
     showPanelTab('context')
-    expect(opened).toEqual(['right', 'left'])
-    expect([localStorage.getItem('kothar.panelTab'), localStorage.getItem('kothar.leftPanelTab')]).toEqual(['general', 'context'])
+    // The old General opens Context, wherever it sits.
+    showPanelTab('general')
+    expect(opened).toEqual(['right', 'left', 'left'])
+    expect([localStorage.getItem('kothar.panelTab'), localStorage.getItem('kothar.leftPanelTab')]).toEqual(['extension:git/changes', 'context'])
     setSideOpener(() => {})
   })
 })

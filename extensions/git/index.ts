@@ -1374,7 +1374,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
                 }
               : states[0]
                 ? noChanges(states[0])
-                : { type: 'empty', text: 'No changes' }
+                : { type: 'empty', title: 'No changes', text: 'Nothing has changed in this space’s git folders.' }
           return { type: 'split', side, main }
         },
         async onAction(action, chat, context) {

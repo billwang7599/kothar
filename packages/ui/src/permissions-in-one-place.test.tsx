@@ -116,16 +116,11 @@ test('the summary warns when the chat runs without the sandbox, or with Allow al
   expect(accessSummary([{}, { allowAll: true }], sandboxed)).toEqual({ parts: ['Allow all', 'no sandbox', 'nothing asks'], warn: true })
 })
 
-test('Context opens with the summary, and Change… opens the message box’s permission chip menu', () => {
+test('Context is what the agent is given: no permissions summary or Change…, which live in the message box’s chip', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/a', { mode: 'edit' })] })
-  const summary = host.querySelector('section[aria-label="What agents here may do"]')!
-  expect(summary.textContent).toContain('Sandboxed · writes in work folder + 1 folder · network asks')
-  expect(chipMenuOpen()).toBe(false)
-  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-  expect(chipMenuOpen()).toBe(true)
-  // It stays on Context: General has no permissions any more.
-  expect(localStorage.getItem('kothar.panelTab')).toBe('context')
+  expect(host.querySelector('section[aria-label="What agents here may do"]')).toBeNull()
+  expect(host.querySelector('button[aria-label="Change permissions"]')).toBeNull()
 })
 
 test('General folds the work folder and setup script under Advanced, with no Permissions block above', () => {

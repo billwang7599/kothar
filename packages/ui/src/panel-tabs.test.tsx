@@ -135,45 +135,45 @@ function openMore() {
 
 test('the tabs sit in one row with no More menu when they fit', () => {
   render()
-  expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+  expect(tabs()).toEqual(['Context', 'Changes', 'Processes'])
   expect(more()).toBeNull()
   expect(host.querySelector('[role="tablist"]')!.className).not.toContain('overflow-x-auto')
 })
 
 test("tabs that don't fit go into the More menu, in order", () => {
-  room = 80
+  room = 54
   render()
-  // More 24 + Context 26 + General 26 = 76; Changes would need 26 more.
-  expect(tabs()).toEqual(['General', 'Context'])
+  // More 24 + Context 26 = 50; Changes would need 26 more.
+  expect(tabs()).toEqual(['Context'])
   expect(more()!.getAttribute('aria-label')).toBe('More tabs: Changes, Processes')
   expect(openMore().map(nameOf)).toEqual(['Changes', 'Processes'])
 })
 
 test('the open tab stays in the row even when later tabs fold away', () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
-  room = 80
+  room = 54
   render()
-  expect(tabs()).toEqual(['General', 'Changes'])
+  expect(tabs()).toEqual(['Changes'])
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
 })
 
 test('choosing a tab from More opens it and brings it into the row', () => {
-  room = 80
+  room = 54
   render()
   const processes = openMore().find((i) => nameOf(i) === 'Processes')!
   act(() => processes.click())
   expect(tab('Processes').getAttribute('aria-selected')).toBe('true')
-  expect(tabs()).toEqual(['General', 'Processes'])
+  expect(tabs()).toEqual(['Processes'])
   expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('Processes')
 })
 
 test('widening the panel brings folded tabs back', () => {
-  room = 80
+  room = 54
   render()
   expect(more()).not.toBeNull()
   room = 120
   resize()
-  expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+  expect(tabs()).toEqual(['Context', 'Changes', 'Processes'])
   expect(more()).toBeNull()
 })
 
@@ -184,7 +184,7 @@ test('every tab is an icon (or a letter) named for its panel', () => {
     // What the eye sees is hidden from screen readers; the name comes from aria-label alone.
     expect(t.querySelector('svg, span')!.getAttribute('aria-hidden')).toBe('true')
   }
-  expect(tab('General').querySelector('svg')).not.toBeNull()
+  expect(tab('Context').querySelector('svg')).not.toBeNull()
   expect(tab('Changes').querySelector('svg')).not.toBeNull()
   // Processes declares no icon, so it wears its first letter.
   expect(tab('Processes').querySelector('svg')).toBeNull()
@@ -233,7 +233,7 @@ test('the tab row holds only icons: no name slot, and a narrow panel folds no ic
   // 102 for the icons: exactly room for all four and nothing else.
   room = 102
   render()
-  expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+  expect(tabs()).toEqual(['Context', 'Changes', 'Processes'])
   expect(more()).toBeNull()
   expect(host.querySelector('header .label-k')).toBeNull()
   expect(heading()!.textContent).toBe('Context')
@@ -269,13 +269,13 @@ test('switching tabs changes only the heading text; no icon moves', () => {
   // The same buttons, in the same places.
   expect([...host.querySelectorAll('[role="tab"]')]).toEqual(nodes)
   expect(heading()!.textContent).toBe('Changes')
-  act(() => tab('General').click())
+  act(() => tab('Context').click())
   expect(rowOrder()).toBe(before)
-  expect(heading()!.textContent).toBe('General')
+  expect(heading()!.textContent).toBe('Context')
 })
 
 test('the More menu lists each folded tab with its icon and name', () => {
-  room = 80
+  room = 54
   render()
   const items = openMore()
   expect(items.map(nameOf)).toEqual(['Changes', 'Processes'])

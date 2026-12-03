@@ -105,11 +105,7 @@ const button = (name: string) =>
 
 test("an extension's panel is a tab beside Kothar's own, and asks the core for its view when opened", () => {
   render()
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual([
-    'General',
-    'Context',
-    'Changes',
-  ])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Context', 'Changes'])
   expect(sent).toEqual([])
   act(() => tab('Changes').click())
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
@@ -157,16 +153,15 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
     commands: [],
   }).extensionUi
   render({}, leftOut)
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Context'])
   expect(tab('Context').getAttribute('aria-selected')).toBe('true')
-  act(() => tab('General').click())
   expect(button('Refresh')).toBeUndefined()
   // Put back, the tab comes back too.
   render({}, extensionUi)
   expect(tab('Changes')).toBeDefined()
 })
 
-test("extensions' commands are listed in General and run on click", () => {
+test("extensions' commands are listed under Context's Advanced and run on click", () => {
   localStorage.setItem('kothar.panelTab', 'general')
   render()
   act(() => button('Refresh').click())
@@ -314,7 +309,7 @@ test("a Context section (placement 'context') draws in the Context tab after AGE
     children: [{ type: 'list', label: 'Pinned', items: [{ key: 'l0', label: 'Always run the tests', action: { name: 'pinned-pick', value: 0 } }] }],
   }
   render({ [panelKey('space', 'memory', 'pinned')]: { view: pinned } }, ui, [extension('memory', 'Memory Tree')])
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Context'])
   expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'pinned' })
   const region = host.querySelector('[role="region"][aria-label="Pinned"]')!
   expect(region.textContent).toContain('Always run the tests')

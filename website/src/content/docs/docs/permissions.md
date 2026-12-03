@@ -98,9 +98,8 @@ top-level switches and `sshHosts`; a chat's `chat.json` keeps the id of the prof
 
 The shield chip is the one place to pick a chat's profile; the sidebar has no picker and no switches. Hover the chip
 for what the profile allows, what agents may do right now (such as "Sandboxed · writes in work folder · commands
-ask") and, for a subagent with no switches of its own, whose profile it follows ("from Storefront"). The top of the
-**Context** tab sums permissions up in the same kind of line; its **Change…** opens the chip's menu. Profiles are made
-and edited in **Settings → Permissions**.
+ask") and, for a subagent with no switches of its own, whose profile it follows ("from Storefront"). Profiles are
+made and edited in **Settings → Permissions**.
 
 ### The switches
 

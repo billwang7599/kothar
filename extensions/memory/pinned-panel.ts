@@ -80,7 +80,8 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         'What every session of this chat gets, right after your AGENTS.md, so it lasts after old messages are ' +
         'summarized: messages you pin (the pin beside a message’s Copy), and rules the agent pins itself, such as ' +
         '"always run the tests". A long message is cut short here; its number opens it whole.',
-      badges: on ? [{ text: `${lines.length}`, hint: 'Pinned' }] : [{ text: 'Off', tone: 'muted' }],
+      // A count only when there's something to count: an empty list says so in words below.
+      badges: !on ? [{ text: 'Off', tone: 'muted' }] : lines.length ? [{ text: `${lines.length}`, hint: 'Pinned' }] : [],
       buttons: [
         {
           type: 'button',
