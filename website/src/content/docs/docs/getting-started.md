@@ -96,7 +96,7 @@ for ⌘:
 | **⌘N** | New space |
 | **⌘/** | Every shortcut, each one remappable |
 
-The row reads your own keys, so a shortcut you change in **Settings → General → Shortcuts** shows as changed. Click a
+The row reads your own keys, so a shortcut you change in **Settings → Shortcuts** shows as changed. Click a
 hint to do the same as its keys. See [Search and commands](/docs/spaces/#search-and-commands).
 
 When a new version is out, Kothar asks whether to install it, and installs it only if you click **Update**. If you

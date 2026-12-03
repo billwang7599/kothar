@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
- * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → General → Shortcuts.
+ * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → Shortcuts.
  *
  * A binding is a string such as `Mod+Shift+O`: modifiers in a fixed order, then one key. `Mod` is ⌘ on macOS and
  * Ctrl elsewhere, so the defaults travel between platforms; `Ctrl` on macOS is the Control key. Keys are named from

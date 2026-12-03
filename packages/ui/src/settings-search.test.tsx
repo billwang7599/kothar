@@ -93,9 +93,9 @@ const typeSearch = (text: string) => {
   return input
 }
 
-test('Settings has five pages of its own, then one Extensions entry', () => {
+test('Settings has six pages of its own, then one Extensions entry', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {
@@ -186,7 +186,7 @@ test('Advanced is closed at first and remembers being opened, per page', () => {
 })
 
 test('a link to a page that moved lands on its section, opening Advanced if it’s in there', async () => {
-  expect(Object.keys(MOVED_PAGES).sort()).toEqual(['accounts', 'community-extensions', 'context', 'models', 'prompts', 'setups', 'shortcuts', 'work', 'workers'])
+  expect(Object.keys(MOVED_PAGES).sort()).toEqual(['accounts', 'community-extensions', 'context', 'models', 'prompts', 'setups', 'work', 'workers'])
   const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents', appearance: 'Appearance', extensions: 'Extensions' }
   for (const [old, to] of Object.entries(MOVED_PAGES)) {
     scrolled = []

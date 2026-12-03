@@ -42,7 +42,7 @@ const FIXED_KEYS: { where: string; keys: { label: string; keys: Binding }[] }[] 
 
 type Pending = { id: string; keys: Binding; problem: string; conflict?: string[] }
 
-/** Settings → General → Shortcuts: every action with its keys. Click a row's keys and press new ones to change them. */
+/** Settings → Shortcuts: every action with its keys. Click a row's keys and press new ones to change them. */
 export function ShortcutsPage() {
   const keys = useBindings()
   const [recording, setRecording] = useState<string | null>(null)

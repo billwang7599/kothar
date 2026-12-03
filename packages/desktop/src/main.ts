@@ -217,7 +217,7 @@ async function start() {
     window.setBackgroundColor(background)
   })
 
-  // The menu shows the user's own keys: the UI sends them on start and whenever they change (Settings → General → Shortcuts).
+  // The menu shows the user's own keys: the UI sends them on start and whenever they change (Settings → Shortcuts).
   // A click runs the same action as the keys; a key press the page already handled never reaches the menu.
   let accelerators: Record<string, string | null> = MENU_DEFAULTS
   // Wording the UI sends for items that follow its state (⌘⇧X: Marketplace… or Skills and tools…).

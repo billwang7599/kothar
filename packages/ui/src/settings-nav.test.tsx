@@ -110,9 +110,9 @@ const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"
 const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
-test('the nav has the five pages and one Extensions entry, and no entry per extension', () => {
+test('the nav has the six pages and one Extensions entry, and no entry per extension', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
   for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -172,7 +172,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions']
+const tabsWide = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
@@ -180,14 +180,20 @@ test('above 600 px the nav list shows and there is no Page select', () => {
   expect(dialog().querySelector('[aria-label="Page"]')).toBeNull()
 })
 
-test('Shortcuts shows in General, not folded, and ⌘/ is its key', () => {
+test('Shortcuts is a page of its own, not folded, and ⌘/ is its key; old General links land there', () => {
   render('general')
+  expect(document.getElementById('section-shortcuts')).toBeNull()
+  act(() => root.unmount())
+  root = createRoot(container)
+  render('shortcuts')
   const section = document.getElementById('section-shortcuts')!
   expect(section).not.toBeNull()
   expect(section.closest('details')).toBeNull()
   expect(section.querySelector('button[aria-label="Keys for Keyboard shortcuts"]')).not.toBeNull()
   expect(shortcutActions().find((a) => a.id === 'shortcuts')).toMatchObject({ label: 'Keyboard shortcuts', defaultKeys: 'Mod+/', menu: true })
-  expect(pageOf('shortcuts')).toEqual({ page: 'general', anchor: 'section-shortcuts' })
+  expect(pageOf('shortcuts')).toEqual({ page: 'shortcuts' })
+  expect(pageOf('general#section-shortcuts')).toEqual({ page: 'shortcuts', anchor: 'section-shortcuts' })
+  expect(pageOf('general#setting-shortcut-palette')).toEqual({ page: 'shortcuts', anchor: 'setting-shortcut-palette' })
   const fixed = [...section.querySelectorAll('[data-fixed-keys]')].map((group) => group.textContent).join(' ')
   expect(fixed).toContain('Move icon left')
   expect(fixed).toContain('Move icon right')
