@@ -79,7 +79,7 @@ it('gives failed and stopped rows in Research a Run again that opens the new run
   expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.close', chatId: t.site, panel: 'history' }))
 })
 
-it('says inline where New research runs, and starts each one at Settings’ depth', async () => {
+it('says inline where New research runs, and starts each one at Settings’ depth (a new install’s: quick)', async () => {
   const t = await space()
   let view = await t.popup(t.site, { name: 'compose' })
   expect(texts(view)).toContain('It runs in “Site”, and its card shows progress there.')
@@ -87,13 +87,13 @@ it('says inline where New research runs, and starts each one at Settings’ dept
   expect(nodes(view).some((n) => n.type === 'heading' && 'hint' in n && n.hint)).toBe(false)
   expect(nodeOf(view, 'breadcrumb')).toMatchObject({ label: 'Research folders' })
   const depth = () => nodes(view).find((n): n is Extract<ExtensionView, { type: 'segmented' }> => n.type === 'segmented' && n.label === 'Depth')!
-  expect(depth().value).toBe('standard')
+  expect(depth().value).toBe('quick')
   expect(nodes(view).find((n) => n.type === 'link')).toMatchObject({ text: 'Default in Settings', url: 'kothar:settings/extension:deep-research' })
   view = await t.popup(t.site, { name: 'depth', value: 'thorough' })
   expect(depth().value).toBe('thorough')
   await t.popup(t.site, { name: 'back' })
   view = await t.popup(t.site, { name: 'compose' })
-  expect(depth().value).toBe('standard')
+  expect(depth().value).toBe('quick')
 })
 
 it('shows a badge on a report only when it’s partial, and the dock the popup’s where and when line', async () => {

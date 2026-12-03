@@ -98,6 +98,9 @@ it('starts a new install on the Always ask profile, and leaves an existing garag
   expect(kothar.core.workFolder().defaultProfile).toBe('always-ask')
   expect(saved.autoRunCommands).toBe(false)
   expect(saved.autoRead).toBe(false)
+  // Research starts at its current settings version, so it keeps its new default depth, Quick.
+  expect(saved.extensionVersions['deep-research']).toBe(1)
+  expect(kothar.core.extensions().find((e) => e.id === 'deep-research')!.values.depth).toBe('quick')
   await kothar.close()
 
   const old = tempDir()
@@ -107,6 +110,8 @@ it('starts a new install on the Always ask profile, and leaves an existing garag
   const kept = JSON.parse(readFileSync(join(old, 'settings.json'), 'utf8'))
   expect(kept.defaultProfile).toBeUndefined()
   expect(kept.autoRunCommands).toBe(true)
+  // An install from before keeps Research's old default depth.
+  expect(kept.extensions['deep-research']).toEqual({ depth: 'standard' })
 })
 
 it('takes its token from KOTHAR_TOKEN and hands the UI a link that carries it', async () => {

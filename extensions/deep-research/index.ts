@@ -248,7 +248,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
 
   const settingsOf = (context: { values: ExtensionValues }): Settings => {
     const v = context.values
-    const depth: Depth = DEPTHS.includes(v.depth as Depth) ? (v.depth as Depth) : 'standard'
+    const depth: Depth = DEPTHS.includes(v.depth as Depth) ? (v.depth as Depth) : 'quick'
     return {
       depth,
       askFirst: v.askFirst !== false,
@@ -848,6 +848,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       { id: PROMPT_IDS.review, label: 'The reviewer’s instructions (follow-up rounds)', text: TEXT.review, where: 'background' },
       { id: PROMPT_IDS.write, label: 'The report writer’s instructions', text: TEXT.write, where: 'background' },
     ],
+    // Version 1 made Quick the default depth for new installs. An existing install with no depth saved keeps Standard,
+    // the default it had (a new install starts at version 1, so it never migrates).
+    settingsVersion: 1,
+    migrateSettings(saved, from, where) {
+      if (from >= 1 || where.spaceId !== undefined || 'depth' in saved) return saved
+      return { ...saved, depth: 'standard' }
+    },
     settings: [
       {
         key: 'depth',
@@ -855,9 +862,12 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         description:
           'How far a new research digs unless you pick a depth. Quick: about 3 sub-questions, no follow-up.' +
           ' Standard: 4 to 6, one follow-up round. Thorough: 6 to 8, two follow-up rounds.',
+        hint:
+          'Deeper runs cost more: each subagent is a session on your own login, so a deeper run uses more of your ' +
+          `plan's limits (up to ${limitList('workers')} subagents). New installs start at Quick.`,
         type: 'select',
         options: DEPTHS.map((d) => ({ value: d, label: d[0]!.toUpperCase() + d.slice(1) })),
-        default: 'standard',
+        default: 'quick',
       },
       {
         key: 'askFirst',
