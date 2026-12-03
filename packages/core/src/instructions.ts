@@ -78,13 +78,23 @@ export type InstructionParts = {
   sources?: { extensions: string[]; memory?: string; role?: string }
 }
 
-// A context item as the session sees it: a file pasted in full and tagged, other items as they are.
-export const contextTextOf = (items: ContextItem[]) =>
-  items.flatMap(({ enabled, section, path, text, binary }) => {
+// A context item as the session sees it: a file pasted in full and tagged, a folder as its instruction files that
+// are on (each once), other items as they are.
+export const contextTextOf = (items: ContextItem[]) => contextPartsOf(items).map((part) => part.text)
+
+// Each piece of text an item gives the session, with the file it comes from.
+const contextPartsOf = (items: ContextItem[]) =>
+  items.flatMap(({ enabled, section, path, text, binary, instructions }): { path: string; label: string; text: string }[] => {
     if (!enabled) return []
-    if (binary) return [`The file ${path} is not text, so it isn't pasted here. Open it with your tools when you need it.`]
+    if (instructions) {
+      return instructions.flatMap((file) =>
+        file.enabled && !file.sameAs && file.text.trim() ? [{ path: file.path, label: CONTEXT_LABELS.agents, text: file.text.trim() }] : [],
+      )
+    }
+    const label = CONTEXT_LABELS[section] ?? 'Context'
+    if (binary) return [{ path, label, text: `The file ${path} is not text, so it isn't pasted here. Open it with your tools when you need it.` }]
     if (!text.trim()) return []
-    return [section === 'files' ? `<file path="${path}">\n${text.trimEnd()}\n</file>` : text.trim()]
+    return [{ path, label, text: section === 'files' ? `<file path="${path}">\n${text.trimEnd()}\n</file>` : text.trim() }]
   })
 
 // One labelled part of a session's instructions, for the Inspector: joined with a blank line they make the
@@ -152,9 +162,7 @@ const contextSectionsOf = (items: ContextItem[], pinned: InstructionSection[] = 
     if (item.section === 'agents') after = i
   })
   const sectionsOf = (list: ContextItem[]) =>
-    list.flatMap((item) =>
-      contextTextOf([item]).map((text) => ({ source: 'context' as const, label: `${CONTEXT_LABELS[item.section] ?? 'Context'}: ${item.path}`, text })),
-    )
+    contextPartsOf(list).map(({ path, label, text }) => ({ source: 'context' as const, label: `${label}: ${path}`, text }))
   return [...sectionsOf(on.slice(0, after + 1)), ...pinned, ...sectionsOf(on.slice(after + 1))]
 }
 

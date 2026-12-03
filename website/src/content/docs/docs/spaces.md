@@ -131,7 +131,10 @@ for every chat in **Settings → Appearance**. Every message gets the items that
 
 1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
 2. The space's own `AGENTS.md`.
-3. Its **folders**. Each folder's own `AGENTS.md` is read in.
+3. Its **folders**. Each folder's own `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` are read in, in that order, so a repo
+   set up for Claude Code or Gemini works as it is. Each shows as its own read-only row under its folder, with a switch
+   to leave it out; edit it in the folder. A file that links to, or is a copy of, one above it says **same as** and
+   is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
 4. Its **files**. Text files are pasted in full; other files go by path.
 
 Right under `AGENTS.md`, the Context tab has **Pinned**: the numbers of messages you pin (the pin beside a message's
