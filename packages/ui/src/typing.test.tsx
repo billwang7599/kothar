@@ -108,7 +108,7 @@ test('typing in a long chat re-renders none of the transcript', () => {
   const box = container.querySelector('textarea')!
   expect(box.value).toBe('hello there')
   act(() => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'hello there' }])
+  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'hello there', draft: true }])
   expect(box.value).toBe('')
 })
 
