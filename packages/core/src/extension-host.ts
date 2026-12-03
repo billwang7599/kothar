@@ -402,6 +402,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           // A card is the extension's even without a panel, so the transcript can say whose it is.
           ...(card && panel === undefined && { extension: extension.id }),
           ...(view && { extension: extension.id, view }),
+          ...(options?.replacesError === true && { replacesError: true }),
         })
       },
       error: (text) => extensionError(extension, String(text)),

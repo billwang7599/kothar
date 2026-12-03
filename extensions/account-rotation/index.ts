@@ -18,6 +18,10 @@ export const MOVED_PROMPT =
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
+// A switch's note shows in place of the limit's red line, outside the folded steps: the chat got past it. When nothing
+// could switch, the limit's own line (with its reset time) stays, and the note beside it is a plain one.
+const PAST_LIMIT = { replacesError: true }
+
 // How long an account counts as limited when its engine doesn't say when the limit resets.
 export const UNKNOWN_RESET_MS = 60 * 60_000
 
@@ -98,10 +102,10 @@ export function createAccountRotation(now = () => Date.now()): Extension {
         const to = `${engineName(on!)}${chat.model ? ` · ${chat.model}` : ''}`
         const moved = `${engineName(limit.engine)} hit its usage limit, moved to ${to} until ${resetText(until, at)}`
         if (!limit.output) {
-          host.note(chatId, moved)
+          host.note(chatId, moved, PAST_LIMIT)
           host.retry(chatId)
         } else {
-          host.note(chatId, `${moved} and continued`)
+          host.note(chatId, `${moved} and continued`, PAST_LIMIT)
           host.continue(chatId, promptOf(host, 'moved', MOVED_PROMPT))
         }
         return true
@@ -144,10 +148,10 @@ export function createAccountRotation(now = () => Date.now()): Extension {
       if (next.id !== saved.active) host.useAccount(limit.engine, next.id)
       const switched = `${nameOf(account)} hit its usage limit, switched to ${next.name}`
       if (!limit.output) {
-        host.note(chatId, switched)
+        host.note(chatId, switched, PAST_LIMIT)
         return host.retry(chatId)
       }
-      host.note(chatId, `${switched} and continued`)
+      host.note(chatId, `${switched} and continued`, PAST_LIMIT)
       host.continue(chatId, promptOf(host, 'continue', CONTINUE_PROMPT))
     },
   }
