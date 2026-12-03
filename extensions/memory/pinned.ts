@@ -27,6 +27,11 @@ export const SHORT_PIN_CHARS = 120
 export const PIN_DEBOUNCE_MS = 15_000
 export const PIN_RETRY_BASE_MS = 30_000
 export const PIN_MAX_ATTEMPTS = 3
+
+// Warnings, shown under the extension's name. Shortening a long list failing loses nothing: every pin is still used.
+const NOTHING_LOST = 'Nothing was lost; every pin is still used.'
+export const PINNED_TOO_LONG = `Pinned is over its size limit and couldn't be shortened. ${NOTHING_LOST}`
+const EXTRACT_FAILED = "Pinned couldn't check new messages"
 // A chat that had messages before Pinned existed: the first pass reads only this many of its latest.
 export const BACKFILL_MESSAGES = 40
 const USER_TEXT_MAX = 4_000
@@ -297,7 +302,8 @@ export type PinnedStoreDeps = {
   chat(chatId: string): PinnedChat | undefined
   complete(request: CompletionRequest): Promise<string>
   changed(chatId: string): void
-  onFailure?(reason: string): void
+  // A whole warning, ready to show (it starts with "Pinned").
+  onFailure?(message: string): void
   debounceMs?: number
   retryBaseMs?: number
   now?(): number
@@ -343,8 +349,11 @@ const unrefTimers: Timers = {
  */
 export function openPinnedQueue(deps: PinnedStoreDeps) {
   const attempts = new Map<string, number>()
-  // A list whose fold failed every attempt, by its text: not folded again until it changes.
-  const unfoldable = new Map<string, string>()
+  // The size (pinnedChars) of a list that couldn't be shortened. It isn't tried again until it's smaller than that,
+  // after a pin is removed or edited: a new pin only makes it longer, so trying again would just waste a model call
+  // and show the same warning. Kept in memory only, so a restart tries once more.
+  const unfoldable = new Map<string, number>()
+  const report = (message: string) => deps.onFailure?.(message)
 
   const queue = openJobQueue<Job>({
     debounceMs: deps.debounceMs ?? PIN_DEBOUNCE_MS,
@@ -352,13 +361,15 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
     retryMaxMs: 600_000,
     now: deps.now,
     timers: deps.timers ?? unrefTimers,
-    onFailure: deps.onFailure,
+    // A job's own reasons are whole messages (they start with "Pinned"); anything else was thrown while reading.
+    onFailure: (reason) => report(reason.startsWith('Pinned ') ? reason : `${EXTRACT_FAILED}: ${reason}`),
     find(chatId) {
       const chat = deps.chat(chatId)
       if (!chat) return undefined
-      const lines = agentLines(readLines(chat.storage))
-      const text = pinnedText(lines)
-      if (text.length > PINNED_MAX_CHARS && unfoldable.get(chatId) !== text) return { kind: 'fold' }
+      const chars = pinnedChars(agentLines(readLines(chat.storage)))
+      if (chars <= PINNED_MAX_CHARS) unfoldable.delete(chatId)
+      else if (chars < (unfoldable.get(chatId) ?? Infinity)) return { kind: 'fold' }
+      // Over the cap and couldn't be shortened: new messages are still checked for rules.
       if (!chat.notices) return undefined
       const state = readState(chat.storage)
       const count = chat.messages.length
@@ -423,10 +434,23 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
             deps.changed(chatId)
             return 'done'
           }
-          return failed(chatId, reason || 'the folded list was still too long', () => unfoldable.set(chatId, pinnedText(now)))
+          // The list changed while the call ran: try again on the new list.
+          if (!reason && pinnedText(now) !== pinnedText(lines)) return 'done'
+          const giveUp = () => unfoldable.set(chatId, pinnedChars(now))
+          // The model answered, but its list didn't fit: asking again rarely helps, so stop now, with one warning.
+          if (!reason) {
+            attempts.delete(chatId)
+            giveUp()
+            report(PINNED_TOO_LONG)
+            return 'done'
+          }
+          return failed(chatId, `Pinned couldn't shorten its list: ${reason}. ${NOTHING_LOST}`, giveUp, `Pinned gave up shortening its list after ${PIN_MAX_ATTEMPTS} tries: ${reason}. ${NOTHING_LOST}`)
         }
         const updated = reply && applyExtraction(now, reply, nowState.dismissed ?? [], count)
-        if (!updated) return failed(chatId, reason || 'the reply had no list', () => writeState(chat.storage, { ...nowState, cursor: job.to }))
+        if (!updated) {
+          const why = reason || 'the reply had no list'
+          return failed(chatId, `${EXTRACT_FAILED}: ${why}`, () => writeState(chat.storage, { ...nowState, cursor: job.to }), `${EXTRACT_FAILED}: gave up after ${PIN_MAX_ATTEMPTS} tries: ${why}`)
+        }
         attempts.delete(chatId)
         if (pinnedText(updated) !== pinnedText(now)) writeLines(chat.storage, withUserPins(all, updated))
         writeState(chat.storage, { ...nowState, cursor: job.to })
@@ -437,15 +461,15 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
   })
 
   // Retried with backoff until the last attempt, then skipped (give up) and the chat goes on to its next job.
-  const failed = (chatId: string, reason: string, giveUp: () => void): JobOutcome => {
+  const failed = (chatId: string, message: string, giveUp: () => void, gaveUp: string): JobOutcome => {
     const tries = (attempts.get(chatId) ?? 0) + 1
     if (tries < PIN_MAX_ATTEMPTS) {
       attempts.set(chatId, tries)
-      return { failed: reason }
+      return { failed: message }
     }
     attempts.delete(chatId)
     giveUp()
-    deps.onFailure?.(`gave up after ${PIN_MAX_ATTEMPTS} tries: ${reason}`)
+    report(gaveUp)
     return 'done'
   }
 
