@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
@@ -282,6 +282,8 @@ type SidebarProps = {
   newSpaceKeys?: Binding | null
   // The user's groups of spaces, top to bottom (groups.json).
   groups?: SpaceGroup[]
+  // The launchers (left-sidebar.tsx), right below Home, or first while Home is off.
+  launchers?: ReactNode
 }
 
 export function ChatNav({
@@ -294,6 +296,7 @@ export function ChatNav({
   askName,
   newSpaceKeys,
   groups = [],
+  launchers,
 }: SidebarProps) {
   const offline = connected ? undefined : 'Disconnected from the core'
   const settled = useSettled(chats.length > 0)
@@ -684,6 +687,7 @@ export function ChatNav({
   return (
     <nav className="@container flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8">
       <AnimatePresence>{tree.active.slice(0, split).filter(shown).map(row)}</AnimatePresence>
+      {launchers}
       {pinnedRows.length > 0 && (
         <>
           <h2 id="pinned-label" className={NAV_LABEL}>

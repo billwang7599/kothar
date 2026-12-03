@@ -170,8 +170,9 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
     commands: [],
   }).extensionUi
   render({}, leftOut)
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Context'])
-  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
+  // Context alone: no tab bar, Context heads the panel.
+  expect([...host.querySelectorAll('[role="tab"]')]).toEqual([])
+  expect(host.querySelector('aside h2')!.textContent).toBe('Context')
   expect(button('Refresh')).toBeUndefined()
   // Put back, the tab comes back too.
   render({}, extensionUi)
@@ -326,7 +327,7 @@ test("a Context section (placement 'context') draws in the Context tab after AGE
     children: [{ type: 'list', label: 'Pinned', items: [{ key: 'l0', label: 'Always run the tests', action: { name: 'pinned-pick', value: 0 } }] }],
   }
   render({ [panelKey('space', 'memory', 'pinned')]: { view: pinned } }, ui, [extension('memory', 'Memory Tree')])
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Context'])
+  expect([...host.querySelectorAll('[role="tab"]')]).toEqual([])
   expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'pinned' })
   const region = host.querySelector('[role="region"][aria-label="Pinned"]')!
   expect(region.textContent).toContain('Always run the tests')

@@ -353,7 +353,7 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
 const MORE = 'more'
 
 /** A right-click on a hideable icon: "Hide icon", which Settings → Appearance → Icons undoes. */
-function HideMenu({ label, hide, children }: { label: string; hide: () => void; children: ReactNode }) {
+export function HideMenu({ label, hide, children }: { label: string; hide: () => void; children: ReactNode }) {
   return (
     <ContextMenu.Root modal={false}>
       {children}

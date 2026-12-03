@@ -74,7 +74,7 @@ function render() {
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
             <div data-testid="left">
-              <LeftSidebar panels={PANELS} nav={<nav>the spaces list</nav>} footer={null} body={props} />
+              <LeftSidebar panels={PANELS} nav={(l) => <><nav>the spaces list</nav>{l}</>} footer={null} body={props} />
             </div>
             <div data-testid="right">
               <ContextPanel {...props} />
@@ -113,13 +113,18 @@ function launchersRight() {
   localStorage.setItem('kothar.panelSides', LAUNCHERS_RIGHT)
   reloadSides()
 }
+// Changes moved to the left, so the left sidebar has two tabs and shows its tab bar.
+function changesLeft(right: string[] = []) {
+  localStorage.setItem('kothar.panelSides', JSON.stringify({ left: [CHANGES], right }))
+  reloadSides()
+}
 
 describe('the row', () => {
   test('holds tabs, a hairline, then launchers; with one kind only, no hairline', () => {
     render()
-    // The left row holds tabs only; its launchers are labelled rows under the Spaces list.
-    expect(row('left')).toEqual(['Spaces'])
-    expect(hairline('left')).toBeNull()
+    // With Spaces its only tab, the left sidebar has no tab bar; its launchers are labelled rows (the Inbox is in the top
+    // bar).
+    expect(side('left').querySelector('[role="toolbar"]')).toBeNull()
     expect(launcherRows()).toEqual(['Notes', 'Artifacts'])
     expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
     expect(hairline('right')).toBeNull()
@@ -148,11 +153,15 @@ describe('the row', () => {
       expect(icon('right', name).getAttribute('role')).toBeNull()
       expect(icon('right', name).closest('[role="tablist"]')).toBeNull()
     }
+    act(() => root.unmount())
+    root = createRoot(host)
+    changesLeft()
+    render()
     expect(toolbar('left').getAttribute('aria-label')).toBe('Left sidebar icons')
   })
 
   test('icons that can move show a grab cursor and name their keys; fixed ones do neither', () => {
-    launchersRight()
+    changesLeft([NOTES, ARTIFACTS])
     render()
     expect(icon('right', 'Notes').className).toContain('cursor-grab')
     expect(icon('right', 'Notes').getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowLeft Alt+ArrowRight')
@@ -165,6 +174,7 @@ describe('the row', () => {
   test('the hint on a movable icon ends with how to move it, spelled for the platform', async () => {
     expect(moveKeys(true)).toBe('Drag or ⌥← ⌥→ to move')
     expect(moveKeys(false)).toBe('Drag or Alt+← Alt+→ to move')
+    changesLeft()
     render()
     act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
     act(() => icon('right', 'Plan').focus())
@@ -178,6 +188,7 @@ describe('the row', () => {
 
 describe('the keyboard', () => {
   test('each row is one Tab stop: the open tab, else the first icon', () => {
+    changesLeft()
     render()
     for (const s of ['left', 'right'] as const) {
       const stops = buttons(s).filter((b) => b.tabIndex === 0)
@@ -242,10 +253,14 @@ describe('the keyboard', () => {
     act(() => icon('right', 'Plan').focus())
     press('ArrowRight', { altKey: true })
     expect(halves('right')).toEqual([['Context', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
+    act(() => root.unmount())
+    root = createRoot(host)
+    changesLeft()
+    render()
     act(() => icon('left', 'Spaces').focus())
     press('ArrowRight', { altKey: true })
     press('ArrowLeft', { altKey: true })
-    expect(row('left')).toEqual(['Spaces'])
+    expect(row('left')).toEqual(['Spaces', 'Changes'])
   })
 
   test('arrows with other modifiers are left alone', () => {

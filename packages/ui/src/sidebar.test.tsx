@@ -158,7 +158,7 @@ function WithLaunchers() {
   return (
     <LeftSidebar
       panels={PANELS}
-      nav={<ChatNav chats={[SPACE, HOME]} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} />}
+      nav={(l) => <ChatNav chats={[SPACE, HOME]} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} launchers={l} />}
       footer={<SidebarFooter openSettings={() => {}} />}
     />
   )
@@ -181,7 +181,7 @@ function renderLaunchers() {
 const launcherIcon = (label: string) => container.querySelector<HTMLButtonElement>(`header button[aria-label="${label}"]`)
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-test('launchers are labelled rows under the Spaces list, above Settings; they open their popup', () => {
+test('launchers are labelled rows right below Home, above the spaces; they open their popup', () => {
   localStorage.clear()
   reloadSides()
   openPopup(null)
@@ -189,11 +189,12 @@ test('launchers are labelled rows under the Spaces list, above Settings; they op
   const rowNamed = (name: string) => container.querySelector<HTMLButtonElement>(`[data-launcher-rows] button[aria-label="${name}"]`)!
   const notes = rowNamed('Notes')
   const artifacts = rowNamed('Artifacts')
-  // The icon row holds Spaces only; the launchers are rows with their names, after the spaces list.
-  const row = [...container.querySelectorAll('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
-  expect(row).toEqual(['Spaces'])
+  // No tab bar (Spaces is the only tab); the launchers are rows with their names, right below Home and above the
+  // Spaces heading. The Inbox isn't one: it's in the chat's top bar.
+  expect(container.querySelector('header [role="toolbar"]')).toBeNull()
   expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Notes', 'Artifacts'])
   expect(follows(rowOf('Home'), notes)).toBe(true)
+  expect(follows(notes, container.querySelector('#spaces-label')!)).toBe(true)
   expect(launcherIcon('Notes')).toBeNull()
   // They open popups, so they're never a selected tab.
   expect(notes.getAttribute('aria-haspopup')).toBe('dialog')

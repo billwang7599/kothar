@@ -504,7 +504,7 @@ function App() {
                   <LeftSidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
-                    nav={
+                    nav={(launchers) => (
                       <ChatNav
                         chats={state.chats}
                         selectedId={state.selectedId}
@@ -515,8 +515,9 @@ function App() {
                         askName={setNameRequest}
                         newSpaceKeys={keys.newSpace}
                         groups={state.groups}
+                        launchers={launchers}
                       />
-                    }
+                    )}
                     footer={
                       <SidebarFooter
                         settingsKeys={keys.settings}

@@ -34,12 +34,18 @@ own space.
   - the sidebars, new spaces, the light, dark and system themes, the Marketplace, the Inbox and bug reports
 - Each row shows its keys when it has some. With nothing typed, the commands you ran last come first.
 
-## Sidebar icons
+## Sidebar navigation
 
-Each sidebar has a row of icons at the top: the left one for Spaces, the right one for Context and the panels
-extensions add. Drag an icon to reorder it or move it to the other sidebar. Launchers such as **Notes**, **Artifacts**
-and **Research** are labelled rows at the end of the Spaces list, above Settings, each with its
-keys; one moved to the right sidebar is an icon there.
+The left sidebar starts with **Home**, then the launchers, such as **Artifacts**, **Research** and **Notes**, each
+opening its popup, then your spaces. The right sidebar's tabs are **Context** and the panels extensions add.
+
+- **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
+  with its keys) or **Icons** (a compact row of icons, names and keys on hover). The left starts as a list and the
+  right as icons.
+- A sidebar shows its tab bar only when there are two tabs or more to pick from. The left sidebar's only tab is
+  usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
+  first.
+- Drag an icon to reorder it, or onto the other sidebar. A launcher moved to the right sidebar sits among its tabs.
 
 - To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
   which lists every icon with a switch. **Show all** brings them all back.

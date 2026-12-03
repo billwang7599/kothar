@@ -73,7 +73,7 @@ function render() {
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
             <div data-testid="left">
-              <LeftSidebar panels={PANELS} nav={<nav>the spaces list</nav>} footer={<footer>Settings</footer>} body={props} />
+              <LeftSidebar panels={PANELS} nav={(l) => <><nav>the spaces list</nav>{l}</>} footer={<footer>Settings</footer>} body={props} />
             </div>
             <div data-testid="right">
               <ContextPanel {...props} />
@@ -160,11 +160,11 @@ describe('arranging', () => {
   })
 })
 
-test('the left row starts with Spaces, which shows the spaces list with no heading of its own', () => {
+test('with Spaces its only tab, the left sidebar has no tab bar and shows the spaces list with no heading of its own', () => {
   render()
-  expect(row('left')).toEqual(['Spaces'])
+  expect(row('left')).toEqual([])
+  expect(side('left').querySelector('header')).toBeNull()
   expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
-  expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
   expect(side('left').textContent).toContain('the spaces list')
   expect(heading('left')).toBeNull()
   expect(side('left').querySelector('footer')).not.toBeNull()
@@ -179,6 +179,8 @@ test('the gap a dragged icon opens is the slot nearest its left edge, never befo
 })
 
 test('Spaces can’t be dragged, and nothing lands in front of it; the others can', () => {
+  localStorage.setItem('kothar.panelSides', JSON.stringify({ left: [CHANGES], right: [] }))
+  reloadSides()
   layOut()
   render()
   for (const [s, name] of [['left', 'Spaces']] as const) {
@@ -188,12 +190,12 @@ test('Spaces can’t be dragged, and nothing lands in front of it; the others ca
     expect(lifted()).toBeNull()
     release(icon(s, name), at.x + 40)
   }
-  expect(row('left')).toEqual(['Spaces'])
-  expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
-  expect(icon('right', 'Changes').hasAttribute('data-movable')).toBe(true)
+  expect(row('left')).toEqual(['Spaces', 'Changes'])
+  expect(row('right')).toEqual(['Context', 'Plan'])
+  expect(icon('left', 'Changes').hasAttribute('data-movable')).toBe(true)
   // Dropped at the right row's start (and further left still), Plan lands first; a launcher still goes after the tabs.
   drag(icon('right', 'Plan'), BASE.right + 5)
-  expect(row('right')).toEqual(['Plan', 'Context', 'Changes'])
+  expect(row('right')).toEqual(['Plan', 'Context'])
 })
 
 test('while dragging, the icon is lifted off its row and the other row opens a gap where it would land', () => {
@@ -237,8 +239,22 @@ test('dragging a tab onto the other sidebar puts it there, where it shows its pa
   // And back, to the end of the right row.
   drag(icon('left', 'Changes'), slotX('right', 2))
   expect(row('right')).toEqual(['Context', 'Plan', 'Changes'])
-  // The left falls back to Spaces.
-  expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
+  // The left falls back to Spaces, alone again, so its tab bar goes.
+  expect(row('left')).toEqual([])
+  expect(side('left').textContent).toContain('the spaces list')
+})
+
+test('the hidden left tab bar shows while a tab is dragged from the right, so it has somewhere to land', () => {
+  layOut()
+  render()
+  expect(row('left')).toEqual([])
+  const changes = icon('right', 'Changes')
+  const at = grab(changes)
+  moveTo(at.x + 6, at.y)
+  expect(row('left')).toEqual(['Spaces'])
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  release(changes, at.x + 6)
+  expect(row('left')).toEqual([])
 })
 
 test('a launcher placed on the right is an icon there and still opens its popup; on the left it is a row', () => {
@@ -246,7 +262,7 @@ test('a launcher placed on the right is an icon there and still opens its popup;
   reloadSides()
   layOut()
   render()
-  expect(row('left')).toEqual(['Spaces'])
+  expect(row('left')).toEqual([])
   expect(side('left').querySelector('[data-launcher-rows] [data-launcher="extension:notes/notes"]')).toBeNull()
   expect(row('right')).toEqual(['Context', 'Changes', 'Plan', 'Notes'])
   expect(currentPopup()).toBeNull()
@@ -285,7 +301,7 @@ test('Esc, or letting go away from both rows, puts the icon back', () => {
   act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
   expect(lifted()).toBeNull()
   release(changes, slotX('left', 0))
-  expect(row('left')).toEqual(['Spaces'])
+  expect(row('left')).toEqual([])
   expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
   // The release after Esc isn't a click either.
   expect(changes.getAttribute('aria-selected')).toBe('false')
