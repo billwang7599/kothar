@@ -82,6 +82,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     const settingsError = [settingsErrors.get(id), deps.modelRoles.problems.get(id)].filter(Boolean).join('. ')
     const modelRoles = deps.isOn(extension) ? deps.modelRoles.of(extension) : []
     const view = settingsViewOf(extension)
+    const missing = needsOf(extension)
     const market = marketOf(extension)
     const prompts = deps.promptsOf(extension)
     const fixedInstructions =
@@ -102,6 +103,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       settings: declared,
       values,
       ...(view && { settingsView: view }),
+      ...(missing && { needs: missing }),
       ...(market && { market }),
       ...(settingsError && { loadError: settingsError }),
       ...(extension.chats?.length && { ownsChat: true }),
@@ -140,6 +142,16 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
   }
   // An extension's settings view, drawn now: a built-in extension's even while it's off, a community one's only while
   // it runs.
+  // What a running extension still needs from the user (Extension.needs); a throw counts as nothing.
+  const needsOf = (extension: Extension): string | undefined => {
+    if (!extension.needs || !isOn(extension)) return undefined
+    try {
+      const text = extension.needs(contextOf(extension))
+      return typeof text === 'string' && text.trim() ? text.trim() : undefined
+    } catch {
+      return undefined
+    }
+  }
   const settingsViewOf = (extension: Extension): ExtensionInfo['settingsView'] => {
     if (!extension.settingsView || (community.has(extension.id) && !isOn(extension))) return undefined
     try {
@@ -167,7 +179,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     }
   }
   const settingsViewChanged = (extension: Extension) => {
-    if (extension.settingsView || extension.marketplace) broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+    if (extension.settingsView || extension.marketplace || extension.needs) broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
   }
   const marketSection = (extension: Extension) => {
     if (!extension.marketplace || !isOn(extension)) throw new Error(`${extension.name} has no Marketplace tab running`)

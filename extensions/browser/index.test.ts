@@ -155,10 +155,22 @@ it('Settings walks through installing and pairing the extension, and pairing tur
   expect(view()).toContain('Load unpacked')
   expect(view()).toContain('chrome://extensions')
   expect(view()).toContain(EXTENSION_DIR.replaceAll('\\', '\\\\'))
-  expect(view()).toContain('fail and say so')
+  expect(view()).toContain('Needs the Chrome extension. Until it’s connected, agents can’t browse.')
   await pair()
   expect(view()).not.toContain('Load unpacked')
   expect(view()).toContain('"Connected"')
+})
+
+it('says in the extensions list that it needs the Chrome extension, until that connects', async () => {
+  const { extension, pair, context } = await started()
+  expect(extension.needs!(context)).toBe('Needs the Chrome extension')
+  await pair()
+  expect(extension.needs!(context)).toBeUndefined()
+})
+
+it('says nothing it needs before its relay has started', () => {
+  const { extension } = createBrowserExtension()
+  expect(extension.needs!({ values: {}, host: {} } as never)).toBeUndefined()
 })
 
 it("the browser tools get the space's endpoint on the relay, and the tab opens in the user's window in the background", async () => {

@@ -57,6 +57,7 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
             <>
               {m.description.trim()}
               {m.enabled && m.setup?.status === 'missing' && <span className="block text-amber">{setupTitle(m)}</span>}
+              {m.enabled && m.needs && <NeedsLine text={m.needs} open={hasPage(m) && openPage ? () => openPage(`extension:${m.id}`) : undefined} />}
               {m.blocked && <BlockedLine text={m.blocked} />}
             </>
           }
@@ -250,6 +251,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
                   ? 'Part of Kothar'
                   : 'Built-in extension'}
             </span>
+            {enabled && extension.needs && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>
         }
@@ -494,6 +496,24 @@ type ExtensionSettingProps = {
 const HAS_LINK = /https:\/\//
 
 // Why an extension, or one of its settings, can't be used now, such as "Needs the Browser extension".
+// What an extension that's on still needs before it works (ExtensionInfo.needs). In the list, a link to its page, where
+// its settings say how to set it up.
+function NeedsLine({ text, open }: { text: string; open?: () => void }) {
+  return (
+    <span className="block text-amber" data-testid="extension-needs">
+      {text}
+      {open && (
+        <>
+          {' · '}
+          <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={open}>
+            How to set it up
+          </button>
+        </>
+      )}
+    </span>
+  )
+}
+
 function BlockedLine({ text }: { text: string }) {
   return (
     <span className="block text-faint" data-testid="extension-blocked">
