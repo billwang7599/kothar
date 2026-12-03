@@ -21,7 +21,7 @@ On and off apply from the next message.
 | **Research** | On | Turns a question into a cited report: a plan you approve, subagents that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) opens on this space's research and reads a finished report in place. A failed or stopped run has **Run again**. |
 | **Git** | On | A **Changes** tab for spaces with git folders: one row per checkout with its branch, its pull request if `gh` is signed in, and how much changed. A row opens the checkout's files and diffs in a large view. Read only. |
 | **Inspector** | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, subagents, retries. |
-| **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. |
+| **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
 | **Memory Tree** | On | Every chat remembers its whole conversation, and keeps what's pinned in front of every session. See [Memory](/docs/memory/) and [Pinned](/docs/memory/#pinned). |
 | **Notes** | On | Your Markdown notes, global or per space, in a popup over the chat (⌘⇧N) that opens on this space's notes, with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
 | **Plan** | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. You approve, edit or cancel it, or approve only some steps with **Choose steps** and send the rest back with a note. The **Plan** tab ticks off its steps; its row opens the plan in a popup whose list, like Notes', goes from this space's plan to **All**, every space's. |
@@ -137,6 +137,23 @@ A server that runs on your Mac needs its runtime: Node.js for `npx`, uv for `uvx
 when you add the server and when you turn it on. If the runtime is missing, the row says **Needs Node.js** (or uv, or
 Docker) and Kothar won't start the server. **Install** sets up Node.js or uv with Homebrew if you have it, or with
 their official installers otherwise. For Docker, the row links to its download.
+
+### Which spaces get a server
+
+Each server's **Spaces** setting in Settings picks its default:
+
+- **On in every space**: every space gets it, including ones you make later.
+- **Off unless a space turns it on**: no space gets it until one asks for it. Use this for servers only some spaces
+  need, such as a video editor's.
+
+Each space then decides for itself in the **MCP** tab of its sidebar. It lists every server that's on in Settings,
+with **Turn on here** or **Turn off here** for the whole space. Hover a row to see whether it's the default or the
+space's own choice. You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
+one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
+turning one off doesn't ask. Changes count from the next message.
+
+A subagent gets the servers its space has. Its MCP tab switches them off for that subagent alone, and it can't change
+the space's servers.
 
 ### Import from apps you already use
 

@@ -79,7 +79,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
     children.push({
       type: 'text',
       tone: 'warning',
-      text: `${tools} tools from ${on.length} servers are offered to every chat that has them, and each tool's description is sent with every message. Switch off servers a space doesn't need, or limit them to some spaces, to save tokens.`,
+      text: `${tools} tools from ${on.length} servers are offered to every chat that has them, and each tool's description is sent with every message. Switch off servers a space doesn't need (in its MCP tab), or make them off unless a space turns them on, to save tokens.`,
     })
   }
 
@@ -90,7 +90,8 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
     items: servers.map((server): ExtensionListItem => {
       const status = clients.status(server.id)
       const count = clients.tools(server.id).length
-      const scope = server.spaces === 'all' ? 'all spaces' : `${server.spaces.length} space${server.spaces.length === 1 ? '' : 's'}`
+      // Read-only: each space switches its own servers, in its MCP tab.
+      const scope = server.spaces === 'all' ? 'every space' : server.spaces.length ? `${server.spaces.length} space${server.spaces.length === 1 ? '' : 's'}` : 'no space yet'
       const need = needOf(server, deps)
       return {
         key: server.id,
@@ -437,10 +438,9 @@ function toolBadges(tool: CachedTool) {
   ]
 }
 
-// Who may call the server's tools without asking, and which spaces get it.
+// Who may call the server's tools without asking, and whether spaces get it by default. Each space turns servers on
+// and off itself, in its MCP tab.
 function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): ExtensionView[] {
-  const spaces = spacesOf(host)
-  const chosen = server.spaces === 'all' ? [] : server.spaces
   const views: ExtensionView[] = [
     { type: 'text', text: 'Ask before calls', small: true, tone: 'muted' },
     {
@@ -468,34 +468,27 @@ function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): E
     { type: 'text', text: 'Spaces', small: true, tone: 'muted' },
     {
       type: 'segmented',
-      label: `Spaces that get ${server.name}`,
+      label: `Whether spaces get ${server.name}`,
       value: server.spaces === 'all' ? 'all' : 'some',
       action: `spaces:${server.id}`,
       options: [
-        { value: 'all', label: 'All spaces', hint: 'Every space, including ones made later' },
-        { value: 'some', label: 'Chosen spaces', hint: 'Only the spaces picked below' },
+        { value: 'all', label: 'On in every space', hint: 'Every space gets it, including ones made later; a space can turn it off in its MCP tab' },
+        {
+          value: 'some',
+          label: 'Off unless a space turns it on',
+          hint: `No space gets it until one turns it on in its MCP tab, or asks its agent to${onIn(server, host)}`,
+        },
       ],
     },
   ]
-  if (server.spaces !== 'all') {
-    views.push({
-      type: 'list',
-      label: `Spaces that get ${server.name}`,
-      empty: 'No spaces yet.',
-      items: spaces.map((space): ExtensionListItem => {
-        const on = chosen.includes(space.id)
-        return {
-          key: space.id,
-          label: space.name,
-          dot: on ? 'success' : 'faint',
-          detail: on ? 'Gets it' : 'Doesn’t',
-          button: { label: on ? 'Leave out' : 'Add', action: act('scope', { id: server.id, space: space.id }) },
-        }
-      }),
-    })
-    if (!chosen.length) views.push({ type: 'text', small: true, tone: 'warning', text: 'No space gets it yet. Add one above.' })
-  }
   return views
+}
+
+// Which spaces turned an off-by-default server on, for the hint: ". On in: Docs, Site".
+function onIn(server: ServerConfig, host: ExtensionHost) {
+  if (server.spaces === 'all' || !server.spaces.length) return ''
+  const names = spacesOf(host).filter((space) => (server.spaces as string[]).includes(space.id)).map((space) => space.name)
+  return names.length ? `. On now in: ${names.join(', ')}` : ''
 }
 
 export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView {
@@ -817,16 +810,6 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (server && (approval === 'ask' || approval === 'reads' || approval === 'all')) store.put({ ...server, approval })
       return
     }
-    case 'scope': {
-      const server = named(String(record.id ?? ''))
-      const space = String(record.space ?? '')
-      if (!server) return
-      if (!space) return store.put({ ...server, spaces: 'all' })
-      const now = server.spaces === 'all' ? [] : server.spaces
-      const next = now.includes(space) ? now.filter((s) => s !== space) : [...now, space]
-      store.put({ ...server, spaces: next })
-      return
-    }
     case 'remove':
       if (!id) return
       await clients.reset(id)
@@ -848,7 +831,8 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         const server = named(action.name.slice('spaces:'.length))
         if (!server) return
         if (value === 'all') store.put({ ...server, spaces: 'all' })
-        else if (value === 'some' && server.spaces === 'all') store.put({ ...server, spaces: spacesOf(host).map((space) => space.id) })
+        // Off unless a space turns it on: no space has it until one does.
+        else if (value === 'some' && server.spaces === 'all') store.put({ ...server, spaces: [] })
         return
       }
       if (action.name.startsWith('secrets:')) {
