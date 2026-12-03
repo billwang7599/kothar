@@ -727,7 +727,7 @@ describe('reduce', () => {
 describe('a usage limit the chat switched around', () => {
   const tool = (toolId: string): NewEntry[] => [
     { type: 'tool.started', toolId, name: 'Bash', kind: 'shell', summary: toolId, input: {} },
-    { type: 'tool.completed', toolId, output: '' },
+    { type: 'tool.completed', toolId, output: '', isError: false },
   ]
   const limitEnd: NewEntry = { type: 'turn.completed', error: 'Out of usage', errorKind: 'rate_limit' }
   const moved = 'Claude Code hit its usage limit, moved to Codex · gpt-6 until 5:30 PM and continued'
