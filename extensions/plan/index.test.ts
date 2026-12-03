@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { Extension } from '@kothar/extension-api'
+import type { Extension, ExtensionView } from '@kothar/extension-api'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
 import plan, { APPROVED_PROMPT, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
-import { type Agent, PLAN, TRIES, start, textOf } from './plan-test-kit.ts'
+import { type Agent, PLAN, TRIES, buttonsOf, start, textOf } from './plan-test-kit.ts'
 
 describe('Plan', () => {
   it('is on by default, with its two settings', () => {
@@ -66,7 +66,7 @@ describe('Plan', () => {
     expect(t.chatOf(id).engine).toBe('alpha')
   })
 
-  it('shows the plan on the amber bar once the turn that handed it in ends', async () => {
+  it('shows the plan in full on a card in the chat, with its choices under it, and the bar points to it', async () => {
     const t = await start()
     const id = t.create('Space')
     t.flip(id, true)
@@ -74,10 +74,64 @@ describe('Plan', () => {
     await t.waiting(id)
     const [wait] = t.chatOf(id).waits!
     expect(wait!.text).toContain('Add a dark mode switch to Settings')
-    expect(wait!.buttons.map((b) => [b.label, !!b.closes])).toEqual([['Approve', true], ['Edit', false], ['Choose steps', false], ['Cancel', true]])
-    expect(wait!.buttons.find((b) => b.id === 'cancel')!.confirm).toMatchObject({ text: 'Cancel this plan?', ok: 'Cancel plan', danger: true })
-    expect(wait!.buttons.filter((b) => b.confirm).map((b) => b.id)).toEqual(['cancel'])
+    expect(wait!.text).not.toContain('Plan tab')
+    // The bar's one button goes to the card; the choices show once, on the card.
+    expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes])).toEqual([['show', 'Show plan', true, false]])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
+    expect(t.cardKey(id)).toBe(t.stored(id)!.createdAt)
+    const card = await t.card(id)
+    const words = textOf(card)
+    for (const part of [PLAN.goal, ...PLAN.steps, ...PLAN.files, ...PLAN.risks, PLAN.tests, 'Waiting for you']) expect(words).toContain(part)
+    // Approve, Edit, Choose steps and Cancel, in that order, last in the card: under the plan.
+    const last = (card as { children: ExtensionView[] }).children.at(-1)!
+    expect(buttonsOf(last)).toEqual(['Approve', 'Edit', 'Choose steps', 'Cancel'])
+    expect(JSON.stringify(last)).toContain('Cancel this plan?')
+    // Show plan keeps the plan waiting.
+    t.answerBar(id, 'show')
+    expect(t.chatOf(id).status).toBe('waiting')
+  })
+
+  it('Edit and Choose steps open their forms in place of the plan on its card, still waiting', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    await t.answer(id, 'edit')
+    expect(textOf(await t.card(id))).toContain('Edit plan')
+    await t.cardAction(id, { name: 'stopEditing' })
+    await t.answer(id, 'choose')
+    expect(textOf(await t.card(id))).toContain('Choose steps')
+    expect(buttonsOf(await t.card(id))).not.toContain('Cancel')
+    await t.cardAction(id, { name: 'stopChoosing' })
+    expect(buttonsOf(await t.card(id))).toEqual(['Approve', 'Edit', 'Choose steps', 'Cancel'])
+    expect(t.chatOf(id).status).toBe('waiting')
+  })
+
+  it('an approved plan’s card keeps its status and progress, without the choices', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    t.answer(id, 'approve')
+    await t.settled(id)
+    const card = await t.card(id)
+    expect(textOf(card)).toContain('Approved')
+    expect(textOf(card)).toContain('Add a theme setting')
+    expect(buttonsOf(card)).toEqual(['Open plan'])
+    // A cancelled one says so too.
+    t.flip(id, true)
+    const first = t.cardKey(id)!
+    t.send(id, 'Add dark mode', t.submit({ ...PLAN, goal: 'Another plan' }))
+    await t.waiting(id)
+    expect(textOf(await t.card(id))).toContain('Another plan')
+    expect(textOf(await t.card(id, first))).toBe(textOf({ type: 'text', text: 'A newer plan replaced this one.', tone: 'muted', small: true }))
+    t.answer(id, 'cancel')
+    await t.settled(id)
+    const cancelled = await t.card(id)
+    expect(textOf(cancelled)).toContain('Cancelled')
+    expect(buttonsOf(cancelled)).toEqual(['Open plan'])
   })
 
   it('is one-shot: the message takes it, the composer goes back to no mode, and the turn stays read only', async () => {
