@@ -1,0 +1,266 @@
+// What adapters read for UserSetup beyond recent folders: an engine's MCP servers, skill folders and global
+// instruction files, from config files under the user's home config folders (~/.claude, ~/.codex, ~/.gemini, …),
+// never a project folder, so no macOS folder prompt fires. One small shell script through the Machine (so it works on
+// a remote box too) reads the config files and only measures the rest: instruction files are linked, not copied, so
+// their text isn't read here; a skills folder is only counted. Nothing is written.
+import type { Machine, SetupInstructions, SetupServer, SetupSkills } from '../shared.ts'
+
+export const SETUP_TIMEOUT_MS = 10_000
+// Config files past this aren't read (a ~/.claude.json with a long history can be large, but not this large).
+export const MAX_CONFIG_BYTES = 8_000_000
+
+// Each argument is a kind and a path: C: a config file to read, I: an instruction file to measure, S: a skills
+// folder to count. Each answer starts with the record separator (\036), its kind, a number, a tab and the path.
+const PROBE = `
+for p in "$@"; do
+  k="\${p%%:*}"; f="\${p#*:}"
+  case "$k" in
+    C) if [ -f "$f" ]; then s=$(wc -c < "$f" | tr -d ' '); printf '\\036C%s\\t%s\\n' "$s" "$f"; [ "$s" -le ${MAX_CONFIG_BYTES} ] && cat "$f"; fi ;;
+    I) if [ -f "$f" ]; then s=$(wc -c < "$f" | tr -d ' '); printf '\\036I%s\\t%s\\n' "$s" "$f"; fi ;;
+    S) if [ -d "$f" ]; then n=0; for m in "$f"/*/SKILL.md; do [ -f "$m" ] && n=$((n+1)); done; printf '\\036S%s\\t%s\\n' "$n" "$f"; fi ;;
+  esac
+done
+true`
+
+export type SetupPaths = { configs?: string[]; instructions?: string[]; skills?: string[] }
+export type SetupFiles = { configs: Map<string, string>; instructions: SetupInstructions[]; skills: SetupSkills[] }
+
+/** Reads the config files, and measures the instruction files and skill folders, that exist. */
+export async function readSetupFiles(machine: Machine, paths: SetupPaths): Promise<SetupFiles> {
+  const args = [
+    ...(paths.configs ?? []).map((p) => `C:${p}`),
+    ...(paths.instructions ?? []).map((p) => `I:${p}`),
+    ...(paths.skills ?? []).map((p) => `S:${p}`),
+  ]
+  const empty: SetupFiles = { configs: new Map(), instructions: [], skills: [] }
+  if (!args.length) return empty
+  const result = await machine.run('/bin/sh', ['-c', PROBE, 'kothar-setup', ...args], { cwd: '/', timeoutMs: SETUP_TIMEOUT_MS }).catch(() => null)
+  return result ? parseSetupFiles(result.stdout) : empty
+}
+
+/** The probe's output: its records, split on the record separator. */
+export function parseSetupFiles(stdout: string): SetupFiles {
+  const files: SetupFiles = { configs: new Map(), instructions: [], skills: [] }
+  for (const record of stdout.split('\u001e')) {
+    const line = record.indexOf('\n')
+    const head = line < 0 ? record : record.slice(0, line)
+    const tab = head.indexOf('\t')
+    if (tab < 1) continue
+    const kind = head[0]
+    const count = Number(head.slice(1, tab))
+    const path = head.slice(tab + 1)
+    if (!Number.isFinite(count) || !path.startsWith('/')) continue
+    if (kind === 'C' && count <= MAX_CONFIG_BYTES) files.configs.set(path, line < 0 ? '' : record.slice(line + 1))
+    else if (kind === 'I' && count > 0) files.instructions.push({ path, bytes: count })
+    else if (kind === 'S' && count > 0) files.skills.push({ path, count })
+  }
+  return files
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const strings = (value: unknown): Record<string, string> =>
+  isRecord(value) ? Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
+const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
+
+/** A file's JSON, or undefined when it's missing or doesn't parse. */
+export function jsonOf(text: string | undefined): unknown {
+  if (text === undefined) return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+// How an app reads a server's url without a type: Claude's apps take a url as streamable HTTP; Gemini CLI's url is SSE
+// and its httpUrl streamable HTTP.
+export type UrlDialect = 'claude' | 'gemini'
+
+const transportOf = (url: string, type: unknown, dialect: UrlDialect, httpUrl: boolean): SetupServer['transport'] => {
+  if (httpUrl) return 'http'
+  const named = typeof type === 'string' ? type.toLowerCase() : ''
+  if (named === 'sse') return 'sse'
+  if (named === 'http' || named === 'streamable-http' || named === 'streamablehttp') return 'http'
+  if (dialect === 'gemini') return 'sse'
+  return /\/sse\/?$/.test(url) ? 'sse' : 'http'
+}
+
+/** The servers in an mcpServers map (Claude Desktop, Claude Code, Cursor, Gemini, pi): disabled and malformed ones skipped. */
+export function serversFromMap(map: unknown, file: string, dialect: UrlDialect = 'claude', app?: string): SetupServer[] {
+  if (!isRecord(map)) return []
+  return Object.entries(map).flatMap(([name, value]): SetupServer[] => {
+    if (!isRecord(value) || value.disabled === true || value.enabled === false) return []
+    const base = { name, file, ...(app && { app }) }
+    const httpUrl = typeof value.httpUrl === 'string' ? value.httpUrl : undefined
+    const url = httpUrl ?? [value.url, value.serverUrl].find((u): u is string => typeof u === 'string')
+    if (url) {
+      const headers = strings(value.headers)
+      return [{ ...base, transport: transportOf(url, value.type ?? value.transport, dialect, !!httpUrl), url, ...(Object.keys(headers).length && { headers }) }]
+    }
+    if (typeof value.command !== 'string' || !value.command.trim()) return []
+    const env = strings(value.env)
+    return [{ ...base, transport: 'stdio', command: value.command, args: stringList(value.args), ...(Object.keys(env).length && { env }) }]
+  })
+}
+
+// --- Codex's config.toml: only what [mcp_servers.<name>] tables use ---
+
+type Toml = Record<string, unknown>
+
+// A TOML document's tables, keys and values: strings (basic and literal, single line), numbers, booleans, arrays
+// (across lines too) and inline tables. Enough for Codex's config; a line it can't read is skipped, not fatal.
+export function parseToml(text: string): Toml {
+  const root: Toml = {}
+  let table = root
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    let line = stripComment(lines[i]!).trim()
+    if (!line) continue
+    const header = /^\[\s*([^[\]]+?)\s*\]$/.exec(line)
+    if (header) {
+      table = root
+      for (const key of keyPath(header[1]!)) {
+        if (!isRecord(table[key])) table[key] = {}
+        table = table[key] as Toml
+      }
+      continue
+    }
+    if (line.startsWith('[[')) {
+      table = {}
+      continue
+    }
+    // An array or inline table left open runs on to later lines.
+    while (unbalanced(line) && i + 1 < lines.length) line += ' ' + stripComment(lines[++i]!).trim()
+    const eq = equalsAt(line)
+    if (eq < 0) continue
+    const path = keyPath(line.slice(0, eq))
+    const parsed = valueOf(line.slice(eq + 1).trim())
+    if (!path.length || !parsed) continue
+    let at = table
+    for (const key of path.slice(0, -1)) {
+      if (!isRecord(at[key])) at[key] = {}
+      at = at[key] as Toml
+    }
+    at[path.at(-1)!] = parsed.value
+  }
+  return root
+}
+
+// Where quotes are open or closed as a line is read, calling see for each character outside quotes.
+const scan = (text: string, see: (char: string, at: number) => boolean | void) => {
+  let quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!
+    if (quote) {
+      if (quote === '"' && c === '\\') i++
+      else if (c === quote) quote = ''
+      continue
+    }
+    if (c === '"' || c === "'") quote = c
+    else if (see(c, i)) return i
+  }
+  return -1
+}
+
+const stripComment = (line: string) => {
+  const at = scan(line, (c) => c === '#')
+  return at < 0 ? line : line.slice(0, at)
+}
+const equalsAt = (line: string) => scan(line, (c) => c === '=')
+const unbalanced = (line: string) => {
+  let depth = 0
+  scan(line, (c) => {
+    if (c === '[' || c === '{') depth++
+    else if (c === ']' || c === '}') depth--
+  })
+  return depth > 0
+}
+
+const keyPath = (text: string) => {
+  const keys: string[] = []
+  let rest = text.trim()
+  while (rest) {
+    const quoted = /^"((?:[^"\\]|\\.)*)"|^'([^']*)'/.exec(rest)
+    const bare = /^[A-Za-z0-9_-]+/.exec(rest)
+    if (quoted) {
+      keys.push(quoted[1] !== undefined ? unescape(quoted[1]) : quoted[2]!)
+      rest = rest.slice(quoted[0].length).trim()
+    } else if (bare) {
+      keys.push(bare[0])
+      rest = rest.slice(bare[0].length).trim()
+    } else return []
+    if (rest.startsWith('.')) rest = rest.slice(1).trim()
+    else if (rest) return []
+  }
+  return keys
+}
+
+const unescape = (text: string) => {
+  try {
+    return JSON.parse(`"${text.replace(/\\U([0-9a-fA-F]{8})/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)).replace(/[\\"]/g, '\\$&'))}"`) as string
+  } catch {
+    return text
+  }
+}
+
+// One value at the start of text, and what's left after it.
+function valueOf(text: string): { value: unknown; rest: string } | undefined {
+  const basic = /^"((?:[^"\\]|\\.)*)"/.exec(text)
+  if (basic) return { value: unescape(basic[1]!), rest: text.slice(basic[0].length) }
+  const literal = /^'([^']*)'/.exec(text)
+  if (literal) return { value: literal[1], rest: text.slice(literal[0].length) }
+  const word = /^(true|false|[+-]?[0-9][0-9_.eE+-]*)/.exec(text)
+  if (word) return { value: word[1] === 'true' ? true : word[1] === 'false' ? false : Number(word[1]!.replace(/_/g, '')), rest: text.slice(word[0].length) }
+  if (text.startsWith('[')) {
+    const items: unknown[] = []
+    let rest = text.slice(1).trim()
+    while (rest && !rest.startsWith(']')) {
+      const item = valueOf(rest)
+      if (!item) return undefined
+      items.push(item.value)
+      rest = item.rest.trim()
+      if (rest.startsWith(',')) rest = rest.slice(1).trim()
+    }
+    return rest.startsWith(']') ? { value: items, rest: rest.slice(1) } : undefined
+  }
+  if (text.startsWith('{')) {
+    const table: Toml = {}
+    let rest = text.slice(1).trim()
+    while (rest && !rest.startsWith('}')) {
+      const eq = equalsAt(rest)
+      if (eq < 0) return undefined
+      const path = keyPath(rest.slice(0, eq))
+      const item = valueOf(rest.slice(eq + 1).trim())
+      if (!path.length || !item) return undefined
+      table[path.join('.')] = item.value
+      rest = item.rest.trim()
+      if (rest.startsWith(',')) rest = rest.slice(1).trim()
+    }
+    return rest.startsWith('}') ? { value: table, rest: rest.slice(1) } : undefined
+  }
+  return undefined
+}
+
+/**
+ * Codex's MCP servers, from config.toml's [mcp_servers.<name>] tables: command, args and env, or url (streamable
+ * HTTP) with http_headers. Values Codex takes from the user's shell (env_vars, env_http_headers,
+ * bearer_token_env_var) come over as ${NAME}, so Import can say they need setting. enabled = false is skipped.
+ */
+export function codexServers(text: string | undefined, file: string): SetupServer[] {
+  if (text === undefined) return []
+  const servers = parseToml(text).mcp_servers
+  if (!isRecord(servers)) return []
+  return Object.entries(servers).flatMap(([name, value]): SetupServer[] => {
+    if (!isRecord(value) || value.enabled === false) return []
+    if (typeof value.url === 'string') {
+      const headers = { ...strings(value.http_headers) }
+      for (const [header, variable] of Object.entries(strings(value.env_http_headers))) headers[header] = `\${${variable}}`
+      if (typeof value.bearer_token_env_var === 'string') headers.Authorization = `Bearer \${${value.bearer_token_env_var}}`
+      return [{ name, file, transport: 'http', url: value.url, ...(Object.keys(headers).length && { headers }) }]
+    }
+    if (typeof value.command !== 'string' || !value.command.trim()) return []
+    const env = { ...strings(value.env) }
+    for (const variable of stringList(value.env_vars)) env[variable] ??= `\${${variable}}`
+    return [{ name, file, transport: 'stdio', command: value.command, args: stringList(value.args), ...(Object.keys(env).length && { env }) }]
+  })
+}
