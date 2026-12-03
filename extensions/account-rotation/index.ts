@@ -52,19 +52,15 @@ export function createAccountRotation(now = () => Date.now()): Extension {
     id: 'account-rotation',
     name: 'Usage limits',
     description:
-      'When a turn hits its usage limit, carry on instead of stopping: first on the engine’s next saved account, then, ' +
-      'once every account is used up, on the next model in the chat’s list in Settings → Engines → Models that runs on another ' +
-      'engine. The agent continues from where it stopped, or gets the message again if it hadn’t started. What hit its ' +
-      'limit is skipped until it resets, for every chat.',
+      'When a turn hits its usage limit, carry on: on the engine’s next saved account, then on the next model in the ' +
+      'chat’s list that runs on another engine. What hit its limit is skipped until it resets.',
     enabledByDefault: false,
     settings: [
       {
         key: 'nextModel',
         type: 'boolean',
         label: 'Then move to the next model in the list',
-        description:
-          'When every account on an engine is used up, run on the next model in the chat’s list (Settings → Engines → Models) on ' +
-          'another engine until the limit resets, then go back.',
+        description: 'Once every account on an engine is used up, until its limit resets (Settings → Engines → Models).',
         default: true,
       },
     ],
