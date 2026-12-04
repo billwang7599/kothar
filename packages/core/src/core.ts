@@ -1308,13 +1308,22 @@ function assembleCore(options: {
 
   // Workers whose branches were still `working` when Kothar last stopped (loadAll has run) are gone now, or will be:
   // their changes wait for review.
+  // Those waiting already are counted again, one at a time in the background, since a count saved before only a
+  // worker's own work was counted may hold everything under it (and show Merge where Done belongs).
+  const recount: [Chat, string][] = []
   for (const space of [...chats.values()]) {
     for (const [id, entry] of Object.entries(space.info.workerBranches ?? {})) {
       if (entry.state === 'working' && !chats.has(id)) {
         workerCheckouts.settle(space, id).catch((error) => console.error(`Kothar couldn't settle subagent ${id}'s branches:`, error))
-      }
+      } else if (entry.state !== 'working') recount.push([space, id])
     }
   }
+  void (async () => {
+    for (const [space, id] of recount) {
+      if (chats.get(space.info.id) !== space || reviewing.has(id)) continue
+      await workerCheckouts.summarize(space, id).catch(() => undefined)
+    }
+  })()
 
   // Where a command an extension starts for a chat runs, and its sandbox: the chat's own, over the space's work folder
   // and the checkouts it has now. Nothing is checked out for it.
