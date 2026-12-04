@@ -80,7 +80,7 @@ const unfold = (title: string) => click(step(title).querySelector<HTMLElement>('
 
 test('shows each engine as not installed, not signed in, turned off or ready, with what to do next', () => {
   const t = show({ engines: [missing, signedOut, off, ready] })
-  unfold('Set up an engine')
+  unfold('Pick your AI')
   expect(line('Alpha').textContent).toContain('Not installed')
   expect(line('Alpha').querySelector('code')?.textContent).toBe('npm install -g alpha')
   expect(line('Alpha').querySelector('button[aria-label="Copy the command that installs Alpha"]')).not.toBeNull()
@@ -104,13 +104,13 @@ test("an engine without accounts or an install command shows what detection said
 
 test('step 1 turns green only with an engine that is ready, and step 2 with a space', () => {
   show({ engines: [missing, signedOut, off], chats: [home] })
-  expect(step('Set up an engine').getAttribute('aria-label')).toBe('Set up an engine')
-  expect(step('Make your first space').getAttribute('aria-label')).toBe('Make your first space')
+  expect(step('Pick your AI').getAttribute('aria-label')).toBe('Pick your AI')
+  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space')
   expect(button('Close')).toBeDefined()
 
   show({ engines: [missing, ready], chats: [home, space] })
-  expect(step('Set up an engine').getAttribute('aria-label')).toBe('Set up an engine, done')
-  expect(step('Make your first space').getAttribute('aria-label')).toBe('Make your first space, done')
+  expect(step('Pick your AI').getAttribute('aria-label')).toBe('Pick your AI, done')
+  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space, done')
   expect(button('Done')).toBeDefined()
 })
 
@@ -127,7 +127,7 @@ test('opens the New space flow and Add ACP agent', () => {
   const t = show({ engines: [ready] })
   click(button('New space…'))
   expect(t.newSpace).toHaveBeenCalled()
-  unfold('Set up an engine')
+  unfold('Pick your AI')
   click(button('Add another agent…'))
   expect(t.openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
   click(button('Close'))

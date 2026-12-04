@@ -118,15 +118,15 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-4">
-                  <Dialog.Title className="display text-title leading-[1.2]">Get started</Dialog.Title>
-                  <p className="text-sm text-muted">{doneCount} of 2 required steps done</p>
+                  <Dialog.Title className="display text-title leading-[1.2]">Let’s get you set up</Dialog.Title>
+                  <p className="text-sm text-muted">{doneCount} of 2 done</p>
                 </div>
                 <ol className="flex flex-col gap-16 pr-14">
                   <Step
                     n={1}
                     done={engineReady}
-                    title="Set up an engine"
-                    about="Install and sign in to one coding agent. One is enough to start."
+                    title="Pick your AI"
+                    about="Sign in to one. You can add more later."
                   >
                     <ul className="flex flex-col rounded-lg border bg-bg px-12" aria-label="Engines">
                       {engines.map((engine) => (
@@ -157,7 +157,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Step
                     n={2}
                     done={spaceMade}
-                    title={`Make your first ${CHAT_NOUN.one}`}
+                    title={`Start your first ${CHAT_NOUN.one}`}
                     about="A folder you work in, with its own agent, context and history."
                   >
                     {found > 0 && (
@@ -185,7 +185,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     </div>
                     {actions.importProjects && !spaceMade && (
                       <p className="flex flex-wrap items-center gap-x-8 text-sm text-muted">
-                        Used another coding agent?
+                        Used another AI app?
                         <Button size="small" variant="ghost" disabled={!connected} onClick={() => actions.importProjects?.('carryover')}>
                           Bring what it knows…
                         </Button>

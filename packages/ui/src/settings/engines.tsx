@@ -36,7 +36,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
     <>
       {openGetStarted && !setUpDone(engines, accounts, chats) && (
         <div className={GROUP}>
-          <SettingRow id={ANCHORS.getStarted} name="Get started" description="Install and sign in to an engine, then make your first space.">
+          <SettingRow id={ANCHORS.getStarted} name="Get started" description="Pick your AI, then start your first space.">
             <Button onClick={openGetStarted}>Open…</Button>
           </SettingRow>
         </div>
