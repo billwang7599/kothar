@@ -119,7 +119,7 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
   const label = node.label ?? node.setting
   const row = (
     <label className="flex min-w-0 items-center justify-between gap-12">
-      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <span className="min-w-0 wrap-break-word">{label}</span>
       <Switch
         label={label}
         checked={node.value === true}
@@ -188,7 +188,7 @@ function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker'
   const picked = options.find((o) => String(o.value) === String(node.value))
   return (
     <div className="flex min-w-0 items-center justify-between gap-12">
-      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <span className="min-w-0 wrap-break-word">{label}</span>
       <Select
         label={label}
         hint={node.hint}
@@ -353,7 +353,7 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
           onClick={() => setOpen(!open)}
         >
           <Chevron />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{node.title}</span>
+          <span className="min-w-0 wrap-break-word">{node.title}</span>
         </button>
         <Badges badges={node.badges} />
       </div>
@@ -396,7 +396,7 @@ function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { typ
     >
       <span className="flex min-w-0 items-start gap-6">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
-          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-section-title>
+          <span className="min-w-0 font-semibold wrap-break-word" data-section-title>
             {node.title}
           </span>
           {node.badges?.length ? (
@@ -451,7 +451,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
     >
       <Chevron />
       {/* Wraps rather than being cut: a name is never shown in part. */}
-      <span className="min-w-0 [overflow-wrap:anywhere]" data-section-title>
+      <span className="min-w-0 wrap-break-word" data-section-title>
         {node.title}
       </span>
     </button>
@@ -623,7 +623,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   <PathLabel path={item.label} className="max-w-full" />
                 ) : (
                   <span
-                    className={`min-w-0 max-w-full ${item.wrap ? '[overflow-wrap:anywhere]' : 'truncate'} ${item.mono ? 'font-mono text-xs' : ''}`}
+                    className={`min-w-0 max-w-full ${item.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'}`}
                     data-row-label
                   >
                     <Marked text={item.label} marks={item.marks} />
@@ -646,7 +646,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 </span>
               )}
               {item.description && (
-                <span className="line-clamp-2 min-w-0 text-sm text-muted [overflow-wrap:anywhere]" data-description>
+                <span className="line-clamp-2 min-w-0 text-sm text-muted wrap-break-word" data-description>
                   {item.description}
                 </span>
               )}
@@ -845,7 +845,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         )
       })}
       {node.error && (
-        <p role="alert" className="text-sm text-red [overflow-wrap:anywhere]" data-form-error>
+        <p role="alert" className="text-sm text-red wrap-break-word" data-form-error>
           {node.error}
         </p>
       )}
@@ -1196,7 +1196,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       const text = (
         <Hinted hint={node.hint}>
           <span
-            className={`min-w-0 wrap-anywhere ${TONES[node.tone ?? 'normal']} ${node.mono ? 'font-mono text-xs' : ''} ${node.small ? 'text-sm' : ''}`}
+            className={`min-w-0 ${TONES[node.tone ?? 'normal']} ${node.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'} ${node.small ? 'text-sm' : ''}`}
           >
             {node.text}
           </span>
