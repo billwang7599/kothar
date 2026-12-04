@@ -21,7 +21,6 @@ import {
   repoState,
   repoView,
   REVIEW,
-  shortName,
   subagentTitle,
   statusLine,
   targetsOf,
@@ -464,13 +463,28 @@ describe("subagents' own checkouts", () => {
     expect(viewsIn(review).some((v) => v.type === 'button' || v.type === 'link' || v.type === 'list')).toBe(false)
   })
 
-  it('names a subagent by the name its task gave it, else its first words, so a narrow title never cuts it', () => {
-    expect(shortName('bill wang. You are MEMSPLIT2. Never merge anything.')).toBe('MEMSPLIT2')
-    expect(shortName('Fix the cart')).toBe('Fix the cart')
-    expect(shortName('Design exploration for the website directions')).toBe('Design exploration for…')
-    expect(shortName('ok bill wang here is the plan for importing')).toBe('ok bill wang here is…')
+  it('names a subagent by the name its task gave it, else by its whole name, never cut short', () => {
     expect(subagentTitle('bill wang. You are MEMSPLIT2. Never merge anything.')).toBe('MEMSPLIT2’s changes')
     expect(subagentTitle('Fix the cart')).toBe('Fix the cart')
+    expect(subagentTitle('Design exploration for the website directions')).toBe('Design exploration for the website directions')
+    expect(subagentTitle('ok bill wang  here is\nthe plan for importing')).toBe('ok bill wang here is the plan for importing')
+    for (const name of ['Design exploration for the website directions', 'ok bill wang here is the plan for importing']) {
+      expect(subagentTitle(name)).not.toContain('…')
+    }
+  })
+
+  it('shows an open or just-merged pull request, and no line for a closed one', () => {
+    const target = { folder: '/r', path: '/r' }
+    const files = { committed: [{ path: 'x.ts', added: 1, removed: 0 }], uncommitted: [] }
+    const pr = (state: string) => ({ number: 657, title: 'T', state, url: 'https://github.com/o/r/pull/657', checks: 'passing' as const })
+    const tabLines = (state: string) => textOf(checkoutSection({ target, branch: 'b', ...files, pr: pr(state) }))
+    const popLines = (state: string) => viewsIn(repoView({ target, branch: 'b', ...files, pr: pr(state) }))
+    expect(tabLines('OPEN')).toContain('Pull request #657 · open · checks passing')
+    expect(tabLines('DRAFT')).toContain('Pull request #657 · draft · checks passing')
+    expect(tabLines('MERGED')).toContain('Pull request #657 · merged · checks passing')
+    expect(tabLines('CLOSED').some((t) => t.includes('#657'))).toBe(false)
+    expect(popLines('OPEN').some((v) => v.type === 'link')).toBe(true)
+    expect(popLines('CLOSED').some((v) => v.type === 'link' || (v.type === 'text' && v.text.includes('#657')))).toBe(false)
   })
 })
 

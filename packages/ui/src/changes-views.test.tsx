@@ -61,13 +61,14 @@ test("a path row cuts its folders from the left and never pushes its counts off 
   expect(host.querySelector('[data-detail]')!.textContent).toBe('+12 −3')
 })
 
-test('a section is a flat header that folds, cuts its title and long badges, and has buttons at its end', () => {
+test('a section is a flat header that folds, wraps its title, cuts long badges, and has buttons at its end', () => {
   const acted: ExtensionAction[] = []
   const branch = 'kothar-worker/kothar/4603242d-remove-the-hard-size-limit-on'
   draw(
     {
       type: 'section',
       title: 'kothar · worker Remove the hard size limit on attachments (to review)',
+      hint: 'Its folder',
       badges: [{ text: branch }],
       buttons: [{ type: 'button', label: 'Pop out', action: { name: 'popout' }, popup: 'changes-review' }],
       children: [{ type: 'text', text: 'Inside' }],
@@ -77,8 +78,12 @@ test('a section is a flat header that folds, cuts its title and long badges, and
   const section = host.querySelector('section[data-section]')!
   expect(section.className).toContain('border-t')
   expect(section.className).not.toContain('rounded')
-  const title = section.querySelector('button[aria-expanded] span.truncate')!
-  expect(title.closest('[data-hint-cut]')!.textContent).toContain('Remove the hard size limit')
+  // The title wraps onto more lines rather than being cut, so it needs no hover to read whole.
+  const title = section.querySelector('button[aria-expanded] [data-section-title]')!
+  expect(title.textContent).toBe('kothar · worker Remove the hard size limit on attachments (to review)')
+  expect(title.className).not.toContain('truncate')
+  expect(title.className).toContain('[overflow-wrap:anywhere]')
+  expect(section.querySelector('[data-hint-cut]')).toBeNull()
   const badge = [...section.querySelectorAll('[data-badges] span')].find((s) => s.textContent === branch)!
   expect(badge.className).toContain('truncate')
   expect(badge.className).toContain('max-w-full')
