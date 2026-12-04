@@ -178,10 +178,12 @@ describe('learn', () => {
 describe('the card under a reply that saved to Learned', () => {
   type Item = { label: string; detail?: string; hint?: string; button?: { label: string } }
   const card = async (t: Awaited<ReturnType<typeof start>>, chatId: string, key: string) => {
-    t.handle({ type: 'extension.noteView.get', chatId, extension: 'memory', noteView: 'remembered', key } as never)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    const shown = t.messages.findLast((m) => m.type === 'extension.noteView' && m.chatId === chatId && m.key === key)
-    return ((shown as { view?: { items: Item[] } }).view?.items ?? []) as Item[]
+    const replies: CoreMessage[] = []
+    t.core.handle({ type: 'extension.noteView.get', chatId, extension: 'memory', noteView: 'remembered', key } as never, (m) => replies.push(m))
+    await until(() => replies.some((m) => m.type === 'extension.noteView'))
+    const shown = replies.find((m) => m.type === 'extension.noteView') as { view?: { items: Item[] }; error?: string }
+    if (shown.error) throw new Error(shown.error)
+    return shown.view?.items ?? []
   }
   const act = async (t: Awaited<ReturnType<typeof start>>, chatId: string, key: string, name: string, value: number) => {
     t.handle({ type: 'extension.noteView.action', chatId, extension: 'memory', noteView: 'remembered', key, action: { name, value } } as never)
@@ -217,7 +219,7 @@ describe('the card under a reply that saved to Learned', () => {
     let items = await card(t, chatId, key)
     expect(items.map((i) => i.label)).toEqual(['Remembered: Always lint', 'Updated memory: PR #621 may be merged', 'Forgot: Use tabs'])
     expect(items.every((i) => i.button?.label === 'Undo')).toBe(true)
-    expect(items[1]!.hint).toContain('Before: Never merge PRs')
+    expect(items[1]!.hint).toContain('Before: “Never merge PRs”')
 
     await act(t, chatId, key, 'undo', 0)
     await act(t, chatId, key, 'undo', 1)

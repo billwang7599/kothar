@@ -12,7 +12,7 @@ import {
 } from './rolling.ts'
 import { MEMORY_NAME } from './name.ts'
 import { createLearnedSection, LEARNED_OPEN_KEY } from './learned-panel.ts'
-import { keyOf, lineOf, SAVED_VIEW, savedCard, savesOf, savesText, undo, type Save } from './saved-card.ts'
+import { lineOf, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -422,7 +422,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   const postSaves = (host: ExtensionHost, chatId: string) => {
     const list = saves.get(chatId)
     saves.delete(chatId)
-    if (list?.length && host.chat(chatId)) host.note(chatId, savesText(list), { view: { id: SAVED_VIEW, key: keyOf(list) } })
+    if (!list?.length || !host.chat(chatId)) return
+    const key = storeSaves(host.chatStorage(chatId), host.now().toISOString(), list)
+    host.note(chatId, savesText(list), { view: { id: SAVED_VIEW, key } })
   }
 
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
@@ -656,11 +658,12 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       {
         id: SAVED_VIEW,
         render(key, chat, context) {
-          return savedCard(savesOf(key), linesOf(remember(context), chat.id))
+          const host = remember(context)
+          return savedCard(savesOf(host.chatStorage(chat.id), key), linesOf(host, chat.id))
         },
         onAction(action, key, chat, context) {
           const host = remember(context)
-          const save = savesOf(key)[typeof action.value === 'number' ? action.value : -1]
+          const save = savesOf(host.chatStorage(chat.id), key)[typeof action.value === 'number' ? action.value : -1]
           if (!save) return
           const storage = learnedStorage(host, chat.id)
           const lines = readLines(storage)

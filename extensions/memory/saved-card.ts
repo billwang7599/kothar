@@ -1,8 +1,9 @@
 // What the agent saved to Learned in a turn (learn, learn with replaces, forget_learned), as one card under its reply:
 // "Remembered: …", "Updated memory: …" (the old wording on hover), "Forgot: …". The card is a note view (host.note with
-// view), and its key holds the saves, so the card draws again from the chat's log after a reload. Each row says
-// whether it still stands, read from Learned as it is now: Undo shows only while it does.
-import type { ExtensionListItem, ExtensionView } from '@kothar/extension-api'
+// view) in the chat's log; its key (at most 200 characters) names its saves in the chat's saved-cards.jsonl, so it draws
+// again after a reload. Each row says whether it still stands, read from Learned as it is now: Undo shows only while
+// it does.
+import type { ExtensionListItem, ExtensionStorage, ExtensionView } from '@kothar/extension-api'
 import { normalized, type LearnedLine } from './learned.ts'
 
 export const SAVED_VIEW = 'remembered'
@@ -12,7 +13,8 @@ export type Save = { kind: 'add'; line: LearnedLine } | { kind: 'replace'; line:
 
 const VERB = { add: 'Remembered', replace: 'Updated memory', forget: 'Forgot' } as const
 
-export const keyOf = (saves: Save[]) => JSON.stringify(saves)
+// One card per line: { key, saves }.
+export const SAVED_FILE = 'saved-cards.jsonl'
 
 const isLine = (value: unknown): value is LearnedLine =>
   typeof value === 'object' &&
@@ -21,14 +23,7 @@ const isLine = (value: unknown): value is LearnedLine =>
   Array.isArray((value as LearnedLine).from) &&
   (value as LearnedLine).from.every((id) => typeof id === 'number')
 
-// The saves a card's key holds; a key from elsewhere, or a broken one, holds none.
-export function savesOf(key: string): Save[] {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(key)
-  } catch {
-    return []
-  }
+const parseSaves = (parsed: unknown): Save[] => {
   if (!Array.isArray(parsed)) return []
   return parsed.flatMap((save: Record<string, unknown>): Save[] => {
     if (save?.kind === 'add' && isLine(save.line)) return [{ kind: 'add', line: save.line }]
@@ -37,6 +32,28 @@ export function savesOf(key: string): Save[] {
     return []
   })
 }
+
+const cardsOf = (storage: ExtensionStorage) =>
+  (storage.read(SAVED_FILE) ?? '').split('\n').flatMap((line): { key: string; saves: unknown }[] => {
+    try {
+      const card = JSON.parse(line) as { key?: unknown; saves?: unknown }
+      return typeof card.key === 'string' ? [{ key: card.key, saves: card.saves }] : []
+    } catch {
+      return []
+    }
+  })
+
+// Keeps a turn's saves under a new key, unique in the chat, and returns it. at: when the turn ended (host.now()).
+export function storeSaves(storage: ExtensionStorage, at: string, saves: Save[]): string {
+  const taken = new Set(cardsOf(storage).map((card) => card.key))
+  let key = at
+  for (let n = 2; taken.has(key); n++) key = `${at}-${n}`
+  storage.append(SAVED_FILE, JSON.stringify({ key, saves }) + '\n')
+  return key
+}
+
+// The saves a card's key names; a key it doesn't know, or a broken line, names none.
+export const savesOf = (storage: ExtensionStorage, key: string): Save[] => parseSaves(cardsOf(storage).find((card) => card.key === key)?.saves)
 
 // The card's text where it can't be drawn (Memory off, or left out of the chat): one line per save.
 export const savesText = (saves: Save[]) => saves.map((save) => `${VERB[save.kind]}: ${save.kind === 'forget' ? save.old.text : save.line.text}`).join('\n')
@@ -78,14 +95,14 @@ export function savedCard(saves: Save[], lines: LearnedLine[]): ExtensionView {
   const items = saves.map((save, i): ExtensionListItem => {
     const text = save.kind === 'forget' ? save.old.text : save.line.text
     const live = stands(save, lines)
-    const was = save.kind === 'replace' ? `Before: ${save.old.text}\n` : ''
+    const was = save.kind === 'replace' ? `Before: “${save.old.text}”. ` : ''
     return {
       key: `s${i}`,
       label: `${VERB[save.kind]}: ${text}`,
       wrap: true,
       ...(!live && { detail: SINCE[save.kind] }),
       action: { name: 'open', value: i },
-      hint: `${was}Open it in Memory`,
+      hint: `${was}Click to open it in Memory.`,
       ...(live && { button: { label: 'Undo', action: { name: 'undo', value: i }, hint: UNDO_HINT[save.kind] } }),
     }
   })
