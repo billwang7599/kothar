@@ -8,6 +8,14 @@ import { openInstructionParts } from './instruction-parts.ts'
 
 const chat = { dir: mkdtempSync(join(tmpdir(), 'kothar-parts-')), info: { id: 'c1' } } as unknown as Chat
 
+const ext = (id: string, contextInstructions: Extension['contextInstructions']): Extension => ({
+  id,
+  name: id.toUpperCase(),
+  description: '',
+  enabledByDefault: true,
+  contextInstructions,
+})
+
 const partsWith = (extensions: Extension[]) => {
   const errors: [string, string][] = []
   const { instructionPartsOf } = openInstructionParts({
@@ -26,25 +34,17 @@ const partsWith = (extensions: Extension[]) => {
 
 test("every extension's contextInstructions blocks reach the parts, checked and trimmed, in load order", () => {
   const { parts, errors } = partsWith([
-    {
-      id: 'a',
-      name: 'A',
-      contextInstructions: () => [
-        { title: 'Rules', text: '  RULES  ' },
-        { title: 'Notes', text: '   ', counted: 'own' },
-        { title: 'Early', text: 'EARLY', place: 'before-agents', counted: 'own' },
-      ],
-    },
-    { id: 'b', name: 'B', contextInstructions: () => undefined },
-    { id: 'c', name: 'C', contextInstructions: () => 'text' as never },
-    { id: 'd', name: 'D', contextInstructions: () => [{ title: 'Facts', text: 'FACTS' }] },
-    {
-      id: 'e',
-      name: 'E',
-      contextInstructions: () => {
-        throw new Error('boom')
-      },
-    },
+    ext('a', () => [
+      { title: 'Rules', text: '  RULES  ' },
+      { title: 'Notes', text: '   ', counted: 'own' },
+      { title: 'Early', text: 'EARLY', place: 'before-agents', counted: 'own' },
+    ]),
+    ext('b', () => undefined),
+    ext('c', () => 'text' as never),
+    ext('d', () => [{ title: 'Facts', text: 'FACTS' }]),
+    ext('e', () => {
+      throw new Error('boom')
+    }),
   ])
   expect(parts.blocks).toEqual([
     { extension: 'a', title: 'Rules', text: 'RULES', place: 'after-agents', counted: 'context' },
