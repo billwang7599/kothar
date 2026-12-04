@@ -128,8 +128,8 @@ test('each item and instruction file shows its ≈tokens, and the tab its total 
   expect(sent).toEqual([{ type: 'toolCost.get', chatId: 'c1' }])
   const counts = () => [...container.querySelectorAll('[data-tokens]')].map((el) => el.textContent)
   // The folder counts only the files that are on; each file shows its own, on or off.
-  // This space's total first, then the folder's, then each file's.
-  expect(counts()).toEqual(['≈120', '≈120', '≈120', '≈1.3k'])
+  // The folder's, then each file's; This space's total waits for the core's count, in a slot that stays empty till then.
+  expect(counts()).toEqual(['≈120', '≈120', '≈1.3k'])
   act(() =>
     receiveToolCost({
       type: 'toolCost',
@@ -137,5 +137,6 @@ test('each item and instruction file shows its ≈tokens, and the tab its total 
       cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 5400, sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2100, items: [] }], declared: {} },
     }),
   )
-  expect(counts()[0]).toBe('≈5.4k tokens')
+  // The tab's total, as the rows show theirs, then Kothar's share, You's (nothing in it) and This space's.
+  expect(counts().slice(0, 4)).toEqual(['≈5.4k', '≈5.3k', '≈0', '≈120'])
 })

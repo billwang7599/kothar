@@ -37,11 +37,12 @@ export function useToolCost(send: (message: ClientMessage) => void, connected: b
 export const ESTIMATE_HINT =
   'An estimate: characters ÷ 4, the same count everywhere in Kothar. A tool counts its name, description and input, as the model gets them. All of it is sent with every message.'
 
-/** A count as a quiet value at the end of a row, such as ≈840 tokens; its explanation on hover. */
-export function Tokens({ tokens, unit = false, hint = ESTIMATE_HINT, className = '' }: { tokens: number; unit?: boolean; hint?: string; className?: string }) {
+/** A count as a quiet value at the end of a row, such as ≈840 tokens; its explanation on hover. tone: muted for a count
+ * that's a row's main value (the Context tab's groups), faint otherwise. */
+export function Tokens({ tokens, unit = false, hint = ESTIMATE_HINT, tone = 'faint', className = '' }: { tokens: number; unit?: boolean; hint?: string; tone?: 'faint' | 'muted'; className?: string }) {
   return (
     <Hint text={hint}>
-      <span tabIndex={0} data-tokens={tokens} className={`shrink-0 text-xs text-faint tabular-nums ${className}`}>
+      <span tabIndex={0} data-tokens={tokens} className={`shrink-0 text-xs font-normal tabular-nums ${tone === 'muted' ? 'text-muted' : 'text-faint'} ${className}`}>
         {formatTokens(tokens)}
         {unit ? ' tokens' : ''}
       </span>

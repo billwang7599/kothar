@@ -555,34 +555,49 @@ const foldedGroups = (): string[] => {
   }
 }
 
+/** The width of a group row's ≈count, the same on every row so the counts line up, whether loaded or not. */
+const COUNT_SLOT = 'flex w-44 shrink-0 justify-end'
+
 /**
- * A Context group's header row: its fold button, named in full (what it reaches is the button's hint, not a suffix
- * beside the name), and its ≈tokens at the end. The focus ring goes round the whole row, count included.
+ * A Context group's header row: its fold button, named in full (wrapping, never cut; what it reaches is the button's
+ * hint, not a suffix beside the name), and its ≈tokens in a fixed slot at the end, empty while it's counted. The focus
+ * ring goes round the whole row, count included.
  */
-function GroupHeader({ name, hint, open, toggle, tokens }: {
+function GroupHeader({ name, hint, open, toggle, tokens, tokensHint }: {
   name: string
   hint?: string
   open: boolean
   toggle: () => void
-  tokens?: ReactNode
+  tokens?: number
+  tokensHint: string
 }) {
   return (
-    <div className="relative flex min-h-24 items-center gap-8 rounded-sm pr-12 has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-offset-2 has-[>button:focus-visible]:outline-accent">
+    <div className="relative flex min-h-32 items-center gap-8 rounded-sm pr-12 has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-offset-2 has-[>button:focus-visible]:outline-accent">
       <Hint text={hint} align="start">
         <button
           type="button"
-          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold whitespace-nowrap after:absolute after:inset-0 focus-visible:outline-none"
+          className="group flex min-h-32 min-w-0 flex-1 items-center gap-6 py-4 text-left text-ui font-medium after:absolute after:inset-0 focus-visible:outline-none"
           aria-expanded={open}
           aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
           data-open={open || undefined}
           onClick={toggle}
         >
-          <Chevron />
-          <span className="truncate">{name}</span>
+          <GroupChevron />
+          <span className="min-w-0 wrap-anywhere">{name}</span>
         </button>
       </Hint>
-      {tokens}
+      <span className={COUNT_SLOT}>{tokens !== undefined && <Tokens tokens={tokens} tone="muted" className="relative" hint={tokensHint} />}</span>
     </div>
+  )
+}
+
+/** A group row's ›, turning down while open: muted and larger than a card's, so it reads as the row's control. */
+function GroupChevron() {
+  return (
+    <span
+      aria-hidden
+      className="flex w-12 shrink-0 justify-center text-muted before:inline-block before:text-[16px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-data-open:before:rotate-90"
+    />
   )
 }
 
@@ -607,9 +622,10 @@ function ContextGroup({ id, tokens, label: named, children }: { id: GroupId; tok
         hint={hint}
         open={!collapsed}
         toggle={toggle}
-        tokens={!!tokens && <Tokens tokens={tokens} className="relative" hint={`What this group adds to every message, from the items that are on. ${ESTIMATE_HINT}`} />}
+        tokens={tokens}
+        tokensHint={`What this group adds to every message, from the items that are on. ${ESTIMATE_HINT}`}
       />
-      <CardBody collapsed={collapsed} className="gap-8 pt-4">
+      <CardBody collapsed={collapsed} className="gap-8 pt-4 pb-12">
         {children}
       </CardBody>
     </section>
@@ -630,16 +646,21 @@ function KotharRow({ tokens, instructions, tools }: { tokens: number; instructio
         hint={KOTHAR_HINT}
         open={unfolded}
         toggle={() => setUnfolded(!unfolded)}
-        tokens={<Tokens tokens={tokens} className="relative" hint={`What Kothar itself adds to every message: its instructions and the descriptions of every tool the agent can call. ${ESTIMATE_HINT}`} />}
+        tokens={tokens}
+        tokensHint={`What Kothar itself adds to every message: its instructions and the descriptions of every tool the agent can call. ${ESTIMATE_HINT}`}
       />
-      <CardBody collapsed={!unfolded} className="gap-2 pt-4 pr-12 pl-16 text-sm">
+      <CardBody collapsed={!unfolded} className="gap-2 pt-4 pr-12 pb-12 pl-18 text-sm">
         <p className="flex min-h-24 items-center gap-8 text-muted">
           <span className="flex-1">Instructions</span>
-          <Tokens tokens={instructions} />
+          <span className={COUNT_SLOT}>
+            <Tokens tokens={instructions} tone="muted" />
+          </span>
         </p>
         <p className="flex min-h-24 items-center gap-8 text-muted">
           <span className="flex-1">Tool descriptions</span>
-          <Tokens tokens={tools} />
+          <span className={COUNT_SLOT}>
+            <Tokens tokens={tools} tone="muted" />
+          </span>
         </p>
         {open && (
           <button type="button" className="mt-4 w-fit text-xs text-accent hover:underline" onClick={() => open('tools')}>
@@ -1556,7 +1577,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
     <div className="relative flex min-h-0 flex-1 flex-col" {...ownDrop.handlers}>
       {ownDrop.overlay}
       <div
-        className={`flex min-w-0 flex-1 scroll-inset flex-col ${shown === 'context' ? 'gap-12' : 'gap-18'} overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
+        className={`flex min-w-0 flex-1 scroll-inset flex-col ${shown === 'context' ? 'gap-4' : 'gap-18'} overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
         role="tabpanel"
         aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
@@ -1570,8 +1591,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                   {shownTotal !== undefined && (
                     <Tokens
                       tokens={shownTotal}
-                      unit
-                      className="text-sm"
+                      tone="muted"
+                      className="mr-6"
                       hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below.${learnedTokens ? ` Learned is sent too (${formatTokens(learnedTokens)}), and counted in the Memory tab.` : ''} ${ESTIMATE_HINT}`}
                     />
                   )}
@@ -1595,7 +1616,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {shown === 'context' && (
           <>
             {kothar && <KotharRow {...kothar} />}
-            <ContextGroup id="you" tokens={tokensOf(yours)}>
+            <ContextGroup id="you" tokens={counted && tokensOf(yours)}>
               <div className="flex flex-col">
                 <AnimatePresence initial={false}>{yours.map((item) => card(item, yours))}</AnimatePresence>
               </div>
@@ -1609,7 +1630,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                 </ContextGroup>
               )
             ) : (
-                <ContextGroup id="space" tokens={tokensOf(spaceItems) + (chatTokens ?? 0)}>
+                <ContextGroup id="space" tokens={counted && tokensOf(spaceItems) + (chatTokens ?? 0)}>
                   {spaceAgents.length > 0 && (
                     <div className="flex flex-col">
                       <AnimatePresence initial={false}>{spaceAgents.map((item) => card(item, spaceAgents))}</AnimatePresence>

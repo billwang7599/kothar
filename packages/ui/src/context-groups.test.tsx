@@ -66,8 +66,18 @@ function show(extensionUi?: State['extensionUi']) {
 }
 
 const group = (id: string) => container.querySelector<HTMLElement>(`section[data-context-group="${id}"]`)
-const total = (id: string) => group(id)!.querySelector(':scope > div [data-tokens]')?.textContent
-const cardNames = (id: string) => [...group(id)!.querySelectorAll('button[aria-expanded] > span.truncate')].map((s) => s.textContent).slice(1)
+// A group row's own count, in the slot at its end (not a card's inside it).
+const total = (id: string) => group(id)!.querySelector(':scope > div > span:last-child [data-tokens]')?.textContent
+const cardNames = (id: string) => [...group(id)!.querySelectorAll('button[aria-expanded] > span.truncate')].map((s) => s.textContent)
+// The core's count for c1, with nothing pinned: the groups show theirs once it's in.
+const counted = () =>
+  act(() =>
+    receiveToolCost({
+      type: 'toolCost',
+      for: 'c1',
+      cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 8000, sections: [], declared: {} },
+    }),
+  )
 
 test('groups the items by reach, and names the two AGENTS.md cards for who they reach', () => {
   show(ui)
@@ -86,6 +96,10 @@ test('groups the items by reach, and names the two AGENTS.md cards for who they 
 
 test('each group shows what its items that are on add, and This space adds what Pinned adds', () => {
   show(ui)
+  // Nothing till the core has counted, in a slot that keeps its width.
+  expect(total('you')).toBeUndefined()
+  expect(group('you')!.querySelector(':scope > div > span.w-44')).not.toBeNull()
+  counted()
   expect(total('you')).toBe('≈500')
   // The space's AGENTS.md and the folder; the file is off.
   expect(total('space')).toBe('≈450')
@@ -128,6 +142,7 @@ test('no This chat group, and an extension’s own chat has no This space: its P
 
 test('a group folds to its header and stays folded after a remount', async () => {
   show(ui)
+  counted()
   const toggle = () => container.querySelector<HTMLButtonElement>('button[aria-label$=" This space"][aria-expanded]')!
   expect(toggle().getAttribute('aria-expanded')).toBe('true')
   act(() => toggle().click())
@@ -188,9 +203,14 @@ test('group names own their row: no suffix beside them; what You reaches is its 
   show(ui)
   for (const id of ['you', 'space'] as const) {
     const toggle = group(id)!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-    expect(toggle.querySelector('span.truncate')!.textContent).toBe(GROUPS[id].label)
-    // The name never wraps, and nothing beside it in the button takes its width.
-    expect(toggle.className).toContain('whitespace-nowrap')
+    expect(toggle.querySelector('span.wrap-anywhere')!.textContent).toBe(GROUPS[id].label)
+    // A row, not a heading: UI text at weight 500. The name wraps rather than being cut, and nothing beside it in the
+    // button takes its width.
+    expect(toggle.className).toContain('text-ui')
+    expect(toggle.className).toContain('font-medium')
+    expect(toggle.className).not.toContain('font-semibold')
+    expect(toggle.querySelector('span.truncate')).toBeNull()
+    expect(toggle.className).not.toContain('whitespace-nowrap')
     expect(toggle.querySelector('span.font-normal')).toBeNull()
   }
   expect(group('you')!.querySelector('button[aria-expanded]')!.hasAttribute('data-hint')).toBe(true)
@@ -199,6 +219,7 @@ test('group names own their row: no suffix beside them; what You reaches is its 
 
 test("a group header's focus ring goes round the whole row, its ≈tokens included", () => {
   show(ui)
+  counted()
   const toggle = group('space')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   const row = toggle.parentElement!
   expect(toggle.className).toContain('focus-visible:outline-none')
@@ -265,4 +286,18 @@ test('a pin or an unpin asks for the counts again, though no item changed', () =
   expect(asked()).toBe(before)
   render(2)
   expect(asked()).toBe(before + 1)
+})
+
+test('every group row’s ≈count sits in one right-aligned slot of the same width, muted, as the header total is drawn', () => {
+  show(ui)
+  counted()
+  const slots = [...container.querySelectorAll('section[data-context-group] > div > span:last-child')]
+  expect(slots.length).toBe(3)
+  for (const slot of slots) expect(slot.className).toContain('w-44')
+  for (const count of slots.map((slot) => slot.querySelector('[data-tokens]')!)) {
+    expect(count.className).toContain('text-muted')
+    expect(count.className).toContain('tabular-nums')
+  }
+  // The header's total reads like the rows: no unit beside it.
+  expect(container.querySelector('[data-panel-heading] [data-tokens]')!.textContent).toBe('≈8k')
 })
