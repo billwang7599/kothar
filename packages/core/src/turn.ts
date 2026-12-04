@@ -57,6 +57,7 @@ import {
   type SessionOptions,
   type SshHost,
   type Usage,
+  type UsageWindow,
   type WorkerReport,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
@@ -149,6 +150,8 @@ export type TurnDeps = {
   toolsListed?: (engine: string, names: string[]) => void
   // The engine reported what the turn's model calls used (turn.usage): saved in the chat's usage file.
   usage?: (chat: Chat, usage: Usage, engine: string, turn?: string) => void
+  // The engine said where the usage limits of the account the turn runs on stand (usage.updated).
+  limits?: (engine: string, account: string | undefined, windows: UsageWindow[]) => void
   // The user's message took the chat's composer mode, which went back off: the picker redraws.
   modesTaken?: (chat: Chat) => void
 }
@@ -957,7 +960,7 @@ export function openTurns(deps: TurnDeps) {
       if (event.type === 'tools.listed') return deps.toolsListed?.(engine, event.names)
       if (event.type === 'turn.usage') return deps.usage?.(chat, event.usage, engine, chat.sentTurn)
       // Where the account's limits stand is the account's, not the chat's: never in its log.
-      if (event.type === 'usage.updated') return
+      if (event.type === 'usage.updated') return deps.limits?.(engine, chat.account, event.windows)
       if (event.type === 'tool.started') {
         const { name, kind, summary, path } = event
         chat.turn?.tools.push({ name, kind, summary, ...(path !== undefined && { path }) })

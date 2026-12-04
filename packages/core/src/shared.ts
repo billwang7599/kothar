@@ -1,4 +1,5 @@
 import type {
+  UsageWindow,
   ToolCapability,
   CoreModelRole as ApiCoreModelRole,
   ExtensionModelRole,
@@ -374,7 +375,12 @@ export type Account = {
   note?: string
   // The provider it's for, on engines that offer providers.
   provider?: string
+  // Where its usage limits stood when the engine last said (usage.updated), kept in usage.json in its folder.
+  limits?: AccountLimits
 }
+
+// An account's usage-limit windows, one per kind, and when the engine last reported on any of them (ISO).
+export type AccountLimits = { windows: UsageWindow[]; at: string }
 
 export type EngineAccounts = {
   engine: string
