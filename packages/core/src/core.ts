@@ -39,6 +39,7 @@ import {
   type MemoryMessage,
   type ExtensionInfo,
   type Setup,
+  changesSummary,
 } from './shared.ts'
 import { followModels as followChatModels, nameModels, openModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
@@ -1242,12 +1243,15 @@ function assembleCore(options: {
     await removeSpaceWorkDir(chat)
   }
 
-  // A worker with its own checkouts reports: what it changed there, as lines for its lead. Undefined at once for a
-  // worker with none made (no git folders, or sharing the space's), so its report goes out as it always did.
+  // A worker with its own checkouts reports: what it changed there, as lines for its lead and in plain words for the
+  // user. Undefined at once for a worker with none made (no git folders, or sharing the space's), so its report goes
+  // out as it always did.
   const workerChanges = (chat: Chat) => {
     const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
     if (!space?.info.workerBranches?.[chat.info.id]) return undefined
-    return workerCheckouts.summarize(space, chat.info.id).then((entry) => (entry && hasChanges(entry.changes) ? changesText(entry) : undefined))
+    return workerCheckouts
+      .summarize(space, chat.info.id)
+      .then((entry) => (entry && hasChanges(entry.changes) ? { changes: changesText(entry), summary: changesSummary(entry.changes) } : undefined))
   }
 
   // Review of a worker's changes once it's gone: Merge or Squash into the space's branches, Discard, or Keep. The note

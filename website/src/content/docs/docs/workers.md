@@ -49,8 +49,10 @@ tab shows what's changed in the folder.
 
 ## Review a subagent's changes
 
-When a subagent reports, its changes (files, lines, commits, anything uncommitted) come with the report and wait for your
-review, right under it:
+When a subagent reports, what it changed comes with the report and waits for your review, right under it, in plain
+words: "Changed 4 files (+25 −22) in its own copy." Only the subagent's own work counts. A subagent that sent its work
+for review on a branch of its own, on top of others still waiting, says so: "Changed 4 files (+25 −22). Sent for review
+as “Run checks at the top”, on top of 70 earlier changes still waiting."
 
 | Button | What it does |
 |---|---|

@@ -601,6 +601,31 @@ export type WorkerRepoChanges = {
   unpushed?: number
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const earlier = (n: number) => `${n} earlier change${n === 1 ? '' : 's'}`
+
+/**
+ * What a worker changed in one repo, in plain words, as the user reads it under its report: no commits, branches or
+ * folders' paths.
+ */
+export function changeSummary(c: WorkerRepoChanges) {
+  const lines = c.added || c.removed ? ` (+${c.added} −${c.removed})` : ''
+  const changed = c.files ? `Changed ${plural(c.files, 'file')}${lines}` : 'Changed nothing'
+  const loose = c.uncommitted ? `, ${c.uncommitted} not committed yet` : ''
+  if (c.head !== undefined) {
+    const as = c.title ? ` as “${c.title}”` : ''
+    const on = c.under ? `, on top of ${earlier(c.under)} still waiting` : ''
+    const unsent = c.unpushed ? ' Some of it isn’t sent yet.' : ''
+    return `${changed}${loose}. Sent for review${as}${on}.${unsent}`
+  }
+  if (c.under) return `${changed} in its own copy${loose}, on top of ${earlier(c.under)} that aren’t its own, so it can’t be merged here.`
+  return `${changed} in its own copy${loose}.`
+}
+
+/** changeSummary for each repo, by its folder's name when there's more than one. */
+export const changesSummary = (changes: WorkerRepoChanges[] = []) =>
+  changes.map((c) => (changes.length > 1 ? `${c.folder.split('/').at(-1)}: ${changeSummary(c)}` : changeSummary(c)))
+
 // A worker's branches, kept on its space (ChatInfo.workerBranches) since the worker goes once it reports. working: the
 // worker runs; review: it's gone and its changes wait for Merge, Squash, Discard or Keep; kept: the user left them.
 export type WorkerBranchState = 'working' | 'review' | 'kept'
@@ -1083,7 +1108,9 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // report of its own background work instead (ExtensionHost.report), by the extension's id, which chatId is then too.
 // changes: one line per repo for a worker with its own checkouts that changed something (worker-checkouts.ts
 // changesText), so the lead knows there's work to review.
-export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[] }
+// summary: the same in plain words for the user (changeSummary), one line per repo, shown under the report once its
+// review card is gone (its copy removed, its work sent for review).
+export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.

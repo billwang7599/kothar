@@ -68,7 +68,9 @@ test("shows a subagent's changes under its report and sends Merge, Squash and Ke
   const sent: ClientMessage[] = []
   render(chatOf({ w1: branch() }), (m) => sent.push(m))
   expect(bar()!.getAttribute('aria-label')).toBe('Fix the bug’s changes, waiting for your review')
-  expect(bar()!.textContent).toContain('Waiting for your review: 3 files changed +12 −4 · 2 commits · 1 not committed')
+  expect(bar()!.textContent).toContain('Waiting for your review: Changed 3 files (+12 −4) in its own copy, 1 not committed yet.')
+  // No commits, branches or paths: what the user reads is plain.
+  expect(bar()!.textContent).not.toMatch(/commits?\b|kothar-worker|\/repo/)
   act(() => button('Squash')!.click())
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'squash' }])
   // Busy until the core answers: no second click.
@@ -88,6 +90,38 @@ test('asks before Discard, saying what goes, and a kept branch offers no Keep', 
   act(() => button('Discard…')!.click())
   act(() => button('Discard')!.click())
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'discard' }])
+})
+
+test('says where work sent for review went, in plain words', () => {
+  render(
+    chatOf({
+      w1: branch({
+        changes: [{ folder: '/repo', files: 4, added: 25, removed: 22, uncommitted: 0, commits: 2, head: 'ux/run-checks-top', title: 'Git tab: Run checks at the top', under: 70, unpushed: 0 }],
+      }),
+    }),
+    () => {},
+  )
+  expect(bar()!.textContent).toContain(
+    'Waiting for your review: Changed 4 files (+25 −22). Sent for review as “Git tab: Run checks at the top”, on top of 70 earlier changes still waiting.',
+  )
+  expect(bar()!.textContent).not.toMatch(/ux\/run-checks-top|commit/)
+})
+
+test("once its copy is gone, the report keeps what it changed, as it said it", () => {
+  const summary = ['Changed 2 files (+11 −12). Sent for review as “Quiet cards”.']
+  act(() =>
+    root.render(
+      <MotionConfig reducedMotion="always">
+        <LazyMotion features={domAnimation}>
+          <Tooltip.Provider>
+            <ItemView item={{ ...report, summary }} chat={chatOf()} connected send={() => {}} />
+          </Tooltip.Provider>
+        </LazyMotion>
+      </MotionConfig>,
+    ),
+  )
+  expect(bar()).toBeNull()
+  expect(container.querySelector('[data-worker-summary]')!.textContent).toBe(summary[0])
 })
 
 test('shows nothing once the changes are merged or discarded, or while the subagent still runs', () => {
