@@ -304,7 +304,7 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
               <Summary tools={engine.tools} live={live} offNote={offNote} />
             </span>
             <span onClick={keepFold} className="flex">
-              <Hint text="Turns every tool of this engine off for now, keeping your choice for each.">
+              <Hint text="Off for now; each pick is kept">
                 <span className="flex">
                   <Switch
                     label={`All ${engine.name} tools`}

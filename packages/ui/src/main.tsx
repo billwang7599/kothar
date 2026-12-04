@@ -70,7 +70,7 @@ const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'
 const NO_PANELS: PanelTab[] = []
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
-const HINT_DELAY_MS = 400
+const HINT_DELAY_MS = 600
 
 type Overlay = 'sidebar' | 'context' | null
 

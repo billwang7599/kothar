@@ -527,6 +527,11 @@ mono capitals are wider than Archivo, so anything new in `label-k` needs checkin
 A tooltip is for what can't be said on screen. Every tooltip is a `Hint` (controls.tsx), never a native `title=`, so
 all of them look and time the same and switch as the pointer moves from one control to the next.
 
+A tooltip is **short and late**. It says a few words (about 8 at most: a name, a shortcut, a reason), never a
+paragraph, and never repeats what's already on screen. The first one waits 600 ms (`HINT_DELAY_MS`), so moving the
+pointer across the screen shows nothing; once one shows, its neighbours open at once and glide. A card or row that
+opens something gets no tooltip: what it is and what it does are on it, and the details are where it opens.
+
 Give a control a tooltip only for one of these:
 
 - **No visible label:** an icon-only control gets its name, plus its shortcut if it has one. A text control whose
@@ -545,6 +550,8 @@ Give a control a tooltip only for one of these:
 Never give one to:
 
 - a control whose tooltip repeats its visible label or `aria-label` (Close, Cancel, Save, Skip, List, Grid)
+- a card or clickable row: its title and status are on it, and the rest is in what it opens
+- anything that needs more than a short sentence: put it inline, in what the control opens, or in the wiki
 - plain text, headings, static labels, rows and values that aren't controls
 - anything that explains what's already said next to it
 

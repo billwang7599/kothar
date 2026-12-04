@@ -238,7 +238,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                         New {CHAT_NOUN.one}…
                       </Button>
                       {homeChat && actions.openChat && (
-                        <Hint text="No project folder needed. Make a space any time from the sidebar.">
+                        <Hint text="No project folder needed">
                           <Button size="small" variant="ghost" disabled={!connected} onClick={chatInHome}>
                             Just chat in Home
                           </Button>

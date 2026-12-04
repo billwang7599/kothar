@@ -138,9 +138,7 @@ export function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectLis
                   </Hint>
                 )}
               </span>
-              <span className="truncate font-mono text-xs text-muted" title={row.path}>
-                {row.path}
-              </span>
+              <CutDetail text={row.path} />
             </span>
             <span className="flex shrink-0 flex-col items-end text-xs text-faint">
               {row.added ? (
@@ -209,8 +207,20 @@ function Group({ label, hint, count, children, id }: { label: string; hint: stri
   )
 }
 
+/** A row's path or detail on one line; only while it's cut does hovering show it whole. */
+function CutDetail({ text }: { text: ReactNode }) {
+  const line = <span className="truncate font-mono text-xs text-muted">{text}</span>
+  return typeof text === 'string' ? (
+    <Hint text={text} whenCut align="start">
+      {line}
+    </Hint>
+  ) : (
+    line
+  )
+}
+
 /** One checkbox row: a name with badges, a path or detail under it, and something small at its end. */
-function CheckRow(props: { label: string; checked: boolean; toggle: () => void; detail: ReactNode; title?: string; end?: ReactNode; badges?: ReactNode }) {
+function CheckRow(props: { label: string; checked: boolean; toggle: () => void; detail: ReactNode; end?: ReactNode; badges?: ReactNode }) {
   return (
     <li>
       <label className={`flex items-center gap-10 rounded px-4 py-4 text-sm ${ROW_HOVER}`}>
@@ -220,9 +230,7 @@ function CheckRow(props: { label: string; checked: boolean; toggle: () => void; 
             <span className="truncate font-medium">{props.label}</span>
             {props.badges}
           </span>
-          <span className="truncate font-mono text-xs text-muted" title={props.title}>
-            {props.detail}
-          </span>
+          <CutDetail text={props.detail} />
         </span>
         {props.end && <span className="flex shrink-0 flex-col items-end text-xs text-faint">{props.end}</span>}
       </label>
@@ -442,7 +450,6 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               checked={picks.picked(serverKey(server))}
                               toggle={() => picks.toggle(serverKey(server))}
                               detail={server.transport === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : server.url}
-                              title={server.file}
                               badges={
                                 <>
                                   <span className="shrink-0 text-xs text-faint">{kindOf(server)}</span>
@@ -493,7 +500,6 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               checked={picks.picked(folder.path)}
                               toggle={() => picks.toggle(folder.path)}
                               detail={shortPath(folder.path)}
-                              title={folder.path}
                               end={<span>{engineLabel(folder.engines)}</span>}
                             />
                           ))}
@@ -510,7 +516,6 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               checked={picks.picked(file.path)}
                               toggle={() => picks.toggle(file.path)}
                               detail={shortPath(file.path)}
-                              title={file.path}
                               badges={<span className="shrink-0 text-xs text-faint">linked, read-only</span>}
                               end={<span>{engineLabel(file.engines)}</span>}
                             />
@@ -528,7 +533,6 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               checked={picks.commandKeys.has(command.name)}
                               toggle={() => picks.toggleCommand(command.name)}
                               detail={command.description}
-                              title={command.file}
                               badges={<span className="shrink-0 text-xs text-faint">as a skill</span>}
                               end={<span>{engineLabel(command.engines)}</span>}
                             />

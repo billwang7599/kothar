@@ -39,7 +39,7 @@ One set of names, used in CSS (styles.css) and in Motion (controls.tsx). A compo
 | `SPRING.glide` | `{ type: 'spring', bounce: 0, visualDuration: 0.18 }` | Highlights that follow the pointer or keys |
 | `SPRING.base` | `{ type: 'spring', bounce: 0, visualDuration: 0.22 }` | Default spring; selection, the tab underline |
 | `SPRING.layout` | `{ type: 'spring', bounce: 0, visualDuration: 0.32 }` | Layout: reordering, folds, rows leaving |
-| `HINT_DELAY_MS` | 400 ms | The first tooltip's wait (main.tsx). Never applied twice in a row |
+| `HINT_DELAY_MS` | 600 ms | The first tooltip's wait (main.tsx), long enough that passing over things shows nothing. Never applied twice in a row |
 | `COPIED_MS` | 1500 ms | How long "Copied" and "Saved" states hold |
 | Rise | 6 px | The furthest anything travels as it arrives (`MOTION.rise`). Arrivals never scale |
 

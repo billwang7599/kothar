@@ -82,7 +82,7 @@ export function ToolItems({ items, pending, uncounted }: { items: ToolCostItem[]
       {pending?.map((name) => (
         <p key={name} className="flex min-h-30 items-center gap-8 py-2 text-xs text-muted">
           <span className="min-w-0 flex-1 truncate">{name}</span>
-          <Hint text="It hasn't listed its tools yet: it starts with the next message that uses it. Kothar doesn't start it just to count.">
+          <Hint text="Counted after its first use">
             <span tabIndex={0} className="shrink-0 text-faint">not counted yet</span>
           </Hint>
         </p>
