@@ -89,7 +89,7 @@ const props = {
 
 const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60)))
 
-// The dialog with its page in state, so Options…, back and the Page select move it.
+// The dialog with its page in state, so a row's click, back and the Page select move it.
 function Harness({ start, chats = [] }: { start: SettingsPage; chats?: ChatView[] }) {
   const [page, setPage] = useState<SettingsPage>(start)
   return (
@@ -116,10 +116,10 @@ test('the nav has the seven pages and one Extensions entry, and no entry per ext
   for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
-test('Options… opens an extension’s sub-page, off ones too, and ‹ Extensions goes back with focus on that Options…', async () => {
+test('clicking an extension’s row opens its sub-page, off ones and ones with nothing to set too, and ‹ Extensions goes back with focus on that row', async () => {
   render('extensions')
-  expect(dialog().querySelector('[aria-label="Pins options"]')).toBeNull()
-  click(dialog().querySelector('[aria-label="Browser options"]'))
+  // A click on its short line opens it, as a click anywhere on the row does.
+  click(document.getElementById('setting-extension-browser')!.querySelector('[data-row-summary]'))
   await frames()
   expect(heading()).toBe('Browser')
   expect(activeTab()).toBe('Extensions')
@@ -128,7 +128,18 @@ test('Options… opens an extension’s sub-page, off ones too, and ‹ Extensio
   click(back)
   await frames()
   expect(heading()).toBe('Extensions')
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Browser options')
+  expect(document.activeElement?.id).toBe('extension-options-browser')
+  // The name is the row's button, and its › opens it too; Pins has nothing to set and still gets a page.
+  click(document.getElementById('setting-extension-pins')!.querySelector('[data-row-chevron]'))
+  await frames()
+  expect(heading()).toBe('Pins')
+})
+
+test('clicking an extension’s switch never opens its page', async () => {
+  render('extensions')
+  click(document.getElementById('setting-extension-browser')!.querySelector('[role="switch"]'))
+  await frames()
+  expect(heading()).toBe('Extensions')
 })
 
 test('the Extensions entry leaves a sub-page for the list', () => {

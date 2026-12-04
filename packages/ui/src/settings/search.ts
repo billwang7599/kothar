@@ -223,7 +223,8 @@ export const promptsOnly = (extension: ExtensionInfo) =>
 
 // The same test as extensions.tsx's hasPage, kept here so search doesn't import the pages.
 const hasPageOf = (extension: ExtensionInfo) =>
-  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length) && !promptsOnly(extension)
+  (!extension.alwaysOn || !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)) &&
+  !promptsOnly(extension)
 
 const fold = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ’']/g, '')
 

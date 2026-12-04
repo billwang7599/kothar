@@ -158,7 +158,7 @@ test('a built-in extension’s page reached by link goes back to the Built-in ta
   act(() => button('‹ Extensions').click())
   await frames()
   expect(selected()).toBe('Built-in')
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Git options')
+  expect(document.activeElement?.id).toBe('extension-options-git')
 })
 
 test('with no community extension, the Community tab has no count and says so inline', () => {
