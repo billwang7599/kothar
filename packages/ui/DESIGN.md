@@ -4,9 +4,16 @@ The look of the desktop app (`packages/ui`). It's the website's **specimen** loo
 a dense working tool: ink and paper, the field blue as the accent, Archivo and IBM Plex Mono, near-square corners,
 hairlines rather than soft shadows, mono capital labels, and short ease-out motion.
 
-This file holds the taste, the principles and the tokens. How views are laid out and behave (popups, rows, folds,
-toolbars, empty states) is in [PATTERNS.md](PATTERNS.md), which ends with the checklist every UI PR runs. Every token
+This file holds the taste, the principles, [what makes Kothar Kothar](#kothar-identity) and the tokens. How views are
+laid out and behave (popups, rows, folds, toolbars, empty states) is in [PATTERNS.md](PATTERNS.md), which ends with
+the checklist every UI PR runs. How every small moment moves and responds (hover, press, toggles, copy, errors,
+streaming, counts) is in [INTERACTIONS.md](INTERACTIONS.md), with a ranked backlog of what's missing. Every token
 below names the CSS variable and the file it lives in. If you change one, change the other in the same PR.
+
+**Best practice, then our own.** Where the research backs a rule, the rule follows it and links the source. Where
+the research was thin (motion timings, spacing values, Hermès, the specimen look), the doc says so and the value is
+marked *ours*. Following best practice is the floor, not the goal: the [signature ideas](#signature-ideas) are where
+Kothar is meant to go past it.
 
 ## Taste
 
@@ -49,6 +56,93 @@ others have decided what's there.
 9. **Keyboard first, mouse fine.** Every action has a key path, and controls are the same size for both.
 10. **Calm by default.** Generous space beats more rows on screen. Motion is quick and doesn't bounce, and what
     opens many times a day just appears ([Motion](#motion)).
+
+## Kothar identity
+
+Our own decisions: what Kothar looks, sounds and behaves like, whatever the references say. Each line says what's in
+the code today; **Differs** marks where the code and the decision don't match yet.
+
+### Look
+
+| Decision | What it is | In the code |
+|---|---|---|
+| **Specimen sheet, carried into a tool** | The landing page is a type-specimen sheet: a flat muted-blue field, paper and ink, numbered sections in brackets (`[01]`), thin paired column rules, an edge-to-edge wordmark ([website/DESIGN.md](../../website/DESIGN.md)). The app keeps its materials, not its layout: ink and paper surfaces, the field blue, Archivo and Plex Mono, mono capital kickers, hairlines, near-square corners, hard paper shadows | Tokens below; `label-k`, `display`, `press` in styles.css; `ELEVATION` in themes.tsx |
+| **Ink and paper** | Dark is ink (`#0e1016`) with paper text; light is paper (`#f4f3ee`) with ink text. Never pure black or white | `THEMES.default` |
+| **One blue** | The accent is the website's field blue (`#8a9dc4`) in the dark and its `--blue` (`#2563d9`) in the light. It means **"this one" or "go"**: the open tab and chat, the primary button, links, switches that are on, focus. One accent thing per view where possible, so it always points somewhere | `--accent` |
+| **Amber means "needs you"** | Approvals, questions, waiting chats, warnings, and the composer's shield when a chat may do more than a new space would. Never decoration, never the accent; the theme test keeps amber and the accent apart | `--amber`, `themes.test.tsx` |
+| **Red, green** | Red: failed, Deny, Stop. Green: done, Copied. Never used for "on" (that's the accent) | `--red`, `--green` |
+| **Hairlines, not glows** | Edges are 1 px hairlines; depth is a short, hard drop like paper on a desk; dark surfaces add a 1 px top highlight | `ELEVATION` |
+| **Near-square** | Radii 2 to 6 px. Switches and scrollbar thumbs are square too; round is kept for Send and Stop, and badges | styles.css |
+| **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
+| **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint |
+| **Themes from the Marketplace** | Replace the same 13 tokens, so every rule here holds for them | `THEME_TOKENS` |
+
+### Type
+
+| Decision | In the code |
+|---|---|
+| Archivo for everything, IBM Plex Mono for what you'd copy exactly (code, paths, ids, keys) and for kickers | `--sans`, `--mono` |
+| **13 px is the size of Kothar**: UI text and reading text (macOS Body). 10 px is the floor | `--text-ui`, `--text-body` |
+| Settings → Appearance picks the font (Default Archivo, System, Inter, Atkinson Hyperlegible, or any installed family), the size (12 to 20 in the menu, 9 to 32 typed) and the weight. Every size and weight in the app scales from those, so headings stay above body text whatever is picked. Fonts are bundled; nothing loads from the web | fonts.ts, `--text-scale`, `--weight`. **Differs:** a comment in fonts.ts still says chat text is a step larger than 13; it isn't since messages moved to 13 |
+| Capitals only through `uppercase` (screen readers read the words), and only for kickers and `display` titles | `label-k`, `display` |
+| Words never break in the middle. Names wrap between words and keep their width; the grey text beside them gives way first ([Never a collapsed column](#never-a-collapsed-column)) | `scripts/check-squeeze.mjs` |
+
+### Voice
+
+How Kothar talks, in buttons, hints, errors and agent reports.
+
+- **Plain words.** Say what happened to the user's things, as a person would: "Couldn't copy", "Saved", "Needs
+  sign-in". No internal names: not "mod", not engine ids (`claude-code`), not branch, worktree or PR jargon in views
+  meant for everyone. Developer detail is one step away (Actions, a `Hint`), never in the way.
+- **Short.** A hint is one line. A question is one line with short answers. An empty state is one sentence and one
+  action.
+- **Sentence case** everywhere, buttons included. No exclamation marks, no "Oops".
+- **Say what to do next.** An error names the fix ("Failed: Fix in Settings"). Never an exception message on screen.
+- **Neutral, not alarming.** A refused request is "Denied", not "Failure"; stopping is "Stopped", not "Killed".
+- **Agents report the same way:** a few plain bullets about what changed for the user; codenames and numbers stay in
+  the details.
+
+### Things only Kothar has
+
+| Thing | What it is, as the user sees it | Design rule |
+|---|---|---|
+| **Spaces** | A named chat with its own folders and instructions; the sidebar's main list | Rows show the name only; status by exception (a dot only when it isn't ordinary) |
+| **Home** | The personal assistant, pinned at the top of the sidebar, which sees every space and makes new ones | Always first; never shows files or folders |
+| **Launchers** | Inbox, Artifacts, Research and Notes: labelled rows just under Home, each opening its popup | Same row as spaces; a count only above zero; the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
+| **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, Stop and a round Send. Extras fold into one ⋯ when narrow | Typing never adds, removes or renames a button; Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)) |
+| **Memory tree** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory Tree view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
+| **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
+| **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
+| **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
+| **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
+| **≈tokens** | Wherever something adds to what the agent reads, its cost shows as `≈1.2k` | Quiet, right-aligned, `tabular-nums` |
+
+## Signature ideas
+
+Best practice keeps Kothar from being bad. These are meant to make it **memorable**: small, deliberate touches that
+no reference app gave us. Each is *ours*, untested with users, and has an entry in
+[INTERACTIONS.md](INTERACTIONS.md) with timings.
+
+1. **One ink highlight per list.** Hover, keys and the Actions list all move the same soft wash, and it glides from
+   item to item instead of blinking. It appears in place the first time and only glides once it's showing, so it
+   never feels like it's chasing you. ([01](INTERACTIONS.md#01-hover-glides-between-items),
+   [05](INTERACTIONS.md#05-keyboard-focus-moves))
+2. **Paper, not plastic.** Things that arrive (cards, toasts, plans) rise 6 px and land with a hard, short shadow,
+   like a sheet set on a desk. Nothing scales up from a point, nothing bounces.
+3. **Errors settle, they don't shake.** Kothar is stoic: a problem slides quietly into place under what failed. The
+   only nudge is for a key press that can't do anything, so you know it landed.
+   ([11](INTERACTIONS.md#11-errors-settle-into-place))
+4. **Keys teach themselves.** When you click something that has a shortcut, its key cap lights for a moment. No tour,
+   no tips popup. ([25](INTERACTIONS.md#25-keys-light-up))
+5. **Amber asks once.** A chat that starts waiting for you pulses once and then holds still. It's noticed, not
+   nagging. ([23](INTERACTIONS.md#23-status-dots))
+6. **Nothing moves under your pointer.** When something appears, the thing you're about to click stays where it is
+   (Stop arrives to Send's left; folds open below their header).
+7. **Still when you're away.** Every loop pauses while the window isn't in front, and running chats cost nearly no
+   CPU in the background. Calm is also a battery.
+8. **Specimen moments.** The one place the landing page's layout shows through: first run, empty states and the
+   About page use the bracketed kickers (`[01] Pick a folder`) and thin rules, so the app and the site feel like
+   one object. Never inside dense working views.
 
 ## Colour
 
@@ -369,15 +463,23 @@ The maintainer's screenshot of 2026-12-04: a research report open in the Artifac
 [WWDC23](https://developer.apple.com/videos/play/wwdc2023/10158/)) and that Raycast has no open or close animation,
 but no measured timings for Raycast, Spotlight or Hermès. The numbers below are **our own choices**, picked to
 feel quick and calm, not copied from anyone. Motion's spring takes Apple's two numbers directly (`visualDuration`
-and `bounce`), so no conversion is needed.
+and `bounce`), so no conversion is needed. The full set of motion tokens (`--instant` to `--slow`, `SPRING.glide`,
+`.base`, `.layout`) and one entry per interaction are in [INTERACTIONS.md](INTERACTIONS.md).
+
+**Revised (2026-12-04): hover glides.** The first version of this section kept hover per row ("never a sliding
+shared highlight"). The maintainer asked for the opposite: a hover highlight that glides between items in lists,
+sidebars, menus and tabs instead of blinking. The rule now: one wash per list that appears in place and glides only
+from one item to the next ([INTERACTIONS.md → 01](INTERACTIONS.md#01-hover-glides-between-items)). The per-row trail
+below stays as the fallback for anything not yet moved to the shared highlight.
 
 | What moves | Decision | Today |
 |---|---|---|
 | Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
 | Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale | `MOTION.menu`: 150 ms rise of 4 px |
 | Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
-| Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with the default spring (Motion `layoutId`) | Jumps |
-| Hover | Unchanged: the wash is on at once and fades out over 150 ms, per row, never a sliding shared highlight | Same |
+| Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with a spring without bounce | Actions list glides; ⌘O and others jump |
+| Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | Actions list glides; elsewhere per row, on at once, off over 150 ms |
+| The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
 | Nothing | Bounces, overshoots or loops for decoration | Same |
@@ -395,13 +497,16 @@ Reduced motion turns every row above into an instant change. Everything not list
 
 - **Buttons** (`press` utility): on hover a main button lifts 1 px with a hard 1 px line under it, like a key; on
   press it drops back and shrinks to 98%.
+- **Known gaps** (from the [audit](INTERACTIONS.md#audit-and-backlog)): menus and tooltips still rise 4 px on open;
+  Stop's "stopping" blink is a smooth loop, not stepped; chat images' loading placeholder uses `animate-pulse`, which
+  does nothing here because styles.css clears Tailwind's built-in animations.
 - **Tooltip to tooltip:** once a tooltip shows, the next trigger's opens at once (the Provider's skip delay) and its
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
   never blinks. A closing tooltip leaves a ghost (a copy hidden from screen readers) for 120 ms to bridge the gap
   between triggers; a click or key closes with no ghost. Only the first tooltip waits for the open delay.
 - **Hover washes trail:** a button, link, menu item, tab or anything with a `hover:` class lights at once under the
   pointer and fades out over 150 ms (zero-specificity base rules, so an element's own `transition-*` utility wins).
-  No sliding shared highlight: the hovered row's half wash stays per row.
+  This is the fallback; lists move to the shared gliding highlight as they're touched (see above).
 - **Reduced motion:** `MotionConfig reducedMotion="user"` in `main.tsx` stops Motion's animations and the tooltip
   glide and ghost (tooltips swap at once); hover washes switch with no fade; `press` drops its lift and scale; shimmer
   and indeterminate bars only run under `prefers-reduced-motion: no-preference`.

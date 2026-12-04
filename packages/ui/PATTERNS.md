@@ -258,7 +258,8 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] Every action reachable by keyboard; focus visible; Escape closes.
 - [ ] Light and dark, before and after shots, at 1400 and 450 px.
 - [ ] Motion follows [the decisions](DESIGN.md#motion): spring without bounce, nothing animates on things opened
-      many times a day, reduced motion checked.
+      many times a day, reduced motion checked. Anything that moves has its entry in
+      [INTERACTIONS.md](INTERACTIONS.md) and passes [its checklist](INTERACTIONS.md#checklist-for-anything-that-moves).
 - [ ] Text sizes only from the [type scale](DESIGN.md#type-scale), three per view at most plus a title; no
       `text-[…px]`.
 - [ ] No weight above 700 in content; 800 only in a one-line `display` title.
