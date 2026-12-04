@@ -44,6 +44,7 @@ import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerReque
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
 import { ANCHORS, settingAnchor } from './settings/search.ts'
+import { openLimitReset } from './usage-limits.ts'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
@@ -66,11 +67,12 @@ const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
 /**
  * The chat's latest failed turn, and what its error offers: Try again while canRetry (one click: it hides until the
- * turn has run again), Switch account when the engine has more than one.
+ * turn has run again), Switch account when the engine has more than one, Use a reset where its maker offers them.
  */
 function useFailedTurn(
   chat: ChatView,
   accounts: EngineAccounts | undefined,
+  limitResets: EngineInfo['limitResets'],
   canRetry: boolean,
   send: (m: ClientMessage) => void,
   openSettings: (page?: SettingsPage) => void,
@@ -97,8 +99,9 @@ function useFailedTurn(
       ...(resetsAt && { resetsAt }),
       ...(canRetry && sentFor !== end && { retry }),
       ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
+      ...(limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
     }
-  }, [end, resetsAt, canRetry, sentFor, several, limited, chat.id, chat.engine, send, openSettings])
+  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -824,7 +827,7 @@ export function Chat(props: ChatProps) {
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
-  const failed = useFailedTurn(chat, accounts, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
+  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
   // The transcript's rows are memoized (transcript-items.tsx, sameRow), so what they're given stays the same object
   // until it changes: chat names and which chats exist (not every streamed chunk), and a panel opener that's always
   // this render's.

@@ -288,6 +288,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     kotharMcp: true,
     steering: true,
     limits: true,
+    limitResets: { url: 'https://claude.ai/settings/usage', name: 'Claude' },
     tools: CLAUDE_TOOLS,
 
     // Its history, MCP servers (its own ~/.claude.json, with each project's, and Claude Desktop's), skills folder and
