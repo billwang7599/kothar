@@ -9,17 +9,10 @@ Rules marked **Proposed** change how something works today and wait for the main
 
 ## Spacing and density
 
-The spacing unit is 1 px (`--spacing` in styles.css), so `gap-8` is 8 px.
+The spacing scale, padding per container, and when to be calm or dense are in
+[DESIGN.md → Whitespace](DESIGN.md#whitespace). In short: a 4 px grid (2 and 6 only inside a control), 16 inside a
+pane, 20 between sections, 12 at most inside one.
 
-| Step | Use |
-|---|---|
-| 2, 4 | Inside a control: icon to label, badge padding |
-| 6, 8 | Between controls in a row; row padding |
-| 12, 16 | Between rows' groups; a panel's inner margin |
-| 24 | Between sections |
-| 32, 48 | Around a page title; an empty state's breathing room |
-
-- Stay on the scale. Odd values (3, 5, 7, 13, 15) are off it; round them in any PR that touches them.
 - One list row is 28 px tall with one line (`h-28` in sidebar-nav.tsx); a row with a subtitle grows, never shrinks
   its text.
 - Prefer space to lines. A hairline separates sections only when space alone doesn't (side panel tabs, Settings
@@ -235,6 +228,8 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 - Names still wrap, never cut: the chat header's space name included.
 - Shortcuts shown inline in sidebar rows hide under 900 px; they stay in tooltips and the ⌘K panel.
 - Two side-by-side columns stack before either gets narrower than 280 px.
+- A pane's padding steps from 16 to 12 under 360 px and never lower; text never touches an edge
+  ([Narrow widths](DESIGN.md#narrow-widths)). Sizes don't shrink.
 
 ## Checklist for UI PRs
 
@@ -250,12 +245,18 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] Shared pieces used: `Button`, `Switch`, `Select`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
       `PopupFrame`. No new one-off control where one exists.
 - [ ] Toggle rows: row opens, only the switch toggles.
-- [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 24, 32, 48).
+- [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 20, 32, 48); 20 between sections; pane padding 16, never under 12
+      ([Whitespace](DESIGN.md#whitespace)).
+- [ ] Grouped by space first; no hairline or box where space already groups, no box in a box.
 - [ ] Every action reachable by keyboard; focus visible; Escape closes.
 - [ ] Light and dark, before and after shots, at 1400 and 450 px.
 - [ ] Motion follows [the decisions](DESIGN.md#motion): spring without bounce, nothing animates on things opened
       many times a day, reduced motion checked.
-- [ ] Text sizes only 13, 12, 11 or 10 px ([Type](DESIGN.md#type)).
+- [ ] Text sizes only from the [type scale](DESIGN.md#type-scale), three per view at most plus a title; no
+      `text-[…px]`.
+- [ ] No weight above 700 in content; 800 only in a one-line `display` title.
+- [ ] Mono only for code, paths, ids, commands, keys and `label-k`; changing numbers use `tabular-nums`.
+- [ ] Rendered Markdown follows [Documents and Markdown in panes](DESIGN.md#documents-and-markdown-in-panes).
 - [ ] No new `useEffect` or `useLayoutEffect` ([Effects](DESIGN.md#effects)).
 
 ## Why
