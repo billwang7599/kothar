@@ -1,7 +1,7 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { isNode, keyOf, parseKey, pendingCount, rollingMap, treeMap, treeOutline } from './map.ts'
-import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, STATS_HINT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, RECENT_LABEL, STATS_HINT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -194,8 +194,13 @@ describe('the panels', () => {
     const { tab, chat: c, context } = setup('tree', chat(200))
     const view = (await tab.render(c, context)) as Extract<ExtensionView, { type: 'stack' }>
     expect(view.children.filter((v) => v.type === 'heading').map((v) => (v as { text: string }).text)).toEqual([GROUP_EVERY.text, GROUP_HISTORY.text])
-    const recent = view.children.find((v) => v.type === 'text' && /^Latest /.test((v as { text: string }).text)) as { text: string }
-    expect(recent.text).toMatch(/^Latest \d+ messages? in full, [\d,]+ older ones? as summaries or one line each$/)
+    // How many of the latest go in full is a row of its own (label, count), with the older ones in its tooltip.
+    const recent = view.children.find((v) => v.type === 'row' && json(v).includes(RECENT_LABEL)) as Extract<ExtensionView, { type: 'row' }>
+    const [label, count] = recent.children as { text: string; hint?: string }[]
+    expect(label!.text).toBe(RECENT_LABEL)
+    expect(count!.text).toMatch(/^[\d,]+ in full$/)
+    expect(count!.hint).toMatch(/^The latest [\d,]+ messages of this chat go to the next session word for word; the [\d,]+ older ones go as summaries or one line each\.$/)
+    expect(label!.hint).toBe(count!.hint)
     // The strip and the parts list are under In the full history.
     const history = view.children.slice(view.children.findIndex((v) => v.type === 'heading' && (v as { text: string }).text === GROUP_HISTORY.text))
     expect(json(history)).toContain('How the messages are sent')
@@ -214,7 +219,7 @@ describe('the panels', () => {
     expect(groups.children.at(-1)!.type).toBe('empty')
     const short = setup('rolling', chat(3, 100))
     expect(json(await short.tab.render(short.chat, short.context))).toContain('fits in full')
-    expect(json(await short.tab.render(short.chat, short.context))).toContain('All 3 messages in full')
+    expect(json(await short.tab.render(short.chat, short.context))).toContain('All 3 in full')
     expect(json(await short.map.render(short.chat, short.context))).toContain('fits in full')
   })
 
