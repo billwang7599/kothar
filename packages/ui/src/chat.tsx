@@ -48,6 +48,7 @@ import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { Composer, lostText } from './chat/composer.tsx'
 import { ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
+import { glide, glideFrom } from './chat/glide.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
@@ -285,6 +286,25 @@ export function Chat(props: ChatProps) {
   const following = useRef(true)
   // True during a jump to the bottom, so the smooth scroll's own steps don't count as scrolling up.
   const jumping = useRef(false)
+  // The ↓ button's glide to the bottom while it runs (chat/glide.ts): its cancel. Following waits until it lands.
+  const gliding = useRef<(() => void) | null>(null)
+  /**
+   * While gliding, the layout changed (a window let go of, rows in or out above): if that left the view far from the
+   * bottom, it goes back to a screen above it before this frame is drawn, not a frame of empty space later.
+   */
+  const glideNear = () => {
+    const list = listRef.current
+    if (!list) return
+    const top = glideFrom(list.scrollTop, list.scrollHeight - list.clientHeight, list.clientHeight)
+    if (top === list.scrollTop) return
+    list.scrollTop = top
+    lastTop.current = list.scrollTop
+  }
+  /** Stops the glide where it is: the user took over. */
+  const stopGlide = () => {
+    gliding.current?.()
+    gliding.current = null
+  }
   // Your latest message, held near the top while its reply grows under it: users counts the messages before it
   // (node is found once it shows), to is its scroll spot, landed is set once the scroll there ends, and held stays
   // true until you scroll.
@@ -402,7 +422,8 @@ export function Chat(props: ChatProps) {
   const follow = () => {
     keepRoom()
     showCard()
-    if (following.current) toBottom()
+    if (gliding.current) glideNear()
+    else if (following.current) toBottom()
     measure()
     keepWindowSoon(true)
   }
@@ -418,11 +439,12 @@ export function Chat(props: ChatProps) {
     if (atBottom) jumping.current = false
     const held = pin.current
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1) held.landed = true
-    if (!jumping.current && !held?.held) following.current = atBottom && !wentUp
+    if (!jumping.current && !held?.held && !gliding.current) following.current = atBottom && !wentUp
     measure()
     keepWindowSoon(false)
   }
   const userScrolls = (deltaY = 0) => {
+    stopGlide()
     jumping.current = false
     if (pin.current) pin.current.held = false
     // A wheel or trackpad step up lets go at once, before output arriving ahead of its scroll event pulls it back.
@@ -507,7 +529,8 @@ export function Chat(props: ChatProps) {
       rowGap: parseFloat(getComputedStyle(content).rowGap) || 0,
       ...(aboveEl && { above: { top: topIn(list, aboveEl), px: abovePx, from: aboveFrom } }),
       ...(gapEl && { gap: { top: topIn(list, gapEl), px: gapPx } }),
-      following: following.current,
+      // A glide is on its way to the bottom: as good as following, so nothing is loaded for the places it passes.
+      following: following.current || !!gliding.current,
       asked: { ...(askedBefore !== undefined && { before: askedBefore }), ...(askedAfter !== undefined && { after: askedAfter }) },
       ...(windowPart && windowEnd !== undefined && { window: { from: windowPart.from, to: windowEnd } }),
       tailFrom: from,
@@ -621,6 +644,8 @@ export function Chat(props: ChatProps) {
     const rows = new MutationObserver(() => latest.current.follow())
     rows.observe(content, { childList: true })
     return () => {
+      gliding.current?.()
+      gliding.current = null
       resized.disconnect()
       rows.disconnect()
       listRef.current = null
@@ -850,6 +875,8 @@ export function Chat(props: ChatProps) {
           onWheel={(event) => userScrolls(event.deltaY)}
           onTouchStart={() => userScrolls()}
           onKeyDown={() => userScrolls()}
+          // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide.
+          onPointerDown={stopGlide}
         >
           <div
             className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
@@ -930,12 +957,39 @@ export function Chat(props: ChatProps) {
                     data-asking={asking || undefined}
                     onClick={() => {
                       const list = listRef.current
+                      // Already on its way: a second click changes nothing.
+                      if (gliding.current || !list) return
                       if (pin.current) pin.current.held = false
-                      following.current = true
-                      jumping.current = true
-                      // Far back in a window: let go of it and go straight to the latest part, not through what's between.
-                      if (windowPart && windowEnd !== undefined && props.unload) return props.unload(chat.id, windowPart.from, windowEnd)
-                      list?.scrollTo({ top: list.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
+                      // Far back in a window: let go of it and go to the latest part, not through what's between.
+                      const far = !!(windowPart && windowEnd !== undefined && props.unload)
+                      if (far) props.unload!(chat.id, windowPart!.from, windowEnd!)
+                      if (reduceMotion) {
+                        following.current = true
+                        jumping.current = true
+                        if (!far) toBottom()
+                        return
+                      }
+                      // Glides down, speeding up then settling (chat/glide.ts); from a screen above the bottom when
+                      // it's far. Following, which would snap there at once, takes over when it lands.
+                      following.current = false
+                      gliding.current = glide(
+                        {
+                          top: () => list.scrollTop,
+                          setTop: (px) => {
+                            list.scrollTop = px
+                            lastTop.current = list.scrollTop
+                          },
+                          bottom: () => list.scrollHeight - list.clientHeight,
+                          height: () => list.clientHeight,
+                          ...(far && { ready: () => !contentRef.current?.querySelector('[data-gone="gap"]') }),
+                        },
+                        () => {
+                          gliding.current = null
+                          following.current = true
+                          toBottom()
+                          measure()
+                        },
+                      )
                     }}
                     {...MOTION.pop}
                   >

@@ -337,20 +337,47 @@ test('the down button turns amber while a permission request waits below', async
   expect(asking.className).toContain('text-amber')
 })
 
-test('the down button smooth-scrolls to the bottom, hides there and follows output again', async () => {
+test('the down button glides to the bottom, hides there and follows output again', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
   await layoutChanged()
   scrollTo(0)
   await grow(JUMP_BELOW_PX * 3)
   act(() => jumpButton()!.click())
-  expect(list().scrollTo).toHaveBeenCalledWith({ top: page.scrollHeight, behavior: 'smooth' })
-  scrollTo(400)
-  scrollTo(bottom())
+  // A second click on its way changes nothing.
+  act(() => jumpButton()?.click())
+  const seen: number[] = []
+  await vi.waitFor(
+    () => {
+      seen.push(list().scrollTop)
+      expect(list().scrollTop).toBe(bottom())
+    },
+    { timeout: 2000, interval: 10 },
+  )
+  // It went through the places between, not straight there, and never back up.
+  expect(seen.some((top) => top > 0 && top < bottom())).toBe(true)
+  expect(seen.every((top, i) => i === 0 || top >= seen[i - 1]!)).toBe(true)
+  expect(list().scrollTo).not.toHaveBeenCalled()
   await vi.waitFor(() => expect(jumpButton()).toBeNull())
   page.scrollHeight += 800
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
   await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
+})
+
+test('a wheel during the down button\'s glide stops it where it is, and output no longer pulls the view down', async () => {
+  render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
+  scrollTo(0)
+  await grow(JUMP_BELOW_PX * 3)
+  act(() => jumpButton()!.click())
+  await vi.waitFor(() => expect(list().scrollTop).toBeGreaterThan(0), { interval: 5 })
+  act(() => list().dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -40 })))
+  const at = list().scrollTop
+  expect(at).toBeLessThan(bottom())
+  await new Promise((done) => setTimeout(done, 600))
+  expect(list().scrollTop).toBe(at)
+  await grow(300)
+  expect(list().scrollTop).toBe(at)
 })
 
 test('sending scrolls your message to the top once, and it stays there while the reply grows under it', async () => {
