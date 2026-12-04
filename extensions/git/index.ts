@@ -32,8 +32,9 @@ import { parseNumstat, type FileChange } from './numstat.ts'
 import { mayChangeRefs, rareKeyOf, refsSignature, type RareCache, type RareReads } from './rare-reads.ts'
 import { backToMain, branchActions, deleteBranch, tryIt } from './branch-actions.ts'
 import { belowOf, createBranchReads } from './branch-reads.ts'
+import { createPrLists, needALook, prBadge, prLine, type BranchPr } from './gh-extras.ts'
 import { branchesView, branchMain, branchSide, groupsOf, STACKS, type BranchGroup } from './stack-view.ts'
-import { cachedStacks, type RepoStacks, type StackCache } from './stacks.ts'
+import { cachedStacks, type Branch, type RepoStacks, type StackCache } from './stacks.ts'
 import { attributeKinds, DIFF_CONTEXT, fingerprints, generatedKind, loadViewed, saveViewed, staleTicks, viewKey } from './less-noise.ts'
 import {
   anchorOf,
@@ -748,7 +749,19 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   // The tab's Branches part: each git folder of the space once, read from the space's own copy of it. A subagent's tab
   // shows only its own copy, so it has none. Branches git can't read are left out, not shown as an error: the
   // checkout's card above already says what's wrong.
-  const branchesFor = async (host: ExtensionHost, states: RepoState[]): Promise<ExtensionView[]> => {
+  // Per repo, its open pull requests from gh, an optional extra read in the background (gh-extras.ts).
+  const prLists = createPrLists(checksOf, now, PR_TTL_MS)
+  // When gh answers with something new, the chat's tab and pop-out draw again; the tab from the state it showed.
+  const prsFor = (host: ExtensionHost, chatId: string, repo: string) =>
+    prLists.prsOf(host.run, repo, () => {
+      if (!host.chat(chatId)) return
+      reuse.add(keyOf(chatId, PANEL))
+      host.refresh(chatId)
+    })
+  // A branch's name in words: its pull request's title when gh found one, else its newest commit's.
+  const titleWith = (prs: Map<string, BranchPr> | undefined) => (b: Branch) => prs?.get(b.name)?.title || b.subject || b.name
+
+  const branchesFor = async (host: ExtensionHost, chatId: string, states: RepoState[]): Promise<ExtensionView[]> => {
     const own = new Map<string, RepoState>()
     for (const s of states) if (!s.target.stands && !s.error && !own.has(s.target.folder)) own.set(s.target.folder, s)
     // A lone branch checked out in a folder that has a card above (the space's or a subagent's) isn't listed twice.
@@ -757,12 +770,17 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     const parts = await Promise.all(
       [...own.values()].map((s) =>
         cachedStacks(host.run, s.target.path, stackCache).then(
-          (stacks) =>
-            branchesView(stacks, {
+          (stacks) => {
+            // gh only for a repo that has branches to show.
+            const prs = groupsOf(stacks, hidden).length ? prsFor(host, chatId, s.target.path) : undefined
+            return branchesView(stacks, {
               hidden,
+              title: titleWith(prs),
+              badges: (group) => needALook(group, prs),
               ...(several && { repo: basename(s.target.folder) }),
               open: (group) => ({ action: { name: 'stack', value: { repo: s.target.path, group: group.key } }, popup: STACKS }),
-            }),
+            })
+          },
           () => [],
         ),
       ),
@@ -816,11 +834,21 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       file && below
         ? await branchReads.diff(host.run, open.repo, below, branch.tip, file.path, file.from).catch((error: unknown) => ({ error: errorText(String((error as Error)?.message ?? error), open.repo) }))
         : undefined
+    const prs = prsFor(host, chat.id, open.repo)
+    const title = titleWith(prs)
     return {
       type: 'split',
       open: picked,
-      side: branchSide(group, branch.name, !!open.opened),
+      side: branchSide(group, branch.name, !!open.opened, {
+        title,
+        badges: (b) => {
+          const pr = prs?.get(b.name)
+          return pr ? [prBadge(pr)] : []
+        },
+      }),
       main: branchMain(branch, stacks, reads, {
+        title: title(branch),
+        extras: prLine(branch, prs),
         ...(file && { file: file.path }),
         ...(diff !== undefined && { diff }),
         actions: branchActions(branch, stacks, open.repo, spaceBusy(host, chat.id)),
@@ -1053,6 +1081,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       forgetPath(target.path)
       forgetRare(target.path)
       stackCache.delete(target.path)
+      prLists.forget(target.path)
     }
   }
   const forgetRare = (path: string) => {
@@ -1609,7 +1638,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           const card = (s: RepoState) => checkoutSection(s, { comments, checks: checks.get(s.target.path) })
           const mine = states.filter((s) => !s.target.stands)
           const theirs = states.filter((s) => s.target.stands)
-          const branches = mine.length ? await branchesFor(host, states) : []
+          const branches = mine.length ? await branchesFor(host, chat.id, states) : []
           const copies: ExtensionView[] = theirs.length && mine.length ? [{ type: 'heading', text: 'Subagents’ copies' }] : []
           return {
             type: 'stack',
