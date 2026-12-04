@@ -131,18 +131,34 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
 
   useEffect(() => {
     if (!enabled) return
+    // Whether the button was last shown, so scrolling with nothing selected costs nothing: reading the selection makes
+    // the browser lay the page out there and then, and a streaming reply has changed it since the last frame.
+    let showing = false
+    const show = (now: ReturnType<typeof selectedIn>) => {
+      showing = !!now
+      setFound(now)
+    }
     const look = () => {
-      if (pressing.current) return setFound(undefined)
+      if (pressing.current) return show(undefined)
       const now = selectedIn(within.current)
       if (!now) dismissed.current = undefined
-      setFound(now && dismissed.current !== now.text ? now : undefined)
+      show(now && dismissed.current !== now.text ? now : undefined)
+    }
+    // Scrolling the transcript moves the selection: the button follows it, once a frame, and only while it shows.
+    let frame = 0
+    const scrolled = () => {
+      if (!showing || frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        look()
+      })
     }
     // While the mouse drags a selection out, the button waits for the mouse to come up.
     const down = (e: MouseEvent) => {
       if (button.current?.contains(e.target as Node)) return
       pressing.current = true
       dismissed.current = undefined
-      setFound(undefined)
+      show(undefined)
     }
     const up = () => {
       pressing.current = false
@@ -154,22 +170,23 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
       const now = selectedIn(within.current)
       if (!now) return
       dismissed.current = now.text
-      setFound(undefined)
+      show(undefined)
     }
     document.addEventListener('selectionchange', look)
     document.addEventListener('mousedown', down, true)
     document.addEventListener('mouseup', up, true)
     document.addEventListener('keydown', key)
-    // Scrolling the transcript or resizing the window moves the selection: the button follows it.
-    document.addEventListener('scroll', look, true)
+    document.addEventListener('scroll', scrolled, true)
+    // Resizing the window moves the selection too.
     window.addEventListener('resize', look)
     return () => {
       document.removeEventListener('selectionchange', look)
       document.removeEventListener('mousedown', down, true)
       document.removeEventListener('mouseup', up, true)
       document.removeEventListener('keydown', key)
-      document.removeEventListener('scroll', look, true)
+      document.removeEventListener('scroll', scrolled, true)
       window.removeEventListener('resize', look)
+      cancelAnimationFrame(frame)
     }
   }, [within, enabled])
 
