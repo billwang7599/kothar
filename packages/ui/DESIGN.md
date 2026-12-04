@@ -562,7 +562,7 @@ or text, so a labelled button, switch, badge or menu item never echoes its name 
 name. A switch beside a row's or section's name shows only a hint of its own. A form field's `hint` is the exception:
 it's a line under the field. A summary card's hint sits on its title alone, for a name the title shortens (a subagent's
 whole name), never over the card. What a hint used to explain at length goes on screen as a short muted line instead:
-Learned's and Pinned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
+Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
 
 ## Effects

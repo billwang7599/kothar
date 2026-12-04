@@ -169,11 +169,7 @@ The tab is one list, grouped by how far each item reaches. Every message gets th
      a switch to leave it out; edit it in the folder. A file that links to, or is a copy of, one above it says **same
      as** and is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
   3. Its **files**. Text files are pasted in full; other files go by path.
-  4. **Pinned**, the messages you pin (the pin beside a message's **Copy**), each by number with **Unpin**. Every
-     message gets them right after the space's own `AGENTS.md`, so your instructions come first, and so do the
-     space's subagents. The rules the agent noted itself (Learned) are sent too, but they're listed and counted in the
-     **Memory Tree** tab, not here; see [Pinned](/docs/memory/#pinned).
-  5. The **work folder** and the **install command** for subagents' own copies.
+  4. The **work folder** and the **install command** for subagents' own copies.
 
 Click a group's name to fold it; it stays folded. Hover a group's name to see what it reaches. A card from elsewhere
 says where its item comes from (**This subagent** in a subagent, or **From** the space above it), even while the card
@@ -182,8 +178,8 @@ the header to fold or unfold it. Cards from above are drawn flat. You can turn a
 from the next message.
 
 Token counts are hidden unless you turn on **Show token counts**, in **Settings → Appearance → Token counts** or the
-Context tab's **⋯** menu (one setting, kept in both places). It covers extensions' counts too, such as Pinned's and
-Learned's, and takes effect at once. Then every card shows roughly how many tokens it adds to
+Context tab's **⋯** menu (one setting, kept in both places). It covers extensions' counts too, such as Learned's, and
+takes effect at once. Then every card shows roughly how many tokens it adds to
 each message (≈, about 4 characters a token): a folder counts its instruction files that are on, and each file row
 shows its own. Nothing is counted twice: a group's header adds up its items only when two or more of them have a
 count. The top of the tab has the total every

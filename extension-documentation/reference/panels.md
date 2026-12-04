@@ -60,7 +60,7 @@ A `ExtensionPanel` has:
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
 | `onOpen(chat, context)` | Optional, popups and docks. The user opened the panel from its launcher or its keys: start where a fresh look starts, such as the list, rather than the item open last. Called before it draws; a throw shows as an error and the panel still draws. It isn't called when your extension opens the panel ([`host.showPanel`](host.md)), nor for a button's, a row's or a note's popup, whose action came first and picked what it shows. See [Opening fresh](#opening-fresh). |
-| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'context'`: a section of the **Context** tab, right after `AGENTS.md`, for something every session of the chat gets, such as pinned rules (see [A Context section](#a-context-section)). Or `'header'`: an icon-only button in the chat's header that opens the panel in a small popover under it (see [A header button](#a-header-button)). Whichever, it draws for the chat that's open, as a tab does. |
+| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'context'`: a section of the **Context** tab, right after `AGENTS.md`, for something every session of the chat gets, such as house rules (see [A Context section](#a-context-section)). Or `'header'`: an icon-only button in the chat's header that opens the panel in a small popover under it (see [A header button](#a-header-button)). Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
 | `launcher` | Optional. `true` gives a popup or a tab-less dock a launcher in the left sidebar, right below **Home** (a named row, or an icon if the user picked **Icons**), that opens it. (A tab already has one.) In the Icons style the user can drag it along the row or onto the right sidebar's. |
@@ -627,17 +627,16 @@ const steps: ExtensionView = {
 
 `placement: 'context'` puts a panel inside the **Context** tab instead of beside it: a section in its **This
 chat** group, after **You** and **This space**. Use it for something that goes into every session of the chat, the way
-`AGENTS.md` does, so the user sees and changes it where they see the rest of what agents get. The built-in Memory Tree
-draws **Pinned** and **Learned** this way.
+`AGENTS.md` does, such as a short list of house rules, so the user sees and changes it where they see the rest of
+what agents get. (The built-in Memory Tree's **Learned** has its own tab instead.)
 
 It has no icon, tab, launcher or keys of its own (`icon`, `shortcut` and `launcher` are ignored); it draws whenever
 the Context tab shows, and redraws as a tab does. Return a `section` view, so it gets a heading and can fold. Putting
-text into the sessions is a separate job: the panel only shows it ([`instructions`](agents.md), or a memory's
-`pinned`). [`host.showPanel(chatId, id)`](host.md) shows the Context tab.
+text into the sessions is a separate job: the panel only shows it ([`contextInstructions`](agents.md#context-instructions)). [`host.showPanel(chatId, id)`](host.md) shows the Context tab.
 
 The Context tab's items open in place, so a row you click there should too: put its controls right under the clicked
 row, not after the whole list, where they land out of sight. Cut the list in two at that row (one `list` up to and
-including it, the controls, then a `list` of the rest); Pinned does this for a picked rule.
+including it, the controls, then a `list` of the rest), as Learned does for a picked rule.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

@@ -11,7 +11,7 @@ turn is hidden.
 Under each of your messages, a folded **What was sent** row holds everything the session got, each part labelled by
 who it's from:
 
-- **Instructions:** Kothar's own rules, each extension's prompts, your `AGENTS.md` files, Pinned and the chat's memory.
+- **Instructions:** Kothar's own rules, each extension's prompts, your `AGENTS.md` files and the chat's memory.
 - **Message:** what the engine got as the turn's prompt.
 - **Tools, how it ran, and what Kothar can't see,** such as the engine's own prompt.
 
