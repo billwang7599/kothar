@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Context tab's groups by reach: You (every chat), This space, This chat; each folds and shows its ≈tokens.
+// The Context tab's groups by reach: You (every chat) and This space (Pinned included); each folds and shows its ≈tokens.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -17,6 +17,8 @@ let root: Root
 let container: HTMLElement
 beforeEach(() => {
   localStorage.clear()
+  // No count for c1 yet: an earlier test's stays in tool-cost.tsx's store otherwise.
+  receiveToolCost({ type: 'toolCost', for: 'c1', cost: { tokens: 0, sections: [], declared: {} } })
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -69,22 +71,24 @@ const cardNames = (id: string) => [...group(id)!.querySelectorAll('button[aria-e
 
 test('groups the items by reach, and names the two AGENTS.md cards for who they reach', () => {
   show(ui)
-  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['you', 'space', 'chat'])
+  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['you', 'space'])
   // What a group reaches is its header's hint, not a suffix beside its name.
   expect(group('you')!.querySelector('button[aria-expanded]')!.textContent).toBe('You')
   expect(cardNames('you')).toEqual([ABOUT_YOU, '~/.claude/CLAUDE.md'])
   expect(cardNames('space')[0]).toBe(SPACE_INSTRUCTIONS)
   expect(group('space')!.querySelector('section[aria-label="Folders"]')).not.toBeNull()
   expect(group('space')!.querySelector('section[aria-label="Files"]')).not.toBeNull()
-  expect(group('chat')!.querySelector('[role="region"][aria-label="Pinned"]')).not.toBeNull()
+  // Pinned sits in This space, after its files.
+  const pinned = group('space')!.querySelector('[role="region"][aria-label="Pinned"]')!
+  expect(pinned).not.toBeNull()
+  expect(group('space')!.querySelector('section[aria-label="Files"]')!.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-test('each group shows what its items that are on add, and This chat what Pinned adds', () => {
+test('each group shows what its items that are on add, and This space adds what Pinned adds', () => {
   show(ui)
   expect(total('you')).toBe('≈500')
   // The space's AGENTS.md and the folder; the file is off.
   expect(total('space')).toBe('≈450')
-  expect(total('chat')).toBeUndefined()
   act(() =>
     receiveToolCost({
       type: 'toolCost',
@@ -92,16 +96,17 @@ test('each group shows what its items that are on add, and This chat what Pinned
       cost: {
         chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
         tokens: 8000,
-        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 1200, items: [{ name: 'Memory Tree: pinned', tokens: 250, pinned: true }, { name: 'Showing files', tokens: 90 }] }],
+        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 1200, items: [{ name: 'Memory Tree: pinned', tokens: 250, pinned: true }, { name: 'Memory Tree: learned', tokens: 120, learned: true }, { name: 'Showing files', tokens: 90 }] }],
         declared: {},
       },
     }),
   )
-  expect(total('chat')).toBe('≈250')
+  // 450 and Pinned's 250; Learned is the Memory tab's to count.
+  expect(total('space')).toBe('≈700')
 })
 
-test('no This chat group without a Context section, and no This space for an extension’s own chat', () => {
-  show()
+test('no This chat group, and an extension’s own chat has no This space: its Pinned is a group under its name', () => {
+  show(ui)
   expect(group('chat')).toBeNull()
   act(() => root.unmount())
   root = createRoot(container)
@@ -110,13 +115,15 @@ test('no This chat group without a Context section, and no This space for an ext
     root.render(
       <LazyMotion features={domAnimation} strict>
         <Tooltip.Provider>
-          <PanelBody chatId="c1" items={items.slice(0, 2)} chats={[home]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" />
+          <PanelBody chatId="c1" items={items.slice(0, 2)} chats={[home]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" extensionUi={ui} />
         </Tooltip.Provider>
       </LazyMotion>,
     ),
   )
   expect(group('you')).not.toBeNull()
-  expect(group('space')).toBeNull()
+  expect(group('space')!.querySelector('button[aria-expanded]')!.textContent).toBe('Payments API')
+  expect(group('space')!.querySelector('section[aria-label="Folders"]')).toBeNull()
+  expect(group('space')!.querySelector('[role="region"][aria-label="Pinned"]')).not.toBeNull()
 })
 
 test('a group folds to its header and stays folded after a remount', async () => {
@@ -160,11 +167,11 @@ test('a folded, read-only Kothar row comes first: the total less the groups, spl
       },
     }),
   )
-  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['kothar', 'you', 'space', 'chat'])
+  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['kothar', 'you', 'space'])
   const row = group('kothar')!
   expect(row.textContent).not.toContain('built-in')
   expect(row.querySelector('button[aria-expanded]')!.textContent).toBe('Kothar')
-  // 8000 less You 500, This space 450 and This chat 250.
+  // 8000 less You 500 and This space 700 (its items' 450 and Pinned's 250).
   expect(total('kothar')).toBe('≈6.8k')
   const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -179,7 +186,7 @@ test('a folded, read-only Kothar row comes first: the total less the groups, spl
 
 test('group names own their row: no suffix beside them; what You reaches is its hover hint instead', () => {
   show(ui)
-  for (const id of ['you', 'space', 'chat'] as const) {
+  for (const id of ['you', 'space'] as const) {
     const toggle = group(id)!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
     expect(toggle.querySelector('span.truncate')!.textContent).toBe(GROUPS[id].label)
     // The name never wraps, and nothing beside it in the button takes its width.

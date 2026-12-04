@@ -843,9 +843,9 @@ test('the Context tab has no How this works fold and no explanation tooltips', (
   expect(panel.textContent).not.toContain('How this works')
   expect(panel.querySelector('section[aria-label="Folders"]')).not.toBeNull()
   expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
-  // Explanations stay out of tooltips; only the icon tabs' names are hints, and You's header says what it reaches
-  // there instead of in a suffix that cut its name off.
-  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual(['Collapse You'])
+  // Explanations stay out of tooltips; only the icon tabs' names are hints, and You's and This space's headers say what
+  // they reach there instead of in a suffix that cut their names off.
+  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual(['Collapse You', 'Collapse This space'])
   localStorage.clear()
 })
 

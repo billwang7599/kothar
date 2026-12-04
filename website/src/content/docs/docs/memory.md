@@ -100,7 +100,7 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
 
 **See and change it** in two places:
 
-- **Pinned**, under **This chat** in the chat's **Context** tab, holds only the messages you pinned, one row each by
+- **Pinned**, under **This space** in the chat's **Context** tab, holds only the messages you pinned, one row each by
   number, such as `#4812`. Hover a number to see the message's first line; click it to open the whole message in the
   chat. **Unpin** on its row removes it (so does the pin beside that message). Each row shows its ≈tokens, and the
   header what they add to every message. Learned isn't listed or counted there.
