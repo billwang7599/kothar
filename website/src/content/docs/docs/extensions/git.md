@@ -12,7 +12,8 @@ it never commits, pushes or merges.
   pull request, if the GitHub CLI (`gh`) is signed in. Hover a card for the git details.
 - **Click a card** to open its files and diffs in a large view, where you can mark each file read and **Collapse all**
   or **Expand all**.
-- **Run checks** sits at the foot of the tab. It runs your repo's checks and puts each problem on its line in the diff.
+- **Run checks** sits at the top of the tab, beside Refresh. It runs your repo's checks and puts each problem on its
+  line in the diff.
 
 ## Settings
 

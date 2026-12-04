@@ -999,7 +999,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
 
   const refreshButton: ExtensionView = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' }
 
-  // The tab's quiet Run checks (Stop checks while they run), as the pop-out's ⋯ has them.
+  // The tab's quiet Run checks (Stop checks while they run), on its title line, as the pop-out's ⋯ has them.
   const checksButton = (running: boolean): ExtensionView =>
     running
       ? { type: 'button', label: 'Stop checks', variant: 'ghost', action: { name: 'stop-checks' }, hint: 'Stop the checks running now. What they found so far is kept.' }
@@ -1634,12 +1634,9 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           if (found.stale) await found.stale()
           const { checks, running } = found
           const changed = states.some((s) => totalsOf(s).files > 0)
-          // The tab's rarer actions, quiet, at its foot: Send (primary, as the next thing to do, while there are
-          // comments) and Run checks, which the pop-out's ⋯ also has.
-          const foot: ExtensionView[] = [
-            ...sendButton(comments.length),
-            ...(changed || running ? [checksButton(running)] : []),
-          ]
+          // Send (primary, the next thing to do once there are comments) sits at the tab's foot, after the cards the
+          // comments are on. Run checks is about the whole tab, so it's on the title line beside Refresh.
+          const foot: ExtensionView[] = sendButton(comments.length)
           // One card a checkout, each its own section with a loose gap between, so the space's and each subagent's read
           // apart. A card opens the pop-out, where the files, diffs, checks and Read ticks are. The space's own folders
           // first, then their branches as stacks, newest on top, then the subagents' copies.
@@ -1651,8 +1648,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           return {
             type: 'stack',
             gap: 'loose',
-            // Refresh is about the whole tab: on its title line.
-            header: [refreshButton],
+            // Run checks (Stop checks while they run) and Refresh are about the whole tab: on its title line.
+            header: [...(changed || running ? [checksButton(running)] : []), refreshButton],
             children: [
               ...mine.map(card),
               ...branches,
