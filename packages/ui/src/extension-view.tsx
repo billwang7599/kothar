@@ -128,7 +128,7 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
       />
     </label>
   )
-  return <Hinted hint={node.hint}>{row}</Hinted>
+  return <Hinted hint={fresh(node.hint, label)}>{row}</Hinted>
 }
 
 // A button drawn as an on/off switch (a button view's or a list row's, with switch): the one thing that toggles. Its
@@ -161,7 +161,9 @@ function ActionSwitch({
       />
     </span>
   )
-  return <Hint text={hint ?? label}>{control}</Hint>
+  // It sits beside the row's or section's name, which is its label, so only a hint of its own shows on hover.
+  const own = fresh(hint, label)
+  return own ? <Hint text={own}>{control}</Hint> : control
 }
 
 // A stack with maxHeight: it scrolls inside past that height, fading at the top and bottom where there's more.
@@ -204,6 +206,12 @@ function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker'
     </div>
   )
 }
+
+// A hint that says only what's already on screen (a button's own label, a badge's own text) is no hint: hovering it
+// would repeat the label. Icon-only controls keep their name, as they show no label.
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const fresh = (hint: string | undefined, ...shown: (string | undefined)[]) =>
+  hint && !shown.some((text) => text !== undefined && same(hint, text)) ? hint : undefined
 
 function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   return hint ? (
@@ -250,7 +258,7 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
 
 function Badges({ badges }: { badges?: ExtensionListItem['badges'] }) {
   return badges?.map((badge, i) => (
-    <Hinted key={i} hint={badge.hint}>
+    <Hinted key={i} hint={fresh(badge.hint, badge.text)}>
       <span className={`${BADGE} ${TONES[badge.tone ?? 'muted']}`}>
         {badge.text}
       </span>
@@ -396,9 +404,7 @@ function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { typ
     >
       <span className="flex min-w-0 items-start gap-6">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
-          <span className="min-w-0 font-semibold wrap-break-word" data-section-title>
-            {node.title}
-          </span>
+          <SectionTitle title={node.title} hint={node.hint} />
           {node.badges?.length ? (
             <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
               <Badges badges={node.badges.map((b) => ({ ...b, hint: undefined }))} />
@@ -420,14 +426,26 @@ function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { typ
   )
   return (
     <section className="flex min-w-0 flex-col border-t pt-4" aria-label={node.title} data-section>
-      {node.hint ? (
-        <Hint text={node.hint} align="start">
-          {button}
-        </Hint>
-      ) : (
-        button
-      )}
+      {button}
     </section>
+  )
+}
+
+// A card's title. Its hint, when it has one, is on the title alone (such as a whole name the title shortens), never
+// over the whole card, and never one that repeats the title.
+function SectionTitle({ title, hint }: { title: string; hint?: string }) {
+  const text = (
+    <span className="min-w-0 font-semibold wrap-break-word" data-section-title>
+      {title}
+    </span>
+  )
+  const own = fresh(hint, title)
+  return own ? (
+    <Hint text={own} align="start">
+      {text}
+    </Hint>
+  ) : (
+    text
   )
 }
 
@@ -460,7 +478,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
     <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
       <div className="flex min-w-0 items-center gap-4">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
-          {node.hint ? (
+          {fresh(node.hint, node.title) ? (
             <Hint text={node.hint} align="start">
               {title}
             </Hint>
@@ -560,7 +578,8 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       {node.label}
     </Button>
   )
-  return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+  const own = fresh(node.hint, node.label)
+  return own ? <Hint text={own}>{button}</Hint> : button
 }
 
 // The arrows move along a list's rows; up from the first goes back to a search box above it.
@@ -675,7 +694,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           >
             <div className="flex min-w-0 flex-1 flex-col">
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
-              <RowHint hint={item.hint}>
+              <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
                 {item.action ? (
                   <button
                     data-row
@@ -690,7 +709,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     {body}
                   </button>
                 ) : (
-                  <div className={item.hint ? `${row} cursor-help` : row}>{body}</div>
+                  <div className={fresh(item.hint, item.label, item.description, item.detail) ? `${row} cursor-help` : row}>{body}</div>
                 )}
               </RowHint>
             </div>
@@ -729,7 +748,7 @@ function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['but
       {button.label}
     </Button>
   )
-  const hint = button.hint ?? (button.icon ? button.label : undefined)
+  const hint = button.icon ? (button.hint ?? button.label) : fresh(button.hint, button.label)
   return hint ? <Hint text={hint}>{control}</Hint> : control
 }
 
@@ -824,9 +843,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         const invalid = error ? 'border-red focus:border-red' : ''
         return (
           <label key={field.name} className="flex min-w-0 flex-col gap-4">
-            <Hinted hint={field.hint}>
-              <span className="text-sm text-muted">{field.label}</span>
-            </Hinted>
+            <span className="text-sm text-muted">{field.label}</span>
             {(field.rows ?? 1) > 1 ? (
               <textarea
                 className={`min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent ${mono} ${invalid}`}
@@ -835,6 +852,12 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
               />
             ) : (
               <input className={`min-w-0 text-sm ${mono} ${invalid}`} {...shared} />
+            )}
+            {/* A field's hint is what to type and what happens to it: on screen under the field, not on hover. */}
+            {field.hint && (
+              <span className="text-xs text-faint wrap-break-word" data-field-hint>
+                {field.hint}
+              </span>
             )}
             {error && (
               <span id={errorId} role="alert" className="text-sm text-red" data-field-error>
@@ -1088,7 +1111,7 @@ function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }
               'type' in item ? (
                 <DropdownMenu.Separator key={`divider:${i}`} className="my-4 border-t border-border" />
               ) : (
-                <Hinted key={`${i}:${item.label}`} hint={item.hint}>
+                <Hinted key={`${i}:${item.label}`} hint={fresh(item.hint, item.label)}>
                   <DropdownMenu.Item
                     disabled={item.disabled}
                     onSelect={() => void run(item)}
@@ -1133,7 +1156,8 @@ function CopyText({ node }: { node: Extract<ExtensionView, { type: 'copy' }> }) 
       {result ?? node.label}
     </Button>
   )
-  return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+  const own = fresh(node.hint, node.label)
+  return own ? <Hint text={own}>{button}</Hint> : button
 }
 
 // Saves text as a file through the browser's own download.
@@ -1312,7 +1336,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           {node.label}
         </Button>
       )
-      return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+      const own = fresh(node.hint, node.label)
+      return own ? <Hint text={own}>{button}</Hint> : button
     }
     default:
       return null

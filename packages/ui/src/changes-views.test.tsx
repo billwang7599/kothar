@@ -113,7 +113,7 @@ test('a section with an action is one card: clicked anywhere or with the keyboar
     {
       type: 'section',
       title: name,
-      hint: 'Subagent Design exploration\nOn branch feat',
+      hint: 'DESIGN: exploration for the website directions',
       badges: [{ text: 'waiting for your review', tone: 'accent', hint: 'It’s done' }],
       action: { name: 'popout', value: { path: '/r' } },
       popup: 'changes-review',
@@ -142,8 +142,10 @@ test('a section with an action is one card: clicked anywhere or with the keyboar
   expect(title.textContent).toBe(name)
   expect(title.className).not.toContain('truncate')
   expect(title.className).toContain('wrap-break-word')
-  // The card's hint is on the card: its children's are dropped.
-  expect(card.hasAttribute('data-hint')).toBe(true)
+  // The card's hint (a whole name its title shortens) is on the title alone, never over the card; its children's are
+  // dropped.
+  expect(card.hasAttribute('data-hint')).toBe(false)
+  expect(title.hasAttribute('data-hint')).toBe(true)
   expect(section.querySelectorAll('[data-hint]')).toHaveLength(1)
   act(() => card.click())
   await new Promise((r) => setTimeout(r))

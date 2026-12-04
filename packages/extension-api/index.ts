@@ -968,7 +968,9 @@ export type ExtensionSetup = {
 
 // A panel's UI, as data: the extension's core side builds it and the UI draws it with Kothar's own controls, so a panel
 // looks like the rest of Kothar in every theme and runs no code in the window. Actions come back to the panel's
-// onAction. hint: an explanation, shown on hover.
+// onAction. hint: a few words shown on hover, after a pause: an icon-only control's name, a shortened name in full, or a
+// consequence that doesn't fit on screen. One that only repeats the control's own label or text isn't shown. A form
+// field's hint is the exception: it's a line under the field.
 export type ExtensionTone = 'normal' | 'muted' | 'faint' | 'accent' | 'success' | 'warning' | 'error'
 
 export type ExtensionAction = { name: string; value?: ExtensionJson }
@@ -1134,7 +1136,7 @@ export type ExtensionView =
   // Enter or Space) to send this action, then opens popup if given, as a list row's popup does. It doesn't fold, and a
   // › at the end of its title line says it opens. For a tab that sums up things the user reads in a popup, such as a
   // checkout's changes. Keep its children to text, badges and elapsed times: they're drawn inside the button, without
-  // their own hints (put what they'd say in the section's hint), and buttons is ignored.
+  // their own hints, and buttons is ignored. Its hint shows on its title alone, such as the whole of a shortened name.
   | {
       type: 'section'
       title: string
