@@ -76,7 +76,7 @@ test('a long model list opens with the search box on top, focused, and its rows 
   expect(document.activeElement).toBe(box())
   expect(rows()).toHaveLength(LONG.length)
   const content = document.querySelector('[role="listbox"]')!
-  expect(content.className).toContain('max-h-[min(360px,var(--radix-select-content-available-height))]')
+  expect(content.className).toContain('max-h-[min(304px,var(--radix-select-content-available-height))]')
   // The box sits above the viewport that scrolls, so it stays put while the rows scroll.
   const viewport = content.querySelector('[data-radix-select-viewport]')!
   expect(viewport.contains(box())).toBe(false)

@@ -467,8 +467,9 @@ const SELECT_TRIGGERS = {
   chip: 'h-26 max-w-220 gap-6 rounded border border-transparent pr-6 pl-8 text-sm text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised disabled:text-faint data-[state=open]:border-border data-[state=open]:text-text max-[900px]:max-w-150',
 }
 
-// A searchable list's menu: about ten rows and its search box, never taller than the room beside the trigger.
-const SEARCH_MAX_H = 'max-h-[min(360px,var(--radix-select-content-available-height))]'
+// A searchable list's menu, never taller than the room beside the trigger: its border (2 px), search box (34), one
+// engine heading (22) and nine rows (26 each), with half of a tenth row showing so it's plain the list scrolls.
+const SEARCH_MAX_H = 'max-h-[min(304px,var(--radix-select-content-available-height))]'
 
 // group: options with one sit under its heading, in the order the groups first appear.
 // rowLabel: what its row says under that heading, where the heading names the rest (a model's name without its
