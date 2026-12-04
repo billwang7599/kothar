@@ -1405,7 +1405,7 @@ export type ExtensionPanel = {
   // status). Anything long, such as a diff, a report, a document or a log, gets one line in the tab (an
   // ExtensionListItem with a short detail) that opens it in a popup panel (ExtensionListItem.popup).
   //
-  // 'context': a section of the Context tab, right after the Instructions (AGENTS.md) section, for something every
+  // 'context': a section of the Context tab, in its This chat group (after You and This space), for something every
   // session of the chat gets, such as pinned rules. No icon, tab, launcher or keys of its own; it draws and takes
   // actions as a tab does, whenever the Context tab shows. host.showPanel shows the Context tab.
   placement?: 'tab' | 'popup' | 'dock' | 'context'

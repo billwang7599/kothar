@@ -128,7 +128,8 @@ test('each item and instruction file shows its ≈tokens, and the tab its total 
   expect(sent).toEqual([{ type: 'toolCost.get', chatId: 'c1' }])
   const counts = () => [...container.querySelectorAll('[data-tokens]')].map((el) => el.textContent)
   // The folder counts only the files that are on; each file shows its own, on or off.
-  expect(counts()).toEqual(['≈120', '≈120', '≈1.3k'])
+  // This space's total first, then the folder's, then each file's.
+  expect(counts()).toEqual(['≈120', '≈120', '≈120', '≈1.3k'])
   act(() =>
     receiveToolCost({
       type: 'toolCost',

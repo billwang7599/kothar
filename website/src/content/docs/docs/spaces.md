@@ -143,27 +143,32 @@ messages are saved and sent when Kothar starts again.
 Each chat's right panel has a **Context** tab: what the agent is given, and nothing else. What agents may do is the
 shield chip's in the message box, the one place a chat's permission profile is picked. **Advanced**, folded at the
 end, keeps extensions' lines and actions, the work folder and the install command. How steps and reports fold is set
-for every chat in **Settings → Appearance**. Every message gets the items that are on:
+for every chat in **Settings → Appearance**.
 
-1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
-2. The space's own `AGENTS.md`.
-3. Its **folders**. Each folder's own `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` are read in, in that order, so a repo
-   set up for Claude Code or Gemini works as it is. Each shows as its own read-only row under its folder, with a switch
-   to leave it out; edit it in the folder. A file that links to, or is a copy of, one above it says **same as** and
-   is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
-4. Its **files**. Text files are pasted in full; other files go by path.
+The tab is one list, grouped by how far each item reaches. Every message gets the items that are on, in this order:
 
-Right under `AGENTS.md`, the Context tab has **Pinned**: the numbers of messages you pin (the pin beside a message's
-**Copy**), and the standing rules the agent pins from the chat, such as "always run the tests". Every message gets it right after the
-space's own `AGENTS.md`, so your instructions come first; see [Pinned](/docs/memory/#pinned). To make a pinned rule
-part of your instructions, click it and use **Move to instructions**.
+- **You** (every chat): **About you and your rules**, the global `AGENTS.md`, which you can edit from any chat, and
+  any instruction files linked from another app by Import from your setup, such as `~/.claude/CLAUDE.md`.
+- **This space**:
+  1. **Space instructions**, the space's own `AGENTS.md`.
+  2. Its **folders**. Each folder's own `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` are read in, in that order, so a
+     repo set up for Claude Code or Gemini works as it is. Each shows as its own read-only row under its folder, with
+     a switch to leave it out; edit it in the folder. A file that links to, or is a copy of, one above it says **same
+     as** and is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
+  3. Its **files**. Text files are pasted in full; other files go by path.
+- **This chat**: **Pinned**, the numbers of messages you pin (the pin beside a message's **Copy**), and the standing
+  rules the agent pins from the chat, such as "always run the tests". Every message gets it right after the space's
+  own `AGENTS.md`, so your instructions come first; see [Pinned](/docs/memory/#pinned). To make a pinned rule part of
+  your instructions, click it and use **Move to instructions**.
 
-Each card's header says where its item comes from: **This space** (or **This subagent** in a subagent), **From** the space above it, or **Global**, even
-while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can
-turn any item off for one chat. Changes apply from the next message.
+Click a group's name to fold it; it stays folded. Each card's header says where its item comes from (**This space**,
+or **This subagent** in a subagent, or **From** the space above it), even while the card is folded. Click anywhere on
+the header to fold or unfold it. Cards from above are drawn flat. You can turn any item off for one chat. Changes apply
+from the next message.
 
 Every card also shows roughly how many tokens it adds to each message (≈, about 4 characters a token): a folder
-counts its instruction files that are on, and each file row shows its own. The top of the tab has the total every
+counts its instruction files that are on, and each file row shows its own. Each group's header adds up its items that
+are on. The top of the tab has the total every
 message starts with, Pinned and tool descriptions included, the same number as **Settings → Tools and context**
 for this space; hover it for how much is instructions and how much is tools.
 

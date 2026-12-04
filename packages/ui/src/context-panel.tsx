@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import {
   allowsAll,
@@ -145,6 +145,17 @@ export const AGENTS_EMPTY = {
   worker: 'Empty. Instructions here go to this subagent only.',
 }
 const GLOBAL_SOURCE = 'Global'
+/** The Context tab's groups, by how far each reaches: every chat, this space, this chat. */
+export const GROUPS = {
+  you: { label: 'You', note: 'every chat' },
+  space: { label: 'This space', note: undefined },
+  chat: { label: 'This chat', note: undefined },
+} as const
+export type GroupId = keyof typeof GROUPS
+/** The global AGENTS.md's card, under You, and a space's own, under This space. */
+export const ABOUT_YOU = 'About you and your rules'
+export const SPACE_INSTRUCTIONS = 'Space instructions'
+const GROUPS_KEY = 'kothar.contextGroups'
 /** What a chat's own items are labelled: a space's are the space's, a subagent's its own. */
 export const OWN_SOURCE = { space: 'This space', subagent: 'This subagent' }
 const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
@@ -260,6 +271,16 @@ function useCollapsed(item: ContextItem) {
 /** Where a card's item comes from, in the words every card uses. */
 const sourceWords = (item: ContextItem, chatId: string, source: string, own: string) =>
   item.from === chatId ? own : item.linked ? linkedName(item.path) : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
+
+/** An AGENTS.md card's title: About you and your rules (global), Space instructions (the space's own), or its source. */
+const agentsName = (item: ContextItem, chatId: string, source: string, own: string) =>
+  item.linked
+    ? linkedName(item.path)
+    : item.from === GLOBAL_CONTEXT
+      ? ABOUT_YOU
+      : item.from === chatId
+        ? own === OWN_SOURCE.space ? SPACE_INSTRUCTIONS : own
+        : `From ${source}`
 
 /** A linked instruction file's card title: its home-relative path, such as ~/.claude/CLAUDE.md. */
 const linkedName = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')
@@ -422,7 +443,7 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
         <span className={`flex min-w-0 items-center gap-6 ${dim}`}>
           <Hint text={linked ? LINKED_HINT : global && GLOBAL_HINT} align="start">
             <span className="flex min-w-0">
-              <CardToggle name={sourceWords(item, chatId, source, ownLabel)} collapsed={collapsed} toggle={toggle} />
+              <CardToggle name={agentsName(item, chatId, source, ownLabel)} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
         </span>
@@ -473,12 +494,58 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
 /** A Context section's heading, with how many of its items are gone from disk. */
 function SectionHeading({ label, missing }: { label: string; missing: number }) {
   return (
-    <h3 className="mb-8 font-semibold">
+    <h3 className="mb-6 text-xs font-medium text-muted">
       {label}
       {missing > 0 && <span className="font-normal text-amber"> · {missing} not found</span>}
     </h3>
   )
 }
+
+/** Which groups the user folded, kept across remounts. */
+const foldedGroups = (): string[] => {
+  try {
+    const keys = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? '[]')
+    return Array.isArray(keys) ? keys : []
+  } catch {
+    return []
+  }
+}
+
+/** One of the Context tab's groups (You, This space, This chat): a fold with what its items add to each message. */
+function ContextGroup({ id, tokens, children }: { id: GroupId; tokens?: number; children: ReactNode }) {
+  const { label, note } = GROUPS[id]
+  const [collapsed, setCollapsed] = useState(() => foldedGroups().includes(id))
+  const toggle = () => {
+    const others = foldedGroups().filter((k) => k !== id)
+    localStorage.setItem(GROUPS_KEY, JSON.stringify(collapsed ? others : [...others, id]))
+    setCollapsed(!collapsed)
+  }
+  return (
+    <section className="flex flex-col" aria-label={label} data-context-group={id}>
+      <div className="relative flex min-h-28 items-center gap-8 pr-12">
+        <button
+          type="button"
+          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold after:absolute after:inset-0"
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${label}`}
+          data-open={!collapsed || undefined}
+          onClick={toggle}
+        >
+          <Chevron />
+          <span className="truncate">{label}</span>
+          {note && <span className="shrink-0 font-normal text-faint">· {note}</span>}
+        </button>
+        {!!tokens && <Tokens tokens={tokens} className="relative" hint={`What this group adds to every message, from the items that are on. ${ESTIMATE_HINT}`} />}
+      </div>
+      <CardBody collapsed={collapsed} className="gap-12 pt-8">
+        {children}
+      </CardBody>
+    </section>
+  )
+}
+
+/** What the items that are on add to every message: each card's own count, summed. */
+const tokensOf = (items: ContextItem[]) => items.reduce((sum, item) => sum + (item.enabled && !item.missing ? (item.tokens ?? 0) : 0), 0)
 
 /** Each path's card title: its base name, with parent folders added while that still matches another path's. */
 export function distinctNames(paths: string[]): Map<string, string> {
@@ -1286,6 +1353,39 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   useEffect(() => {
     if (connected && tabExtension && tabPanel) send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
   }, [chatId, connected, tabExtension, tabPanel, send])
+  // The tab's groups by reach: You (the global AGENTS.md and files linked from other apps), This space (the rest), and
+  // This chat (Pinned), whose count is Pinned as the chat's sessions get it.
+  const yours = (items ?? []).filter((item) => item.section === 'agents' && item.from === GLOBAL_CONTEXT)
+  const spaceItems = (items ?? []).filter((item) => !yours.includes(item))
+  const spaceAgents = spaceItems.filter((item) => item.section === 'agents')
+  const chatTokens =
+    cost?.chat?.id === chatId
+      ? cost.sections.find((s) => s.source === 'context')?.items.reduce((sum, item) => sum + (item.pinned ? (item.tokens ?? 0) : 0), 0)
+      : undefined
+  const card = (item: ContextItem, listed: ContextItem[]) => {
+    const names = distinctNames(listed.map((i) => i.path))
+    return (
+      <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
+        {item.section === 'agents' ? (
+          <AgentsCard item={item} chatId={chatId} source={sourceOf(item)} ownLabel={ownSource} readOnly={locked} send={send} worker={chat?.worker} />
+        ) : (
+          <PathCard
+            item={item}
+            chatId={chatId}
+            source={sourceOf(item)}
+            ownLabel={ownSource}
+            readOnly={locked}
+            send={send}
+            worktree={item.git ? chats.find((c) => c.id === item.from)?.worktrees?.[item.path] : undefined}
+            terminalErrors={props.terminalErrors}
+            connected={connected}
+            place={listed.filter((i) => i.from === chatId).indexOf(item)}
+            name={names.get(item.path)}
+          />
+        )}
+      </m.div>
+    )
+  }
   // The right sidebar takes drops on all of it (outsideDrop); the left, on the tab's body.
   const ownDrop = usePanelDrop(props, props.outsideDrop ? '' : shown)
   const { failures, dismiss } = props.outsideDrop ?? ownDrop
@@ -1324,45 +1424,39 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         )}
         {shown === 'context' &&
           failures.map((failure) => <DropFailed key={failure.path} failure={failure} dismiss={() => dismiss(failure.path)} />)}
-        {shown === 'context' &&
-          sections.map((section) => {
-            const listed = items?.filter((item) => item.section === section) ?? []
-            const names = distinctNames(listed.map((item) => item.path))
-            return (
-              <Fragment key={section}>
-              <section className="flex flex-col" aria-label={SECTIONS[section].label}>
-                <SectionHeading label={SECTIONS[section].label} missing={listed.filter((i) => i.missing).length} />
-                <AnimatePresence initial={false}>
-                  {listed.map((item) => (
-                    <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
-                      {section === 'agents' ? (
-                        <AgentsCard item={item} chatId={chatId} source={sourceOf(item)} ownLabel={ownSource} readOnly={locked} send={send} worker={chat?.worker} />
-                      ) : (
-                        <PathCard
-                          item={item}
-                          chatId={chatId}
-                          source={sourceOf(item)}
-                          ownLabel={ownSource}
-                          readOnly={locked}
-                          send={send}
-                          worktree={item.git ? chats.find((c) => c.id === item.from)?.worktrees?.[item.path] : undefined}
-                          terminalErrors={props.terminalErrors}
-                          connected={connected}
-                          place={listed.filter((i) => i.from === chatId).indexOf(item)}
-                          name={names.get(item.path)}
-                        />
-                      )}
-                    </m.div>
-                  ))}
-                </AnimatePresence>
-                {items && !listed.length && <p className="mb-8 text-sm text-faint">{EMPTY_SECTION[section]}</p>}
-                {section !== 'agents' && (
-                  <AddPath section={section} chatId={chatId} disabled={locked} send={send} pickers={pickers} />
+        {shown === 'context' && (
+          <>
+            <ContextGroup id="you" tokens={tokensOf(yours)}>
+              <div className="flex flex-col">
+                <AnimatePresence initial={false}>{yours.map((item) => card(item, yours))}</AnimatePresence>
+              </div>
+            </ContextGroup>
+            {!chat?.extension && (
+              <ContextGroup id="space" tokens={tokensOf(spaceItems)}>
+                {spaceAgents.length > 0 && (
+                  <div className="flex flex-col">
+                    <AnimatePresence initial={false}>{spaceAgents.map((item) => card(item, spaceAgents))}</AnimatePresence>
+                  </div>
                 )}
-              </section>
-              {/* Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned, right after AGENTS.md. */}
-              {section === 'agents' &&
-                contextSections.map((panel) => (
+                {sections
+                  .filter((section): section is 'folders' | 'files' => section !== 'agents')
+                  .map((section) => {
+                    const listed = spaceItems.filter((item) => item.section === section)
+                    return (
+                      <section key={section} className="flex flex-col" aria-label={SECTIONS[section].label}>
+                        <SectionHeading label={SECTIONS[section].label} missing={listed.filter((i) => i.missing).length} />
+                        <AnimatePresence initial={false}>{listed.map((item) => card(item, listed))}</AnimatePresence>
+                        {items && !listed.length && <p className="mb-8 text-sm text-faint">{EMPTY_SECTION[section]}</p>}
+                        <AddPath section={section} chatId={chatId} disabled={locked} send={send} pickers={pickers} />
+                      </section>
+                    )
+                  })}
+              </ContextGroup>
+            )}
+            {/* Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned. */}
+            {contextSections.length > 0 && (
+              <ContextGroup id="chat" tokens={chatTokens}>
+                {contextSections.map((panel) => (
                   <ContextExtensionSection
                     key={extensionTabId(panel.extension, panel.id)}
                     chatId={chatId}
@@ -1373,9 +1467,10 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                     hide={hide}
                   />
                 ))}
-              </Fragment>
-            )
-          })}
+              </ContextGroup>
+            )}
+          </>
+        )}
         {/* What the General tab held, folded at the end of Context: the work folder, the install command, and
             extensions' status lines and actions. View choices are Settings → Appearance's alone. */}
         {shown === 'context' && chat && (

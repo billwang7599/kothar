@@ -127,6 +127,8 @@ export type InstructionSection = {
   extension?: string
   // Where the user edits this core text: a Settings page, with #anchor (kothar:settings/<this>).
   settings?: string
+  // The chat's Pinned (memory.pinned), which the Context tab counts under This chat.
+  pinned?: true
 }
 
 export const instructionSections = (parts: InstructionParts): InstructionSection[] => {
@@ -173,7 +175,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(setup?.instructions
       ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
       : []),
-    ...contextSectionsOf(items, (parts.pinned ?? []).map((text) => from(parts.sources?.memory, 'Pinned', text))),
+    ...contextSectionsOf(items, (parts.pinned ?? []).map((text) => ({ ...from(parts.sources?.memory, 'Pinned', text), pinned: true as const }))),
   ]
 }
 
