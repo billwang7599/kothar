@@ -194,9 +194,8 @@ type RowProps = { entry: Entry; picked: boolean; isDefault: boolean; pick: () =>
 function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
   const ref = useRef<HTMLButtonElement>(null)
   const latest = useRef(pick)
-  useEffect(() => {
-    latest.current = pick
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  latest.current = pick
   useEffect(() => {
     const el = ref.current
     const reveal = () => latest.current()

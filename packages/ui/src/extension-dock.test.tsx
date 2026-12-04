@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useLayoutEffect } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { AnimatePresence, domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
@@ -176,11 +176,11 @@ test('closing or opening another narrows it again; only a dock panel of the chat
 
 test('its shortcut opens and closes it, and its sidebar entry opens it', () => {
   const got: { handlers: ReturnType<typeof usePanelShortcuts> } = { handlers: {} }
+  const take = (handlers: typeof got.handlers) => {
+    got.handlers = handlers
+  }
   function Keys() {
-    const handlers = usePanelShortcuts([artifacts], () => {})
-    useLayoutEffect(() => {
-      got.handlers = handlers
-    })
+    take(usePanelShortcuts([artifacts], () => {}))
     return null
   }
   act(() => root.render(<Keys />))

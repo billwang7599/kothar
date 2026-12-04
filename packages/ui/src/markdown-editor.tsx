@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EditorSelection, EditorState, type Extension, Facet, Prec, type Range, StateField } from '@codemirror/state'
 import {
   Decoration,
@@ -754,19 +754,18 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
   const agreed = useRef(text)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const handlers = useRef({ onChange, onLink, onTag, onKeep, completions, files, onPaste })
-  useLayoutEffect(() => {
-    handlers.current = { onChange, onLink, onTag, onKeep, completions, files, onPaste }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  handlers.current = { onChange, onLink, onTag, onKeep, completions, files, onPaste }
   // A text that came from the extension (changed on disk) while the user had unsent typing: until they pick one, the
   // editor keeps theirs and saves nothing but on close.
   const [conflict, setConflict] = useState<string>()
   const conflictRef = useRef<string | undefined>(undefined)
   const [suggest, setSuggest] = useState<Suggest | null>(null)
   const suggestRef = useRef<Suggest | null>(null)
-  useLayoutEffect(() => {
-    conflictRef.current = conflict
-    suggestRef.current = suggest
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  conflictRef.current = conflict
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  suggestRef.current = suggest
 
   const flush = (force = false) => {
     clearTimeout(timer.current)
@@ -778,9 +777,8 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
     handlers.current.onChange(current)
   }
   const flushRef = useRef(flush)
-  useLayoutEffect(() => {
-    flushRef.current = flush
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  flushRef.current = flush
 
   // What [[ offers for the text before the cursor, placed under it.
   const refreshSuggest = (editor: EditorView) => {
@@ -800,9 +798,8 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
     })
   }
   const refreshRef = useRef(refreshSuggest)
-  useLayoutEffect(() => {
-    refreshRef.current = refreshSuggest
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  refreshRef.current = refreshSuggest
 
   const complete = (name: string) => {
     const editor = view.current
@@ -819,9 +816,8 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
     setSuggest(null)
   }
   const completeRef = useRef(complete)
-  useLayoutEffect(() => {
-    completeRef.current = complete
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  completeRef.current = complete
 
   const canPaste = () => !!handlers.current.files && !!handlers.current.onPaste
   // Each picture: shown at once from its own bytes, written into the text as ![](attachments/<name>), and sent to the

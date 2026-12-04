@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → Shortcuts.
@@ -348,9 +348,8 @@ export const runShortcut = (id: string) => runners.forEach((run) => run(id))
  */
 export function useShortcuts(handlers: ShortcutHandlers) {
   const latest = useRef(handlers)
-  useLayoutEffect(() => {
-    latest.current = handlers
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  latest.current = handlers
   useEffect(() => {
     // The page and the desktop menu can both see one key press; whichever is second is dropped.
     let last = { id: '', at: 0, from: '' }
