@@ -23,7 +23,7 @@ The built-in extensions today:
 |---|---|---|
 | Home | Yes | A pinned chat beside your spaces, your personal assistant. It can see every space and make new ones. |
 | Memory Tree | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
-| Pinned | Yes | Messages you pin (the pin beside a message's Copy), listed under **This space** in the Context tab. Every session of the chat gets them. |
+| Bookmarks | Yes | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Agents never see them. |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Yes | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
 | Browser | Yes | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a blue tab group per space, its tabs opened in the background. Until the extension is connected, an agent's browser calls fail and say so. When a page needs you (a sign-in, a CAPTCHA, a payment), or the agent wants to show you something, its tab comes to the front and the agent carries on when you click Done. See [Browser: your own Chrome](#browser-your-own-chrome). |

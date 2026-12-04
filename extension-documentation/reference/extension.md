@@ -30,7 +30,7 @@ after it cover each group in detail.
 | `toolsFor` | More tools, made for each chat as its session starts (such as tools relayed from another MCP server); `result: 'mcp'` on a tool passes its MCP content through as it is | [Tools, MCP servers, instructions and memory](agents.md#tools) |
 | `mcpServers` | MCP servers for each session | [Tools, MCP servers, instructions and memory](agents.md#mcp-servers) |
 | `instructions` | Text added to each session's instructions | [Tools, MCP servers, instructions and memory](agents.md#instructions) |
-| `contextInstructions` | Blocks kept in front of every session among the chat's context items, such as pinned rules | [Tools, MCP servers, instructions and memory](agents.md#context-instructions) |
+| `contextInstructions` | Blocks kept in front of every session among the chat's context items, such as house rules | [Tools, MCP servers, instructions and memory](agents.md#context-instructions) |
 | `panels` | Tabs in the right sidebar | [Panels and commands](panels.md#panels) |
 | `fileOpener` | Opens file links in a chat in one of its popups, such as Changes | [Panels and commands](panels.md#opening-file-links) |
 | `commands` | Actions under **Advanced** in a chat's Context tab | [Panels and commands](panels.md#commands) |

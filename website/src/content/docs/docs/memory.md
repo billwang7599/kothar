@@ -39,7 +39,7 @@ settings.
 
 The **Memory Tree** tab in the right sidebar shows what the next session will get of the open chat, in two groups:
 
-- **In every message**: **Learned** (see [Pinned](#pinned)), and how many of the latest messages go in full and how
+- **In every message**: **Learned** (see [Learned](#learned)), and how many of the latest messages go in full and how
   many older ones go as summaries or one line.
 - **In the full history**: the whole log and how each part reaches the next session.
 
@@ -62,7 +62,7 @@ them, about 8.1 thousand tokens. Tokens here are a rough count, characters divid
 | **Left out** | Rolling summary only: messages newer than the summary but too far back for the one-line list. The agent sees only that they exist and can zoom them by number. |
 
 **Next session: ~18k tokens of memory (72k of 12.7M chars)** is the sum of those rows: what this chat's history adds to
-the next message, before your instructions, Pinned and tools. A short chat that fits says **This chat fits in full**
+the next message, before your instructions, Learned and tools. A short chat that fits says **This chat fits in full**
 instead.
 
 **8 summaries still to write** (Summary tree only) counts the blocks of the tree, at every size, that have no line yet. It's a queue, not
@@ -89,19 +89,16 @@ Each row of the tab opens the whole memory in a larger window, at that part:
 
 A short chat says it fits in full: nothing is summarized yet. The map only reads: it never writes or asks for summaries.
 
-## Pinned
+## Learned
 
 Summaries keep what happened, but a rule you gave long ago, such as "never merge without asking", can shrink to a few
 words and drop out of sight. An agent only zooms back for something it knows it's missing, and it doesn't know a rule
-is gone. **Pinned** fixes that: a short list of messages, rules and facts that every session of the chat gets in full,
-whether or not the agent thinks to look.
+is gone. **Learned** fixes that: a short list of rules and facts that every session of the chat gets in full, whether
+or not the agent thinks to look.
 
-Things get pinned three ways:
+Rules get into Learned two ways:
 
-- **You pin a message.** Hover a message, yours or the agent's, and click the pin beside **Copy**. Click it again to
-  unpin. A long message is cut to about 500 characters in the list; its number opens it whole, and agents can `zoom`
-  to it.
-- **The agent notes a rule (Learned).** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
+- **The agent notes a rule.** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
   or core context every session needs (what the project is, your role, the stack), the agent calls its `learn` tool
   straight away, with nothing to approve. When you change a rule, it replaces the old one, and `forget_learned` forgets
   one you take back or one that's out of date. Ask it to "remember this" and it notes it too.
@@ -110,44 +107,38 @@ Things get pinned three ways:
   your own login, so it's off for new installs; turn it on under **Notice rules in new messages** (below). A newer message wins: "actually, do merge #621" replaces
   "never merge" instead of sitting next to it. It never keeps anything that looks like a key, token or password.
 
-Pinned is sent to every session, so it stays small. The test for a line is: would a session that doesn't know it get
+Learned is sent to every session, so it stays small. The test for a line is: would a session that doesn't know it get
 something wrong, even though you never mention it? "Never merge PRs" and "the project is a TypeScript desktop app"
 pass. Events, purchases, plans, dates, one-time personal details and task status don't, such as "started a Spotify
 Family plan, billed on the 3rd": memory keeps those, and the agent zooms to them when the topic comes up.
 
-Messages you pin are yours: the cheap model never rewrites, folds or removes them.
-
-Sessions get
-Learned, then Pinned, right after the chat's own `AGENTS.md`, so your instructions come first and win if they disagree.
-A subagent gets the Pinned and Learned of the chat that started it, then its own.
+Sessions get Learned right after the chat's own `AGENTS.md`, so your instructions come first and win if they disagree.
+A subagent gets the Learned of the chat that started it, then its own.
 
 The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
 fold that loses a rule gets it back. If the model can't fit them, you get one warning and nothing is lost: every rule
 is still used, new messages are still checked for rules, and it tries again only once the list is shorter (or after a
-restart). If the whole list is still too long for a session, the oldest pinned messages are
-sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps them as they were.
+restart).
 
-**See and change it** in two places:
+To mark a message so you can find it again, without sending it to any agent, use
+[Bookmarks](/docs/extensions/bookmarks/).
 
-- **Pinned**, under **This space** in the chat's **Context** tab, holds only the messages you pinned, one row each by
-  number, such as `#4812`. Hover a number to see the message's first line; click it to open the whole message in the
-  chat. **Unpin** on its row removes it (so does the pin beside that message). With **Show token counts** on, each row
-  shows its ≈tokens, and the header what they add to every message. Learned isn't listed or counted there.
-  With nothing pinned, the row says just **Nothing pinned**, and its switch shows once you pin something.
-- **Learned**, under **In every message** in the chat's **Memory Tree** tab, holds what the agent noted itself, as
-  text, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
-  counts** on). The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
-  (called **Longest** while token counts are off, as it then goes by length). Your pinned messages aren't listed or counted there. The agent forgets its own items once they're out of date. Click one, and its controls open right
-  under it (its `#number` there opens the message):
-  - **Forget** removes it. The agent won't note a forgotten item again.
-  - **Edit** rewrites it.
-  - **Move to…** puts it in **About you** (your rules, which every chat gets) or this space's **Space
-    instructions**. It's then yours, and the agent stops managing it.
-- **Turn off**, on Pinned or on Learned, stops that one for the chat. Off on Learned, nothing new is noted either.
+**See and change it** under **In every message** in the chat's **Memory Tree** tab. It holds what the agent noted, as
+text, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
+counts** on). The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
+(called **Longest** while token counts are off, as it then goes by length). The agent forgets its own items once
+they're out of date. Click one, and its controls open right under it (its `#number` there opens the message):
+
+- **Forget** removes it. The agent won't note a forgotten item again.
+- **Edit** rewrites it.
+- **Move to…** puts it in **About you** (your rules, which every chat gets) or this space's **Space instructions**.
+  It's then yours, and the agent stops managing it.
+
+**Turn off** on Learned stops it for the chat, and nothing new is noted either.
 
 In **Settings → Extensions → Memory Tree**:
 
-- **Learned** sets whether new chats have Learned on. Pinned is its own extension, **Pinned**, on by default.
+- **Learned** sets whether new chats have Learned on.
 - **Notice rules in new messages** turns the background pass on or off. It's off for new installs; installs from
   before it changed keep it as they had it. Off, only the agent's `learn` adds to Learned. While it's on, the
   same row shows:
@@ -156,9 +147,16 @@ In **Settings → Extensions → Memory Tree**:
   - **What counts as a rule**: the text the model gets, which you can edit, with **Reset to default**. Your edit is
     used from the next turn. The reply format it asks for stays fixed, so an edit can't break it.
 
-It's kept as `pinned.md` in the chat's folder. Chats from before Pinned keep everything: their Learned rules
-(`learned.md`) and the messages pinned with the old Pins extension (`pins.json`) move into `pinned.md` the first time
-the chat is opened.
+It's kept as `learned-items.md` in the chat's folder. Chats from before it moved there keep everything: their rules
+(from `learned.md`, or from the `pinned.md` they once shared with pinned messages) move in the first time the chat is
+opened.
+
+### Pinned is now Bookmarks
+
+Earlier versions had **Pinned**: messages you pinned were sent in full to every session of the chat. It's gone.
+Marking a message is now a [bookmark](/docs/extensions/bookmarks/), a place to jump back to that no agent ever sees.
+Messages you had pinned became bookmarks the first time each chat opened. For a rule every session should get, tell
+the agent (it notes it in Learned) or put it in the space's instructions.
 
 ## Zoom and date
 
@@ -181,5 +179,5 @@ own finished turns can go. A line such as "2 messages forgotten" marks the gap.
 ## Where it's kept
 
 Memory is plain files in the chat's folder inside Kothar's main folder: its log (`log.jsonl`), its summaries and its
-Pinned list (`pinned.md`). Agents and you can
+Learned list (`learned-items.md`). Agents and you can
 read them with ordinary tools.

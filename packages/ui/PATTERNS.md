@@ -107,7 +107,7 @@ The side panel's tabs and Settings pages are made of sections.
 - **Header:** `SECTION_LABEL` kicker (mono capitals) or a fold row: `Chevron`, name, then at the right one value
   (≈tokens or a count) and at most one control (a switch, or ⋯ for its Actions).
 - **Default state:** a section holding something the user edits (instructions, About you) starts open; a list that
-  can grow (Learned, Pinned, tools, folders) starts folded once it has more than 8 items. Each fold remembers the
+  can grow (Learned, tools, folders) starts folded once it has more than 8 items. Each fold remembers the
   user's own open or closed state.
 - **Max height:** an open list stops at about 8 rows (240 px) and scrolls inside, with `useEdgeFade`'s fade at the
   edge.
@@ -187,7 +187,7 @@ the way in stays visible and shows its keys.
 
 - **A count earns its place** when it changes what the user does: unread, waiting, failing. A sidebar launcher shows a
   count only when it's above zero.
-- **≈tokens** show wherever an input adds context (Context rows, tools, Pinned), right-aligned, `text-faint`, in the
+- **≈tokens** show wherever an input adds context (Context rows, tools, Learned), right-aligned, `text-faint`, in the
   same `≈1.2k` form as the Context tab. A group header shows the group's total; don't repeat it on its only child.
 - **Badges** follow [List rows](#list-rows): state only, never kind. Tones: amber needs you, red failed, green done,
   none for neutral facts.
