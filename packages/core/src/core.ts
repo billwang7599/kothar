@@ -674,7 +674,10 @@ function assembleCore(options: {
     const space = chainOf(chat)[0]!
     const { id, name, workDir, folders, worktrees = {}, workerBranches = {} } = space.info
     const workerCheckouts = Object.entries(workerBranches).flatMap(([worker, entry]) =>
-      entry.repos.map(({ folder, path, branch, into }) => ({ folder, path, branch, from: into, worker, name: entry.name, state: entry.state })),
+      entry.repos.map(({ folder, path, branch, into }) => {
+        const countFrom = entry.changes?.find((c) => c.folder === folder)?.from
+        return { folder, path, branch, from: into, worker, name: entry.name, state: entry.state, ...(countFrom && { countFrom }) }
+      }),
     )
     return {
       id,

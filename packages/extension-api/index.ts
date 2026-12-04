@@ -155,7 +155,9 @@ export type Checkout = { folder: string; path: string; branch: string; from?: st
 // A worker's own checkout of a git folder (Settings → Workers → Own worktree per worker): its worktree and branch, and
 // the space's branch it merges into as `from`. worker: the worker's id (gone once it reported), with its name and
 // whether it still runs ('working') or its changes wait for review ('review', or 'kept' by the user).
-export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; state: 'working' | 'review' | 'kept' }
+// countFrom: the commit its own work is counted from, once Kothar has counted it (the worker may have moved its worktree
+// onto a branch above others still waiting for review, which aren't its work); count from `from` without it.
+export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; state: 'working' | 'review' | 'kept'; countFrom?: string }
 
 // The space a chat belongs to: its work folder (absent until its first message picks one), its folders (git: has a
 // .git) and its checkouts, then its workers' own checkouts. Kothar makes and removes those; an extension's cleanup
