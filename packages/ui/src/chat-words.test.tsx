@@ -177,13 +177,13 @@ test("a folder holding Kothar's main folder points to a folder inside it instead
   )
 })
 
-test('each tab folds its notes under a chevron; General has no permissions or setup folds any more', () => {
+test('any fold keeps its chevron; Context has no permissions, setup or Advanced folds any more', () => {
   showPanel([docs], 'general')
   const folds = [...host.querySelectorAll('details')].filter((d) => d.querySelector(':scope > summary'))
   const titles = folds.map((d) => d.querySelector(':scope > summary')!.textContent)
   expect(titles).not.toContain('How setups work')
   expect(titles).not.toContain('About permissions')
-  expect(folds.length).toBeGreaterThan(0)
+  expect(titles).not.toContain('Advanced')
   for (const fold of folds) {
     const summary = fold.querySelector(':scope > summary')!
     expect(summary.className).toContain('list-none')

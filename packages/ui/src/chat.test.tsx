@@ -876,7 +876,7 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
-test('the right panel opens on Context, with no General tab and no permissions picker; its old bits fold under Advanced', () => {
+test('the right panel opens on Context, with no General tab and no permissions picker; its old bits sit under This space', () => {
   localStorage.clear()
   const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
   render({}, () => {}, { contextOpen: true })
@@ -887,8 +887,8 @@ test('the right panel opens on Context, with no General tab and no permissions p
   expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="You"]')).not.toBeNull()
   expect(container.querySelector('aside section[aria-label="View"]')).toBeNull()
-  const advanced = [...container.querySelectorAll('aside details')].find((d) => d.querySelector('summary')?.textContent === 'Advanced')!
-  expect(advanced.querySelector('section[aria-label="Install command"]')).not.toBeNull()
+  expect(container.querySelector('aside details')).toBeNull()
+  expect(container.querySelector('aside section[data-context-group="space"] section[aria-label="Install command"]')).not.toBeNull()
   localStorage.clear()
 })
 

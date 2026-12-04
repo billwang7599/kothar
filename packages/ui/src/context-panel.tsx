@@ -1,5 +1,6 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
+import { DropdownMenu } from 'radix-ui'
 import {
   allowsAll,
   ASK_FIRST_COMMANDS,
@@ -1096,93 +1097,106 @@ export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFold
   return { parts: ['Sandboxed', writes, commands, ...asks], warn: false }
 }
 
-/** General's rarely changed parts, folded until opened. */
-function Advanced({ children }: { children: ReactNode }) {
-  return (
-    <details className="group flex flex-col">
-      <summary className="flex min-h-24 w-fit cursor-pointer list-none items-center gap-6 font-semibold">
-        <Chevron />
-        Advanced
-      </summary>
-      <div className="mt-8 flex flex-col gap-18">{children}</div>
-    </details>
-  )
-}
-
 // Kothar's own tabs; an extension's panel is `extension:<extension>/<panel>` (extensionTabId).
 type PanelTabId = string
 const TAB_LABEL: Record<string, string> = { context: 'Context' }
 
-/** Actions extensions add for this chat, listed under Context's Advanced under each extension's name. */
-function ExtensionCommands({ chatId, commands, names, disabled, send }: {
+const MENU_ITEM = 'flex min-h-26 items-center gap-6 rounded-sm px-12 py-4 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
+const MENU_LABEL = 'px-12 pt-6 pb-2 text-xs font-medium text-muted'
+
+/**
+ * The Context heading's ⋯ More menu: extensions' lines about this chat (Extension.statusLine), each opening its
+ * extension's Settings page, then the actions extensions add for this chat, under each extension's name. Nothing to
+ * show, no menu.
+ */
+function ContextMore({ chatId, lines, commands, names, disabled, send }: {
   chatId: string
+  lines: StatusLineInfo[]
   commands: CommandInfo[]
-  // Extension id → display name; an extension missing here is headed by its id.
+  // Extension id → display name; an extension missing here is named by its id.
   names: ReadonlyMap<string, string>
   disabled: boolean
   send: (m: ClientMessage) => void
 }) {
+  const open = useContext(SettingsLinkContext)
+  if (!lines.length && !commands.length) return null
   const groups = new Map<string, CommandInfo[]>()
   for (const c of commands) groups.set(c.extension, [...(groups.get(c.extension) ?? []), c])
-  return [...groups].map(([extension, list]) => {
-    const name = names.get(extension) ?? extension
-    return (
-      <section key={extension} className="flex flex-col gap-8" aria-label={name}>
-        <h3 className="font-semibold">{name}</h3>
-        <div className="flex flex-wrap gap-6">
-          {list.map((c) => {
-            const button = (
-              <Button
-                key={c.id}
-                size="small"
-                disabled={disabled}
-                onClick={() => send({ type: 'extension.command', chatId, extension, command: c.id })}
-              >
-                {c.label}
-              </Button>
-            )
-            return c.hint ? (
-              <Hint key={c.id} text={c.hint}>
-                {button}
-              </Hint>
-            ) : (
-              button
-            )
-          })}
-        </div>
-      </section>
-    )
-  })
-}
-
-/** Extensions' lines about this chat (Extension.statusLine), each after its extension's name, which opens its Settings page. */
-function StatusLines({ lines, names }: { lines: StatusLineInfo[]; names: ReadonlyMap<string, string> }) {
-  const open = useContext(SettingsLinkContext)
-  if (!lines.length) return null
   return (
-    <section className="flex flex-col gap-4" aria-label="What extensions do here">
-      {lines.map((line) => {
-        const name = names.get(line.extension) ?? line.extension
-        const text = <span className={`wrap-anywhere ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
-        return (
-          <p key={line.extension} className="leading-24">
-            {open ? (
-              <button
-                type="button"
-                className="mr-6 inline-flex min-h-24 items-center align-middle font-semibold text-accent hover:underline"
-                aria-label={`Open ${name} in Settings`}
-                onClick={() => open(`extension:${line.extension}`)}
-              >
-                {name}
-              </button>
-            ) : (
-              <span className="mr-6 font-semibold">{name}</span>
+    <DropdownMenu.Root modal={false}>
+      <Hint text="More">
+        <DropdownMenu.Trigger asChild>
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label="More">
+            ⋯
+          </Button>
+        </DropdownMenu.Trigger>
+      </Hint>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content asChild align="end" sideOffset={4} collisionPadding={8}>
+          <m.div
+            className="z-30 flex max-w-320 min-w-200 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
+            initial={MOTION.menu.initial}
+            animate={MOTION.menu.animate}
+            transition={MOTION.menu.transition}
+          >
+            {lines.length > 0 && (
+              <DropdownMenu.Group aria-label="What extensions do here">
+                {lines.map((line) => {
+                  const name = names.get(line.extension) ?? line.extension
+                  const item = (
+                    <DropdownMenu.Item
+                      key={line.extension}
+                      className={`${MENU_ITEM} items-baseline`}
+                      disabled={!open}
+                      aria-label={open ? `${name}: ${line.text}. Open ${name} in Settings` : undefined}
+                      onSelect={() => open?.(`extension:${line.extension}`)}
+                    >
+                      <span className="shrink-0 font-semibold text-text">{name}</span>
+                      <span className={`min-w-0 wrap-anywhere ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
+                    </DropdownMenu.Item>
+                  )
+                  return line.hint ? (
+                    <Hint key={line.extension} text={line.hint} side="left">
+                      {item}
+                    </Hint>
+                  ) : (
+                    item
+                  )
+                })}
+              </DropdownMenu.Group>
             )}
-            {line.hint ? <Hint text={line.hint}>{text}</Hint> : text}
-          </p>
-        )
-      })}
-    </section>
+            {lines.length > 0 && groups.size > 0 && <DropdownMenu.Separator className="my-4 border-t border-border" />}
+            {[...groups].map(([extension, list]) => {
+              const name = names.get(extension) ?? extension
+              return (
+                <DropdownMenu.Group key={extension} aria-label={name}>
+                  <DropdownMenu.Label className={MENU_LABEL}>{name}</DropdownMenu.Label>
+                  {list.map((c) => {
+                    const item = (
+                      <DropdownMenu.Item
+                        key={c.id}
+                        className={MENU_ITEM}
+                        disabled={disabled}
+                        onSelect={() => send({ type: 'extension.command', chatId, extension, command: c.id })}
+                      >
+                        {c.label}
+                      </DropdownMenu.Item>
+                    )
+                    return c.hint ? (
+                      <Hint key={c.id} text={c.hint} side="left">
+                        {item}
+                      </Hint>
+                    ) : (
+                      item
+                    )
+                  })}
+                </DropdownMenu.Group>
+              )
+            })}
+          </m.div>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }
 
@@ -1194,9 +1208,9 @@ function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   errors?: TerminalErrors
 }) {
   return (
-    <section className="flex flex-col gap-4" aria-label="Work folder">
-      <h3 className="font-semibold">Work folder</h3>
-      <div className="flex items-center gap-8">
+    <section className="flex flex-col" aria-label="Work folder">
+      <SectionHeading label="Work folder" missing={0} />
+      <div className="flex items-center gap-8 pr-12">
         <span className="min-w-0 flex-1 font-mono text-xs leading-[normal] wrap-anywhere text-muted">{path}</span>
         <TerminalButton chatId={chatId} path={path} what="the work folder" disabled={disabled} send={send} />
       </div>
@@ -1221,9 +1235,9 @@ function SetupScriptRow({ chatId, script, disabled, send }: {
     setDraft(script)
   }
   return (
-    <section className="flex flex-col gap-4" aria-label="Install command">
-      <h3 className="font-semibold">Install command</h3>
-      <span className="text-xs text-muted">{SETUP_SCRIPT_ABOUT}</span>
+    <section className="flex flex-col pr-12" aria-label="Install command">
+      <SectionHeading label="Install command" missing={0} />
+      <span className="mb-6 text-xs text-faint">{SETUP_SCRIPT_ABOUT}</span>
       <textarea
         className="block w-full resize-y px-8 py-6 font-mono text-xs leading-[1.5] focus:border-accent disabled:text-muted"
         aria-label="Install command"
@@ -1499,6 +1513,17 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
       </m.div>
     )
   }
+  // Extensions' lines and actions for this chat, in the heading's ⋯ menu.
+  const more = shown === 'context' && chat && (extensionUi?.statusLines?.length || extensionUi?.commands.length) ? (
+    <ContextMore
+      chatId={chatId}
+      lines={extensionUi.statusLines ?? []}
+      commands={extensionUi.commands}
+      names={extensionNames}
+      disabled={locked}
+      send={send}
+    />
+  ) : undefined
   // The right sidebar takes drops on all of it (outsideDrop); the left, on the tab's body.
   const ownDrop = usePanelDrop(props, props.outsideDrop ? '' : shown)
   const { failures, dismiss } = props.outsideDrop ?? ownDrop
@@ -1515,13 +1540,18 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           <PanelHeading
             title={panelTitle}
             actions={
-              shown === 'context' && cost?.chat?.id === chatId ? (
-                <Tokens
-                  tokens={cost.tokens}
-                  unit
-                  className="text-sm"
-                  hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below. ${ESTIMATE_HINT}`}
-                />
+              shown === 'context' && (cost?.chat?.id === chatId || more) ? (
+                <>
+                  {cost?.chat?.id === chatId && (
+                    <Tokens
+                      tokens={cost.tokens}
+                      unit
+                      className="text-sm"
+                      hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below. ${ESTIMATE_HINT}`}
+                    />
+                  )}
+                  {more}
+                </>
               ) : extensionTab && tabView?.type === 'stack' && tabView.header?.length ? (
                 <ExtensionViewer
                   extension={extensionTab.extension}
@@ -1565,6 +1595,13 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                       </section>
                     )
                   })}
+                {/* Where this space's agents work, and what runs in each subagent's own copy first. */}
+                {workDir && (
+                  <WorkFolderRow chatId={chatId} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />
+                )}
+                {chat && !chat.parentId && (
+                  <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />
+                )}
               </ContextGroup>
             )}
             {/* Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned. */}
@@ -1584,26 +1621,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
               </ContextGroup>
             )}
           </>
-        )}
-        {/* What the General tab held, folded at the end of Context: the work folder, the install command, and
-            extensions' status lines and actions. View choices are Settings → Appearance's alone. */}
-        {shown === 'context' && chat && (
-          <Advanced>
-            <StatusLines lines={extensionUi?.statusLines ?? []} names={extensionNames} />
-            {workDir && (
-              <WorkFolderRow chatId={chatId} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />
-            )}
-            {!chat.parentId && !chat.extension && (
-              <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />
-            )}
-            <ExtensionCommands
-              chatId={chatId}
-              commands={extensionUi?.commands ?? []}
-              names={extensionNames}
-              disabled={locked}
-              send={send}
-            />
-          </Advanced>
         )}
         {extensionTab && (
           <ExtensionViewer

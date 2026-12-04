@@ -77,26 +77,36 @@ function general(statusLines: StatusLineInfo[] | undefined, open?: (page: string
   render(open ? <SettingsLinkContext.Provider value={open}>{panel}</SettingsLinkContext.Provider> : panel)
 }
 
-const lines = () => container.querySelector('[aria-label="What extensions do here"]')
+// Extensions' lines sit in the Context heading's ⋯ More menu, opened as a keyboard user would.
+const openMore = () => {
+  const more = container.querySelector<HTMLButtonElement>('[data-panel-heading] button[aria-label="More"]')
+  if (more && more.getAttribute('aria-expanded') !== 'true') act(() => void more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+}
+const lines = () => {
+  openMore()
+  return document.querySelector('[aria-label="What extensions do here"]')
+}
 
 test('the General tab shows each extension’s line after its name', () => {
   const opened: string[] = []
   general([{ extension: 'memory', text: 'Rolling summary · 32 older messages summarized' }], (page) => opened.push(page))
   expect(lines()?.textContent).toBe('MemoryRolling summary · 32 older messages summarized')
-  const name = [...lines()!.querySelectorAll('button')].find((b) => b.textContent === 'Memory')!
-  act(() => name.click())
+  const item = lines()!.querySelector<HTMLElement>('[role="menuitem"]')!
+  expect(item.getAttribute('aria-label')).toBe('Memory: Rolling summary · 32 older messages summarized. Open Memory in Settings')
+  act(() => item.click())
   expect(opened).toEqual(['extension:memory'])
 })
 
 test('the line’s name is plain text where Settings can’t open, and an unknown extension is named by its id', () => {
   general([{ extension: 'other', text: 'On', tone: 'success' }])
-  expect(lines()?.querySelector('button')).toBeNull()
+  expect(lines()?.querySelector('[role="menuitem"]')!.hasAttribute('data-disabled')).toBe(true)
   expect(lines()?.textContent).toBe('otherOn')
   expect(lines()?.querySelector('.text-green')?.textContent).toBe('On')
 })
 
-test('the General tab has no lines section without lines', () => {
+test('the Context heading has no More menu without lines or actions', () => {
   general(undefined)
+  expect(container.querySelector('button[aria-label="More"]')).toBeNull()
   expect(lines()).toBeNull()
 })
 
