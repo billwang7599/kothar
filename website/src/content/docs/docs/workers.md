@@ -81,6 +81,8 @@ to the space's agent in one message.
 
 The large view has the files on the left and a file's diff beside them:
 
+- Each checkout's files fold under its name. **Collapse all** (the arrows above the list) folds every checkout at once;
+  once all are folded it becomes **Expand all**.
 - The files are one list, committed or not. When some changes are committed and some aren't, **All / By commit** at the
   top splits the list into **Not committed yet** and **Committed since** the branch's start. A file changed both ways
   has a row for each, marked **not committed** and **committed**. Hover a file to see whether it's staged.

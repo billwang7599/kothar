@@ -689,6 +689,36 @@ describe('the tab as a menu of checkouts', () => {
   })
 })
 
+describe('Collapse all in the pop-out', () => {
+  it('folds and unfolds every checkout at once, its label following whether any is open', async () => {
+    const one = repo()
+    const two = repo()
+    writeFileSync(join(one, 'a.txt'), 'one\nONE\n')
+    writeFileSync(join(two, 'a.txt'), 'one\nTWO\n')
+    const t = await start()
+    const id = t.create('Repos', [one, two])
+    const foldButton = (view: ExtensionView) => viewsIn(view).find((v) => v.type === 'button' && /^(Collapse|Expand) all$/.test(v.label)) as Extract<ExtensionView, { type: 'button' }>
+    const opens = (view: ExtensionView) => sectionsIn(view).map((s) => s.open)
+    let view = await t.panel(id, undefined, REVIEW)
+    expect(foldButton(view)).toMatchObject({ label: 'Collapse all', icon: 'collapse', action: { name: 'fold-all', value: true } })
+    expect(opens(view)).toEqual([true, true])
+    expect(sectionsIn(view).map((s) => [s.fold, s.key])).toEqual([['fold', one], ['fold', two]])
+    view = await t.panel(id, { action: foldButton(view).action }, REVIEW)
+    expect(opens(view)).toEqual([false, false])
+    expect(foldButton(view)).toMatchObject({ label: 'Expand all', icon: 'expand', action: { name: 'fold-all', value: false } })
+    // The user opens one by hand: one is open, so the button collapses again.
+    view = await t.panel(id, { action: { name: 'fold', value: { key: two, open: true } } }, REVIEW)
+    expect(opens(view)).toEqual([false, true])
+    expect(foldButton(view).label).toBe('Collapse all')
+    view = await t.panel(id, { action: { name: 'fold', value: { key: two, open: false } } }, REVIEW)
+    expect(foldButton(view).label).toBe('Expand all')
+    view = await t.panel(id, { action: foldButton(view).action }, REVIEW)
+    expect(opens(view)).toEqual([true, true])
+    // The tab's cards don't fold, so it has no such button.
+    expect(viewsIn(await t.panel(id)).some((v) => v.type === 'button' && /all$/.test(v.label))).toBe(false)
+  })
+})
+
 describe('settings', () => {
   it('Remove merged checkouts opens with one line on what it deletes and what it never does', () => {
     const setting = createGitExtension().settings!.find((s) => s.key === 'cleanup')!

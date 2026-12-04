@@ -445,7 +445,8 @@ export type Diff = string | { error: string }
 // popup: file rows open their diffs in the pop-out rather than below them.
 // checks: the repo's check results and run, for counts, the run's lines and problems in files the change didn't touch.
 // byCommit: list a checkout's files as two groups, not committed yet and committed, rather than one list.
-export type RepoViewOptions = { comments?: ReviewComment[]; diffKey?: string; popup?: boolean; checks?: RepoChecks; byCommit?: boolean }
+// folded: the user folded this checkout's section in the pop-out (one by one, or with Collapse all).
+export type RepoViewOptions = { comments?: ReviewComment[]; diffKey?: string; popup?: boolean; checks?: RepoChecks; byCommit?: boolean; folded?: boolean }
 
 // Whether a checkout has both committed and uncommitted changes, so there's something to split by commit.
 export const bothKinds = (state: Pick<RepoState, 'uncommitted' | 'committed'>) => state.uncommitted.length > 0 && state.committed.length > 0
@@ -655,8 +656,17 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   } else children.push(noChanges(state))
   children.push(...elsewhereView(target.path, elsewhere, checks.stale))
   const all = checks.progress ? [] : (checks.results?.problems ?? [])
-  return { type: 'section', title, hint, badges: marksOf(comments.length, all, false, target.stands), children }
+  return { type: 'section', title, hint, badges: marksOf(comments.length, all, false, target.stands), open: !options.folded, fold: 'fold', key: target.path, children }
 }
+
+// The pop-out's one button over every checkout's section: Collapse all while any is open, else Expand all.
+export const foldAllButton = (anyOpen: boolean): ExtensionView => ({
+  type: 'button',
+  label: anyOpen ? 'Collapse all' : 'Expand all',
+  icon: anyOpen ? 'collapse' : 'expand',
+  variant: 'ghost',
+  action: { name: 'fold-all', value: anyOpen },
+})
 
 // The tab's card for a checkout: its name and marks, one status line and its pull request. The tab is a summary: the
 // whole card is one button that opens the checkout's files and diffs in the pop-out, where they're read, ticked off and
@@ -738,6 +748,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   const unfolded = new Map<string, Set<string>>()
   // Per chat, whether the pop-out lists files by commit (All / By commit); one list unless the user picked otherwise.
   const byCommit = new Set<string>()
+  // Per chat, the checkouts (by path) whose sections the user folded in the pop-out.
+  const foldedIn = new Map<string, Set<string>>()
   // Per space, its checks running: each repo's tools' progress, and how to stop them all.
   const checkRuns = new Map<string, { stop: () => void; progress: Map<string, RepoChecks['progress']>; names: Map<string, string[]> }>()
   // Comments deleted lately, by id, with where they stood, so Undo can put one back.
@@ -1178,6 +1190,24 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       host.refresh(chat.id)
       return
     }
+    if (action.name === 'fold' || action.name === 'fold-all') {
+      const shut = foldedIn.get(chat.id) ?? new Set<string>()
+      if (action.name === 'fold-all') {
+        // true: Collapse all, every checkout shown; false: Expand all.
+        shut.clear()
+        if (action.value === true) for (const s of shownStates.get(key) ?? []) shut.add(s.target.path)
+      } else {
+        const { key: path, open } = (action.value ?? {}) as { key?: unknown; open?: unknown }
+        if (typeof path !== 'string') return
+        if (open === false) shut.add(path)
+        else shut.delete(path)
+      }
+      foldedIn.set(chat.id, shut)
+      // Only the folds changed: draw from the state already shown, so the button's label follows.
+      reuse.add(key)
+      host.refresh(chat.id)
+      return
+    }
     if (action.name === 'whitespace') {
       host.setSpaceValue(chat.id, 'hideWhitespace', action.value === true)
       host.refresh(chat.id)
@@ -1475,6 +1505,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           const found = checksFor(host, chat.id, states)
           if (found.stale) await found.stale()
           const { checks, running } = found
+          const shut = foldedIn.get(chat.id) ?? new Set<string>()
           const side: ExtensionView = {
             type: 'stack',
             gap: 'normal',
@@ -1485,12 +1516,12 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
                 justify: 'between',
                 children: [
                   { type: 'row', children: sendButton(comments.length) },
-                  { type: 'row', children: [refreshButton, moreMenu(running, whitespace)] },
+                  { type: 'row', children: [...(states.length ? [foldAllButton(states.some((s) => !shut.has(s.target.path)))] : []), refreshButton, moreMenu(running, whitespace)] },
                 ],
               },
               // One All / By commit for the whole list, and only when a checkout has both to split.
               ...(states.some(bothKinds) ? [byCommitToggle(byCommit.has(chat.id))] : []),
-              ...states.map((s) => repoView(s, unchanged ? undefined : pick, undefined, { comments, checks: checks.get(s.target.path), byCommit: byCommit.has(chat.id) })),
+              ...states.map((s) => repoView(s, unchanged ? undefined : pick, undefined, { comments, checks: checks.get(s.target.path), byCommit: byCommit.has(chat.id), folded: shut.has(s.target.path) })),
             ],
           }
           if (unchanged) {
@@ -1608,6 +1639,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         reuse.delete(key)
       }
       linked.delete(chat.id)
+      foldedIn.delete(chat.id)
       before.delete(chat.id)
       stopLive(chat.id)
     },

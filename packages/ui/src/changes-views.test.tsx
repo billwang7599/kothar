@@ -192,6 +192,27 @@ test("a row's icon toggle is a checkmark: named for what a click does, pressed w
   expect(acted).toEqual([{ name: 'viewed', value: false }, { name: 'viewed', value: true }])
 })
 
+test("a section follows a redraw that changes open, keeps the user's own folds otherwise, and says when it's folded", () => {
+  const acted: ExtensionAction[] = []
+  const section = (open: boolean, text = 'Inside'): ExtensionView => ({ type: 'section', title: 'kothar', key: '/r', fold: 'fold', open, children: [{ type: 'text', text }] })
+  draw(section(true), acted)
+  const header = () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(header().getAttribute('aria-expanded')).toBe('true')
+  // The user folds it: the extension hears, with its key.
+  act(() => header().click())
+  expect(acted).toEqual([{ name: 'fold', value: { key: '/r', open: false } }])
+  expect(host.textContent).not.toContain('Inside')
+  // A redraw that doesn't change open leaves the user's fold.
+  draw(section(true, 'Inside again'), acted)
+  expect(host.textContent).not.toContain('Inside again')
+  // Collapse all, then Expand all: each redraw's open wins.
+  draw(section(false), acted)
+  expect(header().getAttribute('aria-expanded')).toBe('false')
+  draw(section(true), acted)
+  expect(header().getAttribute('aria-expanded')).toBe('true')
+  expect(host.textContent).toContain('Inside')
+})
+
 const DIFF = ['diff --git a/a.txt b/a.txt', '--- a/a.txt', '+++ b/a.txt', '@@ -1,3 +1,3 @@', ' one', '-two', '+TWO', ' three'].join('\n')
 
 test('a diff numbers its lines from the hunk header and wraps instead of scrolling sideways', () => {
