@@ -137,6 +137,15 @@ test('section names wrap at word boundaries and are never cut; they don’t brea
   for (const name of section('instructions')!.querySelectorAll('[data-card-title]')) expect(name.className).not.toMatch(/wrap-anywhere|truncate|break-all/)
 })
 
+test('no UI text in the Context tab can break mid-word: only mono paths may break anywhere', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const source = readFileSync(join(import.meta.dirname, 'context-panel.tsx'), 'utf8')
+  expect(source).not.toMatch(/wrap-anywhere|overflow-wrap:anywhere/)
+  // break-all only on mono text: paths and branches.
+  for (const line of source.split('\n').filter((l) => l.includes('break-all'))) expect(line).toContain('font-mono')
+})
+
 test('a card’s preview reads as prose', () => {
   expect(previewOf('# Rules\n\n- Use pnpm.\n1. Test first\n> quoted')).toBe('Rules Use pnpm. Test first quoted')
 })

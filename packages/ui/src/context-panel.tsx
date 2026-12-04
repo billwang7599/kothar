@@ -237,7 +237,7 @@ function TerminalButton({ chatId, path, what, disabled, send }: {
 
 function TerminalError({ chatId, path, errors }: { chatId: string; path: string; errors?: TerminalErrors }) {
   const error = errors?.[terminalKey(chatId, path)]
-  return error ? <p className="text-xs leading-[normal] wrap-anywhere text-red">{error}</p> : null
+  return error ? <p className="text-xs leading-[1.45] wrap-break-word text-red">{error}</p> : null
 }
 
 /** Where a card's item comes from, in the words every card uses. */
@@ -1233,8 +1233,8 @@ function ContextMore({ chatId, lines, commands, names, disabled, send }: {
                       aria-label={open ? `${name}: ${line.text}. Open ${name} in Settings` : undefined}
                       onSelect={() => open?.(`extension:${line.extension}`)}
                     >
-                      <span className="shrink-0 font-semibold text-text">{name}</span>
-                      <span className={`min-w-0 wrap-anywhere ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
+                      <span className="max-w-[60%] min-w-[min(12ch,100%)] shrink-0 font-semibold wrap-break-word text-text">{name}</span>
+                      <span className={`min-w-0 flex-1 wrap-break-word ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
                     </DropdownMenu.Item>
                   )
                   return line.hint ? (
@@ -1537,7 +1537,7 @@ const scrollIntoViewOnMount = (el: HTMLElement | null) => el?.scrollIntoView?.({
 function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () => void }) {
   return (
     <div ref={scrollIntoViewOnMount} role="alert" className="flex items-start gap-6 pr-12">
-      <div className="min-w-0 flex-1 wrap-anywhere">
+      <div className="min-w-0 flex-1 wrap-break-word">
         <ErrorText>{dropFailureText(failure)}</ErrorText>
       </div>
       <Button variant="ghost" size="icon" aria-label={`Dismiss the error about ${folderName(failure.path)}`} onClick={dismiss}>
