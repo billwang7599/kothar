@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from '../memory/index.ts'
-import pinned, { firstLine } from './index.ts'
+import pinned, { firstLine, LIST_HEIGHT } from './index.ts'
 import { fitPins, linesText, MESSAGE_PIN_MAX_CHARS, messagePin, migratePins, parseLines, PINNED_FILE, PINNED_STATE_FILE, remapPins, SHORT_PIN_CHARS, writePins } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -95,7 +95,15 @@ async function start(options: { garage?: string } = {}) {
       | undefined
     return ui?.messageActions?.find((a) => a.extension === 'pinned' && a.id === 'pin')?.marked ?? []
   }
-  type Section = { type: string; title?: string; badges?: { text: string }[]; children: { type: string; text?: string; items?: { label: string; detail?: string; hint?: string; button?: { label: string } }[] }[] }
+  type List = { type: string; text?: string; maxHeight?: number; items?: { label: string; detail?: string; hint?: string; button?: { label: string } }[]; children?: List[] }
+  type Section = {
+    type: string
+    title?: string
+    open?: boolean
+    badges?: { text: string }[]
+    buttons?: { type: string; label: string; switch?: boolean; pressed?: boolean; action: { name: string; value?: unknown } }[]
+    children: List[]
+  }
   const view = async (chatId: string) => {
     handle({ type: 'extension.panel.get', chatId, extension: 'pinned', panel: 'pinned' } as never)
     await tick()
@@ -184,18 +192,26 @@ describe('the Pinned section (Context tab)', () => {
     const chatId = t.space()
     expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([expect.stringMatching(/^Nothing pinned/)])
     writeFileSync(join(t.dir(chatId), PINNED_FILE), '- Ship it today (you pinned 3)\n- The box is 10.0.0.7 (you pinned 5)\n')
-    const { title, children, badges } = await t.view(chatId)
+    const { title, children, badges, buttons, open } = await t.view(chatId)
     expect(title).toBe('Pinned')
-    const items = children[0]!.items!
+    // One folded row: how many and what they add, with a real switch; its list scrolls inside past LIST_HEIGHT.
+    expect(open).toBe(false)
+    expect(buttons).toEqual([expect.objectContaining({ type: 'button', switch: true, pressed: true, action: { name: 'pinned-switch', value: false } })])
+    expect(children[0]!.type).toBe('stack')
+    expect(children[0]!.maxHeight).toBe(LIST_HEIGHT)
+    const items = children[0]!.children![0]!.items!
     expect(items.map((i) => i.label)).toEqual(['#3', '#5'])
     expect(items.map((i) => i.hint)).toEqual(['Ship it today', 'The box is 10.0.0.7'])
     expect(items.map((i) => i.button?.label)).toEqual(['Unpin', 'Unpin'])
     expect(items.every((i) => /^≈\d+$/.test(i.detail ?? ''))).toBe(true)
-    expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+$/)])
+    expect(badges!.map((b) => b.text)).toEqual(['2 messages', expect.stringMatching(/^≈\d+$/)])
     await t.panelAction(chatId, { name: 'pinned-unpin', value: 3 })
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['The box is 10.0.0.7'])
     await t.panelAction(chatId, { name: 'pinned-switch', value: false })
-    expect((await t.view(chatId)).badges!.map((b) => b.text)).toEqual(['Off'])
+    // Off: the switch says so, and no ≈tokens, as sessions get none; there's no Off badge beside it.
+    const off = await t.view(chatId)
+    expect(off.badges!.map((b) => b.text)).toEqual(['1 message'])
+    expect(off.buttons![0]!.pressed).toBe(false)
     expect(JSON.parse(t.file(chatId, PINNED_STATE_FILE)!)).toEqual({ on: false })
     expect(t.send(chatId, 'hi').options.instructions).not.toContain('The box is 10.0.0.7')
   })

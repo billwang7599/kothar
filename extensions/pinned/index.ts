@@ -1,6 +1,6 @@
 // Pinned: messages the user pins (the pin beside a message's Copy), kept in front of every session of the chat, so a
-// message from long ago isn't lost when memory summarizes it. A section of the Context tab, under This space, lists
-// them by number; a subagent gets its lead's too. Built only on the public extension API: the pins reach sessions
+// message from long ago isn't lost when memory summarizes it. One row of the Context tab, with a switch, unfolds to
+// list them by number; a subagent gets its lead's too. Built only on the public extension API: the pins reach sessions
 // through contextInstructions, right after the chat's own AGENTS.md.
 import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import {
@@ -100,55 +100,54 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const parent = parentOf(host, chat)
   const fromParent = parent ? pinsOf(host, parent.id) : []
   const tokens = pins.length ? count(linesText(pins)) : undefined
+  const list: ExtensionView = {
+    type: 'list',
+    label: 'Pinned messages',
+    items: pins.map(
+      (line): ExtensionListItem => ({
+        key: `m${line.from[0]}`,
+        label: `#${line.from[0]}`,
+        ...(count(lineText(line)) && { detail: count(lineText(line))!.label }),
+        action: { name: 'pinned-go', value: line.from[0]! },
+        hint: firstLine(line.text) || 'Open the message',
+        button: { label: 'Unpin', action: { name: 'pinned-unpin', value: line.from[0]! }, hint: 'Sessions stop getting it' },
+      }),
+    ),
+  }
+  // One row in the Context tab: how many are pinned and what they add, with a switch. It starts folded; unfolded, its
+  // list scrolls inside past LIST_HEIGHT, so a long one doesn't push the rest of the tab away.
   return {
     type: 'section',
     title: 'Pinned',
     hint:
       'Messages you pin (the pin beside a message’s Copy). Every session of this chat gets them, right after your ' +
       'instructions, so they last after old messages are summarized. Click a number to read its message.',
-    badges: !on
-      ? [{ text: 'Off', tone: 'muted' }]
-      : pins.length
-        ? [
-            { text: `${pins.length}`, hint: 'Pinned' },
-            ...(tokens
-              ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Tokens sent with every message of this chat. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
-              : []),
-          ]
-        : [],
+    badges: [
+      { text: pins.length ? `${pins.length} ${pins.length === 1 ? 'message' : 'messages'}` : 'None', tone: 'muted', hint: 'Pinned' },
+      ...(on && tokens
+        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Tokens sent with every message of this chat. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
+        : []),
+    ],
     buttons: [
       {
         type: 'button',
-        label: on ? 'Turn off' : 'Turn on',
-        variant: 'ghost',
+        label: 'Send Pinned to this chat’s sessions',
+        switch: true,
+        pressed: on,
         action: { name: 'pinned-switch', value: !on },
-        hint: on ? 'Stop sending Pinned to this chat’s sessions.' : 'Send Pinned to this chat’s sessions again.',
+        hint: on ? 'On: every session gets them. Turn off to stop sending them.' : 'Off: sessions don’t get them. Turn on to send them again.',
       },
     ],
-    open: true,
+    open: false,
     children: [
       ...(fromParent.length ? [small(`Also gets ${fromParent.length} from the chat that started it.`)] : []),
-      ...(pins.length
-        ? [
-            {
-              type: 'list' as const,
-              label: 'Pinned messages',
-              items: pins.map(
-                (line): ExtensionListItem => ({
-                  key: `m${line.from[0]}`,
-                  label: `#${line.from[0]}`,
-                  ...(count(lineText(line)) && { detail: count(lineText(line))!.label }),
-                  action: { name: 'pinned-go', value: line.from[0]! },
-                  hint: firstLine(line.text) || 'Open the message',
-                  button: { label: 'Unpin', action: { name: 'pinned-unpin', value: line.from[0]! }, hint: 'Sessions stop getting it' },
-                }),
-              ),
-            },
-          ]
-        : [small('Nothing pinned. Pin a message with the pin beside its Copy.')]),
+      ...(pins.length ? [{ type: 'stack' as const, maxHeight: LIST_HEIGHT, children: [list] }] : [small('Nothing pinned. Pin a message with the pin beside its Copy.')]),
     ],
   }
 }
+
+/** How tall Pinned's list gets before it scrolls inside (px). */
+export const LIST_HEIGHT = 240
 
 // The host, from onStart: a tool's offered has only its caller.
 let started: ExtensionHost | undefined
@@ -192,7 +191,7 @@ const extension: Extension = {
       },
     },
   ],
-  // A section of the Context tab, under This space, whose sessions get it there too.
+  // One row of the Context tab, after its folders and files, with a switch for whether sessions get it.
   panels: [
     {
       id: PINNED_PANEL_ID,
