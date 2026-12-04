@@ -12,7 +12,9 @@ import {
   linesChars,
   linesText,
   readLines,
+  readState,
   writeLines,
+  writeState,
   type LearnedLine,
 } from './learned.ts'
 
@@ -26,6 +28,9 @@ export type LearnedPanelDeps = {
   storage(context: ExtensionContext, chat: ChatDetail): ReturnType<ExtensionContext['host']['chatStorage']>
   changed(chatId: string): void
 }
+
+// The setting (Settings → Memory Tree) for whether Learned starts unfolded in a chat that hasn't folded it itself.
+export const LEARNED_OPEN_KEY = 'learnedOpen'
 
 type State = { picked?: number; editing?: boolean; error?: string }
 
@@ -144,7 +149,10 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
           hint: on ? 'Stop sending Learned to this chat’s sessions, and stop noting new rules.' : 'Send Learned to this chat’s sessions again.',
         },
       ],
-      open: true,
+      // Folded unless Settings → Show Learned open says otherwise; the user's own fold in this chat wins, and is kept.
+      open: readState(deps.storage(context, chat)).open ?? context.values[LEARNED_OPEN_KEY] === true,
+      fold: 'learned-fold',
+      key: 'learned',
       children: [
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
         ...(before.length ? [{ type: 'list' as const, label: 'Learned', items: before.map(ruleItem) }] : []),
@@ -178,6 +186,11 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         const id = Number(action.value)
         const entry = messageEntries(host.read(chat.id))[id]
         if (entry !== undefined) host.openChat(chat.id, { entry })
+        break
+      }
+      case 'learned-fold': {
+        const open = (action.value as { open?: unknown } | null)?.open
+        if (typeof open === 'boolean') writeState(storage, { ...readState(storage), open })
         break
       }
       case 'learned-switch':

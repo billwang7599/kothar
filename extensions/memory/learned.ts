@@ -36,7 +36,8 @@ const TIMEOUT_MS = 180_000
 
 // by: 'user' for a message the user pinned, as the shared pinned.md had them (migrateLearned leaves those behind).
 export type LearnedLine = { text: string; from: number[]; by?: 'user' }
-export type LearnedState = { cursor?: number; dismissed?: string[]; on?: boolean }
+// open: the user's own fold of Learned in this chat's Memory tab (absent: Settings → Show Learned open).
+export type LearnedState = { cursor?: number; dismissed?: string[]; on?: boolean; open?: boolean }
 
 // What belongs in Learned, shared by the background pass and the learn tool. Learned is sent to every session, so it stays
 // small: memory (summaries and zoom) already keeps everything else and finds it when the topic comes up.
