@@ -577,9 +577,30 @@ export type Worktree = { path: string; branch: string; from?: string }
 // A worker's own checkout of one git folder (worker-checkouts.ts): its worktree and branch, the commit the branch was
 // made from, and the space's branch it merges into.
 export type WorkerRepo = { folder: string; path: string; branch: string; base: string; into: string }
-// What a worker changed in one repo since its branch was made: files and lines against the base (committed and not),
-// its commits, and how many paths are uncommitted.
-export type WorkerRepoChanges = { folder: string; files: number; added: number; removed: number; uncommitted: number; commits: number }
+// What a worker changed in one repo, its own work only: files and lines (committed and not), its own commits (ones no
+// other branch holds), and how many paths are uncommitted. A worker may move its worktree off its own branch, onto a
+// branch it sends for review (a pull request), so the count is taken where its worktree really is:
+// head: that branch (or the commit, when detached), only when it isn't the worker's own branch. Merge and Squash don't
+//   apply then: its work goes in through that branch's review, and "done" removes its copy.
+// from: the commit the count starts from: the parent of its oldest own commit, or with gh, where the branch leaves its
+//   pull request's base. under: how many other branches, not yet in the space's branch, its work sits on top of.
+// title: what it was sent as (the pull request's title, else its newest own commit's subject). pr: that pull
+//   request's number. unpushed: own commits on no remote yet (moved worktrees only).
+export type WorkerRepoChanges = {
+  folder: string
+  files: number
+  added: number
+  removed: number
+  uncommitted: number
+  commits: number
+  head?: string
+  from?: string
+  under?: number
+  title?: string
+  pr?: number
+  unpushed?: number
+}
+
 // A worker's branches, kept on its space (ChatInfo.workerBranches) since the worker goes once it reports. working: the
 // worker runs; review: it's gone and its changes wait for Merge, Squash, Discard or Keep; kept: the user left them.
 export type WorkerBranchState = 'working' | 'review' | 'kept'

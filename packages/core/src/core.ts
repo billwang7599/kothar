@@ -91,6 +91,8 @@ import { openImportSetup } from './import-setup.ts'
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
+// How long gh may take to say which pull request a worker's branch is up for.
+const GH_TIMEOUT_MS = 15_000
 // A chat's own files, which extensions' chat storage can't touch.
 const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', 'AGENTS.md', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
@@ -1186,6 +1188,14 @@ function assembleCore(options: {
     now,
     saveBranches: (space, workerBranches) => {
       if (chats.get(space.info.id) === space) updateChat(space, { workerBranches })
+    },
+    // A worker that sent its work for review: its pull request, when gh is there and signed in. Offline, or without
+    // gh, its own work is counted from git alone.
+    pullRequestOf: async (path, branch) => {
+      const { code, stdout } = await machine.run('gh', ['pr', 'view', branch, '--json', 'number,title,baseRefName'], { cwd: path, timeoutMs: GH_TIMEOUT_MS })
+      if (code !== 0) return undefined
+      const { number, title, baseRefName } = JSON.parse(stdout) as { number: number; title: string; baseRefName: string }
+      return { base: baseRefName, title, number }
     },
   })
   const ownsCheckouts = (chat: Chat) => !!chat.info.worker && chat.info.checkout === 'own'
