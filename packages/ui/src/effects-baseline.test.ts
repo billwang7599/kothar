@@ -23,7 +23,7 @@ const GRANDFATHERED: Record<string, number> = {
   'command-palette.tsx': 1,
   'connection.ts': 1,
   'context-panel.tsx': 4,
-  'controls.tsx': 7,
+  'controls.tsx': 6,
   'diff-view.tsx': 7,
   'engine-state.tsx': 1,
   'extension-breadcrumb.tsx': 1,

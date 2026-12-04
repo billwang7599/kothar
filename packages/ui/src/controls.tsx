@@ -397,34 +397,42 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
 /**
  * For a block that scrolls sideways: marks it data-fade-start or data-fade-end while there's more to see on that side
  * (styles.css fades that edge), and says whether it overflows at all. Give the returned ref to the scrolling element.
+ *
+ * The ref callback sets everything up once, when the block mounts. Its own scrolling and resizing measure at once (a
+ * ResizeObserver reports after layout, so reading sizes there is free). Content can widen without the box resizing,
+ * as a streamed line does, so changes inside it measure too, but at most once a frame: while a reply streams, a
+ * block's text changes on every chunk, and reading its width each time would make the browser lay the page out again
+ * each time.
  */
 export function useEdgeFade<T extends HTMLElement>() {
-  const [element, setElement] = useState<T | null>(null)
   const [overflows, setOverflows] = useState(false)
-  const measure = useCallback(() => {
+  const ref = useCallback((element: T | null) => {
     if (!element) return
-    const hidden = element.scrollWidth - element.clientWidth
-    element.toggleAttribute('data-fade-start', hidden > 1 && element.scrollLeft > 1)
-    element.toggleAttribute('data-fade-end', hidden > 1 && hidden - element.scrollLeft > 1)
-    setOverflows(hidden > 1)
-  }, [element])
-  useEffect(() => {
-    if (!element) return
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      const hidden = element.scrollWidth - element.clientWidth
+      element.toggleAttribute('data-fade-start', hidden > 1 && element.scrollLeft > 1)
+      element.toggleAttribute('data-fade-end', hidden > 1 && hidden - element.scrollLeft > 1)
+      setOverflows(hidden > 1)
+    }
+    const later = () => {
+      frame ||= requestAnimationFrame(measure)
+    }
     element.addEventListener('scroll', measure, { passive: true })
-    window.addEventListener('resize', measure)
-    // A ResizeObserver reports once as it starts; content can widen without the box resizing (a streamed line).
+    // A ResizeObserver reports once as it starts, and whenever the box changes size, window resizes included.
     const resized = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
     resized?.observe(element)
-    const changed = new MutationObserver(measure)
+    const changed = new MutationObserver(later)
     changed.observe(element, { childList: true, subtree: true, characterData: true })
     return () => {
       element.removeEventListener('scroll', measure)
-      window.removeEventListener('resize', measure)
       resized?.disconnect()
       changed.disconnect()
+      cancelAnimationFrame(frame)
     }
-  }, [element, measure])
-  return [setElement, overflows] as const
+  }, [])
+  return [ref, overflows] as const
 }
 
 export const GROUP = 'flex flex-col rounded-lg border bg-panel px-14 shadow-raised'
