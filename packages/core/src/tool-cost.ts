@@ -43,6 +43,7 @@ export function toolCostOf(input: ToolCostInput): ToolCost {
       name: section.extension ? `${extensionName(section.extension)}: ${section.label.toLowerCase()}` : section.label,
       tokens: estimateTokens(section.text),
       ...(section.pinned && { pinned: true as const }),
+      ...(section.learned && { learned: true as const }),
     }),
   )
   // The total is the instructions as sent (joined with a blank line between parts), so it can be a little more than

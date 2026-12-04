@@ -27,16 +27,7 @@ export type PinnedPanelDeps = {
   // The chat's storage, with lists from before Pinned moved in.
   storage(context: ExtensionContext, chat: ChatDetail): ReturnType<ExtensionContext['host']['chatStorage']>
   changed(chatId: string): void
-  // Shows the Memory tab, where Learned is, or the Context tab, where Pinned is (host.showPanel).
-  showLearned(context: ExtensionContext, chat: ChatDetail): void
-  showPinned(context: ExtensionContext, chat: ChatDetail): void
 }
-
-// The Memory tab's row for Pinned: what it adds, and where it is.
-export const PINNED_ROW_HINT = 'Messages you pinned. Every session of this chat gets them. Open the Context tab to read or unpin one.'
-
-// The Context tab's row for Learned: what it adds, and where it went.
-export const LEARNED_ROW_HINT = 'Rules and facts the agent noted itself. Every session of this chat gets them. Open the Memory tab to forget, edit or move one.'
 
 // A pinned message's first line that has text, with … when more follows: its number's hover hint.
 export function firstLine(text: string): string {
@@ -71,45 +62,14 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
   }
   const small = (text: string, tone: 'muted' | 'warning' = 'muted'): ExtensionView => ({ type: 'text', small: true, tone, text })
 
-  // Pinned: only what the user pinned, each message by its number, with Unpin; then Learned's one row, which opens the
-  // Memory tab, so This chat's total still adds up from what it lists.
+  // Pinned: only what the user pinned, each message by its number, with Unpin. Learned is the Memory tab's.
   const renderPinned = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const count = counter(context)
     const lines = readLines(deps.storage(context, chat))
     const on = deps.isOn(context, chat)
-    const parent = chat.worker ? deps.parentLines(context, chat) : []
+    const parent = chat.worker ? deps.parentLines(context, chat).filter(isUserPin) : []
     const pins = lines.map((line, i) => ({ line, i })).filter(({ line }) => isUserPin(line) && line.from[0] !== undefined)
-    const rules = agentLines(lines)
-    const ruleTokens = rules.length ? count(pinnedText(rules)) : undefined
-    const learned: ExtensionView = {
-      type: 'list',
-      label: 'Learned',
-      items: [
-        {
-          key: 'learned',
-          label: 'Learned →',
-          detail: !on ? 'Off' : rules.length ? `${rules.length}${ruleTokens ? ` · ${ruleTokens.label}` : ''}` : 'None yet',
-          hint: LEARNED_ROW_HINT,
-          action: { name: 'pinned-open-learned' },
-        },
-      ],
-    }
-    return { type: 'stack', gap: 'tight', children: [pinnedView(context, on, parent, pins, count), learned] }
-  }
-
-  // The Memory tab's read-only line for Pinned: how many and what they add, opening the Context tab, where it's kept.
-  const pinnedRow = (chat: ChatDetail, context: ExtensionContext): ExtensionListItem => {
-    const count = counter(context)
-    const on = deps.isOn(context, chat)
-    const pins = readLines(deps.storage(context, chat)).filter((line) => isUserPin(line) && line.from[0] !== undefined)
-    const tokens = pins.length ? count(pinnedText(pins)) : undefined
-    return {
-      key: 'pinned',
-      label: 'Pinned →',
-      detail: !on ? 'Off' : pins.length ? `${pins.length}${tokens ? ` · ${tokens.label}` : ''}` : 'None yet',
-      hint: PINNED_ROW_HINT,
-      action: { name: 'pinned-open-context' },
-    }
+    return pinnedView(context, on, parent, pins, count)
   }
 
   const pinnedView = (
@@ -284,12 +244,6 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         if (state.picked !== undefined && state.picked > i) state.picked--
         break
       }
-      case 'pinned-open-learned':
-        deps.showLearned(context, chat)
-        break
-      case 'pinned-open-context':
-        deps.showPinned(context, chat)
-        break
       case 'pinned-switch':
         deps.setOn(context, chat, action.value === true)
         break
@@ -327,5 +281,5 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
     return true
   }
 
-  return { renderPinned, renderLearned, pinnedRow, onAction, forget: (chatId: string) => states.delete(chatId) }
+  return { renderPinned, renderLearned, onAction, forget: (chatId: string) => states.delete(chatId) }
 }

@@ -35,8 +35,8 @@ settings.
 
 The **Memory Tree** tab in the right sidebar shows what the next session will get of the open chat, in two groups:
 
-- **In every message**: **Learned** (see [Pinned](#pinned)), a **Pinned** line that opens the Context tab where your
-  pins are kept, and how many of the latest messages go in full and how many older ones go as summaries or one line.
+- **In every message**: **Learned** (see [Pinned](#pinned)), and how many of the latest messages go in full and how
+  many older ones go as summaries or one line.
 - **In the full history**: the whole log and how each part reaches the next session.
 
 In the full history, a strip runs across the whole log, oldest on the left, coloured by how each part is sent: **In full**, **Summaries**, **Not summarized
@@ -89,8 +89,8 @@ Family plan, billed on the 3rd": memory keeps those, and the agent zooms to them
 Messages you pin are yours: the cheap model never rewrites, folds or removes them.
 
 Sessions get
-Pinned right after the chat's own `AGENTS.md`, so your instructions come first and win if the two disagree. A subagent
-gets the Pinned of the chat that started it, then its own.
+Pinned, then Learned, right after the chat's own `AGENTS.md`, so your instructions come first and win if they disagree.
+A subagent gets the Pinned and Learned of the chat that started it, then its own.
 
 The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
 fold that loses a rule gets it back. If the model can't fit them, you get one warning and nothing is lost: every rule
@@ -103,11 +103,10 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
 - **Pinned**, under **This chat** in the chat's **Context** tab, holds only the messages you pinned, one row each by
   number, such as `#4812`. Hover a number to see the message's first line; click it to open the whole message in the
   chat. **Unpin** on its row removes it (so does the pin beside that message). Each row shows its ≈tokens, and the
-  header what they add to every message. Below it, one **Learned** row says how many rules the agent noted and their
-  ≈tokens; click it to open them.
+  header what they add to every message. Learned isn't listed or counted there.
 - **Learned**, under **In every message** in the chat's **Memory Tree** tab, holds what the agent noted itself, as
   text, with its ≈tokens and the `#number` of the message it came from on one line under it. The header shows how many
-  and their ≈tokens. The agent forgets its own items once they're out of date. Click one, and its controls open right
+  and their ≈tokens. Your pinned messages aren't listed or counted there. The agent forgets its own items once they're out of date. Click one, and its controls open right
   under it (its `#number` there opens the message):
   - **Forget** removes it. The agent won't note a forgotten item again.
   - **Edit** rewrites it.

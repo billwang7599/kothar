@@ -167,10 +167,9 @@ The tab is one list, grouped by how far each item reaches. Every message gets th
      as** and is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
   3. Its **files**. Text files are pasted in full; other files go by path.
 - **This chat**: **Pinned**, the messages you pin (the pin beside a message's **Copy**), each by number with
-  **Unpin**, then one **Learned** row: the standing rules the agent noted itself, such as "always run the tests", with
-  how many there are and their ≈tokens. Click it to open them in the **Memory Tree** tab, where each has **Forget**,
-  **Edit** and **Move to…**. Every message gets both right after the space's own `AGENTS.md`, so your instructions come
-  first; see [Pinned](/docs/memory/#pinned).
+  **Unpin**. Every message gets them right after the space's own `AGENTS.md`, so your instructions come first. The
+  rules the agent noted itself (Learned) are sent too, but they're listed and counted in the **Memory Tree** tab, not
+  here; see [Pinned](/docs/memory/#pinned).
 
 Click a group's name to fold it; it stays folded. Hover a group's name to see what it reaches. A card from elsewhere
 says where its item comes from (**This subagent** in a subagent, or **From** the space above it), even while the card
@@ -181,8 +180,9 @@ from the next message.
 Every card also shows roughly how many tokens it adds to each message (≈, about 4 characters a token): a folder
 counts its instruction files that are on, and each file row shows its own. Each group's header adds up its items that
 are on. The top of the tab has the total every
-message starts with, the same number as **Settings → Tools and context** for this space. The **Kothar** row and the
-groups add up to it.
+message starts with, the same number as **Settings → Tools and context** for this space, less Learned, which is sent
+too but counted in the **Memory Tree** tab (the total's hover says how much). The **Kothar** row and the groups add up
+to it.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows

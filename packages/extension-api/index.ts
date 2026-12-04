@@ -932,6 +932,10 @@ export type ExtensionMemory = {
   // after the chat's own AGENTS.md (after the last instructions file among its context items), so the user's own
   // instructions come first and the agent reads what it pinned next to them. Nothing to add: return nothing.
   pinned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
+  // What the memory learned in the chat on its own (rules and facts the agent noted), kept apart from pinned so each
+  // is counted where the user sees it: Pinned in the Context tab, Learned in the extension's own panel. Placed right
+  // after pinned. Nothing to add: return nothing.
+  learned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
 }
 
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }

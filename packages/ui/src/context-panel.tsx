@@ -11,6 +11,7 @@ import {
   GIT_MODES,
   PERMISSION_SWITCHES,
   switchedOn,
+  formatTokens,
   type ClientMessage,
   type CommandInfo,
   type StatusLineInfo,
@@ -1478,13 +1479,16 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const yours = (items ?? []).filter((item) => item.section === 'agents' && item.from === GLOBAL_CONTEXT)
   const spaceItems = (items ?? []).filter((item) => !yours.includes(item))
   const spaceAgents = spaceItems.filter((item) => item.section === 'agents')
-  const chatTokens =
-    cost?.chat?.id === chatId
-      ? cost.sections.find((s) => s.source === 'context')?.items.reduce((sum, item) => sum + (item.pinned ? (item.tokens ?? 0) : 0), 0)
-      : undefined
-  // Kothar's own share: the total less the groups, split into its instructions and the tool descriptions.
   const counted = cost?.chat?.id === chatId ? cost : undefined
-  const userTokens = tokensOf(yours) + tokensOf(spaceItems) + (chatTokens ?? 0)
+  const sentItems = counted?.sections.find((s) => s.source === 'context')?.items ?? []
+  const tokensWhere = (pick: (item: (typeof sentItems)[number]) => boolean | undefined) =>
+    sentItems.reduce((sum, item) => sum + (pick(item) ? (item.tokens ?? 0) : 0), 0)
+  const chatTokens = counted ? tokensWhere((item) => item.pinned) : undefined
+  // Learned is sent too, but it's the Memory tab's to count: left out of this tab's total and of Kothar's share.
+  const learnedTokens = tokensWhere((item) => item.learned)
+  const shownTotal = counted ? Math.max(0, counted.tokens - learnedTokens) : undefined
+  // Kothar's own share: the total less the groups, split into its instructions and the tool descriptions.
+  const userTokens = tokensOf(yours) + tokensOf(spaceItems) + (chatTokens ?? 0) + learnedTokens
   const kothar = counted && {
     tokens: Math.max(0, counted.tokens - userTokens),
     instructions: Math.max(0, instructions - userTokens),
@@ -1543,12 +1547,12 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
             actions={
               shown === 'context' && (cost?.chat?.id === chatId || more) ? (
                 <>
-                  {cost?.chat?.id === chatId && (
+                  {shownTotal !== undefined && (
                     <Tokens
-                      tokens={cost.tokens}
+                      tokens={shownTotal}
                       unit
                       className="text-sm"
-                      hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below. ${ESTIMATE_HINT}`}
+                      hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below.${learnedTokens ? ` Learned is sent too (${formatTokens(learnedTokens)}), and counted in the Memory tab.` : ''} ${ESTIMATE_HINT}`}
                     />
                   )}
                   {more}

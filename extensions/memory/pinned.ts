@@ -104,8 +104,8 @@ export const FOLD_PINNED_INSTRUCTIONS = [
 ].join('\n')
 
 export const PIN_TOOL_INSTRUCTIONS =
-  "Pinned in this chat (in your instructions) holds the messages the user pins (you pinned N) and your Learned items " +
-  "(from N), which every session gets below the user's instructions. Note to Learned with pin on your own, at once " +
+  "Pinned in this chat (in your instructions) holds messages the user pins (you pinned N); Learned in this chat, your " +
+  "own items (from N). Every session gets both after the user's instructions. Note to Learned with pin on your own, at once " +
   'and without asking, when the user states something that passes this rule; when they change or revoke one, pin the ' +
   'new one with replaces, or unpin the old. Unpin your own Learned items once they are out of date. If they ask you to ' +
   'remember something, pin it.\n' +
@@ -542,17 +542,28 @@ export function fitPinned(lines: PinnedLine[], max = PINNED_BLOCK_MAX_CHARS): Pi
   return out
 }
 
-/** Pinned as a session reads it: what's on in the chain, the space's (a worker's lead's) first. max: past it, long
- * pinned messages are cut short (fitPinned); Infinity gives the list whole. */
-export function pinnedBlock(parts: { lines: PinnedLine[]; parent?: boolean }[], max = PINNED_BLOCK_MAX_CHARS) {
-  const blocks = parts.flatMap(({ lines, parent }) => {
-    if (!lines.length) return []
-    const heading = parent
-      ? "Pinned in your lead's chat (zoom with parent: true to open a source message):"
-      : 'Pinned in this chat: rules, facts and messages kept from earlier in the chat. (from N) is the message a rule came from; (you pinned N) is a message the user pinned, cut short if long. Open either with zoom(N, 1). The user’s own instructions above win if they disagree.'
-    return [`${heading}\n${fitPinned(lines, max).map(lineText).join('\n')}`]
-  })
-  return blocks.join('\n\n')
+/** Pinned and Learned as a session reads them, each its own block: what's on in the chain, the space's (a worker's
+ * lead's) first. Pinned holds the messages the user pinned, Learned the agent's own lines. max: past it (both
+ * together, per chat), long pinned messages are cut short (fitPinned); Infinity gives the lists whole. */
+export function pinnedBlocks(parts: { lines: PinnedLine[]; parent?: boolean }[], max = PINNED_BLOCK_MAX_CHARS): { pinned: string; learned: string } {
+  const fitted = parts.map(({ lines, parent }) => ({ lines: fitPinned(lines, max), parent }))
+  const blockOf = (kind: 'pinned' | 'learned') =>
+    fitted
+      .flatMap(({ lines, parent }) => {
+        const kept = lines.filter((line) => isUserPin(line) === (kind === 'pinned'))
+        if (!kept.length) return []
+        const heading =
+          kind === 'pinned'
+            ? parent
+              ? "Pinned in your lead's chat (zoom with parent: true to open a source message):"
+              : 'Pinned in this chat: messages the user pinned. (you pinned N) is the message, cut short if long; open it with zoom(N, 1).'
+            : parent
+              ? "Learned in your lead's chat (zoom with parent: true to open a source message):"
+              : 'Learned in this chat: rules and facts kept from earlier in the chat. (from N) is the message a rule came from; open it with zoom(N, 1). The user’s own instructions above win if they disagree.'
+        return [`${heading}\n${kept.map(lineText).join('\n')}`]
+      })
+      .join('\n\n')
+  return { pinned: blockOf('pinned'), learned: blockOf('learned') }
 }
 
 /**

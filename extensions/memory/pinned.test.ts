@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
-import { firstLine, LEARNED_ROW_HINT } from './pinned-panel.ts'
+import { firstLine } from './pinned-panel.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -134,11 +134,6 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
   // The Pinned section as the Context tab draws it, or the Learned section as the Memory tab draws it.
   const view = async (chatId: string, panel: 'pinned' | 'learned' = 'pinned') =>
     sections(await drawn(chatId, panel === 'pinned' ? 'pinned' : 'memory')).find((s) => s.title === (panel === 'pinned' ? 'Pinned' : 'Learned'))!
-  // Learned's one row in the Context tab, under Pinned.
-  const learnedRow = async (chatId: string) => {
-    const pinned = await drawn(chatId, 'pinned')
-    return pinned.children.find((c) => c.type === 'list' && (c as { label?: string }).label === 'Learned')!.items![0]!
-  }
   // Where a message is in the chat's log (its entry), by its type and text.
   const entryOf = (chatId: string, type: string, text: string) =>
     readFileSync(join(dir(chatId), 'log.jsonl'), 'utf8')
@@ -158,7 +153,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
       | undefined
     return ui?.messageActions?.find((a) => a.extension === 'memory' && a.id === 'pin')?.marked ?? []
   }
-  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, drawn, view, learnedRow, entryOf, pinMessage, marked }
+  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, drawn, view, entryOf, pinMessage, marked }
 }
 
 // The extractor's reply: the current lines kept as they are, plus these, minus these numbers.
@@ -222,17 +217,17 @@ describe('injection', () => {
     expect(pinned).toBeGreaterThan(agents)
     expect(instructions.indexOf('FILE TEXT')).toBeGreaterThan(pinned)
     // Nothing between AGENTS.md and Pinned.
-    expect(instructions.slice(agents + 'SPACE RULES'.length, pinned).trim()).toMatch(/^Pinned in this chat/)
+    expect(instructions.slice(agents + 'SPACE RULES'.length, pinned).trim()).toMatch(/^Learned in this chat/)
   })
 
-  it('a worker gets its lead’s Pinned, then its own', async () => {
+  it('a worker gets its lead’s Pinned and Learned, then its own', async () => {
     const t = await start()
     const chatId = t.space()
     t.writePinned(chatId, '- Never merge anything (from 0)\n')
     const lead = t.send(chatId, 'Plan the release')
     await t.tool(lead.options.kotharMcp!.token, 'spawn_subagent', { task: 'Check the changelog' })
     const worker = t.sessions.at(-1)!
-    expect(worker.options.instructions).toContain("Pinned in your lead's chat")
+    expect(worker.options.instructions).toContain("Learned in your lead's chat")
     expect(worker.options.instructions).toContain('- Never merge anything (from 0)')
     worker.end('Checked')
   })
@@ -688,44 +683,39 @@ describe('the Pinned section (Context) and Learned (Memory tab)', () => {
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['Ship it today', 'Always stack PRs'])
   })
 
-  it('Learned is no section of the Context tab: Pinned ends with one Learned row that opens the Memory tab', async () => {
+  it('Pinned and Learned never link to each other: the Context tab has only Pinned, the Memory tab only Learned', async () => {
     const t = await start()
     const chatId = t.space()
     expect(t.memory.panels!.filter((p) => p.placement === 'context').map((p) => p.id)).toEqual(['pinned'])
     t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
-    const row = await t.learnedRow(chatId)
-    expect(row.label).toBe('Learned →')
-    // How many, and what they add: the same count as the Learned section's own header.
-    expect(row.detail).toMatch(/^2 · ≈\d+$/)
-    expect(row.hint).toBe(LEARNED_ROW_HINT)
-    await t.panelAction(chatId, row.action!)
-    const shown = t.messages.find((m) => m.type === 'extension.panel.show' && m.chatId === chatId)
-    expect(shown).toMatchObject({ extension: 'memory', panel: 'memory', placement: 'tab' })
-  })
-
-  it('the Memory tab has In every message (Learned, a Pinned line opening Context) and In the full history', async () => {
-    const t = await start()
-    const chatId = t.space()
-    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
-    const tab = (await t.drawn(chatId, 'memory')) as unknown as { children: { type: string; text?: string; title?: string; label?: string; items?: { label: string; detail?: string; action?: { name: string } }[] }[] }
-    const headings = tab.children.filter((c) => c.type === 'heading').map((c) => c.text)
-    expect(headings).toEqual(['In every message', 'In the full history'])
+    const json = (v: unknown) => JSON.stringify(v)
+    const pinned = await t.drawn(chatId, 'pinned')
+    expect(json(pinned)).not.toContain('Learned →')
+    expect(json(pinned)).not.toContain('pinned-open-')
+    const tab = (await t.drawn(chatId, 'memory')) as unknown as { children: { type: string; text?: string; title?: string; label?: string }[] }
+    expect(json(tab)).not.toContain('Pinned →')
+    expect(json(tab)).not.toContain('pinned-open-')
+    expect(tab.children.filter((c) => c.type === 'heading').map((c) => c.text)).toEqual(['In every message', 'In the full history'])
     const every = tab.children.slice(1, tab.children.findIndex((c) => c.type === 'divider'))
-    expect(every.map((c) => c.title ?? c.label)).toEqual(['Learned', 'Pinned'])
-    const pinned = every[1]!.items![0]!
-    expect(pinned.label).toBe('Pinned →')
-    expect(pinned.detail).toMatch(/^1 · ≈\d+$/)
-    await t.panelAction(chatId, pinned.action!, 'memory')
-    const shown = t.messages.find((m) => m.type === 'extension.panel.show' && m.chatId === chatId)
-    expect(shown).toMatchObject({ extension: 'memory', panel: 'pinned', placement: 'context' })
+    expect(every.map((c) => c.title ?? c.label)).toContain('Learned')
+    expect(every.map((c) => c.title ?? c.label)).not.toContain('Pinned')
+    // Each counts its own: Pinned one message, Learned two lines.
+    expect((await t.view(chatId)).badges?.[0]?.text).toBe('1')
+    expect((await t.view(chatId, 'learned')).badges?.[0]?.text).toBe('2')
   })
 
-  it('the Learned row says None yet with nothing learned, and Off while Pinned is off', async () => {
+  it('a session gets Pinned and Learned as two blocks, so each is counted apart', async () => {
     const t = await start()
     const chatId = t.space()
-    expect((await t.learnedRow(chatId)).detail).toBe('None yet')
-    await t.panelAction(chatId, { name: 'pinned-switch', value: false })
-    expect((await t.learnedRow(chatId)).detail).toBe('Off')
+    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n')
+    const instructions = t.send(chatId, 'hi').options.instructions
+    const pinned = instructions.indexOf('Pinned in this chat:')
+    const learned = instructions.indexOf('Learned in this chat:')
+    expect(pinned).toBeGreaterThan(-1)
+    expect(learned).toBeGreaterThan(pinned)
+    expect(instructions.slice(pinned, learned)).toContain('- Ship it today (you pinned 3)')
+    expect(instructions.slice(pinned, learned)).not.toContain('Always stack PRs')
+    expect(instructions.slice(learned)).toContain('- Always stack PRs (from 1)')
   })
 
   it('shows a pinned message by its first line, with … when more follows', () => {

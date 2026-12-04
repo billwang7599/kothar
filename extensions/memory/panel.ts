@@ -51,8 +51,6 @@ export type PanelDeps = {
   // Learned (pinned-panel.ts): what the agent noted itself, drawn at the top of the tab, and its pinned-* actions.
   learned?(chat: ChatDetail, context: ExtensionContext): ExtensionView
   learnedAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
-  // Pinned's read-only line (it's kept in the Context tab), under Learned.
-  pinned?(chat: ChatDetail, context: ExtensionContext): ExtensionListItem
 }
 
 // The tab's two groups: what every session gets, and the log the agent can zoom into.
@@ -194,11 +192,10 @@ export function createMemoryPanels(deps: PanelDeps) {
     },
   }
 
-  // The tab, in two groups. In every message: Learned, Pinned's line, and how many of the latest messages go in full.
+  // The tab, in two groups. In every message: Learned and how many of the latest messages go in full.
   // In the full history: how the whole log reaches the next session, with the map.
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const learned = deps.learned?.(chat, context)
-    const pinned = deps.pinned?.(chat, context)
     const { map } = mapOf(context, chat)
     const recent = recentLine(map)
     return {
@@ -207,7 +204,6 @@ export function createMemoryPanels(deps: PanelDeps) {
       children: [
         { type: 'heading', ...GROUP_EVERY },
         ...(learned ? [learned] : []),
-        ...(pinned ? [{ type: 'list' as const, label: 'Pinned', items: [pinned] }] : []),
         ...(recent ? [recent] : []),
         { type: 'divider' },
         { type: 'heading', ...GROUP_HISTORY },

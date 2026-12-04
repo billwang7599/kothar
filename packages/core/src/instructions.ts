@@ -74,6 +74,9 @@ export type InstructionParts = {
   // What the memory extension pinned in the chat (ExtensionMemory.pinned), already trimmed: placed right after the
   // chat's own AGENTS.md among the context items.
   pinned?: string[]
+  // What the memory extension learned in the chat on its own (ExtensionMemory.learned), already trimmed: right after
+  // pinned.
+  learned?: string[]
   // A worker's view of its parent's memory, frozen at launch.
   parentView?: string
   // A chat below another, for one task.
@@ -127,8 +130,10 @@ export type InstructionSection = {
   extension?: string
   // Where the user edits this core text: a Settings page, with #anchor (kothar:settings/<this>).
   settings?: string
-  // The chat's Pinned (memory.pinned), which the Context tab counts under This chat.
+  // The chat's Pinned (memory.pinned), which the Context tab counts.
   pinned?: true
+  // The chat's Learned (memory.learned), which the memory's own panel counts, not the Context tab.
+  learned?: true
 }
 
 export const instructionSections = (parts: InstructionParts): InstructionSection[] => {
@@ -175,13 +180,16 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(setup?.instructions
       ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
       : []),
-    ...contextSectionsOf(items, (parts.pinned ?? []).map((text) => ({ ...from(parts.sources?.memory, 'Pinned', text), pinned: true as const }))),
+    ...contextSectionsOf(items, [
+      ...(parts.pinned ?? []).map((text) => ({ ...from(parts.sources?.memory, 'Pinned', text), pinned: true as const })),
+      ...(parts.learned ?? []).map((text) => ({ ...from(parts.sources?.memory, 'Learned', text), learned: true as const })),
+    ]),
   ]
 }
 
 const CONTEXT_LABELS: Record<ContextItem['section'], string> = { agents: 'Instructions file', folders: 'Folder', files: 'File' }
 
-// pinned goes right after the last instructions file (the chat's own AGENTS.md, the nearest one in its chain), before
+// pinned (Pinned, then Learned) goes right after the last instructions file (the chat's own AGENTS.md, the nearest one in its chain), before
 // the files; with no instructions file on, before every item.
 const contextSectionsOf = (items: ContextItem[], pinned: InstructionSection[] = []): InstructionSection[] => {
   const on = items.filter((item) => item.enabled)

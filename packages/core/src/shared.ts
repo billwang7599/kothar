@@ -239,8 +239,9 @@ export const formatTokens = (tokens: number) =>
 
 // What a chat's sessions get before its first message, with ≈tokens (tool-cost.ts): Settings → Tools and context.
 // An item without tokens isn't counted: an engine's built-in tools (the engine's own text, which Kothar can't see).
-// pinned: the chat's Pinned (an extension's memory.pinned), the Context tab's This chat group.
-export type ToolCostItem = { name: string; description?: string; tokens?: number; group?: string; pinned?: true }
+// pinned: the chat's Pinned (an extension's memory.pinned), counted in the Context tab. learned: its Learned
+// (memory.learned), counted in the memory's own panel, so the Context tab leaves it out.
+export type ToolCostItem = { name: string; description?: string; tokens?: number; group?: string; pinned?: true; learned?: true }
 // source: context: the instructions Kothar joins (instructions.ts), item by item; kothar: Kothar's own tools; extension:
 // one extension's tools (group: an MCP server's, say); engine: the engine's built-in tools, not counted.
 // pending: what an extension will add tools from but hasn't listed yet (an MCP server not started): "not counted yet".
