@@ -45,6 +45,7 @@ import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { Composer, lostText } from './chat/composer.tsx'
+import { ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { ItemView, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
@@ -137,8 +138,14 @@ const TranscriptRow = memo(function TranscriptRow({ row, shift, position, setSiz
   const at = row.at - shift
   const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
   const message = 'item' in row && position !== undefined ? { label: articleLabel(row.item), at: position } : undefined
+  const chatId = itemProps.chat.id
+  // Keyed by its log entry, so it's the same row however many pages load in front of it.
+  const heightKey = `${kind}:${'item' in row ? (entryOf(row.item)[0] ?? `i${at}`) : (logged[0] ?? `i${at}`)}`
+  const watch = useMemo(() => watchRow(chatId, heightKey), [chatId, heightKey])
   return (
     <m.div
+      ref={watch}
+      {...rowStyle(chatId, heightKey)}
       data-item-kind={kind}
       data-entry={'item' in row ? entryOf(row.item)[0] : undefined}
       data-entry-first={logged[0]}
@@ -151,7 +158,7 @@ const TranscriptRow = memo(function TranscriptRow({ row, shift, position, setSiz
         'aria-setsize': setSize,
         [FEED_ARTICLE]: '',
       })}
-      className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
+      className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${ROW_SKIPS} ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
       initial={kind !== 'text' && at >= 0 && enter}
       animate={MOTION.rise.animate}
     >
