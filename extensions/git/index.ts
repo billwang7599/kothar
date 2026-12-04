@@ -82,8 +82,8 @@ export type PrStatus = {
 }
 
 // One git folder of a space: its checkout in the work folder, or the folder itself before the first message.
-// label: the card's title, when the folder's name isn't enough (a worker's own checkout). about: what the title leaves
-// out, for its hint (a subagent's whole name, its folder and where its work stands).
+// label: the card's title, when the folder's name isn't enough (a worker's own checkout). about: a subagent's whole
+// name, only when its title is shorter, for the title's hint.
 // stands: a subagent's, where its work is: still going, waiting for the user's review, or kept for later.
 type Target = { folder: string; path: string; checkout?: Checkout; label?: string; about?: string; stands?: 'working' | 'review' | 'kept' }
 
@@ -155,13 +155,13 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
     .map(({ worker, name, state, ...checkout }) => {
       // A subagent's name is often its whole task: the title says who in a word or two, the hint the rest.
       const where = all.filter((c) => c.worker === worker).length > 1 ? ` in ${basename(checkout.folder)}` : ''
-      const stands = state === 'working' ? 'Still working' : state === 'kept' ? 'Kept for later' : 'Waiting for your review'
+      const title = subagentTitle(name)
       return {
         folder: checkout.folder,
         path: checkout.path,
         checkout,
-        label: `${subagentTitle(name)}${where}`,
-        about: `Subagent ${name}\n${stands}, in a copy of ${basename(checkout.folder)}`,
+        label: `${title}${where}`,
+        ...(title !== name.replace(/\s+/g, ' ').trim() && { about: name }),
         stands: state,
         worker,
       }
@@ -175,11 +175,13 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
   return [...checkouts, ...waiting, ...workers.map(({ worker: _, ...target }) => target)]
 }
 
-// The name a subagent's task gave it ("bill wang. You are MEMSPLIT2. Never…" → MEMSPLIT2), if it gave one.
-const givenName = (name: string) => name.match(/\bYou are ([\p{L}\p{N}_-]+)/u)?.[1]
+// The name a subagent's task gave it ("bill wang. You are MEMSPLIT2. Never…" or "MEMSPLIT2: Bill wants…" →
+// MEMSPLIT2), if it gave one.
+const givenName = (name: string) => name.match(/\bYou are ([\p{L}\p{N}_-]+)/u)?.[1] ?? name.match(/^\s*(\p{Lu}[\p{Lu}\p{N}_-]{2,}):\s/u)?.[1]
 
 // A subagent's card title in the tab: "MEMSPLIT2’s changes" when its task gave it a name, else its whole name (the
-// core keeps those to a line or so). Never cut: a long one wraps onto a second line.
+// core keeps those to a line or so). Never cut: a long one wraps onto a second line. When it's shorter than the whole
+// name, the title's hint has the whole one.
 export function subagentTitle(name: string) {
   const given = givenName(name)
   return given ? `${given}’s changes` : name.replace(/\s+/g, ' ').trim()
@@ -346,7 +348,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const countsOf = (file: FileChange) =>
   file.binary ? 'binary' : file.untracked ? 'new' : file.whitespace ? 'whitespace only' : `+${file.added} −${file.removed}`
 
-const GENERATED_HINT = 'Its diff starts folded: lock and generated files are rarely worth reading line by line'
+const GENERATED_HINT = 'Its diff starts folded'
 
 // A file's row. popup: it opens the diff in the pop-out rather than under it. twice: the file also has committed changes
 // (or uncommitted ones), so its row says which it shows.
@@ -358,28 +360,28 @@ type FileItemOptions = {
   twice?: boolean
 }
 
-// What git's index holds of a file, for its row's hint: it's no mark of its own.
-const STAGED_HINTS = { all: 'Staged for the next commit', part: 'Some of its changes are staged for the next commit' }
+// What git's index holds of a file: a faint mark on its row, as the row has no hover text.
+const STAGED_MARKS = { all: 'staged', part: 'partly staged' }
 
 function fileItem(state: RepoState, group: Group, file: FileChange, options: FileItemOptions = {}): ExtensionListItem {
   const { selected, comments = 0, popup = false, problems = [], twice = false } = options
   const counts = countsOf(file)
   const value = { path: state.target.path, group, file: file.path }
   const marks: NonNullable<ExtensionListItem['badges']> = []
-  if (problems.length) marks.push({ text: countText(problems), tone: toneOf(problems), hint: 'Problems the checks found in this file' })
+  if (problems.length) marks.push({ text: countText(problems), tone: toneOf(problems), hint: 'Found by the checks' })
   if (file.generated) marks.push({ text: file.generated, tone: 'muted', hint: GENERATED_HINT })
   if (twice) {
-    marks.push({ text: group === 'uncommitted' ? 'not committed' : 'committed', tone: 'faint', hint: 'This file has committed changes and changes not committed yet; each row shows one' })
+    marks.push({ text: group === 'uncommitted' ? 'not committed' : 'committed', tone: 'faint' })
   }
+  if (file.staged) marks.push({ text: STAGED_MARKS[file.staged], tone: 'faint' })
   if (comments > 0) marks.push({ text: `${comments}`, tone: 'accent', hint: plural(comments, 'comment') })
   const badges = marks.length ? { badges: marks } : {}
   const label = file.from ? `${file.from} → ${file.path}` : file.path
-  const staged = file.staged ? `\n${STAGED_HINTS[file.staged]}` : ''
   const key = `${group}:${file.path}`
   const button = viewedButton(file, value)
   // The tab is a menu: a file's row opens its diff in the pop-out, never under the row.
   if (popup) {
-    return { key, label, path: true, detail: counts, ...badges, action: { name: 'review', value }, popup: REVIEW, hint: `Open the diff${staged}`, button }
+    return { key, label, path: true, detail: counts, ...badges, action: { name: 'review', value }, popup: REVIEW, button }
   }
   const open = selected?.path === state.target.path && selected.group === group && selected.file === file.path
   return {
@@ -390,7 +392,6 @@ function fileItem(state: RepoState, group: Group, file: FileChange, options: Fil
     selected: open,
     ...badges,
     action: { name: 'open', value },
-    hint: `Show the diff${staged}`,
     button,
   }
 }
@@ -412,7 +413,7 @@ export function filesOf(state: Pick<RepoState, 'uncommitted' | 'committed'>): { 
 export const READ_TOGGLE = { off: 'Mark as read', on: 'Mark as unread' }
 function viewedButton(file: FileChange, value: Selected): NonNullable<ExtensionListItem['button']> {
   const label = file.viewed ? READ_TOGGLE.on : READ_TOGGLE.off
-  return { label, icon: 'check', pressed: !!file.viewed, action: { name: 'viewed', value }, hint: label }
+  return { label, icon: 'check', pressed: !!file.viewed, action: { name: 'viewed', value } }
 }
 
 // A diff, or why it couldn't be read.
@@ -435,7 +436,7 @@ export const byCommitToggle = (byCommit: boolean): ExtensionView => ({
   action: 'files-by',
   options: [
     { value: 'all', label: 'All', hint: 'Every changed file in one list' },
-    { value: 'commit', label: 'By commit', hint: 'Files not committed yet, then those committed since the branch began' },
+    { value: 'commit', label: 'By commit', hint: 'Not committed, then committed' },
   ],
 })
 
@@ -467,7 +468,7 @@ export function diffView(
     ...(open && { open: 'edit' }),
     ...(annotations && {
       annotations,
-      annotationButton: { label: 'Comment', action: 'problem-comment', hint: 'Add it to your review comments on this line, to send with the rest' },
+      annotationButton: { label: 'Comment', action: 'problem-comment', hint: 'Add to your review comments' },
       jump: 'jump',
     }),
     viewed: 'viewed',
@@ -510,22 +511,16 @@ export function standingOf(state: RepoState): string[] {
   return words
 }
 
-// The git details the status line leaves out, in plain words, for its hint: the branch, what changes count against,
-// and where it stands against its remote.
+// The git details the status line leaves out, as one short line under it: the branch, what changes count against,
+// and its remote when it's up to date with it (the status line says when it's ahead or behind).
 export function whereText(state: RepoState): string {
-  const lines: string[] = []
-  if (state.detached) lines.push(`No branch is checked out: it’s at commit ${state.detached}`)
-  else if (state.branch) lines.push(`On branch ${state.branch}${state.target.checkout ? '' : ', in the folder itself'}`)
-  if (state.base) lines.push(`Changes count from where it left ${state.base}`)
+  const words: string[] = []
+  if (state.detached) words.push(`No branch, at ${state.detached}`)
+  else if (state.branch) words.push(`On ${state.branch}${state.target.checkout ? '' : ' in the folder itself'}`)
+  if (state.base) words.push(`from ${state.base}`)
   const { upstream, ahead, behind } = state
-  if (upstream) {
-    if (ahead) lines.push(`${plural(ahead, 'commit')} not pushed to ${upstream}`)
-    if (behind) lines.push(`${plural(behind, 'commit')} on ${upstream} not here yet`)
-    if (!ahead && !behind) lines.push(`Up to date with ${upstream}`)
-  } else if (state.remote && state.branch && state.branch !== 'HEAD') {
-    lines.push('The branch isn’t on the remote yet')
-  }
-  return lines.join('\n')
+  if (upstream && !ahead && !behind) words.push(`up to date with ${upstream}`)
+  return words.join(' · ')
 }
 
 // The read ticks, counted over the files a panel lists.
@@ -557,9 +552,15 @@ export function prText(pr: PrStatus) {
 
 // A subagent's work, as the first mark on its block: whether it waits for the user, in a word or two.
 const STANDS: Record<NonNullable<Target['stands']>, NonNullable<ExtensionListItem['badges']>[number]> = {
-  review: { text: 'waiting for your review', tone: 'accent', hint: 'It’s done. Review its changes, then Merge, Squash, Keep or Discard them under its report in the chat' },
-  working: { text: 'still working', tone: 'muted', hint: 'It’s still running; its changes so far' },
-  kept: { text: 'kept for later', tone: 'faint', hint: 'You kept its branch. Merge, Squash or Discard it under its report in the chat' },
+  review: { text: 'waiting for your review', tone: 'accent' },
+  working: { text: 'still working', tone: 'muted' },
+  kept: { text: 'kept for later', tone: 'faint' },
+}
+
+// What to do with a finished subagent's work, said once in the pop-out under its status, not on hover.
+const DECIDE = {
+  review: 'Merge, Squash, Keep or Discard it under its report in the chat.',
+  kept: 'Merge, Squash or Discard it under its report in the chat.',
 }
 
 // What needs the user, as marks on a checkout's header: a subagent's work waiting for review, comments not sent yet
@@ -567,23 +568,21 @@ const STANDS: Record<NonNullable<Target['stands']>, NonNullable<ExtensionListIte
 function marksOf(comments: number, problems: Pick<Problem, 'severity'>[] = [], checking = false, stands?: Target['stands']): NonNullable<ExtensionListItem['badges']> {
   const badges: NonNullable<ExtensionListItem['badges']> = stands ? [STANDS[stands]] : []
   if (comments) badges.push({ text: plural(comments, 'comment'), tone: 'accent', hint: 'Not sent yet' })
-  if (problems.length) badges.push({ text: countText(problems), tone: toneOf(problems), hint: 'Problems the checks found in this repo' })
-  if (checking) badges.push({ text: 'checking', tone: 'muted', hint: 'Its checks are running' })
+  if (problems.length) badges.push({ text: countText(problems), tone: toneOf(problems), hint: 'Found by the checks' })
+  if (checking) badges.push({ text: 'checking', tone: 'muted' })
   return badges
 }
 
-// A checkout's title and its hint: what the title leaves out, then where it is.
-const titleOf = (target: Target) => {
-  const title = target.label ?? basename(target.folder)
-  return { title, hint: [target.about ?? (target.label ? title : undefined), target.path].filter(Boolean).join('\n') }
-}
+// A checkout's title, and its hint only when the title cuts a subagent's name short.
+const titleOf = (target: Target) => ({ title: target.label ?? basename(target.folder), ...(target.about && { hint: target.about }) })
 
-// The status line, with the git details on hover, and the pull request under it.
+// The status line, the git details under it, and the pull request.
 const statusViews = (state: RepoState): ExtensionView[] => {
   const where = whereText(state)
   const pr = shownPr(state.pr)
   return [
-    { type: 'text', text: statusLine(state), tone: 'muted', small: true, ...(where && { hint: where }) },
+    { type: 'text', text: statusLine(state), tone: 'muted', small: true },
+    ...(where ? [{ type: 'text' as const, text: where, tone: 'faint' as const, small: true }] : []),
     ...(pr ? [{ type: 'link' as const, text: prText(pr), url: pr.url }] : []),
   ]
 }
@@ -592,10 +591,10 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   const { target } = state
   const { title, hint } = titleOf(target)
   if (state.error) {
-    return { type: 'section', title, hint, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
+    return { type: 'section', title, ...(hint && { hint }), children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
   }
   const comments = (options.comments ?? []).filter((c) => c.path === target.path)
-  const children: ExtensionView[] = [...statusViews(state)]
+  const children: ExtensionView[] = [...statusViews(state), ...(target.stands && target.stands !== 'working' ? [{ type: 'text' as const, text: DECIDE[target.stands], tone: 'muted' as const, small: true }] : [])]
   const checks = options.checks ?? {}
   const changed = new Set([...state.uncommitted, ...state.committed].map((f) => f.path))
   const { byFile, elsewhere } = splitProblems(checks.progress ? undefined : checks.results, changed)
@@ -632,7 +631,7 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   } else children.push(noChanges(state))
   children.push(...elsewhereView(target.path, elsewhere, checks.stale))
   const all = checks.progress ? [] : (checks.results?.problems ?? [])
-  return { type: 'section', title, hint, badges: marksOf(comments.length, all, false, target.stands), open: !options.folded, fold: 'fold', key: target.path, children }
+  return { type: 'section', title, ...(hint && { hint }), badges: marksOf(comments.length, all, false, target.stands), open: !options.folded, fold: 'fold', key: target.path, children }
 }
 
 // The pop-out's one button over every checkout's section: Collapse all while any is open, else Expand all.
@@ -647,12 +646,12 @@ export const foldAllButton = (anyOpen: boolean): ExtensionView => ({
 // The tab's card for a checkout: its name and marks, one status line and its pull request. The tab is a summary: the
 // whole card is one button that opens the checkout's files and diffs in the pop-out, where they're read, ticked off and
 // commented on. Each is a section of its own, so a space with several checkouts reads as separate blocks. What the
-// card has no hint: its name, marks and status line are on it, and the rest (the whole name, the folder, the branch,
-// what each mark means) is in the pop-out it opens, so hovering a card never covers the tab with a paragraph.
+// card has no paragraph on hover: its name, marks and status line are on it, and the rest (the folder, the branch, what
+// each mark means) is in the pop-out it opens. Its title's hint is only a subagent's whole name, when the title is shorter.
 export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): Extract<ExtensionView, { type: 'section' }> {
   const { target } = state
-  const { title } = titleOf(target)
-  if (state.error) return { type: 'section', title, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
+  const { title, hint } = titleOf(target)
+  if (state.error) return { type: 'section', title, ...(hint && { hint }), children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
   const comments = (options.comments ?? []).filter((c) => c.path === target.path)
   const checks = options.checks ?? {}
   const problems = checks.progress ? [] : (checks.results?.problems ?? [])
@@ -661,6 +660,7 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
   return {
     type: 'section',
     title,
+    ...(hint && { hint }),
     ...(badges.length && { badges }),
     action: { name: 'popout', value: { path: target.path } },
     popup: REVIEW,
@@ -995,18 +995,18 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return found
   }
 
-  const refreshButton: Extract<ExtensionView, { type: 'button' }> = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' }
+  const refreshButton: Extract<ExtensionView, { type: 'button' }> = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' } }
 
   // The tab's quiet Run checks (Stop checks while they run), on its title line, as the pop-out's ⋯ has them.
   const checksButton = (running: boolean): Extract<ExtensionView, { type: 'button' }> =>
     running
-      ? { type: 'button', label: 'Stop checks', variant: 'ghost', action: { name: 'stop-checks' }, hint: 'Stop the checks running now. What they found so far is kept.' }
+      ? { type: 'button', label: 'Stop checks', variant: 'ghost', action: { name: 'stop-checks' }, hint: 'Keeps what they found so far' }
       : {
           type: 'button',
           label: 'Run checks',
           variant: 'ghost',
           action: { name: 'checks' },
-          hint: 'Run the repo’s own linters and type checkers; their problems show on the diffs when you open a checkout',
+          hint: 'The repo’s own linters and type checkers',
         }
 
   // The Changes popup's rarer actions: run or stop the checks, and whether whitespace-only changes show.
@@ -1015,18 +1015,18 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     label: 'More for Changes',
     items: [
       running
-        ? { label: 'Stop checks', action: { name: 'stop-checks' }, hint: 'Stop the checks running now. What they found so far is kept.' }
+        ? { label: 'Stop checks', action: { name: 'stop-checks' }, hint: 'Keeps what they found so far' }
         : {
             label: 'Run checks',
             action: { name: 'checks' },
-            hint: 'Run the repo’s own linters and type checkers and show their problems on the diff',
+            hint: 'The repo’s own linters and type checkers',
           },
       { type: 'divider' },
       {
         label: 'Hide whitespace-only changes',
         checked: hidesWhitespace,
         action: { name: 'whitespace', value: !hidesWhitespace },
-        hint: 'Leave out lines whose only change is spaces, tabs or line breaks (git diff -w). Kept for this space.',
+        hint: 'Like git diff -w, for this space',
       },
     ],
   })
@@ -1265,7 +1265,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
             label: `Send ${plural(count, 'comment')}`,
             variant: 'primary',
             action: { name: 'send' },
-            hint: 'Send every comment to the space’s agent in one message, asking it to apply them. It waits behind a running turn.',
+            hint: 'In one message to the space’s agent',
           },
         ]
       : []
@@ -1307,7 +1307,6 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         type: 'text',
         text: change.from ? `${change.from} → ${pick.file}` : pick.file,
         mono: true,
-        hint: `${state.target.label ?? basename(state.target.folder)} · ${pick.group}`,
       },
       {
         type: 'row',
@@ -1320,7 +1319,6 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
                   label: problems === 1 ? 'Comment on the problem' : `Comment on all ${problems}`,
                   variant: 'ghost',
                   action: { name: 'problems-comment', value: { path: pick.path, file: pick.file } },
-                  hint: 'Make this file’s problems review comments on their lines. Send then sends them with the rest.',
                 } satisfies ExtensionView,
               ]
             : []),
@@ -1339,7 +1337,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
                   label: 'Open in editor',
                   variant: 'ghost',
                   action: { name: 'edit', value: { ...pick } },
-                  hint: 'Open the file in your editor. To open it at a line, click the line’s number, or press O on it',
+                  hint: 'Or press O on a line',
                 } satisfies ExtensionView,
               ]
             : []),

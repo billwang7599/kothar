@@ -81,7 +81,6 @@ export function branchActions(b: Branch, stacks: Pick<RepoStacks, 'baseName' | '
     ...(tryBlock
       ? { disabled: true, hint: tryBlock }
       : {
-          hint: `Switch ${name} to this branch, to run or look at it`,
           confirm: {
             text: `Switch ${name} to ${b.name}?`,
             body: `Its files change to this branch’s, and agents in this space work on it from their next message. To go back, use ⋯ → Switch back to ${base}.`,
@@ -92,13 +91,13 @@ export function branchActions(b: Branch, stacks: Pick<RepoStacks, 'baseName' | '
   const onBranch = [...stacks.byName.values()].some((x) => x.here)
   const delBlock = deleteBlock(b)
   const items: ExtensionMenuItem[] = [
-    { label: 'Open in Terminal', action: { name: 'stack-terminal', value: b.name }, hint: `Open a terminal in ${basename(b.worktree ?? folder)}` },
+    { label: 'Open in Terminal', action: { name: 'stack-terminal', value: b.name } },
     ...(onBranch
       ? [
           {
             label: `Switch back to ${base}`,
             action: { name: 'stack-main' },
-            ...(busy ? { disabled: true, hint: 'An agent is working in this space' } : { hint: `Switch ${name} back to ${base}` }),
+            ...(busy && { disabled: true, hint: 'An agent is working in this space' }),
           },
         ]
       : []),
@@ -110,7 +109,6 @@ export function branchActions(b: Branch, stacks: Pick<RepoStacks, 'baseName' | '
       ...(delBlock
         ? { disabled: true, hint: delBlock }
         : {
-            hint: 'Delete this Mac’s copy of the branch. Git refuses if its work isn’t in main or pushed',
             confirm: {
               text: `Delete the branch ${b.name}?`,
               body: `Only this Mac’s copy goes; the one on origin stays. Git refuses if its work isn’t in ${base} or pushed, so nothing is lost.`,

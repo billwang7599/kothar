@@ -63,7 +63,7 @@ it('finds a rename, shows it as "a → b", diffs it with both paths, and anchors
   expect(anchorOf(rows, at, at)).toMatchObject({ from: { new: 5 }, quote: '+line FIVE' })
 })
 
-it('says on hover that a file is staged, or partly staged, with no mark of its own, and leaves the rest alone', async () => {
+it('marks a file staged, or partly staged, on its row, with no hover text, and leaves the rest alone', async () => {
   const dir = repo()
   writeFileSync(join(dir, 'a.txt'), 'ONE\n')
   writeFileSync(join(dir, 'b.txt'), 'BEE\n')
@@ -75,10 +75,11 @@ it('says on hover that a file is staged, or partly staged, with no mark of its o
   expect(staged).toEqual({ 'a.txt': 'all', 'b.txt': 'part', 'old name.txt': undefined })
   const rows = items(repoView(state, undefined, undefined, { popup: true }))
   const row = (path: string) => rows.find((r) => r.label === path)!
-  expect(row('a.txt').hint).toBe('Open the diff\nStaged for the next commit')
-  expect(row('b.txt').hint).toBe('Open the diff\nSome of its changes are staged for the next commit')
-  expect(row('old name.txt').hint).toBe('Open the diff')
-  for (const path of ['a.txt', 'b.txt', 'old name.txt']) expect(row(path).badges).toBeUndefined()
+  expect(row('a.txt').badges).toEqual([{ text: 'staged', tone: 'faint' }])
+  expect(row('b.txt').badges).toEqual([{ text: 'partly staged', tone: 'faint' }])
+  expect(row('old name.txt').badges).toBeUndefined()
+  // A row opens its diff: it says what it is, not what a click does.
+  for (const path of ['a.txt', 'b.txt', 'old name.txt']) expect(row(path).hint).toBeUndefined()
 })
 
 it('says "not pushed" only for a branch with commits in a repo with a remote', async () => {

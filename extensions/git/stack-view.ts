@@ -95,7 +95,7 @@ export type CardOptions = {
   open?: (group: BranchGroup) => { action: ExtensionAction; popup: string }
 }
 
-export const HERE_BADGE = { text: 'you’re here', tone: 'accent' as const, hint: 'This space’s folder has one of these branches checked out' }
+export const HERE_BADGE = { text: 'you’re here', tone: 'accent' as const, hint: 'This space’s folder is on it' }
 
 // One group's card: its title, a mark when the space's folder is on one of its branches, and one status line.
 export function groupCard(group: BranchGroup, options: CardOptions = {}): Extract<ExtensionView, { type: 'section' }> {
@@ -149,7 +149,7 @@ export type RowOptions = {
 export function branchRow(b: Branch, chosen: boolean, options: RowOptions = {}): ExtensionListItem {
   const badges: NonNullable<ExtensionListItem['badges']> = [
     ...(b.here ? [HERE_BADGE] : []),
-    ...(unpushed(b) ? [{ text: 'not pushed', tone: 'muted' as const, hint: 'Only on this Mac, or with commits origin hasn’t got' }] : []),
+    ...(unpushed(b) ? [{ text: 'not pushed', tone: 'muted' as const, hint: 'Has commits origin hasn’t got' }] : []),
     ...(options.badges?.(b) ?? []),
   ]
   return {
