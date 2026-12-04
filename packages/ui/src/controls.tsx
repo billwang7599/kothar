@@ -577,11 +577,13 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
         </Hint>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
+        {/* overflow-clip, not hidden: a hidden box can still be scrolled by code (Radix scrolls the checked row into view),
+            which would push the search box off its top. A clipped box can't scroll; only the viewport below does. */}
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
           collisionPadding={8}
-          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border bg-panel text-text shadow-floating`}
+          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-clip rounded-lg border bg-panel text-text shadow-floating`}
           {...searchProps}
         >
           {searching && (

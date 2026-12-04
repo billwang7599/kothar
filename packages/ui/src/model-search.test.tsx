@@ -82,6 +82,9 @@ test('a long model list opens with the search box on top, focused, and its rows 
   expect(viewport.contains(box())).toBe(false)
   expect(box()!.compareDocumentPosition(viewport) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(getComputedStyle(viewport).overflowY).toBe('auto')
+  // The menu itself clips instead of hiding its overflow, so nothing can scroll it and push the box off the top.
+  expect(content.className).toContain('overflow-clip')
+  expect(content.className).not.toContain('overflow-hidden')
   // The checked model was scrolled into view as the menu opened.
   expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
 })
