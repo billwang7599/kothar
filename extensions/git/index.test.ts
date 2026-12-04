@@ -218,7 +218,9 @@ describe('the Git tab', () => {
     expect(stack.header?.[0]).toMatchObject({ type: 'button', label: 'Run checks', variant: 'ghost', action: { name: 'checks' } })
     expect(stack.children.some((v) => v.type === 'row' && v.justify === 'end')).toBe(false)
     const refresh = (view as Extract<ExtensionView, { type: 'stack' }>).header!.find((v) => v.type === 'button' && v.label === 'Refresh')
-    expect(refresh).toMatchObject({ icon: 'refresh', variant: 'ghost', hint: 'Look at git and the pull requests again' })
+    // Icon-only: its name, Refresh, is its tooltip.
+    expect(refresh).toMatchObject({ icon: 'refresh', variant: 'ghost', label: 'Refresh' })
+    expect((refresh as { hint?: string } | undefined)?.hint).toBeUndefined()
     // The row opens the pop-out on that checkout, whose file list and diffs are there.
     const tab = await t.panel(id, { action: row!.action! })
     expect(textOf(tab).some((text) => text.startsWith('diff --git'))).toBe(false)
@@ -334,10 +336,10 @@ describe('reading git, edge cases', () => {
     sh(dir, 'checkout', '-q', '--detach')
     const state = await repoState(run, { folder: dir, path: dir })
     expect(state.detached).toBe(sha)
-    // The status line says so plainly, and its hint names the commit.
+    // The status line says so plainly, and the line under it names the commit.
     const view = repoView(state) as Extract<ExtensionView, { type: 'section' }>
     expect(textOf(view)).toContain('No changes · no branch')
-    expect((view.children[0] as Extract<ExtensionView, { type: 'text' }>).hint).toContain(`at commit ${sha}`)
+    expect(textOf(view).some((text) => text.startsWith(`No branch, at ${sha}`))).toBe(true)
     expect(textOf(view)).not.toContain('HEAD')
   })
 
@@ -490,14 +492,14 @@ describe("subagents' own checkouts", () => {
       [mine, 'A'],
       [theirs, 'B'],
     ])
-    expect(targetsOf(host, 's1')[2]!.about).toBe('Subagent B\nWaiting for your review, in a copy of repo')
+    // A title that is the whole name needs no hint.
+    expect(targetsOf(host, 's1')[2]!.about).toBeUndefined()
     expect(targetsOf(host, 'w1')).toEqual([
       {
         folder: '/repo',
         path: mine,
         checkout: { folder: '/repo', path: mine, branch: 'kothar-worker/app/w1-a', from: 'kothar/app' },
         label: 'A',
-        about: 'Subagent A\nStill working, in a copy of repo',
         stands: 'working',
       },
     ])
@@ -510,8 +512,20 @@ describe("subagents' own checkouts", () => {
     expect(viewsIn(review).some((v) => v.type === 'button' || v.type === 'link' || v.type === 'list')).toBe(false)
   })
 
+  it('gives a card whose title shortens a subagent’s name that whole name as its hint, and no other', () => {
+    const path = repo()
+    const name = 'HOVER2: follow-up to QUIETHOVER (chat 7d81276e; read…'
+    const detail = { id: 's1', name: 'App', folders: [{ path: '/repo', git: true }], checkouts: [], workerCheckouts: [{ folder: '/repo', path, branch: 'b', from: 'main', worker: 'w1', name, state: 'review' }] } as SpaceDetail
+    const [target] = targetsOf({ space: () => detail } as unknown as ExtensionHost, 's1').filter((t) => t.path === path)
+    const card = checkoutSection({ target: target!, branch: 'b', committed: [{ path: 'x.ts', added: 1, removed: 0 }], uncommitted: [] })
+    expect(card).toMatchObject({ title: 'HOVER2’s changes', hint: name })
+  })
+
   it('names a subagent by the name its task gave it, else by its whole name, never cut short', () => {
     expect(subagentTitle('bill wang. You are MEMSPLIT2. Never merge anything.')).toBe('MEMSPLIT2’s changes')
+    expect(subagentTitle('HOVER2: follow-up to QUIETHOVER (chat 7d81276e; read…')).toBe('HOVER2’s changes')
+    // A word in capitals inside a sentence isn't a name.
+    expect(subagentTitle('Fix the CSS: buttons')).toBe('Fix the CSS: buttons')
     expect(subagentTitle('Fix the cart')).toBe('Fix the cart')
     expect(subagentTitle('Design exploration for the website directions')).toBe('Design exploration for the website directions')
     expect(subagentTitle('ok bill wang  here is\nthe plan for importing')).toBe('ok bill wang here is the plan for importing')
@@ -897,12 +911,18 @@ describe('the status line', () => {
     expect(statusLine(state({ branch: 'HEAD', detached: 'abc1234', remote: false, committed: [], uncommitted: [] }))).toBe('No changes · no branch')
   })
 
-  it('keeps the git details for its hint, worded plainly', () => {
-    expect(whereText(state({ upstream: 'origin/feat', ahead: 3, behind: 1 }))).toBe(
-      'On branch feat\nChanges count from where it left main\n3 commits not pushed to origin/feat\n1 commit on origin/feat not here yet',
-    )
-    expect(whereText(state({ upstream: 'origin/feat', ahead: 0, behind: 0 }))).toContain('Up to date with origin/feat')
-    expect(whereText(state({}))).toContain('The branch isn’t on the remote yet')
+  it('puts the git details on one short line under it, worded plainly', () => {
+    // Ahead and behind are already on the status line, so this line doesn't say them again.
+    expect(whereText(state({ upstream: 'origin/feat', ahead: 3, behind: 1 }))).toBe('On feat · from main')
+    expect(whereText(state({ upstream: 'origin/feat', ahead: 0, behind: 0 }))).toBe('On feat · from main · up to date with origin/feat')
+    expect(whereText(state({ branch: 'HEAD', detached: 'abc1234' }))).toBe('No branch, at abc1234 · from main')
+    // The pop-out shows it as text, never as a hover on the status line.
+    const view = repoView(state({ upstream: 'origin/feat', ahead: 0, behind: 0 })) as Extract<ExtensionView, { type: 'section' }>
+    expect(view.children.slice(0, 2)).toEqual([
+      expect.objectContaining({ type: 'text', text: statusLine(state({ upstream: 'origin/feat', ahead: 0, behind: 0 })) }),
+      { type: 'text', text: 'On feat · from main · up to date with origin/feat', tone: 'faint', small: true },
+    ])
+    expect((view.children[0] as { hint?: string }).hint).toBeUndefined()
   })
 })
 

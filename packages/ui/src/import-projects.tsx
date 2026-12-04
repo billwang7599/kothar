@@ -65,8 +65,8 @@ export const setupCount = (setup: DetectedSetup | undefined) =>
 /** What starts picked: git repos, and folders Kothar didn't look in (macOS guards them), which engines worked in. */
 export const pickedAtFirst = (folder: SuggestedFolder) => folder.git !== false
 
-const GUARDED_HINT = 'In a folder macOS protects, so Kothar looks inside only once you import it'
-const TAKEN_HINT = `Another ${CHAT_NOUN.one} has this name. Importing makes this one too; rename either later.`
+const GUARDED_HINT = 'macOS protects it; Kothar looks once imported'
+const TAKEN_HINT = 'Rename either one later'
 const ADDED_HINT = 'Added by you'
 
 /** A project in the list: a suggestion, or a folder the user added (from: the old agent that named it). */
@@ -167,21 +167,16 @@ export function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectLis
 
 // Why each kind of server warning shows, and what to do about it.
 const ATTENTION_HINT: Record<SetupAttention['kind'], string> = {
-  token: 'Its key or token came from your shell or was left blank, so it isn’t copied. It imports, and asks for the key in Settings → MCP servers',
-  signIn: 'A remote server with no key set usually asks you to sign in the first time it’s used. It imports; sign in from Settings → MCP servers',
-  program: 'Kothar couldn’t find what it runs. It imports, but won’t start until that program is installed',
+  token: 'Add its key in Settings → MCP servers',
+  signIn: 'Sign in from Settings → MCP servers',
+  program: 'Won’t start until that’s installed',
 }
-const SKILLS_HINT = 'Linked, not copied: agents on every engine see these skills, and changes made there reach the next message. Kothar never changes the folder'
-const INSTRUCTIONS_HINT =
-  'Linked, not copied: every space gets this file after your global AGENTS.md, read fresh each message. Kothar never changes it; switch it off per space in Context'
-const SERVERS_HINT = 'Copied into Kothar and turned on. Keys go in Kothar’s secrets file, readable only by you. Kothar never changes the other app’s files'
-const COMMANDS_HINT =
-  'Copied into your Kothar skills, since a command is one file rather than a skill folder: later edits in Claude Code don’t follow. Agents on every engine can use them, and they show in the message box’s / menu. Where a command says $ARGUMENTS, the agent uses the details you give with your request'
-const PROJECT_SERVERS_HINT = 'Read from each imported project when you import, not before, so Kothar doesn’t look inside the folders now'
-const PROJECT_COMMANDS_HINT = 'Read from each imported project’s .claude/commands when you import, not before, so Kothar doesn’t look inside the folders now'
+// Each group's one short line, under its heading.
+const SKILLS_ABOUT = 'Linked, not copied. Kothar never changes the folder.'
+const INSTRUCTIONS_ABOUT = 'Linked, not copied. Every space reads them fresh.'
+const SERVERS_ABOUT = 'Copied and turned on. Keys stay readable only by you.'
+const COMMANDS_ABOUT = 'Copied in as skills. Later edits in Claude Code don’t follow.'
 export const PERMISSIONS_NOTE = 'Claude Code’s permission rules aren’t imported: Kothar starts on Always ask.'
-const PERMISSIONS_HINT =
-  'Its rules match Claude Code’s own tool names and patterns, which don’t map one to one onto Kothar’s. Copying them could quietly allow more than you meant, so you choose in Settings → Permissions'
 
 /** A row's key for a server: where it's set up, and its name. */
 export const serverKey = (server: Pick<SetupServer, 'file' | 'name'>) => `${server.file}\u0000${server.name}`
@@ -192,16 +187,17 @@ const shortPath = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|
 const kindOf = (server: SetupServer) =>
   server.transport === 'stdio' ? `runs ${(server.command ?? '').split('/').at(-1)}` : server.transport === 'sse' ? 'remote (SSE)' : 'remote'
 
-/** A checkbox group of the dialog: a heading with its count and a hint, then its rows. Hidden when empty. */
-function Group({ label, hint, count, children, id }: { label: string; hint: string; count?: number; children: ReactNode; id?: string }) {
+/** A checkbox group of the dialog: a heading with its count, one short line on what importing it does, then its rows. */
+function Group({ label, about, count, children, id }: { label: string; about: string; count?: number; children: ReactNode; id?: string }) {
   return (
     <section className="flex flex-col gap-4" aria-label={label} id={id}>
       <h3 className="flex items-baseline gap-6 font-semibold">
-        <Hint text={hint} align="start">
-          <span>{label}</span>
-        </Hint>
+        <span>{label}</span>
         {count !== undefined && <span className="text-sm font-normal text-faint">{count}</span>}
       </h3>
+      <p className="text-xs text-muted" data-group-about>
+        {about}
+      </p>
       {children}
     </section>
   )
@@ -413,7 +409,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                   <p className="text-sm text-muted">Importing…</p>
                 ) : (
                   <div className="-mr-14 flex min-h-0 flex-col gap-16 scroll-inset scroll-inset-tight overflow-y-auto pr-14">
-                    <Group label="Projects" hint={`Each folder becomes a ${CHAT_NOUN.one}, named after it. Suggested from where your engines worked lately`} count={projects.rows.length}>
+                    <Group label="Projects" about={`Each folder becomes a ${CHAT_NOUN.one}. Suggested from recent work.`} count={projects.rows.length}>
                       {looking ? (
                         <p className="text-sm text-muted">Looking at your setup…</p>
                       ) : !projects.rows.length ? (
@@ -441,7 +437,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       )}
                     </Group>
                     {(!!setup?.servers.length || !!projectServers.length) && (
-                      <Group label="MCP servers" hint={SERVERS_HINT} count={setup?.servers.length ?? 0}>
+                      <Group label="MCP servers" about={SERVERS_ABOUT} count={setup?.servers.length ?? 0}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="MCP servers">
                           {setup?.servers.map((server) => (
                             <CheckRow
@@ -472,17 +468,15 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                                   onChange={() => picks.setProjectServers(!picks.projectServers)}
                                   aria-label="Servers in the projects you import"
                                 />
-                                <Hint text={PROJECT_SERVERS_HINT} align="start">
-                                  <span>
-                                    Also the servers in the projects you import{' '}
-                                    {projectServers.map((one, i) => (
-                                      <span key={one.file}>
-                                        {i > 0 && ', '}
-                                        <span className="font-mono text-xs text-muted">{one.file}</span>
-                                      </span>
-                                    ))}
-                                  </span>
-                                </Hint>
+                                <span>
+                                  Also the servers in the projects you import{' '}
+                                  {projectServers.map((one, i) => (
+                                    <span key={one.file}>
+                                      {i > 0 && ', '}
+                                      <span className="font-mono text-xs text-muted">{one.file}</span>
+                                    </span>
+                                  ))}
+                                </span>
                                 <span className="ml-auto shrink-0 text-xs text-faint">{[...new Set(projectServers.map((one) => one.source))].join(', ')}</span>
                               </label>
                             </li>
@@ -491,7 +485,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       </Group>
                     )}
                     {!!setup?.skills.length && (
-                      <Group label="Skills" hint={SKILLS_HINT} count={setup.skills.length}>
+                      <Group label="Skills" about={SKILLS_ABOUT} count={setup.skills.length}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Skills">
                           {setup.skills.map((folder) => (
                             <CheckRow
@@ -507,7 +501,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       </Group>
                     )}
                     {!!setup?.instructions.length && (
-                      <Group label="Instructions" hint={INSTRUCTIONS_HINT} count={setup.instructions.length}>
+                      <Group label="Instructions" about={INSTRUCTIONS_ABOUT} count={setup.instructions.length}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Instructions">
                           {setup.instructions.map((file) => (
                             <CheckRow
@@ -524,7 +518,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       </Group>
                     )}
                     {(!!setup?.commands.length || (claudeCode && projects.rows.length > 0)) && (
-                      <Group label="Commands" hint={COMMANDS_HINT} count={setup?.commands.length ?? 0}>
+                      <Group label="Commands" about={COMMANDS_ABOUT} count={setup?.commands.length ?? 0}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Commands">
                           {setup?.commands.map((command) => (
                             <CheckRow
@@ -546,11 +540,9 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                                   onChange={() => picks.setProjectCommands(!picks.projectCommands)}
                                   aria-label="Commands in the projects you import"
                                 />
-                                <Hint text={PROJECT_COMMANDS_HINT} align="start">
-                                  <span>
-                                    Also the commands in the projects you import <span className="font-mono text-xs text-muted">.claude/commands</span>
-                                  </span>
-                                </Hint>
+                                <span>
+                                  Also the commands in the projects you import <span className="font-mono text-xs text-muted">.claude/commands</span>
+                                </span>
                               </label>
                             </li>
                           )}
@@ -564,7 +556,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         send={send}
                         openPermissions={openPermissions}
                         group={(children) => (
-                          <Group label="Bring what your old agent knows" hint={CARRYOVER_HINT} count={carry.result ? carry.count : undefined}>
+                          <Group label="Bring what your old agent knows" about={CARRYOVER_HINT} count={carry.result ? carry.count : undefined}>
                             {children}
                           </Group>
                         )}
@@ -573,9 +565,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                     {/* The pasted permissions carry their own "Not applied" line, so this one would only repeat it. */}
                     {claudeCode && !carry.result?.permissions.length && (
                       <p className="text-xs text-muted">
-                        <Hint text={PERMISSIONS_HINT} align="start">
-                          <span>{PERMISSIONS_NOTE}</span>
-                        </Hint>
+                        {PERMISSIONS_NOTE}
                       </p>
                     )}
                   </div>

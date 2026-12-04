@@ -80,12 +80,12 @@ it("gives every file row in the pop-out a Read toggle that marks and unmarks it,
   const { draw, act } = setup(dir)
   let view = await draw(REVIEW)
   for (const file of ['cart.ts', 'money.ts', 'refund.ts']) {
-    expect(row(view, file).button).toMatchObject({ label: 'Mark as read', icon: 'check', pressed: false, hint: 'Mark as read' })
+    expect(row(view, file).button).toMatchObject({ label: 'Mark as read', icon: 'check', pressed: false })
   }
   expect(viewedBadge(await tabRow(draw))).toBeUndefined()
   await act(row(view, 'cart.ts').button!.action, REVIEW)
   view = await draw(REVIEW)
-  expect(row(view, 'cart.ts').button).toMatchObject({ label: 'Mark as unread', icon: 'check', pressed: true, hint: 'Mark as unread' })
+  expect(row(view, 'cart.ts').button).toMatchObject({ label: 'Mark as unread', icon: 'check', pressed: true })
   expect(row(view, 'cart.ts').badges ?? []).not.toContainEqual(expect.objectContaining({ text: expect.stringContaining('read') }))
   expect(row(view, 'money.ts').button?.label).toBe('Mark as read')
   expect(textsOf(view)).toContainEqual(expect.stringMatching(/ · 1 of 3 read$/))
