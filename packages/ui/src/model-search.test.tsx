@@ -86,6 +86,18 @@ test('a long model list opens with the search box on top, focused, and its rows 
   expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
 })
 
+test('engine headings stay put over the scrolling rows on a solid background, and a focused row lands below them', async () => {
+  renderSelect()
+  openMenu()
+  await act(() => new Promise((r) => setTimeout(r, 20)))
+  // bg-panel would let the rows show through in Glass, whose panel colour is see-through.
+  const headings = [...document.querySelectorAll('[role="group"] > :first-child')]
+  expect(headings).toHaveLength(2)
+  for (const h of headings) expect(h.className).toMatch(/\bsticky top-0 z-1 bg-panel-solid\b/)
+  const viewport = document.querySelector('[data-radix-select-viewport]')!
+  expect(viewport.className).toContain('scroll-pt-22')
+})
+
 test('typing filters by model name and by engine, hiding engines with nothing left', async () => {
   renderSelect()
   openMenu()
