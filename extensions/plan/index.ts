@@ -308,6 +308,9 @@ const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.
 // the bar's one button scrolls up to it.
 export const WAIT_TEXT = 'Plan ready'
 export const SHOW_PLAN = { id: 'show', label: 'Show plan', primary: true, hint: 'Scroll up to the plan in the chat, where you approve, edit or cancel it' }
+// The Inbox's card also offers Approve, the card's own approve, so a plan can start from there; Edit, Choose steps and
+// Cancel stay on the plan's card in the chat, which Show plan opens. The bar above the composer doesn't show it.
+export const APPROVE_FROM_INBOX = { id: 'approve', label: 'Approve', inbox: true, hint: 'Start the work with this plan, as Approve on its card does' }
 
 // The card's note in the chat's log, for scrolling to it.
 const cardEntry = (host: ExtensionHost, chatId: string, key: string) => {
@@ -344,7 +347,7 @@ export function createPlanExtension(): Extension {
   const showWait = (host: ExtensionHost, chatId: string) => {
     host.wait(chatId, {
       text: WAIT_TEXT,
-      buttons: [SHOW_PLAN],
+      buttons: [SHOW_PLAN, APPROVE_FROM_INBOX],
     })
   }
 
@@ -952,6 +955,8 @@ export function createPlanExtension(): Extension {
         host.endWait(chat.id)
         return
       }
+      // Approve from the Inbox: the same approve as the plan's card.
+      if (answer.button === APPROVE_FROM_INBOX.id) return approve(host, chat.id)
       if (answer.button !== SHOW_PLAN.id) return
       // The bar's one button: to the plan's card, where its choices are.
       const plan = store(host, chat.id).read()

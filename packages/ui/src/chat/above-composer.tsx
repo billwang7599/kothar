@@ -138,7 +138,8 @@ export function WorkerRequests({ requests, connected, send }: { requests: Worker
 type Wait = { chat: ChatView; wait: NonNullable<ChatView['waits']>[number] }
 
 /** Extensions waiting on the user, in this chat or a worker below it. */
-export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits: Wait[]; connected: boolean; send: Send }) {
+// inbox: drawn on an Inbox card, which also shows the buttons marked inbox; the bar above the composer leaves them out.
+export function Waits({ chat, waits, connected, send, inbox = false }: { chat: ChatView; waits: Wait[]; connected: boolean; send: Send; inbox?: boolean }) {
   // Waits answered with a closing button (such as Done): hidden from the click on, before the core says they ended,
   // so the bar goes at once and can't be clicked twice. Forgotten once the core drops the wait.
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set())
@@ -152,7 +153,8 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
     <ul className="mx-auto mb-8 flex max-w-column flex-col gap-8" aria-label="Waiting for you">
       {shown.map((item) => {
         const { chat: of, wait } = item
-        const lands = wait.buttons.findIndex((b) => b.primary)
+        const buttons = wait.buttons.filter((b) => inbox || !b.inbox)
+        const lands = buttons.findIndex((b) => b.primary)
         return (
           <li
             key={`${of.id}-${wait.extension}`}
@@ -167,7 +169,7 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
               )}
               {wait.text}
             </span>
-            {wait.buttons.map((button, n) => (
+            {buttons.map((button, n) => (
               <Hint key={button.id} text={button.hint}>
                 <Button
                   {...(n === Math.max(lands, 0) && { [CARD_FOCUS]: '' })}

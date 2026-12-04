@@ -85,7 +85,8 @@ permission requests, questions, and bars an extension shows while it waits for y
   elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long
   it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
-  answers both.
+  answers both. A plan's card also has **Approve**, beside **Show plan**, so you can approve it without opening the
+  chat; to edit it, choose steps or cancel it, use **Show plan**.
 - **Open** goes to the card in its chat.
 - When several chats need you at once, the one notification they share opens the Inbox.
 - Finished and unread chats stay in the sidebar, not the Inbox.

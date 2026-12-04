@@ -75,8 +75,11 @@ describe('Plan', () => {
     const [wait] = t.chatOf(id).waits!
     // The bar is short: the goal, the steps and the choices are on the card.
     expect(wait!.text).toBe('Plan ready')
-    // The bar's one button goes to the card; the choices show once, on the card.
-    expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes])).toEqual([['show', 'Show plan', true, false]])
+    // The bar's one button goes to the card; the choices show once, on the card. Approve is the Inbox card's only.
+    expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes, !!b.inbox])).toEqual([
+      ['show', 'Show plan', true, false, false],
+      ['approve', 'Approve', false, false, true],
+    ])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
     expect(t.cardKey(id)).toBe(t.stored(id)!.createdAt)
     const card = await t.card(id)
@@ -191,6 +194,29 @@ describe('Plan', () => {
     expect(session.prompt).toContain(APPROVED_PROMPT)
     expect(t.stored(id)?.status).toBe('approved')
     expect(t.chatOf(id).waits ?? []).toEqual([])
+  })
+
+  it('Approve on the Inbox card approves as the plan’s card does, and the wait goes', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    const before = t.sessions.length
+    t.answerBar(id, 'approve')
+    await until(() => t.sessions.length > before)
+    await t.settled(id)
+    expect(t.isOn(id)).toBe(false)
+    const session = t.sessions.at(-1)!
+    expect(session.options.readOnly).toBeUndefined()
+    expect(session.options.instructions).toContain('The user approved this plan')
+    expect(session.prompt).toContain(APPROVED_PROMPT)
+    expect(t.stored(id)?.status).toBe('approved')
+    expect(t.chatOf(id).waits ?? []).toEqual([])
+    // The card in the chat shows it approved, without its choices.
+    const card = await t.card(id)
+    expect(textOf(card)).toContain('Approved')
+    expect(buttonsOf(card)).toEqual(['Open plan'])
   })
 
   it('Cancel drops the plan, and the chat plans no more', async () => {
