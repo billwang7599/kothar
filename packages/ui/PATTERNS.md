@@ -143,9 +143,12 @@ the way in stays visible and shows its keys.
   action used nearly every time (Notes' New note); everything else goes in Actions.
 - **Actions button:** a ghost `Button` reading "Actions" with its key `⌘K` shown, always in the same place: the
   right of the detail head in popups, the right of a section header in tabs.
-- **Actions list:** one shared component (**Proposed**: it doesn't exist yet; an extension API field feeds it). It
-  opens on a click or ⌘K, takes typing at once to filter by name (fuzzy, one flat list), shows each action's key, runs
-  the chosen one on ↵, and closes on Escape. Danger actions sit last, under a divider, in red.
+- **Actions list:** one shared component, `actions-list.tsx`, fed by the `actions` view (`{ type: 'actions'; label?;
+  items }`, whose entries are menu entries with an optional `keys`). It opens on a click or ⌘K (while focus is in its
+  popup or dock), takes typing at once to filter by name (fuzzy, one flat list), shows each action's keys, runs the
+  chosen one on ↵, and closes on Escape. It opens and closes with no animation; only the highlight glides. Danger
+  actions sit last, under a divider, in red. Names wrap between words; the keys column gives way first. An entry's
+  keys run it from anywhere in the popup or dock, unless an app shortcut or text editing has them.
 - **Rows:** a row's secondary actions open the same list from a ⋯ icon, shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
   user see the same list.

@@ -18,6 +18,7 @@ import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
+import { ActionsView } from './actions-list.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -1301,6 +1302,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       return <QuotedMessage node={node} act={act} />
     case 'menu':
       return <ViewMenu node={node} act={act} />
+    case 'actions':
+      return <ActionsView node={node} act={act} />
     case 'copy':
       return <CopyText node={node} />
     case 'download': {

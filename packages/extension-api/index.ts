@@ -1032,6 +1032,11 @@ export type ExtensionMenuItem =
       danger?: boolean
       confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
       pick?: { kind: 'folder' | 'file'; title?: string }
+      // The entry's keys, such as 'Mod+Shift+C' (Mod is ⌘ on macOS, Ctrl elsewhere). They're shown at the end of its
+      // row in an actions list, and pressing them while focus is in the panel the view is in runs the entry, as a click
+      // does (confirm and pick included). They need Mod, Ctrl or Alt. Keys an app shortcut already has, and the
+      // text-editing ones (⌘C, ⌘V, ⌘Z, ⌘A…), are left off, so pick free ones.
+      keys?: string
     }
   | { type: 'divider' }
 
@@ -1355,6 +1360,12 @@ export type ExtensionView =
   // A ⋯ button that opens a menu of actions, for the rarer things a view can do (rename, move, delete) so they don't
   // crowd it. label names the button for screen readers and on hover ("More for Project plan"). See ExtensionMenuItem.
   | { type: 'menu'; label: string; items: ExtensionMenuItem[] }
+  // The view's Actions: a visible "Actions ⌘K" button that opens a list of these entries. Typing filters them by name,
+  // each row shows its keys, ↵ runs the highlighted entry and Esc closes the list. ⌘K opens it while focus is in its
+  // panel (the first actions view there, if there's more than one). It holds everything except the view's one main
+  // action (packages/ui/DESIGN.md, principle 1). Put danger entries last, under a divider. label: what screen readers
+  // call the list, such as "Actions for Plan.md"; the button itself reads Actions.
+  | { type: 'actions'; label?: string; items: ExtensionMenuItem[] }
   // A button that copies text, such as a file's contents, to the clipboard.
   | { type: 'copy'; text: string; label: string; hint?: string }
   // A button that saves text as a file through the browser's download (a save dialog in the desktop app). mimeType

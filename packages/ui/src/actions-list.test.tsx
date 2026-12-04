@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
+import { ActionsScope, arrange, usableKeys } from './actions-list.tsx'
+import { ExtensionViewer } from './extension-view.tsx'
+import { reloadShortcuts, setBinding, shortcutActions } from './shortcuts.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let host: HTMLElement
+const sent: ExtensionAction[] = []
+beforeEach(() => {
+  sent.length = 0
+  localStorage.clear()
+  reloadShortcuts()
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  delete window.kothar
+})
+
+const ITEMS: ExtensionMenuItem[] = [
+  { label: 'Delete…', action: { name: 'delete' }, danger: true, keys: 'Mod+Shift+Backspace' },
+  { label: 'Open in browser', action: { name: 'browser' }, keys: 'Mod+Shift+B' },
+  { type: 'divider' },
+  { label: 'Rename…', action: { name: 'rename' }, keys: 'Mod+P' },
+  { label: 'Show folder', action: { name: 'folder' }, keys: 'Mod+C' },
+]
+
+const view = (items = ITEMS): ExtensionView => ({
+  type: 'stack',
+  children: [
+    { type: 'search', action: 'search', label: 'Search notes' },
+    { type: 'actions', label: 'Actions for Plan.md', items },
+  ],
+})
+
+const show = (node: ExtensionView, scoped = true) => {
+  const viewer = <ExtensionViewer view={node} act={(action) => sent.push(action)} />
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>{scoped ? <ActionsScope>{viewer}</ActionsScope> : viewer}</Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+}
+
+const button = () => host.querySelector<HTMLButtonElement>('[data-actions-button]')
+const list = () => document.querySelector<HTMLElement>('[role="listbox"]')
+const rows = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+const names = () => rows().map((row) => row.textContent)
+const search = () => document.querySelector<HTMLInputElement>('[data-actions-search]')!
+
+function press(target: Element, key: string, init: KeyboardEventInit = {}) {
+  const code = key.length === 1 ? `Key${key.toUpperCase()}` : key
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true, ...init }))
+  })
+}
+
+function type(text: string) {
+  const input = search()
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    set.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+function open() {
+  act(() => {
+    button()!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))
+    button()!.click()
+  })
+}
+
+test('the button reads Actions with its keys, and names the list for screen readers', () => {
+  show(view())
+  expect(button()?.textContent).toBe('ActionsCtrl+K')
+  expect(button()?.getAttribute('aria-label')).toBe('Actions for Plan.md')
+})
+
+test('the Actions keys are a shortcut of their own, remappable, and the button shows the new keys', () => {
+  expect(shortcutActions().find((a) => a.id === 'actions')?.defaultKeys).toBe('Mod+K')
+  setBinding('actions', 'Mod+J')
+  show(view())
+  expect(button()?.textContent).toBe('ActionsCtrl+J')
+})
+
+test('a click opens the list with the search focused, danger entries last under a divider', () => {
+  show(view())
+  open()
+  expect(list()?.getAttribute('aria-label')).toBe('Actions for Plan.md')
+  expect(document.activeElement).toBe(search())
+  // Delete… moves to the end; the extension's own dividers go, and one goes above the danger entries.
+  expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Open in browser', 'Rename…', 'Show folder', 'Delete…'])
+  expect(rows()[3]!.dataset.danger).toBe('')
+  expect(rows()[3]!.className).toContain('before:border-t')
+  expect(rows()[3]!.className).toContain('text-red')
+})
+
+test('each row shows its keys, unless an app shortcut or text editing has them', () => {
+  show(view())
+  open()
+  // Mod+P is the command palette's; Mod+C is copy. Neither shows.
+  expect(names()).toEqual(['Open in browserCtrl+Shift+B', 'Rename…', 'Show folder', 'Delete…Ctrl+Shift+Backspace'])
+})
+
+test('typing filters by name, ↓ moves the highlight and ↵ runs it', () => {
+  show(view())
+  open()
+  type('re')
+  expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Rename…', 'Open in browser'])
+  expect(rows()[0]!.getAttribute('aria-selected')).toBe('true')
+  press(search(), 'ArrowDown')
+  expect(rows()[1]!.getAttribute('aria-selected')).toBe('true')
+  expect(search().getAttribute('aria-activedescendant')).toBe(rows()[1]!.id)
+  press(search(), 'Enter')
+  expect(sent).toEqual([{ name: 'browser' }])
+  expect(list()).toBeNull()
+})
+
+test('while searching there is no divider, and nothing matching says so', () => {
+  show(view())
+  open()
+  type('e')
+  expect(rows().some((row) => row.className.includes('before:border-t'))).toBe(false)
+  type('zzzz')
+  expect(rows()).toEqual([])
+  expect(document.body.textContent).toContain('No actions match')
+})
+
+test('Esc closes the list without running anything', () => {
+  show(view())
+  open()
+  press(search(), 'Escape')
+  expect(list()).toBeNull()
+  expect(sent).toEqual([])
+})
+
+test('a click on a row runs it', () => {
+  show(view())
+  open()
+  act(() => rows()[0]!.click())
+  expect(sent).toEqual([{ name: 'browser' }])
+})
+
+test('⌘K opens the list from anywhere in the scope, and closes it again', () => {
+  show(view())
+  const field = host.querySelector('input')!
+  press(field, 'k', { ctrlKey: true })
+  expect(list()).not.toBeNull()
+  press(search(), 'k', { ctrlKey: true })
+  expect(list()).toBeNull()
+})
+
+test('outside a scope ⌘K does nothing, and the button still works', () => {
+  show(view(), false)
+  press(host.querySelector('input')!, 'k', { ctrlKey: true })
+  expect(list()).toBeNull()
+  open()
+  expect(list()).not.toBeNull()
+})
+
+test("an entry's own keys run it from anywhere in the scope; taken keys run nothing", () => {
+  show(view())
+  const field = host.querySelector('input')!
+  press(field, 'b', { ctrlKey: true, shiftKey: true })
+  expect(sent).toEqual([{ name: 'browser' }])
+  press(field, 'p', { ctrlKey: true })
+  press(field, 'c', { ctrlKey: true })
+  expect(sent).toEqual([{ name: 'browser' }])
+})
+
+test('an entry that picks a path is disabled in a browser tab, with why on hover, and runs nothing', () => {
+  show(view([{ label: 'Import…', action: { name: 'import' }, pick: { kind: 'folder' } }, { label: 'Show folder', action: { name: 'folder' } }]))
+  open()
+  expect(rows()[0]!.getAttribute('aria-disabled')).toBe('true')
+  act(() => rows()[0]!.click())
+  expect(sent).toEqual([])
+})
+
+test('in the desktop app a pick entry sends the picked path', async () => {
+  window.kothar = { pickFolder: async () => '/tmp/notes' } as unknown as typeof window.kothar
+  show(view([{ label: 'Import…', action: { name: 'import' }, pick: { kind: 'folder' } }]))
+  open()
+  await act(async () => rows()[0]!.click())
+  expect(sent).toEqual([{ name: 'import', value: '/tmp/notes' }])
+})
+
+test('with no entries it draws nothing', () => {
+  show(view([{ type: 'divider' }]))
+  expect(button()).toBeNull()
+})
+
+test('usableKeys takes free combinations with Mod, Ctrl or Alt only', () => {
+  const none = {}
+  expect(usableKeys('Mod+Shift+C', none)).toBe('Mod+Shift+C')
+  expect(usableKeys('Alt+E', none)).toBe('Alt+E')
+  expect(usableKeys('E', none)).toBeUndefined()
+  expect(usableKeys('Shift+E', none)).toBeUndefined()
+  expect(usableKeys('Mod+V', none)).toBeUndefined()
+  expect(usableKeys('Mod+B', none)).toBeUndefined()
+  expect(usableKeys('Mod+Backspace', none)).toBeUndefined()
+  expect(usableKeys('Alt+ArrowLeft', none)).toBeUndefined()
+  expect(usableKeys('Mod+E', { search: 'Mod+E' })).toBeUndefined()
+  expect(usableKeys('not keys', none)).toBeUndefined()
+  expect(usableKeys(undefined, none)).toBeUndefined()
+})
+
+test('arrange keeps the order but puts danger entries last', () => {
+  const { entries, firstDanger } = arrange(ITEMS)
+  expect(entries.map((e) => e.label)).toEqual(['Open in browser', 'Rename…', 'Show folder', 'Delete…'])
+  expect(firstDanger).toBe(3)
+  expect(arrange([{ label: 'Delete', action: { name: 'd' }, danger: true }]).firstDanger).toBe(-1)
+})
