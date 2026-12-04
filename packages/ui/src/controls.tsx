@@ -471,7 +471,9 @@ const SELECT_TRIGGERS = {
 const SEARCH_MAX_H = 'max-h-[min(360px,var(--radix-select-content-available-height))]'
 
 // group: options with one sit under its heading, in the order the groups first appear.
-export type SelectOption = { value: string; label: string; disabled?: boolean; group?: string }
+// style: how its row's text looks, such as a font menu showing each font in itself. Such rows are drawn only once
+// scrolled to (content-visibility), so a long list loads only the fonts in view.
+export type SelectOption = { value: string; label: string; disabled?: boolean; group?: string; style?: CSSProperties }
 
 type SelectProps = {
   label: string
@@ -489,6 +491,8 @@ type SelectProps = {
    * options a search box tops it. `label` names the box; `empty` is what shows when nothing matches.
    */
   search?: { label: string; empty: string }
+  /** Called as the menu opens, such as to fetch rows only once someone looks (the installed fonts). */
+  onOpen?: () => void
 }
 
 /** A searchable Select shows its search box only with more options than this; a short list stays as it is. */
@@ -500,7 +504,7 @@ export function optionMatches(option: SelectOption, query: string) {
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
-export function Select({ label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search }: SelectProps) {
+export function Select({ label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen }: SelectProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -515,6 +519,7 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
   }
   const setOpenAndReset = (next: boolean) => {
     setOpen(next)
+    if (next) onOpen?.()
     toRows.current = false
     if (!next) setQuery('')
   }
@@ -646,12 +651,18 @@ const selectItem = (o: SelectOption) => (
     key={o.value}
     value={o.value}
     disabled={o.disabled}
-    className="flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised"
+    className={`flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised ${o.style ? '[contain-intrinsic-size:auto_26px] [content-visibility:auto]' : ''}`}
   >
     <span className="w-12 shrink-0 text-accent">
       <SelectPrimitive.ItemIndicator>✓</SelectPrimitive.ItemIndicator>
     </span>
-    <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+    {o.style ? (
+      <span style={o.style}>
+        <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+      </span>
+    ) : (
+      <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+    )}
   </SelectPrimitive.Item>
 )
 

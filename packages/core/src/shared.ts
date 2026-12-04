@@ -1582,3 +1582,6 @@ export const previewOf = (theme: ThemeFile): ThemePreview => ({
   dark: Object.fromEntries(PREVIEW_TOKENS.map((token) => [token, theme.dark[token]])) as ThemePreview['dark'],
   light: Object.fromEntries(PREVIEW_TOKENS.map((token) => [token, theme.light[token]])) as ThemePreview['light'],
 })
+
+/** An installed font (GET /fonts, system-fonts.ts): its family name and the weights (100–900) it has, empty if unknown. */
+export type SystemFont = { family: string; weights: number[] }

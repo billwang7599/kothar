@@ -6,6 +6,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Core } from './core.ts'
 import { UploadTooBig } from './uploads.ts'
+import { cachedSystemFonts } from './system-fonts.ts'
 import { BAD_TOKEN_CLOSE_CODE, IMAGE_TYPES, type CoreMessage } from './shared.ts'
 
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
@@ -109,6 +110,15 @@ export async function startServer(options: {
         ...(!inline && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(found.name)}` }),
       })
       return void createReadStream(found.path).pipe(response)
+    }
+    // The fonts installed on this machine (system-fonts.ts), for Settings → Appearance → Font: family names and weights.
+    if (url.pathname === '/fonts') {
+      if (request.method !== 'GET') return response.writeHead(405).end()
+      const cors = { 'access-control-allow-origin': uiOrigin }
+      if (!sameToken(url.searchParams.get('token') ?? '', token)) return response.writeHead(401, cors).end()
+      return void cachedSystemFonts().then((fonts) =>
+        response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors }).end(JSON.stringify(fonts)),
+      )
     }
     // A picture a chat's reply shows inline (core.chatImage): only from the chat's own places, only picture types.
     const chatImage = url.pathname.match(CHAT_IMAGE_PATH)
