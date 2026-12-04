@@ -4,8 +4,45 @@ The look of the desktop app (`packages/ui`). It's the website's **specimen** loo
 a dense working tool: ink and paper, the field blue as the accent, Archivo and IBM Plex Mono, near-square corners,
 hairlines rather than soft shadows, mono capital labels, and short ease-out motion.
 
-The layout, behaviour and wording of the app are not set here; this file covers only how it looks. Every token below
-names the CSS variable and the file it lives in. If you change one, change the other in the same PR.
+This file holds the taste, the principles and the tokens. How views are laid out and behave (popups, rows, folds,
+toolbars, empty states) is in [PATTERNS.md](PATTERNS.md), which ends with the checklist every UI PR runs. Every token
+below names the CSS variable and the file it lives in. If you change one, change the other in the same PR.
+
+## Taste
+
+> **Draft.** The references are settled; the rules taken from each wait for the style research, then get final.
+
+Kothar should feel calm, quick and obvious, for someone who has never written code and for someone who lives in the
+terminal. Four references, and what each one gives us:
+
+| Reference | What we take |
+|---|---|
+| **Apple** (macOS, the Human Interface Guidelines) | Simple and intuitive. One obvious thing to do per view. System Settings' rows: a name, a short line, a switch or a ›. Standard controls behave the standard way. Defaults that are right, so most people never open Settings. |
+| **Raycast and Spotlight** | Keyboard first: everything reachable without the mouse, with the keys shown where they're used. Fast, smooth motion that never waits for you. Secondary actions sit behind one ⌘K action panel, not as a row of buttons. |
+| **Hermès's website** | Calm and sure of itself. Lots of space, few elements per screen, quiet type, nothing that shouts. Motion is slow enough to feel smooth and short enough never to be in the way. |
+| **Kothar's landing page** (the specimen look, `website/DESIGN.md`) | Ink and paper, the field blue, Archivo and Plex Mono, hairlines, mono capital kickers. Every visual earns its place. |
+
+Where they pull apart, the order is: the user's task first (Apple), then speed (Raycast), then calm (Hermès), then the
+specimen look, which decides how things look once the first three have decided what's there.
+
+## Principles
+
+> **Draft**, like Taste above: the wording may change once the research lands.
+
+1. **One primary action per view.** It's the only filled button. Everything else is quieter or behind ⋯ / ⌘K.
+2. **Hide what's empty.** No zero counts, no empty groups, no "0 runs", no pager reading "1 of 1".
+3. **Say it once.** A name, path or explanation appears in one place in a view, never as a heading and a pill and a
+   breadcrumb at once.
+4. **Show the name, keep the plumbing on hover.** Paths, ids, slugs and raw prompts go into tooltips or Copy.
+5. **Explain on hover, show the state inline.** Labels, values, errors and status stay visible; the why goes in a
+   `Hint` or the wiki ([When to use a tooltip](#when-to-use-a-tooltip)).
+6. **Progressive disclosure.** Lists start short: folded sections, capped heights and options pages. Detail is one
+   click or one key away, never in the way.
+7. **The same thing looks the same everywhere.** The same row, fold, sort control or empty state wherever it
+   appears, core or extension, drawn by one shared component.
+8. **Keyboard first, mouse fine.** Every action has a key path, and the keys show where they're used.
+9. **Calm by default.** Colour means state (amber needs you, red failed, accent is the one primary thing), never
+   decoration. Generous space beats more rows on screen.
 
 | File | What it holds |
 |---|---|
@@ -91,6 +128,9 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 - **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
 
 ## Motion
+
+> **Under review.** These are today's values. The style research (Raycast's speed, Hermès's calm) may change the
+> durations and add rules for opening and closing popups, list moves and the action panel.
 
 | Rule | Value | Where |
 |---|---|---|
