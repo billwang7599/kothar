@@ -137,3 +137,39 @@ test('follow: the wash sits under the selected row, wherever keys or the pointer
   expect(wash().dataset.glideTo).toBe('0 56 200 28')
   expect(wash().className).toContain('bg-raised')
 })
+
+test("shape: a marker such as a tab's underline sits where the shape says, over the open item, and slides with it", async () => {
+  let open: (to: number) => void = () => {}
+  const under = (tab: { x: number; y: number; w: number; h: number }) => ({ x: tab.x + 6, y: tab.y + tab.h + 5, w: tab.w - 12, h: 2 })
+  function Tabs() {
+    const [at, setAt] = useState(0)
+    open = setAt
+    return (
+      <div role="tablist" className="relative">
+        <HoverGlide follow='[aria-selected="true"]' shape={under} spring="base" className="bg-accent" />
+        {['a', 'b'].map((name, i) => (
+          <button key={name} role="tab" aria-selected={i === at} {...GLIDE_ROW}>
+            {name}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  draw(<Tabs />)
+  const list = host.querySelector<HTMLElement>('[role="tablist"]')!
+  const tabs = [...list.querySelectorAll<HTMLElement>('button')]
+  tabs.forEach((tab, i) =>
+    Object.defineProperties(tab, {
+      offsetLeft: { configurable: true, get: () => i * 28 },
+      offsetTop: { configurable: true, get: () => 9 },
+      offsetWidth: { configurable: true, get: () => 26 },
+      offsetHeight: { configurable: true, get: () => 26 },
+      offsetParent: { configurable: true, get: () => list },
+    }),
+  )
+  await act(async () => open(1))
+  expect(wash().dataset.glideTo).toBe('34 40 14 2')
+  // Over the tabs, not under them like a wash.
+  expect(wash().className).not.toContain('-z-1')
+  expect(host.querySelectorAll('.bg-accent')).toHaveLength(1)
+})

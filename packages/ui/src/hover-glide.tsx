@@ -17,8 +17,11 @@ import { EASE_OUT, SPRING } from './motion-tokens.ts'
  * No effects: the listeners go on in the ref callback (and come off in its cleanup), and the target is set in them, so
  * the wash moves the frame the pointer or the selection does. Only this component renders as it moves, never the rows.
  * Reduced motion: the wash jumps and doesn't fade.
+ *
+ * With `shape` it's a marker instead, such as the open tab's underline: `follow` the open item and say where the marker
+ * sits on it; it slides from the old one to the new (INTERACTIONS.md [04]).
  */
-export function HoverGlide({ follow, className = 'bg-raised/50' }: { follow?: string; className?: string }) {
+export function HoverGlide({ follow, className = 'bg-raised/50', shape, spring = 'glide' }: GlideProps) {
   const [box, setBox] = useState<Box>()
   const reduce = useReducedMotionConfig()
 
@@ -46,7 +49,10 @@ export function HoverGlide({ follow, className = 'bg-raised/50' }: { follow?: st
       const watch = new MutationObserver(sync)
       watch.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: attributesOf(follow) })
       queueMicrotask(sync)
-      return () => watch.disconnect()
+      return () => {
+        watch.disconnect()
+        delete list.dataset.glide
+      }
     }
     const over = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return
@@ -65,17 +71,19 @@ export function HoverGlide({ follow, className = 'bg-raised/50' }: { follow?: st
     }
   }
 
-  const move = reduce || box?.jump ? { duration: 0 } : SPRING.glide
+  const move = reduce || box?.jump ? { duration: 0 } : SPRING[spring]
+  const to = box && shape ? { ...box, ...shape(box) } : box
   return (
     <m.span
       ref={attach}
       aria-hidden="true"
       data-glide-wash={box?.shown ? '' : undefined}
       // Where it's headed (x y width height), for tests and anyone reading the DOM.
-      data-glide-to={box && `${box.x} ${box.y} ${box.w} ${box.h}`}
-      className={`pointer-events-none absolute top-0 left-0 -z-1 rounded ${className}`}
+      data-glide-to={to && `${to.x} ${to.y} ${to.w} ${to.h}`}
+      // A wash sits under the rows; a marker (with a shape) over them.
+      className={`pointer-events-none absolute top-0 left-0 ${shape ? '' : '-z-1 rounded'} ${className}`}
       initial={false}
-      animate={box ? { x: box.x, y: box.y, width: box.w, height: box.h, opacity: box.shown ? 1 : 0 } : { opacity: 0 }}
+      animate={to ? { x: to.x, y: to.y, width: to.w, height: to.h, opacity: to.shown ? 1 : 0 } : { opacity: 0 }}
       transition={{
         default: move,
         // On at once (it lights in place); off over --fast, or at once with reduced motion.
@@ -83,6 +91,16 @@ export function HoverGlide({ follow, className = 'bg-raised/50' }: { follow?: st
       }}
     />
   )
+}
+
+type GlideProps = {
+  follow?: string
+  className?: string
+  // A marker rather than a wash: where it sits, given the row's box, such as a 2 px line under a tab. Drawn over the
+  // rows.
+  shape?: (row: { x: number; y: number; w: number; h: number }) => { x: number; y: number; w: number; h: number }
+  // SPRING.glide for highlights that follow the pointer or keys; base for a selection marker (INTERACTIONS.md [04]).
+  spring?: 'glide' | 'base'
 }
 
 /** For a row in a glide list: the row's own hover wash goes, since the list's HoverGlide draws it. */

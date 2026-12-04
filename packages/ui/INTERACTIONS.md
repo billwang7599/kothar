@@ -144,7 +144,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | The marker is one `m.span` with a shared `layoutId` per list (`layoutId="open-row-sidebar"`), drawn inside the open row only. Lists are short and the marker is one element, so `layoutId` is fine here (unlike [01]). Wrap each list in its own `LayoutGroup id` so two lists never trade markers |
 | **Reduced motion** | The marker jumps |
 | **Avoid** | Sliding across a scroll (if the new item is off screen, the marker jumps); sliding when the change came from somewhere else (switching spaces from ⌘O jumps, because the user wasn't looking at the sidebar) |
-| **Today** | The row edge (`ROW_SELECTED`'s inset shadow) and the tab underline (opacity per tab, panel-tabs.tsx) switch in place |
+| **Today** | ✓ The tab underline: one line per tab row that slides (`HoverGlide` with `follow` and `shape`, `SPRING.base`; the app loads Motion's `domAnimation`, which has no `layoutId`, so markers measure the open item instead). The row edge (`ROW_SELECTED`'s inset shadow) still switches in place |
 
 #### [05] Keyboard focus moves
 
@@ -408,7 +408,7 @@ small PR.
 |---|---|---|---|---|
 | 1 | ~~Hover blinks between rows in the sidebar, selects, ⌘O and Settings nav~~ Done; extension lists and dropdown menus left | [01] | 3 | S: `HoverGlide` in extension-view.tsx's lists and the dropdown menus |
 | 2 | ~~⌘O's keyboard highlight jumps~~ Done | [05] | 3 | XS |
-| 3 | Panel tabs' underline fades per tab instead of sliding | [04] | 3 | XS: one `layoutId` underline |
+| 3 | ~~Panel tabs' underline fades per tab instead of sliding~~ Done | [04] | 3 | XS |
 | 4 | The open row's accent edge switches in place in the sidebar and popup lists | [04] | 2 | S |
 | 5 | Copy and save swap to a check at once; it doesn't draw | [10] | 2 | XS |
 | 6 | The Inbox count changes at once | [20] | 2 | S |
