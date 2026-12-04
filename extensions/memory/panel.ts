@@ -48,7 +48,7 @@ export type PanelDeps = {
   messages(context: ExtensionContext, chatId: string): MemoryMessage[]
   tree(context: ExtensionContext, chatId: string): Summaries
   rolling(context: ExtensionContext, chatId: string, messages: MemoryMessage[]): Rolling | undefined
-  // Learned (pinned-panel.ts): what the agent noted itself, drawn at the top of the tab, and its pinned-* actions.
+  // Learned (learned-panel.ts): what the agent noted itself, drawn at the top of the tab, and its learned-* actions.
   learned?(chat: ChatDetail, context: ExtensionContext): ExtensionView
   learnedAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
 }
@@ -89,7 +89,7 @@ export const STATS_HINT = {
     rolling: 'Older messages are kept as one summary, rewritten as messages leave the view; change it in Memory Tree’s settings.',
   } satisfies Record<Mode, string>,
   messages: 'Every message in this chat’s log, numbered from #0; the strip below runs from the oldest on the left to the latest on the right.',
-  total: 'What this chat’s history adds to the next message, before instructions, Pinned and tools; tokens are characters divided by four.',
+  total: 'What this chat’s history adds to the next message, before instructions, Pinned, Learned and tools; tokens are characters divided by four.',
   waiting:
     'Summaries the cheap model writes in the background after each turn; until then the agent gets a clipped stand-in and can zoom the original messages.',
 }

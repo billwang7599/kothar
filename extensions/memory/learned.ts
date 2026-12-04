@@ -1,37 +1,31 @@
-// Pinned: rules, facts and messages kept in front of every session, so a standing rule from long ago ("always stack
-// PRs") isn't lost when the summary tree compresses the message it came in. Three ways in: the user pins a message
-// (its Pin button), the agent pins a rule with its pin tool, and a background pass after each turn reads the user's new
-// messages with the summary model. The list is the chat's pinned.md, plain Markdown; the user edits, unpins or moves
-// lines into an AGENTS.md (their own) from the Pinned section of the Context tab. Only the agent's lines are folded
-// or replaced by the model: a message the user pinned stays as they pinned it until they unpin it.
+// Learned: rules and facts the agent keeps in front of every session, so a standing rule from long ago ("always stack
+// PRs") isn't lost when the summary tree compresses the message it came in. Two ways in: the agent notes one with its
+// learn tool, and a background pass after each turn reads the user's new messages with the summary model. The list is
+// the chat's learned-items.md, plain Markdown; the user forgets, edits or moves lines into an AGENTS.md (their own)
+// from the Memory tab. Messages the user pins are the Pinned extension's, in pinned.md.
 import type { ChatEntry, CompletionRequest, ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
 import { openJobQueue, type JobOutcome, type Timers } from './queue.ts'
 
-export const PINNED_FILE = 'pinned.md'
+export const LEARNED_FILE = 'learned-items.md'
 // The cursor (the first message not read yet), the lines the user deleted, and the chat's own switch.
-export const PINNED_STATE_FILE = 'pinned.json'
-// Before Pinned: Learned's files, and the Pins extension's (its pinned messages, by log entry). Read once and moved
-// into pinned.md / pinned.json (migratePinned).
+export const LEARNED_STATE_FILE = 'learned-items.json'
+// Where Learned was before: shared with the user's pins in pinned.md / pinned.json (the Pinned extension's now), and
+// before that learned.md / learned.json. Read once and moved into learned-items.md / .json (migrateLearned).
+export const SHARED_PINNED_FILE = 'pinned.md'
+export const SHARED_PINNED_STATE_FILE = 'pinned.json'
 export const LEGACY_LEARNED_FILE = 'learned.md'
 export const LEGACY_LEARNED_STATE_FILE = 'learned.json'
-export const LEGACY_PINS_FILE = 'pins.json'
 // Past this, the agent's lines are folded into fewer lines by the summary model.
-export const PINNED_MAX_CHARS = 2_500
+export const LEARNED_MAX_CHARS = 2_500
 export const LINE_MAX_CHARS = 300
-// A message the user pins is kept to this much (on one line); the whole message is a click (or a zoom) away.
-export const MESSAGE_PIN_MAX_CHARS = 500
-// What a session gets of the whole list at most. Past it, the oldest pinned messages are cut shorter, then left as a
-// pointer to their message.
-export const PINNED_BLOCK_MAX_CHARS = 6_000
-export const SHORT_PIN_CHARS = 120
 export const PIN_DEBOUNCE_MS = 15_000
 export const PIN_RETRY_BASE_MS = 30_000
 export const PIN_MAX_ATTEMPTS = 3
 
 // Warnings, shown under the extension's name. Shortening a long list failing loses nothing: every pin is still used.
-const NOTHING_LOST = 'Nothing was lost; every pin is still used.'
-export const PINNED_TOO_LONG = `Pinned is over its size limit and couldn't be shortened. ${NOTHING_LOST}`
-const EXTRACT_FAILED = "Pinned couldn't check new messages"
+const NOTHING_LOST = 'Nothing was lost; every item is still used.'
+export const LEARNED_TOO_LONG = `Learned is over its size limit and couldn't be shortened. ${NOTHING_LOST}`
+const EXTRACT_FAILED = "Learned couldn't check new messages"
 // A chat that had messages before Pinned existed: the first pass reads only this many of its latest.
 export const BACKFILL_MESSAGES = 40
 const USER_TEXT_MAX = 4_000
@@ -40,19 +34,19 @@ const BATCH_MAX_CHARS = 24_000
 const DISMISSED_MAX = 200
 const TIMEOUT_MS = 180_000
 
-// by: 'user' for a message the user pinned; the agent's lines (pin tool, background pass) have none.
-export type PinnedLine = { text: string; from: number[]; by?: 'user' }
-export type PinnedState = { cursor?: number; dismissed?: string[]; on?: boolean }
+// by: 'user' for a message the user pinned, as the shared pinned.md had them (migrateLearned leaves those behind).
+export type LearnedLine = { text: string; from: number[]; by?: 'user' }
+export type LearnedState = { cursor?: number; dismissed?: string[]; on?: boolean }
 
-// What belongs in Pinned, shared by the background pass and the pin tool. Pinned is sent to every session, so it stays
+// What belongs in Learned, shared by the background pass and the learn tool. Learned is sent to every session, so it stays
 // small: memory (summaries and zoom) already keeps everything else and finds it when the topic comes up.
 export const PIN_RULE = [
-  'Pin: standing rules, preferences and corrections about how the agent should work ("always…", "never…", "from now',
+  'Learn: standing rules, preferences and corrections about how the agent should work ("always…", "never…", "from now',
   'on…", "I prefer…"), plus the little lasting context needed in almost every session (what the project is, the',
-  "user's role, the stack). Don't pin events, purchases, plans, dates, one-time personal details, task details, status,",
+  "user's role, the stack). Don't learn events, purchases, plans, dates, one-time personal details, task details, status,",
   'what was done, anything only needed when its topic comes up, or secrets: memory keeps those, and zoom finds them.',
   "Test: would a session that doesn't know this get something wrong, even though the user never mentions it? If not,",
-  "don't pin it. Pin \"Never merge PRs\" and \"The project is a TypeScript desktop app\"; not \"Started a Spotify",
+  "don't learn it. Learn \"Never merge PRs\" and \"The project is a TypeScript desktop app\"; not \"Started a Spotify",
   'Family plan, billed on the 3rd".',
 ].join(' ')
 
@@ -96,7 +90,7 @@ const EXTRACT_FORMAT = [
 
 export const EXTRACT_INSTRUCTIONS = extractInstructions()
 
-export const FOLD_PINNED_INSTRUCTIONS = [
+export const FOLD_LEARNED_INSTRUCTIONS = [
   'This list of rules and facts an AI agent keeps is too long. Merge lines that say similar things and shorten the',
   'oldest, until the whole list is under the size given. Never drop a rule or fact: every line must survive in some',
   "line. Each line's from must list every message id of the lines merged into it.",
@@ -104,11 +98,11 @@ export const FOLD_PINNED_INSTRUCTIONS = [
 ].join('\n')
 
 export const PIN_TOOL_INSTRUCTIONS =
-  "Pinned in this chat (in your instructions) holds messages the user pins (you pinned N); Learned in this chat, your " +
-  "own items (from N). Every session gets both after the user's instructions. Note to Learned with pin on your own, at once " +
-  'and without asking, when the user states something that passes this rule; when they change or revoke one, pin the ' +
-  'new one with replaces, or unpin the old. Unpin your own Learned items once they are out of date. If they ask you to ' +
-  'remember something, pin it.\n' +
+  "Learned in this chat (in your instructions) holds your own items (from N). Every session gets it after the user's " +
+  'instructions. Note to Learned with learn on your own, at once and without asking, when the user states something ' +
+  'that passes this rule; when they change or revoke one, learn the new one with replaces, or forget the old one with ' +
+  'forget_learned. Forget your own Learned items with forget_learned once they are out of date. If they ask you to ' +
+  'remember something, learn it.\n' +
   PIN_RULE
 
 export const PIN_DESCRIPTION =
@@ -133,7 +127,7 @@ const LINES_SCHEMA = {
   required: ['lines'],
 }
 
-// Text that looks like a credential. Pinned never keeps one, and the background pass never sends one to the model.
+// Text that looks like a credential. Learned never keeps one, and the background pass never sends one to the model.
 const SECRET_PATTERNS: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{6,}/g,
   /\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{10,}/g,
@@ -160,8 +154,8 @@ const SOURCE = /\s*\((from|you pinned) ((?:\d+)(?:,\s*\d+)*)\)$/
 const SOURCE_TAIL = /\s*\((?:from|you pinned) [\d,\s]+\)$/
 
 /** The lines of a pinned.md: "- text (from 12, 40)", or "- text (you pinned 12)". Anything else is skipped. */
-export function parsePinned(text: string | undefined): PinnedLine[] {
-  const lines: PinnedLine[] = []
+export function parseLines(text: string | undefined): LearnedLine[] {
+  const lines: LearnedLine[] = []
   for (const raw of (text ?? '').split('\n')) {
     const match = raw.match(/^\s*[-*]\s+(.*?)\s*$/)
     if (!match?.[1]) continue
@@ -174,22 +168,15 @@ export function parsePinned(text: string | undefined): PinnedLine[] {
   return lines
 }
 
-export const lineText = ({ text, from, by }: PinnedLine) =>
+export const lineText = ({ text, from, by }: LearnedLine) =>
   `- ${text}${from.length ? ` (${by === 'user' ? 'you pinned' : 'from'} ${from.join(', ')})` : ''}`
-export const pinnedText = (lines: PinnedLine[]) => (lines.length ? lines.map(lineText).join('\n') + '\n' : '')
-export const pinnedChars = (lines: PinnedLine[]) => pinnedText(lines).length
-export const isUserPin = (line: PinnedLine) => line.by === 'user'
-// The agent's lines: the ones the model folds, replaces and counts against PINNED_MAX_CHARS.
-export const agentLines = (lines: PinnedLine[]) => lines.filter((line) => !isUserPin(line))
-// The user's pins put back among the agent's lines, each in the order of its source message.
-export const withUserPins = (all: PinnedLine[], agent: PinnedLine[]) => {
-  const user = all.filter(isUserPin)
-  if (!user.length) return agent
-  return [...agent, ...user].sort(byFirstSource)
-}
-
-/** A line as Pinned keeps it: one line, cut short, no secret. Undefined for an empty or secret one. */
-export function cleanLine(text: unknown, from: unknown, messageCount: number): PinnedLine | undefined {
+export const linesText = (lines: LearnedLine[]) => (lines.length ? lines.map(lineText).join('\n') + '\n' : '')
+export const linesChars = (lines: LearnedLine[]) => linesText(lines).length
+export const isUserPin = (line: LearnedLine) => line.by === 'user'
+// The agent's lines: the ones the model folds, replaces and counts against LEARNED_MAX_CHARS.
+export const agentLines = (lines: LearnedLine[]) => lines.filter((line) => !isUserPin(line))
+/** A line as Learned keeps it: one line, cut short, no secret. Undefined for an empty or secret one. */
+export function cleanLine(text: unknown, from: unknown, messageCount: number): LearnedLine | undefined {
   if (typeof text !== 'string') return undefined
   const clean = clip(oneLine(text).replace(/^[-*]\s+/, '').replace(SOURCE_TAIL, ''), LINE_MAX_CHARS)
   if (!clean || looksSecret(clean)) return undefined
@@ -197,27 +184,7 @@ export function cleanLine(text: unknown, from: unknown, messageCount: number): P
   return { text: clean, from: [...new Set(ids)].sort((a, b) => a - b) }
 }
 
-/**
- * A message the user pinned, as Pinned keeps it: on one line, any secret taken out, cut at MESSAGE_PIN_MAX_CHARS.
- * Undefined for an empty one.
- */
-export function messagePin(text: string, id: number): PinnedLine | undefined {
-  const clean = clip(redact(oneLine(text)).replace(SOURCE_TAIL, ''), MESSAGE_PIN_MAX_CHARS)
-  return clean ? { text: clean, from: [id], by: 'user' } : undefined
-}
-
-/** The user's pin of message id, if they pinned it. */
-export const userPinOf = (lines: PinnedLine[], id: number) => lines.findIndex((line) => isUserPin(line) && line.from[0] === id)
-
-/** Pins message id for the user, or unpins it if it was pinned. */
-export function toggleUserPin(lines: PinnedLine[], id: number, text: string): PinnedLine[] {
-  const at = userPinOf(lines, id)
-  if (at >= 0) return lines.filter((_, i) => i !== at)
-  const pin = messagePin(text, id)
-  return pin ? withUserPins([...lines, pin], agentLines(lines)) : lines
-}
-
-const dedupe = (lines: PinnedLine[]) => {
+const dedupe = (lines: LearnedLine[]) => {
   const seen = new Set<string>()
   return lines.filter((line) => {
     const key = normalized(line.text)
@@ -255,7 +222,7 @@ const parseJson = (reply: string): Record<string, unknown> | undefined => {
 }
 
 /** The extractor's prompt: the list, the deleted lines, then the new messages (secrets taken out). */
-export function extractPrompt(current: PinnedLine[], dismissed: string[], messages: MemoryMessage[]) {
+export function extractPrompt(current: LearnedLine[], dismissed: string[], messages: MemoryMessage[]) {
   const list = current.map((line, i) => `${i + 1}. ${line.text}${line.from.length ? ` (from ${line.from.join(', ')})` : ''}`)
   const shown = messages.flatMap((m) => {
     if (m.kind !== 'user' && m.kind !== 'talk') return []
@@ -273,7 +240,7 @@ export function extractPrompt(current: PinnedLine[], dismissed: string[], messag
  * The extractor's reply, applied: its list, minus lines the user deleted and secrets, plus every current line it
  * neither kept nor listed in removed (so a line goes only when a message replaced or revoked it).
  */
-export function applyExtraction(current: PinnedLine[], reply: Record<string, unknown>, dismissed: string[], messageCount: number) {
+export function applyExtraction(current: LearnedLine[], reply: Record<string, unknown>, dismissed: string[], messageCount: number) {
   if (!Array.isArray(reply.lines)) return undefined
   const gone = new Set(dismissed.map(normalized))
   const removed = new Set(Array.isArray(reply.removed) ? reply.removed.filter((n) => Number.isInteger(n)) : [])
@@ -291,7 +258,7 @@ export function applyExtraction(current: PinnedLine[], reply: Record<string, unk
 }
 
 // Old lines a fold lost: one whose words aren't kept and whose sources aren't all in a merged line comes back.
-const keptBack = (current: PinnedLine[], lines: PinnedLine[]) => {
+const keptBack = (current: LearnedLine[], lines: LearnedLine[]) => {
   const texts = new Set(lines.map((line) => normalized(line.text)))
   const sources = new Set(lines.flatMap((line) => line.from))
   return current.filter((line) => {
@@ -300,12 +267,12 @@ const keptBack = (current: PinnedLine[], lines: PinnedLine[]) => {
   })
 }
 
-function byFirstSource(a: PinnedLine, b: PinnedLine) {
+function byFirstSource(a: LearnedLine, b: LearnedLine) {
   return (a.from[0] ?? Infinity) - (b.from[0] ?? Infinity)
 }
 
 /** A fold's reply, applied: its lines, plus any old line whose sources it lost (nothing is dropped). */
-export function applyFold(current: PinnedLine[], reply: Record<string, unknown>, messageCount: number) {
+export function applyFold(current: LearnedLine[], reply: Record<string, unknown>, messageCount: number) {
   if (!Array.isArray(reply.lines)) return undefined
   const lines = reply.lines.flatMap((item) => {
     const raw = item as { text?: unknown; from?: unknown }
@@ -315,19 +282,19 @@ export function applyFold(current: PinnedLine[], reply: Record<string, unknown>,
   return dedupe([...lines, ...keptBack(current, lines)])
 }
 
-export type PinnedChat = {
+export type LearnedChat = {
   messages: MemoryMessage[]
   storage: ExtensionStorage
-  // Whether the background pass runs for the chat: Pinned is on for it and it isn't a worker (a worker's messages
+  // Whether the background pass runs for the chat: Learned is on for it and it isn't a worker (a worker's messages
   // are its lead's, not the user's).
   notices: boolean
 }
 
-export type PinnedStoreDeps = {
-  chat(chatId: string): PinnedChat | undefined
+export type LearnedStoreDeps = {
+  chat(chatId: string): LearnedChat | undefined
   complete(request: CompletionRequest): Promise<string>
   changed(chatId: string): void
-  // A whole warning, ready to show (it starts with "Pinned").
+  // A whole warning, ready to show (it starts with "Learned").
   onFailure?(message: string): void
   debounceMs?: number
   retryBaseMs?: number
@@ -335,19 +302,19 @@ export type PinnedStoreDeps = {
   timers?: Timers
 }
 
-export const readLines = (storage: ExtensionStorage) => parsePinned(storage.read(PINNED_FILE))
-export const readState = (storage: ExtensionStorage): PinnedState => {
+export const readLines = (storage: ExtensionStorage) => parseLines(storage.read(LEARNED_FILE))
+export const readState = (storage: ExtensionStorage): LearnedState => {
   try {
-    const parsed = JSON.parse(storage.read(PINNED_STATE_FILE) ?? '{}') as PinnedState
+    const parsed = JSON.parse(storage.read(LEARNED_STATE_FILE) ?? '{}') as LearnedState
     return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
     return {}
   }
 }
-export const writeState = (storage: ExtensionStorage, state: PinnedState) => storage.write(PINNED_STATE_FILE, JSON.stringify(state, null, 2) + '\n')
-export const writeLines = (storage: ExtensionStorage, lines: PinnedLine[]) => {
-  if (lines.length) storage.write(PINNED_FILE, pinnedText(lines))
-  else storage.remove(PINNED_FILE)
+export const writeState = (storage: ExtensionStorage, state: LearnedState) => storage.write(LEARNED_STATE_FILE, JSON.stringify(state, null, 2) + '\n')
+export const writeLines = (storage: ExtensionStorage, lines: LearnedLine[]) => {
+  if (lines.length) storage.write(LEARNED_FILE, linesText(lines))
+  else storage.remove(LEARNED_FILE)
 }
 export const dismiss = (storage: ExtensionStorage, text: string) => {
   const state = readState(storage)
@@ -372,9 +339,9 @@ const unrefTimers: Timers = {
  * returns the updated list; a list over the cap is folded first. A call that fails is retried up to PIN_MAX_ATTEMPTS
  * times, then that batch is skipped (the cursor moves on) and a fold is left as it was.
  */
-export function openPinnedQueue(deps: PinnedStoreDeps) {
+export function openLearnedQueue(deps: LearnedStoreDeps) {
   const attempts = new Map<string, number>()
-  // The size (pinnedChars) of a list that couldn't be shortened. It isn't tried again until it's smaller than that,
+  // The size (linesChars) of a list that couldn't be shortened. It isn't tried again until it's smaller than that,
   // after a pin is removed or edited: a new pin only makes it longer, so trying again would just waste a model call
   // and show the same warning. Kept in memory only, so a restart tries once more.
   const unfoldable = new Map<string, number>()
@@ -386,13 +353,13 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
     retryMaxMs: 600_000,
     now: deps.now,
     timers: deps.timers ?? unrefTimers,
-    // A job's own reasons are whole messages (they start with "Pinned"); anything else was thrown while reading.
-    onFailure: (reason) => report(reason.startsWith('Pinned ') ? reason : `${EXTRACT_FAILED}: ${reason}`),
+    // A job's own reasons are whole messages (they start with "Learned"); anything else was thrown while reading.
+    onFailure: (reason) => report(reason.startsWith('Learned ') ? reason : `${EXTRACT_FAILED}: ${reason}`),
     find(chatId) {
       const chat = deps.chat(chatId)
       if (!chat) return undefined
-      const size = pinnedChars(agentLines(readLines(chat.storage)))
-      if (size <= PINNED_MAX_CHARS) unfoldable.delete(chatId)
+      const size = linesChars(agentLines(readLines(chat.storage)))
+      if (size <= LEARNED_MAX_CHARS) unfoldable.delete(chatId)
       else if (size < (unfoldable.get(chatId) ?? Infinity)) return { kind: 'fold' }
       // Over the cap and couldn't be shortened: new messages are still checked for rules.
       if (!chat.notices) return undefined
@@ -428,8 +395,8 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
         const text =
           job.kind === 'fold'
             ? await deps.complete({
-                system: FOLD_PINNED_INSTRUCTIONS,
-                prompt: `Fit the list in ${PINNED_MAX_CHARS} characters.\n\n<list>\n${pinnedText(lines)}</list>`,
+                system: FOLD_LEARNED_INSTRUCTIONS,
+                prompt: `Fit the list in ${LEARNED_MAX_CHARS} characters.\n\n<list>\n${linesText(lines)}</list>`,
                 schema: LINES_SCHEMA,
                 timeoutMs: TIMEOUT_MS,
                 chatId,
@@ -452,24 +419,24 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
         const now = agentLines(all)
         const nowState = readState(chat.storage)
         if (job.kind === 'fold') {
-          const folded = reply && pinnedText(now) === pinnedText(lines) ? applyFold(now, reply, count) : undefined
-          if (folded && pinnedChars(folded) <= PINNED_MAX_CHARS) {
+          const folded = reply && linesText(now) === linesText(lines) ? applyFold(now, reply, count) : undefined
+          if (folded && linesChars(folded) <= LEARNED_MAX_CHARS) {
             attempts.delete(chatId)
-            writeLines(chat.storage, withUserPins(all, folded))
+            writeLines(chat.storage, folded)
             deps.changed(chatId)
             return 'done'
           }
           // The list changed while the call ran: try again on the new list.
-          if (!reason && pinnedText(now) !== pinnedText(lines)) return 'done'
-          const giveUp = () => unfoldable.set(chatId, pinnedChars(now))
+          if (!reason && linesText(now) !== linesText(lines)) return 'done'
+          const giveUp = () => unfoldable.set(chatId, linesChars(now))
           // The model answered, but its list didn't fit: asking again rarely helps, so stop now, with one warning.
           if (!reason) {
             attempts.delete(chatId)
             giveUp()
-            report(PINNED_TOO_LONG)
+            report(LEARNED_TOO_LONG)
             return 'done'
           }
-          return failed(chatId, `Pinned couldn't shorten its list: ${reason}. ${NOTHING_LOST}`, giveUp, `Pinned gave up shortening its list after ${PIN_MAX_ATTEMPTS} tries: ${reason}. ${NOTHING_LOST}`)
+          return failed(chatId, `Learned couldn't shorten its list: ${reason}. ${NOTHING_LOST}`, giveUp, `Learned gave up shortening its list after ${PIN_MAX_ATTEMPTS} tries: ${reason}. ${NOTHING_LOST}`)
         }
         const updated = reply && applyExtraction(now, reply, nowState.dismissed ?? [], count)
         if (!updated) {
@@ -477,7 +444,7 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
           return failed(chatId, `${EXTRACT_FAILED}: ${why}`, () => writeState(chat.storage, { ...nowState, cursor: job.to }), `${EXTRACT_FAILED}: gave up after ${PIN_MAX_ATTEMPTS} tries: ${why}`)
         }
         attempts.delete(chatId)
-        if (pinnedText(updated) !== pinnedText(now)) writeLines(chat.storage, withUserPins(all, updated))
+        if (linesText(updated) !== linesText(now)) writeLines(chat.storage, updated)
         writeState(chat.storage, { ...nowState, cursor: job.to })
         deps.changed(chatId)
         return 'done'
@@ -511,7 +478,7 @@ export function openPinnedQueue(deps: PinnedStoreDeps) {
 }
 
 /** A line the user or agent names: its number in the list (from 1), or its words (the closest match). */
-export function findLine(lines: PinnedLine[], which: unknown): number {
+export function findLine(lines: LearnedLine[], which: unknown): number {
   if (typeof which === 'number' || (typeof which === 'string' && /^\s*\d+\s*$/.test(which))) {
     const index = Number(which) - 1
     return index >= 0 && index < lines.length ? index : -1
@@ -523,116 +490,73 @@ export function findLine(lines: PinnedLine[], which: unknown): number {
   return lines.findIndex((line) => normalized(line.text).includes(wanted) || wanted.includes(normalized(line.text)))
 }
 
-/**
- * The list cut to fit a session (PINNED_BLOCK_MAX_CHARS): while it's over, the oldest message the user pinned is cut
- * to SHORT_PIN_CHARS, then, all of them short and still over, the oldest becomes a pointer to its message. The agent's
- * lines are folded by the model instead (PINNED_MAX_CHARS), so they're kept whole here.
- */
-export function fitPinned(lines: PinnedLine[], max = PINNED_BLOCK_MAX_CHARS): PinnedLine[] {
-  const out = lines.map((line) => ({ ...line }))
-  const size = () => pinnedChars(out)
-  for (const line of out) {
-    if (size() <= max) return out
-    if (isUserPin(line) && line.text.length > SHORT_PIN_CHARS) line.text = clip(line.text, SHORT_PIN_CHARS)
-  }
-  for (const line of out) {
-    if (size() <= max) return out
-    if (isUserPin(line)) line.text = '(a pinned message: zoom to read it)'
-  }
-  return out
+/** Learned as a session reads it: what's on in the chain, the space's (a worker's lead's) first. */
+export function learnedBlock(parts: { lines: LearnedLine[]; parent?: boolean }[]): string {
+  return parts
+    .flatMap(({ lines, parent }) => {
+      const kept = agentLines(lines)
+      if (!kept.length) return []
+      const heading = parent
+        ? "Learned in your lead's chat (zoom with parent: true to open a source message):"
+        : 'Learned in this chat: rules and facts kept from earlier in the chat. (from N) is the message a rule came from; open it with zoom(N, 1). The user’s own instructions above win if they disagree.'
+      return [`${heading}\n${kept.map(lineText).join('\n')}`]
+    })
+    .join('\n\n')
 }
 
-/** Pinned and Learned as a session reads them, each its own block: what's on in the chain, the space's (a worker's
- * lead's) first. Pinned holds the messages the user pinned, Learned the agent's own lines. max: past it (both
- * together, per chat), long pinned messages are cut short (fitPinned); Infinity gives the lists whole. */
-export function pinnedBlocks(parts: { lines: PinnedLine[]; parent?: boolean }[], max = PINNED_BLOCK_MAX_CHARS): { pinned: string; learned: string } {
-  const fitted = parts.map(({ lines, parent }) => ({ lines: fitPinned(lines, max), parent }))
-  const blockOf = (kind: 'pinned' | 'learned') =>
-    fitted
-      .flatMap(({ lines, parent }) => {
-        const kept = lines.filter((line) => isUserPin(line) === (kind === 'pinned'))
-        if (!kept.length) return []
-        const heading =
-          kind === 'pinned'
-            ? parent
-              ? "Pinned in your lead's chat (zoom with parent: true to open a source message):"
-              : 'Pinned in this chat: messages the user pinned. (you pinned N) is the message, cut short if long; open it with zoom(N, 1).'
-            : parent
-              ? "Learned in your lead's chat (zoom with parent: true to open a source message):"
-              : 'Learned in this chat: rules and facts kept from earlier in the chat. (from N) is the message a rule came from; open it with zoom(N, 1). The user’s own instructions above win if they disagree.'
-        return [`${heading}\n${kept.map(lineText).join('\n')}`]
-      })
-      .join('\n\n')
-  return { pinned: blockOf('pinned'), learned: blockOf('learned') }
+const readJson = (text: string | undefined): LearnedState => {
+  try {
+    const parsed = JSON.parse(text ?? '{}') as LearnedState
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
 }
 
 /**
- * Moves a chat's lists from before Pinned into pinned.md and pinned.json, once, losing nothing: Learned's lines
- * (learned.md) and state (learned.json), and the Pins extension's pinned messages (pins.json, by log entry), each read
- * again from the chat's log through pinOf. The old files go only after the new ones are written. A pin whose message
- * is gone from the log was already dropped by Pins, and is here too. Returns whether anything moved.
+ * Moves a chat's Learned into learned-items.md and learned-items.json, once, losing nothing: the agent's lines in the
+ * pinned.md it shared with the user's pins, and the cursor, deleted lines and switch in pinned.json; and from before
+ * that, learned.md and learned.json. The new files are written first; then pinned.md keeps only the user's pins and
+ * pinned.json only the switch (both the Pinned extension's), and learned.md and learned.json go. Returns whether
+ * anything moved.
  */
-export function migratePinned(storage: ExtensionStorage, pinOf: (entry: number) => PinnedLine | undefined): boolean {
-  const learned = storage.read(LEGACY_LEARNED_FILE)
-  const learnedState = storage.read(LEGACY_LEARNED_STATE_FILE)
-  const pins = storage.read(LEGACY_PINS_FILE)
-  if (learned === undefined && learnedState === undefined && pins === undefined) return false
+export function migrateLearned(storage: ExtensionStorage): boolean {
+  const shared = parseLines(storage.read(SHARED_PINNED_FILE))
+  const sharedLines = agentLines(shared)
+  const sharedStateText = storage.read(SHARED_PINNED_STATE_FILE)
+  const sharedState = readJson(sharedStateText)
+  const sharedHasState = sharedState.cursor !== undefined || sharedState.dismissed !== undefined
+  const legacy = storage.read(LEGACY_LEARNED_FILE)
+  const legacyStateText = storage.read(LEGACY_LEARNED_STATE_FILE)
+  // A chat switched off before any pass ran has only the switch: Learned takes it too, once.
+  const sharedSwitch = typeof sharedState.on === 'boolean' && storage.read(LEARNED_STATE_FILE) === undefined
+  if (!sharedLines.length && !sharedHasState && !sharedSwitch && legacy === undefined && legacyStateText === undefined) return false
   let lines = readLines(storage)
-  const has = (line: PinnedLine) =>
-    lines.some((l) => (isUserPin(line) ? isUserPin(l) && l.from[0] === line.from[0] : !isUserPin(l) && normalized(l.text) === normalized(line.text)))
-  for (const line of parsePinned(learned)) if (!has(line)) lines = [...lines, line]
-  for (const entry of legacyPinEntries(pins)) {
-    const pin = pinOf(entry)
-    if (pin && !has(pin)) lines = [...lines, pin]
+  for (const line of [...sharedLines, ...agentLines(parseLines(legacy))]) {
+    if (!lines.some((l) => normalized(l.text) === normalized(line.text))) lines = [...lines, line]
   }
   writeLines(storage, [...lines].sort(byFirstSource))
-  if (learnedState !== undefined) {
-    let old: PinnedState = {}
-    try {
-      old = (JSON.parse(learnedState) as PinnedState) ?? {}
-    } catch {
-      old = {}
-    }
-    const now = readState(storage)
-    const dismissed = [...new Set([...(old.dismissed ?? []), ...(now.dismissed ?? [])])].slice(-DISMISSED_MAX)
-    writeState(storage, {
-      ...old,
-      ...now,
-      ...(dismissed.length && { dismissed }),
-      ...(now.cursor === undefined && old.cursor !== undefined && { cursor: old.cursor }),
-    })
-  }
-  for (const name of [LEGACY_LEARNED_FILE, LEGACY_LEARNED_STATE_FILE, LEGACY_PINS_FILE]) storage.remove(name)
-  return true
-}
-
-// The log entries a pins.json lists ({ pins: [{ entry, pinnedAt }] }, or a bare list). A broken file lists none.
-function legacyPinEntries(text: string | undefined): number[] {
-  if (!text) return []
-  try {
-    const parsed: unknown = JSON.parse(text)
-    const list = Array.isArray(parsed) ? parsed : (parsed as { pins?: unknown })?.pins
-    if (!Array.isArray(list)) return []
-    const entries = list.map((pin) => (pin as { entry?: unknown })?.entry).filter((e): e is number => Number.isInteger(e) && (e as number) >= 0)
-    return [...new Set(entries)]
-  } catch {
-    return []
-  }
-}
-
-/**
- * The user's pins after messages were deleted: each keeps pointing at its message, whose id may have moved, and a pin of
- * a deleted message goes. nowEntries: where each message is in the log now (messageEntries); removed: the log entries
- * deleted, which were messages. The agent's lines are left as they are (the caller drops theirs and reads again).
- */
-export function remapUserPins(lines: PinnedLine[], nowEntries: number[], removed: number[]): PinnedLine[] {
-  const gone = new Set(removed)
-  const before = [...new Set([...nowEntries, ...removed])].sort((a, b) => a - b)
-  return lines.flatMap((line) => {
-    if (!isUserPin(line)) return [line]
-    const entry = before[line.from[0] ?? -1]
-    if (entry === undefined || gone.has(entry)) return []
-    const id = nowEntries.indexOf(entry)
-    return id < 0 ? [] : [{ ...line, from: [id] }]
+  const now = readState(storage)
+  const legacyState = readJson(legacyStateText)
+  const dismissed = [...new Set([...(legacyState.dismissed ?? []), ...(sharedState.dismissed ?? []), ...(now.dismissed ?? [])])].slice(-DISMISSED_MAX)
+  const cursor = now.cursor ?? sharedState.cursor ?? legacyState.cursor
+  const on = now.on ?? sharedState.on
+  writeState(storage, {
+    ...(cursor !== undefined && { cursor }),
+    ...(dismissed.length && { dismissed }),
+    ...(typeof on === 'boolean' && { on }),
   })
+  // Only now, with learned-items written: what's left of the shared files is the Pinned extension's.
+  if (sharedLines.length) {
+    const pins = shared.filter(isUserPin)
+    if (pins.length) storage.write(SHARED_PINNED_FILE, linesText(pins))
+    else storage.remove(SHARED_PINNED_FILE)
+  }
+  if (sharedHasState) {
+    if (typeof sharedState.on === 'boolean') storage.write(SHARED_PINNED_STATE_FILE, JSON.stringify({ on: sharedState.on }, null, 2) + '\n')
+    else storage.remove(SHARED_PINNED_STATE_FILE)
+  }
+  storage.remove(LEGACY_LEARNED_FILE)
+  storage.remove(LEGACY_LEARNED_STATE_FILE)
+  return true
 }
