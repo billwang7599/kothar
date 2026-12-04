@@ -794,6 +794,32 @@ describe('the stack pop-out', () => {
     expect(sh(dir, 'branch', '--list', 'done/merged-1')).toBe('')
   })
 
+  it('adds GitHub’s pull request titles, numbers and checks when gh answers, after drawing from git', async () => {
+    const dir = makeStackRepo(tempDir(), { stack: 2 })
+    const list = JSON.stringify([
+      { number: 41, title: 'Cart: totals', headRefName: 'ux/stack-1', url: 'https://x/41', statusCheckRollup: [{ conclusion: 'SUCCESS' }] },
+      { number: 42, title: 'Cart: refunds', headRefName: 'ux/stack-2', url: 'https://x/42', statusCheckRollup: [{ conclusion: 'FAILURE' }] },
+    ])
+    const t = await start(undefined, (args) => (args[1] === 'list' ? { code: 0, stdout: list, stderr: '' } : { code: 1, stdout: '', stderr: 'no pull requests found' }))
+    const id = t.create('Repo', [dir])
+    // The tab draws from git without waiting for gh (gh-extras.test.ts), then again with gh's words.
+    await t.panel(id)
+    await until(() => t.ghCalls.some((c) => c[1] === 'list'))
+    await until(() => t.messages.some((m) => m.type === 'extension.panel' && m.panel === 'changes' && JSON.stringify(m.view).includes('Cart: refunds')))
+    const tab = await t.panel(id)
+    const card = sectionsIn(tab).find((s) => s.title === 'Cart: refunds')!
+    expect(card.badges).toEqual([expect.objectContaining({ text: '1 needs a look', tone: 'error' })])
+    await t.panel(id, { action: card.action! })
+    const popped = (await t.panel(id, undefined, STACKS)) as Extract<ExtensionView, { type: 'split' }>
+    const rows = viewsIn(popped.side).flatMap((v) => (v.type === 'list' ? v.items : []))
+    expect(rows.map((r) => [r.label, r.badges?.map((b) => b.text)])).toEqual([
+      ['Cart: refunds', ['#42']],
+      ['Cart: totals', ['#41']],
+    ])
+    expect(viewsIn(popped.main)).toContainEqual({ type: 'link', text: 'Pull request #42 · checks failing', url: 'https://x/42' })
+    expect(t.ghCalls.filter((c) => c[1] === 'list')).toHaveLength(1)
+  })
+
   it('says so when the stack’s branches are gone', async () => {
     const dir = makeStackRepo(tempDir(), { stack: 2 })
     const t = await start()
