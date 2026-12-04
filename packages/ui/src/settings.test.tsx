@@ -575,7 +575,9 @@ test('Settings → Models lists each role once across engines, each model with i
     'Claude Code',
     'pi',
   ])
-  pick('Sonnet · Claude Code')
+  // Under its engine's heading a row says only the model.
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).not.toContain('Sonnet · Claude Code')
+  pick('Sonnet')
   expect(sent.at(-1)).toEqual({
     type: 'models.setList',
     role: 'searching',

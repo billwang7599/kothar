@@ -174,6 +174,27 @@ test('Escape clears the search first, then closes the menu', () => {
   expect(document.querySelector('[role="listbox"]')).toBeNull()
 })
 
+test("rows under an engine heading drop the engine from their name; the trigger and the search keep it", async () => {
+  const short = LONG.map((o) => ({ ...o, rowLabel: o.label.split(' · ')[0] }))
+  const picked = renderSelect(short)
+  expect(trigger().textContent).toBe('Opus 5.5 · Claude Code')
+  openMenu()
+  await act(() => new Promise((r) => setTimeout(r, 20)))
+  expect(rows().slice(0, 3)).toEqual(['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5'])
+  expect(groups()).toEqual(['Claude Code', 'Antigravity CLI'])
+  // A search still matches the engine, though the row no longer says it.
+  type('antigravity')
+  expect(rows()).toEqual(['gemini-4-hydrogen'])
+  key(box()!, 'Enter')
+  expect(picked).toEqual(['agy\ngemini-4-hydrogen'])
+})
+
+test("an option outside any group keeps its full label", () => {
+  renderSelect([{ value: 'x', label: 'Cheapest available (Haiku 5.5 · Claude Code)', rowLabel: 'Cheapest' }, ...LONG], 'x')
+  openMenu()
+  expect(rows()[0]).toBe('Cheapest available (Haiku 5.5 · Claude Code)')
+})
+
 test('a short list has no search box and stays as it was', () => {
   renderSelect(LONG.slice(0, SEARCH_AFTER))
   openMenu()
@@ -199,4 +220,22 @@ test("Settings' Add model menu uses the same search", () => {
   type('gemini')
   key(box()!, 'Enter')
   expect(sent.at(-1)).toEqual({ type: 'models.setList', role: 'chat', models: [{ engine: 'agy', model: 'g' }] })
+})
+
+test("Settings' Add model rows say only the model under its engine's heading", () => {
+  const engines: EngineInfo[] = [
+    { id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models: CLAUDE.map((m) => ({ id: m, label: m })) },
+    { id: 'agy', name: 'Antigravity CLI', enabled: true, installed: true, signedIn: true, models: [{ id: 'g', label: 'gemini-4-hydrogen' }] },
+  ]
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ModelListsSection engines={engines} lists={{ chat: [], workers: [] }} connected send={() => {}} roles={['chat']} />
+      </Tooltip.Provider>,
+    ),
+  )
+  const add = container.querySelector<HTMLButtonElement>('button[aria-label="Add a Chat model"]')!
+  act(() => add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(rows()).toEqual([...CLAUDE, 'gemini-4-hydrogen'])
+  expect(groups()).toEqual(['Claude Code', 'Antigravity CLI'])
 })

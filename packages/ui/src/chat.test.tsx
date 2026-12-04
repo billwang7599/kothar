@@ -1407,7 +1407,7 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   // Only engines' models: no Setup group (setups are dropped for now).
   expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual(['Claude Code', 'pi'])
-  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.endsWith('One · pi'))!
+  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === 'One')!
   act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   // The chat's own level carries over, since pi's model takes it too.
   expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'pi', model: 'p/one', thinking: 'high' })

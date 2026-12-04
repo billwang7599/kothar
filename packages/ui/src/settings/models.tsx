@@ -135,7 +135,7 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
                 value=""
                 placeholder="Add model…"
                 disabled={!connected || !addable.length}
-                options={addable.map((c) => ({ value: modelKey(c), label: c.label, group: c.group }))}
+                options={addable.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group }))}
                 search={MODEL_SEARCH}
                 onChange={add}
               />
@@ -173,7 +173,7 @@ export function SummaryModelRow({ engines, memory = {}, connected, send }: Summa
   const savedName = memory.engine !== undefined ? `${nameOf(memory.engine, memory.model) ?? 'Its usual model'} · ${engineName(engines.find((e) => e.id === memory.engine)) || memory.engine}` : undefined
   const options = [
     { value: CHEAPEST, label: cheapest ? `Cheapest available (${cheapest})` : 'Cheapest available' },
-    ...choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group })),
+    ...choices.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group })),
     // A saved pick that can't run stays on show, so the menu says what was picked.
     ...(saved && !choices.some((c) => modelKey(c) === saved) ? [{ value: saved, label: `${savedName} (can't run)`, disabled: true }] : []),
   ]
