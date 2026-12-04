@@ -217,8 +217,9 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
   // for the whole space; in a subagent, the ones on in its space, each switched for it alone.
   const tabServers = (chat: ChatSummary) => (chat.parentId ? serversInSpace(chat) : (store?.servers().filter((server) => server.enabled) ?? []))
   // What each chat's tab remembers between draws, for as long as Kothar runs: the servers switched since its last
-  // message, each with whether it was on before, so switching back clears it.
+  // message (each with whether it was on before, so switching back clears it), and the rows unfolded.
   const switched = new Map<string, Map<string, boolean>>()
+  const unfolded = new Map<string, Set<string>>()
   // The chat's MCP tab: one row per server, with its switch.
   const chatTab = (chat: ChatDetail): ExtensionView => {
     const lead = !chat.parentId
@@ -240,7 +241,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         ...(pending?.has(server.id) && { pending: true }),
       }
     })
-    return renderTab(servers, { settings: SETTINGS_LINK })
+    return renderTab(servers, { open: unfolded.get(chat.id) ?? new Set(), settings: SETTINGS_LINK })
   }
   // Switches a server on or off from a chat's tab: a space's lead chat (or Home) for the whole space, a subagent for
   // itself alone; and remembers it as changed until the chat's next message.
@@ -260,6 +261,12 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     if (pending.get(id) === on) pending.delete(id)
     if (pending.size) switched.set(chat.id, pending)
     else switched.delete(chat.id)
+  }
+  const toggle = <T>(map: Map<string, Set<T>>, key: string, item: T) => {
+    const set = new Set(map.get(key))
+    if (!set.has(item)) set.add(item)
+    else set.delete(item)
+    map.set(key, set)
   }
 
   // The agent's own switch: list the servers and whether each is on in its space, or turn one on or off there.
@@ -407,6 +414,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
           open(context)
           const value = String(action.value ?? '')
           if (action.name === 'on' || action.name === 'off') switchFrom(chat, value, action.name === 'on')
+          else if (action.name === 'open') toggle(unfolded, chat.id, value)
           else return
           context.host.refresh(chat.id)
         },
@@ -449,6 +457,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     },
     onChatRemoved(chat) {
       switched.delete(chat.id)
+      unfolded.delete(chat.id)
     },
 
     // Tools from the servers on for this chat, as each last listed them. A server never listed yet starts now, in

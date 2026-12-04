@@ -201,7 +201,7 @@ off for the whole space. The line says how many tools it has and where it's on: 
 **Needs sign-in**) when it can't run, with **Fix in Settings** in place of the switch. Right after you flip a switch,
 the line reads **From your next message** until you send one. Only the switch turns a server on or off.
 
-With no servers at all, the tab says so, with **Add servers in Settings**.
+Click a server's row to unfold its tools in place, with **Open in Settings** under them. With no servers at all, the tab says so, with **Add servers in Settings**.
 
 You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
 one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
