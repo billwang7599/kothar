@@ -8,6 +8,7 @@ import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, Machine, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
+import { makeStackRepo } from './fixtures/stack-repo.ts'
 import {
   checkoutSection,
   checksOf,
@@ -726,6 +727,26 @@ describe('the tab as a menu of checkouts', () => {
     expect(diffIn(await t.panel(id, undefined, REVIEW))!.text).toContain('+zed')
     await t.panel(id, { action: rows[0]!.action! })
     expect(diffIn(await t.panel(id, undefined, REVIEW))!.text).toContain('+ONE')
+  })
+})
+
+describe('branches as stacks in the tab', () => {
+  it('lists the repo’s branches under the folder’s card: a stack as one card, newest on top', async () => {
+    const dir = makeStackRepo(tempDir(), { stack: 4, singles: 1, localOnly: 1 })
+    const t = await start()
+    const id = t.create('Repo', [dir])
+    const view = await t.panel(id)
+    expect(textOf(view)).toEqual([
+      basename(dir),
+      'No changes',
+      'Branches',
+      'Single change 1',
+      '1 commit on main',
+      'Stack step 4: change part 4',
+      '4 branches',
+      'Only on this Mac',
+      '1 branch never pushed',
+    ])
   })
 })
 
