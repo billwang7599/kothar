@@ -172,7 +172,7 @@ describe('the Changes tab', () => {
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
     // Its files are listed under the status line, each opening its diff in the pop-out.
-    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'a.txt', '+0 −1', 'Review changes →'])
+    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'a.txt', '+0 −1', 'Review changes →', 'Run checks'])
     // Refresh sits on the tab's title line (the stack's header), as an icon.
     expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([expect.objectContaining({ label: 'Refresh', icon: 'refresh' })])
     // The branch is no chip: it's in the status line's hint, in words.
@@ -202,7 +202,7 @@ describe('the Changes tab', () => {
     // The tab is a block a checkout: its name, one plain status line, and a button that opens it in the pop-out.
     // New files have no line counts yet, so new.txt adds to the files, not the lines.
     // One list of files, by path, committed or not.
-    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'a.txt', '+1 −1', 'b.txt', '+1 −0', 'new.txt', 'new', 'Review changes →'])
+    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'a.txt', '+1 −1', 'b.txt', '+1 −0', 'new.txt', 'new', 'Review changes →', 'Run checks'])
     const files = checkoutsIn(view)
     expect(files.every((f) => f.popup === REVIEW && f.action?.name === 'review' && !f.button)).toBe(true)
     const [section] = sectionsIn(view)
@@ -210,7 +210,10 @@ describe('the Changes tab', () => {
     const row = reviewIn(section!)
     expect(row).toMatchObject({ popup: REVIEW, action: { name: 'popout', value: { path: t.chat(id).worktrees![dir]!.path } } })
     expect(buttonsIn(view)).not.toContain('Pop out')
-    expect(buttonsIn(view)).not.toContain('Run checks')
+    // One clear next step: Review changes is the primary button. Run checks is quiet, at the tab's foot.
+    expect(row).toMatchObject({ variant: 'primary' })
+    const stack = view as Extract<ExtensionView, { type: 'stack' }>
+    expect(stack.children.at(-1)).toEqual({ type: 'row', justify: 'end', children: [expect.objectContaining({ label: 'Run checks', variant: 'ghost', action: { name: 'checks' } })] })
     const refresh = (view as Extract<ExtensionView, { type: 'stack' }>).header!.find((v) => v.type === 'button' && v.label === 'Refresh')
     expect(refresh).toMatchObject({ icon: 'refresh', variant: 'ghost', hint: 'Look at git and the pull requests again' })
     // The row opens the pop-out on that checkout, whose file list and diffs are there.
@@ -593,7 +596,14 @@ describe('review comments', () => {
       const at = diffIn(opened)!.text.split('\n').indexOf(line)
       await t.panel(id, { action: { name: 'comment', value: { start: at, end: at, text } } }, REVIEW)
     }
-    expect(buttonsIn(await t.panel(id))).toContain('Send 2 comments')
+    // With comments to send, Send is the tab's one primary button, at its foot beside Run checks; Review changes steps back.
+    const withComments = (await t.panel(id)) as Extract<ExtensionView, { type: 'stack' }>
+    expect(buttonsIn(withComments)).toContain('Send 2 comments')
+    expect(viewsIn(withComments.children.at(-1)!).flatMap((v) => (v.type === 'button' ? [[v.label, v.variant]] : []))).toEqual([
+      ['Send 2 comments', 'primary'],
+      ['Run checks', 'ghost'],
+    ])
+    expect(viewsIn(withComments).filter((v) => v.type === 'button' && v.label === 'Review changes →').every((v) => v.type === 'button' && v.variant === 'normal')).toBe(true)
     await t.panel(id, { action: { name: 'send' } })
     await until(() => t.chat(id).entries.some((e) => e.type === 'user.message'))
     const sent = t.chat(id).entries.filter((e) => e.type === 'user.message')

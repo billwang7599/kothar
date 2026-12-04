@@ -72,6 +72,9 @@ how many more there are; click a file to open its diff in the large view. Commen
 checks found are counted beside the title. A clean checkout says **No changes**. A folder that is no longer a git repo, such as a subagent's checkout whose worktree was
 pruned, isn't listed. The round arrow at the top looks at git and the pull requests again.
 
+Each block has one main button, **Review changes →**. Once you've written review comments, **Send N comments**, at the
+foot of the tab, becomes the main button instead: it sends them all to the space's agent in one message.
+
 Click **Review changes →** on a block to open its changes in a large view, with its files on the left and a file's diff
 beside them:
 
@@ -93,7 +96,7 @@ beside them:
   open the file at that line.
 - **Deleting a comment** you haven't sent shows **Undo** for a few seconds.
 
-**Run checks**, in **⋯** in the large view, runs the repo's own linters and type checkers in its checkout and shows what they
+**Run checks**, at the foot of the tab or in **⋯** in the large view, runs the repo's own linters and type checkers in its checkout and shows what they
 find on the diff:
 
 - It runs ESLint, Biome and `tsc` for JavaScript and TypeScript, Ruff, mypy and Pyright for Python, `cargo clippy` for

@@ -664,7 +664,8 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
 // The tab's block for a checkout: its name, one status line (the git details on hover) and its pull request, its first
 // few files as one list, then a button that opens its files and diffs in the pop-out. The button sits under them, not on the title line, so a 280 px
 // tab shows the name whole. Each is a section of its own, so a space with several checkouts reads as separate blocks.
-export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): Extract<ExtensionView, { type: 'section' }> {
+// sending: the tab has comments to send, so Send is its one primary button and Review changes steps back.
+export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks; sending?: boolean } = {}): Extract<ExtensionView, { type: 'section' }> {
   const { target } = state
   const { title, hint } = titleOf(target)
   if (state.error) return { type: 'section', title, hint, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
@@ -690,6 +691,7 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
   const review: ExtensionView = {
     type: 'button',
     label: 'Review changes →',
+    variant: options.sending ? 'normal' : 'primary',
     action: { name: 'popout', value: { path: target.path } },
     popup: REVIEW,
     hint: 'Open its files, their diffs and your comments',
@@ -859,6 +861,18 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   }
 
   const refreshButton: ExtensionView = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' }
+
+  // The tab's quiet Run checks (Stop checks while they run), as the pop-out's ⋯ has them.
+  const checksButton = (running: boolean): ExtensionView =>
+    running
+      ? { type: 'button', label: 'Stop checks', variant: 'ghost', action: { name: 'stop-checks' }, hint: 'Stop the checks running now. What they found so far is kept.' }
+      : {
+          type: 'button',
+          label: 'Run checks',
+          variant: 'ghost',
+          action: { name: 'checks' },
+          hint: 'Run the repo’s own linters and type checkers; their problems show on the diffs in Review changes',
+        }
 
   // The Changes popup's rarer actions: run or stop the checks, and whether whitespace-only changes show.
   const moreMenu = (running: boolean, hidesWhitespace: boolean): ExtensionView => ({
@@ -1420,7 +1434,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           const comments = commentsFor(host, chat.id, states)
           const found = checksFor(host, chat.id, states)
           if (found.stale) await found.stale()
-          const { checks } = found
+          const { checks, running } = found
+          const changed = states.some((s) => totalsOf(s).files > 0)
+          // The tab's rarer actions, quiet, at its foot: Send (primary, as the next thing to do, while there are
+          // comments) and Run checks, which the pop-out's ⋯ also has.
+          const foot: ExtensionView[] = [
+            ...sendButton(comments.length),
+            ...(changed || running ? [checksButton(running)] : []),
+          ]
           // One block a checkout, each its own section with a loose gap between, so the space's and each subagent's read
           // apart. Its button opens the pop-out, where the files, diffs, checks and Read ticks are.
           return {
@@ -1429,8 +1450,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
             // Refresh is about the whole tab: on its title line.
             header: [refreshButton],
             children: [
-              ...(comments.length ? [{ type: 'row' as const, justify: 'end' as const, children: sendButton(comments.length) }] : []),
-              ...states.map((s) => checkoutSection(s, { comments, checks: checks.get(s.target.path) })),
+              ...states.map((s) => checkoutSection(s, { comments, checks: checks.get(s.target.path), sending: comments.length > 0 })),
+              ...(foot.length ? [{ type: 'row' as const, justify: 'end' as const, children: foot }] : []),
             ],
           }
         },
