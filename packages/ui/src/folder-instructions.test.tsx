@@ -139,6 +139,7 @@ test('each item and instruction file shows its ≈tokens, and the tab its total 
       cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 5400, sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2100, items: [] }], declared: {} },
     }),
   )
-  // The tab's total, as the rows show theirs, then the section's, the folder's and its files', then Kothar's share.
-  expect(counts()).toEqual(['≈5.4k', '≈120', '≈120', '≈120', '≈1.3k', '≈5.3k'])
+  // The tab's total, as the rows show theirs, then the section's, the folder's and its files', then Also in every
+  // message: its total, Kothar's rules (the instructions' 2.1k, none of them the user's here) and the tools (none).
+  expect(counts()).toEqual(['≈5.4k', '≈120', '≈120', '≈120', '≈1.3k', '≈2.1k', '≈2.1k', '≈0'])
 })
