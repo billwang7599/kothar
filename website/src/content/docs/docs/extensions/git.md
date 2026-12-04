@@ -9,7 +9,8 @@ it never commits, pushes or merges.
 ## The Git tab
 
 - **One card per checkout:** the space's own, then each subagent's, with one plain line on how much changed and its
-  pull request, if the GitHub CLI (`gh`) is signed in. Hover a card for the git details.
+  pull request, if the GitHub CLI (`gh`) is signed in. Hover a card for the git details. A subagent's card counts
+  only what that subagent changed, even when its copy sits on top of other work still waiting for your review.
 - **Click a card** to open its files and diffs in a large view, where you can mark each file read and **Collapse all**
   or **Expand all**.
 - **Run checks** sits at the top of the tab, beside Refresh. It runs your repo's checks and puts each problem on its

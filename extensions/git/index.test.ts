@@ -14,6 +14,7 @@ import {
   checkoutSection,
   checksOf,
   createGitExtension,
+  diffOf,
   filesOf,
   FILES_MAX,
   LIVE_REFRESH_MS,
@@ -328,6 +329,39 @@ describe('reading git, edge cases', () => {
     const gone = join(dir, 'gone')
     expect((await repoState(run, { folder: gone, path: gone })).error).toBe(`Folder not found: ${gone}`)
     expect(textOf(repoView(await repoState(run, { folder: gone, path: gone })))).toEqual(['gone', `Folder not found: ${gone}`])
+  })
+
+  it("counts a subagent's copy from its own start, not the work waiting for review below it", async () => {
+    // The space's branch, then others' work waiting for review on a branch above it, then the subagent's copy moved
+    // on top of that, with one file of its own committed and one not yet.
+    const dir = repo()
+    sh(dir, 'checkout', '-q', '-b', 'kothar/app')
+    sh(dir, 'checkout', '-q', '-b', 'others')
+    for (const name of ['x1.txt', 'x2.txt', 'x3.txt']) writeFileSync(join(dir, name), `${name}\n`)
+    sh(dir, 'add', '.')
+    sh(dir, 'commit', '-q', '-m', 'others')
+    const start = sh(dir, 'rev-parse', 'HEAD').trim()
+    sh(dir, 'checkout', '-q', '-b', 'helper')
+    writeFileSync(join(dir, 'own.txt'), 'mine\n')
+    sh(dir, 'add', '.')
+    sh(dir, 'commit', '-q', '-m', 'own')
+    writeFileSync(join(dir, 'a.txt'), 'one\nTWO\n')
+    const checkout = { folder: dir, path: dir, branch: 'helper', from: 'kothar/app' }
+    const paths = (state: RepoState) => state.committed.map((f) => f.path).sort()
+
+    // A report from before countFrom counts from the space's branch, as before: the others' three files too.
+    expect(paths(await repoState(run, { folder: dir, path: dir, checkout }))).toEqual(['own.txt', 'x1.txt', 'x2.txt', 'x3.txt'])
+
+    const state = await repoState(run, { folder: dir, path: dir, checkout: { ...checkout, countFrom: start } })
+    expect(paths(state)).toEqual(['own.txt'])
+    expect(state.uncommitted.map((f) => f.path)).toEqual(['a.txt'])
+    // The card's line and its file's diff agree with the count.
+    expect(statusLine(state)).toMatch(/^2 files/)
+    expect(await diffOf(run, state, 'committed', 'own.txt')).toContain('+mine')
+
+    // A start rewritten away (the copy's branch rebuilt since) falls back to the space's branch rather than failing.
+    const gone = { ...checkout, countFrom: '0123456789abcdef0123456789abcdef01234567' }
+    expect(paths(await repoState(run, { folder: dir, path: dir, checkout: gone }))).toEqual(['own.txt', 'x1.txt', 'x2.txt', 'x3.txt'])
   })
 
   it('names the commit of a detached checkout instead of calling it HEAD', async () => {

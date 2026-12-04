@@ -105,7 +105,8 @@ export type PrStatus = {
 // label: the card's title, when the folder's name isn't enough (a worker's own checkout). about: a subagent's whole
 // name, only when its title is shorter, for the title's hint.
 // stands: a subagent's, where its work is: still going, waiting for the user's review, or kept for later.
-type Target = { folder: string; path: string; checkout?: Checkout; label?: string; about?: string; stands?: 'working' | 'review' | 'kept' }
+// checkout.countFrom: a subagent's copy, where its own work starts (WorkerCheckoutDetail).
+type Target = { folder: string; path: string; checkout?: Checkout & { countFrom?: string }; label?: string; about?: string; stands?: 'working' | 'review' | 'kept' }
 
 export type RepoState = {
   target: Target
@@ -117,6 +118,9 @@ export type RepoState = {
   behind?: number
   // What committed changes are counted against: the branch the checkout was made from, else the default branch.
   base?: string
+  // The commit they're counted from: where base and HEAD meet, or a subagent's own start (countFrom) when Kothar
+  // knows it, so work it sits on top of that isn't its own isn't counted.
+  forkPoint?: string
   remote?: boolean
   committed: FileChange[]
   uncommitted: FileChange[]
@@ -277,6 +281,17 @@ async function rareReads(run: Run, path: string, branch: string | undefined, cac
 }
 
 // whitespace: count changes as git diff -w does. rare: where the reads that rarely change are kept between reads.
+// Where committed changes are counted from: where base and HEAD meet, or, for a subagent's copy, where its own work
+// starts (countFrom), when that commit is still there. A copy moved on top of other work waiting for review then counts
+// only its own; a report from before countFrom, or a start since rewritten away, counts from base as before.
+async function forkPointOf(run: Run, path: string, base: string, countFrom?: string) {
+  if (countFrom) {
+    const own = await tryGit(run, path, ['merge-base', `${countFrom}^{commit}`, 'HEAD'])
+    if (own) return own
+  }
+  return tryGit(run, path, ['merge-base', base, 'HEAD'])
+}
+
 export async function repoState(
   run: Run,
   target: Target,
@@ -300,8 +315,7 @@ export async function repoState(
     }
     const from = target.checkout?.from
     const base = from && from !== state.branch ? from : defaultBase
-    const forkPoint =
-      hasHead && base && base !== state.branch ? await tryGit(run, path, ['merge-base', base, 'HEAD']) : undefined
+    const forkPoint = hasHead && base && base !== state.branch ? await forkPointOf(run, path, base, target.checkout?.countFrom) : undefined
     const hide = options.whitespace === true
     const [committed, tracked, staged, unstaged, untracked, prStatus, committedW, trackedW] = await Promise.all([
       base && forkPoint ? git(run, path, [...NUMSTAT, forkPoint, 'HEAD']) : undefined,
@@ -315,6 +329,7 @@ export async function repoState(
     ])
     if (base && committed !== undefined) {
       state.base = base
+      state.forkPoint = forkPoint
       state.committed = parseNumstat(committed)
       if (committedW !== undefined) state.committed = withoutWhitespace(state.committed, parseNumstat(committedW))
     }
@@ -359,7 +374,7 @@ export async function diffOf(run: Run, state: RepoState, group: Group, file: str
   // A rename's diff needs both paths, or git sees only a new file.
   const paths = change.from ? [change.from, file] : [file]
   if (group === 'uncommitted') return git(run, path, ['diff', ...flags, '--find-renames', 'HEAD', '--', ...paths])
-  const forkPoint = (await git(run, path, ['merge-base', state.base!, 'HEAD'])).trim()
+  const forkPoint = state.forkPoint ?? (await git(run, path, ['merge-base', state.base!, 'HEAD'])).trim()
   return git(run, path, ['diff', ...flags, '--find-renames', forkPoint, 'HEAD', '--', ...paths])
 }
 
@@ -1222,7 +1237,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   const forgetRare = (path: string) => {
     for (const key of rare.keys()) if (key.startsWith(rareKeyOf(path, ''))) rare.delete(key)
   }
-  const readKeyOf = (target: Target, whitespace: boolean) => `${target.path}\n${target.checkout?.from ?? ''}\n${whitespace}`
+  const readKeyOf = (target: Target, whitespace: boolean) => `${target.path}\n${target.checkout?.from ?? ''}\n${target.checkout?.countFrom ?? ''}\n${whitespace}`
   // A repo's state for a panel: the one read lately if there is one, else a new read the next panel shares. Each panel
   // gets its own copy (it marks Read ticks on it), with its own target, whose label and hint are per chat.
   const readRepo = (host: ExtensionHost, target: Target, whitespace: boolean): Promise<RepoState> => {
