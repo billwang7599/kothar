@@ -471,9 +471,11 @@ const SELECT_TRIGGERS = {
 const SEARCH_MAX_H = 'max-h-[min(360px,var(--radix-select-content-available-height))]'
 
 // group: options with one sit under its heading, in the order the groups first appear.
+// rowLabel: what its row says under that heading, where the heading names the rest (a model's name without its
+// engine). label is still what the trigger shows once it's picked, and what a search matches.
 // style: how its row's text looks, such as a font menu showing each font in itself. Such rows are drawn only once
 // scrolled to (content-visibility), so a long list loads only the fonts in view.
-export type SelectOption = { value: string; label: string; disabled?: boolean; group?: string; style?: CSSProperties }
+export type SelectOption = { value: string; label: string; rowLabel?: string; disabled?: boolean; group?: string; style?: CSSProperties }
 
 type SelectProps = {
   label: string
@@ -563,9 +565,10 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
             className={`flex min-w-0 items-center whitespace-nowrap transition-[background-color,border-color,color,box-shadow] data-placeholder:text-muted ${SELECT_TRIGGERS[variant]} ${className}`}
           >
             <span className="min-w-0 truncate">
-              {/* A search can hide the checked row, which would take its text off the trigger, so it's given here. */}
+              {/* A search can hide the checked row, which would take its text off the trigger, so it's given here; so is
+                  the full label when the row shows a shorter one. */}
               <SelectPrimitive.Value placeholder={placeholder}>
-                {search ? options.find((o) => o.value === value)?.label : undefined}
+                {search || options.some((o) => o.rowLabel) ? options.find((o) => o.value === value)?.label : undefined}
               </SelectPrimitive.Value>
             </span>
             <SelectPrimitive.Icon className="shrink-0 text-faint">
@@ -620,7 +623,7 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
-                items.map(selectItem)
+                items.map((o) => selectItem(o, o.label))
               ) : (
                 <SelectPrimitive.Group key={group} className="not-first:pt-4">
                   <SelectPrimitive.Label
@@ -628,7 +631,7 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
                   >
                     {group}
                   </SelectPrimitive.Label>
-                  {items.map(selectItem)}
+                  {items.map((o) => selectItem(o, o.rowLabel ?? o.label))}
                 </SelectPrimitive.Group>
               ),
             )}
@@ -649,7 +652,7 @@ function groupsOf(options: SelectOption[]) {
   return groups
 }
 
-const selectItem = (o: SelectOption) => (
+const selectItem = (o: SelectOption, text: string) => (
   <SelectPrimitive.Item
     key={o.value}
     value={o.value}
@@ -661,10 +664,10 @@ const selectItem = (o: SelectOption) => (
     </span>
     {o.style ? (
       <span style={o.style}>
-        <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+        <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
       </span>
     ) : (
-      <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
     )}
   </SelectPrimitive.Item>
 )

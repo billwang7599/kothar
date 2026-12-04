@@ -288,7 +288,7 @@ export function Composer(props: ComposerProps) {
                 hint={MODEL_HINT}
                 value={menu.value}
                 disabled={!canChange}
-                options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group }))}
+                options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group }))}
                 search={MODEL_SEARCH}
                 onChange={(key) => setModel(key, menu.thinking)}
               />

@@ -62,14 +62,16 @@ test('by default it shows the cheapest model available, by name, and offers only
   await openMenu()
   const labels = options().map((o) => o.textContent!.replace('✓', ''))
   expect(labels[0]).toBe('Cheapest available (Haiku 5.5)')
-  expect(labels).toContain('GPT-6 · Codex')
+  // Under its engine's heading a row says only the model.
+  expect(labels).toContain('GPT-6')
+  expect(labels.some((l) => l.includes(' · '))).toBe(false)
   expect(labels.some((l) => l.includes('X 1'))).toBe(false)
 })
 
 test('picking a model saves it, and picking Cheapest available clears it', async () => {
   const sent = renderRow({})
   await openMenu()
-  const gpt = options().find((o) => o.textContent!.startsWith('GPT-6 ·'))!
+  const gpt = options().find((o) => o.textContent!.replace('✓', '') === 'GPT-6')!
   act(() => gpt.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
   act(() => (gpt as HTMLElement).click())
   expect(sent.at(-1)).toEqual({ type: 'memory.set', engine: 'codex', model: 'gpt-6' })
