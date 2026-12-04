@@ -225,7 +225,7 @@ function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
   const shown = (key ? chosen : local) ?? opens
   const toggle = () => (key ? openReportCard(key, !shown) : setLocal(!shown))
   const name = open && item.from === undefined ? (
-    <button type="button" className="font-medium text-text hover:underline" onClick={open}>
+    <button type="button" className="text-left font-medium text-text hover:underline" onClick={open}>
       {item.name}
     </button>
   ) : (
@@ -245,14 +245,16 @@ function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
         >
           <Chevron />
         </button>
-        {/* Wraps instead of holding its width: a long name or error would otherwise push the chat sideways. */}
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        {/* The name comes first: it takes the room it needs and wraps between words, never narrower than 16ch, so a
+            long name can't push the chat sideways or collapse into a column. One long token still breaks to fit. */}
+        <span className="min-w-[min(16ch,100%)] wrap-break-word" data-report-heading>
           {item.from === undefined ? <>Subagent {name} reported</> : name}
           {item.error && <span> · {item.from === undefined ? 'ended early' : 'failed'}: {item.error}</span>}
         </span>
         {actions}
+        {/* The preview gets only what's left (basis 0), so it's cut off or gone before the name gives up any room. */}
         {!shown && (
-          <button type="button" className="min-w-0 truncate text-left text-faint hover:text-muted" onClick={toggle}>
+          <button type="button" className="min-w-0 flex-1 basis-0 truncate text-left text-faint hover:text-muted" data-report-preview onClick={toggle}>
             {preview}
           </button>
         )}
