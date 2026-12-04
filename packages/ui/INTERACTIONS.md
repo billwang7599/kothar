@@ -59,7 +59,7 @@ once; motion only follows).
 2. **Things glide only once they're already showing.** The first highlight, tooltip or selection appears in place.
    Only the move from one item to the next glides. Sliding in from nowhere looks like lag.
 3. **Nothing shifts under the pointer.** Whatever the user is pointing at stays put when something else appears
-   (Stop appears to Send's left, a toast never covers the composer, a fold opens below its header).
+   (Stop takes Send's slot only after the pointer leaves it, a toast never covers the composer, a fold opens below its header).
 4. **One moving thing at a time** in a view. A highlight glides *or* a row rises, not both.
 5. **Loops are status, never decoration**, and they're stepped (about 20 frames a second) and pause when the window
    isn't focused ([DESIGN.md → Motion](DESIGN.md#motion)).
@@ -283,12 +283,12 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | Send is a round arrow: grey while the box is empty, accent once there's something to send, the colour crossfading. When a turn starts, Stop (a round square) fades and widens in **to Send's left**, so Send never moves under the pointer. While stopping, Stop dims and blinks slowly until the turn ends, then narrows away. The arrow doesn't change shape: Enter's meaning (send, steer, queue) is in its tooltip |
-| **Timing** | Colour `--fast`; Stop in and out: width and opacity `SPRING.base`; stopping blink stepped (`steps()`), 1.4 s |
-| **How** | Stop inside `AnimatePresence` with `initial={{ width: 0, opacity: 0 }}`; Send keeps its place |
-| **Reduced motion** | Stop appears and goes at once; no blink, "Stopping…" says it |
-| **Avoid** | Morphing Send into Stop (one button changing meaning under the pointer is how people stop the wrong thing); a smooth endless blink |
-| **Today** | ✓ arrow, colours and Stop's place. Stop appears at once. Its stopping blink is a smooth `ease-in-out` loop, against the stepped-loops rule |
+| **Behaviour** | Send and Stop share one round slot and are never shown together. Idle: Send, a round arrow, grey while the box is empty and accent once there's something to send. While a turn runs and the box is empty: Stop, a red square. Typing or attaching turns it into Send (steer or queue, as Enter does; its hint says which and that Esc stops); clearing the box turns it back. **Esc** in the box stops the turn either way, unless a menu, dialog or sheet is open, and not while stopping (force stop takes a click). While stopping, Stop dims and blinks "Stopping…" until the turn ends |
+| **Timing** | The two faces crossfade with a scale from 60% (`--base`, `--ease`); background and colour `--base`; stopping blink 1.4 s |
+| **How** | One `<button>` (`SendOrStop` in composer.tsx) with both icons stacked inside, so focus stays, the slot never changes width and its accessible name always matches what a click does. After a click on Send the slot holds Send, greyed, until the pointer leaves or 1 s passes, so the Stop that follows never takes a second click meant for Send |
+| **Reduced motion** | The faces swap at once; no blink, "Stopping…" says it |
+| **Avoid** | Stop and Send side by side (two round buttons that read as one choice); a Stop that appears under a pointer that just clicked Send; a smooth endless blink |
+| **Today** | ✓ one slot, crossfade, Esc, the hold after Send. The stopping blink is still a smooth `ease-in-out` loop, against the stepped-loops rule |
 
 #### [18] Jump to a message
 
@@ -412,7 +412,7 @@ small PR.
 | 4 | The open row's accent edge switches in place in the sidebar and popup lists | [04] | 2 | S |
 | 5 | Copy and save swap to a check at once; it doesn't draw | [10] | 2 | XS |
 | 6 | The Inbox count changes at once | [20] | 2 | S |
-| 7 | Stop appears at once, and its stopping blink is a smooth loop (costs CPU, breaks the stepped-loops rule) | [17] | 2 | XS |
+| 7 | Stop's stopping blink is a smooth loop (costs CPU, breaks the stepped-loops rule). Its appearing at once is fixed: Send and Stop share one slot and crossfade | [17] | 2 | XS |
 | 8 | Chat images' loading placeholder uses `animate-pulse`, which does nothing here | [12] | 1 | XS: use the stepped blink |
 | 9 | Menus and tooltips still rise 4 px on open, against the decision that frequent menus just appear | [07] | 1 | XS |
 | 10 | Chevrons turn over 120 ms, off the token scale | [08] | 1 | XS |

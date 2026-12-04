@@ -109,7 +109,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Spaces** | A named chat with its own folders and instructions; the sidebar's main list | Rows show the name only; status by exception (a dot only when it isn't ordinary) |
 | **Home** | The personal assistant, pinned at the top of the sidebar, which sees every space and makes new ones | Always first; never shows files or folders |
 | **Launchers** | Inbox, Artifacts, Research and Notes: labelled rows just under Home, each opening its popup | Same row as spaces; a count only above zero; the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
-| **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, Stop and a round Send. Extras fold into one ⋯ when narrow | Typing never adds, removes or renames a button; Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)) |
+| **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, and one round button that is Send, or Stop while a turn runs and the box is empty. Extras fold into one ⋯ when narrow | Typing adds or removes no button; the round one crossfades between Stop and Send, Esc stops, and Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)) |
 | **Memory tree** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory Tree view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
@@ -137,7 +137,7 @@ no reference app gave us. Each is *ours*, untested with users, and has an entry 
 5. **Amber asks once.** A chat that starts waiting for you pulses once and then holds still. It's noticed, not
    nagging. ([23](INTERACTIONS.md#23-status-dots))
 6. **Nothing moves under your pointer.** When something appears, the thing you're about to click stays where it is
-   (Stop arrives to Send's left; folds open below their header).
+   (Stop takes Send's slot only once the pointer has left it after a send; folds open below their header).
 7. **Still when you're away.** Every loop pauses while the window isn't in front, and running chats cost nearly no
    CPU in the background. Calm is also a battery.
 8. **Specimen moments.** The one place the landing page's layout shows through: first run, empty states and the
