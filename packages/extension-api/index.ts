@@ -1152,6 +1152,9 @@ export type ExtensionView =
       // user folding or unfolding it sends this action with value { key, open }, so the extension can keep open in step.
       open?: boolean
       fold?: string
+      // Scrolls the section's header to the top of the area it scrolls in, such as a file picked from a list above a
+      // long run of diffs; each new value does it once. Give the same value again to leave it where the user scrolled.
+      goTo?: string
       key?: string
       action?: ExtensionAction
       popup?: string

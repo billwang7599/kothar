@@ -269,3 +269,28 @@ test('a stack with maxHeight scrolls inside past it, with the up-and-down edge f
   showActing({ type: 'stack', children: [{ type: 'text', text: 'One' }] })
   expect(host.querySelector('[data-max-height]')).toBeNull()
 })
+
+test('a section’s goTo scrolls its header into view once per new value', () => {
+  const scrolled: string[] = []
+  const original = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    scrolled.push(this.getAttribute('aria-label') ?? '')
+  }
+  try {
+    const files = (goTo?: string): ExtensionView => ({
+      type: 'stack',
+      children: ['a.ts', 'b.ts'].map((title) => ({ type: 'section', title, key: title, ...(title === 'b.ts' && goTo && { goTo }), children: [{ type: 'text', text: title }] })),
+    })
+    show(files())
+    expect(scrolled).toEqual([])
+    show(files('b.ts 1'))
+    expect(scrolled).toEqual(['b.ts'])
+    // Drawn again with the same value: it stays where the user scrolled.
+    show(files('b.ts 1'))
+    expect(scrolled).toEqual(['b.ts'])
+    show(files('b.ts 2'))
+    expect(scrolled).toEqual(['b.ts', 'b.ts'])
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original
+  }
+})
