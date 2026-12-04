@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { DropdownMenu } from 'radix-ui'
-import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
+import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type EngineAccounts, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
@@ -13,6 +13,7 @@ import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
 import { ModelPicker } from './model-picker.tsx'
+import { UsageMeter } from './usage-meter.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { withQuote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
@@ -91,6 +92,8 @@ type ComposerProps = {
   send?: (m: ClientMessage) => void
   /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
   permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: (profile: string) => void }
+  /** The usage meter before the model chip: the chat's engine's accounts, and what opens Settings → Usage. */
+  usage?: { accounts?: EngineAccounts; open: () => void }
   /** The chat's setup choices, in the model menu's Setup group (not for a worker, which uses its space's). */
   /** Set to a function that puts text selected in the transcript into the box as a quote (chat/quote.tsx). */
   quoteRef?: RefObject<((text: string) => void) | null>
@@ -290,6 +293,7 @@ export function Composer(props: ComposerProps) {
             }}
           />
           <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
+            {props.usage && <UsageMeter accounts={props.usage.accounts} open={props.usage.open} />}
             <ModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
               <PermissionChip
