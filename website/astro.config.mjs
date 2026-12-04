@@ -58,6 +58,7 @@ export default defineConfig({
               collapsed: true,
               items: [
                 'docs/extensions/artifacts',
+                'docs/extensions/bookmarks',
                 'docs/extensions/browser',
                 'docs/extensions/git',
                 'docs/extensions/inspector',
