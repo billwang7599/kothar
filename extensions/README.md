@@ -9,6 +9,7 @@ on its page in Settings; switches and settings apply from the next message.
 |---|---|---|---|
 | `home` | Home | The main chat beside your spaces: an assistant that can list, read and message every space, and make new ones | Always on |
 | `artifacts` | Artifacts | Pages, small apps, React components, SVGs, diagrams and documents agents make, kept per space with every version, run in an offline sandbox (library: ⌘⇧A) | Yes |
+| `bookmarks` | Bookmarks | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Never sent to agents | Yes |
 | `browser` | Browser | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension (`browser/chrome-extension/`) | Yes |
 | `deep-research` | Research | Long, multi-source research that ends in a cited report, every claim backed by a quote from its page | Yes |
 | `git` | Git | A Changes tab: each checkout's branch, its changed files and diffs, and its pull request if `gh` is signed in; a pop-out view where you comment on diff lines and send them all to the agent | Yes |
