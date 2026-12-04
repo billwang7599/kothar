@@ -154,7 +154,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   return (
     <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
       {panel && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" {...whileStale(shown?.stale)}>
+        <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16" {...whileStale(shown?.stale)}>
           <ExtensionViewer
             extension={panel.extension}
             view={view}
