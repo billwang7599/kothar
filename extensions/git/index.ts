@@ -647,22 +647,20 @@ export const foldAllButton = (anyOpen: boolean): ExtensionView => ({
 // The tab's card for a checkout: its name and marks, one status line and its pull request. The tab is a summary: the
 // whole card is one button that opens the checkout's files and diffs in the pop-out, where they're read, ticked off and
 // commented on. Each is a section of its own, so a space with several checkouts reads as separate blocks. What the
-// lines leave out (the subagent's whole name, the folder, the git details, what each mark means) is the card's hint.
+// card has no hint: its name, marks and status line are on it, and the rest (the whole name, the folder, the branch,
+// what each mark means) is in the pop-out it opens, so hovering a card never covers the tab with a paragraph.
 export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): Extract<ExtensionView, { type: 'section' }> {
   const { target } = state
-  const { title, hint } = titleOf(target)
-  if (state.error) return { type: 'section', title, hint, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
+  const { title } = titleOf(target)
+  if (state.error) return { type: 'section', title, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
   const comments = (options.comments ?? []).filter((c) => c.path === target.path)
   const checks = options.checks ?? {}
   const problems = checks.progress ? [] : (checks.results?.problems ?? [])
   const badges = marksOf(comments.length, problems, !!checks.progress, target.stands)
-  const opens = target.stands === 'review' ? 'Click to review its files and diffs. Merge, Squash, Keep or Discard are under its report in the chat' : 'Click to open its files, their diffs and your comments'
-  const about = [hint, whereText(state), ...badges.flatMap((b) => (b.hint ? [`${b.text}: ${b.hint}`] : [])), opens]
   const pr = shownPr(state.pr)
   return {
     type: 'section',
     title,
-    hint: about.filter(Boolean).join('\n'),
     ...(badges.length && { badges }),
     action: { name: 'popout', value: { path: target.path } },
     popup: REVIEW,
