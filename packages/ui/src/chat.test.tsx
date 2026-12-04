@@ -22,6 +22,7 @@ import {
   type ChatEntry,
   type ClientMessage,
   type ComposerToggleInfo,
+  type AccountLimits,
   type EngineAccounts,
   type ContextItem,
   type EngineInfo,
@@ -2003,6 +2004,57 @@ describe('Try again', () => {
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')
     render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter steers it')
+  })
+})
+
+describe('the usage meter before the model chip', () => {
+  const hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+  const withLimits = (limits?: AccountLimits): EngineAccounts => ({
+    engine: 'fake',
+    active: 'a',
+    apiKeys: false,
+    accounts: [{ id: 'a', name: 'a', kind: 'login', ...(limits && { limits }) }],
+  })
+  const meter = () => container.querySelector<HTMLButtonElement>('[data-composer-right] [data-usage-meter]')
+
+  test('shows nothing until an engine has said where the account stands', () => {
+    render({ items: [USER] }, () => {}, { accounts: withLimits() })
+    expect(meter()).toBeNull()
+    render({ items: [USER] })
+    expect(meter()).toBeNull()
+  })
+
+  test('a quiet ring while fine, the most binding limit first, and a click opens Settings → Usage', () => {
+    const opened: (string | undefined)[] = []
+    const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.6, resetsAt: hours(90) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(limits), openSettings: (p) => opened.push(p) })
+    expect(meter()!.dataset.usageMeter).toBe('fine')
+    expect(meter()!.getAttribute('aria-label')).toBe('Usage, weekly, all models 60% used')
+    expect(meter()!.textContent).toBe('')
+    // It sits just before the model chip.
+    expect(meter()!.parentElement!.firstElementChild).toBe(meter())
+    act(() => meter()!.click())
+    expect(opened).toEqual(['usage'])
+  })
+
+  test('says when it resets, in words, once a limit is close or reached', () => {
+    const close = { at: hours(0), windows: [{ kind: 'short' as const, status: 'warning' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(close) })
+    expect(meter()!.dataset.usageMeter).toBe('close')
+    expect(meter()!.textContent).toMatch(/^Resets /)
+    const reached = { at: hours(0), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(reached) })
+    expect(meter()!.dataset.usageMeter).toBe('reached')
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Usage, current session reached, resets /)
+  })
+
+  test("a limit whose reset has passed shows no meter, and another engine's accounts aren't used", () => {
+    const past = { at: hours(-6), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(-1) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(past) })
+    expect(meter()).toBeNull()
+    const live = { at: hours(0), windows: [{ kind: 'short' as const, status: 'warning' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: { ...withLimits(live), engine: 'other' } })
+    expect(meter()).toBeNull()
   })
 })
 

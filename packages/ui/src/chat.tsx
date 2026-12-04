@@ -1151,6 +1151,7 @@ export function Chat(props: ChatProps) {
               interrupt={interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
               permissions={{ above: line.slice(1), workFolder, manage: (profile) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`) }}
+              usage={{ accounts: accounts?.engine === chat.engine ? accounts : undefined, open: () => openSettings('usage') }}
               send={send}
             />
           )}
