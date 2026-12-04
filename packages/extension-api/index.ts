@@ -977,10 +977,11 @@ export type ExtensionJson = string | number | boolean | null | ExtensionJson[] |
 
 export type ExtensionListItem = {
   key: string
-  // Cut to one line when the row is short of room, whole on hover; with wrap, it wraps instead.
+  // Never cut: it wraps between words when the row is short of room (a mono label may break anywhere, like a path).
+  // The detail and excerpt give way first.
   label: string
-  // The label wraps onto as many lines as it needs instead of being cut, for rows that are prose, such as a plan's steps.
-  // In a narrow list (under about 360 px) the row's button and link go under it instead of beside it.
+  // For rows that are prose, such as a plan's steps: in a narrow list (under about 360 px) the row's button and link go
+  // under the label instead of beside it.
   wrap?: boolean
   // A second, quieter column at the end of the row, for something short such as a count or a status. The label wins:
   // the detail takes at most about a third of the row, and in a narrow row (under about 360 px) it goes under the label
