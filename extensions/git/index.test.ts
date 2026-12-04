@@ -173,9 +173,12 @@ describe('the Git tab', () => {
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
     // A card: its name and one status line, no file rows; the card opens its files in the pop-out.
-    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'Run checks'])
-    // Refresh sits on the tab's title line (the stack's header), as an icon.
-    expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([expect.objectContaining({ label: 'Refresh', icon: 'refresh' })])
+    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1'])
+    // Run checks, quiet, then Refresh as an icon, sit on the tab's title line (the stack's header), not at its foot.
+    expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([
+      expect.objectContaining({ label: 'Run checks', variant: 'ghost', action: { name: 'checks' } }),
+      expect.objectContaining({ label: 'Refresh', icon: 'refresh' }),
+    ])
     // The branch is no chip: it's in the status line's hint, in words.
     const [section] = sectionsIn(view)
     expect(section!.badges).toBeUndefined()
@@ -202,17 +205,18 @@ describe('the Git tab', () => {
     const view = await t.panel(id)
     // The tab is a card a checkout: its name and one plain status line, the whole card opening it in the pop-out.
     // New files have no line counts yet, so new.txt adds to the files, not the lines. No file rows: they're in the pop-out.
-    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'Run checks'])
+    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1'])
     expect(checkoutsIn(view)).toEqual([])
     const [section] = sectionsIn(view)
     expect(section!.hint).toContain(`On branch ${branch}\nChanges count from where it left main`)
     const row = reviewIn(section!)
     expect(row).toMatchObject({ popup: REVIEW, action: { name: 'popout', value: { path: t.chat(id).worktrees![dir]!.path } } })
-    // No buttons in the card: the card is the button. Run checks is quiet, at the tab's foot.
+    // No buttons in the card: the card is the button. Run checks is quiet, on the tab's title line; nothing at its foot.
     expect(buttonsIn(section!)).toEqual([])
     expect(buttonsIn(view)).not.toContain('Pop out')
     const stack = view as Extract<ExtensionView, { type: 'stack' }>
-    expect(stack.children.at(-1)).toEqual({ type: 'row', justify: 'end', children: [expect.objectContaining({ label: 'Run checks', variant: 'ghost', action: { name: 'checks' } })] })
+    expect(stack.header?.[0]).toMatchObject({ type: 'button', label: 'Run checks', variant: 'ghost', action: { name: 'checks' } })
+    expect(stack.children.some((v) => v.type === 'row' && v.justify === 'end')).toBe(false)
     const refresh = (view as Extract<ExtensionView, { type: 'stack' }>).header!.find((v) => v.type === 'button' && v.label === 'Refresh')
     expect(refresh).toMatchObject({ icon: 'refresh', variant: 'ghost', hint: 'Look at git and the pull requests again' })
     // The row opens the pop-out on that checkout, whose file list and diffs are there.
@@ -658,13 +662,14 @@ describe('review comments', () => {
       const at = diffIn(opened)!.text.split('\n').indexOf(line)
       await t.panel(id, { action: { name: 'comment', value: { start: at, end: at, text } } }, REVIEW)
     }
-    // With comments to send, Send is the tab's one primary button, at its foot beside Run checks.
+    // With comments to send, Send is the tab's one primary button, alone at its foot after the cards; Run checks stays
+    // on the title line.
     const withComments = (await t.panel(id)) as Extract<ExtensionView, { type: 'stack' }>
     expect(buttonsIn(withComments)).toContain('Send 2 comments')
     expect(viewsIn(withComments.children.at(-1)!).flatMap((v) => (v.type === 'button' ? [[v.label, v.variant]] : []))).toEqual([
       ['Send 2 comments', 'primary'],
-      ['Run checks', 'ghost'],
     ])
+    expect(withComments.header?.map((v) => v.label)).toEqual(['Run checks', 'Refresh'])
     await t.panel(id, { action: { name: 'send' } })
     await until(() => t.chat(id).entries.some((e) => e.type === 'user.message'))
     const sent = t.chat(id).entries.filter((e) => e.type === 'user.message')

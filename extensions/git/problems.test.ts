@@ -193,9 +193,9 @@ it('runs custom commands with sh and names a clean run’s tools', async () => {
   expect(spawned[0]![0]).toBe('sh')
   expect(spawned[0]![1]).toEqual(['-c', 'exec 2>&1\nmake lint'])
   expect(texts(await draw())).toContain('2 errors from make lint')
-  // The tab's checkout header counts the problems, which show in the pop-out; its foot has a quiet Run checks.
+  // The tab's checkout header counts the problems, which show in the pop-out; its title line has a quiet Run checks.
   const tab = await drawTab()
-  expect(views(tab)).toContainEqual(expect.objectContaining({ type: 'button', label: 'Run checks', variant: 'ghost' }))
+  expect(tab.type === 'stack' && tab.header).toContainEqual(expect.objectContaining({ type: 'button', label: 'Run checks', variant: 'ghost' }))
   const section = views(tab).find((v) => v.type === 'section')
   expect(section?.type === 'section' && section.badges).toContainEqual(expect.objectContaining({ text: '2 errors', tone: 'error' }))
 })
