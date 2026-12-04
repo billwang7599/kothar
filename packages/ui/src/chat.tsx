@@ -404,9 +404,13 @@ export function Chat(props: ChatProps) {
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
     room.style.height = `${roomBelow(list.clientHeight, end + parseFloat(getComputedStyle(list).paddingBottom) - top)}px`
     held.to = top - PIN_TOP_PX
-    if (fresh) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    // Not once the user has taken the view, even before the message showed.
+    if (fresh && held.held) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
     // Reading the layout above can clamp the scroll while the room is still short; put it back.
-    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) list.scrollTop = held.to
+    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) {
+      list.scrollTop = held.to
+      lastTop.current = list.scrollTop
+    }
   }
   /** Brings a newly waiting card's buttons into view, letting go of the held message, unless the user scrolled away. */
   const showCard = () => {
@@ -430,23 +434,45 @@ export function Chat(props: ChatProps) {
   const scrolled = () => {
     const list = listRef.current
     if (!list) return
-    const gap = gapBelow(list)
-    const atBottom = gap <= FOLLOW_PX
-    // Moving up and off the very bottom is the user's doing (output only grows, and a shrink clamps to the bottom):
-    // let go even within FOLLOW_PX, or the next delta snaps a small trackpad step back down.
-    const wentUp = list.scrollTop < lastTop.current - 0.5 && gap > 1
-    lastTop.current = list.scrollTop
-    if (atBottom) jumping.current = false
+    const top = list.scrollTop
+    const end = list.scrollHeight - list.clientHeight
+    // At the bottom means at the end of what scrolls, the room under a held message included: in the room the view
+    // is still above where following would put it, so it follows only once it's down there.
+    const atBottom = end - top <= FOLLOW_PX
+    // A move up is the user's doing (output only grows), unless it's a clamp to the end from what's below getting
+    // shorter: it lets go even within FOLLOW_PX, or the next delta snaps a small trackpad step back down.
+    const clamped = top >= end - 1
+    const wentUp = top < lastTop.current - 0.5 && !clamped
     const held = pin.current
-    if (held?.held && !held.landed && held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1) held.landed = true
+    // Once the held message is in place, Kothar moves the view only where it notes it (lastTop): any other move is the
+    // user's, even with no wheel, key or press before it (a dragged scrollbar), and lets go of it, so the next layout
+    // change doesn't put the view back.
+    if (held?.held && held.landed && (wentUp || top > lastTop.current + 0.5)) held.held = false
+    lastTop.current = top
+    if (atBottom) jumping.current = false
+    if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
     if (!jumping.current && !held?.held && !gliding.current) following.current = atBottom && !wentUp
     measure()
     keepWindowSoon(false)
   }
+  /**
+   * The user took the view: the held message is let go of, and if the smooth scroll that brings it to the top is still
+   * on its way, it stops where it is (setting scrollTop ends it), so it can't carry the view past where they move it.
+   */
+  const letGo = () => {
+    const held = pin.current
+    if (!held?.held) return
+    held.held = false
+    const list = listRef.current
+    if (!list || held.landed) return
+    const at = list.scrollTop
+    list.scrollTop = at
+    lastTop.current = at
+  }
   const userScrolls = (deltaY = 0) => {
     stopGlide()
     jumping.current = false
-    if (pin.current) pin.current.held = false
+    letGo()
     // A wheel or trackpad step up lets go at once, before output arriving ahead of its scroll event pulls it back.
     if (deltaY < 0 && (listRef.current?.scrollTop ?? 0) > 0) following.current = false
   }
@@ -578,7 +604,10 @@ export function Chat(props: ChatProps) {
       lastTop.current = list.scrollTop
     } else if (list && kept?.node.isConnected) {
       const moved = kept.node.offsetTop - kept.top
-      if (Math.abs(moved) >= 1) list.scrollTop += moved
+      if (Math.abs(moved) >= 1) {
+        list.scrollTop += moved
+        lastTop.current = list.scrollTop
+      }
       // A page that went in front: about this tall.
       if (moved > list.clientHeight && !loadingOlder) pagePx.current = moved
       kept.top = kept.node.offsetTop
@@ -875,8 +904,12 @@ export function Chat(props: ChatProps) {
           onWheel={(event) => userScrolls(event.deltaY)}
           onTouchStart={() => userScrolls()}
           onKeyDown={() => userScrolls()}
-          // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide.
-          onPointerDown={stopGlide}
+          // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide and the held
+          // message's scroll to the top.
+          onPointerDown={() => {
+            stopGlide()
+            letGo()
+          }}
         >
           <div
             className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"

@@ -405,8 +405,11 @@ test('sending scrolls your message to the top once, and it stays there while the
   await layoutChanged()
   await grow(300)
   expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
-  // A layout read clamped the scroll for a moment: it's put back while the message is held.
+  // A layout read clamped the scroll to a shorter end for a moment: it's put back while the message is held.
+  const tall = page.scrollHeight
+  page.scrollHeight = 1100 + VIEW_PX
   scrollTo(1100)
+  page.scrollHeight = tall
   await grow(10)
   expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
   expect(jumpButton()).not.toBeNull()

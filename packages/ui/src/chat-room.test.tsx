@@ -24,19 +24,21 @@ const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')
 const tops = new WeakMap<Element, number>()
 const isSent = (el: HTMLElement) => el.dataset.itemKind === 'user' && !!el.textContent?.includes('Next')
 const isLast = (el: HTMLElement) => !!el.parentElement?.getAttribute('role') && el === el.parentElement.lastElementChild
+/** How much the reply grew past END, in the tests that stream more of it. */
+let grown = 0
 const layout = {
-  scrollHeight: { configurable: true, get: () => CONTENT_PX + roomPx() },
+  scrollHeight: { configurable: true, get: () => CONTENT_PX + grown + roomPx() },
   clientHeight: { configurable: true, get: () => VIEW_PX },
   offsetTop: {
     configurable: true,
     get(this: HTMLElement) {
-      return isSent(this) ? SENT_TOP : isLast(this) ? END - 50 : 0
+      return isSent(this) ? SENT_TOP : isLast(this) ? END + grown - 50 : 0
     },
   },
   offsetHeight: {
     configurable: true,
     get(this: HTMLElement) {
-      return isLast(this) ? 50 : 0
+      return isLast(this) ? 50 : this.getAttribute('role') === 'feed' ? END + grown : 0
     },
   },
   scrollTop: {
@@ -45,9 +47,24 @@ const layout = {
       return tops.get(this) ?? 0
     },
     set(this: HTMLElement, top: number) {
+      // Setting scrollTop ends a smooth scroll still on its way, as in Chromium.
+      smooth = null
       tops.set(this, Math.max(0, Math.min(top, this.scrollHeight - VIEW_PX)))
     },
   },
+}
+
+/** A smooth scrollTo still on its way (only with smoothly on): where it goes. */
+let smooth: { el: HTMLElement; top: number } | null = null
+let smoothly = false
+/** The smooth scroll arrives, if nothing ended it. */
+function smoothEnds() {
+  const going = smooth
+  if (!going) return
+  act(() => {
+    going.el.scrollTop = going.top
+    going.el.dispatchEvent(new Event('scroll'))
+  })
 }
 
 let layoutChanged: () => Promise<void>
@@ -56,8 +73,13 @@ let container: HTMLElement
 
 beforeEach(() => {
   Object.defineProperties(HTMLElement.prototype, layout)
+  smooth = null
+  smoothly = false
+  grown = 0
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
-    if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
+    if (typeof options !== 'object' || options.top === undefined) return
+    if (smoothly && options.behavior === 'smooth') smooth = { el: this, top: options.top }
+    else this.scrollTop = options.top
   }) as HTMLElement['scrollTo']
   layoutChanged = stubResizeObserver()
   container = document.body.appendChild(document.createElement('div'))
@@ -169,4 +191,55 @@ test('the room goes once the held message leaves the transcript', async () => {
   await sendWhileIdle()
   await render({ status: 'idle', items: [USER, REPLY] })
   expect(roomPx()).toBe(0)
+})
+
+/**
+ * The user scrolls by px (negative is up): a wheel event when it's a wheel, then the scroll it makes. Like Chromium's,
+ * a user's scroll doesn't end a smooth scroll on its way; only setting scrollTop does.
+ */
+function scrollBy(px: number, wheel: boolean) {
+  act(() => {
+    if (wheel) list().dispatchEvent(new WheelEvent('wheel', { deltaY: px, bubbles: true }))
+    tops.set(list(), Math.max(0, list().scrollTop + px))
+    list().dispatchEvent(new Event('scroll'))
+  })
+}
+
+test('a scroll up with no wheel or key (a dragged scrollbar) lets go of the held message, and the view stays there', async () => {
+  await sendWhileIdle()
+  // The scroll to the message arrived.
+  act(() => list().dispatchEvent(new Event('scroll')))
+  scrollBy(-300, false)
+  const top = SENT_TOP - PIN_TOP_PX - 300
+  expect(list().scrollTop).toBe(top)
+  for (const text of ['Short and', 'Short and growing', 'Short and growing more']) {
+    grown += 40
+    await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text }] })
+    await layoutChanged()
+    expect(list().scrollTop).toBe(top)
+  }
+})
+
+test('a small step up while sending still scrolls to the message stops that scroll, and nothing pulls the view down', async () => {
+  smoothly = true
+  await render({ items: [USER, REPLY] })
+  const from = list().scrollTop
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  // On its way: a frame of it went down a little, then the user's trackpad steps up.
+  expect(smooth).toEqual({ el: list(), top: SENT_TOP - PIN_TOP_PX })
+  act(() => {
+    tops.set(list(), from + 40)
+    list().dispatchEvent(new Event('scroll'))
+  })
+  scrollBy(-8, true)
+  smoothEnds()
+  const top = from + 32
+  expect(list().scrollTop).toBe(top)
+  for (const text of ['Short and', 'Short and growing']) {
+    grown += 40
+    await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text }] })
+    await layoutChanged()
+    expect(list().scrollTop).toBe(top)
+  }
 })
