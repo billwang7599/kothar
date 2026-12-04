@@ -1278,7 +1278,29 @@ test('the transcript never scrolls sideways, and a long report heading wraps ins
     s.textContent?.startsWith('Subagent'),
   )!
   expect(heading.className).not.toContain('shrink-0')
-  expect(heading.className).toContain('min-w-0')
+  // It wraps between words and keeps 16ch, so it never collapses into a column of word pieces.
+  expect(heading.className).toContain('min-w-[min(16ch,100%)]')
+  expect(heading.className).toContain('wrap-break-word')
+  expect(heading.className).not.toMatch(/anywhere|break-all/)
+})
+
+// The squeeze Bill saw: folded, a report's grey preview took the row and left its name a 50 px column split mid-word.
+test('a folded report gives its name the room first: the preview takes only what is left', () => {
+  localStorage.clear()
+  reloadSteps()
+  const name = 'Research: Design philosophy research for Kothar, a macOS desktop app for driving coding agents'
+  const text = `Research mx8kgl70: ${'a long first line of the report that runs on and on '.repeat(20)}`
+  render({ items: [USER, { kind: 'report', chatId: 's1', name, text, from: 'deep-research' }] })
+  act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Fold report"]')!.click())
+  const heading = container.querySelector('[data-report-heading]')!
+  const preview = container.querySelector('[data-report-preview]')!
+  expect(heading.textContent).toBe(name)
+  expect(heading.className).toContain('min-w-[min(16ch,100%)]')
+  expect(heading.className).not.toMatch(/\bmin-w-0\b|anywhere|break-all/)
+  // Basis 0 and grow: the preview never competes with the name for its width, and it's cut off rather than wrapped.
+  expect(preview.className).toMatch(/\bbasis-0\b/)
+  expect(preview.className).toMatch(/\bflex-1\b/)
+  expect(preview.className).toMatch(/\btruncate\b/)
 })
 
 test('a report card folds and unfolds on click, and remembers it', () => {
