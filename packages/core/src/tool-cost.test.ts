@@ -47,6 +47,7 @@ describe('toolCostOf', () => {
     instructions: [
       { source: 'core', label: 'Showing files', text: 'x'.repeat(40) },
       { source: 'extension', label: 'Instructions', text: 'y'.repeat(20), extension: 'notes' },
+      { source: 'context', label: 'AGENTS.md: /space', text: 'z'.repeat(8) },
     ],
     tools: [tool('zoom'), tool('write_note', 'notes'), tool('mcp__linear__find', 'mcp', 'Linear')],
     pending: { mcp: ['GitHub'] },
@@ -62,10 +63,15 @@ describe('toolCostOf', () => {
 
   it('counts the instructions as joined, item by item, naming whose each is', () => {
     expect(section('context').items).toEqual([
-      { name: 'Showing files', tokens: 10 },
-      { name: 'Notes: instructions', tokens: 5 },
+      { name: 'Showing files', tokens: 10, source: 'core' },
+      { name: 'Notes: instructions', tokens: 5, source: 'extension' },
+      { name: 'AGENTS.md: /space', tokens: 2, source: 'context' },
     ])
-    expect(section('context').tokens).toBe(estimateTokens(`${'x'.repeat(40)}\n\n${'y'.repeat(20)}`))
+    expect(section('context').tokens).toBe(estimateTokens(`${'x'.repeat(40)}\n\n${'y'.repeat(20)}\n\n${'z'.repeat(8)}`))
+  })
+  it("says whose each instruction part is, so Kothar's own rules sum directly", () => {
+    const kothar = section('context').items.filter((item) => item.source === 'core')
+    expect(kothar.reduce((total, item) => total + (item.tokens ?? 0), 0)).toBe(10)
   })
   it("groups tools by source, Kothar's own then each extension's, with the first line of each description", () => {
     expect(section('kothar').items).toEqual([{ name: 'zoom', description: 'zoom does things', tokens: toolTokens(tool('zoom')) }])

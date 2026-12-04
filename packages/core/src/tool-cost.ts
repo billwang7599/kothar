@@ -42,6 +42,7 @@ export function toolCostOf(input: ToolCostInput): ToolCost {
     (section): ToolCostItem => ({
       name: section.extension ? `${extensionName(section.extension)}: ${section.label.toLowerCase()}` : section.label,
       tokens: estimateTokens(section.text),
+      source: section.source,
       ...(section.block && { block: { ...section.block, from: extensionName(section.extension!) } }),
     }),
   )

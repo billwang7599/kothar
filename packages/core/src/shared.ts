@@ -248,6 +248,9 @@ export type ToolCostItem = {
   tokens?: number
   group?: string
   block?: { title: string; counted: 'context' | 'own'; from: string }
+  // An instruction part's author (Instructions section only): Kothar's core rules, the user's context items, or an
+  // extension's text. Lets the Context tab sum Kothar's rules directly instead of by subtraction.
+  source?: 'core' | 'context' | 'extension'
 }
 // source: context: the instructions Kothar joins (instructions.ts), item by item; kothar: Kothar's own tools; extension:
 // one extension's tools (group: an MCP server's, say); engine: the engine's built-in tools, not counted.
