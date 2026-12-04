@@ -352,33 +352,37 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       ],
     }
 
-    const header: ExtensionView = {
-      type: 'row',
-      justify: 'between',
-      children: [
-        {
-          type: 'row',
-          children: [
-            ...(back ? [back] : []),
-            { type: 'heading', text: artifact.title, ...(artifact.description && { hint: artifact.description }) },
-            { type: 'badge', text: badgeOf(artifact), tone: 'muted' },
-          ],
-        },
-        {
-          type: 'row',
-          children: [
-            { type: 'button', label: '‹', variant: 'ghost', disabled: index === 0, action: { name: 'version', value: shown.n - 1 }, hint: 'Earlier version' },
-            { type: 'text', text: `v${shown.n} of ${newest.n}`, mono: true, small: true, tone: 'muted', hint: versionHint(shown) },
+    // The title, whole (it wraps, never cut), and the pager only when there's more than one version. Its kind isn't
+    // repeated here: the list's row says it (DESIGN.md, worked example).
+    const pager: ExtensionView[] =
+      artifact.versions.length > 1
+        ? [
             {
-              type: 'button',
-              label: '›',
-              variant: 'ghost',
-              disabled: shown === newest,
-              action: { name: 'version', value: artifact.versions[index + 1]?.n ?? newest.n },
-              hint: 'Later version',
+              type: 'row',
+              children: [
+                { type: 'button', label: '‹', variant: 'ghost', disabled: index === 0, action: { name: 'version', value: shown.n - 1 }, hint: 'Earlier version' },
+                { type: 'text', text: `v${shown.n} of ${newest.n}`, small: true, tone: 'muted', hint: versionHint(shown) },
+                {
+                  type: 'button',
+                  label: '›',
+                  variant: 'ghost',
+                  disabled: shown === newest,
+                  action: { name: 'version', value: artifact.versions[index + 1]?.n ?? newest.n },
+                  hint: 'Later version',
+                },
+              ],
             },
-            more,
-          ],
+          ]
+        : []
+    const header: ExtensionView = {
+      type: 'stack',
+      gap: 'tight',
+      children: [
+        ...(back ? [{ type: 'row', children: [back] } as ExtensionView] : []),
+        {
+          type: 'row',
+          justify: 'between',
+          children: [{ type: 'heading', text: artifact.title, ...(artifact.description && { hint: artifact.description }) }, ...pager],
         },
       ],
     }
@@ -404,6 +408,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         : []),
       { type: 'copy', text: content, label: 'Copy' },
       { type: 'download', text: content, filename: `${artifact.slug}-v${shown.n}.${ext}`, mimeType: MIME[ext] ?? 'text/plain', label: 'Download' },
+      // Rename, Delete and the rest, last in the one row of actions rather than on a row of their own.
+      more,
     ]
 
     const rename: ExtensionView[] = state.renaming
