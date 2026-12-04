@@ -346,7 +346,7 @@ export function particles(canvas: HTMLCanvasElement | null) {
   if (!context) return
   const ctx = context
   const still = matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  const dots = Array.from({ length: 150 }, () => ({
+  const dots = Array.from({ length: 240 }, () => ({
     angle: Math.random() * Math.PI * 2,
     // Most in a ring round the middle, some spread wide.
     ring: 0.55 + (Math.random() - 0.5) * (Math.random() < 0.7 ? 0.35 : 1.4),
@@ -375,7 +375,7 @@ export function particles(canvas: HTMLCanvasElement | null) {
       const r = reach * dot.ring * breathe
       const x = width / 2 + Math.cos(angle) * r
       const y = height / 2 + Math.sin(angle) * r * 0.62
-      ctx.globalAlpha = Math.max(0, 0.55 - Math.abs(dot.ring - 0.55) * 0.5) * (0.6 + 0.4 * Math.sin(t + dot.phase))
+      ctx.globalAlpha = Math.max(0.08, 0.85 - Math.abs(dot.ring - 0.55) * 0.7) * (0.55 + 0.45 * Math.sin(t + dot.phase))
       ctx.beginPath()
       ctx.arc(x, y, dot.size, 0, Math.PI * 2)
       ctx.fill()
