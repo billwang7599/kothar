@@ -171,14 +171,14 @@ describe('the Changes tab', () => {
     const t = await start()
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
-    // Its files are listed under the status line, each opening its diff in the pop-out.
-    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'a.txt', '+0 −1', 'Review changes →', 'Run checks'])
+    // A card: its name and one status line, no file rows; the card opens its files in the pop-out.
+    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'Run checks'])
     // Refresh sits on the tab's title line (the stack's header), as an icon.
     expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([expect.objectContaining({ label: 'Refresh', icon: 'refresh' })])
     // The branch is no chip: it's in the status line's hint, in words.
     const [section] = sectionsIn(view)
     expect(section!.badges).toBeUndefined()
-    expect(statusIn(section!).hint).toBe('On branch main, in the folder itself')
+    expect(section!.hint).toContain('On branch main, in the folder itself')
   })
 
   it("lists a checkout's committed and uncommitted changes, opens a file's diff, and notes the turn", async () => {
@@ -199,19 +199,17 @@ describe('the Changes tab', () => {
       panel: 'changes',
     })
     const view = await t.panel(id)
-    // The tab is a block a checkout: its name, one plain status line, and a button that opens it in the pop-out.
-    // New files have no line counts yet, so new.txt adds to the files, not the lines.
-    // One list of files, by path, committed or not.
-    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'a.txt', '+1 −1', 'b.txt', '+1 −0', 'new.txt', 'new', 'Review changes →', 'Run checks'])
-    const files = checkoutsIn(view)
-    expect(files.every((f) => f.popup === REVIEW && f.action?.name === 'review' && !f.button)).toBe(true)
+    // The tab is a card a checkout: its name and one plain status line, the whole card opening it in the pop-out.
+    // New files have no line counts yet, so new.txt adds to the files, not the lines. No file rows: they're in the pop-out.
+    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'Run checks'])
+    expect(checkoutsIn(view)).toEqual([])
     const [section] = sectionsIn(view)
-    expect(statusIn(section!).hint).toBe(`On branch ${branch}\nChanges count from where it left main`)
+    expect(section!.hint).toContain(`On branch ${branch}\nChanges count from where it left main`)
     const row = reviewIn(section!)
     expect(row).toMatchObject({ popup: REVIEW, action: { name: 'popout', value: { path: t.chat(id).worktrees![dir]!.path } } })
+    // No buttons in the card: the card is the button. Run checks is quiet, at the tab's foot.
+    expect(buttonsIn(section!)).toEqual([])
     expect(buttonsIn(view)).not.toContain('Pop out')
-    // One clear next step: Review changes is the primary button. Run checks is quiet, at the tab's foot.
-    expect(row).toMatchObject({ variant: 'primary' })
     const stack = view as Extract<ExtensionView, { type: 'stack' }>
     expect(stack.children.at(-1)).toEqual({ type: 'row', justify: 'end', children: [expect.objectContaining({ label: 'Run checks', variant: 'ghost', action: { name: 'checks' } })] })
     const refresh = (view as Extract<ExtensionView, { type: 'stack' }>).header!.find((v) => v.type === 'button' && v.label === 'Refresh')
@@ -254,8 +252,10 @@ describe('the Changes tab', () => {
     const t = await start(() => {}, () => ({ code: 0, stdout: JSON.stringify(pr), stderr: '' }), clock)
     const id = t.create('Repo', [repo()])
     const view = await t.panel(id)
-    // The pull request is a line of words under the status, not chips.
-    expect(sectionsIn(view)[0]!.children).toContainEqual({ type: 'link', text: 'Pull request #7 · open · checks running', url: 'https://github.com/o/r/pull/7' })
+    // The pull request is a line of words under the status, not chips. In the tab it's plain text, since the whole card
+    // is a button; the pop-out has it as a link.
+    expect(sectionsIn(view)[0]!.children).toContainEqual({ type: 'text', text: 'Pull request #7 · open · checks running', tone: 'muted', small: true })
+    expect(viewsIn(await t.panel(id, undefined, REVIEW))).toContainEqual({ type: 'link', text: 'Pull request #7 · open · checks running', url: 'https://github.com/o/r/pull/7' })
     expect(sectionsIn(view)[0]!.badges).toBeUndefined()
     expect(t.ghCalls).toEqual([['pr', 'view', 'main', '--json', 'number,title,state,url,statusCheckRollup']])
     await t.panel(id)
@@ -272,9 +272,9 @@ describe('the Changes tab', () => {
     const id = t.create('Repo', [repo()])
     const view = await t.panel(id)
     expect(textOf(view)).toEqual([expect.any(String), 'No changes'])
-    // A clean checkout has nothing to open.
+    // A clean checkout is a card like any other; the pop-out says nothing has changed.
     const clean = sectionsIn(view)[0]!
-    expect(reviewIn(clean)).toBeUndefined()
+    expect(reviewIn(clean)).toMatchObject({ popup: REVIEW, action: { name: 'popout' } })
     expect(clean.children.some((v) => v.type === 'link')).toBe(false)
   })
 })
@@ -459,7 +459,9 @@ describe("subagents' own checkouts", () => {
     // A subagent's block says first whether it waits for you.
     const review = checkoutSection({ target: targetsOf(host, 's1')[2]!, branch: 'b', committed: [{ path: 'x.ts', added: 1, removed: 0 }], uncommitted: [] })
     expect(review.badges?.[0]).toMatchObject({ text: 'waiting for your review', tone: 'accent' })
-    expect(viewsIn(review)).toContainEqual(expect.objectContaining({ type: 'button', label: 'Review changes →', hint: expect.stringContaining('Merge, Squash, Keep or Discard') }))
+    expect(review).toMatchObject({ action: { name: 'popout' }, popup: REVIEW, hint: expect.stringContaining('Merge, Squash, Keep or Discard') })
+    expect(review.hint).toContain('Subagent B')
+    expect(viewsIn(review).some((v) => v.type === 'button' || v.type === 'link' || v.type === 'list')).toBe(false)
   })
 
   it('names a subagent by the name its task gave it, else its first words, so a narrow title never cuts it', () => {
@@ -541,10 +543,9 @@ function viewsIn(view: ExtensionView): ExtensionView[] {
 const checkoutsIn = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'list' ? v.items : []))
 // The tab's blocks, one a checkout.
 const sectionsIn = (view: ExtensionView) => viewsIn(view).filter((v): v is Extract<ExtensionView, { type: 'section' }> => v.type === 'section')
-// A block's status line, and its Review changes button.
+// A card's status line, and the card itself as what opens the pop-out (its action and popup).
 const statusIn = (section: Extract<ExtensionView, { type: 'section' }>) => section.children.find((v) => v.type === 'text') as Extract<ExtensionView, { type: 'text' }>
-const reviewIn = (section: Extract<ExtensionView, { type: 'section' }>) =>
-  viewsIn(section).find((v) => v.type === 'button' && v.label === 'Review changes →') as Extract<ExtensionView, { type: 'button' }> | undefined
+const reviewIn = (section: Extract<ExtensionView, { type: 'section' }>) => (section.action ? section : undefined)
 const diffIn = (view: ExtensionView) => viewsIn(view).find((v) => v.type === 'diff') as Extract<ExtensionView, { type: 'diff' }> | undefined
 const buttonsIn = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'button' ? [v.label] : []))
 
@@ -601,14 +602,13 @@ describe('review comments', () => {
       const at = diffIn(opened)!.text.split('\n').indexOf(line)
       await t.panel(id, { action: { name: 'comment', value: { start: at, end: at, text } } }, REVIEW)
     }
-    // With comments to send, Send is the tab's one primary button, at its foot beside Run checks; Review changes steps back.
+    // With comments to send, Send is the tab's one primary button, at its foot beside Run checks.
     const withComments = (await t.panel(id)) as Extract<ExtensionView, { type: 'stack' }>
     expect(buttonsIn(withComments)).toContain('Send 2 comments')
     expect(viewsIn(withComments.children.at(-1)!).flatMap((v) => (v.type === 'button' ? [[v.label, v.variant]] : []))).toEqual([
       ['Send 2 comments', 'primary'],
       ['Run checks', 'ghost'],
     ])
-    expect(viewsIn(withComments).filter((v) => v.type === 'button' && v.label === 'Review changes →').every((v) => v.type === 'button' && v.variant === 'normal')).toBe(true)
     await t.panel(id, { action: { name: 'send' } })
     await until(() => t.chat(id).entries.some((e) => e.type === 'user.message'))
     const sent = t.chat(id).entries.filter((e) => e.type === 'user.message')
@@ -646,7 +646,7 @@ describe('review comments', () => {
 })
 
 describe('the tab as a menu of checkouts', () => {
-  it('lists one row a checkout, and a row opens the pop-out on that checkout, keeping its file if it shows one', async () => {
+  it('shows one card a checkout, and a card opens the pop-out on that checkout, keeping its file if it shows one', async () => {
     const one = repo()
     const two = repo()
     writeFileSync(join(one, 'a.txt'), 'one\nONE\n')
@@ -726,7 +726,7 @@ describe('one list of files', () => {
     ])
   })
 
-  it('lists the first five in the tab and counts the rest', () => {
+  it('lists no files in the tab: its card counts them and opens them all in the pop-out', () => {
     const state: RepoState = {
       target: { folder: '/r', path: '/r' },
       branch: 'main',
@@ -734,7 +734,9 @@ describe('one list of files', () => {
       uncommitted: ['f', 'e', 'd', 'c', 'b', 'a', 'g'].map((p) => ({ path: `${p}.ts`, added: 1, removed: 0 })),
     }
     const section = checkoutSection(state)
-    expect(checkoutsIn(section).map((r) => r.label)).toEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts'])
-    expect(textOf(section)).toContain('2 more')
+    expect(checkoutsIn(section)).toEqual([])
+    expect(textOf(section)).toEqual(['r', '7 files changed · +7 −0'])
+    expect(section).toMatchObject({ action: { name: 'popout', value: { path: '/r' } }, popup: REVIEW })
+    expect(section.hint).toContain('Click to open its files')
   })
 })
