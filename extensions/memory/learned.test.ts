@@ -575,6 +575,7 @@ describe('Learned (Memory tab)', () => {
   it('shows what the agent noted in Learned, as text, with its ≈tokens', async () => {
     const t = await start()
     const chatId = t.space()
+    t.handle({ type: 'tokens.show', shown: true })
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
     const { title, children, badges } = await t.view(chatId)
     expect(title).toBe('Learned')
@@ -588,6 +589,16 @@ describe('Learned (Memory tab)', () => {
     expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['≈5 · #2', '≈7 · #1'])
     expect(list.children[0]!.items!.every((i) => !i.button)).toBe(true)
     expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+$/)])
+  })
+
+  it('shows no ≈tokens while Show token counts is off (the default)', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    const { children, badges } = await t.view(chatId)
+    const list = children[2] as unknown as { children: typeof children }
+    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['#2', '#1'])
+    expect(badges!.map((b) => b.text)).toEqual(['2'])
   })
 
   it('says so when empty, and Off while its own switch is off, which also leaves it out of sessions', async () => {

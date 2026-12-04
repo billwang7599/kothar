@@ -426,15 +426,25 @@ The folder stays when the extension is turned off or uninstalled.
 estimate every count in Kothar uses (characters / 4, rounded up), and the count as Kothar writes it (`≈840`, `≈1.2k`).
 Use it to show what something you add to sessions costs, so your numbers match Settings → Tools and context.
 
+It returns `undefined` while the user has **Show token counts** off (Settings → Appearance; off by default): show no
+count then. When the user switches it, Kothar draws your open panels again, so counts appear or go at once. It's for
+showing a count only; don't decide what a session gets by it.
+
 ```ts
 import type { Extension } from '@kothar/extension-api'
 
 export default {
-  instructions: (_session, { host }) => {
-    const text = 'Answer briefly.'
-    // Leave it out rather than add a long block to every message.
-    return host.estimateTokens(text).tokens < 500 ? text : undefined
-  },
+  panels: [
+    {
+      id: 'rules',
+      title: 'Rules',
+      render: (_chat, { host }) => {
+        const text = 'Answer briefly.'
+        const count = host.estimateTokens(text)
+        return { type: 'section', title: 'Rules', badges: count ? [{ text: count.label, tone: 'muted' }] : [], children: [] }
+      },
+    },
+  ],
 } satisfies Partial<Extension>
 ```
 

@@ -46,6 +46,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     extensionError: unused,
     processesChanged: unused,
     refresh: unused,
+    tokensShown: () => true,
     chat: (id) => (id === chat.info.id ? chat : undefined),
     chatFor: (id) => {
       if (id !== chat.info.id) throw new Error(`No chat ${id}`)
@@ -146,6 +147,15 @@ describe('openExtensionHosts', () => {
     expect(hostFor(extension)).toBe(first)
     forgetHost(extension.id)
     expect(hostFor(extension)).not.toBe(first)
+  })
+
+  it('gives no token estimate while Show token counts is off, and one once it’s on', () => {
+    let shown = false
+    const host = hostsWith(chatAt(tempDir()), { tokensShown: () => shown }).hostFor(extension)
+
+    expect(host.estimateTokens('x'.repeat(4000))).toBeUndefined()
+    shown = true
+    expect(host.estimateTokens('x'.repeat(4000))).toEqual({ tokens: 1000, label: '≈1k' })
   })
 
   it('guards a community extension’s host by what it declared', () => {

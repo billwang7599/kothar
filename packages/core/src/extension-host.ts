@@ -105,6 +105,8 @@ export type HostDeps<C extends HostChat> = {
   /** Tells every other extension a space's processes changed (onProcessesChanged). */
   processesChanged: (from: Extension, spaceId: string) => void
   refresh: (extension: Extension, chatId?: string) => void
+  /** Show token counts: while off, estimateTokens gives undefined, so extensions show no ≈count. */
+  tokensShown: () => boolean
 
   // Chats
   chat: (chatId: string) => C | undefined
@@ -425,6 +427,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       storage: storageAt(dir, `${extension.name}'s storage`),
       chatStorage: (chatId) => chatStorageOf(chatFor(chatId)),
       estimateTokens: (text) => {
+        if (!deps.tokensShown()) return undefined
         const tokens = estimateTokens(String(text ?? ''))
         return { tokens, label: formatTokens(tokens) }
       },

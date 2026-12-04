@@ -673,6 +673,8 @@ export type WorkFolder = PermissionSwitches & {
   // Settings → General → Where agents edit: the default for every git folder (GitMode). Absent from an older core,
   // which always checks git folders out.
   gitMode?: GitMode
+  // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
+  showTokens?: true
 }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
@@ -1430,6 +1432,8 @@ export type ClientMessage =
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
   | { type: 'attachmentLimit.set'; bytes: number }
+  // Settings → Appearance → Show token counts, also in the Context tab's ⋯ menu.
+  | { type: 'tokens.show'; shown: boolean }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
 // earlier messages in the same chat that match too.

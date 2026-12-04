@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
+import { receiveTokenCounts } from './token-counts.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -139,7 +140,11 @@ export function useCore(dispatch: (action: Action) => void) {
         retryMs = MIN_RETRY_MS
         dispatch({ type: 'connection', connected: true })
       }
-      socket.onmessage = (e) => dispatch(JSON.parse(e.data))
+      socket.onmessage = (e) => {
+        const message = JSON.parse(e.data)
+        receiveTokenCounts(message, (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m)))
+        dispatch(message)
+      }
       socket.onclose = (e) => {
         const rejected = e.code === BAD_TOKEN_CLOSE_CODE
         dispatch({ type: 'connection', connected: false, rejected })
