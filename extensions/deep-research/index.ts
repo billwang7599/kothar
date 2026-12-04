@@ -12,7 +12,7 @@ import type {
 import { limitsFor, openResearch, planFromText, PROMPT_IDS, TEXT, type Investigation, type Outcome, type Ports } from './run.ts'
 import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type Order } from './list-sort.ts'
 import { titleOf } from './title.ts'
-import { ACTIVE, DEPTHS, DEPTH_LIMITS, openStore, type Depth, type Phase, type Run, type RunSummary, type Store } from './store.ts'
+import { ACTIVE, DEPTHS, DEPTH_LIMITS, openStore, type Depth, type Phase, type Run, type RunSummary, type StartedBy, type Store } from './store.ts'
 
 export * from './report.ts'
 export * from './run.ts'
@@ -125,6 +125,14 @@ function bodyOf(markdown: string): string {
     while (lines[at]?.trim() === '') at++
   }
   return lines.slice(at).join('\n')
+}
+
+// Who started a run, as its details say it quietly, with more on hover.
+const STARTED_BY: Record<StartedBy, { label: string; hint: string }> = {
+  card: { label: 'Started by you', hint: 'You started it with Start in its card in the chat' },
+  bar: { label: 'Started by you', hint: 'You started it with Start on the plan bar above the message box' },
+  you: { label: 'Started by you', hint: 'You started it, with no plan to approve first (Ask first is off)' },
+  agent: { label: 'Started by the agent', hint: 'An agent started it without asking first (Ask first is off, or a subagent ran it)' },
 }
 
 function headOf(question: string): ExtensionView[] {
@@ -291,7 +299,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const begin = (
     h: ExtensionHost,
     context: { values: ExtensionValues },
-    spec: { chatId: string; question: string; depth?: Depth; waitOn?: string; background?: boolean },
+    // byYou: the user started it (New research, Run again), not an agent's tool call.
+    spec: { chatId: string; question: string; depth?: Depth; waitOn?: string; background?: boolean; byYou?: boolean },
   ): { run: Run; outcome: Promise<Outcome> } => {
     values = context.values
     const engine = ensure(h)
@@ -310,7 +319,14 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     // A worker's run goes ahead without the plan to approve: its lead chose to run it, and no one watches a worker's
     // own view to approve it.
     const byWorker = h.chat(spec.chatId)?.worker === true
-    return { run, outcome: engine.execute(run.id, { askFirst: settings.askFirst && !byWorker, ...(spec.waitOn && { waitOn: spec.waitOn }) }) }
+    return {
+      run,
+      outcome: engine.execute(run.id, {
+        askFirst: settings.askFirst && !byWorker,
+        startedBy: spec.byYou && !byWorker ? 'you' : 'agent',
+        ...(spec.waitOn && { waitOn: spec.waitOn }),
+      }),
+    }
   }
 
   /** Starts a run for a chat and waits for its report. */
@@ -469,7 +485,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     }
     const chatId = live(run.chatId) ? run.chatId : live(run.spaceId) ? run.spaceId : undefined
     if (!chatId) throw new Error('The chat this research is in is gone')
-    const next = begin(h, context, { chatId, question: run.question, depth: run.depth })
+    const next = begin(h, context, { chatId, question: run.question, depth: run.depth, byYou: true })
     void next.outcome.catch((error) => h.error(error instanceof Error ? error.message : String(error)))
     return { space: next.run.spaceId, run: next.run.id }
   }
@@ -654,7 +670,14 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // evidence.
   const metaOf = (h: ExtensionHost, run: Run): ExtensionView => {
     const sources = sourceCount(run)
-    return { type: 'text', text: [whereOf(h, run), `${sources} source${sources === 1 ? '' : 's'}`, whenOf(h, run.startedAt)].join(' · '), small: true, tone: 'muted' }
+    const by = run.startedBy && STARTED_BY[run.startedBy]
+    return {
+      type: 'text',
+      text: [whereOf(h, run), `${sources} source${sources === 1 ? '' : 's'}`, whenOf(h, run.startedAt), by?.label].filter(Boolean).join(' · '),
+      small: true,
+      tone: 'muted',
+      ...(by && { hint: by.hint }),
+    }
   }
 
   const readerView = (h: ExtensionHost, run: Run, evidence: boolean): ExtensionView => {
@@ -1063,9 +1086,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     },
     onWaitAction(chat, answer, context) {
       ensure(context.host)
-      const run = research!.awaitingOn(chat.id)
+      // The answer is about the plan this chat's bar asks about, never another one waiting in the chat.
+      const run = research!.barOn(chat.id)
       if (!run || !('button' in answer)) return
-      if (answer.button === 'start') research!.decide(run.id, { start: true })
+      if (answer.button === 'start') research!.decide(run.id, { start: true, by: 'bar' })
       else if (answer.button === 'cancel') research!.decide(run.id, { start: false })
       else if (answer.button === 'edit') {
         // The plan opens for editing in the run's card, in the chat.
@@ -1244,7 +1268,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               if (typeof question !== 'string' || !question.trim()) throw new Error('Type a question to research')
               const depth = popupDepth.get(spaceId) ?? settingsOf(context).depth
               // In the background: the run's card in the space's chat shows the plan, if asked for, then its progress.
-              void start(h, context, { chatId: spaceId, question, depth }).catch((error) => h.error(error instanceof Error ? error.message : String(error)))
+              void start(h, context, { chatId: spaceId, question, depth, byYou: true }).catch((error) => h.error(error instanceof Error ? error.message : String(error)))
               shelf.composing = false
               popupDepth.delete(spaceId)
               h.closePanel(chat.id, HISTORY)

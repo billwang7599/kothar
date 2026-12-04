@@ -344,6 +344,44 @@ describe('the deep_research tool', () => {
     t.hold.release?.()
   })
 
+  it('starts only the plan the bar asks about when two wait on one chat, then asks about the other', async () => {
+    const t = await core({ depth: 'quick' })
+    const space = t.create()
+    t.hold.on = true
+    t.handle({ type: 'chat.send', chatId: space, text: 'Research two things' })
+    await until(() => t.chat(space).status === 'running')
+    const barText = () => (t.chat(space).waits ?? []).map((w) => w.text).join(' ')
+    const runs = () =>
+      readdirSync(join(t.garage, 'extensions', 'deep-research', 'runs', space))
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, f), 'utf8')) as { question: string; phase: string; startedBy?: string })
+    const runOf = (question: string) => runs().find((r) => r.question === question)
+    const first = t.callTool(space, 'Alpha question?')
+    await until(() => barText().includes('Alpha question'))
+    const second = t.callTool(space, 'Beta question?')
+    await until(() => barText().includes('Beta question'))
+    // The bar asks about Beta: its Start starts Beta, not Alpha, which was asked first.
+    await t.handle({ type: 'extension.wait.answer', chatId: space, extension: 'deep-research', button: 'start' })
+    await until(() => runOf('Alpha question?')?.phase !== 'awaiting' || runOf('Beta question?')?.phase !== 'awaiting')
+    expect(runOf('Alpha question?')).toMatchObject({ phase: 'awaiting' })
+    expect(await second).toMatchObject({ status: 'done' })
+    expect(runOf('Beta question?')).toMatchObject({ phase: 'done', startedBy: 'bar' })
+    expect(runOf('Alpha question?')!.startedBy).toBeUndefined()
+    // Alpha still waits, so the bar asks about it now.
+    await until(() => barText().includes('Alpha question'))
+    await t.handle({ type: 'extension.wait.answer', chatId: space, extension: 'deep-research', button: 'cancel' })
+    expect(await first).toMatchObject({ status: 'cancelled' })
+    t.hold.release?.()
+  })
+
+  it('records that the agent started a run it didn’t have to ask about', async () => {
+    const t = await core({ askFirst: false, depth: 'quick' })
+    const space = t.create()
+    const outcome = await t.callTool(space, 'Greek letters?')
+    const saved = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, `${outcome.run}.json`), 'utf8'))
+    expect(saved.startedBy).toBe('agent')
+  })
+
   it('does nothing on Cancel', async () => {
     const t = await core({ depth: 'quick' })
     const space = t.create()
