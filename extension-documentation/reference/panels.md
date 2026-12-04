@@ -55,12 +55,12 @@ A `ExtensionPanel` has:
 |---|---|
 | `id` | The panel's id, unique within the extension. |
 | `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
-| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'`, `'gauge'`, `'tree'`, `'refresh'`, `'check'`, `'collapse'` or `'expand'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
+| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'bookmark'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'`, `'gauge'`, `'tree'`, `'refresh'`, `'check'`, `'collapse'` or `'expand'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
 | `onOpen(chat, context)` | Optional, popups and docks. The user opened the panel from its launcher or its keys: start where a fresh look starts, such as the list, rather than the item open last. Called before it draws; a throw shows as an error and the panel still draws. It isn't called when your extension opens the panel ([`host.showPanel`](host.md)), nor for a button's, a row's or a note's popup, whose action came first and picked what it shows. See [Opening fresh](#opening-fresh). |
-| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'context'`: a section of the **Context** tab, right after `AGENTS.md`, for something every session of the chat gets, such as pinned rules (see [A Context section](#a-context-section)). Whichever, it draws for the chat that's open, as a tab does. |
+| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'context'`: a section of the **Context** tab, right after `AGENTS.md`, for something every session of the chat gets, such as pinned rules (see [A Context section](#a-context-section)). Or `'header'`: an icon-only button in the chat's header that opens the panel in a small popover under it (see [A header button](#a-header-button)). Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
 | `launcher` | Optional. `true` gives a popup or a tab-less dock a launcher in the left sidebar, right below **Home** (a named row, or an icon if the user picked **Icons**), that opens it. (A tab already has one.) In the Icons style the user can drag it along the row or onto the right sidebar's. |
@@ -664,6 +664,31 @@ const rules: Extension = {
 }
 
 export default rules
+```
+
+## A header button
+
+`placement: 'header'` puts a panel behind one icon-only button in the chat's header, beside the Inbox. A click opens
+the panel in a small popover under the button (about 380 px wide), and Esc or a click outside closes it. Use it for a
+short list about the open chat that the user reaches for now and then, such as the built-in Bookmarks.
+
+- Give it an `icon`: the button is only the icon, and its `title` is its name for screen readers and on hover.
+- It has no tab, launcher or keys of its own (`shortcut` and `launcher` are ignored), and no command in ⌘K.
+- It asks for the view each time it opens, and redraws on `host.refresh` while open, as a tab does.
+- A row that jumps to a message (its action calls [`host.openChat(chatId, { entry })`](host.md), or a `message` view
+  is clicked) closes the popover, so the message shows.
+- [`host.showPanel`](host.md) and `host.closePanel` leave it alone: only the user opens it.
+
+```ts
+panels: [
+  {
+    id: 'list',
+    title: 'Bookmarks',
+    icon: 'bookmark',
+    placement: 'header',
+    render: () => ({ type: 'list', label: 'Bookmarks', items: [] }),
+  },
+],
 ```
 
 ## Opening file links

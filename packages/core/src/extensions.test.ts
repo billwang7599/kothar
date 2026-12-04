@@ -99,6 +99,12 @@ describe('panelTabOf', () => {
     expect(tab).toEqual({ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' })
   })
 
+  it('keeps a header button as one, with its icon and title, and no keys or launcher', () => {
+    const render = () => ({ type: 'text' as const, text: '' })
+    const tab = panelTabOf('bookmarks', { id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header', shortcut: 'Mod+Shift+B', launcher: true, render }, 'Bookmarks')
+    expect(tab).toEqual({ extension: 'bookmarks', id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header' })
+  })
+
   it("calls a tab, a dock shown as a tab and a launcher by the extension's name, whatever the panel's title says", () => {
     const render = () => ({ type: 'empty' as const, text: '' })
     const name = (panel: Omit<ExtensionPanel, 'id' | 'render'>) => panelTabOf('git', { id: 'p', render, ...panel }, 'Git').title

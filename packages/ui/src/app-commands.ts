@@ -48,7 +48,7 @@ const SCHEMES: { id: Scheme; label: string }[] = [
   { id: 'system', label: 'System' },
 ]
 
-const WHERE = { tab: 'sidebar', popup: 'popup', dock: 'beside the chat', context: 'Context tab' } as const
+const WHERE = { tab: 'sidebar', popup: 'popup', dock: 'beside the chat', context: 'Context tab', header: 'chat header' } as const
 
 /**
  * A panel's own command: a tab shows in its sidebar (which opens); a popup or dock opens as its launcher opens it. Its
@@ -107,7 +107,7 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
   const panels: PaletteCommand[] = chatOpen
     ? [
         { id: 'panel:context', label: 'Show Context', group: 'Panels', words: 'panel agents.md folders files', run: () => showPanelTab('context') },
-        ...c.panels.filter((panel) => panel.placement !== 'context').map((panel) => panelCommand(panel, nameOf(panel.extension))),
+        ...c.panels.filter((panel) => panel.placement !== 'context' && panel.placement !== 'header').map((panel) => panelCommand(panel, nameOf(panel.extension))),
       ]
     : []
   const extensionCommands: PaletteCommand[] =

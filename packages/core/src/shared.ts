@@ -71,6 +71,7 @@ export const PANEL_ICONS = [
   'terminal',
   'plug',
   'pin',
+  'bookmark',
   'note',
   'globe',
   'sparkle',
@@ -1156,7 +1157,7 @@ export type PanelTab = {
   title: string
   // One of PANEL_ICONS; without it the tab shows the title's first letter.
   icon?: PanelIcon
-  placement?: 'tab' | 'popup' | 'dock' | 'context'
+  placement?: 'tab' | 'popup' | 'dock' | 'context' | 'header'
   shortcut?: string
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
