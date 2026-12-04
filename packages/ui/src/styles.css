@@ -989,6 +989,12 @@
 [data-note-view] {
   transition: box-shadow 700ms, background-color 700ms;
 }
+/* With Reduce Motion, a revealed message (a bookmark's jump, say) lights and goes at once. */
+@media (prefers-reduced-motion: reduce) {
+  [data-note-view] {
+    transition: none;
+  }
+}
 [data-revealed] [data-note-view] {
   background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);

@@ -174,7 +174,7 @@ const TranscriptRow = memo(function TranscriptRow({ row, rowKey, part, shift, po
         'aria-setsize': setSize,
         [FEED_ARTICLE]: '',
       })}
-      className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${ROW_SKIPS} ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
+      className={`group/item flex flex-col rounded transition-colors duration-700 motion-reduce:transition-none data-revealed:bg-accent/10 ${ROW_SKIPS} ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
       initial={kind !== 'text' && at >= 0 && enter}
       animate={MOTION.rise.animate}
     >

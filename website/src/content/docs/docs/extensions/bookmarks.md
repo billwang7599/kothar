@@ -12,6 +12,15 @@ description: Places in a chat to jump back to. Agents never see them.
 - A reply that's still being written gets its bookmark once it's done.
 - Deleting a message removes its bookmark.
 
+## Jump back to one
+
+Click the bookmark in the chat's header, beside the Inbox, to see the chat's bookmarks in the order they're in the
+chat. Each shows the message's first words, who sent it and when. Click one to jump there: the message scrolls into
+view and lights up for a moment, even when it's far back and wasn't loaded yet. The filled bookmark at the end of a row
+removes it.
+
+Each chat, and each subagent's chat, has its own bookmarks.
+
 ## Agents and bookmarks
 
 Bookmarks are only for you. Nothing about them goes into an agent's prompt, instructions or context, and agents have
