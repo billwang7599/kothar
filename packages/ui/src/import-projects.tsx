@@ -5,11 +5,12 @@
 // picker (several at once), or a typed path in a browser. Folders in places macOS guards are only listed, never looked
 // in, until imported. The core's answers are kept here, outside the app's state, as only this dialog and Get started
 // read them.
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ChatInfo, ClientMessage, CoreMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
+import type { CarryOver, ChatInfo, ClientMessage, CoreMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
+import { CARRYOVER_HINT, CarryOverSection, resetCarryover, useCarryOver } from './carryover.tsx'
 import { ROW_HOVER } from './row-states.ts'
 import { ago } from './search.tsx'
 import { nameTaken } from './sidebar.tsx'
@@ -68,8 +69,8 @@ const GUARDED_HINT = 'In a folder macOS protects, so Kothar looks inside only on
 const TAKEN_HINT = `Another ${CHAT_NOUN.one} has this name. Importing makes this one too; rename either later.`
 const ADDED_HINT = 'Added by you'
 
-/** A project in the list: a suggestion, or a folder the user added. */
-export type ProjectRow = SuggestedFolder & { added?: true }
+/** A project in the list: a suggestion, or a folder the user added (from: the old agent that named it). */
+export type ProjectRow = SuggestedFolder & { added?: true; from?: string }
 
 /**
  * Which projects are listed and picked: the user's added folders first, then the suggestions; git repos and guarded
@@ -87,11 +88,11 @@ export function useProjectPicks(folders: SuggestedFolder[] | undefined) {
     else next.add(path)
     setPicked(next)
   }
-  const add = (paths: string[]) => {
+  const add = (paths: string[], from?: string) => {
     const fresh = paths.map((p) => p.trim()).filter((p) => p && !rows.some((r) => r.path === p))
     if (!fresh.length) return
     const now = new Date().toISOString()
-    setAdded((list) => [...fresh.map((path) => ({ path, name: folderName(path), engines: [], at: now, added: true as const })), ...list])
+    setAdded((list) => [...fresh.map((path) => ({ path, name: folderName(path), engines: [], at: now, added: true as const, ...(from && { from }) })), ...list])
     setPicked(new Set([...chosen, ...fresh]))
   }
   const reset = () => {
@@ -143,8 +144,8 @@ export function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectLis
             </span>
             <span className="flex shrink-0 flex-col items-end text-xs text-faint">
               {row.added ? (
-                <Hint text={ADDED_HINT}>
-                  <span>Added</span>
+                <Hint text={row.from ? `Named by ${row.from} in its answer` : ADDED_HINT}>
+                  <span>{row.from ?? 'Added'}</span>
                 </Hint>
               ) : (
                 <>
@@ -194,14 +195,14 @@ const kindOf = (server: SetupServer) =>
   server.transport === 'stdio' ? `runs ${(server.command ?? '').split('/').at(-1)}` : server.transport === 'sse' ? 'remote (SSE)' : 'remote'
 
 /** A checkbox group of the dialog: a heading with its count and a hint, then its rows. Hidden when empty. */
-function Group({ label, hint, count, children }: { label: string; hint: string; count: number; children: ReactNode }) {
+function Group({ label, hint, count, children, id }: { label: string; hint: string; count?: number; children: ReactNode; id?: string }) {
   return (
-    <section className="flex flex-col gap-4" aria-label={label}>
+    <section className="flex flex-col gap-4" aria-label={label} id={id}>
       <h3 className="flex items-baseline gap-6 font-semibold">
         <Hint text={hint} align="start">
           <span>{label}</span>
         </Hint>
-        <span className="text-sm font-normal text-faint">{count}</span>
+        {count !== undefined && <span className="text-sm font-normal text-faint">{count}</span>}
       </h3>
       {children}
     </section>
@@ -290,15 +291,30 @@ type Props = {
   pickFolders?: (title?: string) => Promise<string[]>
   /** Opens a space Import made. */
   openChat?: (chatId: string) => void
+  /** Opened from Get started's "Bring what your old agent knows": that section is scrolled into view. */
+  start?: 'carryover'
+  /** Settings → Permissions, from the old agent's permissions. */
+  openPermissions?: () => void
 }
 
-export function ImportSetupDialog({ open, close, chats, engines, connected, send, pickFolders, openChat }: Props) {
+export function ImportSetupDialog({ open, close, chats, engines, connected, send, pickFolders, openChat, start, openPermissions }: Props) {
   const focus = useReturnFocus()
   const folders = useSuggestions(open, connected, send)
   const setup = useDetectedSetup()
   const result = useSyncExternalStore(subscribe, () => imported)
   const projects = useProjectPicks(folders)
   const picks = useSetupPicks(setup)
+  const carry = useCarryOver(open)
+  // The folders an old agent named, once per answer read, join Projects, picked and labelled with the app.
+  const carried = useRef<CarryOver | undefined>(undefined)
+  useEffect(() => {
+    const read = carry.result
+    if (!read || read === carried.current) return
+    carried.current = read
+    if (read.projects.length) projects.add(read.projects, read.from ?? 'Your old agent')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carry.result])
+  const carryRef = useRef<HTMLDivElement>(null)
   const [typed, setTyped] = useState('')
   const [shown, setShown] = useState(false)
   // The import sent and not yet answered; then its answer shows in place of the groups.
@@ -310,6 +326,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     if (open) {
       projects.reset()
       picks.reset()
+      resetCarryover()
       setTyped('')
       setWaiting(undefined)
     }
@@ -322,7 +339,16 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     setTyped('')
   }
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
-  const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length + picks.commands.length
+  const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length + picks.commands.length + carry.count
+  // From Get started's "Bring what your old agent knows": that section in view, at its Copy prompt.
+  useEffect(() => {
+    if (!open || start !== 'carryover') return
+    const frame = requestAnimationFrame(() => {
+      carryRef.current?.scrollIntoView?.({ block: 'start' })
+      carryRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open, start])
   const importPicked = () => {
     imported = undefined
     setWaiting('sent')
@@ -336,6 +362,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       commands: picks.commands.map(({ engines: _, ...command }) => command),
       projectCommands: picks.projectCommands && projects.count > 0,
       projectServers: picks.projectServers && projects.count > 0,
+      ...(carry.picked && { carryover: carry.picked }),
     })
   }
   const finish = () => {
@@ -526,6 +553,19 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         </ul>
                       </Group>
                     )}
+                    <div ref={carryRef}>
+                      <CarryOverSection
+                        carry={carry}
+                        connected={connected}
+                        send={send}
+                        openPermissions={openPermissions}
+                        group={(children) => (
+                          <Group label="Bring what your old agent knows" hint={CARRYOVER_HINT} count={carry.result ? carry.count : undefined}>
+                            {children}
+                          </Group>
+                        )}
+                      />
+                    </div>
                     {claudeCode && (
                       <p className="text-xs text-muted">
                         <Hint text={PERMISSIONS_HINT} align="start">

@@ -30,6 +30,7 @@ import {
   type SuggestedFolder,
   type DetectedSetup,
   type SetupImported,
+  type CarryOver,
   type ToolCost,
   type Upload,
 } from './shared.ts'
@@ -169,6 +170,8 @@ export type ProtocolDeps = {
   // Import projects (import-projects.ts)
   scanSetup: () => Promise<{ folders: SuggestedFolder[]; setup: DetectedSetup }>
   importSetup: (choice: SetupChoice) => Promise<SetupImported>
+  // Bring what your old agent knows: its pasted answer, read (carryover.ts).
+  parseCarryover: (text: string) => CarryOver
   unlinkInstructions: (path: unknown) => void
   // Settings → Tools and context (tool-cost.ts).
   toolCost: (chatId?: string) => ToolCost
@@ -207,6 +210,7 @@ export function openProtocol(deps: ProtocolDeps) {
         (imported) => reply({ type: 'setup.imported', ...imported }),
         (error) => reply({ type: 'error', message: messageOf(error) }),
       ),
+    'carryover.parse': (message, reply) => reply({ type: 'carryover.parsed', carryover: deps.parseCarryover(String(message.text ?? '')) }),
     'instructions.unlink': (message) => deps.unlinkInstructions(message.path),
     'toolCost.get': (message, reply) => {
       try {

@@ -63,6 +63,16 @@ doesn't show:
   command says `$ARGUMENTS` (or `$1`, `$2`), the agent uses the details you give when you ask for it, and asks if
   you gave none. **Also the commands in the projects you import** adds each imported project's `.claude/commands`,
   read only when you click Import.
+- **Bring what your old agent knows**: always there, even when nothing else is found. **Copy prompt** copies a short
+  prompt; paste it into the agent you used before (Claude Code, Codex, Cursor, pi, Antigravity or any other) and it
+  writes out what it knows under fixed headings: **About me**, **Rules**, **Permissions** and **Projects**. Paste its
+  answer into the box and click **Read answer**. Kothar reads it on this Mac by those headings, with no model call, so
+  nothing leaves the machine. What it found comes back ticked: **About you** and **Rules** lines are added to the end
+  of your global `AGENTS.md` under "Imported from …" (the line under them says how many ≈tokens that adds to every
+  message), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
+  never grants anything, and Kothar starts on **Always ask**. Lines that look like an API key, token or password are
+  dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
+  and edit it there. Get started's **Bring what it knows…** opens the dialog at this step.
 
 Claude Code's permission rules aren't imported: Kothar starts on **Always ask**, and you choose what agents may do in
 Settings → Permissions. Click **Import selected**. The dialog then lists what it did and anything it left out (such as
