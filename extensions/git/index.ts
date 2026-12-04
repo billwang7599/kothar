@@ -365,7 +365,7 @@ export type { Group } from './review.ts'
 export { parseNumstat, type FileChange } from './numstat.ts'
 type Selected = { path: string; group: Group; file: string }
 
-// What a chat's Changes pop-out reviews: the checkout (its path), its tab, the commit picked in Commits, the user's
+// What a chat's Git pop-out reviews: the checkout (its path), its tab, the commit picked in Commits, the user's
 // folds in Files by section key, and the file to scroll to there, with a key that's new each time the user asks.
 export type CheckoutOpen = { path?: string; tab?: ReviewTab; commit?: string; folds?: Map<string, boolean>; goTo?: { file: string; key: string } }
 
@@ -581,7 +581,7 @@ export function noteText(counts: { branch: string; files: number }[]) {
 
 export function createGitExtension(options: { now?: () => number } = {}): Extension {
   const now = options.now ?? Date.now
-  // Per chat, what its Changes pop-out reviews (CheckoutOpen), and per panel the file diffs it last showed by section
+  // Per chat, what its Git pop-out reviews (CheckoutOpen), and per panel the file diffs it last showed by section
   // key, which a comment's line indexes refer to.
   const checkoutOpen = new Map<string, CheckoutOpen>()
   const shownDiffs = new Map<string, { path: string; diffs: Map<string, string> }>()
@@ -886,7 +886,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     }
   }
 
-  // The Changes pop-out: the space's checkouts down the side, and the one picked reviewed as a pull request is, in
+  // The Git pop-out: the space's checkouts down the side, and the one picked reviewed as a pull request is, in
   // Overview, Files changed and Commits (checkout-review.ts). Every card of the tab opens it on its own checkout.
   const reviewPanel = async (host: ExtensionHost, chat: ChatDetail): Promise<ExtensionView> => {
     const key = keyOf(chat.id, REVIEW)
@@ -1095,10 +1095,10 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           hint: 'The repo’s own linters and type checkers',
         }
 
-  // The Changes popup's rarer actions: run or stop the checks, and whether whitespace-only changes show.
+  // The Git pop-out's rarer actions: run or stop the checks, and whether whitespace-only changes show.
   const moreMenu = (running: boolean, hidesWhitespace: boolean): ExtensionView => ({
     type: 'menu',
-    label: 'More for Changes',
+    label: 'More for Git',
     items: [
       running
         ? { label: 'Stop checks', action: { name: 'stop-checks' }, hint: 'Keeps what they found so far' }
@@ -1654,7 +1654,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       {
         key: 'checkAfterTurn',
         label: 'Run checks after each turn',
-        description: 'After a turn that changed files, Changes runs the checks by itself, as its Run checks button does.',
+        description: 'After a turn that changed files, the Git tab runs the checks by itself, as its Run checks button does.',
         type: 'boolean',
         default: false,
       },
@@ -1663,7 +1663,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       {
         key: 'hideWhitespace',
         label: 'Hide whitespace changes',
-        description: 'Changes leave out lines whose only change is whitespace, as git diff -w does.',
+        description: 'Diffs in the Git tab leave out lines whose only change is whitespace, as git diff -w does.',
         type: 'boolean',
         default: false,
       },
@@ -1713,7 +1713,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       },
       {
         id: REVIEW,
-        title: 'Changes',
+        title: 'Git',
         icon: 'diff',
         placement: 'popup',
         shown: (chat, { host }) => chat.keepsContext && targetsOf(host, chat.id).length > 0,
@@ -1735,7 +1735,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       },
     ],
     fileOpener: {
-      label: 'Open in Changes',
+      label: 'Open in Git',
       panel: REVIEW,
       shown: (chat, { host }) => chat.keepsContext && targetsOf(host, chat.id).length > 0,
       // A file in one of the chat's repos opens there: its checkout's review on Files at its diff if it changed, else

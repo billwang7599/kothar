@@ -1,5 +1,5 @@
 // Builds a test repo of stacked branches in one git fast-import, so a 137-branch stack takes a moment, not a commit per
-// branch. Used by stacks.test.ts and the Changes tab's screenshots.
+// branch. Used by stacks.test.ts and the Git tab's screenshots.
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'

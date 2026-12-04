@@ -10,7 +10,7 @@ type Run = ExtensionHost['run']
 const GIT_TIMEOUT_MS = 30_000
 // A branch lists at most this many commits; the pop-out says how many more.
 export const COMMITS_MAX = 50
-// Lines of context around each change, as the Changes pop-out's diffs have.
+// Lines of context around each change, as the Git pop-out's diffs have.
 const CONTEXT = 25
 // Branches whose reads are kept; the oldest go past this.
 const KEPT = 64

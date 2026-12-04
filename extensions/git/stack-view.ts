@@ -1,4 +1,4 @@
-// The Changes tab's branch cards: a repo's stacks (stacks.ts) as groups of branches, one card each, newest on top. A
+// The Git tab's branch cards: a repo's stacks (stacks.ts) as groups of branches, one card each, newest on top. A
 // stack is one card however many branches it holds; lone branches get a card each, the fourth on fold into "Other
 // branches"; branches never pushed and branches already in main get one quiet card each. Built from git alone, so
 // it works offline; GitHub's pull requests only add to it (gh extras).
