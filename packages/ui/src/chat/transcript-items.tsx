@@ -23,6 +23,7 @@ import { MessageActions } from './message-actions.tsx'
 import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, type MessageMenuItem } from './message-menu.tsx'
 import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
+import { foldKey } from './folds.ts'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
@@ -213,11 +214,12 @@ type Report = Extract<Item, { kind: 'report' }>
 
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
-type ReportProps = { item: Report; chatId: string; at?: number; open?: () => void; actions?: ReactNode; review?: ReactNode }
+// id: what its open or closed choice is kept under: its log entry, else its place in the items.
+type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode }
 
-function ReportCard({ item, chatId, at, open, actions, review }: ReportProps) {
+function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
   const opens = useContext(ReportsOpen)
-  const key = at === undefined ? undefined : reportCardKey(chatId, at)
+  const key = id === undefined ? undefined : reportCardKey(chatId, id)
   const chosen = useReportCardChoice(key ?? '')
   const [local, setLocal] = useState<boolean>()
   const shown = (key ? chosen : local) ?? opens
@@ -409,12 +411,17 @@ function sameButDraft(before: ChatView, after: ChatView) {
   return keys.length === Object.keys(before).length && keys.every((key) => key === 'draft' || Object.is(before[key], after[key]))
 }
 
+/** What names an item however much of its chat is loaded: its log entry, or a tool call's id; none for streamed thinking. */
+export const itemId = (item: Item) =>
+  'entry' in item && item.entry !== undefined ? String(item.entry) : item.kind === 'tool' ? `tool:${item.toolId}` : undefined
+
 /** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
 export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
   const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
   return (
     <Row
       quiet
+      fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
       summary={<StepCounts total={steps.length} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
       closed={
         pinned.length > 0 && (
@@ -488,7 +495,7 @@ function ItemBody(props: ItemProps) {
           <ReportCard
             item={item}
             chatId={chat.id}
-            at={props.at}
+            id={item.entry !== undefined ? `e${item.entry}` : props.at === undefined ? undefined : String(props.at)}
             open={openChat?.(item.chatId)}
             review={branch && <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />}
             actions={
@@ -593,6 +600,7 @@ function ItemBody(props: ItemProps) {
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
       const row = (
         <Row
+          fold={foldKey(chat.id, 'tool', itemId(item))}
           summary={
             <>
               {label ? (
