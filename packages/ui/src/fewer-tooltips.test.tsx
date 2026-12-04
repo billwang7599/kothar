@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -103,7 +102,7 @@ test("a Settings section's explanation is a line under its title, not a tooltip"
 
 // Tooltips are short and late (DESIGN.md, When to use a tooltip): read from the source, so a new one can't slip by.
 const sources = () => {
-  const dir = fileURLToPath(new URL('.', import.meta.url))
+  const dir = import.meta.dirname
   const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
   return files.map((f) => ({ file: f, text: readFileSync(join(dir, f), 'utf8') }))
 }
