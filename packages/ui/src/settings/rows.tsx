@@ -20,7 +20,7 @@ type RowProps = {
 export function SettingRow({ id, name, hint, description, children, below }: RowProps) {
   return (
     <div id={id} className="flex scroll-mt-12 flex-wrap items-center gap-x-16 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t">
-      <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-anywhere" data-row-name>
+      <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-break-word" data-row-name>
         {name}
         {description && <div className="text-sm text-muted">{description}</div>}
         {hint && <div className="text-sm text-muted" data-row-hint>{hint}</div>}
@@ -75,7 +75,7 @@ export function NavRow({ id, openId, name, meta, summary, status, open, children
         open()
       }}
     >
-      <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-anywhere" data-row-name>
+      <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-break-word" data-row-name>
         <span className="flex flex-wrap items-baseline gap-x-8">
           {open ? (
             <button

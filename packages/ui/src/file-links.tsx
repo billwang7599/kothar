@@ -118,7 +118,7 @@ export function FileLink({ path, line, col, children }: LinkProps) {
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild disabled={!connected}>
-        <Hint text={<span className="wrap-anywhere">{`${viewer ?? scope.editor}: ${at}. ${isMac() ? '⌘' : 'Ctrl+'}click: ${finder}. Right-click for more.`}</span>}>
+        <Hint text={<span className="wrap-break-word">{`${viewer ?? scope.editor}: ${at}. ${isMac() ? '⌘' : 'Ctrl+'}click: ${finder}. Right-click for more.`}</span>}>
           <span
             role="link"
             tabIndex={0}

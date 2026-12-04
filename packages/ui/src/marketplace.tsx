@@ -445,7 +445,7 @@ function InstallFromFolder({ market, connected, local, typing, close }: {
       {waiting && <span className="text-sm text-muted">Installing…</span>}
       {shown && 'error' in shown && <ErrorText>{shown.error}</ErrorText>}
       {shown && 'ids' in shown && (
-        <span className="text-sm text-green wrap-anywhere">
+        <span className="text-sm text-green wrap-break-word">
           Installed {names(shown.ids)} from {shown.path}.
         </span>
       )}
@@ -557,7 +557,7 @@ function CatalogFailed({ error, listed, connected, retry }: {
             <Chevron />
             Details
           </summary>
-          <p className="mt-4 wrap-anywhere">{error.replace(UNREACHABLE, '')}</p>
+          <p className="mt-4 wrap-break-word">{error.replace(UNREACHABLE, '')}</p>
         </details>
       )}
       <Button size="small" disabled={!connected} onClick={retry}>

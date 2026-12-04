@@ -32,7 +32,7 @@ export function EmptyChat({ chatId, name, home, folder, canAttach, connected, ad
         </>
       ) : (
         <>
-          <strong className="text-body font-semibold wrap-anywhere text-text">Start working in {name}</strong>
+          <strong className="text-body font-semibold wrap-break-word text-text">Start working in {name}</strong>
           <span>
             Agents work in{' '}
             {folder ? (

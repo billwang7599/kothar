@@ -38,7 +38,7 @@ export function CopyRow({ chatId, path, copy, disabled, send }: Props) {
   const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-2 pt-4 text-xs text-muted">
-      <span className="min-w-[min(180px,100%)] flex-1 leading-[normal] wrap-anywhere">
+      <span className="min-w-[min(180px,100%)] flex-1 leading-[normal] wrap-break-word">
         {copy ? (
           <>
             Copy at <span className="font-mono">{copy}</span>

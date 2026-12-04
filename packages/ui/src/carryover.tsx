@@ -170,7 +170,7 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
                   onChange={() => carry.toggle(carry.key(kind, item))}
                   aria-label={item}
                 />
-                <span className="min-w-0 flex-1 wrap-anywhere">{item}</span>
+                <span className="min-w-0 flex-1 wrap-break-word">{item}</span>
               </label>
             </li>
           ))}
@@ -190,7 +190,7 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
         </p>
       )}
       {result.missing.length > 0 && (
-        <p className="text-xs text-muted wrap-anywhere">
+        <p className="text-xs text-muted wrap-break-word">
           Not found, so not offered: <span className="font-mono">{result.missing.join(', ')}</span>
         </p>
       )}
@@ -214,7 +214,7 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
           <h4 className="text-xs font-semibold text-muted">Permissions</h4>
           <ul className="flex list-disc flex-col gap-2 pl-20 text-muted">
             {result.permissions.map((item) => (
-              <li key={item} className="wrap-anywhere">
+              <li key={item} className="wrap-break-word">
                 {item}
               </li>
             ))}
