@@ -259,9 +259,13 @@ export function Chat(props: ChatProps) {
   const settled = useSettled()
   const enter = settled.current && MOTION.rise.initial
 
+  // Where the view was last seen or put, so a scroll event knows which way the user moved it.
+  const lastTop = useRef(0)
   const toBottom = () => {
     const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
+    if (!list) return
+    list.scrollTop = list.scrollHeight
+    lastTop.current = list.scrollTop
   }
   const gapBelow = (list: HTMLElement) =>
     list.scrollHeight - list.scrollTop - list.clientHeight - (roomRef.current?.offsetHeight ?? 0)
@@ -325,17 +329,24 @@ export function Chat(props: ChatProps) {
   const scrolled = () => {
     const list = listRef.current
     if (!list) return
-    const atBottom = gapBelow(list) <= FOLLOW_PX
+    const gap = gapBelow(list)
+    const atBottom = gap <= FOLLOW_PX
+    // Moving up and off the very bottom is the user's doing (output only grows, and a shrink clamps to the bottom):
+    // let go even within FOLLOW_PX, or the next delta snaps a small trackpad step back down.
+    const wentUp = list.scrollTop < lastTop.current - 0.5 && gap > 1
+    lastTop.current = list.scrollTop
     if (atBottom) jumping.current = false
     const held = pin.current
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1) held.landed = true
-    if (!jumping.current && !held?.held) following.current = atBottom
+    if (!jumping.current && !held?.held) following.current = atBottom && !wentUp
     measure()
     nearTop()
   }
-  const userScrolls = () => {
+  const userScrolls = (deltaY = 0) => {
     jumping.current = false
     if (pin.current) pin.current.held = false
+    // A wheel or trackpad step up lets go at once, before output arriving ahead of its scroll event pulls it back.
+    if (deltaY < 0 && (listRef.current?.scrollTop ?? 0) > 0) following.current = false
   }
 
   // Older history: asked for once per page (by where the loaded part starts). The view stays on the first message
@@ -594,9 +605,9 @@ export function Chat(props: ChatProps) {
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
           ref={listRef}
           onScroll={scrolled}
-          onWheel={userScrolls}
-          onTouchStart={userScrolls}
-          onKeyDown={userScrolls}
+          onWheel={(event) => userScrolls(event.deltaY)}
+          onTouchStart={() => userScrolls()}
+          onKeyDown={() => userScrolls()}
         >
           <div
             className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
