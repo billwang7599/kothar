@@ -167,7 +167,7 @@ function ChatRow(props: RowProps) {
       {...MOTION.collapse}
       initial={animate && MOTION.collapse.initial}
     >
-      <Hint text={described} whenCut align="start">
+      <Hint text={chat.name} whenCut align="start">
         <button
           className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-8 text-left whitespace-nowrap ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`}
           aria-description={described}
@@ -1112,7 +1112,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                 )}
                 <div className="flex flex-wrap justify-end gap-8">
                   {isNew && importProjects && (
-                    <Hint text="Make spaces from several folders at once, such as the ones your engines worked in, and bring over your MCP servers, skills and instructions">
+                    <Hint text="Folders, MCP servers, skills and instructions">
                       <Button type="button" variant="ghost" className="mr-auto" disabled={!connected} onClick={importProjects}>
                         Import from your setup…
                       </Button>

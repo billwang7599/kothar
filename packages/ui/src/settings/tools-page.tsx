@@ -99,7 +99,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], connec
           title="Engine tools"
           plain
           action={
-            <Hint text={`Each engine’s built-in tools, as it describes them to its model. ${engineName === 'The engine' ? 'The engine' : engineName} sends that text itself, so Kothar can’t count it.`}>
+            <Hint text={`${engineName} sends these itself`}>
               <span tabIndex={0} className="text-xs text-faint">not counted</span>
             </Hint>
           }

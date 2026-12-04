@@ -202,7 +202,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   return (
     <div className="code-block relative" data-runs={command ? '' : undefined}>
       {command && (
-        <Hint text={`Sends the agent this command to run, with its usual approvals${keys ? `. ${formatBinding(keys)} brings you here` : ''}`}>
+        <Hint text={`Ask the agent to run this${keys ? ` (${formatBinding(keys)})` : ''}`}>
           <button
             className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
             aria-label="Ask the agent to run this"

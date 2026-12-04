@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -96,4 +99,30 @@ test("a Settings section's explanation is a line under its title, not a tooltip"
   expect(host.querySelector('h3')!.textContent).toBe('Engines')
   expect(host.querySelector('[data-section-hint]')!.textContent).toBe('Kothar only starts the engines you turn on here.')
   expect(host.querySelector('[data-hint]')).toBeNull()
+})
+
+// Tooltips are short and late (DESIGN.md, When to use a tooltip): read from the source, so a new one can't slip by.
+const sources = () => {
+  const dir = fileURLToPath(new URL('.', import.meta.url))
+  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+  return files.map((f) => ({ file: f, text: readFileSync(join(dir, f), 'utf8') }))
+}
+
+test('the first tooltip waits 600 ms, so passing over things shows nothing', () => {
+  const main = sources().find((s) => s.file === 'main.tsx')!.text
+  expect(Number(/const HINT_DELAY_MS = (\d+)/.exec(main)?.[1])).toBeGreaterThanOrEqual(600)
+})
+
+test('a written-out tooltip is a few words, not a paragraph', () => {
+  const long = sources().flatMap(({ file, text }) =>
+    [...text.matchAll(/<Hint[^>]*?\btext="([^"]+)"/g)].map((m) => m[1]!).filter((t) => t.split(/\s+/).length > 8).map((t) => `${file}: ${t}`),
+  )
+  expect(long).toEqual([])
+})
+
+test('no plain element uses a native title tooltip, which can’t wait or glide', () => {
+  const native = sources().flatMap(({ file, text }) =>
+    [...text.matchAll(/<(span|div|p|button|a|li|label)\b[^>]*?\stitle=\{/g)].map((m) => `${file}: <${m[1]} title=…>`),
+  )
+  expect(native).toEqual([])
 })
