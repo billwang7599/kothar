@@ -1111,7 +1111,11 @@ export type ExtensionView =
       badges?: ExtensionListItem['badges']
       // Small views at the end of the header row, such as a button or a link.
       buttons?: ExtensionView[]
+      // open: how it starts, and, when a redraw changes it, what it becomes (such as after a Collapse all). fold: the
+      // user folding or unfolding it sends this action with value { key, open }, so the extension can keep open in step.
       open?: boolean
+      fold?: string
+      key?: string
       action?: ExtensionAction
       popup?: string
       children: ExtensionView[]
@@ -1399,6 +1403,8 @@ export type PanelIcon =
   | 'tree'
   | 'refresh'
   | 'check'
+  | 'collapse'
+  | 'expand'
 
 // A tab beside General and Context in the right sidebar, a popup over the chat, a dock beside it, or a section of
 // the Context tab.

@@ -35,6 +35,9 @@ const PATHS: Record<PanelIconName, string> = {
   refresh: 'M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3',
   // A tick, for a toggle such as a file's Read mark (a button's pressed).
   check: 'M3.5 8.5l3 3 6-7',
+  // Two chevrons meeting, and parting: Collapse all and Expand all.
+  collapse: 'M5 3l3 3 3-3M5 13l3-3 3 3',
+  expand: 'M5 6l3-3 3 3M5 10l3 3 3-3',
 }
 
 // Icons only the core's own entries use, which extensions can't ask for.

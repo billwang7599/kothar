@@ -382,12 +382,21 @@ function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { typ
 
 function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
   const [open, setOpen] = useState(node.open ?? true)
+  // A redraw that changes open (a Collapse all) sets it, as the user's own folds do; one that doesn't leaves theirs.
+  const [given, setGiven] = useState(node.open)
+  if (given !== node.open) {
+    setGiven(node.open)
+    setOpen(node.open ?? true)
+  }
   const title = (
     <button
       className="group flex min-h-24 max-w-full min-w-0 items-baseline gap-6 text-left font-semibold"
       aria-expanded={open}
       data-open={open || undefined}
-      onClick={() => setOpen(!open)}
+      onClick={() => {
+        setOpen(!open)
+        if (node.fold) act({ name: node.fold, value: { key: node.key ?? node.title, open: !open } })
+      }}
     >
       <Chevron />
       {/* Wraps rather than being cut: a name is never shown in part. */}
