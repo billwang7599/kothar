@@ -4,6 +4,7 @@ import { m } from 'motion/react'
 import { Tabs } from 'radix-ui'
 import { Button, confirm, MOTION, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { setUpDone } from './get-started.tsx'
 import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
@@ -233,12 +234,14 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                     ) : (
                       <Tabs.List
                         aria-label="Settings"
-                        className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
+                        className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
                       >
+                        <HoverGlide className="bg-raised" />
                         {nav.map((p) => (
                           <Tabs.Trigger key={p.id} value={p.id} asChild>
                             <button
-                              className={`flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none ${p.id === 'extensions' ? 'mt-12' : ''}`}
+                              {...GLIDE_ROW}
+                              className={`flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none ${p.id === 'extensions' ? 'mt-12' : ''}`}
                               onPointerDown={(e) => {
                                 e.currentTarget.dataset.pointer = ''
                               }}

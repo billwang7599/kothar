@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
-import { m } from 'motion/react'
 import { Popover } from 'radix-ui'
 import { commandScore } from './command-palette.tsx'
 import { Button, confirm, Hint } from './controls.tsx'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { Keys } from './shortcuts-page.tsx'
 import { bindings, editsText, matches, normalize, parseBinding, refusal, useBindings, type Binding } from './shortcuts.ts'
 
@@ -22,7 +22,6 @@ type Act = (action: ExtensionAction) => void
 export const ACTIONS_SHORTCUT = 'actions'
 const NEEDS_DESKTOP = 'Needs the desktop app'
 // The default spring with no bounce (DESIGN.md, Motion).
-const SPRING = { type: 'spring', bounce: 0, visualDuration: 0.22 } as const
 
 // The same picker a menu entry's pick uses (extension-view.tsx): the desktop app's, or none in a browser tab.
 function pickerFor(kind: 'folder' | 'file'): ((title?: string) => Promise<string | null>) | undefined {
@@ -191,7 +190,6 @@ type ListProps = {
 export function ActionsList({ label, entries, firstDanger, keys, run }: ListProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [box, setBox] = useState<{ top: number; height: number }>()
   const listId = useId()
   const ticks = entries.some((entry) => entry.checked !== undefined)
   const shown = query.trim()
@@ -221,13 +219,8 @@ export function ActionsList({ label, entries, firstDanger, keys, run }: ListProp
       if (entry && !entry.disabled) run(entry)
     }
   }
-  // Where the highlight sits: measured from the active row as it lands, so it can glide there.
-  const measure = (el: HTMLElement | null) => {
-    if (!el) return
-    const next = { top: el.offsetTop, height: el.offsetHeight }
-    setBox((was) => (was && was.top === next.top && was.height === next.height ? was : next))
-    el.scrollIntoView?.({ block: 'nearest' })
-  }
+  // The active row stays in view as keys move it; the list's HoverGlide draws its highlight.
+  const measure = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' })
   return (
     <>
       <input
@@ -247,17 +240,8 @@ export function ActionsList({ label, entries, firstDanger, keys, run }: ListProp
         data-actions-search
       />
       {shown.length ? (
-        <ul id={listId} role="listbox" aria-label={label} className="relative min-h-0 flex-1 overflow-y-auto p-4">
-          {box && (
-            <m.li
-              aria-hidden="true"
-              role="presentation"
-              className="pointer-events-none absolute inset-x-4 top-0 rounded-sm bg-raised"
-              initial={false}
-              animate={{ y: box.top, height: box.height }}
-              transition={SPRING}
-            />
-          )}
+        <ul id={listId} role="listbox" aria-label={label} className="relative isolate min-h-0 flex-1 overflow-y-auto p-4">
+          <HoverGlide follow='[aria-selected="true"]' className="rounded-sm bg-raised" />
           {shown.map((entry, i) => {
             const keysOf = usableKeys(entry.keys, keys)
             const row = (
@@ -268,6 +252,7 @@ export function ActionsList({ label, entries, firstDanger, keys, run }: ListProp
                 role="option"
                 aria-selected={i === at}
                 aria-disabled={entry.disabled || undefined}
+                {...GLIDE_ROW}
                 data-danger={entry.danger || undefined}
                 className={`relative flex min-h-26 cursor-default items-center gap-12 rounded-sm px-8 py-4 text-sm ${
                   entry.disabled ? 'text-faint' : entry.danger ? 'text-red' : ''

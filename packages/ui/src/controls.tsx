@@ -17,13 +17,14 @@ import { AnimatePresence, m, useIsPresent, useReducedMotionConfig, type Transiti
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { useSheet } from './sheet.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { EASE_OUT } from './motion-tokens.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
 const TOAST_GRACE_MS = 2_000
 export const COPIED_MS = 1_500
-// The website's ease-out (--ease in styles.css): fast to arrive, slow to settle.
-const EASE_OUT = [0.16, 1, 0.3, 1] as const
+export { EASE_OUT, SPRING } from './motion-tokens.ts'
 
 export const TRANSITION: Transition = { duration: 0.22, ease: EASE_OUT }
 
@@ -669,7 +670,9 @@ export function Select(props: SelectProps) {
             </div>
           )}
           {/* scroll-pt: a row brought into view with the arrow keys lands below the sticky group heading, not under it. */}
-          <SelectPrimitive.Viewport className={searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}>
+          <SelectPrimitive.Viewport className={`isolate ${searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}`}>
+            {/* The highlighted row's wash, gliding as arrows or the pointer move it. */}
+            <HoverGlide follow="[data-highlighted]" className="rounded-sm bg-raised" />
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
@@ -712,7 +715,8 @@ const selectItem = (o: SelectOption, text: string) => (
     key={o.value}
     value={o.value}
     disabled={o.disabled}
-    className={`flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised ${o.style ? '[contain-intrinsic-size:auto_26px] [content-visibility:auto]' : ''}`}
+    {...GLIDE_ROW}
+    className={`flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${o.style ? '[contain-intrinsic-size:auto_26px] [content-visibility:auto]' : ''}`}
   >
     <span className="w-12 shrink-0 text-accent">
       <SelectPrimitive.ItemIndicator>✓</SelectPrimitive.ItemIndicator>
