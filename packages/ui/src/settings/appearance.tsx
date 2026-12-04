@@ -1,4 +1,4 @@
-// Settings → Appearance: the theme and how things show; where file paths show is under Advanced.
+// Settings → Appearance: the theme and how things show. It has no Advanced part: everything here is one short list.
 // These live in this window, not the garage.
 import type { ExtensionInfo } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Select, Switch } from '../controls.tsx'
@@ -12,7 +12,7 @@ import { formatBinding, useBindings } from '../shortcuts.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
 import { Appearance } from '../themes.tsx'
-import { Advanced, Section, SettingRow } from './rows.tsx'
+import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
 function Display() {
@@ -188,9 +188,7 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
       <Display />
       <SidebarNavigation />
       <Icons extensions={extensions} />
-      <Advanced page="appearance">
-        <ShownPaths />
-      </Advanced>
+      <ShownPaths />
     </>
   )
 }

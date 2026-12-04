@@ -170,6 +170,13 @@ test('Enter goes to the first match, and Esc clears the search before it closes 
   expect(dialog().textContent).toContain('No settings match.')
 })
 
+test('Appearance has no Advanced part: File paths is a plain section like the rest', () => {
+  render('appearance')
+  expect(advanced()).toBeNull()
+  expect(document.getElementById('setting-paths-header')).not.toBeNull()
+  expect(settingsIndex(props).filter((e) => e.page === 'appearance' && e.advanced)).toEqual([])
+})
+
 test('Advanced is closed at first and remembers being opened, per page', () => {
   render('general')
   expect(advanced()!.open).toBe(false)
