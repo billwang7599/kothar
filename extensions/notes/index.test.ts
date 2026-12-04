@@ -942,7 +942,7 @@ const viewsIn = (view: ExtensionView): ExtensionView[] => {
   return [view, ...kids.flatMap(viewsIn)]
 }
 
-it('keeps the popup quiet: New note and Today and a ⋯ menu for the rest, a note headed by its name and a ⋯ menu', async () => {
+it('keeps the popup quiet: New note and Today and Actions for the rest, a note headed by its name and a ⋯ menu', async () => {
   const { create, tool, panel } = await start()
   const app = create('App')
   await tool(app, 'write_note', { name: 'Deploys', description: 'How we ship', body: 'Ship on Fridays #ops' })
@@ -952,9 +952,10 @@ it('keeps the popup quiet: New note and Today and a ⋯ menu for the rest, a not
   const buttons = sideViews.filter((v) => v.type === 'button').map((v) => v.type === 'button' && v.label)
   expect(buttons).toEqual(['New note', 'Today'])
   expect(sideViews.filter((v) => v.type === 'segmented')).toHaveLength(1)
-  const menus = sideViews.filter((v) => v.type === 'menu')
+  expect(sideViews.filter((v) => v.type === 'menu')).toHaveLength(0)
+  const menus = sideViews.filter((v) => v.type === 'actions')
   expect(menus).toHaveLength(1)
-  const labels = menus[0]!.type === 'menu' ? menus[0]!.items.map((i) => ('label' in i ? i.label : '—')) : []
+  const labels = menus[0]!.type === 'actions' ? menus[0]!.items.map((i) => ('label' in i ? i.label : '—')) : []
   expect(labels).toEqual(['New global note', '—', 'Import folder…', 'Import from path…', 'Show folder'])
   // The order is the sort control's, beside the search box, as in every library popup.
   const sort = sideViews.find((v) => v.type === 'sort')

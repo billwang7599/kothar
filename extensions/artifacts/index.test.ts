@@ -205,9 +205,9 @@ it('an artifact\'s header says each thing once: its whole title, no kind pill, a
   // One version: no pager, nothing in mono.
   expect(button(view, '‹')).toBeUndefined()
   expect(texts(view).some((t) => /^v\d+ of \d+$/.test(t))).toBe(false)
-  // ⋯ sits in the row with Copy and Download, after them.
+  // Actions sits in the row with Copy and Download, after them.
   const row = nodes(view).find((n) => n.type === 'row' && n.children.some((c) => c.type === 'download'))
-  expect(row?.type === 'row' && row.children.map((c) => c.type)).toEqual(['copy', 'download', 'menu'])
+  expect(row?.type === 'row' && row.children.map((c) => c.type)).toEqual(['copy', 'download', 'actions'])
 
   await tool(app, 'update_artifact', { artifact: title, content: '# Report\n\nMore.' })
   view = await panel(app)

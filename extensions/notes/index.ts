@@ -91,7 +91,7 @@ const LOOKING = ['search', 'tag', 'tags', 'sort-folders', 'sort-notes', 'rows', 
 export const MAX_LISTED = 200
 // A note with this many headings gets an outline to jump by.
 const OUTLINE_MIN_HEADINGS = 3
-// How many templates the ⋯ menu lists.
+// How many templates the list's Actions offer.
 const MAX_TEMPLATES = 10
 // The template a daily note starts from, when there's one with this name.
 const DAILY_TEMPLATE = 'daily'
@@ -466,10 +466,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const templates = templatesIn(atAll ? notesFor(host, work.as) : reach)
     const scopeFor: NoteScope = spaceNotes ? 'space' : 'global'
     const into = spaceNotes ? (work.as === chat.id ? 'this space' : work.name) : 'global notes'
-    // The list's rarer actions, out of sight until asked for.
+    // The list's rarer actions, in its Actions list (⌘K) until asked for.
     const more: ExtensionView = {
-      type: 'menu',
-      label: 'More note actions',
+      type: 'actions',
+      label: 'Note actions',
       items: [
         ...(spaceNotes ? [{ label: 'New global note', action: { name: 'new', value: 'global' }, hint: 'A note for every space' }, { type: 'divider' as const }] : []),
         ...templates.slice(0, MAX_TEMPLATES).map((t) => ({
@@ -505,7 +505,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                   label: 'New note',
                   variant: offerNew ? 'normal' : 'primary',
                   action: { name: 'new', value: scopeFor },
-                  ...(spaceNotes ? { hint: `In ${into}. A global note, for every space, is in ⋯` } : { hint: 'In global notes, for every space' }),
+                  ...(spaceNotes ? { hint: `In ${into}. A global note, for every space, is in Actions` } : { hint: 'In global notes, for every space' }),
                 },
                 { type: 'button', label: 'Today', variant: 'ghost', action: { name: 'today' }, hint: `Today’s note, in ${DAILY_DIR}/ in ${into}` },
               ],
@@ -598,7 +598,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     }
   }
 
-  // Import from a typed path (the ⋯ menu's Import from path…); the menu's Import folder… uses the system's picker,
+  // Import from a typed path (Actions → Import from path…); the menu's Import folder… uses the system's picker,
   // which only the desktop app has.
   const importForm = (state: PopupState, into: string): ExtensionView[] =>
     state.importing
@@ -636,7 +636,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       return {
         type: 'empty',
         title: work.place === 'global' ? 'No global notes yet' : 'No notes here yet',
-        text: 'Write one, or import a folder of Markdown notes from ⋯.',
+        text: 'Write one, or import a folder of Markdown notes from Actions.',
         action: { type: 'button', label: 'New note', action: { name: 'new', value: work.spaceNotes ? 'space' : 'global' } },
       }
     }

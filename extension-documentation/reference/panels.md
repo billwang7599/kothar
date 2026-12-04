@@ -229,7 +229,7 @@ import type { ExtensionView } from '@kothar/extension-api'
 const noNotes: ExtensionView = {
   type: 'empty',
   title: 'No notes here yet',
-  text: 'Write one, or import a folder of Markdown notes from ⋯.',
+  text: 'Write one, or import a folder of Markdown notes from Actions.',
   action: { type: 'button', label: 'New note', action: { name: 'new' } },
 }
 ```
