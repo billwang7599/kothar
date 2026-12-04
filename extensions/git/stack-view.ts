@@ -2,7 +2,10 @@
 // stack is one card however many branches it holds; lone branches get a card each, the fourth on fold into "Other
 // branches"; branches never pushed and branches already in main get one quiet card each. Built from git alone, so
 // it works offline; GitHub's pull requests only add to it (gh extras).
-import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
+import { basename } from 'node:path'
+import type { ExtensionAction, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
+import type { BranchReads } from './branch-reads.ts'
+import type { FileChange } from './numstat.ts'
 import type { Branch, RepoStacks } from './stacks.ts'
 
 // Lone branches shown as cards of their own; past this many, the older ones share the "Other branches" card.
@@ -119,4 +122,150 @@ export function branchesView(stacks: RepoStacks, options: CardOptions & { repo?:
   const heading: ExtensionView = { type: 'heading', text: options.repo ? `Branches in ${options.repo}` : 'Branches' }
   const cardOptions = { ...options, ...(stacks.baseName && { baseName: stacks.baseName }) }
   return [heading, ...groups.map((g) => groupCard(g, cardOptions))]
+}
+
+// The pop-out a card opens: the group's branches on the left, top first, and the chosen branch on the right.
+export const STACKS = 'changes-stack'
+// A side list of more branches than this shows the top three and the bottom one; the rest fold into one row.
+export const FOLD_OVER = 6
+const TOP_SHOWN = 3
+
+// The side list's heading: what the group is and how many branches it holds.
+export function sideHeading(group: BranchGroup, title?: (b: Branch) => string): string {
+  const n = plural(group.branches.length, 'branch')
+  if (group.kind === 'stack') return `Stack · ${n}`
+  if (group.kind === 'single') return groupTitle(group, title)
+  return `${groupTitle(group)} · ${group.branches.length}`
+}
+
+export type RowOptions = {
+  title?: (b: Branch) => string
+  // Marks a row carries besides where it stands, such as a pull request's number and checks.
+  badges?: (b: Branch) => NonNullable<ExtensionListItem['badges']>
+}
+
+// A branch's row: its words as the label (whole, wrapping), its name quieter under it, and marks for where it stands.
+// How much it adds is in the pane beside, so a row is two lines, not three.
+export function branchRow(b: Branch, chosen: boolean, options: RowOptions = {}): ExtensionListItem {
+  const badges: NonNullable<ExtensionListItem['badges']> = [
+    ...(b.here ? [HERE_BADGE] : []),
+    ...(unpushed(b) ? [{ text: 'not pushed', tone: 'muted' as const, hint: 'Only on this Mac, or with commits origin hasn’t got' }] : []),
+    ...(options.badges?.(b) ?? []),
+  ]
+  return {
+    key: b.name,
+    label: options.title?.(b) ?? (b.subject || b.name),
+    wrap: true,
+    description: b.name,
+    ...(badges.length && { badges }),
+    selected: chosen,
+    action: { name: 'stack-branch', value: b.name },
+    hint: `${b.name}\nClick to see its commits, files and diff`,
+  }
+}
+
+// The side list. A long run folds its middle into one row, unless the user opened it or the chosen branch is there.
+export function branchSide(group: BranchGroup, chosen: string | undefined, opened: boolean, options: RowOptions = {}): ExtensionView {
+  const { branches } = group
+  const at = branches.findIndex((b) => b.name === chosen)
+  const folds = !opened && branches.length > FOLD_OVER && (at < TOP_SHOWN || at === branches.length - 1)
+  const row = (b: Branch) => branchRow(b, b.name === chosen, options)
+  const hidden = branches.length - TOP_SHOWN - 1
+  const items = folds
+    ? [
+        ...branches.slice(0, TOP_SHOWN).map(row),
+        { key: 'more', label: `${plural(hidden, 'more branch')}`, action: { name: 'stack-more' }, hint: 'Show every branch of the stack' },
+        row(branches.at(-1)!),
+      ]
+    : branches.map(row)
+  return {
+    type: 'stack',
+    gap: 'normal',
+    children: [
+      { type: 'heading', text: sideHeading(group, options.title), hint: groupHint(group) },
+      { type: 'list', label: 'Branches', items },
+    ],
+  }
+}
+
+// Where a branch stands, in one plain line: how much it adds and on what, and against origin.
+export function standsText(b: Branch, stacks: Pick<RepoStacks, 'baseName'>): string {
+  const on = b.parent ?? stacks.baseName ?? 'main'
+  const words: string[] = [b.merged ? `Already in ${stacks.baseName ?? 'main'}` : `${plural(b.adds, 'commit')} on ${on}`]
+  if (!b.local) words.push('not on this Mac yet')
+  else if (!b.pushed) words.push('not pushed')
+  else {
+    if (b.ahead) words.push(`${plural(b.ahead, 'commit')} not pushed`)
+    if (b.behind) words.push(`${plural(b.behind, 'commit')} on origin not here yet`)
+    if (!b.ahead && !b.behind) words.push('pushed, same as origin')
+  }
+  if (b.here) words.push('checked out here')
+  else if (b.worktree) words.push(`open in ${basename(b.worktree)}`)
+  return words.join(' · ')
+}
+
+const countsOf = (f: FileChange) => (f.binary ? 'binary' : `+${f.added ?? 0} −${f.removed ?? 0}`)
+
+export type BranchMainOptions = {
+  title?: string
+  // The file open, and its diff (or why it couldn't be read).
+  file?: string
+  diff?: string | { error: string }
+  // Views under the title, such as Try it and the ⋯ menu.
+  actions?: ExtensionView[]
+  // Lines about the branch from GitHub, such as its pull request.
+  extras?: ExtensionView[]
+}
+
+// The chosen branch: its words, where it stands, its name to copy, then its commits, its files and the open file's
+// diff. reads: undefined while they're read, or why they couldn't be.
+export function branchMain(b: Branch, stacks: Pick<RepoStacks, 'baseName'>, reads: BranchReads | { error: string }, options: BranchMainOptions = {}): ExtensionView {
+  const head: ExtensionView[] = [
+    { type: 'heading', text: options.title ?? (b.subject || b.name) },
+    { type: 'text', text: standsText(b, stacks), tone: 'muted', small: true },
+    { type: 'text', text: b.name, mono: true, small: true, copy: true, hint: 'The branch’s name' },
+    ...(options.extras ?? []),
+    ...(options.actions?.length ? [{ type: 'row' as const, children: options.actions }] : []),
+  ]
+  if ('error' in reads) return { type: 'stack', gap: 'normal', children: [...head, { type: 'text', text: `Couldn’t read the branch: ${reads.error}`, tone: 'error', small: true }] }
+  const commits: ExtensionView[] = reads.commits.length
+    ? [
+        { type: 'heading', text: 'Commits' },
+        {
+          type: 'list',
+          label: 'Commits',
+          items: reads.commits.map((c) => ({ key: c.sha, label: c.subject || c.sha, wrap: true, detail: c.sha, hint: `Commit ${c.sha}` })),
+        },
+        ...(reads.more ? [{ type: 'text' as const, text: `and ${plural(reads.more, 'more commit')}`, tone: 'muted' as const, small: true }] : []),
+      ]
+    : []
+  const files: ExtensionView[] = reads.files.length
+    ? [
+        { type: 'heading', text: 'Files' },
+        {
+          type: 'list',
+          label: 'Files',
+          items: reads.files.map((f) => ({
+            key: f.path,
+            label: f.from ? `${f.from} → ${f.path}` : f.path,
+            path: true,
+            detail: countsOf(f),
+            selected: f.path === options.file,
+            action: { name: 'stack-file', value: f.path },
+            hint: 'Show its diff',
+          })),
+        },
+      ]
+    : []
+  const diff = options.diff
+  const shown: ExtensionView[] =
+    diff === undefined
+      ? []
+      : typeof diff === 'object'
+        ? [{ type: 'text', text: `Couldn’t read the diff: ${diff.error}`, tone: 'error', small: true }]
+        : diff.trim()
+          ? [{ type: 'diff', key: `${b.name}\n${b.tip}\n${options.file}`, text: diff, maxLines: 800 }]
+          : [{ type: 'empty', text: 'No diff' }]
+  const nothing: ExtensionView[] = !reads.commits.length && !reads.files.length ? [{ type: 'empty', text: b.merged ? 'Its work is already in the main branch.' : 'It adds nothing yet.' }] : []
+  return { type: 'stack', gap: 'normal', children: [...head, ...commits, ...files, ...shown, ...nothing] }
 }
