@@ -1,14 +1,14 @@
 // The stack pop-out's review of one branch, as a pull request page has it but read from local git alone, so it works
 // offline: Overview (its summary, where it stands, its size and its files), Files changed (every file's diff in one
 // scroll, each with a Read tick, folding once ticked) and Commits (each commit's own diff). With gh, a pull request's
-// number and checks only add to it.
+// number and checks only add to it. A stack, opened with no branch picked, gets an overview of every branch.
 import { createHash } from 'node:crypto'
 import type { ExtensionListItem, ExtensionStorage, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { splitDiff, type BranchDiffs, type BranchReads } from './branch-reads.ts'
 import type { BranchPr } from './gh-extras.ts'
 import { generatedKind } from './less-noise.ts'
 import type { FileChange } from './numstat.ts'
-import { unpushed } from './stack-view.ts'
+import { HERE_BADGE, unpushed, type BranchGroup } from './stack-view.ts'
 import type { Branch } from './stacks.ts'
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : /(s|sh|ch|x)$/.test(one) ? 'es' : 's'}`
@@ -260,4 +260,49 @@ export function commitsView(reads: BranchReads, picked: string | undefined, diff
     ...(reads.more ? [{ type: 'text' as const, text: `and ${plural(reads.more, 'more commit')}`, tone: 'muted' as const, small: true }] : []),
     ...shown,
   ]
+}
+
+// The stack's overview, read for at most this many branches from the top; the rest are listed by name.
+export const STACK_READ_MAX = 40
+export const WHOLE_STACK = 'stack-overview'
+
+export type StackRow = { branch: Branch; reads?: BranchReads; status?: BranchStatus }
+
+// Every branch of a stack, top first, each with its size and what it needs: a stack read like one review.
+export function stackOverview(group: BranchGroup, rows: StackRow[], options: { title: (b: Branch) => string; pr: (b: Branch) => BranchPr | undefined; baseName?: string }): ExtensionView {
+  const n = group.branches.length
+  // How the branches stand, most first: "3 ready · 1 not pushed".
+  const counts = new Map<string, number>()
+  for (const r of rows) if (r.status) counts.set(r.status.text, (counts.get(r.status.text) ?? 0) + 1)
+  const tally = [...counts].sort((a, b) => b[1] - a[1]).map(([text, count]) => `${count} ${text.charAt(0).toLowerCase()}${text.slice(1)}`)
+  const line = [`Builds on ${options.baseName ?? 'main'}, bottom first`, ...tally].join(' · ')
+  const items = rows.map(({ branch: b, reads, status }, i): ExtensionListItem => {
+    const pr = options.pr(b)
+    return {
+      key: b.name,
+      label: options.title(b),
+      wrap: true,
+      description: [`${n - i} of ${n}`, ...(reads ? [sizeText(reads)] : [b.name])].join(' · '),
+      badges: [
+        ...(status ? [{ text: status.text, tone: status.tone, ...(status.hint && { hint: status.hint }) }] : []),
+        ...(b.here ? [HERE_BADGE] : []),
+        ...(pr ? [{ text: `#${pr.number}`, tone: 'faint' as const }] : []),
+      ],
+      action: { name: 'stack-branch', value: b.name },
+    }
+  })
+  return {
+    type: 'stack',
+    gap: 'normal',
+    children: [
+      { type: 'heading', text: 'Whole stack' },
+      { type: 'text', text: line, tone: 'muted', small: true },
+      { type: 'list', label: 'Branches of the stack', items },
+    ],
+  }
+}
+
+// The stack's own row at the top of the side list, chosen when no branch is.
+export function wholeStackRow(group: BranchGroup, chosen: boolean): ExtensionListItem {
+  return { key: WHOLE_STACK, label: 'Whole stack', description: plural(group.branches.length, 'branch'), selected: chosen, action: { name: WHOLE_STACK } }
 }

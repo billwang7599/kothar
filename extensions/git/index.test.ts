@@ -772,7 +772,7 @@ describe('branches as stacks in the tab', () => {
 })
 
 describe('the stack pop-out', () => {
-  it('opens a stack from its card: the branches top first, the long middle folded, and a branch’s Overview', async () => {
+  it('opens a stack from its card on the whole stack: every branch top first with its size and status, the long middle folded in the side list', async () => {
     const dir = makeStackRepo(tempDir(), { stack: 9, checkout: 'ux/stack-5' })
     const t = await start()
     const id = t.create('Repo', [dir])
@@ -782,23 +782,30 @@ describe('the stack pop-out', () => {
     expect(card.badges).toEqual([expect.objectContaining({ text: 'you’re here' })])
     await t.panel(id, { action: card.action! })
     const popped = (await t.panel(id, undefined, STACKS)) as Extract<ExtensionView, { type: 'split' }>
-    // The branch checked out here is chosen first; it's in the middle, so nothing folds.
     expect(textOf(popped.side)[0]).toBe('Stack · 9 branches')
-    const rows = () => viewsIn(popped.side).flatMap((v) => (v.type === 'list' ? v.items : []))
-    expect(rows()).toHaveLength(9)
-    expect(rows().find((r) => r.selected)).toMatchObject({ label: 'Stack step 5: change part 5', description: 'ux/stack-5' })
-    // Its Overview: status and size under the title, where it stands, and its files.
-    expect(textOf(popped.main)).toEqual(
+    const rows = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'list' ? v.items : []))
+    // Whole stack leads and is chosen; the side folds its middle, as no branch is picked.
+    expect(rows(popped.side).map((r) => r.label)).toEqual(['Whole stack', 'Stack step 9: change part 9', 'Stack step 8: change part 8', 'Stack step 7: change part 7', '5 more branches', 'Stack step 1: change part 1'])
+    expect(rows(popped.side)[0]!.selected).toBe(true)
+    expect(popped.open).toBe(false)
+    // The whole stack, top first: each branch's place, size and status, and where the space's folder is.
+    const overview = rows(popped.main)
+    expect(overview).toHaveLength(9)
+    expect(overview[0]).toMatchObject({ label: 'Stack step 9: change part 9', description: '9 of 9 · 1 file · +1 −0 · 1 commit', badges: [{ text: 'Ready', tone: 'success' }] })
+    expect(overview[4]!.badges!.map((b) => b.text)).toEqual(['Ready', 'you’re here'])
+    expect(textOf(popped.main)).toEqual(expect.arrayContaining(['Builds on main, bottom first · 9 ready']))
+    // A row opens its branch: its Overview, with where it stands and its files.
+    const five = (await t.panel(id, { action: overview[4]!.action! }, STACKS)) as Extract<ExtensionView, { type: 'split' }>
+    expect(five.open).toBe(true)
+    expect(rows(five.side).find((r) => r.selected)).toMatchObject({ label: 'Stack step 5: change part 5', description: 'ux/stack-5' })
+    expect(textOf(five.main)).toEqual(
       expect.arrayContaining(['Stack step 5: change part 5', 'Ready', '1 file · +1 −0 · 1 commit', 'ux/stack-5', '1 commit on ux/stack-4 · pushed, same as origin · checked out here', 'Files changed', '0 of 1 read', 'stack/part-5.txt']),
     )
-    expect(viewsIn(popped.main)).toContainEqual(expect.objectContaining({ type: 'segmented', value: 'overview', options: [expect.objectContaining({ label: 'Overview' }), expect.objectContaining({ label: 'Files 1' }), expect.objectContaining({ label: 'Commits 1' })] }))
-    // The top branch: the middle folds into one row, which opens it.
-    const top = (await t.panel(id, { action: { name: 'stack-branch', value: 'ux/stack-9' } }, STACKS)) as Extract<ExtensionView, { type: 'split' }>
-    const folded = viewsIn(top.side).flatMap((v) => (v.type === 'list' ? v.items : []))
-    expect(folded.map((r) => r.label)).toEqual(['Stack step 9: change part 9', 'Stack step 8: change part 8', 'Stack step 7: change part 7', '5 more branches', 'Stack step 1: change part 1'])
-    expect(top.open).toBe(true)
-    const all = (await t.panel(id, { action: folded[3]!.action! }, STACKS)) as Extract<ExtensionView, { type: 'split' }>
-    expect(viewsIn(all.side).flatMap((v) => (v.type === 'list' ? v.items : []))).toHaveLength(9)
+    expect(viewsIn(five.main)).toContainEqual(expect.objectContaining({ type: 'segmented', value: 'overview', options: [expect.objectContaining({ label: 'Overview' }), expect.objectContaining({ label: 'Files 1' }), expect.objectContaining({ label: 'Commits 1' })] }))
+    // Whole stack again, then the folded middle opens.
+    await t.panel(id, { action: rows(five.side)[0]!.action! }, STACKS)
+    const top = (await t.panel(id, { action: { name: 'stack-more' } }, STACKS)) as Extract<ExtensionView, { type: 'split' }>
+    expect(rows(top.side)).toHaveLength(10)
   })
 
   it('reviews a branch: a summary from its commits, its files’ diffs in one scroll with read ticks and Collapse all, and each commit’s own diff', async () => {
@@ -920,11 +927,18 @@ describe('the stack pop-out', () => {
     await t.panel(id, { action: card.action! })
     const popped = (await t.panel(id, undefined, STACKS)) as Extract<ExtensionView, { type: 'split' }>
     const rows = viewsIn(popped.side).flatMap((v) => (v.type === 'list' ? v.items : []))
-    expect(rows.map((r) => [r.label, r.badges?.map((b) => b.text)])).toEqual([
+    expect(rows.slice(1).map((r) => [r.label, r.badges?.map((b) => b.text)])).toEqual([
       ['Cart: refunds', ['#42']],
       ['Cart: totals', ['#41']],
     ])
-    expect(viewsIn(popped.main)).toContainEqual({ type: 'link', text: 'Pull request #42 · checks failing', url: 'https://x/42' })
+    // The whole stack says which needs a look; the branch has its pull request's line.
+    expect(viewsIn(popped.main).flatMap((v) => (v.type === 'list' ? v.items : [])).map((r) => r.badges?.map((b) => b.text))).toEqual([
+      ['Checks failing', '#42'],
+      ['Ready', '#41'],
+    ])
+    const branch = await t.panel(id, { action: rows[1]!.action! }, STACKS)
+    expect(viewsIn(branch)).toContainEqual({ type: 'link', text: 'Pull request #42 · checks failing', url: 'https://x/42' })
+    expect(viewsIn(branch)).toContainEqual({ type: 'badge', text: 'Checks failing', tone: 'error' })
     expect(t.ghCalls.filter((c) => c[1] === 'list')).toHaveLength(1)
   })
 

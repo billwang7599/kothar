@@ -140,6 +140,8 @@ export type RowOptions = {
   title?: (b: Branch) => string
   // Marks a row carries besides where it stands, such as a pull request's number and checks.
   badges?: (b: Branch) => NonNullable<ExtensionListItem['badges']>
+  // A row above the branches, such as a stack's Whole stack.
+  lead?: ExtensionListItem
 }
 
 // A branch's row: its words as the label (whole, wrapping), its name quieter under it, and marks for where it stands.
@@ -176,6 +178,7 @@ export function branchSide(group: BranchGroup, chosen: string | undefined, opene
         row(branches.at(-1)!),
       ]
     : branches.map(row)
+  if (options.lead) items.unshift(options.lead)
   return {
     type: 'stack',
     gap: 'normal',

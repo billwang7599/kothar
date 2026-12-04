@@ -42,10 +42,15 @@ import {
   overviewView,
   REVIEW_TABS,
   saveBranchViewed,
+  STACK_READ_MAX,
+  stackOverview,
   statusRow,
   tabsView,
   viewedFiles,
+  WHOLE_STACK,
+  wholeStackRow,
   type ReviewTab,
+  type StackRow,
 } from './branch-review.ts'
 import { createPrLists, needALook, prBadge, prLine, type BranchPr } from './gh-extras.ts'
 import { branchesView, branchSide, groupsOf, STACKS, standsText, type BranchGroup } from './stack-view.ts'
@@ -801,13 +806,16 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return parts.flat()
   }
 
-  // Per chat, the stack its pop-out shows: the repo it was read from, the card's group, the branch picked, whether the user opened the folded middle of a long run, and the branch's review: its tab,
+  // Per chat, the stack its pop-out shows: the repo it was read from, the card's group, the branch picked (none: a
+  // stack's Whole stack), whether the user opened the folded middle of a long run, and the branch's review: its tab,
   // the commit picked in Commits, the user's folds in Files and the file to scroll to there.
   type StackOpen = {
     repo: string
     group: string
     branch?: string
     opened?: boolean
+    // The user picked Whole stack: a narrow pop-out shows it, as it shows a picked branch.
+    whole?: boolean
     tab?: ReviewTab
     commit?: string
     folds?: Map<string, boolean>
@@ -849,6 +857,23 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return branchStatus(branch, { ...(clash !== undefined && { clash }), ...(pr && { pr }), below: branch.parent ?? stacks.baseName, ...(stacks.baseName && { baseName: stacks.baseName }) })
   }
 
+  // The stack's overview: each branch's size and status, read a few at a time, for the top STACK_READ_MAX.
+  const stackRows = async (host: ExtensionHost, repo: string, stacks: RepoStacks, group: BranchGroup, prs: Map<string, BranchPr> | undefined): Promise<StackRow[]> => {
+    const rows: StackRow[] = group.branches.map((branch) => ({ branch }))
+    const todo = rows.slice(0, STACK_READ_MAX)
+    let next = 0
+    const worker = async () => {
+      while (next < todo.length) {
+        const row = todo[next++]!
+        const reads = await readsOf(repo, stacks, row.branch, host.run)
+        if (!('error' in reads)) row.reads = reads
+        row.status = await statusOf(host.run, repo, stacks, row.branch, prs)
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker))
+    return rows
+  }
+
   const stackPanel = async (host: ExtensionHost, chat: ChatDetail): Promise<ExtensionView> => {
     const open = stackOpen.get(chat.id)
     const gone: ExtensionView = { type: 'empty', title: 'Nothing to show', text: 'Open a stack from the Git tab to see its branches here.' }
@@ -864,16 +889,25 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     open.group = group.key
     const prs = prsFor(host, chat.id, open.repo)
     const title = titleWith(prs)
-    const branch = group.branches.find((b) => b.name === open.branch) ?? group.branches.find((b) => b.here) ?? group.branches[0]!
-    const side = branchSide(group, branch.name, !!open.opened, {
+    const chosen = group.branches.find((b) => b.name === open.branch)
+    // A stack opens on its Whole stack until the user picks a branch; anything else on its branch here, or its newest.
+    const whole = group.kind === 'stack' && !chosen
+    const branch = chosen ?? group.branches.find((b) => b.here) ?? group.branches[0]!
+    const side = branchSide(group, whole ? undefined : branch.name, !!open.opened, {
       title,
       badges: (b) => {
         const pr = prs?.get(b.name)
         return pr ? [prBadge(pr)] : []
       },
+      ...(group.kind === 'stack' && { lead: wholeStackRow(group, whole) }),
     })
+    if (whole) {
+      const rows = await stackRows(host, open.repo, stacks, group, prs)
+      const main = stackOverview(group, rows, { title, pr: (b) => prs?.get(b.name), ...(stacks.baseName && { baseName: stacks.baseName }) })
+      return { type: 'split', open: !!open.whole, side, main }
+    }
     // The user picked a branch: a narrow pop-out shows it, with Back to the list. Else the list comes first.
-    const picked = branch.name === open.branch
+    const picked = !!chosen
     const below = belowOf(stacks, branch)
     const tab = open.tab ?? 'overview'
     const reads = await readsOf(open.repo, stacks, branch, host.run)
@@ -934,6 +968,9 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     }
     if (action.name === 'stack-branch' && typeof value === 'string') {
       stackOpen.set(chat.id, { repo: open.repo, group: open.group, branch: value, ...(open.opened && { opened: true }), ...(open.tab && { tab: open.tab }) })
+      redraw()
+    } else if (action.name === WHOLE_STACK) {
+      stackOpen.set(chat.id, { repo: open.repo, group: open.group, whole: true, ...(open.opened && { opened: true }), ...(open.tab && { tab: open.tab }) })
       redraw()
     } else if (action.name === 'stack-more') {
       open.opened = true
