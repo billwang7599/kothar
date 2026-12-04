@@ -38,3 +38,29 @@ export function pageOf(entries: readonly ChatEntry[], before = entries.length, t
   const from = pageStart(entries, end, to)
   return { from, entries: entries.slice(from, end) }
 }
+
+// The page that starts at entry `after` (moved back to the start of its turn, unless that's more than a page back),
+// for a view that scrolled down past what it holds: about a page's worth of entries, then on to just before the next
+// turn's start, unless that's more than another page's worth on. A page ends with the log.
+export function pageAfter(entries: readonly ChatEntry[], after: number) {
+  const total = entries.length
+  let start = Math.max(0, Math.min(after, total))
+  let back = start
+  while (back > 0 && back < total && !startsTurn(entries[back]!) && back > start - PAGE_ENTRIES) back--
+  if (back === 0 || (back < total && startsTurn(entries[back]!))) start = back
+  // Messages a queue logged together at a turn's start stay on one page.
+  const together = (i: number) => i > 0 && i < total && startsTurn(entries[i]!) && startsTurn(entries[i - 1]!) && entries[i - 1]!.at === entries[i]!.at
+  while (together(start)) start--
+  let end = start
+  let chars = 0
+  while (end < total && end < start + PAGE_ENTRIES && chars < PAGE_CHARS) chars += JSON.stringify(entries[end++]).length
+  const limit = { entries: end + PAGE_ENTRIES, chars: chars + PAGE_CHARS }
+  let snapped = end
+  while (snapped < total && !startsTurn(entries[snapped]!) && snapped < limit.entries && chars < limit.chars)
+    chars += JSON.stringify(entries[snapped++]).length
+  if (snapped === total || startsTurn(entries[snapped]!)) {
+    while (snapped > end && together(snapped)) snapped--
+    if (!together(snapped)) end = snapped
+  }
+  return { from: start, entries: entries.slice(start, end) }
+}
