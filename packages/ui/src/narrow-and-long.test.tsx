@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // Narrow widths and long text: edge fades and Wrap lines on wide blocks, twin folder names, the pill row, Copy changes
 // back's pinned buttons, and the header name's Hint.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -95,6 +97,39 @@ test('Wrap lines shows while a code line overflows, and toggles wrapping with a 
   size(pre, { scrollWidth: 300, clientWidth: 300 })
   act(() => wrap()!.click())
   expect(pre.hasAttribute('data-wrap')).toBe(false)
+})
+
+test('selecting text in a code block marks it, so its corner buttons fade, and clearing or moving the selection brings them back', () => {
+  render(<Markdown className="assistant" text={'Before\n\n```\n' + 'x'.repeat(400) + '\n```\n\nAfter'} />)
+  const block = host.querySelector<HTMLElement>('.code-block')!
+  size(host.querySelector('pre')!, { scrollWidth: 2000, clientWidth: 300 })
+  expect(host.querySelector('button[aria-label="Wrap lines"]')).not.toBeNull()
+  const select = (node: Node | null) => {
+    const selection = document.getSelection()!
+    selection.removeAllRanges()
+    if (node) selection.selectAllChildren(node)
+    act(() => void document.dispatchEvent(new Event('selectionchange')))
+  }
+  select(host.querySelector('pre code')!)
+  expect(block.hasAttribute('data-selecting')).toBe(true)
+  // Moving the selection to text outside the block brings its buttons back.
+  select(host.querySelector('p')!)
+  expect(block.hasAttribute('data-selecting')).toBe(false)
+  select(host.querySelector('pre code')!)
+  select(null)
+  expect(block.hasAttribute('data-selecting')).toBe(false)
+})
+
+test('the corner buttons fade while selecting, unless focused from the keyboard, and Wrap lines shows only on hover even when on', () => {
+  const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
+  expect(css).toMatch(/\.code-block\[data-selecting\] > button:not\(:focus-visible\) \{\s*opacity: 0 !important;\s*pointer-events: none;/)
+  render(<Markdown className="assistant" text={'```\n' + 'x'.repeat(400) + '\n```'} />)
+  size(host.querySelector('pre')!, { scrollWidth: 2000, clientWidth: 300 })
+  const wrap = () => host.querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')!
+  act(() => wrap().click())
+  expect(wrap().getAttribute('aria-pressed')).toBe('true')
+  expect(wrap().className).toContain('opacity-0')
+  expect(wrap().className).toContain('focus-visible:opacity-100')
 })
 
 test('twin base names get their parents, and unique ones stay as they are', () => {
