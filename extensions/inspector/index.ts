@@ -4,7 +4,6 @@
 // with the chat), capped at the last turns and with each distinct text stored once.
 import { createHash } from 'node:crypto'
 import type {
-  ActivityEvent,
   ChatDetail,
   Extension,
   ExtensionHost,
@@ -308,7 +307,7 @@ export function createInspectorExtension(): Extension {
   const keepOf = (values: Record<string, unknown>) => (typeof values.keep === 'number' ? values.keep : DEFAULT_KEEP)
   // Activity: each chat's tab filters (its scope and kind); the chats whose Activity tab drew since the last event, so
   // only those draw again (a closed tab doesn't draw, so it drops out); events added per store since its compaction.
-  const filters = new Map<string, { scope: Scope; kind: ActivityEvent['kind'] | 'all' }>()
+  const filters = new Map<string, { scope: Scope; kind: string }>()
   const watching = new Set<string>()
   const added = new Map<string, number>()
   let redraw: ReturnType<typeof setTimeout> | undefined
@@ -449,7 +448,7 @@ export function createInspectorExtension(): Extension {
             filters.set(chat.id, { scope: action.value, kind: 'all' })
           }
           if (action.name === 'kind' && typeof action.value === 'string') {
-            filters.set(chat.id, { ...current, kind: action.value as ActivityEvent['kind'] | 'all' })
+            filters.set(chat.id, { ...current, kind: action.value })
           }
         },
       },

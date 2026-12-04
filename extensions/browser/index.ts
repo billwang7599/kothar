@@ -76,7 +76,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   // Listed in the chat's Activity (the Inspector); a host without activity (a test's) skips it.
   const activityOf = (chatId: string, title: string, detail?: string) => {
     try {
-      if (typeof host?.activity === 'function') host.activity({ kind: 'browser', chatId, title, ...(detail && { detail }) })
+      if (typeof host?.activity === 'function') host.activity({ kind: 'other', label: 'Browser', chatId, title, ...(detail && { detail }) })
     } catch {
       // The chat is gone: nothing to list it under.
     }

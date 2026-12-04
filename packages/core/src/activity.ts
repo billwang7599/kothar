@@ -66,13 +66,16 @@ export function openActivity<C extends ActivityChat>(deps: ActivityDeps<C>) {
 
 export type Activity = ReturnType<typeof openActivity>
 
-const KINDS = new Set<ActivityEvent['kind']>(['model', 'permission', 'turn', 'worker', 'tool', 'retry', 'account', 'browser', 'other'])
+const KINDS = new Set<ActivityEvent['kind']>(['model', 'permission', 'turn', 'worker', 'tool', 'retry', 'account', 'other'])
+export const ACTIVITY_LABEL_CHARS = 40
 
-// An extension's own event (host.activity), checked: a known kind and a title.
+// An extension's own event (host.activity), checked: a known kind, a title, and a label, if any, trimmed and cut short.
 export function checkedActivity(input: ActivityInput): ActivityInput {
   if (typeof input !== 'object' || input === null) throw new Error('An activity is an object')
   if (!KINDS.has(input.kind)) throw new Error(`Unknown activity kind "${String(input.kind)}"`)
   if (typeof input.title !== 'string' || !input.title.trim()) throw new Error('An activity needs a title')
   if (input.sections !== undefined && !Array.isArray(input.sections)) throw new Error('An activity’s sections are a list')
-  return input
+  if (input.label === undefined) return input
+  if (typeof input.label !== 'string' || !input.label.trim()) throw new Error('An activity’s label is text')
+  return { ...input, label: input.label.trim().slice(0, ACTIVITY_LABEL_CHARS) }
 }

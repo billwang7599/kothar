@@ -267,7 +267,7 @@ call that ends after its subagent was discarded) is dropped, never delivered, as
 | `tool` | An extension called a tool (`host.callTool`): the input and the result or error | `host.callTool` |
 | `retry` | A turn carried on (`host.continue`, with what was sent) or run again (`host.retry`) | `host.continue`, `host.retry` |
 | `account` | An account switch, not tied to a chat | `host.useAccount` |
-| `browser`, `other` | What an extension reports itself | `host.activity` |
+| `other` | What an extension reports itself, with its own `label` if it gave one (such as `Browser`) | `host.activity` |
 
 `by` is who did it: `{ name: 'Kothar' }`, or the extension's `id` and `name`. `turn` is the id of the chat's turn
 running then, if any (as in `SentTurn`). Long texts are cut at 100,000 characters (a section) or 20,000 (a result).
