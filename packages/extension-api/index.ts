@@ -1639,6 +1639,10 @@ export type Extension = {
   id: string
   name: string
   description: string
+  // One short plain line (about 50 characters) for its row in Settings → Extensions, such as "Agree on a plan before
+  // the agent builds". Without it, the row shows the description's first part (up to its first full stop, colon or
+  // semicolon). The whole description is on its Settings page.
+  summary?: string
   enabledByDefault: boolean
   // A page that explains it, such as its wiki page or README: an https:// address. Its Settings page shows a Docs ↗
   // link to it beside its kind, opened in the browser. Anything but an http(s) address is ignored.

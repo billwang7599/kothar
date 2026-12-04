@@ -15,10 +15,11 @@ import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 
 /**
- * The one short line a row shows under an extension's name: the first part of its description, up to its first full
- * stop, colon or semicolon. The whole description is on its page.
+ * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
+ * to its first full stop, colon or semicolon. The whole description is on its page.
  */
-export const summaryOf = (extension: Pick<ExtensionInfo, 'description'>) => {
+export const summaryOf = (extension: Pick<ExtensionInfo, 'description' | 'summary'>) => {
+  if (extension.summary?.trim()) return extension.summary.trim()
   const text = extension.description.trim()
   return text.match(/^(.+?)[.:;](?=\s|$)/s)?.[1] ?? text
 }

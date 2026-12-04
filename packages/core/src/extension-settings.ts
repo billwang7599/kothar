@@ -83,6 +83,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     const modelRoles = deps.isOn(extension) ? deps.modelRoles.of(extension) : []
     const view = settingsViewOf(extension)
     const docs = docsOf(extension)
+    const summary = extensionSummary(extension)
     const missing = needsOf(extension)
     const market = marketOf(extension)
     const prompts = deps.promptsOf(extension)
@@ -100,6 +101,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       id,
       name,
       description,
+      ...(summary && { summary }),
       ...(docs && { docs }),
       enabled,
       settings: declared,
@@ -383,6 +385,11 @@ export function migrateExtensionSettings(deps: {
 
 // An extension's docs page, only as an http(s) address, so a link in Settings can't run script (javascript:) or open a
 // file.
+/** An extension's one short line for its Settings row (Extension.summary), trimmed; undefined without real text. */
+export function extensionSummary(extension: { summary?: unknown }): string | undefined {
+  return typeof extension.summary === 'string' && extension.summary.trim() ? extension.summary.trim() : undefined
+}
+
 export function docsOf(extension: { docs?: unknown }): string | undefined {
   if (typeof extension.docs !== 'string') return undefined
   try {

@@ -158,6 +158,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
   return {
     id: 'reconnect',
     name: 'Reconnect',
+    summary: 'Picks up a turn after the connection drops',
     docs: 'https://kothar.sh/docs/extensions/reconnect/',
     description:
       'When a turn ends because the connection dropped or the engine’s service was unavailable, wait for it to come ' +

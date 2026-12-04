@@ -1445,6 +1445,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   return {
     id: 'git',
     name: 'Git',
+    summary: 'See what changed in your project’s git folders',
     docs: 'https://kothar.sh/docs/extensions/git/',
     description:
       'A Changes tab for spaces with git folders: one row a checkout, with its branch, how far it is from its upstream, ' +

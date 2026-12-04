@@ -156,6 +156,7 @@ let started: ExtensionHost | undefined
 const extension: Extension = {
   id: 'pinned',
   name: 'Pinned',
+  summary: 'Pinned messages stay in every chat session',
   docs: 'https://kothar.sh/docs/memory/#pinned',
   description: 'Messages you pin, kept in front of every session of the chat, so they last after old messages are summarized.',
   enabledByDefault: true,

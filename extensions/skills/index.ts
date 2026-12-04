@@ -597,6 +597,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   return {
     id: 'skills',
     name: 'Skills',
+    summary: 'Saved how-tos agents use when a task fits',
     docs: 'https://kothar.sh/docs/extensions/#skills',
     description:
       'Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a SKILL.md). Agents on every engine see a one-line list and read a skill when a task fits it.',

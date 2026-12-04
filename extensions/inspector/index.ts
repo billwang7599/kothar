@@ -401,6 +401,7 @@ export function createInspectorExtension(): Extension {
   return {
     id: 'inspector',
     name: 'Inspector',
+    summary: 'See exactly what each turn sends the AI',
     docs: 'https://kothar.sh/docs/extensions/inspector/',
     description:
       'Shows what Kothar actually sends the engine each turn, folded under your message: Kothar’s own rules, each ' +
