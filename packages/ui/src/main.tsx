@@ -11,7 +11,7 @@ import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
+import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
 import { aboutYouOf } from './context-panel.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
@@ -507,7 +507,7 @@ function App() {
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
-      <MotionConfig reducedMotion="user" transition={reduceMotion ? { duration: 0 } : TRANSITION}>
+      <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
           style={{ minWidth: MIN_WINDOW_PX.width }}
