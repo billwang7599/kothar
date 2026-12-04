@@ -92,6 +92,8 @@ const redraw = (host: ExtensionHost, chatId?: string) => {
 
 const small = (text: string): ExtensionView => ({ type: 'text', small: true, tone: 'muted', text })
 // What Pinned is, on screen at the top of its section rather than on hover.
+export const NOTHING_PINNED = 'Nothing pinned'
+export const HOW_TO_PIN = 'Pin a message with the pin beside its Copy.'
 export const PINNED_ABOUT = 'Every session of this chat gets them, so they outlast summaries. Click a number to read it.'
 
 function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
@@ -119,13 +121,24 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
       }),
     ),
   }
+  // Nothing pinned, here or from its lead: just the name and a quiet "Nothing pinned", with no switch until there's
+  // something to send. Unfolded, it says how to pin.
+  if (!pins.length && !fromParent.length) {
+    return {
+      type: 'section',
+      title: 'Pinned',
+      badges: [{ text: NOTHING_PINNED, tone: 'muted' }],
+      open: false,
+      children: [small(PINNED_ABOUT), small(HOW_TO_PIN)],
+    }
+  }
   // One row in the Context tab: how many are pinned and what they add, with a switch. It starts folded; unfolded, its
   // list scrolls inside past LIST_HEIGHT, so a long one doesn't push the rest of the tab away.
   return {
     type: 'section',
     title: 'Pinned',
     badges: [
-      { text: pins.length ? `${pins.length} ${pins.length === 1 ? 'message' : 'messages'}` : 'None', tone: 'muted' },
+      { text: pins.length ? `${pins.length} ${pins.length === 1 ? 'message' : 'messages'}` : NOTHING_PINNED, tone: 'muted' },
       ...(tokens
         ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Sent with every message, estimated' }]
         : []),
@@ -144,7 +157,7 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
     children: [
       small(PINNED_ABOUT),
       ...(fromParent.length ? [small(`Also gets ${fromParent.length} from the chat that started it.`)] : []),
-      ...(pins.length ? [{ type: 'stack' as const, maxHeight: LIST_HEIGHT, children: [list] }] : [small('Nothing pinned. Pin a message with the pin beside its Copy.')]),
+      ...(pins.length ? [{ type: 'stack' as const, maxHeight: LIST_HEIGHT, children: [list] }] : [small(HOW_TO_PIN)]),
     ],
   }
 }

@@ -133,6 +133,7 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
   number, such as `#4812`. Hover a number to see the message's first line; click it to open the whole message in the
   chat. **Unpin** on its row removes it (so does the pin beside that message). With **Show token counts** on, each row
   shows its ≈tokens, and the header what they add to every message. Learned isn't listed or counted there.
+  With nothing pinned, the row says just **Nothing pinned**, and its switch shows once you pin something.
 - **Learned**, under **In every message** in the chat's **Memory Tree** tab, holds what the agent noted itself, as
   text, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
   counts** on). The header shows how many (and their ≈tokens). Your pinned messages aren't listed or counted there. The agent forgets its own items once they're out of date. Click one, and its controls open right

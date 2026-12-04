@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from '../memory/index.ts'
-import pinned, { firstLine, LIST_HEIGHT, PINNED_ABOUT } from './index.ts'
+import pinned, { firstLine, HOW_TO_PIN, LIST_HEIGHT, NOTHING_PINNED, PINNED_ABOUT } from './index.ts'
 import { fitPins, linesText, MESSAGE_PIN_MAX_CHARS, messagePin, migratePins, parseLines, PINNED_FILE, PINNED_STATE_FILE, remapPins, SHORT_PIN_CHARS, writePins } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -191,7 +191,6 @@ describe('the Pinned section (Context tab)', () => {
     const t = await start()
     const chatId = t.space()
     t.handle({ type: 'tokens.show', shown: true })
-    expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([PINNED_ABOUT, expect.stringMatching(/^Nothing pinned/)])
     writeFileSync(join(t.dir(chatId), PINNED_FILE), '- Ship it today (you pinned 3)\n- The box is 10.0.0.7 (you pinned 5)\n')
     const { title, children, badges, buttons, open } = await t.view(chatId)
     expect(title).toBe('Pinned')
@@ -235,6 +234,22 @@ describe('the Pinned section (Context tab)', () => {
     expect(redrawn.view.badges.map((b) => b.text)).toEqual(['1 message', expect.stringMatching(/^≈\d+$/)])
     t.handle({ type: 'tokens.show', shown: false })
     expect((await t.view(chatId)).badges!.map((b) => b.text)).toEqual(['1 message'])
+  })
+
+  it('says just "Nothing pinned", with no switch, until something is pinned', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.handle({ type: 'tokens.show', shown: true })
+    const empty = await t.view(chatId)
+    expect(empty.title).toBe('Pinned')
+    expect(empty.badges!.map((b) => b.text)).toEqual([NOTHING_PINNED])
+    expect(empty.buttons ?? []).toEqual([])
+    expect(empty.open).toBe(false)
+    expect(empty.children.map((c) => c.text)).toEqual([PINNED_ABOUT, HOW_TO_PIN])
+    // Once one is pinned, the switch is back.
+    writeFileSync(join(t.dir(chatId), PINNED_FILE), '- Ship it today (you pinned 3)\n')
+    const one = await t.view(chatId)
+    expect(one.buttons).toEqual([expect.objectContaining({ switch: true, pressed: true })])
   })
 
   it('shows a pinned message by its first line, with … when more follows', () => {
