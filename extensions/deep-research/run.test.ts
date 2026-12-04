@@ -290,22 +290,22 @@ describe('where the report goes', () => {
     const t = setup({ tools: ['create_artifact', 'write_note'], limits: { rounds: 0 } })
     const outcome = await t.begin().done
     expect(t.calls.map((c) => c.name)).toEqual(['create_artifact'])
-    expect(t.calls[0]!.input).toMatchObject({ type: 'markdown', title: 'Research: Greek letters?', content: expect.stringContaining('# Greek letters?') })
-    expect(outcome.report).toEqual({ kind: 'artifact', title: 'Research: Greek letters?', ref: 'research-q' })
+    expect(t.calls[0]!.input).toMatchObject({ type: 'markdown', title: 'Greek letters?', content: expect.stringContaining('# Greek letters?') })
+    expect(outcome.report).toEqual({ kind: 'artifact', title: 'Greek letters?', ref: 'research-q' })
   })
 
   it('is a note when only Notes is on', async () => {
     const t = setup({ tools: ['write_note'], limits: { rounds: 0 } })
     const outcome = await t.begin().done
     expect(t.calls).toMatchObject([{ name: 'write_note', input: { scope: 'space', body: expect.stringContaining('## Sources') } }])
-    expect(outcome.report).toMatchObject({ kind: 'note', title: 'Research Greek letters' })
+    expect(outcome.report).toMatchObject({ kind: 'note', title: 'Greek letters' })
   })
 
   it('is a file in the chat’s folder otherwise', async () => {
     const t = setup({ limits: { rounds: 0 } })
     const { run, done } = t.begin()
     const outcome = await done
-    expect(outcome.report).toEqual({ kind: 'file', title: 'Research: Greek letters?', ref: join(t.chatDir, `research/${run.id}.md`) })
+    expect(outcome.report).toEqual({ kind: 'file', title: 'Greek letters?', ref: join(t.chatDir, `research/${run.id}.md`) })
     expect(storageAt(t.chatDir, 'chat').read(`research/${run.id}.md`)).toContain('# Greek letters?')
   })
 })

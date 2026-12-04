@@ -11,6 +11,7 @@ import type {
 } from '@kothar/extension-api'
 import { limitsFor, openResearch, planFromText, PROMPT_IDS, TEXT, type Investigation, type Outcome, type Ports } from './run.ts'
 import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type Order } from './list-sort.ts'
+import { titleOf } from './title.ts'
 import { ACTIVE, DEPTHS, DEPTH_LIMITS, openStore, type Depth, type Phase, type Run, type RunSummary, type Store } from './store.ts'
 
 export * from './report.ts'
@@ -109,9 +110,32 @@ export function depthHint(depth: Depth, caps: Caps): string {
   return `${DEPTH_LIMITS[depth].subs} sub-questions, up to ${limits.workers} subagents and ${limits.sources} sources`
 }
 
-const short = (text: string, max: number) => {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+// A run's short title as a heading that wraps between words, and its whole question under it as quiet secondary text
+// (shortened at a word, with the whole of it on hover), unless the title already is the whole question.
+const QUESTION_SHOWN = 240
+// A report as the reader shows it: without its own title and question at the top, which headOf draws above it (as a
+// heading and quiet text). The saved and exported Markdown keeps them.
+function bodyOf(markdown: string): string {
+  const lines = markdown.split('\n')
+  if (!lines[0]?.startsWith('# ')) return markdown
+  let at = 1
+  while (lines[at]?.trim() === '') at++
+  if (/^_.*_$/.test(lines[at] ?? '')) {
+    at++
+    while (lines[at]?.trim() === '') at++
+  }
+  return lines.slice(at).join('\n')
+}
+
+function headOf(question: string): ExtensionView[] {
+  const title = titleOf(question)
+  const asked = question.replace(/\s+/g, ' ').trim()
+  if (title.replace(/[?.!]$/, '') === asked.replace(/[?.!]$/, '')) return [{ type: 'heading', text: title }]
+  const cut = asked.length > QUESTION_SHOWN ? `${asked.slice(0, QUESTION_SHOWN).replace(/\s+\S*$/, '')}…` : asked
+  return [
+    { type: 'heading', text: title },
+    { type: 'text', text: cut, small: true, tone: 'muted', ...(cut !== asked && { hint: asked }) },
+  ]
 }
 
 /** What the agent reads when a run it didn't wait for is over: what came of it, and where its report is. */
@@ -279,7 +303,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const run = engine.create({ chatId: spec.chatId, spaceId, question, depth, limits: limitsFor(depth, settings.caps), ...(spec.background && { background: true }) })
     // The run's live card in the chat: its plan, progress and Stop, then the report's link.
     try {
-      h.note(spec.chatId, `Research: ${question.slice(0, 200)}`, { view: { id: CARD, key: run.id } })
+      h.note(spec.chatId, titleOf(question), { view: { id: CARD, key: run.id } })
     } catch {
       // The chat went; the run goes on and shows in Research.
     }
@@ -297,7 +321,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const deliver = (h: ExtensionHost, outcome: Outcome, run: Run) => {
     if (outcome.status === 'cancelled' && !outcome.error) return
     try {
-      h.report(run.chatId, { name: `Research: ${short(run.question, 80)}`, text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
+      h.report(run.chatId, { name: titleOf(run.question), text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
     } catch {
       // The chat went or was archived: the run's card and Research still have it.
     }
@@ -328,13 +352,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // report once it's written.
   const cardView = (run: Run): ExtensionView => {
     const active = ACTIVE.includes(run.phase)
-    const question: ExtensionView = { type: 'text', text: run.question }
+    const question = headOf(run.question)
     if (run.phase === 'awaiting' && editing.has(run.id)) {
       return {
         type: 'stack',
         children: [
           { type: 'row', children: [{ type: 'badge', text: 'Research', tone: 'accent' }, { type: 'text', text: 'Edit the plan', small: true, tone: 'muted' }] },
-          question,
+          ...question,
           {
             type: 'form',
             key: `plan-${run.id}`,
@@ -350,7 +374,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         type: 'stack',
         children: [
           { type: 'row', children: [{ type: 'badge', text: PHASE_LABELS.awaiting, tone: 'accent' }, { type: 'text', text: run.depth, small: true, tone: 'muted' }] },
-          question,
+          ...question,
           { type: 'list', label: 'Plan', items: run.subQuestions.map((q, i) => ({ key: String(i), label: q, dot: 'faint' as const })) },
           {
             type: 'row',
@@ -384,7 +408,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
                 : [{ type: 'button' as const, label: 'Stop', variant: 'ghost' as const, action: { name: 'stop' }, hint: 'Stop and write a partial report from what was found' }]),
             ],
           },
-          question,
+          ...question,
           ...(run.subQuestions.length
             ? [{ type: 'list' as const, label: 'Sub-questions', items: run.subQuestions.map((q, i) => ({ key: String(i), label: q, detail: workersText(run, i), dot: subDot(run, i) })) }]
             : []),
@@ -418,7 +442,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             },
           ],
         },
-        question,
+        ...question,
         ...(run.error ? [{ type: 'text' as const, text: run.error, tone: 'error' as const, small: true }] : []),
         ...(link ? [link] : []),
       ],
@@ -453,7 +477,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // The rarer things to do with a finished run.
   const runMenu = (run: Run): ExtensionView => ({
     type: 'menu',
-    label: `More for ${run.question.slice(0, 60)}`,
+    label: `More for ${titleOf(run.question)}`,
     items: [
       { label: 'Show evidence', action: { name: 'evidence', value: run.id }, hint: 'Every finding the subagents returned, kept or dropped, with its quote' },
       { type: 'divider' },
@@ -493,7 +517,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       ],
     }
     if (!evidence) {
-      return { type: 'stack', children: [top, ...(where ? [{ type: 'text' as const, text: where, tone: 'muted' as const, small: true }] : []), report ? { type: 'markdown', text: report } : { type: 'empty', text: 'This research has no report.' }] }
+      return { type: 'stack', children: [top, ...(where ? [{ type: 'text' as const, text: where, tone: 'muted' as const, small: true }] : []), ...(report ? [...headOf(run.question), { type: 'markdown' as const, text: bodyOf(report) }] : [{ type: 'empty' as const, text: 'This research has no report.' }])] }
     }
     const items: ExtensionListItem[] = run.findings.map((f) => ({
       key: f.id,
@@ -503,7 +527,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       dot: f.verified ? 'success' : 'faint',
       link: { text: new URL(f.url).hostname, url: f.url },
     }))
-    return { type: 'stack', children: [top, { type: 'heading', text: run.question }, { type: 'list', label: 'Findings', items, empty: 'No findings.' }] }
+    return { type: 'stack', children: [top, ...headOf(run.question), { type: 'list', label: 'Findings', items, empty: 'No findings.' }] }
   }
 
   const deleteRun = (h: ExtensionHost, chatId: string, spaceId: string, runId: string) => {
@@ -606,7 +630,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // A run's row: a written report reads in the popup; anything else opens its chat at its card.
   const historyRow = (h: ExtensionHost, run: RunSummary, shelf: Shelf, selected: boolean): ExtensionListItem => {
     const status = statusOf(run)
-    const label = short(run.question, 140)
+    const label = titleOf(run.question)
     const marks = marksOf(label, shelf.query)
     const ref = { space: run.spaceId, run: run.id }
     const where = !shelf.folder || run.chatId !== run.spaceId ? whereOf(h, run) : undefined

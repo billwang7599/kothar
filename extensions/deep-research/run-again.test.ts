@@ -106,7 +106,9 @@ it('shows a badge on a report only when it’s partial, and the dock the popup�
   view = await t.dock(t.site)
   expect(nodes(view).filter((n) => n.type === 'badge')).toEqual([])
   expect(texts(view).some((s) => s.startsWith('Site · 0 sources'))).toBe(true)
-  expect(nodeOf(view, 'markdown')!.text).toMatch(/^# Cheapest host\?/)
+  // The title is a heading above the report's Markdown, which then starts with its body.
+  expect(nodeOf(view, 'heading')).toMatchObject({ text: 'Cheapest host?' })
+  expect(nodeOf(view, 'markdown')!.text).not.toMatch(/^# /)
 
   const partial = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', t.site, 'full.json'), 'utf8'))
   writeFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', t.site, 'full.json'), JSON.stringify({ ...partial, partial: 'Stopped early' }))

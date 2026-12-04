@@ -13,6 +13,7 @@ import {
   type Synthesis,
 } from './report.ts'
 import { ACTIVE, DEPTH_LIMITS, type Depth, type Plan, type ReportPlace, type Run, type Store } from './store.ts'
+import { titleOf } from './title.ts'
 
 export const MIN_SUBS = 3
 export const MAX_SUBS = 8
@@ -21,7 +22,6 @@ const PLAN_TIMEOUT_MS = 90_000
 const REVIEW_TIMEOUT_MS = 120_000
 const WRITE_TIMEOUT_MS = 240_000
 const MAX_FINDINGS_TEXT = 60_000
-export const TITLE_CHARS = 80
 
 export type Investigation = { reply: string; error?: string }
 
@@ -365,7 +365,7 @@ export function openResearch(ports: Ports) {
   // Saves the report: as an artifact if the Artifacts extension is on for the space, else a note if Notes is, else a
   // file in the space's chat folder.
   const place = async (run: Run, markdown: string, description: string): Promise<ReportPlace> => {
-    const title = short(`Research: ${run.question}`, TITLE_CHARS)
+    const title = titleOf(run.question)
     try {
       const made = (await host.callTool(run.spaceId, 'create_artifact', { title, type: 'markdown', content: markdown, description: short(description, 200) })) as {
         id?: string
@@ -376,7 +376,7 @@ export function openResearch(ports: Ports) {
       // No Artifacts here: try Notes.
     }
     try {
-      const name = short(`Research ${run.question.replace(/[\\/:*?"<>|#^[\]]/g, ' ')}`, TITLE_CHARS)
+      const name = titleOf(run.question.replace(/[\\/:*?"<>|#^[\]]/g, ' ')) || 'Research'
       const saved = (await host.callTool(run.spaceId, 'write_note', { name, body: markdown, description: short(description, 200), scope: 'space' })) as {
         saved?: { name?: string }
       }
