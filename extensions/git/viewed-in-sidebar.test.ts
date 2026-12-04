@@ -111,13 +111,13 @@ it('clears the mark when the file changes again', async () => {
   expect(viewedBadge(await tabRow(draw))).toBe('1 of 3 read')
 })
 
-it('lists the files in the tab with no Read buttons: those are in the pop-out', async () => {
+it('lists no files and no Read buttons in the tab: those are in the pop-out its card opens', async () => {
   const dir = repo()
   const { draw } = setup(dir)
   const tab = await draw(PANEL)
-  expect(views(tab).filter((v) => v.type === 'section').map((v) => (v.type === 'section' ? v.title : ''))).toEqual([basename(dir)])
-  const items = views(tab).flatMap((v) => (v.type === 'list' ? v.items : []))
-  expect(items.map((i) => i.label)).toEqual(['cart.ts', 'money.ts', 'refund.ts'])
-  expect(items.every((i) => i.button === undefined && i.popup === REVIEW)).toBe(true)
+  const sections = views(tab).filter((v) => v.type === 'section')
+  expect(sections.map((v) => (v.type === 'section' ? v.title : ''))).toEqual([basename(dir)])
+  expect(sections[0]).toMatchObject({ popup: REVIEW, action: { name: 'popout' } })
+  expect(views(tab).flatMap((v) => (v.type === 'list' ? v.items : []))).toEqual([])
   expect(views(tab).some((v) => v.type === 'button' && /viewed|read/i.test(v.label))).toBe(false)
 })

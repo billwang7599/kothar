@@ -1093,6 +1093,11 @@ export type ExtensionView =
   // hover, and buttons at its end), the badges under it, then the children, with a thin line above the next section.
   // It folds as a card does; open says how it starts. Uses the panel's full width, where cards each take a border and
   // padding.
+  // action: the whole section is one button instead, a summary card the user clicks anywhere (or focuses and presses
+  // Enter or Space) to send this action, then opens popup if given, as a list row's popup does. It doesn't fold, and a
+  // › at the end of its title line says it opens. For a tab that sums up things the user reads in a popup, such as a
+  // checkout's changes. Keep its children to text, badges and elapsed times: they're drawn inside the button, without
+  // their own hints (put what they'd say in the section's hint), and buttons is ignored.
   | {
       type: 'section'
       title: string
@@ -1101,6 +1106,8 @@ export type ExtensionView =
       // Small views at the end of the header row, such as a button or a link.
       buttons?: ExtensionView[]
       open?: boolean
+      action?: ExtensionAction
+      popup?: string
       children: ExtensionView[]
     }
   // A unified diff (git diff's text), its lines coloured and numbered from its hunk headers, wrapping instead of

@@ -320,6 +320,67 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
 // A flat part of a narrow panel: a header row that folds, with its badges (such as a count and its ≈tokens) on the
 // same line while they fit and under the title when they don't, then its children, with a line above.
 function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
+  if (node.action) return <SectionCard node={node} action={node.action} act={act} />
+  return <FoldingSection node={node} act={act} />
+}
+
+// What a summary card draws inside its button: text, badges and times, without hints of their own (the card has one).
+const unhinted = (child: ExtensionView): ExtensionView =>
+  child.type === 'text' || child.type === 'badge' || child.type === 'elapsed' ? { ...child, hint: undefined } : child
+
+// A section that's one button: clicked anywhere, it sends its action and opens its popup. Its title wraps rather than
+// being cut, and a › at the end of the title line says it opens something.
+function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { type: 'section' }>; action: ExtensionAction; act: Act }) {
+  const extension = useContext(ExtensionIdContext)
+  const button = (
+    <button
+      type="button"
+      data-section-card
+      aria-haspopup={node.popup ? 'dialog' : undefined}
+      className="flex w-full min-w-0 flex-col gap-4 rounded px-6 py-4 text-left hover:bg-raised/50"
+      onClick={() => {
+        act(action)
+        if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+      }}
+    >
+      <span className="flex min-w-0 items-start gap-6">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
+          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-section-title>
+            {node.title}
+          </span>
+          {node.badges?.length ? (
+            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
+              <Badges badges={node.badges.map((b) => ({ ...b, hint: undefined }))} />
+            </span>
+          ) : null}
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-faint" data-opens>
+          ›
+        </span>
+      </span>
+      {node.children.length ? (
+        <span className="flex min-w-0 flex-col gap-2">
+          {node.children.map((child, i) => (
+            <Node key={i} node={unhinted(child)} act={act} />
+          ))}
+        </span>
+      ) : null}
+    </button>
+  )
+  return (
+    <section className="flex min-w-0 flex-col border-t pt-4" aria-label={node.title} data-section>
+      {node.hint ? (
+        <Hint text={node.hint} align="start">
+          {button}
+        </Hint>
+      ) : (
+        button
+      )}
+    </section>
+  )
+}
+
+function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
   const [open, setOpen] = useState(node.open ?? true)
   const title = (
     <button

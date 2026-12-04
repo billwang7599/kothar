@@ -62,23 +62,23 @@ review, right under it:
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A subagent that changed nothing leaves no branch behind.
 
-The **Changes** tab (from the Git extension) shows the space's checkout and then each subagent's, as separate blocks.
-A subagent's block is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its first few
-words. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**, **Keep** or
-**Discard** under its report; **still working** and **kept for later** say the rest. Hover the title for its whole
-name. Under the title, one line says what changed and where it stands, only when that matters:
-"5 files changed · +63 −15 · not pushed". Hover that line for the git details, such as the branch, what the changes are
-counted against, and commits not pushed or not pulled yet. A pull request shows under it as a link: "Pull request #763 ·
-open · checks passing". Then come its first five files, as one list by path with the lines added and removed, and
-how many more there are; click a file to open its diff in the large view. Comments you haven't sent and problems the
-checks found are counted beside the title. A clean checkout says **No changes**. A folder that is no longer a git repo, such as a subagent's checkout whose worktree was
-pruned, isn't listed. The round arrow at the top looks at git and the pull requests again.
+The **Changes** tab (from the Git extension) shows the space's checkout and then each subagent's, each as a card of
+its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its first
+few words. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**,
+**Keep** or **Discard** under its report; **still working** and **kept for later** say the rest. Under the title, one
+line says what changed and where it stands, only when that matters: "5 files changed · +63 −15 · not pushed". Its pull
+request, if it has one, is the next line: "Pull request #763 · open · checks passing". Comments you haven't sent and
+problems the checks found are counted beside the title. A clean checkout says **No changes**. A folder that is no
+longer a git repo, such as a subagent's checkout whose worktree was pruned, isn't listed. Hover a card for what the
+lines leave out: a subagent's whole name, the folder, and the git details, such as the branch, what the changes are
+counted against, and commits not pushed or not pulled yet. The round arrow at the top looks at git and the pull
+requests again.
 
-Each block has one main button, **Review changes →**. Once you've written review comments, **Send N comments**, at the
-foot of the tab, becomes the main button instead: it sends them all to the space's agent in one message.
+The tab lists no files: click anywhere on a card (or Tab to it and press Enter) to open that checkout's files and
+diffs in a large view. Once you've written review comments, **Send N comments**, at the foot of the tab, sends them all
+to the space's agent in one message.
 
-Click **Review changes →** on a block to open its changes in a large view, with its files on the left and a file's diff
-beside them:
+The large view has the files on the left and a file's diff beside them:
 
 - The files are one list, committed or not. When some changes are committed and some aren't, **All / By commit** at the
   top splits the list into **Not committed yet** and **Committed since** the branch's start. A file changed both ways
@@ -89,8 +89,8 @@ beside them:
   folded, with their counts. **Show diff** opens one.
 - **Hide whitespace-only changes**, in **⋯** above the list, leaves out lines whose only change is spaces or tabs. The
   space remembers it.
-- **Mark read** ticks a file off (or press V in its diff). Once you've read some, the checkout's status line, in the
-  tab and in the large view, counts them ("3 of 7 read"). A tick clears if the file changes again, or once the file is
+- **Mark read** ticks a file off (or press V in its diff). Once you've read some, the checkout's status line, on its
+  card and in the large view, counts them ("3 of 7 read"). A tick clears if the file changes again, or once the file is
   no longer in the list.
 - Each file's row in the list has its own **Mark read** button, so you can tick files off without opening them; a
   ticked row says **✓ Read**, and clicking it again takes the tick off.

@@ -45,7 +45,7 @@ import {
 // The Changes tab lists each git folder of a space as its agents left it, one block each, and a note follows a turn that
 // changed files. Each is a block of its own: a plain status line, its git details on hover. Agents already use git and gh through their shell, so this adds no tools and no buttons that change
 // the repo. Its one change there is its cleanup: a checkout whose branch is merged goes (cleanup.ts). Every git and
-// gh call goes through the Machine (host.run). A checkout's Review changes opens it in a large view (REVIEW): its files, their
+// gh call goes through the Machine (host.run). A checkout's card opens it in a large view (REVIEW): its files, their
 // diffs, Read ticks and checks, and comments on lines of a diff, which go to the space's agent in one message
 // (review.ts).
 
@@ -385,22 +385,21 @@ const countsOf = (file: FileChange) =>
 
 const GENERATED_HINT = 'Its diff starts folded: lock and generated files are rarely worth reading line by line'
 
-// A file's row. popup: it opens the diff in the pop-out rather than under it. tab: the tab's short list, which has no
-// Read buttons. twice: the file also has committed changes (or uncommitted ones), so its row says which it shows.
+// A file's row. popup: it opens the diff in the pop-out rather than under it. twice: the file also has committed changes
+// (or uncommitted ones), so its row says which it shows.
 type FileItemOptions = {
   selected?: Selected
   comments?: number
   popup?: boolean
   problems?: Pick<Problem, 'severity'>[]
   twice?: boolean
-  tab?: boolean
 }
 
 // What git's index holds of a file, for its row's hint: it's no mark of its own.
 const STAGED_HINTS = { all: 'Staged for the next commit', part: 'Some of its changes are staged for the next commit' }
 
 function fileItem(state: RepoState, group: Group, file: FileChange, options: FileItemOptions = {}): ExtensionListItem {
-  const { selected, comments = 0, popup = false, problems = [], twice = false, tab = false } = options
+  const { selected, comments = 0, popup = false, problems = [], twice = false } = options
   const counts = countsOf(file)
   const value = { path: state.target.path, group, file: file.path }
   const marks: NonNullable<ExtensionListItem['badges']> = []
@@ -414,7 +413,6 @@ function fileItem(state: RepoState, group: Group, file: FileChange, options: Fil
   const label = file.from ? `${file.from} → ${file.path}` : file.path
   const staged = file.staged ? `\n${STAGED_HINTS[file.staged]}` : ''
   const key = `${group}:${file.path}`
-  if (tab) return { key, label, path: true, detail: counts, ...badges, action: { name: 'review', value }, popup: REVIEW, hint: `Open the diff${staged}` }
   const button = viewedButton(file, value)
   // The tab is a menu: a file's row opens its diff in the pop-out, never under the row.
   if (popup) {
@@ -445,9 +443,6 @@ export function filesOf(state: Pick<RepoState, 'uncommitted' | 'committed'>): { 
   ]
   return rows.sort((a, b) => a.file.path.localeCompare(b.file.path) || (a.group === 'uncommitted' ? -1 : 1))
 }
-
-// How many files the tab lists for a checkout; the rest are counted under them, and the pop-out lists them all.
-export const TAB_FILES = 5
 
 // A row's Read toggle, after GitHub's per-file Viewed checkbox; its label is its state, so the row needs no badge. (The
 // action and storage keep the name viewed.)
@@ -671,11 +666,11 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   return { type: 'section', title, hint, badges: marksOf(comments.length, all, false, target.stands), children }
 }
 
-// The tab's block for a checkout: its name, one status line (the git details on hover) and its pull request, its first
-// few files as one list, then a button that opens its files and diffs in the pop-out. The button sits under them, not on the title line, so a 280 px
-// tab shows the name whole. Each is a section of its own, so a space with several checkouts reads as separate blocks.
-// sending: the tab has comments to send, so Send is its one primary button and Review changes steps back.
-export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks; sending?: boolean } = {}): Extract<ExtensionView, { type: 'section' }> {
+// The tab's card for a checkout: its name and marks, one status line and its pull request. The tab is a summary: the
+// whole card is one button that opens the checkout's files and diffs in the pop-out, where they're read, ticked off and
+// commented on. Each is a section of its own, so a space with several checkouts reads as separate blocks. What the
+// lines leave out (the subagent's whole name, the folder, the git details, what each mark means) is the card's hint.
+export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): Extract<ExtensionView, { type: 'section' }> {
   const { target } = state
   const { title, hint } = titleOf(target)
   if (state.error) return { type: 'section', title, hint, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
@@ -683,35 +678,19 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
   const checks = options.checks ?? {}
   const problems = checks.progress ? [] : (checks.results?.problems ?? [])
   const badges = marksOf(comments.length, problems, !!checks.progress, target.stands)
-  const { files } = totalsOf(state)
-  // The first few files, as one list; their rows open the diff in the pop-out. The rest are counted.
-  const rows = filesOf(state)
-  const listed: ExtensionView[] = rows.length
-    ? [
-        {
-          type: 'list',
-          label: `${title}: changed files`,
-          items: rows.slice(0, TAB_FILES).map((r) =>
-            fileItem(state, r.group, r.file, { comments: comments.filter((c) => c.group === r.group && c.file === r.file.path).length, twice: r.twice, tab: true }),
-          ),
-        },
-        ...(rows.length > TAB_FILES ? [{ type: 'text' as const, text: `${rows.length - TAB_FILES} more`, tone: 'muted' as const, small: true, hint: 'Review changes lists them all' }] : []),
-      ]
-    : []
-  const review: ExtensionView = {
-    type: 'button',
-    label: 'Review changes →',
-    variant: options.sending ? 'normal' : 'primary',
-    action: { name: 'popout', value: { path: target.path } },
-    popup: REVIEW,
-    hint: target.stands === 'review' ? 'Open its files and diffs to review; Merge, Squash, Keep or Discard are under its report in the chat' : 'Open its files, their diffs and your comments',
-  }
+  const opens = target.stands === 'review' ? 'Click to review its files and diffs. Merge, Squash, Keep or Discard are under its report in the chat' : 'Click to open its files, their diffs and your comments'
+  const about = [hint, whereText(state), ...badges.flatMap((b) => (b.hint ? [`${b.text}: ${b.hint}`] : [])), opens]
   return {
     type: 'section',
     title,
-    hint,
+    hint: about.filter(Boolean).join('\n'),
     ...(badges.length && { badges }),
-    children: [...statusViews(state), ...listed, ...(files ? [{ type: 'row' as const, justify: 'end' as const, children: [review] }] : [])],
+    action: { name: 'popout', value: { path: target.path } },
+    popup: REVIEW,
+    children: [
+      { type: 'text', text: statusLine(state), tone: 'muted', small: true },
+      ...(state.pr ? [{ type: 'text' as const, text: prText(state.pr), tone: 'muted' as const, small: true }] : []),
+    ],
   }
 }
 
@@ -881,7 +860,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           label: 'Run checks',
           variant: 'ghost',
           action: { name: 'checks' },
-          hint: 'Run the repo’s own linters and type checkers; their problems show on the diffs in Review changes',
+          hint: 'Run the repo’s own linters and type checkers; their problems show on the diffs when you open a checkout',
         }
 
   // The Changes popup's rarer actions: run or stop the checks, and whether whitespace-only changes show.
@@ -1452,15 +1431,15 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
             ...sendButton(comments.length),
             ...(changed || running ? [checksButton(running)] : []),
           ]
-          // One block a checkout, each its own section with a loose gap between, so the space's and each subagent's read
-          // apart. Its button opens the pop-out, where the files, diffs, checks and Read ticks are.
+          // One card a checkout, each its own section with a loose gap between, so the space's and each subagent's read
+          // apart. A card opens the pop-out, where the files, diffs, checks and Read ticks are.
           return {
             type: 'stack',
             gap: 'loose',
             // Refresh is about the whole tab: on its title line.
             header: [refreshButton],
             children: [
-              ...states.map((s) => checkoutSection(s, { comments, checks: checks.get(s.target.path), sending: comments.length > 0 })),
+              ...states.map((s) => checkoutSection(s, { comments, checks: checks.get(s.target.path) })),
               ...(foot.length ? [{ type: 'row' as const, justify: 'end' as const, children: foot }] : []),
             ],
           }
