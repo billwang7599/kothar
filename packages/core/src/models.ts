@@ -2,6 +2,7 @@ import {
   CORE_MODEL_ROLES,
   isThinkingLevel,
   levelsOf,
+  summaryPick,
   THINKING_LEVELS,
   type ChatInfo,
   type CoreMessage,
@@ -23,8 +24,7 @@ import { CORE_ROLES, type ModelRoles } from './model-roles.ts'
 // summary runs on. Adapters only say what they offer (EngineStatus) and run what they're handed (SessionOptions). The
 // Kothar MCP server and the UI never choose: they name a role at most, and the UI shows the Run the core sends.
 
-// Each engine's cheap model, newest first: Claude's Haikus, then Codex's Lunas.
-export const SUMMARY_MODELS = ['claude-haiku-5-5', 'claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna']
+export { SUMMARY_MODELS } from './shared.ts'
 
 // setup: the setup the chat uses, if any. Its model comes after the chat's own pick and before the list; its thinking
 // level after the chat's own and before the row's.
@@ -247,11 +247,10 @@ export function openModels({
       if (JSON.stringify(settled) !== JSON.stringify(before)) setLists(settled)
     },
 
-    /** The engine and model that write memory summaries: the saved pick, else the first engine on with a cheap model. */
+    /** The engine and model that write memory summaries: the saved pick while it can run, else the cheapest (summaryPick). */
     memory() {
-      const saved = settings.memory ?? {}
-      const engine = saved.engine ? engineOf(saved.engine) : engines().find((e) => e.enabled && summaryModelOf(e))
-      return { engine: engine?.id, model: saved.model ?? summaryModelOf(engine) }
+      const { engine, model } = summaryPick(engines(), settings.memory)
+      return { engine, model }
     },
   }
 }
@@ -280,9 +279,6 @@ export function snapLevel(level: ThinkingLevel, levels: readonly ThinkingLevel[]
 // The level a model runs at when nothing names one: what its engine runs with no flag, else medium, snapped.
 const fallbackLevel = (engine: EngineInfo | undefined, model?: string) =>
   snapLevel(engine?.defaultThinking ?? 'medium', levelsOf(engine, model))
-
-const summaryModelOf = (engine?: EngineInfo) =>
-  SUMMARY_MODELS.map((id) => engine?.models?.find((m) => m.id === id || m.id.endsWith(`/${id}`))?.id).find(Boolean)
 
 const isRow = (row: unknown): row is ModelRow => {
   if (typeof row !== 'object' || row === null) return false

@@ -27,6 +27,7 @@ import type {
   CoreMessage,
   EngineAccounts,
   EngineInfo,
+  MemorySettings,
   ModelLists,
   Run,
   Setup,
@@ -152,6 +153,8 @@ export type State = {
   contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
+  // Which model writes memory summaries (Settings → Engines → Models → Summaries); empty for the cheapest.
+  memory: MemorySettings
   setups: Setup[]
   // The sidebar's groups of spaces, top to bottom.
   groups: SpaceGroup[]
@@ -234,6 +237,7 @@ export const initialState: State = {
   contextDefaults: { agents: true, folders: true, files: true },
   extensions: [],
   modelLists: NO_LISTS,
+  memory: {},
   setups: [],
   groups: [],
   workFolder: { defaultPath: '', canSandbox: true },
@@ -598,6 +602,7 @@ function reduceAll(state: State, action: Action): State {
         contextDefaults: action.contextDefaults,
         extensions: action.extensions,
         modelLists: action.modelLists,
+        memory: action.memory ?? {},
         setups: action.setups ?? [],
         groups: action.groups ?? [],
         workers: action.workers,
@@ -775,7 +780,7 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, setupSave: { ...answer, count: (state.setupSave?.count ?? 0) + 1 } }
     }
     case 'memory.updated':
-      return state
+      return { ...state, memory: action.memory }
     case 'workers.updated':
       return { ...state, workers: action.workers }
     case 'engineTools.updated':
