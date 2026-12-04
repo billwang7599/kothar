@@ -88,6 +88,7 @@ all of them.
 | `permission.requested` | `requestId`, `toolId?`, `name`, `kind`, `summary`, `path?`, `command?`, `input` | The agent asks to do something. |
 | `question.asked` | `requestId`, `toolId?`, `questions` | The agent asks you questions with options to pick. |
 | `limit.reached` | `message`, `resetsAt?` | The account ran into a usage or rate limit. |
+| `usage.updated` | `windows` (`UsageWindow[]`: `kind`, `usedFraction?`, `status?`, `resetsAt?`, `label?`) | Where the account's usage limits stand, as the engine reported them (Claude Code and Codex). |
 | `steer.landed` | `id` | A message you sent mid-turn entered the running turn. |
 | `steer.returned` | `id` | A message you sent mid-turn was handed back unsent. |
 | `tools.listed` | `names` | The engine's built-in tools for this session, by its own names, as it starts (Claude Code only). |

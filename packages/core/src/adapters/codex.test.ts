@@ -248,6 +248,30 @@ describe('codex adapter', () => {
     expect((s.events[2] as any).error).toMatch(/usage limit/)
   })
 
+  it('reports the primary and secondary windows as usage, with how much is used and when each resets', async () => {
+    const s = await replay('usage-windows')
+    s.feed()
+    expect(types(s.events)).toEqual(['turn.started', 'usage.updated', 'limit.reached', 'turn.completed'])
+    expect(s.events[1]).toEqual({
+      type: 'usage.updated',
+      windows: [
+        { kind: 'short', usedFraction: 1, status: 'reached', resetsAt: '2026-11-10T10:00:00.000Z' },
+        { kind: 'weekly', usedFraction: 0.425, resetsAt: '2026-11-14T23:46:40.000Z' },
+      ],
+    })
+    // The used-up window is the one the limit says lifts.
+    expect(s.events[2]).toMatchObject({ resetsAt: '2026-11-10T10:00:00.000Z' })
+  })
+
+  it('reads window lengths, and sends no usage for empty windows', async () => {
+    const { usageWindowsOf } = await import('./codex.ts')
+    expect(usageWindowsOf({ primary: null, secondary: null })).toEqual([])
+    expect(usageWindowsOf({ primary: { usedPercent: 140, windowDurationMins: 10080 } })).toEqual([
+      { kind: 'weekly', usedFraction: 1, status: 'reached' },
+    ])
+    expect(usageWindowsOf({ secondary: { usedPercent: 3 } })).toEqual([{ kind: 'weekly', usedFraction: 0.03 }])
+  })
+
   it('takes the limit from codexErrorInfo even when the message says nothing of limits', async () => {
     const s = await replay('text')
     s.fake.stdout(JSON.stringify({ method: 'turn/started', params: { threadId: 'x', turn: { id: s.turnId } } }) + '\n')

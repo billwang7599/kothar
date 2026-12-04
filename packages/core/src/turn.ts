@@ -956,6 +956,8 @@ export function openTurns(deps: TurnDeps) {
       for (const extension of watchersOf('onEvent')) callExtension(extension, () => extension.onEvent!(detailOf(chat), event, contextOf(extension)))
       if (event.type === 'tools.listed') return deps.toolsListed?.(engine, event.names)
       if (event.type === 'turn.usage') return deps.usage?.(chat, event.usage, engine, chat.sentTurn)
+      // Where the account's limits stand is the account's, not the chat's: never in its log.
+      if (event.type === 'usage.updated') return
       if (event.type === 'tool.started') {
         const { name, kind, summary, path } = event
         chat.turn?.tools.push({ name, kind, summary, ...(path !== undefined && { path }) })

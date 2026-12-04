@@ -71,6 +71,21 @@ export type Usage = {
   model?: string
 }
 
+// One usage-limit window of the account a session runs on, as the engine reports it:
+// - kind: short (a few hours, such as 5-hour), weekly, weeklyOpus and weeklySonnet (weekly caps on one model family),
+//   or spend (a cap on paid extra usage).
+// - usedFraction: how much of the window is used, 0 to 1, when the engine says (Codex does; Claude Code doesn't).
+// - status: ok, warning (close to the limit) or reached, when the engine says.
+// - resetsAt (ISO): when the window starts over.
+// - label: the engine's own name for it, when the kind alone doesn't say.
+export type UsageWindow = {
+  kind: 'short' | 'weekly' | 'weeklyOpus' | 'weeklySonnet' | 'spend'
+  usedFraction?: number
+  status?: 'ok' | 'warning' | 'reached'
+  resetsAt?: string
+  label?: string
+}
+
 export type EngineEvent =
   | { type: 'turn.started' }
   | { type: 'text.delta'; text: string }
@@ -106,6 +121,9 @@ export type EngineEvent =
   | { type: 'question.asked'; requestId: string; toolId?: string; questions: Question[] }
   // The account ran into a usage or rate limit; resetsAt (ISO) is when it lifts, if the engine says.
   | { type: 'limit.reached'; message: string; resetsAt?: string }
+  // Where the account's usage limits stand: the windows the engine just reported on, each replacing the one of its kind
+  // seen before. Not kept in the chat's log; the core keeps the latest per account.
+  | { type: 'usage.updated'; windows: UsageWindow[] }
   // A message the core passed to Session.steer entered the running turn here, or is handed back unsent.
   | { type: 'steer.landed'; id: string }
   | { type: 'steer.returned'; id: string }
@@ -211,8 +229,8 @@ export type ChatEntry = { at: string } & (
   | (Extract<EngineEvent, { type: 'tool.completed' }> & { frame?: ToolFrameRef })
   | Exclude<
       EngineEvent,
-      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log.
-      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' | 'tool.completed' }
+      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log; an account's limits in its usage.json.
+      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'usage.updated' | 'permission.requested' | 'tool.completed' }
     >
 )
 

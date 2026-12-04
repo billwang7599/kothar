@@ -43,6 +43,7 @@ export type {
   Usage,
   UsageRecord,
   UsageTotals,
+  UsageWindow,
   ChatUsage,
   PanelIcon,
 } from '@kothar/extension-api'
