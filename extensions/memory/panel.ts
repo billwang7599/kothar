@@ -82,6 +82,17 @@ const PART_HINT: Record<PartKind, string> = {
   'left out': 'Newer than the summary and too far back for the lines: the agent sees only that they exist, and can zoom them by id.',
 }
 const ORDER: PartKind[] = ['summary', 'pending', 'lines', 'left out', 'full']
+// Said on hover of the stats around the rows: one sentence each, what the number means.
+export const STATS_HINT = {
+  mode: {
+    tree: 'Older messages are kept as a tree of one-line summaries, finer toward the present, that agents can zoom back into; change it in Memory Tree’s settings.',
+    rolling: 'Older messages are kept as one summary, rewritten as messages leave the view; change it in Memory Tree’s settings.',
+  } satisfies Record<Mode, string>,
+  messages: 'Every message in this chat’s log, numbered from #0; the strip below runs from the oldest on the left to the latest on the right.',
+  total: 'What this chat’s history adds to the next message, before instructions, Pinned and tools; tokens are characters divided by four.',
+  waiting:
+    'Summaries the cheap model writes in the background after each turn; until then the agent gets a clipped stand-in and can zoom the original messages.',
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 export const formatChars = (chars: number) =>
@@ -137,6 +148,7 @@ const totalLine = (map: MemoryMap): ExtensionView => ({
   small: true,
   tone: 'muted',
   text: `Next session: ~${formatChars(approxTokens(map.sent))} tokens of memory (${formatChars(map.sent)} of ${formatChars(map.chars)} chars)`,
+  hint: STATS_HINT.total,
 })
 
 const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: nothing is summarized.', tone: 'muted' }
@@ -246,8 +258,8 @@ export function createMemoryPanels(deps: PanelDeps) {
             type: 'row',
             justify: 'between',
             children: [
-              { type: 'badge', text: MODE_LABEL[mode] },
-              { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message') },
+              { type: 'badge', text: MODE_LABEL[mode], hint: STATS_HINT.mode[mode] },
+              { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message'), hint: STATS_HINT.messages },
             ],
           },
           strip(map),
@@ -255,7 +267,7 @@ export function createMemoryPanels(deps: PanelDeps) {
           { type: 'list', label: 'How the messages are sent', items: rows },
           totalLine(map),
           ...(waiting
-            ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write` }]
+            ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting }]
             : []),
         ],
       }
@@ -449,7 +461,7 @@ export function createMemoryPanels(deps: PanelDeps) {
 
   const waitingLine = (messages: MemoryMessage[], summaries: Summaries): ExtensionView | undefined => {
     const waiting = pendingCount(messages, summaries).pending
-    return waiting ? { type: 'text', small: true, tone: 'warning', text: `${plural(waiting, 'summary', 'summaries')} still to write` } : undefined
+    return waiting ? { type: 'text', small: true, tone: 'warning', text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting } : undefined
   }
 
   const overview = (map: MemoryMap, mode: Mode): ExtensionView => ({

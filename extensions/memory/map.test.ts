@@ -1,7 +1,7 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { isNode, keyOf, parseKey, pendingCount, rollingMap, treeMap, treeOutline } from './map.ts'
-import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, STATS_HINT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -165,6 +165,30 @@ describe('the panels', () => {
     return { tab: tab!, map: map!, chat: chatOf, context, panels }
   }
   const json = (view: unknown) => JSON.stringify(view)
+
+  it('the stats around the rows explain themselves on hover: the mode, the message count, Next session, summaries still to write', async () => {
+    // Messages 0 and 1 have no summary yet (setup skips them), so some are still to write.
+    const { tab, chat: c, context } = setup('tree', chat(200))
+    const text = json(await tab.render(c, context))
+    const hinted = (pattern: RegExp, hint: string) => {
+      const found = [...text.matchAll(/\{"type":"(?:text|badge)"[^{}]*\}/g)].map((m) => JSON.parse(m[0]) as { text: string; hint?: string })
+      const view = found.find((v) => pattern.test(v.text))
+      expect(view, String(pattern)).toBeDefined()
+      expect(view!.hint).toBe(hint)
+    }
+    hinted(/^Summary tree$/, STATS_HINT.mode.tree)
+    hinted(/^200 messages$/, STATS_HINT.messages)
+    hinted(/^Next session: ~/, STATS_HINT.total)
+    hinted(/summar(y|ies) still to write$/, STATS_HINT.waiting)
+
+    const rolling = setup('rolling', chat(200))
+    expect(json(await rolling.tab.render(rolling.chat, rolling.context))).toContain(JSON.stringify(STATS_HINT.mode.rolling))
+    // One sentence each.
+    for (const hint of [STATS_HINT.mode.tree, STATS_HINT.mode.rolling, STATS_HINT.messages, STATS_HINT.total, STATS_HINT.waiting]) {
+      expect(hint.match(/[.!?]\s/g) ?? []).toHaveLength(0)
+      expect(hint.endsWith('.')).toBe(true)
+    }
+  })
 
   it('the tab is two groups: In every message, with how many of the latest go in full, then In the full history', async () => {
     const { tab, chat: c, context } = setup('tree', chat(200))
