@@ -136,7 +136,8 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
   With nothing pinned, the row says just **Nothing pinned**, and its switch shows once you pin something.
 - **Learned**, under **In every message** in the chat's **Memory Tree** tab, holds what the agent noted itself, as
   text, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
-  counts** on). The header shows how many (and their ≈tokens). Your pinned messages aren't listed or counted there. The agent forgets its own items once they're out of date. Click one, and its controls open right
+  counts** on). The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
+  (called **Longest** while token counts are off, as it then goes by length). Your pinned messages aren't listed or counted there. The agent forgets its own items once they're out of date. Click one, and its controls open right
   under it (its `#number` there opens the message):
   - **Forget** removes it. The agent won't note a forgotten item again.
   - **Edit** rewrites it.
