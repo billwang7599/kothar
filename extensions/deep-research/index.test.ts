@@ -823,7 +823,7 @@ describe('default depth', () => {
 
   it('is Quick, with what deeper runs cost in its hint', () => {
     expect(depth.default).toBe('quick')
-    expect(depth.hint).toMatch(/^Deeper runs cost more: each subagent is a session on your own login/)
+    expect(depth.hint).toMatch(/^Deeper runs use more of your plan's limits/)
     expect(research.settingsVersion).toBe(1)
   })
 

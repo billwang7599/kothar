@@ -187,7 +187,7 @@ const webSwitch = (space: string): ExtensionView => ({
   type: 'stack',
   gap: 'tight',
   children: [
-    { type: 'switch', setting: 'web', hint: WEB_HINT },
+    { type: 'switch', setting: 'web', hint: 'Scripts, styles and images from https sites' },
     { type: 'text', text: `Lets ${space}’s artifacts load scripts, styles, fonts and images from https sites, which see each request.`, small: true, tone: 'muted' },
   ],
 })
@@ -265,7 +265,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     ...(badge && { badges: [{ text: badgeOf(artifact), tone: 'muted' as const }] }),
     selected: isOpen(state, artifact),
     action: { name: 'open', value: { space: artifact.spaceId, slug: artifact.slug } },
-    ...(isFile(artifact) ? { hint: artifact.path } : artifact.description && { hint: artifact.description }),
   })
 
   // The dock's list: this space's artifacts, searched. Every space's are in the library.
@@ -288,7 +287,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               label: 'Artifact folders',
               items: [{ label: 'All', action: { name: 'all-spaces' }, hint: 'Every space’s artifacts, as folders (⌘⇧A)' }, { label: space.name }],
             },
-            ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, hint: 'Back to the open artifact' } as ExtensionView] : []),
+            ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, } as ExtensionView] : []),
           ],
         },
         { type: 'search', key: space.id, value: state.query, placeholder: 'Search this space', action: 'search' },
@@ -332,7 +331,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               {
                 label: 'Open in browser',
                 action: { name: 'browser' },
-                hint: 'Opens this version’s file in your browser, outside Kothar’s sandbox: there it can reach the web',
+                hint: 'There it can reach the web',
               },
             ]
           : []),
@@ -382,8 +381,9 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         {
           type: 'row',
           justify: 'between',
-          children: [{ type: 'heading', text: artifact.title, ...(artifact.description && { hint: artifact.description }) }, ...pager],
+          children: [{ type: 'heading', text: artifact.title }, ...pager],
         },
+        ...(artifact.description ? [{ type: 'text', text: artifact.description, small: true, tone: 'muted' } as ExtensionView] : []),
       ],
     }
 
@@ -471,7 +471,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                           label: 'Fix',
                           variant: 'primary',
                           action: { name: 'fix', value: shown.n },
-                          hint: 'Sends the error to the agent that made this version, to fix it',
+                          hint: 'Sends the error to its agent',
                         } as ExtensionView,
                       ]),
                   { type: 'button', label: 'Dismiss', variant: 'ghost', action: { name: 'dismiss', value: shown.n } },
@@ -515,7 +515,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               name: 'change',
               label: 'Ask for a change',
               placeholder: PLACEHOLDER[artifact.type] ?? 'Make the chart a bar chart',
-              hint: `Sends your words to ${host.chat(askTo(host, chat, artifact, shown))?.name ?? 'its chat'}, naming this artifact and version`,
+              hint: `Goes to ${host.chat(askTo(host, chat, artifact, shown))?.name ?? 'its chat'}`,
             },
           ],
           submit: { label: 'Ask', action: 'ask' },
@@ -566,7 +566,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'row', children: [...(back ? [back] : []), { type: 'heading', text: file.title, hint: file.path }, { type: 'badge', text: file.kind, tone: 'muted' }] },
+            { type: 'row', children: [...(back ? [back] : []), { type: 'heading', text: file.title }, { type: 'badge', text: file.kind, tone: 'muted' }] },
             { type: 'row', children: [{ type: 'text', text: [maker && `By ${maker}`, agoPhrase(file.changedAt)].filter(Boolean).join(' · '), small: true, tone: 'muted' }, more] },
           ],
         },
@@ -589,7 +589,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                       } as ExtensionView,
                     ]
                   : []),
-                { type: 'button', label: 'Open', variant: 'ghost', action: { name: 'browser' }, hint: 'Opens it in your default app for this kind of file' },
+                { type: 'button', label: 'Open', variant: 'ghost', action: { name: 'browser' }, hint: 'In your default app' },
               ],
             },
           ],
@@ -661,7 +661,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         detail: [`${count} ${count === 1 ? 'artifact' : 'artifacts'}`, at && ago(at)].filter(Boolean).join(' · '),
         ...(s.id === own?.id && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
         action: { name: 'space', value: s.id },
-        hint: `Open ${s.name}’s artifacts`,
       }))
     const web = own && library.space === own.id ? [{ type: 'divider' } as ExtensionView, webSwitch(own.name)] : []
     const none = found.length === 0 && !searching
@@ -998,7 +997,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
             else delete state.open
           }
           if (state.list || !artifact) return spaceList(host, space, state)
-          const back: ExtensionView = { type: 'button', label: '← This space', variant: 'ghost', action: { name: 'list', value: true }, hint: 'Back to this space’s artifacts' }
+          const back: ExtensionView = { type: 'button', label: '← This space', variant: 'ghost', action: { name: 'list', value: true } }
           return entryView(host, chat, artifact, state, { back })
         },
         async onAction(action: ExtensionAction, chat, { host }) {

@@ -7,6 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
+import { LEARNED_ABOUT } from './learned-panel.ts'
 import pinnedExtension from '../pinned/index.ts'
 import {
   EXTRACT_INSTRUCTIONS,
@@ -577,9 +578,10 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
     const { title, children, badges } = await t.view(chatId)
     expect(title).toBe('Learned')
-    // Sort by, then the rules, newest first, in a stack that scrolls inside past 240 px.
-    expect(children.map((c) => c.type)).toEqual(['sort', 'stack'])
-    const list = children[1] as unknown as { maxHeight?: number; children: typeof children }
+    // What it is, Sort by, then the rules, newest first, in a stack that scrolls inside past 240 px.
+    expect(children.map((c) => c.type)).toEqual(['text', 'sort', 'stack'])
+    expect(children[0]!.text).toBe(LEARNED_ABOUT)
+    const list = children[2] as unknown as { maxHeight?: number; children: typeof children }
     expect(list.maxHeight).toBe(240)
     expect(list.children[0]!.items!.map((i) => i.label)).toEqual(['Use tabs', 'Always stack PRs'])
     // Its ≈tokens and the message it came from, on one line under it.
@@ -591,7 +593,7 @@ describe('Learned (Memory tab)', () => {
   it('says so when empty, and Off while its own switch is off, which also leaves it out of sessions', async () => {
     const t = await start()
     const chatId = t.space()
-    expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([expect.stringMatching(/^Nothing learned yet/)])
+    expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([LEARNED_ABOUT, expect.stringMatching(/^Nothing learned yet/)])
     t.writeLearned(chatId, '- Always stack PRs (from 0)\n')
     // On or off is the header's switch, the only thing that toggles it.
     type Switched = { badges?: { text: string }[]; buttons?: { type: string; switch?: boolean; pressed?: boolean; action?: { name: string; value?: unknown } }[] }
@@ -637,7 +639,7 @@ describe('Learned (Memory tab)', () => {
     type Scroll = { children: Sorted['children'] }
     const rulesOf = (view: Sorted) => (view.children.find((c) => c.type === 'stack') as unknown as Scroll).children
     const labels = async (chatId: string) => rulesOf((await t.view(chatId)) as unknown as Sorted).find((c) => c.type === 'list')!.items!.map((i) => i.label)
-    const sort = ((await t.view(a)) as unknown as Sorted).children[0]!
+    const sort = ((await t.view(a)) as unknown as Sorted).children[1]!
     expect(sort).toMatchObject({ type: 'sort', value: 'newest', direction: 'desc', action: 'learned-sort' })
     expect(sort.options!.map((o) => o.value)).toEqual(['newest', 'az', 'tokens'])
     expect(await labels(a)).toEqual(['Always stack PRs, one topic each, and never merge them', 'Bun', 'Use tabs'])
@@ -665,9 +667,9 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(chatId, '- Use tabs (from 1)\n- Always stack PRs (from 2)\n')
     await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
     const view = await t.view(chatId)
-    expect(view.children.map((c) => c.type)).toEqual(['sort', 'stack'])
+    expect(view.children.map((c) => c.type)).toEqual(['text', 'sort', 'stack'])
     // The controls sit inside the scrolling list, right under the picked rule, so they scroll along with it.
-    const picked = view.children[1] as unknown as typeof view
+    const picked = view.children[2] as unknown as typeof view
     expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
     expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
     // Its message opens from here, by its number.

@@ -122,7 +122,7 @@ it('a skill installed from the catalog keeps the catalog name, while its id stay
 
   const shown = texts(await section.render(ID, context))
   expect(shown[0]).toBe('Verify before done')
-  expect(shown).toContain(`/${ID}`)
+  expect(shown).toContain(`Type /${ID} to use it`)
 })
 
 it('uninstalling forgets the catalog name, and installing again brings it back', async () => {

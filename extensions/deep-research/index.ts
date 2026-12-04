@@ -127,12 +127,12 @@ function bodyOf(markdown: string): string {
   return lines.slice(at).join('\n')
 }
 
-// Who started a run, as its details say it quietly, with more on hover.
-const STARTED_BY: Record<StartedBy, { label: string; hint: string }> = {
-  card: { label: 'Started by you', hint: 'You started it with Start in its card in the chat' },
-  bar: { label: 'Started by you', hint: 'You started it with Start on the plan bar above the message box' },
-  you: { label: 'Started by you', hint: 'You started it, with no plan to approve first (Ask first is off)' },
-  agent: { label: 'Started by the agent', hint: 'An agent started it without asking first (Ask first is off, or a subagent ran it)' },
+// Who started a run, as its details say it quietly.
+const STARTED_BY: Record<StartedBy, { label: string }> = {
+  card: { label: 'Started by you' },
+  bar: { label: 'Started by you' },
+  you: { label: 'Started by you' },
+  agent: { label: 'Started by the agent' },
 }
 
 function headOf(question: string): ExtensionView[] {
@@ -421,7 +421,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               },
               ...(run.phase === 'planning'
                 ? []
-                : [{ type: 'button' as const, label: 'Stop', variant: 'ghost' as const, action: { name: 'stop' }, hint: 'Stop and write a partial report from what was found' }]),
+                : [{ type: 'button' as const, label: 'Stop', variant: 'ghost' as const, action: { name: 'stop' }, hint: 'Writes a partial report' }]),
             ],
           },
           ...question,
@@ -495,7 +495,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     type: 'menu',
     label: `More for ${titleOf(run.question)}`,
     items: [
-      { label: 'Show evidence', action: { name: 'evidence', value: run.id }, hint: 'Every finding the subagents returned, kept or dropped, with its quote' },
+      { label: 'Show evidence', action: { name: 'evidence', value: run.id }, hint: 'Every finding, kept or dropped' },
       { type: 'divider' },
       {
         label: 'Delete research',
@@ -659,10 +659,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       dot: status.tone,
       selected,
       ...(run.report
-        ? { action: { name: 'read', value: ref }, hint: 'Read its report' }
-        : { action: { name: 'open', value: ref }, hint: active ? 'Follow it in its card in the chat' : 'Open its card in the chat' }),
-      ...(active && run.phase !== 'awaiting' && { button: { label: 'Stop', action: { name: 'stop', value: ref }, hint: 'Stop and write a partial report from what was found' } }),
-      ...(endedEarly(run) && { button: { label: 'Run again', action: { name: 'again', value: ref }, hint: `Research the same question again, ${run.depth}, and open its card` } }),
+        ? { action: { name: 'read', value: ref } }
+        : { action: { name: 'open', value: ref } }),
+      ...(active && run.phase !== 'awaiting' && { button: { label: 'Stop', action: { name: 'stop', value: ref }, hint: 'Writes a partial report' } }),
+      ...(endedEarly(run) && { button: { label: 'Run again', action: { name: 'again', value: ref }, hint: `Again, ${run.depth}` } }),
     }
   }
 
@@ -676,7 +676,6 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       text: [whereOf(h, run), `${sources} source${sources === 1 ? '' : 's'}`, whenOf(h, run.startedAt), by?.label].filter(Boolean).join(' · '),
       small: true,
       tone: 'muted',
-      ...(by && { hint: by.hint }),
     }
   }
 
@@ -694,7 +693,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               type: 'button',
               label: 'Beside chat',
               action: { name: 'beside', value: { space: run.spaceId, run: run.id } },
-              hint: 'Keep the report open beside the chat while it goes on',
+              hint: 'Keep the report beside the chat',
             },
           ],
         },
@@ -727,7 +726,6 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       detail: [`${count} ${count === 1 ? 'run' : 'runs'}`, at && whenOf(h, at)].filter(Boolean).join(' · '),
       ...(id === spaceId && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
       action: { name: 'folder', value: id },
-      hint: `Open ${h.chat(id)?.name ?? 'its'} research`,
     }))
   }
 
@@ -783,7 +781,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           justify: 'between',
           children: [
             crumbs,
-            { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'Research a question in depth, with a cited report, in the chat you’re in' },
+            { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'In the chat you’re in' },
           ],
         },
         ...(none
@@ -911,9 +909,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         description:
           'How far a new research digs unless you pick a depth. Quick: about 3 sub-questions, no follow-up.' +
           ' Standard: 4 to 6, one follow-up round. Thorough: 6 to 8, two follow-up rounds.',
-        hint:
-          'Deeper runs cost more: each subagent is a session on your own login, so a deeper run uses more of your ' +
-          `plan's limits (up to ${limitList('workers')} subagents). New installs start at Quick.`,
+        hint: `Deeper runs use more of your plan's limits (up to ${limitList('workers')} subagents).`,
         type: 'select',
         options: DEPTHS.map((d) => ({ value: d, label: d[0]!.toUpperCase() + d.slice(1) })),
         default: 'quick',
@@ -973,7 +969,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         id: TOGGLE,
         label: 'Research',
         icon: 'search',
-        hint: 'Research your next message in depth, with a cited report',
+        hint: 'Deep research on your next message',
         activeHint: 'Your next message starts deep research',
         // Every chat the user types in, Home included (Home is the Home extension's own chat); not workers.
         shown: (chat) => !chat.worker,

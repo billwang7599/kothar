@@ -262,7 +262,7 @@ it('steps through versions, shows the code and what changed, restores one, and r
   handle({ type: 'extension.space.set', chatId: app, extension: 'artifacts', key: 'web', value: true })
   const web = nodeOf(await panel(app, { name: 'list', value: true }), 'switch')!
   expect(web).toMatchObject({ setting: 'web', label: 'Load files from the internet', value: true })
-  expect(web.hint).toContain('can’t fetch data')
+  expect(web.hint).toContain('https')
   await panel(app, { name: 'list', value: false })
   expect(nodeOf(await panel(app), 'html')!.web).toBe(true)
 

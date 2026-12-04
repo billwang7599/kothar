@@ -421,8 +421,8 @@ describe('the MCP tab', () => {
     let items = rows(t)
     // Off in Settings: not listed. Off by default: listed, off, with why in the hint.
     expect(items.map((i) => i.key)).toEqual(['fake', 'other'])
-    expect(items[0]).toMatchObject({ hint: 'On in every space by default (Settings)', button: { label: 'Turn off here' } })
-    expect(items[1]).toMatchObject({ detail: 'Off', hint: 'Off unless a space turns it on (Settings)', button: { label: 'Turn on here' } })
+    expect(items[0]).toMatchObject({ hint: 'On in every space by default', button: { label: 'Turn off here' } })
+    expect(items[1]).toMatchObject({ detail: 'Off', hint: 'Off unless a space turns it on', button: { label: 'Turn on here' } })
     // Turning on an off-by-default server adds the space to its list, which Kothar 0.4.1 reads the same way.
     await click(t, 'on', 'other')
     expect(t.store.server('other')!.spaces).toEqual(['not-this-space', t.chatId])
@@ -430,8 +430,8 @@ describe('the MCP tab', () => {
     await click(t, 'off', 'fake')
     expect(t.store.server('fake')!.spaces).toBe('all')
     items = rows(t)
-    expect(items[0]).toMatchObject({ detail: 'Off', hint: 'On in every space by default; this space turned it off' })
-    expect(items[1]).toMatchObject({ hint: 'Off unless a space turns it on (Settings); this space turned it on', button: { label: 'Turn off here' } })
+    expect(items[0]).toMatchObject({ detail: 'Off', hint: 'On by default; this space turned it off' })
+    expect(items[1]).toMatchObject({ hint: 'Off by default; this space turned it on', button: { label: 'Turn off here' } })
     await t.turn()
     expect((await t.names()).some((n) => n.startsWith('fake__'))).toBe(false)
     // And back: off by default comes out of the list, on by default out of the off file.

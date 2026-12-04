@@ -91,6 +91,8 @@ const redraw = (host: ExtensionHost, chatId?: string) => {
 }
 
 const small = (text: string): ExtensionView => ({ type: 'text', small: true, tone: 'muted', text })
+// What Pinned is, on screen at the top of its section rather than on hover.
+export const PINNED_ABOUT = 'Every session of this chat gets them, so they outlast summaries. Click a number to read it.'
 
 function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const host = context.host
@@ -122,13 +124,10 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   return {
     type: 'section',
     title: 'Pinned',
-    hint:
-      'Messages you pin (the pin beside a message’s Copy). Every session of this chat gets them, right after your ' +
-      'instructions, so they last after old messages are summarized. Click a number to read its message.',
     badges: [
-      { text: pins.length ? `${pins.length} ${pins.length === 1 ? 'message' : 'messages'}` : 'None', tone: 'muted', hint: 'Pinned' },
+      { text: pins.length ? `${pins.length} ${pins.length === 1 ? 'message' : 'messages'}` : 'None', tone: 'muted' },
       ...(tokens
-        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Tokens sent with every message of this chat, heading included. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
+        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Sent with every message, estimated' }]
         : []),
     ],
     buttons: [
@@ -138,11 +137,12 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
         switch: true,
         pressed: on,
         action: { name: 'pinned-switch', value: !on },
-        hint: on ? 'On: every session gets them. Turn off to stop sending them.' : 'Off: sessions don’t get them. Turn on to send them again.',
+        hint: on ? 'Turn off to stop sending them' : 'Turn on to send them again',
       },
     ],
     open: false,
     children: [
+      small(PINNED_ABOUT),
       ...(fromParent.length ? [small(`Also gets ${fromParent.length} from the chat that started it.`)] : []),
       ...(pins.length ? [{ type: 'stack' as const, maxHeight: LIST_HEIGHT, children: [list] }] : [small('Nothing pinned. Pin a message with the pin beside its Copy.')]),
     ],
@@ -231,7 +231,7 @@ const extension: Extension = {
       label: 'Pin',
       activeLabel: 'Unpin',
       icon: 'pin',
-      hint: 'Pin: every session of this chat gets it, in Context → Pinned',
+      hint: 'Every session of this chat gets it',
       activeHint: 'Unpin from Context → Pinned',
       shown: (chat, context) => pinnedOn(context.host, chat),
       marked(chat, context) {

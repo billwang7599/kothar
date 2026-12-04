@@ -43,7 +43,9 @@ it('lists a PDF an edit tool wrote, and opens it in the file view with its path 
 
   let view = await library(id)
   expect(listed(view)).toEqual(['report.pdf'])
-  expect(rows(view)[0]).toMatchObject({ detail: 'PDF · just now', hint: path })
+  expect(rows(view)[0]).toMatchObject({ detail: 'PDF · just now' })
+  // A row that opens something has no hover text: its path is in the file view it opens.
+  expect(rows(view)[0]!.hint).toBeUndefined()
   view = await library(id, rows(view)[0]!.action!)
   expect(nodeOf(view, 'file')).toMatchObject({ type: 'file', chat: id, path, label: 'report.pdf' })
   expect(nodeOf(view, 'badge')).toMatchObject({ text: 'PDF' })

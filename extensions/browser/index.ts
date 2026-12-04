@@ -161,7 +161,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     host?.wait(chatId, {
       text: `Chrome: ${reason}`,
       buttons: [
-        { id: 'open', label: 'Show tab', hint: 'Bring this chat’s tab to the front in Chrome' },
+        { id: 'open', label: 'Show tab' },
         { id: 'done', label: 'Done', primary: true, closes: true, hint: 'The agent carries on' },
       ],
     })
@@ -266,7 +266,6 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
             type: 'button',
             label: 'New code',
             action: { name: 'repair' },
-            hint: 'Makes a new pairing code. The extension disconnects until you paste the new one into it.',
             confirm: { text: 'Make a new pairing code?', body: 'Your Chrome disconnects until you paste the new code.', ok: 'New code' },
           },
         ],
@@ -357,7 +356,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       {
         id: 'show-browser',
         label: 'Show browser',
-        hint: 'Bring this space’s Kothar tab group to the front in Chrome',
+        hint: 'Its Kothar tab group, in Chrome',
         shown: (chat) => !!relay?.connected && !!spaceIdOf(chat.id),
         run: (chat) => {
           const spaceId = spaceIdOf(chat.id)

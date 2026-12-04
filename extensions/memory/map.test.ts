@@ -183,10 +183,9 @@ describe('the panels', () => {
 
     const rolling = setup('rolling', chat(200))
     expect(json(await rolling.tab.render(rolling.chat, rolling.context))).toContain(JSON.stringify(STATS_HINT.mode.rolling))
-    // One sentence each.
+    // A few words each, as every tooltip.
     for (const hint of [STATS_HINT.mode.tree, STATS_HINT.mode.rolling, STATS_HINT.messages, STATS_HINT.total, STATS_HINT.waiting]) {
-      expect(hint.match(/[.!?]\s/g) ?? []).toHaveLength(0)
-      expect(hint.endsWith('.')).toBe(true)
+      expect(hint.split(/\s+/).length).toBeLessThanOrEqual(8)
     }
   })
 

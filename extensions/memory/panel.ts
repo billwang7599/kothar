@@ -54,10 +54,10 @@ export type PanelDeps = {
 }
 
 // The tab's two groups: what every session gets, and the log the agent can zoom into.
-export const GROUP_EVERY = { text: 'In every message', hint: 'What every session of this chat gets in full: the rules and pins, and the latest messages.' }
+export const GROUP_EVERY = { text: 'In every message', about: 'Rules, pins and the latest messages, in full.' }
 // The row under Learned saying how many of the latest messages go in full; it belongs to the chat's history.
 export const RECENT_LABEL = 'Latest messages'
-export const GROUP_HISTORY = { text: 'In the full history', hint: 'The whole log, and how each part reaches the next session. Agents zoom into it when they need more.' }
+export const GROUP_HISTORY = { text: 'In the full history', about: 'The whole log. Agents zoom into it when they need more.' }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
 
@@ -77,23 +77,24 @@ const PART_TONE: Record<PartKind, ExtensionTone> = {
 }
 // Said on hover of a part's row: what it means for the agent.
 const PART_HINT: Record<PartKind, string> = {
-  full: 'The latest messages, sent word for word.',
-  summary: 'Sent as summaries the model wrote. Agents can zoom back into the messages.',
-  pending: 'Their summaries aren’t written yet, so the agent gets a clipped stand-in until they are.',
-  lines: 'Each message as one short line.',
-  'left out': 'Newer than the summary and too far back for the lines: the agent sees only that they exist, and can zoom them by id.',
+  full: 'Sent word for word',
+  summary: 'Summaries agents can zoom back into',
+  pending: 'A clipped stand-in until summaries are written',
+  lines: 'Each message as one short line',
+  'left out': 'Agents see only that they exist',
 }
+// Said on screen when the left-out messages are opened.
+const LEFT_OUT_TEXT = 'Newer than the summary and too far back for the lines: the agent sees only that they exist, and can zoom them by id.'
 const ORDER: PartKind[] = ['summary', 'pending', 'lines', 'left out', 'full']
-// Said on hover of the stats around the rows: one sentence each, what the number means.
+// Said on hover of the stats around the rows: a few words each, what the number means.
 export const STATS_HINT = {
   mode: {
-    tree: 'Older messages are kept as a tree of one-line summaries, finer toward the present, that agents can zoom back into; change it in Memory Tree’s settings.',
-    rolling: 'Older messages are kept as one summary, rewritten as messages leave the view; change it in Memory Tree’s settings.',
+    tree: 'One-line summaries agents can zoom into',
+    rolling: 'One summary, rewritten as messages leave',
   } satisfies Record<Mode, string>,
-  messages: 'Every message in this chat’s log, numbered from #0; the strip below runs from the oldest on the left to the latest on the right.',
-  total: 'What this chat’s history adds to the next message, before instructions, Pinned, Learned and tools; tokens are characters divided by four.',
-  waiting:
-    'Summaries the cheap model writes in the background after each turn; until then the agent gets a clipped stand-in and can zoom the original messages.',
+  messages: 'Numbered from #0, oldest on the left',
+  total: 'Before instructions, Pinned, Learned and tools',
+  waiting: 'Written in the background after each turn',
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
@@ -216,11 +217,13 @@ export function createMemoryPanels(deps: PanelDeps) {
       type: 'stack',
       gap: 'normal',
       children: [
-        { type: 'heading', ...GROUP_EVERY },
+        { type: 'heading', text: GROUP_EVERY.text },
+        { type: 'text', text: GROUP_EVERY.about, small: true, tone: 'muted' },
         ...(learned ? [learned] : []),
         ...(recent ? [recent] : []),
         { type: 'divider' },
-        { type: 'heading', ...GROUP_HISTORY },
+        { type: 'heading', text: GROUP_HISTORY.text },
+        { type: 'text', text: GROUP_HISTORY.about, small: true, tone: 'muted' },
         logView(chat, context),
       ],
     }
@@ -410,9 +413,9 @@ export function createMemoryPanels(deps: PanelDeps) {
             ? [{ type: 'button' as const, label: reading ? 'Hide messages' : 'Zoom into messages', action: { name: 'read', value: reading ? null : picked! } }]
             : []),
           ...(n >= 4 && (state.frame?.id !== id || state.frame?.n !== n)
-            ? [{ type: 'button' as const, label: 'Chart this block', variant: 'ghost' as const, action: { name: 'frame', value: picked! }, hint: 'Draw the chart from this block down, to see its smaller parts.' }]
+            ? [{ type: 'button' as const, label: 'Chart this block', variant: 'ghost' as const, action: { name: 'frame', value: picked! }, hint: 'Chart from here down' }]
             : []),
-          { type: 'text', mono: true, tone: 'muted', small: true, text: `zoom(${id}, ${n})`, hint: 'The call an agent makes to open this block.' },
+          { type: 'text', tone: 'muted', small: true, text: `Agents open it with zoom(${id}, ${n})` },
         ],
       },
       ...(n === 1 ? [{ type: 'divider' as const }, ...messageView(messages[id]!)] : []),
@@ -441,11 +444,11 @@ export function createMemoryPanels(deps: PanelDeps) {
             {
               type: 'heading',
               text: state.frame ? `Summary tree · ${rangeText(chart.from, chart.to)}` : 'Summary tree',
-              hint: 'Every block of messages has a one-line summary, and each two merge into the one above. The next session gets the lines in the bottom row; agents can zoom into the rest.',
             },
             { type: 'text', small: true, tone: 'muted', text: `${plural(count, 'message')} · next session ~${formatChars(approxTokens(map.sent))} tokens` },
           ],
         },
+        { type: 'text', small: true, tone: 'muted', text: 'Each two summaries merge into the one above. The next session gets the bottom row.' },
         {
           type: 'row',
           children: [
@@ -523,7 +526,8 @@ export function createMemoryPanels(deps: PanelDeps) {
       type: 'stack',
       gap: 'tight',
       children: [
-        { type: 'heading', text: 'Rolling summary', hint: 'In the order the next session reads them: the summary, then one line per message, then the latest in full.' },
+        { type: 'heading', text: 'Rolling summary' },
+        { type: 'text', text: 'In the order the next session reads them.', small: true, tone: 'muted' },
         { type: 'list', label: 'Rolling summary', items },
       ],
     }
@@ -555,7 +559,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         children: [
           strip(map, { from, to: omitted }),
           { type: 'heading', text: `Messages ${rangeText(from, omitted)}` },
-          { type: 'text', text: PART_HINT['left out'] },
+          { type: 'text', text: LEFT_OUT_TEXT },
           { type: 'text', small: true, tone: 'muted', text: 'The next fold of the summary takes them in.' },
         ],
       }
