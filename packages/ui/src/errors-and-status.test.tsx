@@ -187,7 +187,7 @@ describe('context items gone from disk', () => {
     expect(container.querySelector('[aria-label="Open /p/old-mockups in Terminal"]')).toBeNull()
     expect(container.querySelector('[aria-label="Open /p/design-notes in Terminal"]')).not.toBeNull()
     expect(container.querySelector('[aria-label="Remove /p/old-mockups"]')).not.toBeNull()
-    const card = (name: string) => [...container.querySelectorAll('.mb-8.rounded-lg')].find((c) => c.textContent!.includes(name))!
+    const card = (name: string) => [...container.querySelectorAll('.mb-6.rounded-lg')].find((c) => c.textContent!.includes(name))!
     expect(card('design-notes').textContent).toContain('Edit in place')
     expect(card('old-mockups').textContent).not.toContain('Edit in place')
     expect(card('old-mockups').textContent).not.toContain('No AGENTS.md')

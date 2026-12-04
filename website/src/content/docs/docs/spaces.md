@@ -152,10 +152,10 @@ for every chat in **Settings → Appearance**.
 
 The tab is one list, grouped by how far each item reaches. Every message gets the items that are on, in this order:
 
-- **Kothar** (built-in, read-only): Kothar's own instructions and the descriptions of every tool the agent can
+- **Kothar**: built in and read-only, Kothar's own instructions and the descriptions of every tool the agent can
   call. It's folded; unfold it to see how much is instructions and how much is tools, with a link to **Settings →
   Tools and context** for the details.
-- **You** (every chat): **About you and your rules**, the global `AGENTS.md`, which you can edit from any chat or in
+- **You**, for every chat: **About you**, the global `AGENTS.md`, which you can edit from any chat or in
   **Settings → Agents → About you**, and
   any instruction files linked from another app by Import from your setup, such as `~/.claude/CLAUDE.md`.
 - **This space**:
@@ -170,8 +170,9 @@ The tab is one list, grouped by how far each item reaches. Every message gets th
   **Forget**. Every message gets them right after the space's own `AGENTS.md`, so your instructions come first; see
   [Pinned](/docs/memory/#pinned). To make a Learned rule part of your instructions, click it and use **Move to…**.
 
-Click a group's name to fold it; it stays folded. Each card's header says where its item comes from (**This space**,
-or **This subagent** in a subagent, or **From** the space above it), even while the card is folded. Click anywhere on
+Click a group's name to fold it; it stays folded. Hover a group's name to see what it reaches. A card from elsewhere
+says where its item comes from (**This subagent** in a subagent, or **From** the space above it), even while the card
+is folded; the space's own cards need no label, as their group says **This space**. Click anywhere on
 the header to fold or unfold it. Cards from above are drawn flat. You can turn any item off for one chat. Changes apply
 from the next message.
 

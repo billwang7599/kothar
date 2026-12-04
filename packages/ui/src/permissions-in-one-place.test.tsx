@@ -180,7 +180,7 @@ test("a folded card keeps its source pill in the header, and its whole header ro
   const header = toggle.closest('.relative')!
   expect(header.querySelector('[data-source-pill]')!.textContent).toBe('From Storefront')
   expect(toggle.className).toContain('after:inset-0')
-  expect(header.className).toContain('min-h-28')
+  expect(header.className).toContain('min-h-24')
   expect(toggle.closest('.rounded-lg')!.className).not.toContain('shadow-raised')
 })
 
@@ -191,10 +191,10 @@ test('a subagent’s own card says This subagent', () => {
   expect(host.querySelector('[data-source-pill]')!.textContent).toBe('This subagent')
 })
 
-test('a space’s own card says This space and is drawn raised', () => {
+test('a space’s own card has no source pill, as its group already says This space, and is drawn raised', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/web')] })
-  const pill = host.querySelector('[data-source-pill]')!
-  expect(pill.textContent).toBe('This space')
-  expect(pill.closest('.rounded-lg')!.className).toContain('shadow-raised')
+  expect(host.querySelector('[data-source-pill]')).toBeNull()
+  const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Collapse web"]')!
+  expect(toggle.closest('.rounded-lg')!.className).toContain('shadow-raised')
 })
