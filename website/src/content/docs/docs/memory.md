@@ -102,9 +102,9 @@ Things get pinned three ways:
   unpin. A long message is cut to about 500 characters in the list; its number opens it whole, and agents can `zoom`
   to it.
 - **The agent notes a rule (Learned).** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
-  or core context every session needs (what the project is, your role, the stack), the agent calls its `pin` tool
-  straight away, with nothing to approve. When you change a rule, it replaces the old one, and `unpin` forgets one you
-  take back or one that's out of date. Ask it to "remember this" and it notes it too.
+  or core context every session needs (what the project is, your role, the stack), the agent calls its `learn` tool
+  straight away, with nothing to approve. When you change a rule, it replaces the old one, and `forget_learned` forgets
+  one you take back or one that's out of date. Ask it to "remember this" and it notes it too.
 - **Kothar notices rules (if you turn it on).** A little after each turn, the same cheap model that writes summaries
   reads your new messages, each only once, and updates the agent's rules. That's one small model call per turn on
   your own login, so it's off for new installs; turn it on under **Notice rules in new messages** (below). A newer message wins: "actually, do merge #621" replaces
@@ -118,7 +118,7 @@ Family plan, billed on the 3rd": memory keeps those, and the agent zooms to them
 Messages you pin are yours: the cheap model never rewrites, folds or removes them.
 
 Sessions get
-Pinned, then Learned, right after the chat's own `AGENTS.md`, so your instructions come first and win if they disagree.
+Learned, then Pinned, right after the chat's own `AGENTS.md`, so your instructions come first and win if they disagree.
 A subagent gets the Pinned and Learned of the chat that started it, then its own.
 
 The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
@@ -141,13 +141,13 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
   - **Edit** rewrites it.
   - **Move to…** puts it in **About you** (your rules, which every chat gets) or this space's **Space
     instructions**. It's then yours, and the agent stops managing it.
-- **Turn off**, on Pinned, stops both for that chat: neither is sent and nothing new is noted.
+- **Turn off**, on Pinned or on Learned, stops that one for the chat. Off on Learned, nothing new is noted either.
 
 In **Settings → Extensions → Memory Tree**:
 
-- **Pinned** sets whether new chats have Pinned and Learned on.
+- **Learned** sets whether new chats have Learned on. Pinned is its own extension, **Pinned**, on by default.
 - **Notice rules in new messages** turns the background pass on or off. It's off for new installs; installs from
-  before it changed keep it as they had it. Off, only you and the agent's `pin` add to Pinned. While it's on, the
+  before it changed keep it as they had it. Off, only the agent's `learn` adds to Learned. While it's on, the
   same row shows:
   - Checkboxes for what it looks for: **Rules and preferences**, **Corrections**, and **Facts about you and the
     project**. Untick one and the model is told to skip that kind.

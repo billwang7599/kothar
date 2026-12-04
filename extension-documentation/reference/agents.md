@@ -206,7 +206,7 @@ export default {
 - Blocks go in the order the extensions load, and yours in the order you return them. Each is trimmed, and an empty
   one is dropped. If the hook throws or returns something else, its error shows and nothing is added.
 - The [Inspector](../using-extensions.md#inspector) labels each block with its title and your extension. The built-in
-  Memory Tree returns **Pinned** and **Learned** this way.
+  Pinned extension returns **Pinned** this way, and Memory Tree returns **Learned** (`counted: 'own'`).
 
 ## Memory
 
