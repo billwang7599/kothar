@@ -28,7 +28,7 @@ export const LIMIT_HINT = 'More at once uses more disk space and more of your us
 const LIMIT_MORE = 'Each subagent may get its own copy of the repo on disk, and runs its own session on your login.'
 
 export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first.`
-const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md. The same text as each chat’s Context tab, under You.'
+const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
 
 type Props = { workers?: WorkersSettings; connected: boolean; send: (m: ClientMessage) => void }
 
