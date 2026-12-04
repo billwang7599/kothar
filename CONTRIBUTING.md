@@ -40,6 +40,9 @@ npx vitest run packages/core/src/memory.test.ts   # one file
   one, such as when a Kothar agent runs them, `needs()` in `packages/core/src/test-env.ts` skips them with a reason; on
   CI they fail instead of skipping.
 - UI tests run in jsdom, as `*.test.tsx` beside the components.
+- **Avoid `useEffect` and `useLayoutEffect` in the UI.** Derive values during render, do work in event handlers, use
+  keys and ref callbacks, and `useSyncExternalStore` for subscriptions ([packages/ui/DESIGN.md](packages/ui/DESIGN.md#effects)).
+  Lint rejects new ones; the older ones are grandfathered and counted by `effects-baseline.test.ts`.
 
 ## Repo map
 

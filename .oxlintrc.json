@@ -6,5 +6,69 @@
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }]
   },
   "env": { "browser": true, "node": true, "es2024": true },
-  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "packages/desktop/build/**", "packages/desktop/release/**", "website/**"]
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "packages/desktop/build/**", "packages/desktop/release/**", "website/**"],
+  "overrides": [
+    {
+      "files": ["packages/ui/src/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "paths": [{ "name": "react", "importNames": ["useEffect", "useLayoutEffect"], "message": "Avoid effects (packages/ui/DESIGN.md, Effects): derive values during render, do the work in the event handler, use a ref callback or a key, or useSyncExternalStore for a subscription." }] }],
+        "no-restricted-properties": ["error", { "object": "React", "property": "useEffect", "message": "Avoid effects (packages/ui/DESIGN.md, Effects): derive values during render, do the work in the event handler, use a ref callback or a key, or useSyncExternalStore for a subscription." }, { "object": "React", "property": "useLayoutEffect", "message": "Avoid effects (packages/ui/DESIGN.md, Effects): derive values during render, do the work in the event handler, use a ref callback or a key, or useSyncExternalStore for a subscription." }]
+      }
+    },
+    {
+      "files": [
+        "packages/ui/src/carryover.tsx",
+        "packages/ui/src/chat-image.tsx",
+        "packages/ui/src/chat.tsx",
+        "packages/ui/src/chat/attachments.tsx",
+        "packages/ui/src/chat/composer.tsx",
+        "packages/ui/src/chat/message-details.tsx",
+        "packages/ui/src/chat/note-view.tsx",
+        "packages/ui/src/chat/question.tsx",
+        "packages/ui/src/chat/quote.tsx",
+        "packages/ui/src/chat/reply-actions.tsx",
+        "packages/ui/src/chat/slash-skills.tsx",
+        "packages/ui/src/chat/tool-frame.tsx",
+        "packages/ui/src/chat/use-attachments.ts",
+        "packages/ui/src/chat/worker-review.tsx",
+        "packages/ui/src/command-palette.tsx",
+        "packages/ui/src/connection.ts",
+        "packages/ui/src/context-panel.tsx",
+        "packages/ui/src/controls.tsx",
+        "packages/ui/src/diff-view.tsx",
+        "packages/ui/src/engine-state.tsx",
+        "packages/ui/src/extension-breadcrumb.tsx",
+        "packages/ui/src/extension-dock.test.tsx",
+        "packages/ui/src/extension-dock.tsx",
+        "packages/ui/src/extension-popups.tsx",
+        "packages/ui/src/extension-view.tsx",
+        "packages/ui/src/file-links.tsx",
+        "packages/ui/src/folder-copies.tsx",
+        "packages/ui/src/get-started.tsx",
+        "packages/ui/src/html-frame.tsx",
+        "packages/ui/src/import-projects.tsx",
+        "packages/ui/src/inbox-popup.tsx",
+        "packages/ui/src/inbox.ts",
+        "packages/ui/src/main.tsx",
+        "packages/ui/src/markdown-editor.tsx",
+        "packages/ui/src/marketplace.tsx",
+        "packages/ui/src/panel-tabs.tsx",
+        "packages/ui/src/recent-chats.test.tsx",
+        "packages/ui/src/search.tsx",
+        "packages/ui/src/settings.tsx",
+        "packages/ui/src/settings/extension-tabs.tsx",
+        "packages/ui/src/settings/extensions.tsx",
+        "packages/ui/src/settings/full-disk-access.tsx",
+        "packages/ui/src/settings/profiles.tsx",
+        "packages/ui/src/settings/tool-cost.tsx",
+        "packages/ui/src/sheet.ts",
+        "packages/ui/src/shortcuts.ts",
+        "packages/ui/src/sidebar.tsx",
+        "packages/ui/src/smooth.ts",
+        "packages/ui/src/ssh-hosts.tsx",
+        "packages/ui/src/unread.ts"
+      ],
+      "rules": { "no-restricted-imports": "off" }
+    }
+  ]
 }

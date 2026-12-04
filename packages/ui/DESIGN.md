@@ -154,3 +154,21 @@ Never give one to:
 Labels, values, errors, warnings, status and empty states stay inline. An explanation the user needs goes inline as a
 short muted line: a Settings row's or section's `hint` draws under its name or title, a form field's under the field.
 An extension's own `hint` fields render as tooltips and follow the same rules.
+
+## Effects
+
+Avoid `useEffect` and `useLayoutEffect`. An effect runs after the render it follows, so state it sets costs a second
+render, and work it starts lags the event that caused it. Instead:
+
+- **A value that follows from props or state:** compute it during render (`useMemo` only if it's measurably slow).
+- **Work caused by something the user did:** do it in that event's handler.
+- **State that should start over when something changes:** give the component a `key`.
+- **A DOM node to measure, focus or observe:** a ref callback, which runs when the node mounts and cleans up when it
+  goes.
+- **A subscription** (the store, the socket, `matchMedia`, window size): `useSyncExternalStore`.
+
+Lint (`npm run lint`) rejects importing either hook in `packages/ui/src`. The effects written before the rule are
+listed in `.oxlintrc.json`, with their counts in `effects-baseline.test.ts`, so no listed file can gain one;
+`EFFECTS-AUDIT.md` ranks which to remove first. When none of the above fits, such as syncing with a third-party widget,
+put `// oxlint-disable-next-line no-restricted-imports -- <why nothing else works>` above the import, add the file's
+count to `effects-baseline.test.ts`, and say why in the PR.
