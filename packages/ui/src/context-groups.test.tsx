@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLOBAL_CONTEXT, type ContextItem, type WorkFolder } from '@kothar/core/shared'
-import { ABOUT_YOU, PanelBody, SPACE_INSTRUCTIONS } from './context-panel.tsx'
+import { ABOUT_YOU, GROUPS, KOTHAR_HINT, PanelBody, SPACE_INSTRUCTIONS } from './context-panel.tsx'
 import type { ChatView, State } from './state.ts'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
@@ -70,7 +70,8 @@ const cardNames = (id: string) => [...group(id)!.querySelectorAll('button[aria-e
 test('groups the items by reach, and names the two AGENTS.md cards for who they reach', () => {
   show(ui)
   expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['you', 'space', 'chat'])
-  expect(group('you')!.textContent).toContain('every chat')
+  // What a group reaches is its header's hint, not a suffix beside its name.
+  expect(group('you')!.querySelector('button[aria-expanded]')!.textContent).toBe('You')
   expect(cardNames('you')).toEqual([ABOUT_YOU, '~/.claude/CLAUDE.md'])
   expect(cardNames('space')[0]).toBe(SPACE_INSTRUCTIONS)
   expect(group('space')!.querySelector('section[aria-label="Folders"]')).not.toBeNull()
@@ -161,7 +162,8 @@ test('a folded, read-only Kothar row comes first: the total less the groups, spl
   )
   expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['kothar', 'you', 'space', 'chat'])
   const row = group('kothar')!
-  expect(row.textContent).toContain('built-in, read-only')
+  expect(row.textContent).not.toContain('built-in')
+  expect(row.querySelector('button[aria-expanded]')!.textContent).toBe('Kothar')
   // 8000 less You 500, This space 450 and This chat 250.
   expect(total('kothar')).toBe('≈6.8k')
   const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
@@ -173,4 +175,26 @@ test('a folded, read-only Kothar row comes first: the total less the groups, spl
   expect([...row.querySelectorAll('p [data-tokens]')].map((t) => t.textContent)).toEqual(['≈800', '≈6k'])
   act(() => [...row.querySelectorAll('button')].find((b) => b.textContent === 'Settings → Tools and context')!.click())
   expect(opened).toEqual(['tools'])
+})
+
+test('group names own their row: no suffix beside them; what You reaches is its hover hint instead', () => {
+  show(ui)
+  for (const id of ['you', 'space', 'chat'] as const) {
+    const toggle = group(id)!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+    expect(toggle.querySelector('span.truncate')!.textContent).toBe(GROUPS[id].label)
+    // The name never wraps, and nothing beside it in the button takes its width.
+    expect(toggle.className).toContain('whitespace-nowrap')
+    expect(toggle.querySelector('span.font-normal')).toBeNull()
+  }
+  expect(group('you')!.querySelector('button[aria-expanded]')!.hasAttribute('data-hint')).toBe(true)
+  expect(KOTHAR_HINT).toContain('read-only')
+})
+
+test("a group header's focus ring goes round the whole row, its ≈tokens included", () => {
+  show(ui)
+  const toggle = group('space')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  const row = toggle.parentElement!
+  expect(toggle.className).toContain('focus-visible:outline-none')
+  expect(row.className).toContain('has-[>button:focus-visible]:outline-2')
+  expect(row.querySelector('[data-tokens]')!.textContent).toBe('≈450')
 })

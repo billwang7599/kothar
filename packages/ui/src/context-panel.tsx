@@ -146,18 +146,20 @@ export const AGENTS_EMPTY = {
 const GLOBAL_SOURCE = 'Global'
 /** The Context tab's groups, by how far each reaches: every chat, this space, this chat. */
 export const GROUPS = {
-  you: { label: 'You', note: 'every chat' },
-  space: { label: 'This space', note: undefined },
-  chat: { label: 'This chat', note: undefined },
+  you: { label: 'You', hint: 'Every chat gets these, in every space.' },
+  space: { label: 'This space', hint: undefined },
+  chat: { label: 'This chat', hint: undefined },
 } as const
 export type GroupId = keyof typeof GROUPS
+/** The Kothar row's hint: what its name used to say beside it. */
+export const KOTHAR_HINT = 'Built in and read-only: Kothar’s own instructions and tool descriptions, sent with every message.'
 /** The global AGENTS.md's card, under You, and a space's own, under This space. */
-export const ABOUT_YOU = 'About you and your rules'
+export const ABOUT_YOU = 'About you'
 export const SPACE_INSTRUCTIONS = 'Space instructions'
 const GROUPS_KEY = 'kothar.contextGroups'
 /** What a chat's own items are labelled: a space's are the space's, a subagent's its own. */
 export const OWN_SOURCE = { space: 'This space', subagent: 'This subagent' }
-const GLOBAL_HINT = 'Every chat gets this. Editing it here changes it everywhere.'
+const GLOBAL_HINT = 'Your rules and what agents should know about you. Every chat gets this; editing it here changes it everywhere.'
 const LINKED_HINT = 'Linked from another app by Import from your setup. Every chat gets it, read fresh each message; Kothar never changes it, so edit it where it lives'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
 const NOT_FOUND = 'ml-6 shrink-0 self-center rounded-full bg-amber/10 px-8 py-2 text-xs font-normal text-amber'
@@ -437,8 +439,8 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
   const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable, send })
   const dim = item.enabled ? '' : 'opacity-55'
   return (
-    <div className={`mb-8 flex flex-col rounded-lg border p-10 ${item.enabled && (own || global) ? 'bg-bg shadow-raised' : ''}`}>
-      <div className="relative flex min-h-28 items-center justify-between gap-8">
+    <div className={`mb-6 flex flex-col rounded-lg border px-8 py-6 ${item.enabled && (own || global) ? 'bg-bg shadow-raised' : ''}`}>
+      <div className="relative flex min-h-24 items-center justify-between gap-6">
         <span className={`flex min-w-0 items-center gap-6 ${dim}`}>
           <Hint text={linked ? LINKED_HINT : global && GLOBAL_HINT} align="start">
             <span className="flex min-w-0">
@@ -456,6 +458,7 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
         )}
         {item.tokens !== undefined && item.tokens > 0 && <Tokens tokens={item.tokens} className={`${linked ? '' : 'ml-auto'} ${dim}`} />}
         <Switch
+          size="small"
           label={linked ? `Use ${linkedName(item.path)}` : `Use the AGENTS.md of ${source}`}
           checked={item.enabled}
           disabled={readOnly}
@@ -551,9 +554,40 @@ const foldedGroups = (): string[] => {
   }
 }
 
+/**
+ * A Context group's header row: its fold button, named in full (what it reaches is the button's hint, not a suffix
+ * beside the name), and its ≈tokens at the end. The focus ring goes round the whole row, count included.
+ */
+function GroupHeader({ name, hint, open, toggle, tokens }: {
+  name: string
+  hint?: string
+  open: boolean
+  toggle: () => void
+  tokens?: ReactNode
+}) {
+  return (
+    <div className="relative flex min-h-24 items-center gap-8 rounded-sm pr-12 has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-offset-2 has-[>button:focus-visible]:outline-accent">
+      <Hint text={hint} align="start">
+        <button
+          type="button"
+          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold whitespace-nowrap after:absolute after:inset-0 focus-visible:outline-none"
+          aria-expanded={open}
+          aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
+          data-open={open || undefined}
+          onClick={toggle}
+        >
+          <Chevron />
+          <span className="truncate">{name}</span>
+        </button>
+      </Hint>
+      {tokens}
+    </div>
+  )
+}
+
 /** One of the Context tab's groups (You, This space, This chat): a fold with what its items add to each message. */
 function ContextGroup({ id, tokens, children }: { id: GroupId; tokens?: number; children: ReactNode }) {
-  const { label, note } = GROUPS[id]
+  const { label, hint } = GROUPS[id]
   const [collapsed, setCollapsed] = useState(() => foldedGroups().includes(id))
   const toggle = () => {
     const others = foldedGroups().filter((k) => k !== id)
@@ -562,22 +596,14 @@ function ContextGroup({ id, tokens, children }: { id: GroupId; tokens?: number; 
   }
   return (
     <section className="flex flex-col" aria-label={label} data-context-group={id}>
-      <div className="relative flex min-h-28 items-center gap-8 pr-12">
-        <button
-          type="button"
-          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold after:absolute after:inset-0"
-          aria-expanded={!collapsed}
-          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${label}`}
-          data-open={!collapsed || undefined}
-          onClick={toggle}
-        >
-          <Chevron />
-          <span className="truncate">{label}</span>
-          {note && <span className="shrink-0 font-normal text-faint">· {note}</span>}
-        </button>
-        {!!tokens && <Tokens tokens={tokens} className="relative" hint={`What this group adds to every message, from the items that are on. ${ESTIMATE_HINT}`} />}
-      </div>
-      <CardBody collapsed={collapsed} className="gap-12 pt-8">
+      <GroupHeader
+        name={label}
+        hint={hint}
+        open={!collapsed}
+        toggle={toggle}
+        tokens={!!tokens && <Tokens tokens={tokens} className="relative" hint={`What this group adds to every message, from the items that are on. ${ESTIMATE_HINT}`} />}
+      />
+      <CardBody collapsed={collapsed} className="gap-8 pt-4">
         {children}
       </CardBody>
     </section>
@@ -593,22 +619,14 @@ function KotharRow({ tokens, instructions, tools }: { tokens: number; instructio
   const [unfolded, setUnfolded] = useState(false)
   return (
     <section className="flex flex-col" aria-label="Kothar" data-context-group="kothar">
-      <div className="relative flex min-h-28 items-center gap-8 pr-12">
-        <button
-          type="button"
-          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold after:absolute after:inset-0"
-          aria-expanded={unfolded}
-          aria-label={`${unfolded ? 'Collapse' : 'Expand'} Kothar`}
-          data-open={unfolded || undefined}
-          onClick={() => setUnfolded(!unfolded)}
-        >
-          <Chevron />
-          <span className="truncate">Kothar</span>
-          <span className="shrink-0 font-normal text-faint">· built-in, read-only</span>
-        </button>
-        <Tokens tokens={tokens} className="relative" hint={`What Kothar itself adds to every message: its instructions and the descriptions of every tool the agent can call. ${ESTIMATE_HINT}`} />
-      </div>
-      <CardBody collapsed={!unfolded} className="gap-2 pt-6 pr-12 pl-16 text-sm">
+      <GroupHeader
+        name="Kothar"
+        hint={KOTHAR_HINT}
+        open={unfolded}
+        toggle={() => setUnfolded(!unfolded)}
+        tokens={<Tokens tokens={tokens} className="relative" hint={`What Kothar itself adds to every message: its instructions and the descriptions of every tool the agent can call. ${ESTIMATE_HINT}`} />}
+      />
+      <CardBody collapsed={!unfolded} className="gap-2 pt-4 pr-12 pl-16 text-sm">
         <p className="flex min-h-24 items-center gap-8 text-muted">
           <span className="flex-1">Instructions</span>
           <Tokens tokens={instructions} />
@@ -674,19 +692,22 @@ function PathCard({
   const { collapsed, toggle } = useCollapsed(item)
   const paths = usePathsShown()
   return (
-    <div className={`mb-8 flex flex-col rounded-lg border px-10 py-8 ${item.enabled && own ? 'bg-bg shadow-raised' : ''}`}>
-      <div className="relative flex min-h-28 items-center gap-8">
+    <div className={`mb-6 flex flex-col rounded-lg border px-8 py-6 ${item.enabled && own ? 'bg-bg shadow-raised' : ''}`}>
+      <div className="relative flex min-h-24 items-center gap-6">
         <span className={`flex min-w-0 flex-1 items-center gap-6 ${item.enabled ? '' : 'opacity-55'}`}>
           <Hint text={!paths.context && item.path} align="start">
             <span className="flex min-w-0">
               <CardToggle name={name} collapsed={collapsed} toggle={toggle} />
             </span>
           </Hint>
-          <Hint text={sourceWords(item, chatId, source, ownLabel)} whenCut>
-            <span className={`${PILL} max-w-[50%] truncate`} data-source-pill>
-              {sourceWords(item, chatId, source, ownLabel)}
-            </span>
-          </Hint>
+          {/* The This space group already says where a space's own items are from; a subagent's and inherited ones say. */}
+          {!(own && ownLabel === OWN_SOURCE.space) && (
+            <Hint text={sourceWords(item, chatId, source, ownLabel)} whenCut>
+              <span className={`${PILL} max-w-[50%] truncate`} data-source-pill>
+                {sourceWords(item, chatId, source, ownLabel)}
+              </span>
+            </Hint>
+          )}
           {item.missing && (
             <Hint text="Kothar can't find this path. Agents don't get it until it's back.">
               <span className={`relative ${NOT_FOUND}`}>Not found</span>
@@ -714,6 +735,7 @@ function PathCard({
           <Tokens tokens={item.tokens} className={item.enabled ? '' : 'opacity-55'} hint={item.section === 'folders' ? `Its instruction files that are on. ${ESTIMATE_HINT}` : ESTIMATE_HINT} />
         )}
         <Switch
+          size="small"
           label={`Use ${item.path}`}
           checked={item.enabled}
           disabled={readOnly}
@@ -1484,7 +1506,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
     <div className="relative flex min-h-0 flex-1 flex-col" {...ownDrop.handlers}>
       {ownDrop.overlay}
       <div
-        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
+        className={`flex min-w-0 flex-1 scroll-inset flex-col ${shown === 'context' ? 'gap-12' : 'gap-18'} overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
         role="tabpanel"
         aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
