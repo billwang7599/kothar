@@ -179,10 +179,16 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
   expect(tab('Changes')).toBeDefined()
 })
 
-test("extensions' commands are listed under Context's Advanced and run on click", () => {
+// Extensions' commands sit in the Context heading's ⋯ More menu.
+const openMore = () =>
+  act(() => void host.querySelector<HTMLButtonElement>('button[aria-label="More"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+const menuItem = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === name)!
+
+test("extensions' commands are listed in the Context heading's More menu and run on pick", () => {
   localStorage.setItem('kothar.panelTab', 'general')
   render()
-  act(() => button('Refresh').click())
+  openMore()
+  act(() => menuItem('Refresh').click())
   expect(sent).toContainEqual({ type: 'extension.command', chatId: 'space', extension: 'git', command: 'refresh' })
 })
 
@@ -198,17 +204,18 @@ test("commands are grouped under the name of the extension that added them, with
       { extension: 'unknown', id: 'go', label: 'Go' },
     ],
   }, [extension('git', 'Git'), extension('browser', 'Browser')])
-  const groups = [...host.querySelectorAll('section')]
-    .filter((s) => s.querySelector('button') && ['Browser', 'Git', 'unknown'].includes(s.getAttribute('aria-label') ?? ''))
-    .map((s) => [s.querySelector('h3')?.textContent, [...s.querySelectorAll('button')].map((b) => b.textContent)])
+  openMore()
+  const groups = [...document.querySelectorAll('[role="menu"] [role="group"]')]
+    .filter((g) => ['Browser', 'Git', 'unknown'].includes(g.getAttribute('aria-label') ?? ''))
+    .map((g) => [g.firstElementChild?.textContent, [...g.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)])
   // In the order the core lists them; an extension not in the list is headed by its id.
   expect(groups).toEqual([
     ['Browser', ['Show browser', 'Clear tabs']],
     ['Git', ['Refresh']],
     ['unknown', ['Go']],
   ])
-  expect([...host.querySelectorAll('h3')].map((h) => h.textContent)).not.toContain('Commands')
-  act(() => button('Clear tabs').click())
+  expect(document.querySelector('[role="menu"]')!.textContent).not.toContain('Commands')
+  act(() => menuItem('Clear tabs').click())
   expect(sent).toContainEqual({ type: 'extension.command', chatId: 'space', extension: 'browser', command: 'clear' })
 })
 

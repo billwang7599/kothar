@@ -146,8 +146,9 @@ messages are saved and sent when Kothar starts again.
 ## Context
 
 Each chat's right panel has a **Context** tab: what the agent is given, and nothing else. What agents may do is the
-shield chip's in the message box, the one place a chat's permission profile is picked. **Advanced**, folded at the
-end, keeps extensions' lines and actions, the work folder and the install command. How steps and reports fold is set
+shield chip's in the message box, the one place a chat's permission profile is picked. The **⋯ More** menu beside the
+tab's heading holds extensions' lines about the chat and their actions; the work folder and the install command sit at
+the end of **This space**. How steps and reports fold is set
 for every chat in **Settings → Appearance**.
 
 The tab is one list, grouped by how far each item reaches. Every message gets the items that are on, in this order:
