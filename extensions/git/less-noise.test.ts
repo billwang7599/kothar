@@ -48,7 +48,7 @@ function memoryStorage(): ExtensionStorage {
   } as unknown as ExtensionStorage
 }
 
-// A space on dir, with the host calls the Changes panels make.
+// A space on dir, with the host calls the Git panels make.
 function setup(dir: string) {
   const storage = memoryStorage()
   const spaceValues: Record<string, unknown> = { hideWhitespace: false }
@@ -181,7 +181,7 @@ it('opens a file in the editor, at the line its diff sent', async () => {
   ])
 })
 
-it('says what an empty Changes view means and what fills it', async () => {
+it('says what an empty Git view means and what fills it', async () => {
   const dir = repo()
   sh(dir, 'add', '.')
   sh(dir, 'commit', '-q', '-m', 'second')

@@ -30,7 +30,7 @@ function repo() {
   return dir
 }
 
-// The Changes tab and its pop-out on one space, sharing one chat storage as the host gives them.
+// The Git tab and its pop-out on one space, sharing one chat storage as the host gives them.
 function setup(dir: string) {
   const files = new Map<string, string>()
   const storage = {

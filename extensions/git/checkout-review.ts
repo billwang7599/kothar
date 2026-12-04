@@ -1,4 +1,4 @@
-// A checkout's review in the Changes pop-out, laid out as the stack pop-out reviews a branch (branch-review.ts) and as
+// A checkout's review in the Git pop-out, laid out as the stack pop-out reviews a branch (branch-review.ts) and as
 // a pull request page has it: Overview (what it's for, where it stands, its files), Files changed (every file's diff
 // in one scroll, each with a Read tick, folding once ticked) and Commits (each commit's own diff, only when it has
 // any). Work not committed yet is part of Files changed, marked so. A subagent's copy counts only its own work: the
