@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
-import { PAGE_CHARS, PAGE_ENTRIES, pageOf } from './history.ts'
+import { PAGE_CHARS, PAGE_ENTRIES, pageAfter, pageOf } from './history.ts'
 import type { ChatEntry, ClientMessage, CoreMessage } from './shared.ts'
 
 const at = '2026-01-01T00:00:00.000Z'
@@ -111,6 +111,49 @@ function open(garage: string) {
   return { core, replies, handle }
 }
 
+describe('the page after an entry', () => {
+  it('starts at the start of the entry\'s turn and ends just before a turn starts', () => {
+    const log = turnsOf(100)
+    const mid = log.findIndex((e) => e.type === 'user.message' && e.text === 'question 40') + 3
+    const { from, entries } = pageAfter(log, mid)
+    expect(from).toBe(mid - 3)
+    expect(entries).toEqual(log.slice(from, from + entries.length))
+    expect(entries.length).toBeGreaterThanOrEqual(PAGE_ENTRIES)
+    expect(startsTurn(log[from + entries.length])).toBe(true)
+  })
+
+  it('pages forward to the end of the log, joining pageOf with no gap or overlap', () => {
+    const log = turnsOf(100)
+    const pages: ChatEntry[][] = []
+    let after = 0
+    while (after < log.length) {
+      const page = pageAfter(log, after)
+      expect(page.from).toBe(after)
+      pages.push(page.entries)
+      after = page.from + page.entries.length
+    }
+    expect(pages.flat()).toEqual(log)
+    expect(pageAfter(log, log.length)).toEqual({ from: log.length, entries: [] })
+  })
+
+  it('stops at its char budget, and keeps messages queued together on one page', () => {
+    const big = 'x'.repeat(PAGE_CHARS / 4)
+    const log = Array.from({ length: 12 }, (_, i) => [user(`q${i}`), reply(big)]).flat()
+    const { entries } = pageAfter(log, 0)
+    expect(entries.length).toBeLessThan(log.length)
+    const queued: ChatEntry[] = [...turnsOf(30), { at: 'same', type: 'user.message', text: 'a' }, { at: 'same', type: 'user.message', text: 'b' }, reply('done')]
+    const pageEnd = (after: number) => {
+      const p = pageAfter(queued, after)
+      return p.from + p.entries.length
+    }
+    for (let after = 0; after < queued.length; after = pageEnd(after)) {
+      const end = pageEnd(after)
+      // Never between the two messages queued together.
+      expect(queued[end - 1]?.at === 'same' && queued[end]?.at === 'same').toBe(false)
+    }
+  })
+})
+
 describe("the UI's chat history", () => {
   it('gets the latest page of a long chat, and older pages on request, while agents still read it all', async () => {
     const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-history-')))
@@ -145,6 +188,12 @@ describe("the UI's chat history", () => {
     const rest = t.replies.at(-1) as Extract<CoreMessage, { type: 'chat.history' }>
     expect(rest.from).toBe(0)
     expect([...rest.entries, ...older.entries, ...shown.entries]).toEqual(log)
+
+    t.handle({ type: 'chat.history', chatId: id, after: older.from })
+    const newer = t.replies.at(-1) as Extract<CoreMessage, { type: 'chat.history' }>
+    expect(newer.from).toBe(older.from)
+    expect(newer.after).toBe(older.from)
+    expect(newer.entries).toEqual(log.slice(newer.from, newer.before))
 
     t.handle({ type: 'chat.history', chatId: id, before: 0 })
     expect(t.replies.at(-1)).toEqual({
