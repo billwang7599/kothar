@@ -70,9 +70,14 @@ opening its popup, then your spaces. The right sidebar's tabs are **Context** an
 - Spaces and Context can't be hidden.
 - **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
   **Settings → Appearance → Icons**.
-- **Settings → Appearance → Font** and **Font size** set the text for the whole app: **Default** (Archivo),
-  **System**, **Inter** or **Atkinson Hyperlegible**, at **Small**, **Default**, **Large** or **Larger**. Code keeps its
-  monospace font. Both are kept in this window, like the theme.
+- **Settings → Appearance → Font**, **Font size** and **Font weight** set the text for the whole app.
+  - **Font:** a bundled one (**Default** is Archivo, then **System**, **Inter** and **Atkinson Hyperlegible**), any font
+    installed on your computer (listed under **Installed fonts**, each shown in itself), or **Custom…** to type a name.
+    Nothing gets installed into Kothar. Code keeps its monospace font.
+  - **Font size:** 12 to 20 px (13 px is the default), or **Custom…** for 9 to 32 px.
+  - **Font weight:** **Light 300** to **Bold 700**, only the weights the font has. Bold text and headings stay as much
+    heavier as before. If a new font lacks the weight you picked, the nearest one is used.
+  - All three are kept in this window, like the theme.
 
 ## Inbox
 
