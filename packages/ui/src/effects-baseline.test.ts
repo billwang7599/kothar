@@ -10,7 +10,7 @@ const GRANDFATHERED: Record<string, number> = {
   'chat-image.tsx': 1,
   'chat.tsx': 7,
   'chat/attachments.tsx': 1,
-  'chat/composer.tsx': 4,
+  'chat/composer.tsx': 2,
   'chat/message-details.tsx': 1,
   'chat/note-view.tsx': 1,
   'chat/question.tsx': 1,
