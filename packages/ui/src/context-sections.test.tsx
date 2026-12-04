@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// The Context tab's groups by reach: You (every chat) and This space (Pinned included); each folds and shows its ≈tokens.
+// The Context tab's sections: Your instructions first (no About you card), then folders and files, then extensions' (Pinned).
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLOBAL_CONTEXT, type ContextItem, type WorkFolder } from '@kothar/core/shared'
-import { ABOUT_YOU, GROUPS, KOTHAR_HINT, PanelBody, SPACE_INSTRUCTIONS } from './context-panel.tsx'
+import { ABOUT_YOU, KOTHAR_HINT, PanelBody, previewOf, YOUR_INSTRUCTIONS } from './context-panel.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
@@ -66,10 +66,11 @@ function show(extensionUi?: State['extensionUi']) {
 }
 
 const group = (id: string) => container.querySelector<HTMLElement>(`section[data-context-group="${id}"]`)
-// A group row's own count, in the slot at its end (not a card's inside it).
-const total = (id: string) => group(id)!.querySelector(':scope > div > span:last-child [data-tokens]')?.textContent
-const cardNames = (id: string) => [...group(id)!.querySelectorAll('button[aria-expanded] > span.truncate')].map((s) => s.textContent)
-// The core's count for c1, with nothing pinned: the groups show theirs once it's in.
+const section = (id: string) => container.querySelector<HTMLElement>(`section[data-context-section="${id}"]`)
+// A row's or section's own count, in the slot at its end (not a card's inside it).
+const total = (id: string) => (group(id) ?? section(id))!.querySelector(':scope > div > span:last-child [data-tokens]')?.textContent
+const cardNames = () => [...section('instructions')!.querySelectorAll('[data-instruction-card] button[aria-expanded]')].map((b) => b.textContent)
+// The core's count for c1, with nothing pinned: the sections show theirs once it's in.
 const counted = () =>
   act(() =>
     receiveToolCost({
@@ -79,51 +80,68 @@ const counted = () =>
     }),
   )
 
-test('groups the items by reach, and names the two AGENTS.md cards for who they reach', () => {
+test('Your instructions comes first: the space’s own, then linked files; the global AGENTS.md has no card', () => {
   show(ui)
-  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['you', 'space'])
-  // What a group reaches is its header's hint, not a suffix beside its name.
-  expect(group('you')!.querySelector('button[aria-expanded]')!.textContent).toBe('You')
-  expect(cardNames('you')).toEqual([ABOUT_YOU, '~/.claude/CLAUDE.md'])
-  expect(cardNames('space')[0]).toBe(SPACE_INSTRUCTIONS)
-  expect(group('space')!.querySelector('section[aria-label="Folders"]')).not.toBeNull()
-  expect(group('space')!.querySelector('section[aria-label="Files"]')).not.toBeNull()
-  // Pinned sits in This space, after its files.
-  const pinned = group('space')!.querySelector('[role="region"][aria-label="Pinned"]')!
-  expect(pinned).not.toBeNull()
-  expect(group('space')!.querySelector('section[aria-label="Files"]')!.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const sections = container.querySelector('[data-context-sections]')!
+  expect(sections.firstElementChild!.getAttribute('aria-label')).toBe(YOUR_INSTRUCTIONS)
+  expect(cardNames()).toEqual(['Instructions for Payments API', '~/.claude/CLAUDE.md'])
+  expect(container.textContent).not.toContain(ABOUT_YOU)
+  expect(container.querySelector('section[data-context-group]')).toBeNull()
+  // Pinned sits after the files.
+  const pinned = container.querySelector('[role="region"][aria-label="Pinned"]')!
+  expect(container.querySelector('section[aria-label="Files"]')!.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-test('each group shows what its items that are on add, and This space adds what Pinned adds', () => {
+test('a subagent sees its own card first, then its space’s as From <space>', () => {
+  const sub: ChatView = { ...chat, id: 's1', name: 'Fix tests', parentId: 'c1', worker: true }
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider>
+          <PanelBody
+            chatId="s1"
+            items={[items[2]!, { section: 'agents', path: '/s1/AGENTS.md', from: 's1', enabled: true, text: '' }, items[1]!]}
+            chats={[chat, sub]}
+            workFolder={workFolder}
+            readOnly={false}
+            connected
+            send={() => {}}
+            tab="context"
+          />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  expect(cardNames()).toEqual(['Instructions for this subagent', 'From Payments API', '~/.claude/CLAUDE.md'])
+})
+
+test('Your instructions shows what its cards that are on add; the global AGENTS.md isn’t counted there', () => {
   show(ui)
   // Nothing till the core has counted, in a slot that keeps its width.
-  expect(total('you')).toBeUndefined()
-  expect(group('you')!.querySelector(':scope > div > span.w-44')).not.toBeNull()
+  expect(total('instructions')).toBeUndefined()
+  expect(section('instructions')!.querySelector(':scope > div > span.w-44')).not.toBeNull()
   counted()
-  expect(total('you')).toBe('≈500')
-  // The space's AGENTS.md and the folder; the file is off.
-  expect(total('space')).toBe('≈450')
-  act(() =>
-    receiveToolCost({
-      type: 'toolCost',
-      for: 'c1',
-      cost: {
-        chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
-        tokens: 8000,
-        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 1200, items: [{ name: 'Memory Tree: pinned', tokens: 250, block: { title: 'Pinned', counted: 'context', from: 'Memory Tree' } }, { name: 'Memory Tree: learned', tokens: 120, block: { title: 'Learned', counted: 'own', from: 'Memory Tree' } }, { name: 'Showing files', tokens: 90 }] }],
-        declared: {},
-      },
-    }),
-  )
-  // 450 and Pinned's 250; Learned is counted in its extension's own tab.
-  expect(total('space')).toBe('≈700')
+  // The space's 50 and the linked file's 200.
+  expect(total('instructions')).toBe('≈250')
 })
 
-test('no This chat group, and an extension’s own chat has no This space: its Pinned is a group under its name', () => {
+test('section names wrap at word boundaries and are never cut; they don’t break mid-word', () => {
   show(ui)
-  expect(group('chat')).toBeNull()
-  act(() => root.unmount())
-  root = createRoot(container)
+  const title = section('instructions')!.querySelector('[data-section-title]')!
+  expect(title.className).toContain('wrap-break-word')
+  expect(title.className).not.toMatch(/wrap-anywhere|truncate|overflow-wrap:anywhere|break-all/)
+  // A minimum width, so the count beside it can't squeeze it into a column (DESIGN.md, Never a collapsed column).
+  expect(title.className).toContain('min-w-[min(16ch,100%)]')
+  const cardButton = section('instructions')!.querySelector('[data-instruction-card="own"] button[aria-expanded]')!
+  expect(cardButton.className).toContain('min-w-[min(16ch,100%)]')
+  for (const name of section('instructions')!.querySelectorAll('[data-card-title]')) expect(name.className).not.toMatch(/wrap-anywhere|truncate|break-all/)
+})
+
+test('a card’s preview reads as prose', () => {
+  expect(previewOf('# Rules\n\n- Use pnpm.\n1. Test first\n> quoted')).toBe('Rules Use pnpm. Test first quoted')
+})
+
+test('an extension’s own chat (Home) has no folders: its linked files, then its Pinned', () => {
   const home: ChatView = { ...chat, id: 'c1', extension: 'home' }
   act(() =>
     root.render(
@@ -134,28 +152,12 @@ test('no This chat group, and an extension’s own chat has no This space: its P
       </LazyMotion>,
     ),
   )
-  expect(group('you')).not.toBeNull()
-  expect(group('space')!.querySelector('button[aria-expanded]')!.textContent).toBe('Payments API')
-  expect(group('space')!.querySelector('section[aria-label="Folders"]')).toBeNull()
-  expect(group('space')!.querySelector('[role="region"][aria-label="Pinned"]')).not.toBeNull()
+  expect(cardNames()).toEqual(['~/.claude/CLAUDE.md'])
+  expect(container.querySelector('section[aria-label="Folders"]')).toBeNull()
+  expect(container.querySelector('[role="region"][aria-label="Pinned"]')).not.toBeNull()
 })
 
-test('a group folds to its header and stays folded after a remount', async () => {
-  show(ui)
-  counted()
-  const toggle = () => container.querySelector<HTMLButtonElement>('button[aria-label$=" This space"][aria-expanded]')!
-  expect(toggle().getAttribute('aria-expanded')).toBe('true')
-  act(() => toggle().click())
-  await vi.waitFor(() => expect(group('space')!.querySelector('section[aria-label="Folders"]')).toBeNull())
-  // Its total stays in view while folded.
-  expect(total('space')).toBe('≈450')
-  act(() => root.render(<></>))
-  show(ui)
-  expect(toggle().getAttribute('aria-expanded')).toBe('false')
-  expect(group('you')!.querySelector('textarea')).not.toBeNull()
-})
-
-test('a folded, read-only Kothar row comes first: the total less the groups, split into instructions and tools', async () => {
+test('a folded, read-only Kothar row comes last: the total less what’s listed, split into instructions and tools', async () => {
   const opened: string[] = []
   act(() =>
     root.render(
@@ -182,11 +184,11 @@ test('a folded, read-only Kothar row comes first: the total less the groups, spl
       },
     }),
   )
-  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['kothar', 'you', 'space'])
   const row = group('kothar')!
+  expect(container.querySelector('[data-context-sections]')!.lastElementChild).toBe(row)
   expect(row.textContent).not.toContain('built-in')
   expect(row.querySelector('button[aria-expanded]')!.textContent).toBe('Kothar')
-  // 8000 less You 500 and This space 700 (its items' 450 and Pinned's 250).
+  // 8000 less the items' 950 (the file is off) and Pinned's 250.
   expect(total('kothar')).toBe('≈6.8k')
   const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -199,32 +201,27 @@ test('a folded, read-only Kothar row comes first: the total less the groups, spl
   expect(opened).toEqual(['tools'])
 })
 
-test('group names own their row: no suffix beside them; what You reaches is its hover hint instead', () => {
+test('Kothar’s name owns its row: wrapping at word boundaries, never cut, what it is in its hover hint', () => {
   show(ui)
-  for (const id of ['you', 'space'] as const) {
-    const toggle = group(id)!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-    expect(toggle.querySelector('span.wrap-anywhere')!.textContent).toBe(GROUPS[id].label)
-    // A row, not a heading: UI text at weight 500. The name wraps rather than being cut, and nothing beside it in the
-    // button takes its width.
-    expect(toggle.className).toContain('text-ui')
-    expect(toggle.className).toContain('font-medium')
-    expect(toggle.className).not.toContain('font-semibold')
-    expect(toggle.querySelector('span.truncate')).toBeNull()
-    expect(toggle.className).not.toContain('whitespace-nowrap')
-    expect(toggle.querySelector('span.font-normal')).toBeNull()
-  }
-  expect(group('you')!.querySelector('button[aria-expanded]')!.hasAttribute('data-hint')).toBe(true)
+  counted()
+  const toggle = group('kothar')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(toggle.textContent).toBe('Kothar')
+  // A row, not a heading: UI text at weight 500.
+  expect(toggle.className).toContain('text-ui')
+  expect(toggle.className).toContain('font-medium')
+  expect(toggle.querySelector('span.truncate, span.wrap-anywhere')).toBeNull()
+  expect(toggle.hasAttribute('data-hint')).toBe(true)
   expect(KOTHAR_HINT).toContain('read-only')
 })
 
 test("a group header's focus ring goes round the whole row, its ≈tokens included", () => {
   show(ui)
   counted()
-  const toggle = group('space')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  const toggle = group('kothar')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   const row = toggle.parentElement!
   expect(toggle.className).toContain('focus-visible:outline-none')
   expect(row.className).toContain('has-[>button:focus-visible]:outline-2')
-  expect(row.querySelector('[data-tokens]')!.textContent).toBe('≈450')
+  expect(row.querySelector('[data-tokens]')!.textContent).toBe('≈7k')
 })
 
 test('the total and Kothar’s share wait for the chat’s items, so Kothar never takes in what the groups haven’t listed', () => {
@@ -250,7 +247,7 @@ test('the total and Kothar’s share wait for the chat’s items, so Kothar neve
   render(items, true)
   expect(group('kothar')).toBeNull()
   render(items)
-  // 8000 less You 500 and This space 450.
+  // 8000 less the items' 950.
   expect(total('kothar')).toBe('≈7k')
 })
 
@@ -288,11 +285,11 @@ test('a pin or an unpin asks for the counts again, though no item changed', () =
   expect(asked()).toBe(before + 1)
 })
 
-test('every group row’s ≈count sits in one right-aligned slot of the same width, muted, as the header total is drawn', () => {
+test('every section’s ≈count sits in one right-aligned slot of the same width, muted, as the header total is drawn', () => {
   show(ui)
   counted()
-  const slots = [...container.querySelectorAll('section[data-context-group] > div > span:last-child')]
-  expect(slots.length).toBe(3)
+  const slots = [...container.querySelectorAll('section[data-context-group] > div > span:last-child, section[data-context-section] > div > span:last-child')]
+  expect(slots.length).toBe(2)
   for (const slot of slots) expect(slot.className).toContain('w-44')
   for (const count of slots.map((slot) => slot.querySelector('[data-tokens]')!)) {
     expect(count.className).toContain('text-muted')

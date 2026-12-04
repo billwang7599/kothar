@@ -200,10 +200,10 @@ test('an empty AGENTS.md says who gets what is written there', () => {
     { section: 'agents', path: '/garage/AGENTS.md', from: 'global', enabled: true, text: '' },
     { section: 'agents', path: '/garage/chats/space/AGENTS.md', from: 'space', enabled: true, text: '' },
   ])
-  const placeholders = [...host.querySelectorAll('textarea')].map((t) => t.placeholder)
-  expect(placeholders).toContain(AGENTS_EMPTY.global)
-  expect(placeholders).toContain(AGENTS_EMPTY.own)
-  expect(placeholders.join(' ')).not.toContain('engine')
+  // A closed card says it in its preview; the global AGENTS.md (About you) has no card here: Settings edits it.
+  const previews = [...host.querySelectorAll('[data-preview]')].map((p) => p.textContent)
+  expect(previews).toEqual([AGENTS_EMPTY.own])
+  expect(previews.join(' ')).not.toContain('engine')
 })
 
 test('hints that send you to permissions name the message box’s shield or Settings → Permissions, never the General tab', () => {

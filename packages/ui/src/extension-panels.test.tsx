@@ -324,7 +324,7 @@ test('followed output shows its last lines and stays at the end as it grows, unl
   expect(scrolls).toEqual([1000, 100, 800, 1000])
 })
 
-test("a Context section (placement 'context') draws in the Context tab's This space group, with no tab of its own", () => {
+test("a Context section (placement 'context') draws in the Context tab, after the folders and files, with no tab of its own", () => {
   localStorage.setItem('kothar.panelTab', 'context')
   const ui: State['extensionUi'] = { chatId: 'space', panels: [{ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' }], commands: [] }
   const pinned: ExtensionView = {
@@ -338,10 +338,10 @@ test("a Context section (placement 'context') draws in the Context tab's This sp
   expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'pinned' })
   const region = host.querySelector('[role="region"][aria-label="Pinned"]')!
   expect(region.textContent).toContain('Always run the tests')
-  // In This space, the last group, after You.
-  expect(region.closest('section[data-context-group]')!.getAttribute('data-context-group')).toBe('space')
-  const groups = [...host.querySelectorAll('section[data-context-group]')].map((e) => e.getAttribute('data-context-group'))
-  expect(groups).toEqual(['you', 'space'])
+  // A section of its own, after the folders and files.
+  expect(region.parentElement!.hasAttribute('data-context-sections')).toBe(true)
+  const folders = host.querySelector('section[aria-label="Files"]')!
+  expect(folders.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   sent = []
   const row = [...region.querySelectorAll<HTMLElement>('button, [role="option"], [role="button"]')].find((b) => b.textContent?.includes('Always run the tests'))!
   act(() => row.click())

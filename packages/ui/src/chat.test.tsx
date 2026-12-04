@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
-import { ABOUT_YOU, AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
+import { PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
@@ -852,26 +852,17 @@ test('the down button points at a question waiting below', async () => {
   expect(asking.className).toContain('text-amber')
 })
 
-test('the global AGENTS.md is editable in every chat, Home too, and saves as the global instructions', async () => {
+test('the global AGENTS.md (About you) has no card in any chat’s Context, Home too: Settings is where it’s edited', () => {
   const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'OLD' }
-  const box = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]') as HTMLTextAreaElement
-  for (const [chat, typed] of [[{}, 'NEW'], [{ id: 'main', name: 'Home', extension: 'home' }, 'NEWER']] as const) {
-    const sent: ClientMessage[] = []
+  for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }] as const) {
     localStorage.clear()
-    render(chat, (m) => sent.push(m), { contextOpen: true, contextItems: [global] })
-    expect(box().readOnly).toBe(false)
-    vi.useFakeTimers()
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), typed)
-      box().dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
-    vi.useRealTimers()
-    expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: typed, base: 'OLD', requestId: expect.any(String) })
+    render(chat, () => {}, { contextOpen: true, contextItems: [global] })
+    const panel = container.querySelector('aside [role="tabpanel"]')!
+    expect(panel.querySelector('textarea[aria-label^="AGENTS.md"]')).toBeNull()
+    expect(panel.querySelector('[data-instruction-card]')).toBeNull()
+    expect(panel.textContent).not.toContain('OLD')
   }
   localStorage.clear()
-  const pill = [...container.querySelectorAll('aside[aria-label="Context"] button span')].find((s) => s.textContent === ABOUT_YOU)!
-  expect(await hintOf(pill)).toContain('changes it everywhere')
 })
 
 test('the Context tab has no How this works fold and no explanation tooltips', () => {
@@ -882,9 +873,8 @@ test('the Context tab has no How this works fold and no explanation tooltips', (
   expect(panel.textContent).not.toContain('How this works')
   expect(panel.querySelector('section[aria-label="Folders"]')).not.toBeNull()
   expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
-  // Explanations stay out of tooltips; only the icon tabs' names are hints, and You's and This space's headers say what
-  // they reach there instead of in a suffix that cut their names off.
-  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual(['Collapse You', 'Collapse This space'])
+  // Explanations stay out of tooltips: the sections' names say what they are.
+  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual([])
   localStorage.clear()
 })
 
@@ -915,7 +905,7 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
-test('the right panel opens on Context, with no General tab and no permissions picker; its old bits sit under This space', () => {
+test('the right panel opens on Context, with no General tab and no permissions picker; its old bits sit at its end', () => {
   localStorage.clear()
   const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
   render({}, () => {}, { contextOpen: true })
@@ -924,10 +914,12 @@ test('the right panel opens on Context, with no General tab and no permissions p
   expect(container.querySelector('aside [role="toolbar"]')).toBeNull()
   expect(container.querySelector('aside h2')!.textContent).toBe('Context')
   expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
-  expect(container.querySelector('aside section[aria-label="You"]')).not.toBeNull()
+  // No group headers by reach (You, This space): sections, the space's own instructions first.
+  expect(container.querySelector('aside section[aria-label="You"]')).toBeNull()
+  expect(container.querySelector('aside section[aria-label="This space"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="View"]')).toBeNull()
   expect(container.querySelector('aside details')).toBeNull()
-  expect(container.querySelector('aside section[data-context-group="space"] section[aria-label="Install command"]')).not.toBeNull()
+  expect(container.querySelector('aside [data-context-sections] section[aria-label="Install command"]')).not.toBeNull()
   localStorage.clear()
 })
 
@@ -984,37 +976,39 @@ test('the Context tab has no permissions summary: the message box’s shield is 
   localStorage.clear()
 })
 
-test('each context card collapses to its header, its switch still working, and stays so after a remount', async () => {
+test('an instruction card starts closed with a preview, opens on a click anywhere, its switch working either way, and stays so after a remount', async () => {
   localStorage.clear()
-  const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: '' }
+  const own: ContextItem = { section: 'agents', path: '/garage/chats/c1/AGENTS.md', from: 'c1', enabled: true, text: '# Rules\n- Use pnpm.' }
   const folder: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: 'F' }
   const sent: ClientMessage[] = []
-  const show = () => render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [global, folder] })
-  const toggle = (name: string) =>
-    container.querySelector<HTMLButtonElement>(`aside button[aria-expanded][aria-label$=" ${name}"]`)!
-  const globalBox = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]')
-  const folderPath = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === folder.path)
-  showPaths('context', true)
+  const show = () => render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [own, folder] })
+  const card = () => container.querySelector<HTMLElement>('[data-instruction-card="own"]')!
+  const toggle = () => card().querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  const box = () => card().querySelector('textarea')
   show()
-  expect(toggle(ABOUT_YOU).getAttribute('aria-expanded')).toBe('true')
-  act(() => toggle(ABOUT_YOU).click())
-  await vi.waitFor(() => expect(globalBox()).toBeNull())
-  expect(toggle(ABOUT_YOU).getAttribute('aria-expanded')).toBe('false')
-  expect(folderPath()).toBeDefined()
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use the AGENTS.md of Global"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: global.path, enabled: false })
-
-  const names = [...container.querySelectorAll<HTMLElement>('aside button span')]
-  act(() => names.find((s) => s.textContent === 'app')!.click())
-  await vi.waitFor(() => expect(folderPath()).toBeUndefined())
+  expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  expect(box()).toBeNull()
+  // Prose, not Markdown marks, in the UI font.
+  const preview = card().querySelector('[data-preview]')!
+  expect(preview.textContent).toBe('Rules Use pnpm.')
+  expect(preview.className).toContain('line-clamp-2')
+  expect(preview.className).not.toContain('font-mono')
+  // The switch toggles without opening it.
+  act(() => card().querySelector<HTMLButtonElement>('[role="switch"]')!.click())
+  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: own.path, enabled: false })
+  expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  // The card's button covers it, so a click anywhere on it opens the editor, which stays mono.
+  expect(toggle().className).toContain('after:inset-0')
+  act(() => toggle().click())
+  await vi.waitFor(() => expect(box()).not.toBeNull())
+  expect(box()!.className).toContain('font-mono')
+  expect(card().querySelector('[data-preview]')).toBeNull()
 
   act(() => root.render(<></>))
   show()
-  expect(globalBox()).toBeNull()
-  expect(folderPath()).toBeUndefined()
-  act(() => toggle(ABOUT_YOU).click())
-  await vi.waitFor(() => expect(globalBox()).not.toBeNull())
-  showPaths('context', false)
+  expect(box()).not.toBeNull()
+  act(() => toggle().click())
+  await vi.waitFor(() => expect(box()).toBeNull())
   localStorage.clear()
 })
 
@@ -1024,11 +1018,17 @@ test('another app’s linked instruction file shows read-only under its own path
   const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'Be brief.' }
   const sent: ClientMessage[] = []
   render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [global, linked] })
+  // A quieter card titled by its path, in mono, with no raised fill.
+  const card = container.querySelector<HTMLElement>('[data-instruction-card="linked"]')!
+  expect(card.className).not.toContain('shadow-raised')
+  expect(card.querySelector('button[aria-expanded] span')!.className).toContain('font-mono')
+  expect(card.querySelector('[data-preview]')!.textContent).toBe('Be brief.')
+  act(() => card.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
   const box = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="~/.claude/CLAUDE.md"]')!
   expect(box.value).toBe('Be brief.')
   expect(box.readOnly).toBe(true)
-  // The garage's global AGENTS.md stays editable.
-  expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Global"]')!.readOnly).toBe(false)
+  // The garage's global AGENTS.md has no card: Settings edits it.
+  expect(container.querySelector('textarea[aria-label="AGENTS.md of Global"]')).toBeNull()
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use ~/.claude/CLAUDE.md"]')!.click())
   expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: linked.path, enabled: false })
   act(() => [...container.querySelectorAll('aside button')].find((b) => b.textContent === 'Unlink')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))

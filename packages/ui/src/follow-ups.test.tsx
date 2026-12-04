@@ -250,9 +250,17 @@ describe('the Context panel', () => {
   })
 
   test("a worker's own AGENTS.md says it reaches that worker only", () => {
+    // A closed card says it in its preview, and its editor, once opened, as its placeholder.
+    const own = () => container.querySelector('[data-instruction-card="own"]')!
     panel('context', 'sub', [agents('space'), agents('sub')])
-    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Sub"]')!.placeholder).toBe(AGENTS_EMPTY.worker)
+    expect(own().querySelector('[data-preview]')!.textContent).toBe(AGENTS_EMPTY.worker)
+    expect(own().querySelector('[data-card-title]')!.textContent).toBe('Instructions for this subagent')
+    expect(container.querySelector('[data-instruction-card="inherited"] [data-card-title]')!.textContent).toBe('From Space')
+    // A fresh panel, so the subagent's card isn't still leaving.
+    act(() => root.render(<></>))
     panel('context', 'space', [agents('space')])
+    expect(own().querySelector('[data-preview]')!.textContent).toBe(AGENTS_EMPTY.own)
+    act(() => own().querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
     expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Space"]')!.placeholder).toBe(AGENTS_EMPTY.own)
   })
 

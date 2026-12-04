@@ -60,6 +60,8 @@ const OWN = '/garage/chats/space/AGENTS.md'
 const agents = (text: string): ContextItem => ({ section: 'agents', path: OWN, from: 'space', enabled: true, text })
 
 function renderPanel(items: ContextItem[] = []) {
+  // Its card open, so its editor shows (cards start closed, showing a preview).
+  localStorage.setItem('kothar.contextOpen', JSON.stringify([OWN]))
   act(() =>
     root.render(
       wrap(

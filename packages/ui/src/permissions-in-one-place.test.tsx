@@ -123,13 +123,13 @@ test('Context is what the agent is given: no permissions summary or Change…, w
   expect(host.querySelector('button[aria-label="Change permissions"]')).toBeNull()
 })
 
-test('the work folder and install command sit under This space, with no Advanced fold and no Permissions block', () => {
+test('the work folder and install command sit at the end of the Context tab, with no Advanced fold and no Permissions block', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', workDir: '/w/space' }
   panel([space], 'space')
   const sections = [...host.querySelectorAll('[role="tabpanel"] > section, [role="tabpanel"] > details')]
   expect(sections.map((el) => el.getAttribute('aria-label'))).not.toContain('Permissions')
   expect(host.querySelector('details')).toBeNull()
-  const group = host.querySelector('section[data-context-group="space"]')!
+  const group = host.querySelector('[data-context-sections]')!
   expect(group.querySelector('section[aria-label="Work folder"]')!.textContent).toContain('/w/space')
   expect(group.querySelector('section[aria-label="Install command"] textarea')).not.toBeNull()
 })
