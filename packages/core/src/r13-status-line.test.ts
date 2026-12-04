@@ -88,6 +88,23 @@ describe('extension status lines', () => {
     expect(broadcastLines()?.[0]?.text).toBe('Second')
   })
 
+  it('reach the windows only when the chat’s extensions changed', () => {
+    let line: ExtensionStatusLine = { text: 'First' }
+    const { core, host, chatId } = start(() => line)
+    const sent: CoreMessage[] = []
+    core.onMessage((m) => m.type === 'chat.extensions' && m.chatId === chatId && sent.push(m))
+    host().refresh(chatId)
+    const first = sent.length
+    host().refresh(chatId)
+    host().refresh(chatId)
+    expect(sent).toHaveLength(first)
+    line = { text: 'Second' }
+    host().refresh(chatId)
+    expect(sent).toHaveLength(first + 1)
+    host().refresh(chatId)
+    expect(sent).toHaveLength(first + 1)
+  })
+
   it('go when the extension is turned off', () => {
     const { lines, handle, broadcastLines } = start(() => ({ text: 'On' }))
     expect(lines()).toHaveLength(1)
