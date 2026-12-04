@@ -1,6 +1,6 @@
 // Usage limits as the UI reads them: each window's name, how close it is, and which one binds an account first. What
-// the engines report (Account.limits) is in accounts/<engine>/<id>/usage.json; Settings → Usage and the meter on the
-// composer's model button both draw from here.
+// the engines report (Account.limits) is in accounts/<engine>/<id>/usage.json; Settings → Usage and the meter and cost
+// card in a chat's top bar all draw from here.
 import type { Account, AccountLimits, UsageWindow } from '@kothar/core/shared'
 import { resetWords } from './chat/error-words.ts'
 import { confirm } from './controls.tsx'
@@ -74,7 +74,7 @@ export function resetSentence(window: UsageWindow, now: Date): string | undefine
   return `Resets ${resetWords(at, now)}`
 }
 
-/** The same, short enough for the composer: "Resets 3:40 pm", "Resets tomorrow 9:00 am". */
+/** The same, short enough for the top bar: "Resets 3:40 pm", "Resets tomorrow 9:00 am". */
 export const shortReset = (window: UsageWindow, now: Date) => resetSentence(window, now)?.replace(/(^Resets |\s)at /, '$1')
 
 /** A fraction as a whole percent, never 100% before the engine says the window is full. */

@@ -1,10 +1,10 @@
-// The composer's usage meter, just before the model chip: a small ring for the limit that holds the chat's account
-// back first (bindingWindow). With a percentage (Codex) it fills to it; with only a status (Claude Code) it fills as a
-// gauge would for that status. When the limit is close or reached, when it resets is said beside it, in words, not only on
-// hover. A click opens Settings → Usage. Nothing shows until an engine has said where the account stands.
+// The usage meter in the chat's top bar, beside what the chat cost: a small ring for the limit that holds the chat's
+// account back first (bindingWindow). With a percentage (Codex) it fills to it; with only a status (Claude Code) it fills
+// as a gauge would for that status. When the limit is close or reached, when it resets is said beside it, in words, not
+// only on hover. A click opens Settings → Usage. Nothing shows until an engine has said where the account stands. It
+// stays at every width (the cost beside it hides in a narrow window); the cost's hover card lists every limit.
 import { m } from 'motion/react'
 import type { EngineAccounts } from '@kothar/core/shared'
-import { Hint } from '../controls.tsx'
 import { activeAccount, bindingWindow, fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, WINDOW_NAMES, type Level } from '../usage-limits.ts'
 
 const STROKE: Record<Level, string> = { fine: 'text-accent', close: 'text-amber', reached: 'text-red', reset: 'text-faint' }
@@ -41,10 +41,10 @@ type Props = {
   /** The accounts of the chat's engine. */
   accounts?: EngineAccounts
   open: () => void
-  now?: Date
+  now: Date
 }
 
-export function UsageMeter({ accounts, open, now = new Date() }: Props) {
+export function UsageMeter({ accounts, open, now }: Props) {
   const window = bindingWindow(activeAccount(accounts?.accounts, accounts?.active)?.limits, now)
   if (!window) return null
   const level = levelOf(window, now)
@@ -53,17 +53,15 @@ export function UsageMeter({ accounts, open, now = new Date() }: Props) {
   const said = fraction !== undefined ? `${percentOf(fraction)} used` : LEVEL_WORDS[level].toLowerCase()
   const reset = level === 'close' || level === 'reached' ? shortReset(window, now) : undefined
   return (
-    <Hint text={`${name}: ${said}`}>
-      <button
-        type="button"
-        aria-label={`Usage, ${name.toLowerCase()} ${said}${reset ? `, ${reset.toLowerCase()}` : ''}`}
-        data-usage-meter={level}
-        className="flex h-26 shrink-0 items-center gap-6 rounded-sm px-6 text-sm transition-[background-color] hover:bg-raised"
-        onClick={open}
-      >
-        <Ring fraction={fraction} level={level} />
-        {reset && <span className={`whitespace-nowrap tabular-nums ${WORD[level]}`}>{reset}</span>}
-      </button>
-    </Hint>
+    <button
+      type="button"
+      aria-label={`Usage, ${name.toLowerCase()} ${said}${reset ? `, ${reset.toLowerCase()}` : ''}`}
+      data-usage-meter={level}
+      className="flex h-26 shrink-0 items-center gap-6 rounded-sm px-6 text-xs transition-[background-color] outline-none hover:bg-raised focus-visible:bg-raised"
+      onClick={open}
+    >
+      <Ring fraction={fraction} level={level} />
+      {reset && <span className={`whitespace-nowrap tabular-nums ${WORD[level]}`}>{reset}</span>}
+    </button>
   )
 }

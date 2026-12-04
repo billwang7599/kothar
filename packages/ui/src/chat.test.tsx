@@ -2020,7 +2020,7 @@ describe('Try again', () => {
   })
 })
 
-describe('the usage meter before the model chip', () => {
+describe('the usage meter in the top bar, beside the cost', () => {
   const hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
   const withLimits = (limits?: AccountLimits): EngineAccounts => ({
     engine: 'fake',
@@ -2028,7 +2028,7 @@ describe('the usage meter before the model chip', () => {
     apiKeys: false,
     accounts: [{ id: 'a', name: 'a', kind: 'login', ...(limits && { limits }) }],
   })
-  const meter = () => container.querySelector<HTMLButtonElement>('[data-composer-right] [data-usage-meter]')
+  const meter = () => container.querySelector<HTMLButtonElement>('header [data-usage-meter]')
 
   test('shows nothing until an engine has said where the account stands', () => {
     render({ items: [USER] }, () => {}, { accounts: withLimits() })
@@ -2044,8 +2044,9 @@ describe('the usage meter before the model chip', () => {
     expect(meter()!.dataset.usageMeter).toBe('fine')
     expect(meter()!.getAttribute('aria-label')).toBe('Usage, weekly, all models 60% used')
     expect(meter()!.textContent).toBe('')
-    // It sits just before the model chip.
-    expect(meter()!.parentElement!.firstElementChild).toBe(meter())
+    // It's in the top bar only, not the message box, and stays at every width (the cost beside it hides when narrow).
+    expect(container.querySelector('[data-composer-right] [data-usage-meter]')).toBeNull()
+    expect(meter()!.className).not.toContain('hidden')
     act(() => meter()!.click())
     expect(opened).toEqual(['usage'])
   })

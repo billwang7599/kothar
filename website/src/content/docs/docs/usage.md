@@ -45,9 +45,11 @@ and the weekly limits. Kothar keeps the latest for each account and shows it in 
 - **Settings → Usage** lists each account of those engines with every limit and when it resets. Codex says how much is
   used, so its limits get a bar with a percentage. Claude Code only says whether a limit is **Fine**, **Getting close**
   or **Reached**, so its limits show that word instead.
-- **The message box** has a small ring just before the model. It's for the limit that will stop the chat's account
-  first. It fills as that limit is used, and turns amber when it's getting close and red once it's reached. Then it
-  also says when it resets, such as *Resets 3:40 pm*. Click it to open **Settings → Usage**.
+- **A chat's top bar** has a small ring beside what the chat cost. It's for the limit that will stop the chat's
+  account first. It fills as that limit is used, and turns amber when it's getting close and red once it's reached.
+  Then it also says when it resets, such as *Resets 3:40 pm*. Click it to open **Settings → Usage**. The ring stays in
+  a narrow window, where the cost hides. Hover over the cost to see every limit, such as *Weekly, all models: getting
+  close · resets Fri 3:00 pm*. A limit covers everything on the account, not just that chat.
 
 Engines only say this while a chat runs, and there's no way to ask them in between. So an account shows what was true
 the last time a chat ran on it, with **Updated …** beside it, and an account no chat has run on yet shows nothing.

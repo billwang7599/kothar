@@ -5,7 +5,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { UsageTotals } from '@kothar/core/shared'
 import type { ChatView } from './state.ts'
-import { formatCost, formatTokens, UsageTotal, usageFor, usageLabel } from './usage.tsx'
+import { formatCost, formatTokens, limitLines, UsageTotal, usageFor, usageLabel } from './usage.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -60,11 +60,11 @@ describe('UsageTotal', () => {
     act(() => root.unmount())
     host.remove()
   })
-  const show = (usage: Parameters<typeof UsageTotal>[0]['usage']) =>
+  const show = (usage: Parameters<typeof UsageTotal>[0]['usage'], limits?: Parameters<typeof UsageTotal>[0]['limits']) =>
     act(() =>
       root.render(
         <Tooltip.Provider delayDuration={0}>
-          <UsageTotal usage={usage} />
+          <UsageTotal usage={usage} limits={limits} now={new Date()} />
         </Tooltip.Provider>,
       ),
     )
@@ -90,5 +90,35 @@ describe('UsageTotal', () => {
     expect(tip).toContain('Cache reads50k tokens')
     expect(tip).toContain('5 turns')
     expect(tip).toContain('1 without a cost')
+  })
+
+  test("its card lists the account's usage limits, and says they're the whole account's", () => {
+    const hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+    const limits = {
+      at: hours(0),
+      windows: [
+        { kind: 'weekly' as const, status: 'warning' as const, resetsAt: hours(50) },
+        { kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) },
+      ],
+    }
+    show({ total: totals({ costUsd: 0.5 }), own: totals({ costUsd: 0.5 }) }, limits)
+    const chip = host.querySelector('[aria-label="Usage: $0.50"]') as HTMLElement
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+      chip.focus()
+    })
+    const card = document.body.querySelector('[data-usage-limits]')!.textContent ?? ''
+    expect(card).toMatch(/Current session: 30% used · resets /)
+    expect(card).toMatch(/Weekly, all models: getting close · resets /)
+    expect(card).toContain('For the whole account, not just this chat.')
+  })
+})
+
+describe('limitLines', () => {
+  test('skips limits that have reset, and shows nothing before an engine has said', () => {
+    const now = new Date()
+    const past = new Date(now.getTime() - 3600_000).toISOString()
+    expect(limitLines(undefined, now)).toEqual([])
+    expect(limitLines({ at: past, windows: [{ kind: 'short', status: 'reached', resetsAt: past }] }, now)).toEqual([])
   })
 })

@@ -1,8 +1,9 @@
 // Usage in the chat's header: a quiet total of what its engines reported (tokens, and cost where the engine says it),
 // for a space with its workers' added in, and the breakdown on hover.
-import type { UsageTotals } from '@kothar/core/shared'
+import type { AccountLimits, UsageTotals } from '@kothar/core/shared'
 import { Hint } from './controls.tsx'
 import type { ChatView } from './state.ts'
+import { fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, sortedWindows, WINDOW_NAMES } from './usage-limits.ts'
 
 const FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'costUsd', 'turns', 'calls', 'unpriced'] as const
 
@@ -113,11 +114,51 @@ function Breakdown({ total, own, workers }: NonNullable<ReturnType<typeof usageF
   )
 }
 
-/** The header's usage chip, or nothing while no usage is reported. */
-export function UsageTotal({ usage }: { usage?: ReturnType<typeof usageFor> }) {
-  if (!usage || tokensIn(usage.total) + usage.total.costUsd <= 0) return null
+/**
+ * Each of the account's limits that still holds, as one short line: "Weekly, all models: getting close · resets Fri 3:00
+ * pm". None once every one has reset or before an engine has said.
+ */
+export function limitLines(limits: AccountLimits | undefined, now: Date) {
+  return sortedWindows(limits?.windows ?? []).flatMap((window) => {
+    const level = levelOf(window, now)
+    if (level === 'reset') return []
+    const fraction = fractionOf(window, now)
+    const said = fraction !== undefined ? `${percentOf(fraction)} used` : LEVEL_WORDS[level].toLowerCase()
+    const reset = shortReset(window, now)
+    return [`${window.label ?? WINDOW_NAMES[window.kind]}: ${said}${reset ? ` · ${reset.replace(/^Resets/, 'resets')}` : ''}`]
+  })
+}
+
+function Limits({ lines }: { lines: string[] }) {
   return (
-    <Hint text={<Breakdown {...usage} />} side="bottom" align="end">
+    <div className="flex flex-col gap-4" data-usage-limits>
+      <div className="font-semibold">Usage limits</div>
+      {lines.map((line) => (
+        <div key={line} className="text-muted">
+          {line}
+        </div>
+      ))}
+      <div className="text-faint">For the whole account, not just this chat.</div>
+    </div>
+  )
+}
+
+/** The header's usage chip, or nothing while no usage is reported; its card also lists the account's usage limits. */
+export function UsageTotal(props: { usage?: ReturnType<typeof usageFor>; limits?: AccountLimits; now?: Date }) {
+  const { usage, limits, now } = props
+  if (!usage || tokensIn(usage.total) + usage.total.costUsd <= 0) return null
+  const lines = now ? limitLines(limits, now) : []
+  return (
+    <Hint
+      text={
+        <div className="flex flex-col gap-12">
+          <Breakdown {...usage} />
+          {lines.length > 0 && <Limits lines={lines} />}
+        </div>
+      }
+      side="bottom"
+      align="end"
+    >
       <span
         tabIndex={0}
         aria-label={`Usage: ${usageLabel(usage.total)}`}
