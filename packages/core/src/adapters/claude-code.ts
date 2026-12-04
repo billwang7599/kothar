@@ -287,6 +287,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     imageInput: true,
     kotharMcp: true,
     steering: true,
+    limits: true,
     tools: CLAUDE_TOOLS,
 
     // Its history, MCP servers (its own ~/.claude.json, with each project's, and Claude Desktop's), skills folder and

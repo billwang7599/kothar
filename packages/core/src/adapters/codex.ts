@@ -421,6 +421,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
     imageInput: true,
     kotharMcp: true,
     steering: true,
+    limits: true,
 
     // Its history, MCP servers (config.toml's [mcp_servers]), skills folders (its own and the shared ~/.agents/skills)
     // and global AGENTS.md (AGENTS.override.md first, as Codex reads it).

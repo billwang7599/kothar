@@ -109,13 +109,14 @@ export const FAKE_DEFAULTS = { defaultModel: 'fake-small', defaultThinking: 'hig
 export function createFakeAdapter(
   script: FakeStep[] | ((options: SessionOptions) => FakeStep[]) = demoScript,
   delayMs = 40,
-  { steering = false, completeUsage }: { steering?: boolean; completeUsage?: Usage } = {},
+  { steering = false, completeUsage, limits = false }: { steering?: boolean; completeUsage?: Usage; limits?: boolean } = {},
 ): Adapter {
   return {
     id: 'fake',
     name: 'Fake',
     imageInput: true,
     ...(steering && { steering }),
+    ...(limits && { limits }),
     async complete(_machine, { prompt, onUsage }) {
       if (completeUsage) onUsage?.(completeUsage)
       const keys = [...prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => key)

@@ -249,7 +249,7 @@ function assembleCore(options: {
   const isEnabled = (engine: string) => settings.engines[engine] === true
   const engineInfo = (id: string): EngineInfo => {
     const status = detected.get(id) ?? { installed: false, signedIn: false }
-    const { name, steering, install, complete } = adapterFor(id) ?? {}
+    const { name, steering, install, complete, limits } = adapterFor(id) ?? {}
     const acp = acpAgents.agentOf(id)
     return {
       id,
@@ -260,6 +260,7 @@ function assembleCore(options: {
       ...(acp && { acp }),
       ...(install && { install }),
       ...(complete && { completes: true }),
+      ...(limits && { limits: true as const }),
     }
   }
   const engineInfos = () => adapters.map((adapter) => engineInfo(adapter.id))
