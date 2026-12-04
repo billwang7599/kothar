@@ -485,12 +485,14 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
     const { title, children, badges } = await t.view(chatId)
     expect(title).toBe('Learned')
-    // Sort by, then the rules, newest first.
-    expect(children.map((c) => c.type)).toEqual(['sort', 'list'])
-    expect(children[1]!.items!.map((i) => i.label)).toEqual(['Use tabs', 'Always stack PRs'])
+    // Sort by, then the rules, newest first, in a stack that scrolls inside past 240 px.
+    expect(children.map((c) => c.type)).toEqual(['sort', 'stack'])
+    const list = children[1] as unknown as { maxHeight?: number; children: typeof children }
+    expect(list.maxHeight).toBe(240)
+    expect(list.children[0]!.items!.map((i) => i.label)).toEqual(['Use tabs', 'Always stack PRs'])
     // Its ≈tokens and the message it came from, on one line under it.
-    expect(children[1]!.items!.map((i) => i.detail)).toEqual(['≈5 · #2', '≈7 · #1'])
-    expect(children[1]!.items!.every((i) => !i.button)).toBe(true)
+    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['≈5 · #2', '≈7 · #1'])
+    expect(list.children[0]!.items!.every((i) => !i.button)).toBe(true)
     expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+$/)])
   })
 
@@ -499,8 +501,13 @@ describe('Learned (Memory tab)', () => {
     const chatId = t.space()
     expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([expect.stringMatching(/^Nothing learned yet/)])
     t.writeLearned(chatId, '- Always stack PRs (from 0)\n')
+    // On or off is the header's switch, the only thing that toggles it.
+    type Switched = { badges?: { text: string }[]; buttons?: { type: string; switch?: boolean; pressed?: boolean; action?: { name: string; value?: unknown } }[] }
+    const header = async () => (await t.view(chatId)) as unknown as Switched
+    expect((await header()).buttons).toEqual([expect.objectContaining({ type: 'button', switch: true, pressed: true, action: { name: 'learned-switch', value: false } })])
     await t.panelAction(chatId, { name: 'learned-switch', value: false })
-    expect((await t.view(chatId)).badges!.map((b) => b.text)).toEqual(['Off'])
+    expect((await header()).buttons![0]).toMatchObject({ switch: true, pressed: false, action: { name: 'learned-switch', value: true } })
+    expect((await header()).badges).toEqual([])
     expect(t.send(chatId, 'hi').options.instructions).not.toContain('Always stack PRs')
   })
 
@@ -535,7 +542,9 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(a, '- Use tabs (from 2)\n- Always stack PRs, one topic each, and never merge them (from 9)\n- Bun (from 5)\n')
     t.writeLearned(b, '- Zed (from 1)\n- Alpha (from 3)\n')
     type Sorted = { children: { type: string; value?: string; direction?: string; action?: string; options?: { value: string }[]; items?: { label: string }[] }[] }
-    const labels = async (chatId: string) => ((await t.view(chatId)) as unknown as Sorted).children.find((c) => c.type === 'list')!.items!.map((i) => i.label)
+    type Scroll = { children: Sorted['children'] }
+    const rulesOf = (view: Sorted) => (view.children.find((c) => c.type === 'stack') as unknown as Scroll).children
+    const labels = async (chatId: string) => rulesOf((await t.view(chatId)) as unknown as Sorted).find((c) => c.type === 'list')!.items!.map((i) => i.label)
     const sort = ((await t.view(a)) as unknown as Sorted).children[0]!
     expect(sort).toMatchObject({ type: 'sort', value: 'newest', direction: 'desc', action: 'learned-sort' })
     expect(sort.options!.map((o) => o.value)).toEqual(['newest', 'az', 'tokens'])
@@ -552,10 +561,10 @@ describe('Learned (Memory tab)', () => {
     expect(await labels(b)).toEqual(['Alpha', 'Zed'])
     // A picked rule's Forget, Edit and Move to… still open right under it, in the sorted list.
     await t.panelAction(a, { name: 'learned-pick', value: 2 })
-    const picked = ((await t.view(a)) as unknown as Sorted).children
-    expect(picked.map((c) => c.type)).toEqual(['sort', 'list', 'row', 'list'])
-    expect(picked[1]!.items!.map((i) => i.label)).toEqual(['Always stack PRs, one topic each, and never merge them', 'Bun'])
-    expect(picked[3]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
+    const picked = rulesOf((await t.view(a)) as unknown as Sorted)
+    expect(picked.map((c) => c.type)).toEqual(['list', 'row', 'list'])
+    expect(picked[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs, one topic each, and never merge them', 'Bun'])
+    expect(picked[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
   })
 
   it('opens a picked Learned item’s Forget, Edit and Move to… right under it', async () => {
@@ -563,14 +572,17 @@ describe('Learned (Memory tab)', () => {
     const chatId = t.space()
     t.writeLearned(chatId, '- Use tabs (from 1)\n- Always stack PRs (from 2)\n')
     await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
-    const picked = await t.view(chatId)
-    expect(picked.children.map((c) => c.type)).toEqual(['sort', 'list', 'row', 'list'])
-    expect(picked.children[1]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
+    const view = await t.view(chatId)
+    expect(view.children.map((c) => c.type)).toEqual(['sort', 'stack'])
+    // The controls sit inside the scrolling list, right under the picked rule, so they scroll along with it.
+    const picked = view.children[1] as unknown as typeof view
+    expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
+    expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
     // Its message opens from here, by its number.
-    expect(picked.children[2]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to…', '#2'])
-    const menu = picked.children[2]!.children![2] as unknown as { items: { label: string }[] }
+    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to…', '#2'])
+    const menu = picked.children[1]!.children![2] as unknown as { items: { label: string }[] }
     expect(menu.items.map((i) => i.label)).toEqual(['Move to About you', 'Move to this space'])
-    expect(picked.children[3]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
+    expect(picked.children[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
   })
 
   it('Forget in the Memory tab removes a Learned item', async () => {

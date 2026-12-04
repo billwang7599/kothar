@@ -23,6 +23,8 @@ import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type S
 // from (the flip gives Oldest), A–Z, or Most tokens.
 const SORT_LIST = 'learned'
 const SORT_OPTIONS: SortOption[] = [byDate('newest', 'Newest'), byName('az', 'A–Z'), { ...byCount('tokens', 'Most tokens'), asc: 'Fewest tokens first', desc: 'Most tokens first' }]
+// How tall Learned's list gets (px, about 8 one-line rules) before it scrolls inside.
+export const LIST_MAX_HEIGHT = 240
 const SORT_DEFAULT = { by: 'newest', direction: 'desc' as const }
 
 export type LearnedPanelDeps = {
@@ -54,8 +56,8 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     typeof context.host.estimateTokens === 'function' ? context.host.estimateTokens(text) : undefined
   // A section's header: how many, and what they add to every message.
   const badgesOf = (context: ExtensionContext, on: boolean, lines: LearnedLine[], what: string) => {
-    if (!on) return [{ text: 'Off', tone: 'muted' as const }]
-    if (!lines.length) return []
+    // Off is said by the header's switch, not a badge.
+    if (!on || !lines.length) return []
     const tokens = counter(context)(linesText(lines))
     return [
       { text: `${lines.length}`, hint: what },
@@ -159,12 +161,16 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         'them, and the agent forgets its own once they’re out of date. Click one to forget, edit or move it.',
       badges: badgesOf(context, on, rules.map(({ line }) => line), 'Learned'),
       buttons: [
+        // The only thing that turns it on or off: clicking the header folds it.
         {
           type: 'button',
-          label: on ? 'Turn off' : 'Turn on',
-          variant: 'ghost',
+          label: 'Learned',
+          switch: true,
+          pressed: on,
           action: { name: 'learned-switch', value: !on },
-          hint: on ? 'Stop sending Learned to this chat’s sessions, and stop noting new rules.' : 'Send Learned to this chat’s sessions again.',
+          hint: on
+            ? 'On for this chat. Turn off to stop sending Learned to its sessions and stop noting new rules.'
+            : 'Off for this chat. Turn on to send Learned to its sessions again.',
         },
       ],
       // Folded unless Settings → Show Learned open says otherwise; the user's own fold in this chat wins, and is kept.
@@ -174,9 +180,21 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       children: [
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
         ...(rules.length > 1 ? [sortView(SORT_OPTIONS, order, 'learned-sort')] : []),
-        ...(before.length ? [{ type: 'list' as const, label: 'Learned', items: before.map(ruleItem) }] : []),
-        ...controls,
-        ...(after.length ? [{ type: 'list' as const, label: 'More learned', items: after.map(ruleItem) }] : []),
+        // The rules, with a picked one's controls under it, scroll inside past LIST_MAX_HEIGHT.
+        ...(rules.length
+          ? [
+              {
+                type: 'stack' as const,
+                gap: 'tight' as const,
+                maxHeight: LIST_MAX_HEIGHT,
+                children: [
+                  ...(before.length ? [{ type: 'list' as const, label: 'Learned', items: before.map(ruleItem) }] : []),
+                  ...controls,
+                  ...(after.length ? [{ type: 'list' as const, label: 'More learned', items: after.map(ruleItem) }] : []),
+                ],
+              },
+            ]
+          : []),
         ...(over ? [small('Over the size limit: folding the agent’s similar rules together.', 'warning')] : []),
       ],
     }
