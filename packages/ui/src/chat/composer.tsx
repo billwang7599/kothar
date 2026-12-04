@@ -1,4 +1,4 @@
-// The message box: typing (with its draft kept), attachments, model and thinking pickers, Send, and Stop while a turn runs.
+// The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { DropdownMenu } from 'radix-ui'
@@ -20,13 +20,9 @@ import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } fr
 
 const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
-/**
- * Stop's hint while the turn runs: where interrupt-and-send went once the ⋯ beside Stop was dropped, and, with something
- * queued and the box empty, that Enter sends what's queued now.
- */
-export const stopHint = (mac?: boolean, queuedNow = false) =>
-  `Stops the turn. ${formatBinding('Mod+Enter', mac)} in the message box stops it and sends what you typed.` +
-  (queuedNow ? ` Enter in the empty box stops it and sends what's queued.` : '')
+/** Stop's hint while the turn runs, and, with something queued and the box empty, that Enter sends what's queued now. */
+export const stopHint = (queuedNow = false) =>
+  `Stops the turn · Esc` + (queuedNow ? ` · Enter sends what's queued` : '')
 
 const WAITING_ON: Record<ChatStatus, string> = {
   idle: 'Message',
@@ -44,7 +40,7 @@ export type ComposerWords = {
 /**
  * What Enter and Send do in each state, said the same way by the placeholder and Send's hint. A steering engine takes
  * a message into a running or waiting turn; while stopping, or on one that can't steer, it's queued. The box never
- * grows a button or a line of text for this: Send stays Send, and its hint explains.
+ * grows a button or a line of text for this: Send's short hint says it, and that Esc stops the turn.
  */
 export function composerWords(
   { status, steers, questionWaits }: { status: ChatStatus; steers: boolean; questionWaits: boolean },
@@ -53,19 +49,18 @@ export function composerWords(
   if (status === 'idle') return { placeholder: WAITING_ON.idle, hint: SEND_HINT }
   const waitingOn = questionWaits ? 'Waiting for your answer…' : WAITING_ON[status]
   if (status === 'stopping') return { placeholder: `${waitingOn} Enter queues it for the next turn`, hint: 'Queues it for the next turn' }
+  const esc = 'Esc'
   if (!steers) {
     return {
       placeholder: `${waitingOn} Enter queues it for after this turn`,
-      hint: `Sends it when this turn ends. ${formatBinding('Mod+Enter', mac)} interrupts and sends it now instead.`,
+      hint: `Sends it after this turn · ${formatBinding('Mod+Enter', mac)} sends now · ${esc} stops`,
     }
   }
   const cardWaits = questionWaits || status === 'waiting'
-  const steer = cardWaits
-    ? `Steers it into the turn, which is paused until you answer the ${questionWaits ? 'question' : 'card'} above.`
-    : 'Steers it into the running turn at its next step.'
+  const steer = cardWaits ? `Steers it in once you answer the ${questionWaits ? 'question' : 'card'}` : 'Steers it in'
   return {
     placeholder: `${waitingOn} Enter steers it in at the next step`,
-    hint: `${steer} ${formatBinding('Alt+Enter', mac)} queues it for after the turn instead.`,
+    hint: `${steer} · ${formatBinding('Alt+Enter', mac)} queues · ${esc} stops`,
   }
 }
 
@@ -161,6 +156,9 @@ export function Composer(props: ComposerProps) {
   const hasContent = text.trim() !== '' || pending.length > 0
   const words = composerWords({ status: chat.status, steers, questionWaits })
   const placeholder = words.placeholder
+  const canStop = busy && !archived && connected
+  // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
+  const sendShown = !busy || archived || hasContent
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
   const submit = (steer = false) => {
     if (!props.submit(text, steer)) return
@@ -239,6 +237,14 @@ export function Composer(props: ComposerProps) {
                 cycleProfile({ chat, ...props.permissions, send: props.send })
                 return
               }
+              // Esc stops the turn, since Stop gives its place to Send while something is typed. Not while stopping (a
+              // second Stop force-stops, which takes a click) or when a menu, dialog or sheet should take the key.
+              if (e.key === 'Escape' && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                if (!canStop || chat.status === 'stopping' || document.querySelector(ESC_TAKERS)) return
+                e.preventDefault()
+                stop()
+                return
+              }
               if (e.key !== 'Enter' || e.shiftKey) return
               e.preventDefault()
               const emptyWithQueue = !hasContent && chat.queue.length > 0
@@ -304,40 +310,85 @@ export function Composer(props: ComposerProps) {
                 className="@max-[380px]:hidden"
               />
             )}
-            {/* While a turn runs, Stop joins Send; typing never adds, removes or relabels a button (Send's hint says what it does). */}
-            {busy && (
-              <Hint text={chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(undefined, !hasContent && chat.queue.length > 0)}>
-                <button
-                  type="button"
-                  data-stop
-                  className={`grid size-26 shrink-0 place-items-center rounded-full text-red transition-[background-color] enabled:hover:bg-red/10 disabled:text-faint ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
-                  disabled={!connected}
-                  onClick={stop}
-                >
-                  <StopIcon />
-                  <span className="sr-only">{chat.status === 'stopping' ? 'Stopping…' : 'Stop'}</span>
-                </button>
-              </Hint>
-            )}
-            {/* Send does what Enter does: sends when idle, steers or queues while a turn runs. Accent once there's something to send. */}
-            <Hint text={words.hint}>
-              <span className="flex shrink-0">
-                <button
-                  type="button"
-                  data-send
-                  className="grid size-26 place-items-center rounded-full bg-accent text-on-accent transition-[background-color,color] enabled:hover:bg-accent-hover disabled:pointer-events-none disabled:bg-raised disabled:text-faint"
-                  disabled={!(busy ? canQueue : canSend) || !hasContent}
-                  onClick={() => submit(busy && steers)}
-                >
-                  <ArrowUpIcon />
-                  <span className="sr-only">Send</span>
-                </button>
-              </span>
-            </Hint>
+            <SendOrStop
+              stopping={busy && !sendShown}
+              status={chat.status}
+              hint={sendShown ? words.hint : chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(chat.queue.length > 0)}
+              canSend={(busy ? canQueue : canSend) && hasContent}
+              canStop={canStop}
+              send={() => submit(busy && steers)}
+              stop={stop}
+            />
           </span>
         </div>
       </div>
     </div>
+  )
+}
+
+/** What Esc in the box leaves alone: an open menu, list, dialog or sheet closes on it instead. */
+const ESC_TAKERS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-sheet]'
+
+type SendOrStopProps = {
+  /** Stop, rather than Send, has the slot. */
+  stopping: boolean
+  status: ChatStatus
+  hint: string
+  canSend: boolean
+  canStop: boolean
+  send: () => void
+  stop: () => void
+}
+
+/**
+ * Send and Stop share one round slot, never both at once: Stop while a turn runs and the box is empty, Send once
+ * something is typed or attached (it steers or queues, as Enter does; Esc still stops). One button, so focus stays and
+ * the slot never changes width; the two faces crossfade with a small scale. A click on Send keeps Send in the slot,
+ * greyed, until the pointer leaves or a moment passes, so the Stop that follows never lands under a second click.
+ */
+function SendOrStop({ stopping, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
+  const [held, setHeld] = useState(false)
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const release = () => {
+    clearTimeout(holdTimer.current)
+    setHeld(false)
+  }
+  const isStop = stopping && !held
+  const label = isStop ? (status === 'stopping' ? 'Stopping…' : 'Stop') : 'Send'
+  const face = 'absolute inset-0 grid place-items-center transition-[opacity,scale] duration-(--base) ease-(--ease) motion-reduce:transition-none'
+  const on = 'scale-100 opacity-100'
+  const off = 'scale-60 opacity-0'
+  return (
+    <Hint text={held ? undefined : hint}>
+      <span className="flex shrink-0" onPointerLeave={held ? release : undefined}>
+        <button
+          type="button"
+          data-send-or-stop={isStop ? 'stop' : 'send'}
+          {...(isStop ? { 'data-stop': '' } : { 'data-send': '' })}
+          className={`relative grid size-26 place-items-center rounded-full transition-[background-color,color] duration-(--base) motion-reduce:transition-none disabled:pointer-events-none ${
+            isStop
+              ? `bg-transparent text-red enabled:hover:bg-red/10 disabled:text-faint ${status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`
+              : 'bg-accent text-on-accent enabled:hover:bg-accent-hover disabled:bg-raised disabled:text-faint'
+          }`}
+          disabled={held || !(isStop ? canStop : canSend)}
+          onClick={() => {
+            if (isStop) return stop()
+            send()
+            setHeld(true)
+            clearTimeout(holdTimer.current)
+            holdTimer.current = setTimeout(release, 1000)
+          }}
+        >
+          <span className={`${face} ${isStop ? off : on}`} aria-hidden="true">
+            <ArrowUpIcon />
+          </span>
+          <span className={`${face} ${isStop ? on : off}`} aria-hidden="true">
+            <StopIcon />
+          </span>
+          <span className="sr-only">{label}</span>
+        </button>
+      </span>
+    </Hint>
   )
 }
 

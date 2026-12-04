@@ -107,16 +107,19 @@ messages are saved and sent when Kothar starts again.
 
 - **Enter** steers your message into the running turn at its next step, on engines that support it. On other
   engines, while the turn is stopping, or while an extension holds the chat (such as the plan's Approve bar), it
-  queues the message until the turn ends. **Send** stays where it is and does the same as Enter; its hover hint says
-  which.
+  queues the message until the turn ends.
+- **Send and Stop share one round button.** While a turn runs and the box is empty, it's **Stop**. Type something
+  (or attach a file) and it turns into **Send**, which does the same as Enter; its hover hint says which. **Esc** in
+  the message box stops the turn either way.
 - **⌥Enter** queues it until the turn ends.
 - Everything queued goes to the engine as one next turn, but each message keeps its own bubble. Editing one of them
   runs that turn again with the messages queued before it; the ones after it go, as with any edit.
-- **⌘Enter** (**Ctrl+Enter** on Windows and Linux) interrupts the turn and sends your message; Stop's hover hint says
-  so. With nothing typed or queued it does nothing.
+- **⌘Enter** (**Ctrl+Enter** on Windows and Linux) interrupts the turn and sends your message. With nothing
+  typed or queued it does nothing.
 - Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
   the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).
-- **Stop** asks the engine to stop.
+- **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
+  force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow
   within space**, **Allow all** or one of your own. **Shift+Tab** in the message box switches between Always ask and Read only. See
   [From the message box](/docs/permissions/#from-the-message-box).
