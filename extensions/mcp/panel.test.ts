@@ -1,13 +1,14 @@
 import type { ExtensionView } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { renderTab, subtitleOf, type TabServer } from './panel.ts'
+import { SEARCH_FROM, filtered, matchOf, renderTab, subtitleOf, type TabServer } from './panel.ts'
 
 const SETTINGS = 'kothar:settings/extension:mcp'
 const server = (id: string, change: Partial<TabServer> = {}): TabServer => ({ id, name: id[0]!.toUpperCase() + id.slice(1), on: true, reach: 'every', tools: ['a', 'b'], ...change })
-const draw = (servers: TabServer[], state: { open?: string[] } = {}) =>
-  renderTab(servers, { open: new Set(state.open), settings: SETTINGS }) as Extract<ExtensionView, { type: 'stack' }>
+const draw = (servers: TabServer[], state: { open?: string[]; query?: string } = {}) =>
+  renderTab(servers, { open: new Set(state.open), query: state.query ?? '', settings: SETTINGS }) as Extract<ExtensionView, { type: 'stack' }>
 const lists = (view: ReturnType<typeof draw>) => view.children.filter((c) => c.type === 'list')
 const keys = (view: ReturnType<typeof draw>) => lists(view).flatMap((l) => l.items.map((i) => i.key))
+const many = (n: number) => Array.from({ length: n }, (_, i) => server(`server${i}`))
 
 describe('a server row', () => {
   it('says what it gives, where, or why it can’t', () => {
@@ -45,6 +46,27 @@ describe('unfolding a server', () => {
   it('says so when it has no tools, or hasn’t started yet', () => {
     expect(JSON.stringify(draw([server('a', { tools: [] })], { open: ['a'] }))).toContain('No tools')
     expect(JSON.stringify(draw([server('a', { tools: undefined })], { open: ['a'] }))).toContain('Its tools show once it has started')
+  })
+})
+
+describe('searching servers', () => {
+  it(`shows a search box only from ${SEARCH_FROM} servers`, () => {
+    expect(draw(many(SEARCH_FROM - 1)).children.some((c) => c.type === 'search')).toBe(false)
+    expect(draw(many(SEARCH_FROM)).children[0]).toMatchObject({ type: 'search', placeholder: 'Search servers', action: 'search', submit: 'top' })
+    // Under the threshold, an old query filters nothing.
+    expect(keys(draw(many(3), { query: 'zzz' }))).toHaveLength(3)
+  })
+
+  it('filters by name as you type, highlights the match, and says when nothing matches', () => {
+    const servers = [...many(6), server('linear'), server('github')]
+    const view = draw(servers, { query: 'LIN' })
+    expect(keys(view)).toEqual(['linear'])
+    expect(lists(view)[0]!.items[0]).toMatchObject({ marks: [[0, 3]] })
+    const none = draw(servers, { query: 'figma' })
+    expect(keys(none)).toEqual([])
+    expect(none.children).toContainEqual({ type: 'text', small: true, tone: 'faint', text: 'No servers match' })
+    expect(matchOf('DaVinci Resolve', ' resolve ')).toEqual([[8, 15]])
+    expect(filtered(servers, 'git').map((s) => s.server.id)).toEqual(['github'])
   })
 })
 

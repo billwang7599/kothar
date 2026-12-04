@@ -20,7 +20,7 @@ import { relayedName } from './names.ts'
 import { openRuntimes } from './runtime.ts'
 import { pageAction, renderPage, type PageState } from './settings-view.ts'
 import { openStore, type CachedTool, type ServerConfig, type Store } from './store.ts'
-import { renderTab, type TabServer } from './panel.ts'
+import { filtered, renderTab, type TabServer } from './panel.ts'
 
 export const EXTENSION_ID = 'mcp'
 // Each chat's servers switched off for it alone, in its own folder (so it goes with the chat).
@@ -217,9 +217,10 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
   // for the whole space; in a subagent, the ones on in its space, each switched for it alone.
   const tabServers = (chat: ChatSummary) => (chat.parentId ? serversInSpace(chat) : (store?.servers().filter((server) => server.enabled) ?? []))
   // What each chat's tab remembers between draws, for as long as Kothar runs: the servers switched since its last
-  // message (each with whether it was on before, so switching back clears it), and the rows unfolded.
+  // message (each with whether it was on before, so switching back clears it), the rows unfolded, and what's searched.
   const switched = new Map<string, Map<string, boolean>>()
   const unfolded = new Map<string, Set<string>>()
+  const searched = new Map<string, string>()
   // The chat's MCP tab: one row per server, with its switch.
   const chatTab = (chat: ChatDetail): ExtensionView => {
     const lead = !chat.parentId
@@ -241,7 +242,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         ...(pending?.has(server.id) && { pending: true }),
       }
     })
-    return renderTab(servers, { open: unfolded.get(chat.id) ?? new Set(), settings: SETTINGS_LINK })
+    return renderTab(servers, { open: unfolded.get(chat.id) ?? new Set(), query: searched.get(chat.id) ?? '', settings: SETTINGS_LINK })
   }
   // Switches a server on or off from a chat's tab: a space's lead chat (or Home) for the whole space, a subagent for
   // itself alone; and remembers it as changed until the chat's next message.
@@ -262,9 +263,9 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     if (pending.size) switched.set(chat.id, pending)
     else switched.delete(chat.id)
   }
-  const toggle = <T>(map: Map<string, Set<T>>, key: string, item: T) => {
+  const toggle = <T>(map: Map<string, Set<T>>, key: string, item: T, open?: boolean) => {
     const set = new Set(map.get(key))
-    if (!set.has(item)) set.add(item)
+    if (open ?? !set.has(item)) set.add(item)
     else set.delete(item)
     map.set(key, set)
   }
@@ -415,7 +416,13 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
           const value = String(action.value ?? '')
           if (action.name === 'on' || action.name === 'off') switchFrom(chat, value, action.name === 'on')
           else if (action.name === 'open') toggle(unfolded, chat.id, value)
-          else return
+          else if (action.name === 'search') searched.set(chat.id, value)
+          // Enter in the search box unfolds the first server that matches.
+          else if (action.name === 'top') {
+            searched.set(chat.id, value)
+            const first = filtered(tabServers(chat), value)[0]
+            if (first) toggle(unfolded, chat.id, first.server.id, true)
+          } else return
           context.host.refresh(chat.id)
         },
       },
@@ -458,6 +465,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     onChatRemoved(chat) {
       switched.delete(chat.id)
       unfolded.delete(chat.id)
+      searched.delete(chat.id)
     },
 
     // Tools from the servers on for this chat, as each last listed them. A server never listed yet starts now, in
