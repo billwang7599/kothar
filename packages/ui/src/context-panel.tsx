@@ -10,12 +10,12 @@ import {
   GIT_MODES,
   PERMISSION_SWITCHES,
   switchedOn,
-  formatTokens,
   type ClientMessage,
   type CommandInfo,
   type StatusLineInfo,
   type ContextItem,
   type ContextSection,
+  type ToolCost,
   type ExtensionInfo,
   type FolderInstruction,
   type FolderMode,
@@ -40,6 +40,7 @@ import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { ESTIMATE_HINT, Tokens, useToolCost } from './settings/tool-cost.tsx'
+import { ANCHORS } from './settings/search.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
@@ -142,8 +143,6 @@ export const AGENTS_EMPTY = {
   worker: 'Empty. Instructions here go to this subagent only.',
 }
 const GLOBAL_SOURCE = 'Global'
-/** The Kothar row's hint: what its name used to say beside it. */
-export const KOTHAR_HINT = 'Built in and read-only: Kothar’s own instructions and tool descriptions, sent with every message.'
 /** The global AGENTS.md: what you tell every agent. Edited only in Settings → Agents → About you. */
 export const ABOUT_YOU = 'About you'
 /** The Context tab's first section: the instructions the user wrote or linked. */
@@ -545,44 +544,8 @@ function AboutYouText({ item, disabled, send }: { item: ContextItem; disabled: b
 export const aboutYouOf = (items: readonly ContextItem[] | undefined) =>
   items?.find((item) => item.section === 'agents' && item.from === GLOBAL_CONTEXT && !item.linked)
 
-/** A line above Kothar's row, as an extension tab's sections have. */
-const GROUP = 'flex flex-col gap-4 border-t pt-8'
-
 /** The width of a row's ≈count, the same on every row so the counts line up, whether loaded or not. */
 const COUNT_SLOT = 'flex w-44 shrink-0 justify-end'
-
-/**
- * Kothar's row's header, drawn as an extension tab's folding section is (extension-view.tsx): its fold button, named in
- * full (wrapping at word boundaries, never cut), and its ≈tokens in a fixed slot at the end, empty while it's counted.
- * The focus ring goes round the whole row, count included.
- */
-function GroupHeader({ name, hint, open, toggle, tokens, tokensHint }: {
-  name: string
-  hint?: string
-  open: boolean
-  toggle: () => void
-  tokens?: number
-  tokensHint: string
-}) {
-  return (
-    <div className="relative flex min-h-24 items-center gap-8 rounded-sm pr-12 has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-offset-2 has-[>button:focus-visible]:outline-accent">
-      <Hint text={hint} align="start">
-        <button
-          type="button"
-          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left text-ui font-medium after:absolute after:inset-0 focus-visible:outline-none"
-          aria-expanded={open}
-          aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
-          data-open={open || undefined}
-          onClick={toggle}
-        >
-          <Chevron />
-          <span className="min-w-0 wrap-break-word">{name}</span>
-        </button>
-      </Hint>
-      <span className={COUNT_SLOT}>{tokens !== undefined && <Tokens tokens={tokens} tone="muted" className="relative" hint={tokensHint} />}</span>
-    </div>
-  )
-}
 
 /**
  * One of the Context tab's sections (Your instructions, Folders): its name, which wraps at word boundaries and is never
@@ -616,43 +579,101 @@ function PanelSection({ id, title, tokens, tokensHint, missing = 0, children }: 
   )
 }
 
+/** An MCP server whose tools add this much to every message gets a line of its own, in amber. */
+export const HEAVY_TOOLS = 5000
+export const TOOLS_HINT =
+  'The descriptions of the tools agents can call: Kothar’s own, its extensions’ and MCP servers’. Not counted: the ' +
+  'engine’s own built-in tools, whose text Kothar never sees.'
+export const RULES_HINT = 'Kothar’s own instructions and its extensions’, sent with every message. Read-only.'
+const HEAVY_HINT = 'An MCP server whose tools add a lot to every message. Turn it off for this space if it doesn’t need it.'
+
 /**
- * The Context tab's first row: what Kothar itself adds to every message (its instructions and every tool description),
- * read-only and folded. Its count is the tab's total less the groups below it, so the rows always add up to the total.
+ * What else every message starts with, from the core's count (ToolCost), each part summed directly: Kothar's rules
+ * (the core's instructions and extensions' that aren't blocks, plus the blank lines joining the parts), the tools
+ * (with any MCP server over HEAVY_TOOLS on its own line), About you (the global AGENTS.md, edited in Settings) and
+ * blocks an extension counts in its own panel (Learned). Pinned and the user's own items have rows of their own above.
  */
-function KotharRow({ tokens, instructions, tools }: { tokens: number; instructions: number; tools: number }) {
-  const open = useContext(SettingsLinkContext)
-  const [unfolded, setUnfolded] = useState(false)
+export function everyMessage(cost: ToolCost, aboutYou: number) {
+  const context = cost.sections.find((s) => s.source === 'context')
+  const items = context?.items ?? []
+  const sum = (list: { tokens?: number }[]) => list.reduce((total, item) => total + (item.tokens ?? 0), 0)
+  const joins = Math.max(0, (context?.tokens ?? 0) - sum(items))
+  const rules = sum(items.filter((item) => item.source === 'core' || (item.source === 'extension' && !item.block))) + joins
+  const own = items.filter((item) => item.block?.counted === 'own')
+  const blocks = [...new Set(own.map((item) => item.block!.title))].map((title) => {
+    const parts = own.filter((item) => item.block!.title === title)
+    return { title, from: parts[0]!.block!.from, tokens: sum(parts) }
+  })
+  // Tools by server: an extension's tools under their group (an MCP server's name), else under the extension's name.
+  const servers = new Map<string, number>()
+  for (const section of cost.sections) {
+    if (section.source !== 'extension') continue
+    for (const item of section.items) servers.set(item.group ?? section.label, (servers.get(item.group ?? section.label) ?? 0) + (item.tokens ?? 0))
+  }
+  const heavy = [...servers].filter(([, tokens]) => tokens >= HEAVY_TOOLS).map(([name, tokens]) => ({ name, tokens }))
+  const allTools = sum(cost.sections.filter((s) => s.source === 'kothar' || s.source === 'extension'))
+  const tools = allTools - sum(heavy)
+  return { rules, tools, heavy, aboutYou, blocks, tokens: rules + allTools + aboutYou + sum(blocks) }
+}
+
+/** One quiet line of the block: its name, then its ≈tokens in the shared slot. */
+function EveryLine({ name, tokens, hint, amber, children }: { name: string; tokens: number; hint?: string; amber?: boolean; children?: ReactNode }) {
   return (
-    <section className={GROUP} aria-label="Kothar" data-context-group="kothar">
-      <GroupHeader
-        name="Kothar"
-        hint={KOTHAR_HINT}
-        open={unfolded}
-        toggle={() => setUnfolded(!unfolded)}
-        tokens={tokens}
-        tokensHint={`What Kothar itself adds to every message: its instructions and the descriptions of every tool the agent can call. ${ESTIMATE_HINT}`}
-      />
-      <CardBody collapsed={!unfolded} className="gap-2 pt-2 pr-12 pb-4 pl-16 text-sm">
-        <p className="flex min-h-24 items-center gap-8 text-muted">
-          <span className="flex-1">Instructions</span>
-          <span className={COUNT_SLOT}>
-            <Tokens tokens={instructions} tone="muted" />
-          </span>
-        </p>
-        <p className="flex min-h-24 items-center gap-8 text-muted">
-          <span className="flex-1">Tool descriptions</span>
-          <span className={COUNT_SLOT}>
-            <Tokens tokens={tools} tone="muted" />
-          </span>
-        </p>
-        {open && (
-          <button type="button" className="mt-4 w-fit text-xs text-accent hover:underline" onClick={() => open('tools')}>
-            Settings → Tools and context
-          </button>
+    <li className={`flex min-h-24 min-w-0 items-center gap-8 px-8 text-sm ${amber ? 'text-amber' : 'text-muted'}`} data-every-line={name}>
+      <span className="min-w-[min(16ch,100%)] flex-1 wrap-break-word">
+        <Hint text={hint} align="start">
+          <span tabIndex={hint ? 0 : undefined}>{name}</span>
+        </Hint>
+        {children}
+      </span>
+      <span className={COUNT_SLOT}>
+        <Tokens tokens={tokens} tone="muted" className={amber ? 'text-amber!' : ''} />
+      </span>
+    </li>
+  )
+}
+
+/** The Context tab's last section: what every message starts with besides the items above. */
+function EveryMessage({ parts }: { parts: ReturnType<typeof everyMessage> }) {
+  const open = useContext(SettingsLinkContext)
+  const link = 'relative text-accent hover:underline'
+  return (
+    <PanelSection
+      id="every-message"
+      title="Also in every message"
+      tokens={parts.tokens}
+      tokensHint={`What every message starts with besides the items above. ${ESTIMATE_HINT}`}
+    >
+      <ul className="flex flex-col pr-12" aria-label="Also in every message">
+        <EveryLine name="Kothar’s rules" tokens={parts.rules} hint={RULES_HINT} />
+        <EveryLine name="Tools" tokens={parts.tools} hint={TOOLS_HINT} />
+        {parts.heavy.map((server) => (
+          <EveryLine key={server.name} name={server.name} tokens={server.tokens} hint={HEAVY_HINT} amber />
+        ))}
+        {parts.aboutYou > 0 && (
+          <EveryLine name={ABOUT_YOU} tokens={parts.aboutYou}>
+            {open && (
+              <>
+                {' · '}
+                <button type="button" className={link} onClick={() => open('agents', ANCHORS.aboutYou)}>
+                  in Settings →
+                </button>
+              </>
+            )}
+          </EveryLine>
         )}
-      </CardBody>
-    </section>
+        {parts.blocks.map((block) => (
+          <EveryLine key={block.title} name={block.title} tokens={block.tokens}>
+            <span className="text-faint"> · {block.from}</span>
+          </EveryLine>
+        ))}
+      </ul>
+      {open && (
+        <button type="button" className={`${link} w-fit px-8 text-xs`} onClick={() => open('tools')}>
+          Manage tools →
+        </button>
+      )}
+    </PanelSection>
   )
 }
 
@@ -1552,7 +1573,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const sectionsKey = contextSections.map((p) => JSON.stringify(props.panelViews?.[panelKey(chatId, p.extension, p.id)]?.view ?? null)).join('|')
   const countsKey = shown === 'context' ? `${(items ?? []).map((i) => `${i.path}:${i.enabled}:${i.tokens}`).join('|')}#${sectionsKey}` : ''
   const cost = useToolCost(send, connected && shown === 'context' && !!chat, props.extensions ?? [], chatId, countsKey)
-  const instructions = cost?.sections.find((s) => s.source === 'context')?.tokens ?? 0
   const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
   const tabView = useMemo(() => withoutTabHeading(panelView?.view, panelTitle), [panelView?.view, panelTitle])
   // By the tab's names, not the tab object, which is new on every render.
@@ -1568,27 +1588,10 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
     .filter((item) => item.section === 'agents' && item !== aboutYou)
     .sort((a, b) => rank(a, chatId) - rank(b, chatId))
   const pathItems = (items ?? []).filter((item) => item.section !== 'agents')
-  // The total and Kothar's share, which is what's left of it, wait for this chat's items: counted without them, Kothar's
-  // row would take in everything the sections haven't listed yet.
+  // The total and what else every message starts with wait for this chat's items, so nothing is counted for the wrong
+  // chat. The total is everything sent, Learned included, as the rows below add up to it.
   const counted = cost?.chat?.id === chatId && items !== undefined && !props.itemsStale ? cost : undefined
-  const sentItems = counted?.sections.find((s) => s.source === 'context')?.items ?? []
-  const tokensWhere = (pick: (item: (typeof sentItems)[number]) => boolean | undefined) =>
-    sentItems.reduce((sum, item) => sum + (pick(item) ? (item.tokens ?? 0) : 0), 0)
-  // Extensions' blocks among the context items (such as Pinned).
-  const chatTokens = counted ? tokensWhere((item) => item.block?.counted === 'context') : undefined
-  // Blocks an extension counts in a panel of its own (such as Learned) are sent too, but left out of this tab's total
-  // and of Kothar's share.
-  const ownBlocks = sentItems.filter((item) => item.block?.counted === 'own')
-  const ownTokens = tokensWhere((item) => item.block?.counted === 'own')
-  const ownTitles = [...new Set(ownBlocks.map((item) => `${item.block!.title} (${item.block!.from})`))]
-  const shownTotal = counted ? Math.max(0, counted.tokens - ownTokens) : undefined
-  // Kothar's own share: the total less what's listed, split into its instructions and the tool descriptions.
-  const userTokens = tokensOf(items ?? []) + (chatTokens ?? 0) + ownTokens
-  const kothar = counted && {
-    tokens: Math.max(0, counted.tokens - userTokens),
-    instructions: Math.max(0, instructions - userTokens),
-    tools: counted.tokens - instructions,
-  }
+  const every = counted && everyMessage(counted, aboutYou?.enabled && !aboutYou.missing ? (aboutYou.tokens ?? 0) : 0)
   const subagent = !!chat?.parentId
   const card = (item: ContextItem, listed: ContextItem[]) => {
     const names = distinctNames(listed.map((i) => i.path))
@@ -1661,14 +1664,14 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           <PanelHeading
             title={panelTitle}
             actions={
-              shown === 'context' && (shownTotal !== undefined || more) ? (
+              shown === 'context' && (counted || more) ? (
                 <>
-                  {shownTotal !== undefined && (
+                  {counted && (
                     <Tokens
-                      tokens={shownTotal}
+                      tokens={counted.tokens}
                       tone="muted"
                       className="mr-6"
-                      hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below.${ownTokens ? ` ${ownTitles.join(' and ')} ${ownTitles.length > 1 ? 'are' : 'is'} sent too (${formatTokens(ownTokens)}), and counted in ${ownTitles.length > 1 ? 'their extensions’ own tabs' : 'its extension’s own tab'}.` : ''} ${ESTIMATE_HINT}`}
+                      hint={`What every message here starts with: your instructions, folders and files, Pinned, and what’s listed under Also in every message. ${ESTIMATE_HINT}`}
                     />
                   )}
                   {more}
@@ -1728,7 +1731,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
             )}
             {/* Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned. */}
             {extensionSections}
-            {kothar && <KotharRow {...kothar} />}
+            {every && <EveryMessage parts={every} />}
           </div>
         )}
         {extensionTab && (

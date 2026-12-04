@@ -5,8 +5,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { GLOBAL_CONTEXT, type ContextItem, type FolderInstruction, type WorkFolder } from '@kothar/core/shared'
-import { ABOUT_YOU, guessSection, instructionChip, KOTHAR_HINT, NO_PATHS, PanelBody, previewOf, YOUR_INSTRUCTIONS } from './context-panel.tsx'
+import { GLOBAL_CONTEXT, type ContextItem, type FolderInstruction, type ToolCost, type WorkFolder } from '@kothar/core/shared'
+import { ABOUT_YOU, everyMessage, guessSection, HEAVY_TOOLS, instructionChip, NO_PATHS, PanelBody, previewOf, TOOLS_HINT, YOUR_INSTRUCTIONS } from './context-panel.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
@@ -65,10 +65,9 @@ function show(extensionUi?: State['extensionUi']) {
   )
 }
 
-const group = (id: string) => container.querySelector<HTMLElement>(`section[data-context-group="${id}"]`)
 const section = (id: string) => container.querySelector<HTMLElement>(`section[data-context-section="${id}"]`)
 // A row's or section's own count, in the slot at its end (not a card's inside it).
-const total = (id: string) => (group(id) ?? section(id))!.querySelector(':scope > div > span:last-child [data-tokens]')?.textContent
+const total = (id: string) => section(id)!.querySelector(':scope > div > span:last-child [data-tokens]')?.textContent
 const cardNames = () => [...section('instructions')!.querySelectorAll('[data-instruction-card] button[aria-expanded]')].map((b) => b.textContent)
 // The core's count for c1, with nothing pinned: the sections show theirs once it's in.
 const counted = () =>
@@ -254,14 +253,71 @@ test('the work folder and install command are quiet rows at the end of the folde
   expect(quiet[1]!.querySelector('textarea')).toBeNull()
 })
 
-test('a folded, read-only Kothar row comes last: the total less what’s listed, split into instructions and tools', async () => {
-  const opened: string[] = []
+// What the core counts for c1: its instructions part by part (Kothar's, the user's, extensions' blocks) and its tools.
+const COST: ToolCost = {
+  chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
+  tokens: 0,
+  sections: [
+    {
+      id: 'context',
+      source: 'context',
+      label: 'Instructions',
+      // The parts' 2,620, and 10 for the blank lines joining them.
+      tokens: 2630,
+      items: [
+        { name: 'Showing files', tokens: 1000, source: 'core' },
+        { name: 'Notes: instructions', tokens: 200, source: 'extension' },
+        { name: 'AGENTS.md: /g/AGENTS.md', tokens: 300, source: 'context' },
+        { name: 'AGENTS.md: /s/AGENTS.md', tokens: 50, source: 'context' },
+        { name: 'Folder /p/api', tokens: 400, source: 'context' },
+        { name: 'Memory Tree: pinned', tokens: 250, source: 'extension', block: { title: 'Pinned', counted: 'context', from: 'Memory Tree' } },
+        { name: 'Memory Tree: learned', tokens: 120, source: 'extension', block: { title: 'Learned', counted: 'own', from: 'Memory Tree' } },
+        { name: 'Linked', tokens: 200, source: 'context' },
+        { name: 'Role of this chat', tokens: 100, source: 'core' },
+      ],
+    },
+    { id: 'kothar', source: 'kothar', label: 'Kothar', tokens: 3000, items: [{ name: 'zoom', tokens: 3000 }] },
+    {
+      id: 'extension:mcp',
+      source: 'extension',
+      label: 'MCP servers',
+      extension: 'mcp',
+      tokens: 27000,
+      items: [
+        { name: 'render', tokens: 20000, group: 'DaVinci Resolve' },
+        { name: 'timeline', tokens: 6000, group: 'DaVinci Resolve' },
+        { name: 'search', tokens: 1000, group: 'GitHub' },
+      ],
+    },
+    { id: 'engine', source: 'engine', label: 'Fake', tokens: 0, items: [{ name: 'Bash' }] },
+  ],
+  declared: {},
+}
+COST.tokens = 2630 + 3000 + 27000
+
+test('Also in every message sums each part directly: Kothar’s rules, tools, a heavy MCP server on its own line, About you and Learned', () => {
+  const parts = everyMessage(COST, 300)
+  // The core's 1,100 and the Notes extension's 200, plus the 10 joining the parts; not the user's items or blocks.
+  expect(parts.rules).toBe(1310)
+  // DaVinci Resolve's 26k is over HEAVY_TOOLS, so it's its own line; Kothar's 3k and GitHub's 1k stay under Tools.
+  expect(HEAVY_TOOLS).toBe(5000)
+  expect(parts.heavy).toEqual([{ name: 'DaVinci Resolve', tokens: 26000 }])
+  expect(parts.tools).toBe(4000)
+  expect(parts.blocks).toEqual([{ title: 'Learned', from: 'Memory Tree', tokens: 120 }])
+  expect(parts.tokens).toBe(1310 + 30000 + 300 + 120)
+  // With the rows above (About you's 300 aside: your cards' 250, the folder's 400 and Pinned's 250), it adds up to the
+  // total the core counted.
+  expect(parts.tokens + 250 + 400 + 250).toBe(COST.tokens)
+})
+
+test('the block is the tab’s last section, its heavy server in amber, About you and Manage tools opening Settings', async () => {
+  const opened: [string, string?][] = []
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
-            <SettingsLinkContext.Provider value={(page) => opened.push(page)}>
+            <SettingsLinkContext.Provider value={(page, anchor) => opened.push([page, anchor])}>
               <PanelBody chatId="c1" items={items} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" extensionUi={ui} />
             </SettingsLinkContext.Provider>
           </Tooltip.Provider>
@@ -269,64 +325,35 @@ test('a folded, read-only Kothar row comes last: the total less what’s listed,
       </LazyMotion>,
     ),
   )
-  act(() =>
-    receiveToolCost({
-      type: 'toolCost',
-      for: 'c1',
-      cost: {
-        chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
-        tokens: 8000,
-        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2000, items: [{ name: 'Memory Tree: pinned', tokens: 250, block: { title: 'Pinned', counted: 'context', from: 'Memory Tree' } }] }],
-        declared: {},
-      },
-    }),
-  )
-  const row = group('kothar')!
-  expect(container.querySelector('[data-context-sections]')!.lastElementChild).toBe(row)
-  expect(row.textContent).not.toContain('built-in')
-  expect(row.querySelector('button[aria-expanded]')!.textContent).toBe('Kothar')
-  // 8000 less the items' 950 (the file is off) and Pinned's 250.
-  expect(total('kothar')).toBe('≈6.8k')
-  const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  expect(toggle.getAttribute('aria-expanded')).toBe('false')
-  expect(row.querySelector('textarea, input, [role="switch"]')).toBeNull()
-  act(() => toggle.click())
-  // Instructions: 2000 less the groups' 1200; tools: 8000 less the 2000 of instructions.
-  await vi.waitFor(() => expect(row.textContent).toContain('Tool descriptions'))
-  expect([...row.querySelectorAll('p [data-tokens]')].map((t) => t.textContent)).toEqual(['≈800', '≈6k'])
-  act(() => [...row.querySelectorAll('button')].find((b) => b.textContent === 'Settings → Tools and context')!.click())
-  expect(opened).toEqual(['tools'])
+  expect(section('every-message')).toBeNull()
+  act(() => receiveToolCost({ type: 'toolCost', for: 'c1', cost: COST }))
+  const block = section('every-message')!
+  expect(container.querySelector('[data-context-sections]')!.lastElementChild).toBe(block)
+  const lines = [...block.querySelectorAll('[data-every-line]')].map((l) => [l.getAttribute('data-every-line'), l.querySelector('[data-tokens]')!.textContent])
+  expect(lines).toEqual([
+    ['Kothar’s rules', '≈1.3k'],
+    ['Tools', '≈4k'],
+    ['DaVinci Resolve', '≈26k'],
+    [ABOUT_YOU, '≈300'],
+    ['Learned', '≈120'],
+  ])
+  expect(block.querySelector('[data-every-line="DaVinci Resolve"]')!.className).toContain('text-amber')
+  expect(block.querySelector('[data-every-line="Tools"]')!.className).not.toContain('text-amber')
+  // The engine's own tools aren't counted, and the Tools line's hint says so.
+  expect(TOOLS_HINT).toContain('built-in tools')
+  // The header's total is everything sent, Learned included.
+  expect(container.querySelector('[data-panel-heading] [data-tokens]')!.textContent).toBe('≈33k')
+  // No About you card, but its tokens show here, with the way to edit it.
+  expect(container.querySelector('[data-instruction-card]')!.textContent).not.toContain(ABOUT_YOU)
+  act(() => [...block.querySelectorAll('button')].find((b) => b.textContent === 'in Settings →')!.click())
+  act(() => [...block.querySelectorAll('button')].find((b) => b.textContent === 'Manage tools →')!.click())
+  expect(opened).toEqual([
+    ['agents', 'section-about-you'],
+    ['tools', undefined],
+  ])
 })
 
-test('Kothar’s name owns its row: wrapping at word boundaries, never cut, what it is in its hover hint', () => {
-  show(ui)
-  counted()
-  const toggle = group('kothar')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  expect(toggle.textContent).toBe('Kothar')
-  // A row, not a heading: UI text at weight 500.
-  expect(toggle.className).toContain('text-ui')
-  expect(toggle.className).toContain('font-medium')
-  expect(toggle.querySelector('span.truncate, span.wrap-anywhere')).toBeNull()
-  expect(toggle.hasAttribute('data-hint')).toBe(true)
-  expect(KOTHAR_HINT).toContain('read-only')
-})
-
-test("a group header's focus ring goes round the whole row, its ≈tokens included", () => {
-  show(ui)
-  counted()
-  const toggle = group('kothar')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  const row = toggle.parentElement!
-  expect(toggle.className).toContain('focus-visible:outline-none')
-  expect(row.className).toContain('has-[>button:focus-visible]:outline-2')
-  expect(row.querySelector('[data-tokens]')!.textContent).toBe('≈7k')
-})
-
-test('the total and Kothar’s share wait for the chat’s items, so Kothar never takes in what the groups haven’t listed', () => {
-  const cost = {
-    type: 'toolCost' as const,
-    for: 'c1',
-    cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 8000, sections: [], declared: {} },
-  }
+test('the total and the block wait for the chat’s items, so nothing is counted for the wrong chat', () => {
   const render = (list: ContextItem[] | undefined, stale = false) =>
     act(() =>
       root.render(
@@ -338,14 +365,28 @@ test('the total and Kothar’s share wait for the chat’s items, so Kothar neve
       ),
     )
   render(undefined)
-  act(() => receiveToolCost(cost))
-  expect(group('kothar')).toBeNull()
-  expect(container.querySelector('[data-tokens="8000"]')).toBeNull()
+  act(() => receiveToolCost({ type: 'toolCost', for: 'c1', cost: COST }))
+  expect(section('every-message')).toBeNull()
+  expect(container.querySelector('[data-panel-heading] [data-tokens]')).toBeNull()
   render(items, true)
-  expect(group('kothar')).toBeNull()
+  expect(section('every-message')).toBeNull()
   render(items)
-  // 8000 less the items' 950.
-  expect(total('kothar')).toBe('≈7k')
+  expect(section('every-message')).not.toBeNull()
+})
+
+test('a switched-off About you adds nothing and has no line', () => {
+  expect(everyMessage(COST, 0).tokens).toBe(1310 + 30000 + 120)
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider>
+          <PanelBody chatId="c1" items={[{ ...items[0]!, enabled: false }, ...items.slice(1)]} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  act(() => receiveToolCost({ type: 'toolCost', for: 'c1', cost: COST }))
+  expect(section('every-message')!.querySelector(`[data-every-line="${ABOUT_YOU}"]`)).toBeNull()
 })
 
 test('a pin or an unpin asks for the counts again, though no item changed', () => {
@@ -385,7 +426,8 @@ test('a pin or an unpin asks for the counts again, though no item changed', () =
 test('every section’s ≈count sits in one right-aligned slot of the same width, muted, as the header total is drawn', () => {
   show(ui)
   counted()
-  const slots = [...container.querySelectorAll('section[data-context-group] > div > span:last-child, section[data-context-section] > div > span:last-child')]
+  const slots = [...container.querySelectorAll('section[data-context-section] > div > span:last-child')]
+  // Your instructions, Folders and files, Also in every message.
   expect(slots.length).toBe(3)
   for (const slot of slots) expect(slot.className).toContain('w-44')
   for (const count of slots.map((slot) => slot.querySelector('[data-tokens]')!)) {
