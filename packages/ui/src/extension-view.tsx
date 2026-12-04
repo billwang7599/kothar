@@ -46,7 +46,10 @@ const DOTS: Record<ExtensionTone, string> = {
 const BADGE = 'min-w-0 max-w-full truncate rounded-full bg-raised px-8 py-2 text-xs font-normal'
 // How near the end a followed log counts as at the end, in pixels.
 const FOLLOW_PX = 16
-const GAPS = { tight: 'gap-4', normal: 'gap-8', loose: 'gap-18' }
+// A stack's gap, on DESIGN.md's grid: 4 and 8 inside a group, 12 between groups in a section, 20 between sections.
+const GAPS: Record<string, string> = { tight: 'gap-4', normal: 'gap-8', relaxed: 'gap-12', loose: 'gap-20' }
+// A stack's gap class; an unknown value (an extension built for another version) reads as normal.
+const gapOf = (gap: string | undefined) => GAPS[gap ?? 'normal'] ?? GAPS.normal
 const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'justify-end' }
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
@@ -172,7 +175,7 @@ function ScrollStack({ node, act }: { node: Extract<ExtensionView, { type: 'stac
   return (
     <div
       ref={fade}
-      className={`edge-fade-y flex min-w-0 flex-col overflow-y-auto overscroll-contain ${GAPS[node.gap ?? 'normal']}`}
+      className={`edge-fade-y flex min-w-0 flex-col overflow-y-auto overscroll-contain ${gapOf(node.gap)}`}
       style={{ maxHeight: node.maxHeight }}
       data-max-height={node.maxHeight}
     >
@@ -1216,7 +1219,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     case 'stack':
       if (node.maxHeight) return <ScrollStack node={node} act={act} />
       return (
-        <div className={`flex min-w-0 flex-col ${GAPS[node.gap ?? 'normal']} ${fills(node) ? 'flex-1' : ''}`}>
+        <div className={`flex min-w-0 flex-col ${gapOf(node.gap)} ${fills(node) ? 'flex-1' : ''}`}>
           {node.children.map((child, i) => (
             <Node key={i} node={child} act={act} />
           ))}

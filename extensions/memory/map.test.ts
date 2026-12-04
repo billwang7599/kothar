@@ -214,16 +214,16 @@ describe('the panels', () => {
   it('spaces the tab more between groups than inside one', async () => {
     const { tab, chat: c, context } = setup('tree', chat(200))
     const view = (await tab.render(c, context)) as Stack
-    // The groups are 18 apart with a divider between, their rows 18 apart, and a heading 4 above its line.
+    // The groups are 20 apart with a divider between, their rows 12 apart, and a heading 4 above its line.
     expect(view.gap).toBe('loose')
     expect(view.children.map((v) => v.type)).toEqual(['stack', 'divider', 'stack'])
     for (const group of groupsOf(view)) {
-      expect(group.gap).toBe('loose')
+      expect(group.gap).toBe('relaxed')
       expect((group.children[0] as Stack).gap).toBe('tight')
     }
     // In the full history: the chip and its strip are one group (8 apart), then the list, then the totals.
     const log = groupsOf(view)[1]!.children[1] as Stack
-    expect(log.gap).toBe('loose')
+    expect(log.gap).toBe('relaxed')
     expect(log.children.map((v) => v.type)).toEqual(['stack', 'list', 'stack'])
     expect((log.children[0] as Stack).children.map((v) => v.type)).toEqual(['row', 'html'])
     // The strip is padded inside its frame, so the bar and its #0 and last labels don't touch the frame's edge.

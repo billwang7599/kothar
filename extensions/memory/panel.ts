@@ -215,7 +215,7 @@ export function createMemoryPanels(deps: PanelDeps) {
     const { map } = mapOf(context, chat)
     const recent = recentLine(map)
     // Spacing, by DESIGN.md's rule of more space between groups than inside one: a heading sits 4 above its line, the
-    // rows of a group are 18 apart, and the divider has 18 on either side.
+    // rows of a group are 12 apart, and the divider has 20 on either side.
     return {
       type: 'stack',
       gap: 'loose',
@@ -228,7 +228,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   }
   const group = (title: { text: string; about: string }, rows: ExtensionView[]): ExtensionView => ({
     type: 'stack',
-    gap: 'loose',
+    gap: 'relaxed',
     children: [
       {
         type: 'stack',
@@ -279,10 +279,10 @@ export function createMemoryPanels(deps: PanelDeps) {
         action: { name: 'pick', value: pickOfPart(mode, map.parts.find((part) => part.kind === kind)!) },
       }))
       const waiting = summaries && !map.whole ? pendingCount(messages, summaries).pending : 0
-      // The chip and its strip as one group, then the list, then the totals, 18 apart.
+      // The chip and its strip as one group, then the list, then the totals, 12 apart.
       return {
         type: 'stack',
-        gap: 'loose',
+        gap: 'relaxed',
         children: [
           {
             type: 'stack',
