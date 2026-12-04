@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionHost } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { makeStackRepo } from './fixtures/stack-repo.ts'
-import { branchesView, groupCard, groupsOf, groupStatus, groupTitle, SINGLES_SHOWN } from './stack-view.ts'
+import { branchesView, branchSide, groupCard, groupsOf, groupStatus, groupTitle, SINGLES_SHOWN, standsText } from './stack-view.ts'
 import { readStacks, type Branch } from './stacks.ts'
 
 const cleanups: (() => void)[] = []
@@ -75,5 +75,29 @@ describe('the tab’s branch cards', () => {
     expect(heading).toEqual({ type: 'heading', text: 'Branches in shop' })
     expect(card).toMatchObject({ type: 'section', title: 'Stack step 2: change part 2' })
     expect(branchesView(stacks)[0]).toEqual({ type: 'heading', text: 'Branches' })
+  })
+})
+
+describe('the stack pop-out’s parts', () => {
+  const branch = (extra: Partial<Branch> = {}): Branch => ({ name: 'ux/a', tip: 'a'.repeat(40), date: 1, subject: 'Do a', local: true, pushed: true, adds: 2, merged: false, ...extra })
+
+  it('says where a branch stands in one plain line', () => {
+    const at = { baseName: 'main' }
+    expect(standsText(branch(), at)).toBe('2 commits on main · pushed, same as origin')
+    expect(standsText(branch({ parent: 'ux/z', ahead: 1, behind: 3 }), at)).toBe('2 commits on ux/z · 1 commit not pushed · 3 commits on origin not here yet')
+    expect(standsText(branch({ pushed: false, here: true }), at)).toBe('2 commits on main · not pushed · checked out here')
+    expect(standsText(branch({ local: false, worktree: '/w/copy' }), at)).toBe('2 commits on main · not on this Mac yet · open in copy')
+    expect(standsText(branch({ merged: true, adds: 0 }), at)).toBe('Already in main · pushed, same as origin')
+  })
+
+  it('keeps a chosen branch in a long run’s middle in view rather than folding it away', () => {
+    const branches = Array.from({ length: 8 }, (_, i) => branch({ name: `ux/s-${8 - i}`, subject: `Step ${8 - i}` }))
+    const group = { key: 'stack:ux/s-1', kind: 'stack' as const, branches, newest: 1 }
+    const items = (chosen: string) => {
+      const side = branchSide(group, chosen, false) as Extract<ReturnType<typeof branchSide>, { type: 'stack' }>
+      return (side.children[1] as { items: { label: string }[] }).items.map((i) => i.label)
+    }
+    expect(items('ux/s-8')).toEqual(['Step 8', 'Step 7', 'Step 6', '4 more branches', 'Step 1'])
+    expect(items('ux/s-4')).toHaveLength(8)
   })
 })

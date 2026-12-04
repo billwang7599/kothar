@@ -9,6 +9,7 @@ import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, Machine, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { makeStackRepo } from './fixtures/stack-repo.ts'
+import { STACKS } from './stack-view.ts'
 import {
   checkoutSection,
   checksOf,
@@ -747,6 +748,46 @@ describe('branches as stacks in the tab', () => {
       'Only on this Mac',
       '1 branch never pushed',
     ])
+  })
+})
+
+describe('the stack pop-out', () => {
+  it('opens a stack from its card: the branches top first, the long middle folded, and a branch’s commits, files and diff', async () => {
+    const dir = makeStackRepo(tempDir(), { stack: 9, checkout: 'ux/stack-5' })
+    const t = await start()
+    const id = t.create('Repo', [dir])
+    const tab = await t.panel(id)
+    const card = sectionsIn(tab).find((s) => s.title === 'Stack step 9: change part 9')!
+    expect(card).toMatchObject({ popup: STACKS, action: { name: 'stack', value: { repo: dir, group: 'stack:ux/stack-1' } } })
+    expect(card.badges).toEqual([expect.objectContaining({ text: 'you’re here' })])
+    await t.panel(id, { action: card.action! })
+    const popped = (await t.panel(id, undefined, STACKS)) as Extract<ExtensionView, { type: 'split' }>
+    // The branch checked out here is chosen first; it's in the middle, so nothing folds.
+    expect(textOf(popped.side)[0]).toBe('Stack · 9 branches')
+    const rows = () => viewsIn(popped.side).flatMap((v) => (v.type === 'list' ? v.items : []))
+    expect(rows()).toHaveLength(9)
+    expect(rows().find((r) => r.selected)).toMatchObject({ label: 'Stack step 5: change part 5', description: 'ux/stack-5' })
+    expect(textOf(popped.main)).toEqual(expect.arrayContaining(['Stack step 5: change part 5', '1 commit on ux/stack-4 · pushed, same as origin · checked out here', 'ux/stack-5', 'Files', 'stack/part-5.txt']))
+    expect(diffIn(popped.main)!.text).toContain('+Stack step 5: change part 5')
+    // The top branch: the middle folds into one row, which opens it.
+    const top = (await t.panel(id, { action: { name: 'stack-branch', value: 'ux/stack-9' } }, STACKS)) as Extract<ExtensionView, { type: 'split' }>
+    const folded = viewsIn(top.side).flatMap((v) => (v.type === 'list' ? v.items : []))
+    expect(folded.map((r) => r.label)).toEqual(['Stack step 9: change part 9', 'Stack step 8: change part 8', 'Stack step 7: change part 7', '5 more branches', 'Stack step 1: change part 1'])
+    expect(top.open).toBe(true)
+    const all = (await t.panel(id, { action: folded[3]!.action! }, STACKS)) as Extract<ExtensionView, { type: 'split' }>
+    expect(viewsIn(all.side).flatMap((v) => (v.type === 'list' ? v.items : []))).toHaveLength(9)
+  })
+
+  it('says so when the stack’s branches are gone', async () => {
+    const dir = makeStackRepo(tempDir(), { stack: 2 })
+    const t = await start()
+    const id = t.create('Repo', [dir])
+    await t.panel(id, { action: { name: 'stack', value: { repo: dir, group: 'stack:ux/stack-1' } } })
+    sh(dir, 'branch', '-D', 'ux/stack-1', 'ux/stack-2')
+    sh(dir, 'update-ref', '-d', 'refs/remotes/origin/ux/stack-1')
+    sh(dir, 'update-ref', '-d', 'refs/remotes/origin/ux/stack-2')
+    expect(await t.panel(id, { action: { name: 'refresh' } }, REVIEW)).toBeDefined()
+    expect(await t.panel(id, undefined, STACKS)).toMatchObject({ type: 'empty', title: 'These branches are gone' })
   })
 })
 

@@ -28,9 +28,11 @@ import {
 import { cleanupCheckout, cleanupStrayWorktrees } from './cleanup.ts'
 import { repoFileOf, unchangedFileView, type LinkedFile } from './file-links.ts'
 import { annotationsOf, checksView, elsewhereView, fileProblemsView, problemComment, splitProblems, toneOf, type RepoChecks } from './problems.ts'
+import { parseNumstat, type FileChange } from './numstat.ts'
 import { mayChangeRefs, rareKeyOf, refsSignature, type RareCache, type RareReads } from './rare-reads.ts'
-import { branchesView } from './stack-view.ts'
-import { cachedStacks, type StackCache } from './stacks.ts'
+import { belowOf, createBranchReads } from './branch-reads.ts'
+import { branchesView, branchMain, branchSide, groupsOf, STACKS, type BranchGroup } from './stack-view.ts'
+import { cachedStacks, type RepoStacks, type StackCache } from './stacks.ts'
 import { attributeKinds, DIFF_CONTEXT, fingerprints, generatedKind, loadViewed, saveViewed, staleTicks, viewKey } from './less-noise.ts'
 import {
   anchorOf,
@@ -66,23 +68,6 @@ export const FILES_MAX = 200
 export const LIVE_REFRESH_MS = 3000
 
 type Run = ExtensionHost['run']
-
-// from: a rename's old path. staged: how much of an uncommitted change is in git's index.
-export type FileChange = {
-  path: string
-  from?: string
-  added?: number
-  removed?: number
-  binary?: boolean
-  untracked?: boolean
-  staged?: 'all' | 'part'
-  // The kind of file nobody reads line by line ("lock file"), so its diff starts folded.
-  generated?: string
-  // Only whitespace changed, and whitespace changes are hidden.
-  whitespace?: boolean
-  // Marked viewed, and unchanged since.
-  viewed?: boolean
-}
 
 export type PrStatus = {
   number: number
@@ -122,36 +107,6 @@ async function git(run: Run, cwd: string, args: string[], ok = [0]) {
 }
 
 const tryGit = (run: Run, cwd: string, args: string[]) => git(run, cwd, args).then((out) => out.trim(), () => undefined)
-
-const counted = (path: string, added: string, removed: string): FileChange =>
-  added === '-' ? { path, binary: true } : { path, added: Number(added), removed: Number(removed) }
-
-// git diff --numstat, plain or with -z, where a rename is "added\tremoved\t\0old\0new\0".
-export function parseNumstat(out: string): FileChange[] {
-  if (!out.includes('\0')) {
-    return out
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [added = '', removed = '', ...rest] = line.split('\t')
-        return counted(rest.join('\t'), added, removed)
-      })
-  }
-  const parts = out.split('\0')
-  const files: FileChange[] = []
-  for (let i = 0; i < parts.length; i++) {
-    const head = parts[i]!.match(/^\n?([-\d]+)\t([-\d]+)\t([\s\S]*)$/)
-    if (!head) continue
-    const [, added = '', removed = '', path = ''] = head
-    if (path) files.push(counted(path, added, removed))
-    else {
-      const from = parts[++i] ?? ''
-      const to = parts[++i] ?? ''
-      files.push({ ...counted(to, added, removed), from })
-    }
-  }
-  return files
-}
 
 const namesOf = (out: string) => new Set(out.split('\0').filter(Boolean))
 
@@ -365,6 +320,7 @@ export async function repoState(
 }
 
 export type { Group } from './review.ts'
+export { parseNumstat, type FileChange } from './numstat.ts'
 type Selected = { path: string; group: Group; file: string }
 
 // whitespace: leave out changes only in whitespace (git diff -w).
@@ -798,12 +754,91 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     const parts = await Promise.all(
       [...own.values()].map((s) =>
         cachedStacks(host.run, s.target.path, stackCache).then(
-          (stacks) => branchesView(stacks, { hidden, ...(several && { repo: basename(s.target.folder) }) }),
+          (stacks) =>
+            branchesView(stacks, {
+              hidden,
+              ...(several && { repo: basename(s.target.folder) }),
+              open: (group) => ({ action: { name: 'stack', value: { repo: s.target.path, group: group.key } }, popup: STACKS }),
+            }),
           () => [],
         ),
       ),
     )
     return parts.flat()
+  }
+
+  // Per chat, the stack its pop-out shows: the repo it was read from, the card's group, the branch and file picked, and
+  // whether the user opened the folded middle of a long run.
+  type StackOpen = { repo: string; group: string; branch?: string; file?: string; opened?: boolean }
+  const stackOpen = new Map<string, StackOpen>()
+  const branchReads = createBranchReads()
+
+  // The group a pop-out shows, as the tab drew it. A branch merged or deleted since leaves its group; the pop-out then
+  // shows the group the chosen branch is in now, if it's still anywhere.
+  const groupFor = (host: ExtensionHost, chatId: string, open: StackOpen, stacks: RepoStacks): BranchGroup | undefined => {
+    const groups = groupsOf(stacks, new Set(targetsOf(host, chatId).map((t) => t.path)))
+    return groups.find((g) => g.key === open.group) ?? (open.branch ? groups.find((g) => g.branches.some((b) => b.name === open.branch)) : undefined)
+  }
+
+  const stackPanel = async (host: ExtensionHost, chat: ChatDetail): Promise<ExtensionView> => {
+    const open = stackOpen.get(chat.id)
+    const gone: ExtensionView = { type: 'empty', title: 'Nothing to show', text: 'Open a stack from the Changes tab to see its branches here.' }
+    if (!open) return gone
+    let stacks: RepoStacks
+    try {
+      stacks = await cachedStacks(host.run, open.repo, stackCache)
+    } catch (error) {
+      return { type: 'empty', title: 'Couldn’t read the branches', text: errorText(error instanceof Error ? error.message : String(error), open.repo) }
+    }
+    const group = groupFor(host, chat.id, open, stacks)
+    if (!group) return { type: 'empty', title: 'These branches are gone', text: 'They were merged or deleted since. The Changes tab shows what’s left.' }
+    const branch = group.branches.find((b) => b.name === open.branch) ?? group.branches.find((b) => b.here) ?? group.branches[0]!
+    // The user picked a branch: a narrow pop-out shows it, with Back to the list. Else the list comes first.
+    const picked = branch.name === open.branch
+    open.group = group.key
+    const below = belowOf(stacks, branch)
+    const reads = await (below || branch.merged ? branchReads.reads(host.run, open.repo, below, branch.tip) : Promise.reject(new Error('no main branch to count from'))).catch(
+      (error: unknown) => ({ error: errorText(error instanceof Error ? error.message : String(error), open.repo) }),
+    )
+    const files = 'error' in reads ? [] : reads.files
+    const file = files.find((f) => f.path === open.file) ?? files.find((f) => !generatedKind(f.path)) ?? files[0]
+    const diff =
+      file && below
+        ? await branchReads.diff(host.run, open.repo, below, branch.tip, file.path, file.from).catch((error: unknown) => ({ error: errorText(String((error as Error)?.message ?? error), open.repo) }))
+        : undefined
+    return {
+      type: 'split',
+      open: picked,
+      side: branchSide(group, branch.name, !!open.opened),
+      main: branchMain(branch, stacks, reads, { ...(file && { file: file.path }), ...(diff !== undefined && { diff }) }),
+    }
+  }
+
+  const stackAction = (action: ExtensionAction, chat: ChatDetail, host: ExtensionHost) => {
+    // Only the pop-out changes: the tab draws from what it last showed.
+    const redraw = () => {
+      reuse.add(keyOf(chat.id, PANEL))
+      host.refresh(chat.id)
+    }
+    const value = action.value
+    if (action.name === 'stack') {
+      const { repo, group } = (value ?? {}) as { repo?: unknown; group?: unknown }
+      if (typeof repo !== 'string' || typeof group !== 'string') return
+      stackOpen.set(chat.id, { repo, group })
+      return
+    }
+    const open = stackOpen.get(chat.id)
+    if (!open) return
+    if (action.name === 'stack-branch' && typeof value === 'string') {
+      stackOpen.set(chat.id, { ...open, branch: value, file: undefined })
+      redraw()
+    } else if (action.name === 'stack-more') {
+      open.opened = true
+      redraw()
+    } else if (action.name === 'stack-file' && typeof value === 'string') {
+      open.file = value
+      redraw()
+    }
   }
 
   const spaceIdOf = (host: ExtensionHost, chatId: string) => host.space(chatId)?.id
@@ -1558,6 +1593,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           }
         },
         async onAction(action, chat, context) {
+          if (action.name === 'stack') return stackAction(action, chat, context.host)
           await panelAction(action, chat, context, PANEL)
         },
       },
@@ -1657,6 +1693,17 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           await panelAction(action, chat, context, REVIEW)
         },
       },
+      {
+        id: STACKS,
+        title: 'Branches',
+        icon: 'diff',
+        placement: 'popup',
+        shown: (chat, { host }) => chat.keepsContext && targetsOf(host, chat.id).length > 0,
+        render: (chat, { host }) => stackPanel(host, chat),
+        async onAction(action, chat, { host }) {
+          stackAction(action, chat, host)
+        },
+      },
     ],
     fileOpener: {
       label: 'Open in Changes',
@@ -1735,6 +1782,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         reuse.delete(key)
       }
       linked.delete(chat.id)
+      stackOpen.delete(chat.id)
       foldedIn.delete(chat.id)
       before.delete(chat.id)
       writing.delete(chat.id)
