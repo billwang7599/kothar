@@ -15,6 +15,8 @@ import { engineName } from './state.ts'
 import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.tsx'
 
 const DISMISSED_KEY = 'kothar.getStarted.dismissed'
+// How long "You're set up" shows before Get started closes by itself.
+export const SET_UP_MS = 1400
 
 const HOME_KEY = 'kothar.getStarted.home'
 
@@ -81,7 +83,18 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
         return state === 'off' || (state === 'signedOut' && !!accountsOf(e))
       })?.id
 
-  // Closes itself only when the last required step gets done while it's open, never when it opens already done.
+  // Closes itself only when the last required step gets done while it's open, never when it opens already done: first
+  // a short "You're set up", then it goes by itself (SET_UP_MS, timed from that view's ref callback).
+  const [celebrating, setCelebrating] = useState(false)
+  if (!open && celebrating) setCelebrating(false)
+  const leaveSoon = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) return
+      const timer = setTimeout(() => close(true), SET_UP_MS)
+      return () => clearTimeout(timer)
+    },
+    [close],
+  )
   const doneBefore = useRef<boolean | null>(null)
   const finished = useRef(false)
   useEffect(() => {
@@ -91,7 +104,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
     }
     if (doneBefore.current === false && done) {
       finished.current = true
-      close(true)
+      setCelebrating(true)
     }
     doneBefore.current = done
   }, [open, done, close])
@@ -151,6 +164,14 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                 className="fixed inset-0 outline-none m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(560px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
                 {...MOTION.pop}
               >
+                {celebrating ? (
+                  <div ref={leaveSoon} className="flex flex-col items-center gap-12 py-24 pr-14 text-center" data-set-up>
+                    <SetUpCheck />
+                    <Dialog.Title className="display text-title leading-[1.2]">You’re set up</Dialog.Title>
+                    <p className="text-muted">Say hi to your agent.</p>
+                  </div>
+                ) : (
+                <>
                 <div className="flex flex-col gap-4">
                   <Dialog.Title className="display text-title leading-[1.2]">Let’s get you set up</Dialog.Title>
                   <p className="text-sm text-muted">{doneCount} of 2 done</p>
@@ -242,6 +263,8 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     <Button variant={done ? 'primary' : 'default'}>{done ? 'Done' : 'Close'}</Button>
                   </Dialog.Close>
                 </div>
+                </>
+                )}
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -348,6 +371,35 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
       {install && <InstallCommand engine={engine} />}
       {note && <span className="text-sm text-muted wrap-anywhere">{note}</span>}
     </li>
+  )
+}
+
+/** The "You're set up" tick: a green circle whose check draws itself (still under reduced motion). */
+export function SetUpCheck({ size = 56 }: { size?: number }) {
+  return (
+    <m.svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 56 56"
+      className="text-green"
+      initial={{ scale: 0.6, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+    >
+      <circle cx="28" cy="28" r="26" fill="currentColor" />
+      <m.path
+        d="M17 29 l7 7 l15 -16"
+        fill="none"
+        stroke="var(--color-on-accent, white)"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ delay: 0.15, duration: 0.35, ease: 'easeOut' }}
+      />
+    </m.svg>
   )
 }
 

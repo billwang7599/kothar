@@ -108,6 +108,9 @@ test('step 1 turns green only with an engine that is ready, and step 2 with a sp
   expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space')
   expect(button('Close')).toBeDefined()
 
+  // Opened already done (done while open says You're set up instead: first-run.test.tsx).
+  act(() => root.unmount())
+  root = createRoot(container)
   show({ engines: [missing, ready], chats: [home, space] })
   expect(step('Pick your AI').getAttribute('aria-label')).toBe('Pick your AI, done')
   expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space, done')
@@ -199,7 +202,8 @@ test('Just chat in Home opens Home and counts as the second step, so no folder i
   click(button('Just chat in Home'))
   expect(openChat).toHaveBeenCalledWith('main')
   expect(homePicked()).toBe(true)
-  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space, done')
+  // That was the last step: You're set up.
+  expect(document.querySelector('[data-set-up]')!.textContent).toContain('You’re set up')
   expect(setUpDone([ready], [], [home])).toBe(true)
 })
 

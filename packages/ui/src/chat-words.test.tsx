@@ -95,7 +95,7 @@ test("an empty space names it in the body font, wraps its folder, and says one s
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.`)
+  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.Tour this folderSuggest fixesWrite tests`)
   // Then a quiet row of key hints, the palette first (key-hints.test.tsx).
   expect(empty().querySelector('[data-key-hints]')!.textContent).toContain('Commands')
   expect(empty().querySelector('strong')!.querySelector('.font-mono')).toBeNull()
@@ -122,11 +122,11 @@ test('an empty Home says what Home is for, with New space… as its one action',
   show(
     <>
       <Shortcuts />
-      <EmptyChat name="Home" home canAttach connected />
+      <EmptyChat chatId="c1" name="Home" home canAttach connected />
     </>,
   )
-  expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…')
-  const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]'))
+  expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…Plan my weekExplain somethingDraft a message')
+  const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]') && !b.hasAttribute('data-starter'))
   expect(buttons).toHaveLength(1)
   act(() => buttons[0]!.click())
   expect(newSpace).toHaveBeenCalledOnce()
@@ -139,7 +139,7 @@ test("Home's empty chat is the one a Home chat shows", () => {
 })
 
 test("New space… waits while Kothar isn't connected", () => {
-  show(<EmptyChat name="Home" home canAttach connected={false} />)
+  show(<EmptyChat chatId="c1" name="Home" home canAttach connected={false} />)
   expect(empty().querySelector('button')!.disabled).toBe(true)
 })
 
