@@ -170,5 +170,5 @@ render, and work it starts lags the event that caused it. Instead:
 Lint (`npm run lint`) rejects importing either hook in `packages/ui/src`. The effects written before the rule are
 listed in `.oxlintrc.json`, with their counts in `effects-baseline.test.ts`, so no listed file can gain one;
 `EFFECTS-AUDIT.md` ranks which to remove first. When none of the above fits, such as syncing with a third-party widget,
-keep the effect behind `// oxlint-disable-next-line no-restricted-imports -- <why nothing else works>` on its import,
-and say why in the PR.
+put `// oxlint-disable-next-line no-restricted-imports -- <why nothing else works>` above the import, add the file's
+count to `effects-baseline.test.ts`, and say why in the PR.
