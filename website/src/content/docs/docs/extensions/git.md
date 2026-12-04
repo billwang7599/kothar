@@ -11,25 +11,35 @@ it never commits, pushes or merges.
 - **One card per checkout:** the space's own, then each subagent's, with one plain line on how much changed and its
   pull request, if the GitHub CLI (`gh`) is signed in. Hover a card for the git details. A subagent's card counts
   only what that subagent changed, even when its copy sits on top of other work still waiting for your review.
-- **Click a card** to open its files and diffs in a large view, where you can mark each file read and **Collapse all**
-  or **Expand all**.
+- **Click a card** to review it the way you'd review a pull request (see below). Every checkout of the space is
+  listed down the side of that view, so you can switch between them.
 - **Run checks** sits at the top of the tab, beside Refresh. It runs your repo's checks and puts each problem on its
   line in the diff.
 - **Branches:** under the checkouts, the repo's branches as cards. Branches that build on each other are one card, a
   stack.
 
+## Reviewing changes
+
+Every card opens the same review, like a pull request's page but read from git on your Mac, so it works offline.
+
+- **Overview:** what the work is for, in its commits' own words, the checks' results, and its files. A subagent's
+  copy also says what to do with its work. Click a file to jump to its changes.
+- **Files:** every file's changes in one scroll, including work not committed yet, which is marked **not committed**.
+  Tick a file once you've read it and it folds away. The tick clears if the file changes again. **Collapse all** and
+  **Expand all** sit above the files. Click a line to comment on it; **Send** gives all your comments to the space's
+  agent in one message.
+- **Commits:** shown when there are commits, newest first. Pick one to see only its changes.
+
+A subagent's review shows only what that subagent changed.
+
 ## Reviewing branches
 
-Click a branch card to review it, like a pull request, but read from git on your Mac, so it works offline.
+Click a branch card to review it the same way.
 
 - **Whole stack:** a stack opens on all its branches, top first. Each one shows its size and a status: **Ready**,
   **Not pushed**, **Clashes** (its changes conflict with the branch below it) or, with `gh`, **Checks failing**.
   Click one to review it.
-- **Overview:** what the branch is for, in its commits' own words, where it stands, and its files. Click a file to jump
-  to its changes.
-- **Files:** every file's changes in one scroll. Tick a file once you've read it and it folds away. The tick clears if
-  the file changes again. **Collapse all** and **Expand all** sit above the files.
-- **Commits:** the branch's commits, newest first. Pick one to see only its changes.
+- **Overview, Files and Commits** work as above, for that one branch, with where it stands against the branch below.
 - **Try it** switches the space's folder to the branch. The **⋯** menu opens it in Terminal or deletes it.
 
 ## Settings

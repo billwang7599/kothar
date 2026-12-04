@@ -65,7 +65,6 @@ const views = (view: ExtensionView): ExtensionView[] => [
   ...('children' in view && Array.isArray(view.children) ? view.children.flatMap(views) : []),
   ...(view.type === 'split' ? [...views(view.side), ...views(view.main)] : []),
 ]
-const row = (view: ExtensionView, path: string) => views(view).flatMap((v) => (v.type === 'list' ? v.items : [])).find((r) => r.label === path)!
 const textsOf = (view: ExtensionView) => views(view).flatMap((v) => (v.type === 'text' ? [v.text] : []))
 
 // The tab lists checkouts, not files: the Viewed ticks live in the pop-out's file rows, and the tab's checkout row counts
@@ -75,39 +74,51 @@ const tabRow = async (draw: (id?: string) => Promise<ExtensionView>) =>
   views(await draw(PANEL)).find((v): v is Extract<ExtensionView, { type: 'text' }> => v.type === 'text' && v.text.includes('changed'))!
 const viewedBadge = (line: { text: string }) => line.text.match(/(\d+ of \d+ read)$/)?.[1]
 
-it("gives every file row in the pop-out a Read toggle that marks and unmarks it, counted in the tab's status line", async () => {
+// A file's section in the pop-out's Files, and its Read tick on its header.
+const section = (view: ExtensionView, path: string) => views(view).find((v): v is Extract<ExtensionView, { type: 'section' }> => v.type === 'section' && v.title === path)!
+const tick = (view: ExtensionView, path: string) => section(view, path).buttons![0] as Extract<ExtensionView, { type: 'button' }>
+const files = async (draw: (id?: string) => Promise<ExtensionView>, act: (a: ExtensionListItem['action'], id?: string) => void | Promise<void>) => {
+  await draw(REVIEW)
+  await act({ name: 'stack-tab', value: 'files' }, REVIEW)
+  return draw(REVIEW)
+}
+
+it("gives every file of the pop-out's Files a Read tick that marks it and folds it, counted in the tab's status line", async () => {
   const dir = repo()
   const { draw, act } = setup(dir)
-  let view = await draw(REVIEW)
+  let view = await files(draw, act)
   for (const file of ['cart.ts', 'money.ts', 'refund.ts']) {
-    expect(row(view, file).button).toMatchObject({ label: 'Mark as read', icon: 'check', pressed: false })
+    expect(tick(view, file)).toMatchObject({ label: 'Mark as read', icon: 'check', pressed: false })
+    expect(section(view, file).open).toBe(true)
   }
   expect(viewedBadge(await tabRow(draw))).toBeUndefined()
-  await act(row(view, 'cart.ts').button!.action, REVIEW)
+  await act(tick(view, 'cart.ts').action, REVIEW)
   view = await draw(REVIEW)
-  expect(row(view, 'cart.ts').button).toMatchObject({ label: 'Mark as unread', icon: 'check', pressed: true })
-  expect(row(view, 'cart.ts').badges ?? []).not.toContainEqual(expect.objectContaining({ text: expect.stringContaining('read') }))
-  expect(row(view, 'money.ts').button?.label).toBe('Mark as read')
-  expect(textsOf(view)).toContainEqual(expect.stringMatching(/ · 1 of 3 read$/))
+  expect(tick(view, 'cart.ts')).toMatchObject({ label: 'Mark as unread', icon: 'check', pressed: true })
+  // Read, it folds away.
+  expect(section(view, 'cart.ts').open).toBe(false)
+  expect(tick(view, 'money.ts').label).toBe('Mark as read')
+  expect(textsOf(view)).toContain('1 of 3 read')
   expect(viewedBadge(await tabRow(draw))).toBe('1 of 3 read')
-  await act(row(view, 'cart.ts').button!.action, REVIEW)
+  await act(tick(view, 'cart.ts').action, REVIEW)
   view = await draw(REVIEW)
-  expect(row(view, 'cart.ts').button?.label).toBe('Mark as read')
-  expect(textsOf(view).some((t) => t.endsWith(' read'))).toBe(false)
+  expect(tick(view, 'cart.ts').label).toBe('Mark as read')
+  expect(section(view, 'cart.ts').open).toBe(true)
+  expect(textsOf(view)).toContain('0 of 3 read')
 })
 
 it('clears the mark when the file changes again', async () => {
   const dir = repo()
   const { draw, act } = setup(dir)
-  let view = await draw(REVIEW)
-  await act(row(view, 'refund.ts').button!.action, REVIEW)
-  await act(row(view, 'money.ts').button!.action, REVIEW)
+  let view = await files(draw, act)
+  await act(tick(view, 'refund.ts').action, REVIEW)
+  await act(tick(view, 'money.ts').action, REVIEW)
   expect(viewedBadge(await tabRow(draw))).toBe('2 of 3 read')
   writeFileSync(join(dir, 'refund.ts'), 'export const c = 2\n')
   await act({ name: 'refresh' })
   view = await draw(REVIEW)
-  expect(row(view, 'refund.ts').button?.label).toBe('Mark as read')
-  expect(row(view, 'money.ts').button?.label).toBe('Mark as unread')
+  expect(tick(view, 'refund.ts').label).toBe('Mark as read')
+  expect(tick(view, 'money.ts').label).toBe('Mark as unread')
   expect(viewedBadge(await tabRow(draw))).toBe('1 of 3 read')
 })
 

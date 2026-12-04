@@ -6,7 +6,8 @@ import { afterEach, expect, it } from 'vitest'
 import type { ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { anchorOf, diffRows } from './review.ts'
-import { diffOf, parseNumstat, repoState, repoView } from './index.ts'
+import { checkoutOverview } from './checkout-review.ts'
+import { checkoutHead, diffOf, filesOf, parseNumstat, repoState, type RepoState } from './index.ts'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -31,8 +32,27 @@ function repo() {
 
 const run: Parameters<typeof repoState>[0] = (command, args, options) => sandboxingMachine.run(command, args, { ...options, cwd: options?.cwd ?? process.cwd() })
 const target = (dir: string) => ({ folder: dir, path: dir })
-const items = (view: ExtensionView): ExtensionListItem[] =>
-  view.type === 'list' ? view.items : 'children' in view && Array.isArray(view.children) ? view.children.flatMap(items) : []
+const items = (view: ExtensionView | ExtensionView[]): ExtensionListItem[] =>
+  Array.isArray(view) ? view.flatMap(items) : view.type === 'list' ? view.items : 'children' in view && Array.isArray(view.children) ? view.children.flatMap(items) : []
+// A checkout's review, on its Overview.
+const overview = (state: RepoState) =>
+  checkoutOverview({
+    path: state.target.path,
+    tab: 'overview',
+    rows: filesOf(state),
+    more: 0,
+    commits: [],
+    moreCommits: 0,
+    summary: '',
+    checks: [],
+    problems: new Map(),
+    stale: false,
+    comments: [],
+    diffs: undefined,
+    folds: new Map(),
+    onDisk: () => false,
+    empty: { type: 'empty', text: 'No changes' },
+  })
 
 it('reads numstat -z, renames included, and plain numstat', () => {
   expect(parseNumstat('1\t2\ta.txt\n-\t-\tlogo.png\n')).toEqual([
@@ -52,7 +72,7 @@ it('finds a rename, shows it as "a → b", diffs it with both paths, and anchors
   writeFileSync(join(dir, 'new name.txt'), Array.from({ length: 20 }, (_, i) => `line ${i === 4 ? 'FIVE' : i + 1}`).join('\n') + '\n')
   const state = await repoState(run, target(dir))
   expect(state.uncommitted).toEqual([expect.objectContaining({ path: 'new name.txt', from: 'old name.txt', added: 1, removed: 1 })])
-  const row = items(repoView(state, undefined, undefined, { popup: true }))[0]!
+  const row = items(overview(state))[0]!
   expect(row.label).toBe('old name.txt → new name.txt')
   expect(row.key).toBe('uncommitted:new name.txt')
   const diff = await diffOf(run, state, 'uncommitted', 'new name.txt')
@@ -73,11 +93,11 @@ it('marks a file staged, or partly staged, on its row, with no hover text, and l
   const state = await repoState(run, target(dir))
   const staged = Object.fromEntries(state.uncommitted.map((f) => [f.path, f.staged]))
   expect(staged).toEqual({ 'a.txt': 'all', 'b.txt': 'part', 'old name.txt': undefined })
-  const rows = items(repoView(state, undefined, undefined, { popup: true }))
+  const rows = items(overview(state))
   const row = (path: string) => rows.find((r) => r.label === path)!
-  expect(row('a.txt').badges).toEqual([{ text: 'staged', tone: 'faint' }])
-  expect(row('b.txt').badges).toEqual([{ text: 'partly staged', tone: 'faint' }])
-  expect(row('old name.txt').badges).toBeUndefined()
+  expect(row('a.txt').badges).toEqual([{ text: 'not committed', tone: 'muted' }, { text: 'staged', tone: 'faint' }])
+  expect(row('b.txt').badges).toEqual([{ text: 'not committed', tone: 'muted' }, { text: 'partly staged', tone: 'faint' }])
+  expect(row('old name.txt').badges).toEqual([{ text: 'not committed', tone: 'muted' }])
   // A row opens its diff: it says what it is, not what a click does.
   for (const path of ['a.txt', 'b.txt', 'old name.txt']) expect(row(path).hint).toBeUndefined()
 })
@@ -85,8 +105,8 @@ it('marks a file staged, or partly staged, on its row, with no hover text, and l
 it('says "not pushed" only for a branch with commits in a repo with a remote', async () => {
   // The status line's words, after the counts.
   const header = async (dir: string) => {
-    const view = repoView(await repoState(run, target(dir)))
-    const line = view.type === 'section' ? view.children.find((v) => v.type === 'text') : undefined
+    const row = checkoutHead(await repoState(run, target(dir)))[1]!
+    const line = row.type === 'row' ? row.children.find((v) => v.type === 'text') : undefined
     return line?.type === 'text' ? line.text.split(' · ') : []
   }
   const dir = repo()
