@@ -56,7 +56,7 @@ export function SetupScreen({ open, close, ...props }: Props) {
               <m.div
                 tabIndex={-1}
                 data-setup-screen
-                className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
+                className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
                 {...MOTION.fade}
               >
                 <canvas ref={particles} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-accent" />
