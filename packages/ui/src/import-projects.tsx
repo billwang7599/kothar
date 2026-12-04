@@ -566,7 +566,8 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         )}
                       />
                     </div>
-                    {claudeCode && (
+                    {/* The pasted permissions carry their own "Not applied" line, so this one would only repeat it. */}
+                    {claudeCode && !carry.result?.permissions.length && (
                       <p className="text-xs text-muted">
                         <Hint text={PERMISSIONS_HINT} align="start">
                           <span>{PERMISSIONS_NOTE}</span>

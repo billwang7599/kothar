@@ -424,6 +424,20 @@ test('what was read shows ticked, with its ≈tokens; projects join Projects; pe
   expect(JSON.stringify(sentImport)).not.toContain('go test')
 })
 
+test('with Claude Code found, its permissions note gives way to the pasted permissions’ own, and stays without them', () => {
+  open()
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
+  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
+  // An answer with no permissions: the Claude Code note is the only one.
+  act(() => receiveCarryover({ type: 'carryover.parsed', carryover: { ...PARSED, permissions: [] } }))
+  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
+  expect(dialog()!.textContent).not.toContain(CARRYOVER_PERMISSIONS_NOTE)
+  // An answer with permissions: only its own note shows.
+  act(() => receiveCarryover({ type: 'carryover.parsed', carryover: PARSED }))
+  expect(dialog()!.textContent).toContain(CARRYOVER_PERMISSIONS_NOTE)
+  expect(dialog()!.textContent).not.toContain(PERMISSIONS_NOTE)
+})
+
 test('an answer without the headings can go to AGENTS.md whole, only if ticked', () => {
   const { sent } = open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: [] }))
