@@ -310,7 +310,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | `Reorder.Group` and `Reorder.Item` from Motion, or `layout` on each row with the dragged row's order set in the pointer handler |
 | **Reduced motion** | Rows swap at once; the dragged row still follows the pointer |
 | **Avoid** | Native HTML drag images (a ghost the app can't style); rows that jump when the pointer crosses half a row |
-| **Today** | Native drag: the dragged row goes half see-through and a line marks the drop place (sidebar.tsx) |
+| **Today** | ✓ Spaces in the sidebar make room: over a new place a row-high gap (a faint accent slot) opens there and the dragged space's own row folds away, both on `SPRING.layout`, so the rows slide apart; next to where it already is, nothing opens. Dropping on a row or the gap lands it, and the gap holds until the new order arrives so it settles in. Reduced motion: both change at once. Still native drag (the browser's drag image), and groups still show a line |
 
 #### [20] Count badges tick
 
@@ -417,7 +417,7 @@ small PR.
 | 9 | Menus and tooltips still rise 4 px on open, against the decision that frequent menus just appear | [07] | 1 | XS |
 | 10 | Chevrons turn over 120 ms, off the token scale | [08] | 1 | XS |
 | 11 | Rows and icon buttons have no held (pressed) state | [03] | 1 | XS |
-| 12 | Dragging a space shows a see-through row and a line instead of rows making room | [19] | 3 | M |
+| 12 | ~~Dragging a space shows a see-through row and a line instead of rows making room~~ Done for spaces; groups and a styled drag image left | [19] | 3 | M |
 | 13 | Waiting for you has no one-time amber pulse | [23] | 2 | S |
 | 14 | Errors appear with no settle, and refused key presses give no sign | [11] | 2 | S |
 | 15 | Mouse clicks never teach their keys | [25] | 2 | M |
