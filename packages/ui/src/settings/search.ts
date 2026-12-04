@@ -38,6 +38,7 @@ export const ANCHORS = {
   engineTools: 'section-engine-tools',
   toolsSummary: 'section-tools-total',
   toolsSections: 'section-tools-sources',
+  aboutYou: 'section-about-you',
   workers: 'section-workers',
   setups: 'section-setups',
   context: 'section-context',
@@ -98,6 +99,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'tools', anchor: ANCHORS.toolsSummary, label: 'Tools and context', aliases: ['Tokens', 'Context size', 'Tool cost'], text: 'tokens context window cost how much before first message instructions tools mcp extension' },
   { page: 'tools', anchor: ANCHORS.toolsSections, section: 'Tools and context', label: 'Tools by source', text: 'kothar extension mcp server instructions tokens each tool' },
   // Agents
+  { page: 'agents', anchor: ANCHORS.aboutYou, section: 'About you', label: 'About you and your rules', aliases: ['About you', 'Global AGENTS.md', 'Profile'], text: 'global instructions AGENTS.md rules preferences every chat' },
   { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Subagents', label: 'Let agents start subagents', aliases: ['Subagents'], text: 'spawn_subagent subagents' },
   { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own copy per subagent', text: 'branch checkout git worktree' },
   { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Subagents', label: 'Max running per chat', aliases: ['Subagent limit', 'Max subagents'], text: 'subagents limit parallel at once' },

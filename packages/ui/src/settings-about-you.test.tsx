@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+// Settings → Agents → About you: the global AGENTS.md (the Context tab's About you and your rules), edited outside a chat.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { GLOBAL_CONTEXT, type ClientMessage, type ContextItem, type WorkFolder } from '@kothar/core/shared'
+import { ABOUT_YOU, ABOUT_YOU_WAITING, AGENTS_SAVE_MS, aboutYouOf } from './context-panel.tsx'
+import { SettingsDialog } from './settings.tsx'
+import { searchSettings, settingsIndex } from './settings/search.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+beforeEach(() => {
+  localStorage.clear()
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  localStorage.clear()
+})
+
+const workFolder: WorkFolder = { defaultPath: '/garage/work', canSandbox: true }
+const global: ContextItem = { section: 'agents', path: '/garage/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'I use pnpm.', tokens: 3 }
+
+function show(aboutYou: ContextItem | undefined, sent: ClientMessage[] = [], connected = true) {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            <SettingsDialog
+              open
+              page="agents"
+              openPage={() => {}}
+              close={() => {}}
+              engines={[]}
+              accounts={[]}
+              contextDefaults={{ agents: true, folders: true, files: true }}
+              extensions={[]}
+              modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
+              workFolder={workFolder}
+              chooseWorkFolder={() => {}}
+              aboutYou={aboutYou}
+              connected={connected}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
+            />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+  return sent
+}
+
+const box = () => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${ABOUT_YOU}"]`)
+
+test('About you heads the Agents page with the global AGENTS.md, and saves to it as you type', () => {
+  const sent = show(global)
+  const section = document.getElementById('section-about-you')!
+  expect(section.textContent).toContain('About you')
+  expect(box()!.value).toBe('I use pnpm.')
+  vi.useFakeTimers()
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), 'I use pnpm.\nNever merge.')
+    box()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
+  vi.useRealTimers()
+  expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: 'I use pnpm.\nNever merge.', base: 'I use pnpm.', requestId: expect.any(String) })
+})
+
+test('says where to get it before any chat has brought it, and is read-only offline', () => {
+  show(undefined)
+  expect(box()).toBeNull()
+  expect(document.getElementById('section-about-you')!.textContent).toContain(ABOUT_YOU_WAITING)
+  show(global, [], false)
+  expect(box()!.readOnly).toBe(true)
+})
+
+test('finds the global AGENTS.md among a chat’s items, not a linked file or the space’s', () => {
+  const linked: ContextItem = { ...global, path: '/Users/me/.claude/CLAUDE.md', linked: true }
+  const own: ContextItem = { ...global, path: '/s/AGENTS.md', from: 'c1' }
+  expect(aboutYouOf([linked, own, global])).toBe(global)
+  expect(aboutYouOf([linked, own])).toBeUndefined()
+  expect(aboutYouOf(undefined)).toBeUndefined()
+})
+
+test('search finds it as About you, Global AGENTS.md or Profile', () => {
+  const index = settingsIndex({ engines: [], extensions: [], workFolder })
+  for (const query of ['About you', 'global agents', 'profile']) {
+    expect(searchSettings(index, query, (id) => id).some((r) => r.anchor === 'section-about-you')).toBe(true)
+  }
+})

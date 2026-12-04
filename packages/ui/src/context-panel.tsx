@@ -490,6 +490,47 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
   )
 }
 
+/** What Settings → Agents says when it hasn't the global AGENTS.md yet: a chat's Context brings it. */
+export const ABOUT_YOU_WAITING = 'Open a chat to edit it here. Every chat’s Context tab has it too, under You.'
+
+/**
+ * Settings → Agents → About you: the same global AGENTS.md as the Context tab's About you and your rules card, saved
+ * as it's typed with the same Keep mine / Use theirs when it changes underneath. item: the global AGENTS.md, from a
+ * chat's Context; none yet says how to get it.
+ */
+export function AboutYouEditor({ item, disabled, send }: { item?: ContextItem; disabled: boolean; send: (m: ClientMessage) => void }) {
+  if (!item) return <p className="py-8 text-sm text-faint">{ABOUT_YOU_WAITING}</p>
+  return <AboutYouText key={item.path} item={item} disabled={disabled} send={send} />
+}
+
+function AboutYouText({ item, disabled, send }: { item: ContextItem; disabled: boolean; send: (m: ClientMessage) => void }) {
+  const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable: !disabled, send })
+  return (
+    <div className="flex flex-col gap-6 py-8">
+      <textarea
+        className="min-h-128 resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:text-muted"
+        value={text}
+        rows={8}
+        spellCheck={false}
+        readOnly={disabled}
+        aria-label={ABOUT_YOU}
+        placeholder={AGENTS_EMPTY.global}
+        onChange={(e) => edit(e.target.value)}
+      />
+      <span className="flex items-center gap-8">
+        <span className="min-w-0 flex-1">
+          <SaveStatus save={save} theirs={theirs} keepMine={keepMine} useTheirs={useTheirs} />
+        </span>
+        {!!item.tokens && <Tokens tokens={item.tokens} unit />}
+      </span>
+    </div>
+  )
+}
+
+/** The global AGENTS.md among a chat's context items, for Settings → Agents → About you. */
+export const aboutYouOf = (items: readonly ContextItem[] | undefined) =>
+  items?.find((item) => item.section === 'agents' && item.from === GLOBAL_CONTEXT && !item.linked)
+
 /** A Context section's heading, with how many of its items are gone from disk. */
 function SectionHeading({ label, missing }: { label: string; missing: number }) {
   return (
