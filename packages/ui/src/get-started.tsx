@@ -4,7 +4,7 @@
 // Only the two steps a first task needs; the second offers Import from your setup first when the engines found
 // projects, MCP servers, skills or instructions to bring over (import-projects.tsx), else New space alone; extensions and the Marketplace live in Settings and ⌘⇧X, and the hotkey row
 // shows in the empty chat, not here.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo } from '@kothar/core/shared'
@@ -76,6 +76,19 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
   }, [open, done, close])
 
   const check = useCheckAgain(engines, send)
+  // Back from installing or signing in elsewhere: the engines are detected again as the window gets focus, so nobody
+  // has to press Check again. Only while no engine is ready, through a ref callback on a plain element (Motion's keeps
+  // its first ref callback), not an effect.
+  const { checking, checkAgain } = check
+  const watchFocus = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || engineReady || !connected || checking) return
+      const onFocus = () => checkAgain()
+      window.addEventListener('focus', onFocus)
+      return () => window.removeEventListener('focus', onFocus)
+    },
+    [engineReady, connected, checking, checkAgain],
+  )
   // What the engines' own files hold: with anything, the space step leads with importing it.
   const suggestions = useSuggestions(open && !spaceMade && !!actions.importProjects, connected, send)
   const setup = useDetectedSetup()
@@ -121,16 +134,16 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Dialog.Title className="display text-title leading-[1.2]">Let’s get you set up</Dialog.Title>
                   <p className="text-sm text-muted">{doneCount} of 2 done</p>
                 </div>
-                <ol className="flex flex-col gap-16 pr-14">
+                <ol ref={watchFocus} className="flex flex-col gap-16 pr-14">
                   <Step
                     n={1}
                     done={engineReady}
                     title="Pick your AI"
                     about="Sign in to one. You can add more later."
                   >
-                    <ul className="flex flex-col rounded-lg border bg-bg px-12" aria-label="Engines">
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-8" aria-label="Engines">
                       {engines.map((engine) => (
-                        <EngineLine
+                        <EngineCard
                           key={engine.id}
                           engine={engine}
                           state={readiness(engine, accountsOf(engine))}
@@ -144,7 +157,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                       {!engines.length && <li className="py-10 text-sm text-muted">No engines yet.</li>}
                     </ul>
                     <div className="flex flex-wrap items-center gap-8">
-                      <CheckAgainButton check={check} connected={connected} primary={!engineReady && !primaryEngine} />
+                      <CheckAgainButton check={check} connected={connected} primary={!engineReady && !primaryEngine} quiet />
                       <Button
                         variant="ghost"
                         size="small"
@@ -261,7 +274,7 @@ function Step({ n, title, about, done = false, children }: StepProps) {
   )
 }
 
-type EngineLineProps = {
+type EngineCardProps = {
   engine: EngineInfo
   state: EngineReadiness
   canSignIn: boolean
@@ -272,31 +285,38 @@ type EngineLineProps = {
   turnOn: () => void
 }
 
-function EngineLine({ engine, state, canSignIn, connected, primary, signIn, turnOn }: EngineLineProps) {
+/** One engine as a card: its name, where it stands, and the one thing to do next. A ready one has a green edge. */
+function EngineCard({ engine, state, canSignIn, connected, primary, signIn, turnOn }: EngineCardProps) {
   const name = engineName(engine)
   // Without an install command (an ACP agent), what detection said, such as "x not found".
   const install = state === 'missing' && !!engine.install
   const note = state === 'missing' && !install ? engine.detail : state === 'signedOut' && !canSignIn ? engine.detail : undefined
+  const ready = state === 'ready'
   return (
-    <li className="flex flex-col gap-6 py-10 not-first:border-t" aria-label={name}>
-      <div className="flex flex-wrap items-center gap-x-12 gap-y-6">
-        <span className="min-w-0 flex-1 wrap-anywhere">
-          {name}
-          <span className="ml-8">
-            <EngineStatus state={state} />
+    <li
+      className={`flex min-w-0 flex-col gap-8 rounded-lg border bg-bg p-12 transition-colors ${ready ? 'border-green' : ''}`}
+      aria-label={name}
+      data-ready={ready || undefined}
+    >
+      <div className="flex min-w-0 items-start gap-8">
+        <span className="min-w-0 flex-1 font-semibold wrap-anywhere">{name}</span>
+        {ready && (
+          <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
+            ✓
           </span>
-        </span>
-        {state === 'signedOut' && canSignIn && (
-          <Button size="small" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={signIn}>
-            Sign in…
-          </Button>
-        )}
-        {state === 'off' && (
-          <Button size="small" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={turnOn}>
-            Turn on
-          </Button>
         )}
       </div>
+      <EngineStatus state={state} />
+      {state === 'signedOut' && canSignIn && (
+        <Button size="small" className="w-fit" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={signIn}>
+          Sign in…
+        </Button>
+      )}
+      {state === 'off' && (
+        <Button size="small" className="w-fit" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={turnOn}>
+          Turn on
+        </Button>
+      )}
       {install && <InstallCommand engine={engine} />}
       {note && <span className="text-sm text-muted wrap-anywhere">{note}</span>}
     </li>
