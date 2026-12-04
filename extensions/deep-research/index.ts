@@ -817,6 +817,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const extension: Extension = {
     id: 'deep-research',
     name: 'Research',
+    docs: 'https://kothar.sh/docs/extensions/research/',
     description: 'Long, multi-source research that ends in a cited report. Subagents search and read the web; every claim in the report is backed by a quote Kothar found on its page.',
     enabledByDefault: true,
     // Its own model list in Settings → Models, which research workers run on unless Workers use says another. The id

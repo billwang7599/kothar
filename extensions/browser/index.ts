@@ -278,6 +278,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const extension: Extension = {
     id: 'browser',
     name: 'Browser',
+    docs: 'https://kothar.sh/docs/extensions/browser/',
     description:
       'Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a blue tab group per ' +
       'space in the window you last used, its tabs opened in the background so nothing takes focus. When a page needs ' +

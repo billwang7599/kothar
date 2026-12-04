@@ -368,6 +368,7 @@ export function createInspectorExtension(): Extension {
   return {
     id: 'inspector',
     name: 'Inspector',
+    docs: 'https://kothar.sh/docs/extensions/inspector/',
     description:
       'Shows what Kothar actually sends the engine each turn, folded under your message: Kothar’s own rules, each ' +
       'extension’s prompts and tools, the chat’s context and memory, and how the turn ran, each labelled. Kept in the ' +

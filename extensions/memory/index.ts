@@ -431,6 +431,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     },
     id: 'memory',
     name: MEMORY_NAME,
+    docs: 'https://kothar.sh/docs/memory/',
     description:
       'Every chat remembers its whole conversation: older messages as short summaries an agent can zoom back into. ' +
       'Off, a fresh session sees only the latest messages that fit.',

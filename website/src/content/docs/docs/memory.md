@@ -39,10 +39,35 @@ The **Memory Tree** tab in the right sidebar shows what the next session will ge
   many older ones go as summaries or one line.
 - **In the full history**: the whole log and how each part reaches the next session.
 
-In the full history, a strip runs across the whole log, oldest on the left, coloured by how each part is sent: **In full**, **Summaries**, **Not summarized
-yet** (a clipped stand-in until its summary is written), **One line each**, or **Left out**. Under it, each part
-lists how many messages it holds, how many characters they are, and how much the session gets of them, in characters
-and rough tokens (about four characters a token).
+### Reading In the full history
+
+The block starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages its log holds.
+Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right, coloured by
+how each part reaches the next session. Each part's width is its share of the messages, not of the text.
+
+Then one row per kind of part, such as **Summaries: 12,240 messages, 12.6M chars → 32k sent (~8.1k tokens)**. That
+reads: those messages hold 12.6 million characters as written, and the next session gets 32 thousand characters of
+them, about 8.1 thousand tokens. Tokens here are a rough count, characters divided by four, not an engine's tokenizer.
+
+| Row | What the session gets |
+|---|---|
+| **In full** | The latest messages word for word. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages back to about 40,000 characters. A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
+| **Summaries** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
+| **One line each** | Lines no model wrote: a short message in its own words (up to 280 characters), or two short neighbours joined. These need no summary. |
+| **Not summarized yet** | Blocks whose summary isn't written yet. Until it is, the session gets a clipped stand-in built from the start of what's inside, marked *not summarized yet: zoom it*, so the agent knows to open it if it matters. |
+| **Left out** | Rolling summary only: messages newer than the summary but too far back for the one-line list. The agent sees only that they exist and can zoom them by number. |
+
+**Next session: ~18k tokens of memory (72k of 12.7M chars)** is the sum of those rows: what this chat's history adds to
+the next message, before your instructions, Pinned and tools. A short chat that fits says **This chat fits in full**
+instead.
+
+**8 summaries still to write** (Summary tree only) counts the blocks of the tree, at every size, that have no line yet. It's a queue, not
+an error. After each turn, once the chat has been quiet for 2 seconds, a chat of more than 20,000 characters gets its
+missing summaries written in the background: the newest chat first, up to 24 blocks (or 60,000 characters) a call, and
+each block only once both its halves have lines. If a call fails, the next one sends half as many and the chat waits
+longer between tries (from 10 seconds up to 10 minutes). A block that fails three times on its own keeps its stand-in
+as its line. Meanwhile nothing is lost: the agent gets the stand-in, and `zoom` always reads the original messages.
+The calls use the model picked for summaries, on your own login.
 
 Each row of the tab opens the whole memory in a larger window, at that part:
 
