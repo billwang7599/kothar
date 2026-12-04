@@ -179,6 +179,8 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   install?: string
   // The engine can make one-shot calls (Adapter.complete), so it can write memory summaries.
   completes?: boolean
+  // Its sessions report the account's usage limits (Adapter.limits).
+  limits?: true
 }
 
 export type SessionOptions = {
@@ -340,6 +342,8 @@ export interface Adapter {
   kotharMcp?: boolean
   // Its sessions have steer, so the UI can say Enter steers.
   steering?: boolean
+  // Its sessions say where the account's usage limits stand (usage.updated), so Settings → Usage lists it.
+  limits?: boolean
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar

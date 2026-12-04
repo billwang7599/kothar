@@ -1,0 +1,84 @@
+// Usage limits as the UI reads them: each window's name, how close it is, and which one binds an account first. What
+// the engines report (Account.limits) is in accounts/<engine>/<id>/usage.json; Settings → Usage and the meter on the
+// composer's model button both draw from here.
+import type { Account, AccountLimits, UsageWindow } from '@kothar/core/shared'
+import { resetWords } from './chat/error-words.ts'
+
+/** Each kind's name, as Claude's own usage page names them, in the order Settings → Usage lists them. */
+export const WINDOW_NAMES: Record<UsageWindow['kind'], string> = {
+  short: 'Current session',
+  weekly: 'Weekly, all models',
+  weeklyOpus: 'Weekly, Opus',
+  weeklySonnet: 'Weekly, Sonnet',
+  spend: 'Extra usage',
+}
+const ORDER = Object.keys(WINDOW_NAMES) as UsageWindow['kind'][]
+
+/** From this much used on, a window counts as getting close, as an engine's own warning does. */
+export const CLOSE_FRACTION = 0.8
+
+/**
+ * How a window stands now: fine, close, reached, or reset (its reset time has passed since the engine last said, so
+ * what it said no longer holds).
+ */
+export type Level = 'fine' | 'close' | 'reached' | 'reset'
+
+export function levelOf(window: UsageWindow, now: Date): Level {
+  if (window.resetsAt && Date.parse(window.resetsAt) <= now.getTime()) return 'reset'
+  if (window.status === 'reached' || (window.usedFraction ?? 0) >= 1) return 'reached'
+  if (window.status === 'warning' || (window.usedFraction ?? 0) >= CLOSE_FRACTION) return 'close'
+  return 'fine'
+}
+
+export const LEVEL_WORDS: Record<Level, string> = {
+  fine: 'Fine',
+  close: 'Getting close',
+  reached: 'Reached',
+  reset: 'Has reset',
+}
+
+/** The account's windows in the order Settings lists them. */
+export const sortedWindows = (windows: readonly UsageWindow[]) =>
+  windows.toSorted((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
+
+/** How used a window is now: the engine's fraction, none once it has reset (Kothar can't know until it says again). */
+export const fractionOf = (window: UsageWindow, now: Date) =>
+  levelOf(window, now) === 'reset' ? undefined : window.usedFraction
+
+const RANK: Record<Level, number> = { reset: 0, fine: 1, close: 2, reached: 3 }
+
+/**
+ * The window that holds the account back first: the furthest along (reached, then close, then fine), then the most
+ * used; among reached ones, the one that lifts last, since the account waits for it. Windows that have reset bind
+ * nothing. Undefined when the account has no limits that still hold.
+ */
+export function bindingWindow(limits: AccountLimits | undefined, now: Date): UsageWindow | undefined {
+  const live = (limits?.windows ?? []).filter((w) => levelOf(w, now) !== 'reset')
+  const resetOf = (w: UsageWindow) => (w.resetsAt ? Date.parse(w.resetsAt) : 0)
+  return live.toSorted((a, b) => {
+    const rank = RANK[levelOf(b, now)] - RANK[levelOf(a, now)]
+    if (rank) return rank
+    if (levelOf(a, now) === 'reached') return resetOf(b) - resetOf(a)
+    const used = (b.usedFraction ?? -1) - (a.usedFraction ?? -1)
+    if (used) return used
+    return ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)
+  })[0]
+}
+
+/** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
+export function resetSentence(window: UsageWindow, now: Date): string | undefined {
+  if (!window.resetsAt) return undefined
+  const at = new Date(window.resetsAt)
+  if (Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()) return undefined
+  return `Resets ${resetWords(at, now)}`
+}
+
+/** The same, short enough for the composer: "Resets 3:40 pm", "Resets tomorrow 9:00 am". */
+export const shortReset = (window: UsageWindow, now: Date) => resetSentence(window, now)?.replace(/(^Resets |\s)at /, '$1')
+
+/** A fraction as a whole percent, never 100% before the engine says the window is full. */
+export const percentOf = (fraction: number) => `${fraction >= 1 ? 100 : Math.min(99, Math.round(fraction * 100))}%`
+
+/** The account that runs a chat on this engine now, and its limits. */
+export const activeAccount = (accounts: readonly Account[] | undefined, active: string | undefined) =>
+  accounts?.find((a) => a.id === active)

@@ -15,6 +15,7 @@ import { BuiltInSection, extensionPages, optionsId } from './settings/extensions
 import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
+import { USAGE_PAGE_INTRO, UsagePage } from './settings/usage.tsx'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
@@ -32,6 +33,12 @@ const PAGES = [
     title: 'Engines',
     intro: 'The engines Kothar runs, the accounts they run as, and the models each kind of work uses.',
     body: (props: PageProps) => <EnginesPage {...props} />,
+  },
+  {
+    id: 'usage',
+    title: 'Usage',
+    intro: USAGE_PAGE_INTRO,
+    body: ({ engines, accounts }: PageProps) => <UsagePage engines={engines} accounts={accounts} />,
   },
   {
     id: 'agents',
