@@ -6,6 +6,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
+import { HOME_STARTERS } from './chat/starters.tsx'
+import { draftOf } from './drafts.ts'
 import { homePicked } from './get-started.tsx'
 import mainSource from './main.tsx?raw'
 import { SetupScreen, type SetupStep } from './setup-screen.tsx'
@@ -113,9 +115,31 @@ test('Where to start: New space ends setup and opens New space; Just chat in Hom
   root = createRoot(container)
   const second = show({ start: 'start' })
   click(button('Just chat in Home'))
-  expect(second.close).toHaveBeenCalledWith(true)
   expect(second.openChat).toHaveBeenCalledWith('main')
   expect(homePicked()).toBe(true)
+  // Then You're set up, which hands over to Home.
+  expect(second.close).not.toHaveBeenCalled()
+})
+
+test("You're set up offers starter prompts: one puts its prompt in Home's box, unsent, and ends setup", async () => {
+  const { close, openChat } = show({ start: 'start' })
+  click(button('Just chat in Home'))
+  await settle()
+  expect(title()).toBe('You’re set up')
+  expect(button('Skip setup')).toBeUndefined()
+  click(button('Plan my week'))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(openChat).toHaveBeenLastCalledWith('main')
+  expect(draftOf('main')).toBe(HOME_STARTERS[0]!.prompt)
+})
+
+test("You're set up: Start chatting just ends setup in Home", async () => {
+  const { close } = show({ start: 'start' })
+  click(button('Just chat in Home'))
+  await settle()
+  click(button('Start chatting'))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(draftOf('main')).toBe('')
 })
 
 test('Where to start offers Import only when something was found, and Home only while it exists', () => {

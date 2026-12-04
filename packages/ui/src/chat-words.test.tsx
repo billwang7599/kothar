@@ -95,7 +95,7 @@ test("an empty space names it in the body font, wraps its folder, and says one s
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.`)
+  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.Tour this folderSuggest fixesWrite tests`)
   // Then a quiet row of key hints, the palette first (key-hints.test.tsx).
   expect(empty().querySelector('[data-key-hints]')!.textContent).toContain('Commands')
   expect(empty().querySelector('strong')!.querySelector('.font-mono')).toBeNull()

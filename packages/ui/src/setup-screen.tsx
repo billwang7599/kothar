@@ -1,7 +1,8 @@
 // The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
 // Settings). One full window, a few big choices: a short intro over drifting particles while Kothar looks for engines
 // and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
-// they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home).
+// they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home,
+// which ends on You're set up with a few starter prompts).
 // Every step can be skipped. Installs from before it never see it: main.tsx shows it only after first run's work folder.
 // No effects: the intro ends on a timer from a ref callback, the particles run from a ref callback, and the engines are checked
 // again on window focus from another.
@@ -11,10 +12,11 @@ import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Hint, MOTION } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, foundText, HOME_CHAT, pickHome } from './get-started.tsx'
+import { EngineCard, foundText, HOME_CHAT, pickHome, SetUpCheck } from './get-started.tsx'
+import { HOME_STARTERS, pickStarter, StarterChips } from './chat/starters.tsx'
 import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.tsx'
 
-export type SetupStep = 'intro' | 'ai' | 'tools' | 'start'
+export type SetupStep = 'intro' | 'ai' | 'tools' | 'start' | 'done'
 const STEPS: SetupStep[] = ['ai', 'tools', 'start']
 // The intro's bar fills in this long, so the particles get a moment before the first choice.
 const INTRO_SECONDS = 1.6
@@ -84,7 +86,7 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, s
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-end gap-8 px-16 pt-12">
-        {shown !== 'intro' && (
+        {shown !== 'intro' && shown !== 'done' && (
           <ol className="mr-auto flex gap-6" aria-label="Setup steps">
             {STEPS.map((s) => (
               <li
@@ -95,9 +97,11 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, s
             ))}
           </ol>
         )}
-        <Button variant="ghost" size="small" onClick={() => close(false)}>
-          Skip setup
-        </Button>
+        {shown !== 'done' && (
+          <Button variant="ghost" size="small" onClick={() => close(false)}>
+            Skip setup
+          </Button>
+        )}
       </div>
       <div className="flex min-h-0 flex-1 overflow-y-auto">
         <AnimatePresence mode="wait" initial={false}>
@@ -120,10 +124,21 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, s
                 send={send}
                 newSpace={() => finish(actions.newSpace)}
                 importProjects={actions.importProjects && (() => finish(actions.importProjects!))}
-                chatInHome={() =>
+                chatInHome={() => {
+                  // Home stays behind the screen for the set-up moment, which hands over to it.
+                  pickHome()
+                  actions.openChat(HOME_CHAT)
+                  setStep('done')
+                }}
+              />
+            )}
+            {shown === 'done' && (
+              <Done
+                connected={connected}
+                start={(prompt) =>
                   finish(() => {
-                    pickHome()
                     actions.openChat(HOME_CHAT)
+                    if (prompt) pickStarter(HOME_CHAT, prompt)
                   })
                 }
               />
@@ -158,6 +173,23 @@ function Intro({ done }: { done: () => void }) {
           transition={{ duration: INTRO_SECONDS, ease: 'easeInOut' }}
         />
       </div>
+    </div>
+  )
+}
+
+/** You're set up: a tick that draws itself, then a few things to ask Home, or just start. */
+function Done({ connected, start }: { connected: boolean; start: (prompt?: string) => void }) {
+  return (
+    <div className="flex flex-col items-center gap-16 text-center" data-set-up>
+      <SetUpCheck size={72} />
+      <div className="flex flex-col gap-6">
+        <Dialog.Title className="display text-title leading-[1.2]">You’re set up</Dialog.Title>
+        <p className="text-muted">Try one of these, or just start typing.</p>
+      </div>
+      <StarterChips chatId={HOME_CHAT} starters={HOME_STARTERS} disabled={!connected} onPick={(starter) => start(starter.prompt)} />
+      <Button variant="primary" onClick={() => start()}>
+        Start chatting
+      </Button>
     </div>
   )
 }

@@ -113,13 +113,15 @@ test('with no engine to turn on or sign in to, Check again is the primary', () =
   expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['Check again'])
 })
 
-test('Get started closes itself when the last step gets done, not when it opens already done', () => {
+test('Get started says You’re set up when the last step gets done, then closes itself; not when it opens already done', async () => {
   const opener = document.body.appendChild(document.createElement('button'))
   opener.focus()
   const t = getStarted([engine({})], [])
   expect(t.close).not.toHaveBeenCalled()
   getStarted([engine({})], [madeSpace], t.close)
-  expect(t.close).toHaveBeenCalledWith(true)
+  expect(dialog()!.querySelector('[data-set-up]')!.textContent).toContain('You’re set up')
+  expect(t.close).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(t.close).toHaveBeenCalledWith(true), { timeout: 3000 })
 
   act(() => root.render(<></>))
   const already = getStarted([engine({})], [madeSpace])
@@ -148,7 +150,7 @@ test('Get started that closes itself leaves focus for the message box instead of
   }
   render(<Harness chats={[]} />)
   render(<Harness chats={[madeSpace]} />)
-  await vi.waitFor(() => expect(dialog()).toBeNull())
+  await vi.waitFor(() => expect(dialog()).toBeNull(), { timeout: 3000 })
   expect(document.activeElement).not.toBe(opener)
 })
 
@@ -308,4 +310,16 @@ test('chat.tsx offers "Add a folder…" only to a top-level space with no folder
   const chat = chatSource
   expect(chat).toContain('const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0')
   expect(chat).toContain('addFolder={canAddFolder ? () => void addFolder() : undefined}')
+})
+
+test('an empty chat offers three starters; one puts its prompt in that chat’s box, unsent', async () => {
+  const { draftOf } = await import('./drafts.ts')
+  render(<EmptyChat chatId="c9" name="storefront" home={false} folder="/code/storefront" canAttach={false} connected />)
+  const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
+  expect(chips.map((b) => b.textContent)).toEqual(['Tour this folder', 'Suggest fixes', 'Write tests'])
+  act(() => chips[0]!.click())
+  expect(draftOf('c9')).toContain('quick tour of this folder')
+  // A space with no folder has nothing to tour, so no starters.
+  render(<EmptyChat chatId="c9" name="storefront" home={false} canAttach={false} connected />)
+  expect(buttons().filter((b) => b.hasAttribute('data-starter'))).toHaveLength(0)
 })
