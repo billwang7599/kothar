@@ -49,7 +49,7 @@ import {
   type ReviewTarget,
 } from './review.ts'
 
-// The Changes tab lists each git folder of a space as its agents left it, one block each, and a note follows a turn that
+// The Git tab lists each git folder of a space as its agents left it, one block each, and a note follows a turn that
 // changed files. Each is a block of its own: a plain status line, its git details on hover. Agents already use git and gh through their shell, so this adds no tools. Under them, the
 // repo's branches as stacks (stacks.ts, stack-view.ts), which open in a pop-out (STACKS). The tab changes the repo in
 // three ways only: its cleanup (a checkout whose branch is merged goes, cleanup.ts), and the pop-out's Try it and Delete
@@ -810,7 +810,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
 
   const stackPanel = async (host: ExtensionHost, chat: ChatDetail): Promise<ExtensionView> => {
     const open = stackOpen.get(chat.id)
-    const gone: ExtensionView = { type: 'empty', title: 'Nothing to show', text: 'Open a stack from the Changes tab to see its branches here.' }
+    const gone: ExtensionView = { type: 'empty', title: 'Nothing to show', text: 'Open a stack from the Git tab to see its branches here.' }
     if (!open) return gone
     let stacks: RepoStacks
     try {
@@ -819,7 +819,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       return { type: 'empty', title: 'Couldn’t read the branches', text: errorText(error instanceof Error ? error.message : String(error), open.repo) }
     }
     const group = groupFor(host, chat.id, open, stacks)
-    if (!group) return { type: 'empty', title: 'These branches are gone', text: 'They were merged or deleted since. The Changes tab shows what’s left.' }
+    if (!group) return { type: 'empty', title: 'These branches are gone', text: 'They were merged or deleted since. The Git tab shows what’s left.' }
     const branch = group.branches.find((b) => b.name === open.branch) ?? group.branches.find((b) => b.here) ?? group.branches[0]!
     // The user picked a branch: a narrow pop-out shows it, with Back to the list. Else the list comes first.
     const picked = branch.name === open.branch
@@ -1577,7 +1577,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     summary: 'See what changed in your project’s git folders',
     docs: 'https://kothar.sh/docs/extensions/git/',
     description:
-      'A Changes tab for spaces with git folders: one row a checkout, with its branch, how far it is from its upstream, ' +
+      'A Git tab for spaces with git folders: one row a checkout, with its branch, how far it is from its upstream, ' +
       'how much changed and its pull request if gh is signed in, which opens its files and diffs in a large view. ' +
       'Under them, the repo’s branches as stacks, each opening in a pop-out where you can try a branch or delete one.',
     enabledByDefault: true,
@@ -1624,7 +1624,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     panels: [
       {
         id: PANEL,
-        title: 'Changes',
+        title: 'Git',
         icon: 'diff',
         shown: (chat, { host }) => chat.keepsContext && targetsOf(host, chat.id).length > 0,
         async render(chat, { host }) {

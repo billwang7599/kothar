@@ -39,7 +39,7 @@ default.
 In a space whose git folders agents edit **On a separate branch** (Settings → General → Where agents edit), each
 subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`), made from the space's checkout.
 Subagents running side by side never edit the same files. In a folder edited **In the folder** (the default on a new
-install), subagents share the folder, as Claude Code's do: there's no branch of theirs to review, and the **Changes**
+install), subagents share the folder, as Claude Code's do: there's no branch of theirs to review, and the **Git**
 tab shows what's changed in the folder.
 
 - A space's **Install command** (under **This space** in its **Context** tab) runs in each new copy first, such as `npm ci`. If it
@@ -62,7 +62,7 @@ review, right under it:
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A subagent that changed nothing leaves no branch behind.
 
-The **Changes** tab (from the Git extension) shows the space's checkout and then each subagent's, each as a card of
+The **Git** tab shows the space's checkout and then each subagent's, each as a card of
 its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its whole
 name; a long name wraps onto a second line rather than being cut. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**,
 **Keep** or **Discard** under its report; **still working** and **kept for later** say the rest. Under the title, one
