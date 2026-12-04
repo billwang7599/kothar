@@ -106,7 +106,7 @@ test('a click opens the list with the search focused, danger entries last under 
   expect(document.activeElement).toBe(search())
   // Delete… moves to the end; the extension's own dividers go, and one goes above the danger entries.
   expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Open in browser', 'Rename…', 'Show folder', 'Delete…'])
-  expect(rows()[3]!.dataset.danger).toBe('')
+  expect(rows()[3]!.dataset.danger).toBe('true')
   expect(rows()[3]!.className).toContain('before:border-t')
   expect(rows()[3]!.className).toContain('text-red')
 })
@@ -121,14 +121,14 @@ test('each row shows its keys, unless an app shortcut or text editing has them',
 test('typing filters by name, ↓ moves the highlight and ↵ runs it', () => {
   show(view())
   open()
-  type('re')
-  expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Rename…', 'Open in browser'])
+  type('er')
+  expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Open in browser', 'Show folder'])
   expect(rows()[0]!.getAttribute('aria-selected')).toBe('true')
   press(search(), 'ArrowDown')
   expect(rows()[1]!.getAttribute('aria-selected')).toBe('true')
   expect(search().getAttribute('aria-activedescendant')).toBe(rows()[1]!.id)
   press(search(), 'Enter')
-  expect(sent).toEqual([{ name: 'browser' }])
+  expect(sent).toEqual([{ name: 'folder' }])
   expect(list()).toBeNull()
 })
 
