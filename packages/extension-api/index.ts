@@ -1014,7 +1014,9 @@ export type ExtensionListItem = {
   // A small button at the end of the row, apart from its action, such as "Link" on a mention. icon: drawn as that icon
   // alone, label its name for screen readers. pressed: a toggle, on or off, such as a file's Read tick; it says so to
   // screen readers (aria-pressed), and an icon toggle is drawn faint when off and in the accent colour when on.
-  button?: { label: string; action: ExtensionAction; hint?: string; icon?: PanelIcon; pressed?: boolean }
+  // switch: drawn as the standard on/off switch instead, as on a button view (pressed is on); the row's own click (its
+  // action) stays apart, such as opening the thing's options, so only the switch toggles.
+  button?: { label: string; action: ExtensionAction; hint?: string; icon?: PanelIcon; pressed?: boolean; switch?: boolean }
 }
 
 // An entry of a menu view: acts as a button does (confirm and pick too; an entry whose pick has no picker, in a
@@ -1037,10 +1039,13 @@ export type ExtensionView =
   // header: a tab's own actions, drawn as icon buttons and ⋯ menus on the tab's title line, right-aligned (a button
   // with an icon shows only it, its label naming it for screen readers and on hover). Read only on the stack a tab's
   // render returns; elsewhere it's ignored. Use it for actions about the whole tab, such as Refresh.
+  // maxHeight: at most this tall (px); past it the children scroll inside, and the top and bottom edges fade where
+  // there's more to see. For a list that can grow long in a narrow panel, such as a section's rules.
   | {
       type: 'stack'
       children: ExtensionView[]
       gap?: 'tight' | 'normal' | 'loose'
+      maxHeight?: number
       header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
     }
   | { type: 'row'; children: ExtensionView[]; justify?: 'start' | 'between' | 'end' }
@@ -1071,6 +1076,11 @@ export type ExtensionView =
       // A toggle, on or off, such as a file's Read tick: screen readers hear it as pressed or not (aria-pressed), and an
       // icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does.
       pressed?: boolean
+      // Draws it as the standard on/off switch, the one Settings uses: pressed is on (absent: off), label its name for
+      // screen readers, hint its tooltip, and a click (or Space) sends action, after confirm if given. For an on/off
+      // at the end of a row or a section's header, where clicking the row itself does something else (opens its
+      // options, folds it): only the switch toggles. icon, variant, pick and popup are ignored.
+      switch?: boolean
       disabled?: boolean
       hint?: string
       // Asks first, in Kothar's own dialog: text is the question, body what follows it (such as what's lost), ok the

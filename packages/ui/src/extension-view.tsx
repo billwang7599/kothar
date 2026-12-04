@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEscCancels } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -128,6 +128,56 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
     </label>
   )
   return <Hinted hint={node.hint}>{row}</Hinted>
+}
+
+// A button drawn as an on/off switch (a button view's or a list row's, with switch): the one thing that toggles. Its
+// clicks stay its own, so a row or header it sits in never opens or folds from it.
+function ActionSwitch({
+  label,
+  on,
+  hint,
+  disabled,
+  ask,
+  toggle,
+}: {
+  label: string
+  on: boolean
+  hint?: string
+  disabled?: boolean
+  ask?: Parameters<typeof confirm>[0]
+  toggle: () => void
+}) {
+  const control = (
+    <span className="inline-flex shrink-0 items-center" data-action-switch onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Switch
+        label={label}
+        checked={on}
+        disabled={disabled}
+        onChange={async () => {
+          if (ask && !(await confirm(ask))) return
+          toggle()
+        }}
+      />
+    </span>
+  )
+  return <Hint text={hint ?? label}>{control}</Hint>
+}
+
+// A stack with maxHeight: it scrolls inside past that height, fading at the top and bottom where there's more.
+function ScrollStack({ node, act }: { node: Extract<ExtensionView, { type: 'stack' }>; act: Act }) {
+  const [fade] = useEdgeFade<HTMLDivElement>('y')
+  return (
+    <div
+      ref={fade}
+      className={`edge-fade-y flex min-w-0 flex-col overflow-y-auto overscroll-contain ${GAPS[node.gap ?? 'normal']}`}
+      style={{ maxHeight: node.maxHeight }}
+      data-max-height={node.maxHeight}
+    >
+      {node.children.map((child, i) => (
+        <Node key={i} node={child} act={act} />
+      ))}
+    </div>
+  )
 }
 
 function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker' }> }) {
@@ -449,6 +499,10 @@ export const NEEDS_DESKTOP = 'Needs the desktop app'
 function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
   const extension = useContext(ExtensionIdContext)
   const pick = node.pick && pickerFor(node.pick.kind)
+  if (node.switch)
+    return (
+      <ActionSwitch label={node.label} on={node.pressed === true} hint={node.hint} disabled={node.disabled} ask={node.confirm} toggle={() => act(node.action)} />
+    )
   // A disabled button gets no pointer events, so a span takes the hover.
   if (node.pick && !pick) {
     return (
@@ -656,6 +710,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
 const TOGGLE = 'text-faint not-aria-pressed:opacity-45 hover:opacity-100 focus-visible:opacity-100 aria-pressed:bg-accent/15 aria-pressed:text-accent hover:aria-pressed:text-accent'
 
 function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['button']>; act: Act }) {
+  if (button.switch) return <ActionSwitch label={button.label} on={button.pressed === true} hint={button.hint} toggle={() => act(button.action)} />
   const control = button.icon ? (
     <Button
       size="icon"
@@ -1113,6 +1168,7 @@ function FileView({ node }: { node: Extract<ExtensionView, { type: 'file' }> }) 
 function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
   switch (node.type) {
     case 'stack':
+      if (node.maxHeight) return <ScrollStack node={node} act={act} />
       return (
         <div className={`flex min-w-0 flex-col ${GAPS[node.gap ?? 'normal']} ${fills(node) ? 'flex-1' : ''}`}>
           {node.children.map((child, i) => (

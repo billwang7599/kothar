@@ -129,7 +129,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 
 | `type` | Fields | What it draws |
 |---|---|---|
-| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'loose'`, `header?` | Children one under another. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. |
+| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'loose'`, `maxHeight?`, `header?` | Children one under another. With `maxHeight` (px), it's at most that tall: past it the children scroll inside, and the top and bottom edges fade where there's more to see. Use it for a list that can grow long in a narrow panel, such as a section's rules. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. |
 | `row` | `children`, `justify?: 'start' \| 'between' \| 'end'` | Children side by side. |
 | `card` | `title`, `children`, `badges?`, `open?` | A titled card that folds. `open` says how it starts. |
 | `heading` | `text`, `hint?` | A section heading. |
@@ -137,7 +137,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
-| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?`, `icon?`, `pressed?` | A button. With `icon` (one of the panel icon names above, such as `'refresh'`), it's drawn as that icon alone, a small square ghost button; `label` is its name for screen readers and its tooltip when there's no `hint`. A `pick` button ignores `icon`. With `pressed` (`true` or `false`) it's a toggle, such as a file's Read tick: screen readers hear whether it's on, and an icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does (**Mark as read** / **Mark as unread**). With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
+| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?`, `icon?`, `pressed?`, `switch?` | A button. With `switch: true`, it's drawn as the standard on/off switch (see [On/off switches](#onoff-switches)). With `icon` (one of the panel icon names above, such as `'refresh'`), it's drawn as that icon alone, a small square ghost button; `label` is its name for screen readers and its tooltip when there's no `hint`. A `pick` button ignores `icon`. With `pressed` (`true` or `false`) it's a toggle, such as a file's Read tick: screen readers hear whether it's on, and an icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does (**Mark as read** / **Mark as unread**). With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?`, `lineNumbers?`, `fill?`, `goTo?` | Code or output. See below. With `goTo: { key, line }`, it scrolls that line (from 1) to the middle and marks it, moving past `maxLines` if it has to; each new `key` does it once. |
@@ -545,6 +545,33 @@ label.
 - A `switch` needs a `boolean` setting and a `picker` a `select` one. Naming anything else shows an error in place of
   the panel.
 
+### On/off switches
+
+A `button` view, or a list row's `button`, with `switch: true` is drawn as the on/off switch Settings uses. Use it to
+turn something on or off for the extension's own reasons (a per-chat choice, one server), where a `switch` view's
+space setting doesn't fit.
+
+- `pressed` is on (absent counts as off), `label` names it for screen readers, and `hint` is its tooltip.
+- A click (or Space) sends `action`, after `confirm` if given. Draw the panel again with the new `pressed`.
+- Only the switch toggles. Put it at the end of a row or in a section's `buttons`, and let a click on the row itself do
+  something else, such as opening the thing's options or folding the section. The switch's clicks never reach the row.
+- `icon`, `variant`, `pick` and `popup` are ignored.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const on = true
+export const learned: ExtensionView = {
+  type: 'section',
+  title: 'Learned',
+  buttons: [
+    { type: 'button', label: 'Learned', switch: true, pressed: on, hint: 'Send Learned to this chat', action: { name: 'learned-switch', value: !on } },
+  ],
+  // Past 240 px, the rules scroll inside the section.
+  children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'Always run the tests' }] }],
+}
+```
+
 ### List rows
 
 Each item in a `list` has:
@@ -560,7 +587,7 @@ Each item in a `list` has:
 | `badges` | `{ text, tone?, hint? }[]` |
 | `dot` | A status dot before the label, in a tone. |
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
-| `button` | `{ label, action, hint?, icon?, pressed? }`: a small button at the end of the row, apart from its action. `icon` and `pressed` work as on a `button` view: an icon alone, and a toggle that's faint when off and accent when on. |
+| `button` | `{ label, action, hint?, icon?, pressed?, switch? }`: a small button at the end of the row, apart from its action. `icon`, `pressed` and `switch` work as on a `button` view: an icon alone, a toggle that's faint when off and accent when on, or the standard on/off switch. |
 | `selected` | Show the row as the open one: raised, with an accent edge on its left. Hovered rows only get a lighter wash. |
 | `action` | Clicking the row sends this action. |
 | `hint` | Shown on hover. When the row's label, detail or description is cut short, its tooltip starts with them, whole, with or without a hint. |

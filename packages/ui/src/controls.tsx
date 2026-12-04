@@ -404,16 +404,18 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
  * block's text changes on every chunk, and reading its width each time would make the browser lay the page out again
  * each time.
  */
-export function useEdgeFade<T extends HTMLElement>() {
+export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
   const [overflows, setOverflows] = useState(false)
+  // axis 'y': a block that scrolls up and down (with the edge-fade-y class), fading at its top and bottom.
   const ref = useCallback((element: T | null) => {
     if (!element) return
     let frame = 0
     const measure = () => {
       frame = 0
-      const hidden = element.scrollWidth - element.clientWidth
-      element.toggleAttribute('data-fade-start', hidden > 1 && element.scrollLeft > 1)
-      element.toggleAttribute('data-fade-end', hidden > 1 && hidden - element.scrollLeft > 1)
+      const hidden = axis === 'x' ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight
+      const scrolled = axis === 'x' ? element.scrollLeft : element.scrollTop
+      element.toggleAttribute('data-fade-start', hidden > 1 && scrolled > 1)
+      element.toggleAttribute('data-fade-end', hidden > 1 && hidden - scrolled > 1)
       setOverflows(hidden > 1)
     }
     const later = () => {
@@ -431,7 +433,7 @@ export function useEdgeFade<T extends HTMLElement>() {
       changed.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [])
+  }, [axis])
   return [ref, overflows] as const
 }
 
