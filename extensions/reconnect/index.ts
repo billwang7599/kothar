@@ -93,7 +93,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       text: waitText(wait.reason, delay, wait.since + wait.maxWaitMs),
       buttons: [
         { id: 'now', label: 'Try now', primary: true },
-        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is. A subagent reports the error to the chat that started it.' },
+        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is' },
       ],
     })
 

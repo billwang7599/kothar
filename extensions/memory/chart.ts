@@ -47,12 +47,12 @@ export const STATE_LABEL: Record<CellState, string> = {
 }
 
 export const STATE_HINT: Record<CellState, string> = {
-  sent: 'The next session gets this block as one line the summary model wrote.',
-  pending: 'The next session gets a clipped stand-in for this block until its summary is written.',
-  'own words': 'Short enough to need no summary: the next session gets the message’s own words as one line.',
-  full: 'The next session gets these messages word for word.',
-  kept: 'Not in the next session as a line of its own, but its summary is kept: an agent can zoom into it.',
-  unwritten: 'The summary model hasn’t written this block’s summary yet.',
+  sent: 'Sent as one summary line',
+  pending: 'A clipped stand-in until its summary is written',
+  'own words': 'Short enough to send as it is',
+  full: 'Sent word for word',
+  kept: 'Not sent, but agents can zoom into it',
+  unwritten: 'Its summary isn’t written yet',
 }
 
 export const isPowerOfTwo = (n: number) => Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0

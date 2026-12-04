@@ -8,7 +8,7 @@ import type { Clients, State } from './clients.ts'
 import type { Detected } from './detect.ts'
 import type { Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
-import { EXPECTED, kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
+import { kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
 import { hint, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
 
@@ -51,9 +51,9 @@ export type PageDeps = {
 const TONES: Record<State, ExtensionTone> = { connected: 'success', starting: 'accent', stopped: 'faint', failed: 'error', 'needs-sign-in': 'warning' }
 const WORDS: Record<State, string> = { connected: 'Running', starting: 'Starting', stopped: 'Starts when needed', failed: 'Failed', 'needs-sign-in': 'Needs sign-in' }
 const APPROVALS: { value: Approval; label: string; hint: string }[] = [
-  { value: 'ask', label: 'Every call', hint: 'Every call shows the permission card in the chat' },
-  { value: 'reads', label: 'All but read-only', hint: 'Tools the server marks read-only run without asking; the rest ask' },
-  { value: 'all', label: 'Never', hint: 'Nothing asks. Only for a server you trust with everything it can do' },
+  { value: 'ask', label: 'Every call', hint: 'Each call asks in the chat' },
+  { value: 'reads', label: 'All but read-only', hint: 'Read-only tools don’t ask' },
+  { value: 'all', label: 'Never', hint: 'Only for a server you fully trust' },
 ]
 const OFF_NOTE = 'It stays off until you turn it on.'
 
@@ -155,7 +155,7 @@ export function pasteBox(state: PageState, deps: Pick<PageDeps, 'store'>): Exten
           mono: true,
           value: state.paste?.text ?? '',
           placeholder: 'https://mcp.example.com/mcp\nnpx -y @modelcontextprotocol/server-memory\n{"mcpServers": {"name": {"command": "…"}}}',
-          hint: `${EXPECTED}. Several, one a line or in one snippet, add several.`,
+          hint: 'An address, a command or a config snippet. One a line for several.',
         },
       ],
       submit: { label: 'Check', action: 'pastePreview' },
@@ -198,8 +198,8 @@ export function pasteBox(state: PageState, deps: Pick<PageDeps, 'store'>): Exten
           fields: [
             { name: 'name', label: 'Name', value: draft.name },
             local
-              ? { name: 'env', label: 'Environment (KEY=value a line)', rows: 3, mono: true, value: linesOf(draft.env, '='), hint: 'Names with KEY, TOKEN or SECRET in them are kept in the secrets file' }
-              : { name: 'headers', label: 'Headers (Name: value a line)', rows: 3, mono: true, value: linesOf(draft.headers, ':'), hint: 'Authorization and names with KEY or TOKEN in them are kept in the secrets file' },
+              ? { name: 'env', label: 'Environment (KEY=value a line)', rows: 3, mono: true, value: linesOf(draft.env, '='), hint: 'Keys, tokens and secrets go in a private file' }
+              : { name: 'headers', label: 'Headers (Name: value a line)', rows: 3, mono: true, value: linesOf(draft.headers, ':'), hint: 'Keys, tokens and Authorization go in a private file' },
           ],
           submit: { label: 'Save details', action: 'pasteDetails' },
           ...(errorAt(state, 'pasteDetails') && { error: errorAt(state, 'pasteDetails') }),
@@ -297,7 +297,7 @@ function runtimeViews(server: ServerConfig, deps: PageDeps): ExtensionView[] {
       type: 'row',
       children: [
         ...(info.install
-          ? [{ type: 'button' as const, label: `Install ${info.label}`, variant: 'primary' as const, action: act('install', server.id), hint: 'With Homebrew if you have it, else its official installer' }]
+          ? [{ type: 'button' as const, label: `Install ${info.label}`, variant: 'primary' as const, action: act('install', server.id), hint: 'With Homebrew, else its official installer' }]
           : info.download
             ? [{ type: 'link' as const, text: `Download ${info.label}`, url: info.download }]
             : []),
@@ -403,7 +403,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
         name,
         label: name,
         placeholder: hint(secrets.env?.[name] ?? secrets.headers?.[name]) || 'Not set',
-        hint: 'Leave blank to keep the saved one. Kept in a file only you can read, never sent to an engine.',
+        hint: 'Blank keeps the saved one. Never sent to an engine.',
         mono: true,
       })),
       submit: { label: 'Save keys', action: `secrets:${server.id}` },
@@ -462,7 +462,7 @@ function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): E
             value: server.apps === false ? 'hide' : 'show',
             action: `apps:${server.id}`,
             options: [
-              { value: 'show', label: 'Show', hint: 'Its tools that come with a page show it under their calls' },
+              { value: 'show', label: 'Show', hint: 'Pages show under their calls' },
               { value: 'hide', label: 'Don’t show', hint: 'Its calls show only their text' },
             ],
           },
@@ -475,17 +475,15 @@ function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): E
       value: server.spaces === 'all' ? 'all' : 'some',
       action: `spaces:${server.id}`,
       options: [
-        { value: 'all', label: 'On in every space', hint: 'Every space gets it, including ones made later; a space can turn it off in its MCP tab' },
+        { value: 'all', label: 'On in every space', hint: 'New spaces too; each can turn it off' },
         {
           value: 'some',
           label: 'Off unless a space turns it on',
-          hint:
-            server.spaces === 'all'
-              ? 'Spaces using it now keep it; other spaces, and new ones, get it only once they turn it on in their MCP tab, or ask their agent to'
-              : `No space gets it until one turns it on in its MCP tab, or asks its agent to${onIn(server, host)}`,
+          hint: 'A space turns it on in its MCP tab',
         },
       ],
     },
+    ...(onIn(server, host) ? [{ type: 'text' as const, text: onIn(server, host), small: true, tone: 'muted' as const }] : []),
   ]
   return views
 }
@@ -503,7 +501,7 @@ function usingNow(server: ServerConfig, deps: PageDeps) {
 function onIn(server: ServerConfig, host: ExtensionHost) {
   if (server.spaces === 'all' || !server.spaces.length) return ''
   const names = spacesOf(host).filter((space) => (server.spaces as string[]).includes(space.id)).map((space) => space.name)
-  return names.length ? `. On now in: ${names.join(', ')}` : ''
+  return names.length ? `On now in ${names.join(', ')}` : ''
 }
 
 export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView {

@@ -448,7 +448,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         ? [{ label: 'All' }]
         : [
             { label: 'All', action: up, hint: 'Global notes and every space’s' },
-            { label: work.name, hint: work.place === 'global' ? 'Kept in Kothar’s own folder, for every space' : 'Kept in the space’s folder; gone when the space is' },
+            { label: work.name },
           ],
       ...(!atAll && { up }),
     }
@@ -475,14 +475,14 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         ...templates.slice(0, MAX_TEMPLATES).map((t) => ({
           label: `New from “${t.name}”`,
           action: { name: 'template', value: t.key },
-          hint: `A new note in ${into} from the template in ${t.folder}/`,
+          hint: `From ${t.folder}/`,
         })),
         ...(templates.length ? [{ type: 'divider' as const }] : []),
         {
           label: 'Import folder…',
           action: { name: 'import' },
           pick: { kind: 'folder' as const, title: `Import a folder of Markdown notes into ${into}` },
-          hint: `Copies a folder of .md files (an Obsidian vault, a Bear export) into ${into}, sub-folders and pictures too`,
+          hint: 'An Obsidian vault or a Bear export',
         },
         { label: 'Import from path…', action: { name: 'importing' } },
         { label: 'Show folder', action: { name: 'folder', value: spaceNotes ? 'space' : 'global' } },
@@ -505,7 +505,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                   label: 'New note',
                   variant: offerNew ? 'normal' : 'primary',
                   action: { name: 'new', value: scopeFor },
-                  ...(spaceNotes ? { hint: `In ${into}. A global note, for every space, is in Actions` } : { hint: 'In global notes, for every space' }),
+                  hint: spaceNotes ? `In ${into}` : 'In global notes, for every space',
                 },
                 { type: 'button', label: 'Today', variant: 'ghost', action: { name: 'today' }, hint: `Today’s note, in ${DAILY_DIR}/ in ${into}` },
               ],
@@ -675,9 +675,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                     label: context ? 'In context' : 'Add to context',
                     disabled: context,
                     action: { name: 'context', value: note.key },
-                    hint: context
-                      ? 'Already in this space’s Context → Files: pasted into its prompts'
-                      : 'Add it to this space’s Context → Files, so its agents get it in full from the next message',
+                    hint: 'Its agents get it in full',
                   },
                 ]),
             { label: note.pinned ? 'Unpin' : 'Pin', action: { name: 'pin', value: note.key } },

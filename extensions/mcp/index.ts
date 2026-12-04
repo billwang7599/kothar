@@ -219,11 +219,11 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
   const whyHint = (server: ServerConfig, on: boolean) =>
     server.spaces === 'all'
       ? on
-        ? 'On in every space by default (Settings)'
-        : 'On in every space by default; this space turned it off'
+        ? 'On in every space by default'
+        : 'On by default; this space turned it off'
       : on
-        ? 'Off unless a space turns it on (Settings); this space turned it on'
-        : 'Off unless a space turns it on (Settings)'
+        ? 'Off by default; this space turned it on'
+        : 'Off unless a space turns it on'
   // The chat's MCP tab: one row per server, with its switch.
   const chatTab = (chat: ChatDetail): ExtensionView => {
     const lead = !chat.parentId

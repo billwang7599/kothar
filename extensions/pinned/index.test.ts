@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from '../memory/index.ts'
-import pinned, { firstLine, LIST_HEIGHT } from './index.ts'
+import pinned, { firstLine, LIST_HEIGHT, PINNED_ABOUT } from './index.ts'
 import { fitPins, linesText, MESSAGE_PIN_MAX_CHARS, messagePin, migratePins, parseLines, PINNED_FILE, PINNED_STATE_FILE, remapPins, SHORT_PIN_CHARS, writePins } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -190,16 +190,16 @@ describe('the Pinned section (Context tab)', () => {
   it('shows the pinned messages by number, each with Unpin, and its switch leaves them out of sessions', async () => {
     const t = await start()
     const chatId = t.space()
-    expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([expect.stringMatching(/^Nothing pinned/)])
+    expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([PINNED_ABOUT, expect.stringMatching(/^Nothing pinned/)])
     writeFileSync(join(t.dir(chatId), PINNED_FILE), '- Ship it today (you pinned 3)\n- The box is 10.0.0.7 (you pinned 5)\n')
     const { title, children, badges, buttons, open } = await t.view(chatId)
     expect(title).toBe('Pinned')
     // One folded row: how many and what they add, with a real switch; its list scrolls inside past LIST_HEIGHT.
     expect(open).toBe(false)
     expect(buttons).toEqual([expect.objectContaining({ type: 'button', switch: true, pressed: true, action: { name: 'pinned-switch', value: false } })])
-    expect(children[0]!.type).toBe('stack')
-    expect(children[0]!.maxHeight).toBe(LIST_HEIGHT)
-    const items = children[0]!.children![0]!.items!
+    expect(children[1]!.type).toBe('stack')
+    expect(children[1]!.maxHeight).toBe(LIST_HEIGHT)
+    const items = children[1]!.children![0]!.items!
     expect(items.map((i) => i.label)).toEqual(['#3', '#5'])
     expect(items.map((i) => i.hint)).toEqual(['Ship it today', 'The box is 10.0.0.7'])
     expect(items.map((i) => i.button?.label)).toEqual(['Unpin', 'Unpin'])

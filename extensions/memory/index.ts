@@ -123,12 +123,12 @@ export function statusLineOf(mode: MemoryMode, summarized: number, total: number
   if (mode === 'rolling') {
     return {
       text: `Rolling summary · ${summarized ? `${plural(summarized, 'older message')} summarized` : 'nothing summarized yet'}`,
-      hint: 'Agents see one summary of the older messages, then the latest ones in full.',
+      hint: 'One summary, then the latest in full',
     }
   }
   return {
     text: `Summary tree · ${summarized ? `${summarized} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
-    hint: 'Agents see older messages as summary lines they can zoom back into.',
+    hint: 'Summary lines agents can zoom into',
   }
 }
 
@@ -484,7 +484,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'summariesAtOnce',
         label: 'Summaries at once',
         description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
-        hint: 'More catches up a long backlog sooner, but uses your usage limit faster. Applies from the next call.',
+        hint: 'More catches up sooner but uses your limits faster.',
         type: 'number',
         default: SUMMARIES_AT_ONCE,
         min: 1,
@@ -512,10 +512,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'learnedNotice',
         label: 'Notice rules in new messages',
         description: 'After each turn, one small model call on your own login reads your new messages and notes the rules it finds in Learned.',
-        hint:
-          'It’s off for new installs because it spends your usage after every turn, even when there’s nothing to pin. ' +
-          'Off, the agent still notes rules with its learn tool. It runs on the model ' +
-          'that writes memory summaries, a small one such as Claude Haiku.',
+        hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
         type: 'boolean',
         default: false,
       },

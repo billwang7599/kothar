@@ -117,7 +117,7 @@ it('has two pickers on each server, Ask before calls and Spaces (on in every spa
   expect(JSON.stringify(p.view())).not.toContain('"label":"Site"')
   // A space that turned it on is named in the option's hint.
   p.store.put({ ...p.store.server('broken')!, spaces: ['s2'] })
-  expect(JSON.stringify(p.view())).toContain('On now in: Site')
+  expect(JSON.stringify(p.view())).toContain('"text":"On now in Site"')
   await p.act('spaces:broken', 'all')
   expect(p.store.server('broken')!.spaces).toBe('all')
 })

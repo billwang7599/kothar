@@ -19,6 +19,9 @@ import {
 } from './learned.ts'
 import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type SortOption } from './list-sort.ts'
 
+// What Learned is, on screen at the top of its section rather than on hover.
+export const LEARNED_ABOUT = 'Rules the agent noted itself. Every session of this chat gets them.'
+
 // How Learned is ordered (one choice for every chat, in the extension's storage): Newest by the message a rule came
 // from (the flip gives Oldest), A–Z, or Most tokens.
 const SORT_LIST = 'learned'
@@ -62,7 +65,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     return [
       { text: `${lines.length}`, hint: what },
       ...(tokens
-        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Tokens sent with every message of this chat. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
+        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Sent with every message, estimated' }]
         : []),
     ]
   }
@@ -131,7 +134,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
                   type: 'button',
                   label: 'Forget',
                   action: { name: 'learned-delete' },
-                  hint: 'Sessions stop getting it, and the agent won’t note it again.',
+                  hint: 'The agent won’t note it again',
                 },
                 { type: 'button', label: 'Edit', action: { name: 'learned-edit' } },
                 {
@@ -156,9 +159,6 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     return {
       type: 'section',
       title: 'Learned',
-      hint:
-        'Rules and facts the agent noted itself, such as "always run the tests". Every session of this chat gets ' +
-        'them, and the agent forgets its own once they’re out of date. Click one to forget, edit or move it.',
       badges: badgesOf(context, on, rules.map(({ line }) => line), 'Learned'),
       buttons: [
         // The only thing that turns it on or off: clicking the header folds it.
@@ -168,9 +168,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
           switch: true,
           pressed: on,
           action: { name: 'learned-switch', value: !on },
-          hint: on
-            ? 'On for this chat. Turn off to stop sending Learned to its sessions and stop noting new rules.'
-            : 'Off for this chat. Turn on to send Learned to its sessions again.',
+          hint: on ? 'Turn off to stop sending and noting rules' : 'Turn on to send them again',
         },
       ],
       // Folded unless Settings → Show Learned open says otherwise; the user's own fold in this chat wins, and is kept.
@@ -178,6 +176,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       fold: 'learned-fold',
       key: 'learned',
       children: [
+        small(LEARNED_ABOUT),
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
         ...(rules.length > 1 ? [sortView(SORT_OPTIONS, order, 'learned-sort')] : []),
         // The rules, with a picked one's controls under it, scroll inside past LIST_MAX_HEIGHT.

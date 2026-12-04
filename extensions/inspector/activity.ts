@@ -149,8 +149,8 @@ export function eventView(event: StoredEvent, text: (hash: string) => string, wh
 export type Scope = 'chat' | 'space' | 'none'
 export const SCOPES: { scope: Scope; label: string; hint: string }[] = [
   { scope: 'chat', label: 'This chat', hint: 'What happened in this chat' },
-  { scope: 'space', label: 'Whole space', hint: 'This space and every chat under it, such as subagents' },
-  { scope: 'none', label: 'Not tied to a chat', hint: 'Model calls and account switches no chat asked for' },
+  { scope: 'space', label: 'Whole space', hint: 'This space and its subagents' },
+  { scope: 'none', label: 'Not tied to a chat', hint: 'Calls no chat asked for' },
 ]
 
 export function activityView(

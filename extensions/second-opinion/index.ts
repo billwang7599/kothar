@@ -134,7 +134,7 @@ export function createSecondOpinion(): Extension {
       {
         id: COMMAND,
         label: 'Get a second opinion',
-        hint: 'A reviewer on another engine checks the last reply and reports back',
+        hint: 'Another engine checks the last reply',
         shown: (chat) => userChat(chat),
         run(chat, { host }) {
           if (!hasReply(host, chat)) throw new Error('There’s no reply in this chat to review yet.')
