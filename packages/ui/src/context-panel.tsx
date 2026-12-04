@@ -481,9 +481,10 @@ function InstructionCard({ item, chatId, title, source, readOnly, send, worker }
       <CardBody collapsed={!open} className="relative gap-8 pt-4">
         {paths.context && !linked && <span className="font-mono text-xs leading-[1.45] break-all text-faint">{item.path}</span>}
         <textarea
-          className={`resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:bg-transparent read-only:text-muted ${own ? 'min-h-96' : 'min-h-36'} ${dim}`}
+          className={`resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:bg-transparent read-only:text-muted ${dim}`}
           value={text}
-          rows={own ? 6 : 3}
+          // As tall as its text, up to 16 lines; past that it scrolls, and it can be dragged taller.
+          rows={Math.min(16, Math.max(own ? 4 : 2, text.split('\n').length + 1))}
           spellCheck={false}
           readOnly={!writable}
           aria-label={linked ? linkedName(item.path) : `AGENTS.md of ${source}`}
@@ -593,12 +594,15 @@ const HEAVY_HINT = 'An MCP server whose tools add a lot to every message. Turn i
  * (with any MCP server over HEAVY_TOOLS on its own line), About you (the global AGENTS.md, edited in Settings) and
  * blocks an extension counts in its own panel (Learned). Pinned and the user's own items have rows of their own above.
  */
-export function everyMessage(cost: ToolCost, aboutYou: number) {
+export function everyMessage(cost: ToolCost, aboutYou: number, shown = 0) {
   const context = cost.sections.find((s) => s.source === 'context')
   const items = context?.items ?? []
   const sum = (list: { tokens?: number }[]) => list.reduce((total, item) => total + (item.tokens ?? 0), 0)
   const joins = Math.max(0, (context?.tokens ?? 0) - sum(items))
-  const rules = sum(items.filter((item) => item.source === 'core' || (item.source === 'extension' && !item.block))) + joins
+  // The words Kothar wraps the user's items in (a folder's heading, a file's path), as sent: what the core counts for
+  // them past what their rows show (shown: the rows' and About you's ≈tokens).
+  const wrapping = shown ? Math.max(0, sum(items.filter((item) => item.source === 'context')) - shown) : 0
+  const rules = sum(items.filter((item) => item.source === 'core' || (item.source === 'extension' && !item.block))) + joins + wrapping
   const own = items.filter((item) => item.block?.counted === 'own')
   const blocks = [...new Set(own.map((item) => item.block!.title))].map((title) => {
     const parts = own.filter((item) => item.block!.title === title)
@@ -1591,7 +1595,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   // The total and what else every message starts with wait for this chat's items, so nothing is counted for the wrong
   // chat. The total is everything sent, Learned included, as the rows below add up to it.
   const counted = cost?.chat?.id === chatId && items !== undefined && !props.itemsStale ? cost : undefined
-  const every = counted && everyMessage(counted, aboutYou?.enabled && !aboutYou.missing ? (aboutYou.tokens ?? 0) : 0)
+  const aboutYouTokens = aboutYou?.enabled && !aboutYou.missing ? (aboutYou.tokens ?? 0) : 0
+  const every = counted && everyMessage(counted, aboutYouTokens, tokensOf(instructionCards) + tokensOf(pathItems) + aboutYouTokens)
   const subagent = !!chat?.parentId
   const card = (item: ContextItem, listed: ContextItem[]) => {
     const names = distinctNames(listed.map((i) => i.path))

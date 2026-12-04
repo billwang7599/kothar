@@ -99,7 +99,10 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const pins = pinsOf(host, chat.id)
   const parent = parentOf(host, chat)
   const fromParent = parent ? pinsOf(host, parent.id) : []
-  const tokens = pins.length ? count(linesText(pins)) : undefined
+  // What every session gets, as sent (its heading, and a subagent's lead's pins too), so the row adds up with the rest.
+  const parts = partsOf(host, chat)
+  const sent = parts && pinnedBlock(parts)
+  const tokens = sent ? count(sent) : undefined
   const list: ExtensionView = {
     type: 'list',
     label: 'Pinned messages',
@@ -124,8 +127,8 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
       'instructions, so they last after old messages are summarized. Click a number to read its message.',
     badges: [
       { text: pins.length ? `${pins.length} ${pins.length === 1 ? 'message' : 'messages'}` : 'None', tone: 'muted', hint: 'Pinned' },
-      ...(on && tokens
-        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Tokens sent with every message of this chat. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
+      ...(tokens
+        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Tokens sent with every message of this chat, heading included. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
         : []),
     ],
     buttons: [

@@ -308,6 +308,11 @@ test('Also in every message sums each part directly: Kothar’s rules, tools, a 
   // With the rows above (About you's 300 aside: your cards' 250, the folder's 400 and Pinned's 250), it adds up to the
   // total the core counted.
   expect(parts.tokens + 250 + 400 + 250).toBe(COST.tokens)
+  // Where the rows show less than the core counts for the same items (the words Kothar wraps them in), the rest is
+  // Kothar's, so it still adds up.
+  const wrapped = everyMessage(COST, 300, 250 + 380 + 300)
+  expect(wrapped.rules).toBe(1310 + 20)
+  expect(wrapped.tokens + 250 + 380 + 250).toBe(COST.tokens)
 })
 
 test('the block is the tab’s last section, its heavy server in amber, About you and Manage tools opening Settings', async () => {

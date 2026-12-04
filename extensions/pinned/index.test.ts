@@ -205,6 +205,9 @@ describe('the Pinned section (Context tab)', () => {
     expect(items.map((i) => i.button?.label)).toEqual(['Unpin', 'Unpin'])
     expect(items.every((i) => /^≈\d+$/.test(i.detail ?? ''))).toBe(true)
     expect(badges!.map((b) => b.text)).toEqual(['2 messages', expect.stringMatching(/^≈\d+$/)])
+    // What's sent, heading included: more than the two lines alone.
+    const lines = '- Ship it today (you pinned 3)\n- The box is 10.0.0.7 (you pinned 5)\n'
+    expect(Number(badges![1]!.text.slice(1))).toBeGreaterThan(Math.ceil(lines.length / 4))
     await t.panelAction(chatId, { name: 'pinned-unpin', value: 3 })
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['The box is 10.0.0.7'])
     await t.panelAction(chatId, { name: 'pinned-switch', value: false })
