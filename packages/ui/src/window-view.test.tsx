@@ -273,7 +273,8 @@ describe('a long chat in the view', { timeout: 60_000 }, () => {
     render()
     await layoutChanged()
     expect(chat().window).toBeUndefined()
-    expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX)
+    // It glides the last stretch down once the latest part shows.
+    await vi.waitFor(() => expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX), { timeout: 2500 })
     expect(rows().at(-1)!.textContent).toContain(`answer ${TURNS - 1}`)
     expect(endOf(chat())).toBe(log.length)
   })
