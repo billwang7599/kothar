@@ -214,3 +214,58 @@ test('a button with an icon is drawn as the icon alone, named by its label, and 
   act(() => button.click())
   expect(acted).toEqual([{ name: 'refresh' }])
 })
+
+// Draws the view, keeping every action it sends.
+const showActing = (view: ExtensionView) => {
+  const sent: { name: string; value?: unknown }[] = []
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ExtensionViewer view={view} act={(a) => void sent.push(a)} />
+      </Tooltip.Provider>,
+    ),
+  )
+  return sent
+}
+
+test('a button with switch is the standard switch: pressed is on, and a click sends its action without folding the section', () => {
+  const sent = showActing({
+    type: 'section',
+    title: 'Learned',
+    fold: 'fold',
+    open: true,
+    buttons: [{ type: 'button', label: 'Learned on', switch: true, pressed: true, hint: 'Send Learned to sessions', action: { name: 'on', value: false } }],
+    children: [{ type: 'text', text: 'A rule' }],
+  })
+  const toggle = host.querySelector('[data-section-buttons] button[role="switch"]') as HTMLButtonElement
+  expect(toggle.getAttribute('aria-label')).toBe('Learned on')
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  act(() => toggle.click())
+  expect(sent).toEqual([{ name: 'on', value: false }])
+  // Only the switch toggles: the header didn't fold, and no fold action went.
+  expect(host.querySelector('[data-section-title]')!.closest('button')!.getAttribute('aria-expanded')).toBe('true')
+})
+
+test('a list row’s switch button sends its own action, never the row’s', () => {
+  const sent = showActing({
+    type: 'list',
+    items: [{ key: 'gh', label: 'GitHub', action: { name: 'open', value: 'gh' }, button: { label: 'GitHub on', switch: true, pressed: false, action: { name: 'flip', value: 'gh' } } }],
+  })
+  const toggle = host.querySelector('[data-row-actions] button[role="switch"]') as HTMLButtonElement
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  act(() => toggle.click())
+  expect(sent).toEqual([{ name: 'flip', value: 'gh' }])
+  act(() => (host.querySelector('button[data-row]') as HTMLButtonElement).click())
+  expect(sent.at(-1)).toEqual({ name: 'open', value: 'gh' })
+})
+
+test('a stack with maxHeight scrolls inside past it, with the up-and-down edge fade; without, it grows', () => {
+  showActing({ type: 'stack', children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'One' }, { type: 'text', text: 'Two' }] }] })
+  const capped = host.querySelector('[data-max-height]') as HTMLElement
+  expect(capped.style.maxHeight).toBe('240px')
+  expect(capped.className).toContain('overflow-y-auto')
+  expect(capped.className).toContain('edge-fade-y')
+  expect(capped.textContent).toBe('OneTwo')
+  showActing({ type: 'stack', children: [{ type: 'text', text: 'One' }] })
+  expect(host.querySelector('[data-max-height]')).toBeNull()
+})

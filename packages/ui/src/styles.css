@@ -540,6 +540,29 @@
     );
   }
 
+  /* The same, up and down: a stack with maxHeight fades at its top and bottom where there's more to see. */
+  .edge-fade-y {
+    --fade-size: 24px;
+  }
+
+  .edge-fade-y[data-fade-start] {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-size));
+  }
+
+  .edge-fade-y[data-fade-end] {
+    mask-image: linear-gradient(to top, transparent, #000 var(--fade-size));
+  }
+
+  .edge-fade-y[data-fade-start][data-fade-end] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--fade-size),
+      #000 calc(100% - var(--fade-size)),
+      transparent
+    );
+  }
+
   .markdown pre code {
     font: inherit;
     background: none;
