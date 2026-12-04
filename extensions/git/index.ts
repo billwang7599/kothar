@@ -212,27 +212,14 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
   return [...checkouts, ...waiting, ...workers.map(({ worker: _, ...target }) => target)]
 }
 
-// Fits a 280 px tab's title line whole, beside the fold's chevron.
-const SHORT_NAME_MAX = 24
-
 // The name a subagent's task gave it ("bill wang. You are MEMSPLIT2. Never…" → MEMSPLIT2), if it gave one.
 const givenName = (name: string) => name.match(/\bYou are ([\p{L}\p{N}_-]+)/u)?.[1]
 
-// A subagent's name short enough for a narrow title: the name its task gave it, else its first words, cut at a word.
-export function shortName(name: string) {
-  const given = givenName(name)
-  if (given) return given
-  const words = name.replace(/\s+/g, ' ').trim()
-  if (words.length <= SHORT_NAME_MAX) return words
-  const cut = words.slice(0, SHORT_NAME_MAX)
-  const space = cut.lastIndexOf(' ')
-  return `${(space > 8 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, '')}…`
-}
-
-// A subagent's block title in the tab, short enough never to be cut: "MEMSPLIT2’s changes", or its first words.
+// A subagent's card title in the tab: "MEMSPLIT2’s changes" when its task gave it a name, else its whole name (the
+// core keeps those to a line or so). Never cut: a long one wraps onto a second line.
 export function subagentTitle(name: string) {
   const given = givenName(name)
-  return given ? `${given}’s changes` : shortName(name)
+  return given ? `${given}’s changes` : name.replace(/\s+/g, ' ').trim()
 }
 
 async function defaultBranch(run: Run, cwd: string) {
@@ -580,6 +567,10 @@ export function statusLine(state: RepoState): string {
 
 const PR_WORDS: Record<string, string> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed', DRAFT: 'draft' }
 
+// The pull request worth a line: an open one, or one just merged (its checkout goes at the next cleanup). A closed one
+// isn't: gh still finds the branch's last PR after it's closed, and a line pointing at a dead PR only misleads.
+export const shownPr = (pr: PrStatus | undefined) => (pr && pr.state !== 'CLOSED' ? pr : undefined)
+
 // The pull request, in words: "Pull request #763 · open · checks passing".
 export function prText(pr: PrStatus) {
   const state = PR_WORDS[pr.state] ?? pr.state.toLowerCase()
@@ -613,9 +604,10 @@ const titleOf = (target: Target) => {
 // The status line, with the git details on hover, and the pull request under it.
 const statusViews = (state: RepoState): ExtensionView[] => {
   const where = whereText(state)
+  const pr = shownPr(state.pr)
   return [
     { type: 'text', text: statusLine(state), tone: 'muted', small: true, ...(where && { hint: where }) },
-    ...(state.pr ? [{ type: 'link' as const, text: prText(state.pr), url: state.pr.url }] : []),
+    ...(pr ? [{ type: 'link' as const, text: prText(pr), url: pr.url }] : []),
   ]
 }
 
@@ -680,6 +672,7 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
   const badges = marksOf(comments.length, problems, !!checks.progress, target.stands)
   const opens = target.stands === 'review' ? 'Click to review its files and diffs. Merge, Squash, Keep or Discard are under its report in the chat' : 'Click to open its files, their diffs and your comments'
   const about = [hint, whereText(state), ...badges.flatMap((b) => (b.hint ? [`${b.text}: ${b.hint}`] : [])), opens]
+  const pr = shownPr(state.pr)
   return {
     type: 'section',
     title,
@@ -689,7 +682,7 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
     popup: REVIEW,
     children: [
       { type: 'text', text: statusLine(state), tone: 'muted', small: true },
-      ...(state.pr ? [{ type: 'text' as const, text: prText(state.pr), tone: 'muted' as const, small: true }] : []),
+      ...(pr ? [{ type: 'text' as const, text: prText(pr), tone: 'muted' as const, small: true }] : []),
     ],
   }
 }

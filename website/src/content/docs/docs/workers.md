@@ -63,11 +63,12 @@ The lead can do the same with its `review_worker` tool, but Merge, Squash and Di
 card. A subagent that changed nothing leaves no branch behind.
 
 The **Changes** tab (from the Git extension) shows the space's checkout and then each subagent's, each as a card of
-its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its first
-few words. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**,
+its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its whole
+name; a long name wraps onto a second line rather than being cut. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**,
 **Keep** or **Discard** under its report; **still working** and **kept for later** say the rest. Under the title, one
 line says what changed and where it stands, only when that matters: "5 files changed · +63 −15 · not pushed". Its pull
-request, if it has one, is the next line: "Pull request #763 · open · checks passing". Comments you haven't sent and
+request is the next line while it's open or just merged: "Pull request #763 · open · checks passing". A closed pull
+request isn't shown. Comments you haven't sent and
 problems the checks found are counted beside the title. A clean checkout says **No changes**. A folder that is no
 longer a git repo, such as a subagent's checkout whose worktree was pruned, isn't listed. Hover a card for what the
 lines leave out: a subagent's whole name, the folder, and the git details, such as the branch, what the changes are

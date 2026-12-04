@@ -1089,8 +1089,9 @@ export type ExtensionView =
   | { type: 'markdown'; text: string }
   // A card with a title that folds; open says how it starts.
   | { type: 'card'; title: string; badges?: ExtensionListItem['badges']; open?: boolean; children: ExtensionView[] }
-  // A flat part of a narrow panel, with no border of its own: a header row (its title, cut short with the whole on
-  // hover, and buttons at its end), the badges under it, then the children, with a thin line above the next section.
+  // A flat part of a narrow panel, with no border of its own: a header row (its title, which wraps onto more lines
+  // rather than being cut, and buttons at its end), the badges beside or under it, then the children, with a thin line
+  // above the next section.
   // It folds as a card does; open says how it starts. Uses the panel's full width, where cards each take a border and
   // padding.
   // action: the whole section is one button instead, a summary card the user clicks anywhere (or focuses and presses
