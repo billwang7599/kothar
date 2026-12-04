@@ -82,7 +82,7 @@ test('a section is a flat header that folds, wraps its title, cuts long badges, 
   const title = section.querySelector('button[aria-expanded] [data-section-title]')!
   expect(title.textContent).toBe('kothar · worker Remove the hard size limit on attachments (to review)')
   expect(title.className).not.toContain('truncate')
-  expect(title.className).toContain('[overflow-wrap:anywhere]')
+  expect(title.className).toContain('wrap-break-word')
   expect(section.querySelector('[data-hint-cut]')).toBeNull()
   const badge = [...section.querySelectorAll('[data-badges] span')].find((s) => s.textContent === branch)!
   expect(badge.className).toContain('truncate')
@@ -141,7 +141,7 @@ test('a section with an action is one card: clicked anywhere or with the keyboar
   const title = card.querySelector('[data-section-title]')!
   expect(title.textContent).toBe(name)
   expect(title.className).not.toContain('truncate')
-  expect(title.className).toContain('[overflow-wrap:anywhere]')
+  expect(title.className).toContain('wrap-break-word')
   // The card's hint is on the card: its children's are dropped.
   expect(card.hasAttribute('data-hint')).toBe(true)
   expect(section.querySelectorAll('[data-hint]')).toHaveLength(1)
