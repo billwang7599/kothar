@@ -229,8 +229,8 @@ export type ChatEntry = { at: string } & (
   | (Extract<EngineEvent, { type: 'tool.completed' }> & { frame?: ToolFrameRef })
   | Exclude<
       EngineEvent,
-      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log.
-      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' | 'tool.completed' }
+      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log; an account's limits in its usage.json.
+      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'usage.updated' | 'permission.requested' | 'tool.completed' }
     >
 )
 
