@@ -1,14 +1,36 @@
 // What every Settings page is built from: a row (label left, control right), a titled section, the collapsed Advanced
 // part each page keeps its rarely needed settings in, and plain text with its links made clickable.
 import { useState, type ReactNode } from 'react'
-import { Chevron, GROUP } from '../controls.tsx'
+import { Info } from 'lucide-react'
+import { Chevron, GROUP, Hint } from '../controls.tsx'
+
+/** Hints stay one short line; anything longer goes under ⓘ (`more`). The guard test holds every page to this. */
+export const HINT_MAX = 100
+
+/** The rest of an explanation, on hover or focus of a small ⓘ after the one-line hint. */
+export function More({ text }: { text: ReactNode }) {
+  return (
+    <Hint text={text}>
+      <button
+        type="button"
+        aria-label="More about this"
+        className="ml-4 inline-flex size-16 translate-y-[3px] cursor-help items-center justify-center rounded-full align-baseline text-faint hover:text-text focus-visible:outline-offset-1"
+        data-row-more
+      >
+        <Info aria-hidden size={13} strokeWidth={1.75} />
+      </button>
+    </Hint>
+  )
+}
 
 type RowProps = {
   /** The anchor search and kothar:settings links jump to. */
   id?: string
   name: ReactNode
-  /** The explanation, a muted line under the name (after the description). */
+  /** The explanation: one short muted line under the name (after the description). */
   hint?: ReactNode
+  /** The rest of the explanation, behind a small ⓘ after the hint. */
+  more?: ReactNode
   /** One muted line under the name: a value or status, not an explanation. */
   description?: ReactNode
   children?: ReactNode
@@ -17,13 +39,18 @@ type RowProps = {
 
 // Only a row's switch turns its setting on or off: a click on its name or description does nothing, so reading or
 // selecting a row's text never changes it.
-export function SettingRow({ id, name, hint, description, children, below }: RowProps) {
+export function SettingRow({ id, name, hint, more, description, children, below }: RowProps) {
   return (
     <div id={id} className="flex scroll-mt-12 flex-wrap items-center gap-x-16 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t">
       <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-break-word" data-row-name>
         {name}
-        {description && <div className="text-sm text-muted">{description}</div>}
-        {hint && <div className="text-sm text-muted" data-row-hint>{hint}</div>}
+        {description && <div className="text-sm text-muted" data-row-description>{description}</div>}
+        {(hint || more) && (
+          <div className="text-sm text-muted">
+            {hint && <span data-row-hint>{hint}</span>}
+            {more && <More text={more} />}
+          </div>
+        )}
       </div>
       {children && (
         <div data-row-controls className="flex max-w-full min-w-0 flex-wrap items-center justify-end gap-6">
@@ -115,7 +142,10 @@ export function NavRow({ id, openId, name, meta, summary, status, open, children
 type SectionProps = {
   id?: string
   title: ReactNode
+  /** One short line under the title. */
   hint?: ReactNode
+  /** The rest of the explanation, behind a small ⓘ after the hint. */
+  more?: ReactNode
   /** Controls at the right of the title, such as Reset to defaults. */
   action?: ReactNode
   /** Children drawn as they are, not in a card (lists and editors with their own layout). */
@@ -124,7 +154,7 @@ type SectionProps = {
 }
 
 /** A titled part of a page; its rows sit in one card. */
-export function Section({ id, title, hint, action, plain, children }: SectionProps) {
+export function Section({ id, title, hint, more, action, plain, children }: SectionProps) {
   return (
     <section id={id} aria-label={!plain && typeof title === 'string' ? title : undefined} className="flex scroll-mt-12 flex-col rounded pt-24 transition-colors first:pt-0">
       <div className="flex min-h-26 flex-wrap items-center gap-8 pb-8">
@@ -132,7 +162,12 @@ export function Section({ id, title, hint, action, plain, children }: SectionPro
         <h3 className="min-w-0 flex-1 label-k text-muted">{title}</h3>
         {action}
       </div>
-      {hint && <p className="-mt-2 pb-10 text-sm text-muted" data-section-hint>{hint}</p>}
+      {(hint || more) && (
+        <p className="-mt-2 pb-10 text-sm text-muted">
+          {hint && <span data-section-hint>{hint}</span>}
+          {more && <More text={more} />}
+        </p>
+      )}
       {plain ? children : <div className={GROUP}>{children}</div>}
     </section>
   )

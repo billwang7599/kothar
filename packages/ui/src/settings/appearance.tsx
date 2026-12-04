@@ -86,7 +86,8 @@ function FontRows() {
       <SettingRow
         id={settingAnchor('font')}
         name="Font"
-        hint="For the whole app: a bundled font, or any font installed on this computer. Code keeps its monospace font"
+        hint="For the whole app: a bundled font, or any font on this computer"
+        more="Code keeps its monospace font."
       >
         {typing === 'font' && (
           <CustomBox
@@ -139,7 +140,8 @@ function FontRows() {
       <SettingRow
         id={settingAnchor('font-weight')}
         name="Font weight"
-        hint="How heavy body text is, out of the weights the font has. Bold text and headings stay that much heavier"
+        hint="How heavy body text is, out of the weights the font has"
+        more="Bold text and headings stay that much heavier."
       >
         <Select
           label="Font weight"
@@ -224,9 +226,17 @@ function ChatWidthRow() {
   )
 }
 
-const NAV_ROWS: Record<Side, { name: string; hint: string }> = {
-  left: { name: 'Left sidebar', hint: 'How Artifacts, Research, Notes and other launchers show under Home: named rows with their keys, or a row of icons' },
-  right: { name: 'Right sidebar', hint: 'How the panel tabs (Context, Git, Plan, …) show: named rows, or a row of icons. With one tab, none show' },
+const NAV_ROWS: Record<Side, { name: string; hint: string; more: string }> = {
+  left: {
+    name: 'Left sidebar',
+    hint: 'How the launchers under Home show: named rows, or a row of icons',
+    more: 'Launchers are Artifacts, Research, Notes and the like. Named rows show their keys.',
+  },
+  right: {
+    name: 'Right sidebar',
+    hint: 'How the panel tabs show: named rows, or a row of icons',
+    more: 'Panel tabs are Context, Git, Plan and the like. With one tab, none show.',
+  },
 }
 
 // How each sidebar shows its way around (sidebar-nav.tsx): a list of named rows, or a row of icons.
@@ -236,7 +246,7 @@ function SidebarNavigation() {
   return (
     <Section id={ANCHORS.sidebarNav} title="Sidebar navigation">
       {(['left', 'right'] as const).map((side) => (
-        <SettingRow key={side} id={settingAnchor('sidebar-nav', side)} name={NAV_ROWS[side].name} hint={NAV_ROWS[side].hint}>
+        <SettingRow key={side} id={settingAnchor('sidebar-nav', side)} name={NAV_ROWS[side].name} hint={NAV_ROWS[side].hint} more={NAV_ROWS[side].more}>
           <Select
             label={`${NAV_ROWS[side].name} navigation`}
             value={side === 'left' ? left : right}
@@ -281,7 +291,8 @@ function Icons({ extensions }: { extensions: ExtensionInfo[] }) {
     <Section
       id={ICONS_ANCHOR}
       title="Icons"
-      hint={`Which icons the sidebars’ icon rows show. A hidden one still opens from the command palette${palette ? ` (${palette})` : ''} and its shortcut. Right-click an icon to hide it.`}
+      hint="Which icons the sidebars’ icon rows show. Right-click an icon to hide it."
+      more={`A hidden one still opens from the command palette${palette ? ` (${palette})` : ''} and its shortcut.`}
       action={
         <Button variant="ghost" disabled={allShown} onClick={showAllIcons}>
           Show all
