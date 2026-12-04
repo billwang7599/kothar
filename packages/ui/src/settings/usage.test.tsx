@@ -75,9 +75,9 @@ test('lists only the engines that report limits, the account in use first', () =
   expect(sections).toEqual(['usage-claude-code', 'usage-codex'])
   const claudeCards = [...container.querySelectorAll('#usage-claude-code [data-usage-account]')].map((c) => c.getAttribute('data-usage-account'))
   expect(claudeCards).toEqual(['default', 'home'])
-  expect(card('claude-code', 'default').textContent).toContain('In use')
-  // One account: no need to say which is in use.
-  expect(card('codex', 'default').textContent).not.toContain('In use')
+  expect(card('claude-code', 'default').textContent).toContain('Active')
+  // One account: no need to say which is Active.
+  expect(card('codex', 'default').textContent).not.toContain('Active')
 })
 
 test("Claude Code's windows show how close they are in words, in order, with their reset, and say why there's no bar", () => {

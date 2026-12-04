@@ -76,7 +76,7 @@ function AccountCard({ account, active, showActive, now }: { account: Account; a
     <div className={GROUP} aria-label={`${name} usage`} role="group" data-usage-account={account.id}>
       <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 py-10">
         <span className="min-w-0 font-medium wrap-break-word">{name}</span>
-        {showActive && active && <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">In use</span>}
+        {showActive && active && <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">Active</span>}
         {limits && <span className="ml-auto text-sm text-faint tabular-nums">Updated {agoWords(limits.at, now)}</span>}
       </div>
       {limits ? (
