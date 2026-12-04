@@ -299,7 +299,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     }
   }
 
-  // One artifact: its title and version, the tabs and a ⋯ menu, then the preview, its source or what changed. back: the
+  // One artifact: its title and version, the tabs and its Actions, then the preview, its source or what changed. back: the
   // button before the title, if the view has a list to go back to. beside: offer to open it in the dock beside chat.
   const artifactView = (
     host: ExtensionHost,
@@ -322,10 +322,10 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     const versionHint = (v: ArtifactVersion) =>
       [v.restored !== undefined ? `Restored from v${v.restored}` : v.change, agoPhrase(v.at)].filter(Boolean).join(' · ')
 
-    // The rarer actions, out of sight until asked for.
+    // The rarer actions, in its Actions list (⌘K) until asked for.
     const more: ExtensionView = {
-      type: 'menu',
-      label: `More for ${artifact.title}`,
+      type: 'actions',
+      label: `Actions for ${artifact.title}`,
       items: [
         ...(opensInBrowser(artifact)
           ? [
@@ -408,7 +408,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         : []),
       { type: 'copy', text: content, label: 'Copy' },
       { type: 'download', text: content, filename: `${artifact.slug}-v${shown.n}.${ext}`, mimeType: MIME[ext] ?? 'text/plain', label: 'Download' },
-      // Rename, Delete and the rest, last in the one row of actions rather than on a row of their own.
+      // Rename, Delete and the rest, behind Actions, last in the one row of actions rather than on a row of their own.
       more,
     ]
 
@@ -547,8 +547,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
   const fileView = (host: ExtensionHost, file: FileArtifact, { back, beside }: { back?: ExtensionView; beside?: boolean }): ExtensionView => {
     const maker = file.chatId ? host.chat(file.chatId)?.name : undefined
     const more: ExtensionView = {
-      type: 'menu',
-      label: `More for ${file.title}`,
+      type: 'actions',
+      label: `Actions for ${file.title}`,
       items: [
         {
           label: 'Remove from Artifacts',

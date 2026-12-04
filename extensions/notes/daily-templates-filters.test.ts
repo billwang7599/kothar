@@ -6,7 +6,7 @@ import { buttonsIn, editorIn, rowsOf, startNotes, viewsIn } from './test-popup.t
 
 const NOON = new Date(2026, 10, 29, 12, 5).getTime()
 const menuLabels = (view: Parameters<typeof viewsIn>[0]) =>
-  viewsIn(view).flatMap((v) => (v.type === 'menu' && v.label === 'More note actions' ? v.items.map((i) => ('label' in i ? i.label : '—')) : []))
+  viewsIn(view).flatMap((v) => (v.type === 'actions' && v.label === 'Note actions' ? v.items.map((i) => ('label' in i ? i.label : '—')) : []))
 
 it('reads tag: and path: filters, and a lone #tag, out of a search', () => {
   expect(parseQuery('refund tag:Checkout path:Daily/ #ops')).toEqual({ text: 'refund', tags: ['checkout', 'ops'], paths: ['daily/'] })
