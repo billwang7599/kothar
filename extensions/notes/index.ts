@@ -850,6 +850,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
   return {
     id: 'notes',
     name: 'Notes',
+    summary: 'Your own notes, in a popup over the chat',
     docs: 'https://kothar.sh/docs/extensions/notes/',
     description:
       'Your notes, as in Obsidian or Apple Notes: Markdown files, global or per space, in a popup over the chat (⌘⇧N) ' +

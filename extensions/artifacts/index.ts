@@ -863,6 +863,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
   return {
     id: 'artifacts',
     name: 'Artifacts',
+    summary: 'Pages, apps and files agents make for you',
     docs: 'https://kothar.sh/docs/extensions/artifacts/',
     description:
       'What agents make for you to look at, use or keep: pages and small apps, React components, SVGs, diagrams, ' +

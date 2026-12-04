@@ -95,6 +95,7 @@ export function createSecondOpinion(): Extension {
   return {
     id: 'second-opinion',
     name: 'Second opinion',
+    summary: 'A second AI checks the work',
     docs: 'https://kothar.sh/docs/extensions/#second-opinion',
     description:
       'A reviewer on a different engine checks a finished change or answer and reports back, like any subagent. Ask the ' +

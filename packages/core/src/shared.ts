@@ -694,6 +694,8 @@ export type ExtensionInfo = {
   id: string
   name: string
   description: string
+  // Its one short line for its row in Settings → Extensions (Extension.summary); left out when it sets none.
+  summary?: string
   // Its docs page (Extension.docs), an http(s) address; left out when it sets none or something else.
   docs?: string
   enabled: boolean
