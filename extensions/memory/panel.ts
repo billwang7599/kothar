@@ -55,6 +55,8 @@ export type PanelDeps = {
 
 // The tab's two groups: what every session gets, and the log the agent can zoom into.
 export const GROUP_EVERY = { text: 'In every message', hint: 'What every session of this chat gets in full: the rules and pins, and the latest messages.' }
+// The row under Learned saying how many of the latest messages go in full; it belongs to the chat's history.
+export const RECENT_LABEL = 'Latest messages'
 export const GROUP_HISTORY = { text: 'In the full history', hint: 'The whole log, and how each part reaches the next session. Agents zoom into it when they need more.' }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
@@ -224,16 +226,27 @@ export function createMemoryPanels(deps: PanelDeps) {
     }
   }
 
-  // How much of the log every message carries: the latest in full, and the older ones as summaries or one line each.
+  // How much of the log every message carries, as a row of its own so it doesn't read as part of Learned above it:
+  // "Latest messages · 41 in full", with the older ones (summaries or one line each) in its tooltip.
   const recentLine = (map: MemoryMap): ExtensionView | undefined => {
     if (!map.messages) return undefined
     const totals = totalsOf(map)
     const full = totals.find((t) => t.kind === 'full')?.count ?? 0
     const shorter = totals.filter((t) => t.kind !== 'full' && t.kind !== 'left out').reduce((sum, t) => sum + t.count, 0)
-    const text = map.whole
-      ? `All ${plural(map.messages, 'message')} in full`
-      : `Latest ${plural(full, 'message')} in full${shorter ? `, ${plural(shorter, 'older one')} as summaries or one line each` : ''}`
-    return { type: 'text', small: true, tone: 'muted', text }
+    const count = map.whole ? `All ${map.messages.toLocaleString('en-US')} in full` : `${full.toLocaleString('en-US')} in full`
+    const hint = map.whole
+      ? `Every message of this chat goes to the next session word for word: all ${plural(map.messages, 'message')} fit.`
+      : `${full === 1 ? 'The latest message' : `The latest ${plural(full, 'message')}`} of this chat ${full === 1 ? 'goes' : 'go'} to the ` +
+        'next session word for word' +
+        (shorter ? `; ${shorter === 1 ? 'the older one goes' : `the ${plural(shorter, 'older one')} go`} as summaries or one line each.` : '.')
+    return {
+      type: 'row',
+      justify: 'between',
+      children: [
+        { type: 'text', text: RECENT_LABEL, hint },
+        { type: 'text', small: true, tone: 'muted', text: count, hint },
+      ],
+    }
   }
 
   const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
