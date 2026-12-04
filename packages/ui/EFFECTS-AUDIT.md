@@ -1,7 +1,7 @@
 # Effects audit
 
 Every `useEffect` and `useLayoutEffect` in `packages/ui/src` when the "avoid effects" rule landed (DESIGN.md, Effects),
-with a verdict for each. Read-only: no effect is changed here. Line numbers are as of `ux/no-effect-lint`.
+with a verdict for each. Read-only: no effect is changed here. Line numbers are as of `ux/no-effect-lint` (on #779).
 
 | Verdict | Count | Meaning |
 |---|---|---|
@@ -33,7 +33,7 @@ Hot paths first: what runs on every streamed token, every scroll frame or every 
    on every render, which is every keystroke; another runs on every text change to restore a caret that's set only
    by quoting. Assign `quoteRef` once, and set value and caret in the quote handler with `flushSync`. 2 effects.
 5. **Latest-value refs** (18 effects: `chat.tsx:371`, `chat/tool-frame.tsx:85`, `html-frame.tsx:191`,
-   `markdown-editor.tsx:757 766 781 803 822`, `panel-tabs.tsx:141`, `extension-view.tsx:810`, `main.tsx:119 274 354
+   `markdown-editor.tsx:757 766 781 803 822`, `panel-tabs.tsx:141`, `extension-view.tsx:819`, `main.tsx:119 274 354
    410`, `shortcuts.ts:351`, `settings/profiles.tsx:197`, `ssh-hosts.tsx:41`, `extension-dock.test.tsx:181`). Each is a
    layout effect or effect with no deps that copies a value into a ref after every render. Assign the ref during
    render, as `context-panel.tsx` and `controls.tsx` already do (with the `react/refs` disable), or `useEffectEvent`
@@ -54,13 +54,13 @@ After those:
    chat being picked or a core message arriving. Doing the work where the pick or message is handled saves a render
    and makes the order obvious.
 8. **Handlers for timers, debounces and focus** (`chat/reply-actions.tsx:100 105`, `chat/worker-review.tsx:44`,
-   `context-panel.tsx:365`, `extension-view.tsx:813`, `search.tsx:136`, plus the 9 "focus or scroll in the key
+   `context-panel.tsx:365`, `extension-view.tsx:822`, `search.tsx:136`, plus the 9 "focus or scroll in the key
    handler" rows). Start the timer, debounce or focus in the handler that causes it.
 9. **Ref callbacks for observers** (`chat.tsx:151`, `extension-dock.tsx:47`, `html-frame.tsx:307`, `chat/quote.tsx:193`,
-   `extension-view.tsx:936`, `panel-tabs.tsx:144`, `extension-popups.tsx:147`, `import-projects.tsx:344`,
+   `extension-view.tsx:945`, `panel-tabs.tsx:144`, `extension-popups.tsx:147`, `import-projects.tsx:344`,
    `settings/extension-tabs.tsx:32`, `settings/profiles.tsx:200`, `chat/composer.tsx:128`).
 10. **Small ones**: `useDeferredValue` for the diff's late colours (`diff-view.tsx:498`), CSS `animation-delay` for
-    Loading (`extension-view.tsx:1372`), `onTransitionEnd` for the dock (`extension-dock.tsx:80`), localStorage saves in
+    Loading (`extension-view.tsx:1381`), `onTransitionEnd` for the dock (`extension-dock.tsx:80`), localStorage saves in
     their toggles (`main.tsx:227 229`), shared clocks (`inbox.ts:143`, `controls.tsx:784`).
 
 Worth a look while there, though its verdict is Keep: `chat/question.tsx:90` adds and removes a window key listener on
@@ -260,12 +260,12 @@ every render (no deps). Give it deps and read the rest from a ref.
 |---|---|---|---|
 | 241 | Keep a followed log at its end | Keep | DOM scroll before paint |
 | 245 | Scroll a log to its go-to line | Keep | DOM scroll |
-| 713 | Give focus back when a form closes | Keep | focus restore on unmount |
-| 810 | Keep `latest` (act) current, every render | Remove | assign during render |
-| 813 | Debounce a search view's action | Remove | debounce in `onChange` |
-| 936 | `useKeptScroll`: restore and save a view's scroll | Replace | ref callback on the scroller |
-| 1055 | Clear a timer on unmount | Keep | unmount cleanup |
-| 1372 | Show "Loading" only after a delay | Remove | CSS `animation-delay`, no state |
+| 722 | Give focus back when a form closes | Keep | focus restore on unmount |
+| 819 | Keep `latest` (act) current, every render | Remove | assign during render |
+| 822 | Debounce a search view's action | Remove | debounce in `onChange` |
+| 945 | `useKeptScroll`: restore and save a view's scroll | Replace | ref callback on the scroller |
+| 1064 | Clear a timer on unmount | Keep | unmount cleanup |
+| 1381 | Show "Loading" only after a delay | Remove | CSS `animation-delay`, no state |
 
 ### file-links.tsx (1: 1 replace)
 
