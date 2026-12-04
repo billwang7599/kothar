@@ -532,6 +532,13 @@
     z-index: 1;
   }
 
+  /* While text in the block is selected (or being dragged over), its corner buttons fade out and let clicks through,
+    so they never cover what's being selected. Keyboard focus still shows the one focused. */
+  .markdown .code-block[data-selecting] > button:not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+
   .markdown pre {
     white-space: pre;
     word-break: normal;
