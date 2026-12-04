@@ -179,10 +179,10 @@ describe('the Git tab', () => {
       expect.objectContaining({ label: 'Run checks', variant: 'ghost', action: { name: 'checks' } }),
       expect.objectContaining({ label: 'Refresh', icon: 'refresh' }),
     ])
-    // The branch is no chip: it's in the status line's hint, in words.
+    // The branch is no chip, and the card has no hover text: the branch and the rest are in the pop-out it opens.
     const [section] = sectionsIn(view)
     expect(section!.badges).toBeUndefined()
-    expect(section!.hint).toContain('On branch main, in the folder itself')
+    expect(section!.hint).toBeUndefined()
   })
 
   it("lists a checkout's committed and uncommitted changes, opens a file's diff, and notes the turn", async () => {
@@ -208,7 +208,7 @@ describe('the Git tab', () => {
     expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1'])
     expect(checkoutsIn(view)).toEqual([])
     const [section] = sectionsIn(view)
-    expect(section!.hint).toContain(`On branch ${branch}\nChanges count from where it left main`)
+    expect(section!.hint).toBeUndefined()
     const row = reviewIn(section!)
     expect(row).toMatchObject({ popup: REVIEW, action: { name: 'popout', value: { path: t.chat(id).worktrees![dir]!.path } } })
     // No buttons in the card: the card is the button. Run checks is quiet, on the tab's title line; nothing at its foot.
@@ -504,8 +504,9 @@ describe("subagents' own checkouts", () => {
     // A subagent's block says first whether it waits for you.
     const review = checkoutSection({ target: targetsOf(host, 's1')[2]!, branch: 'b', committed: [{ path: 'x.ts', added: 1, removed: 0 }], uncommitted: [] })
     expect(review.badges?.[0]).toMatchObject({ text: 'waiting for your review', tone: 'accent' })
-    expect(review).toMatchObject({ action: { name: 'popout' }, popup: REVIEW, hint: expect.stringContaining('Merge, Squash, Keep or Discard') })
-    expect(review.hint).toContain('Subagent B')
+    expect(review).toMatchObject({ action: { name: 'popout' }, popup: REVIEW })
+    // No hover paragraph over the card: its title and mark say it, and the pop-out has the rest.
+    expect(review.hint).toBeUndefined()
     expect(viewsIn(review).some((v) => v.type === 'button' || v.type === 'link' || v.type === 'list')).toBe(false)
   })
 
@@ -930,6 +931,6 @@ describe('one list of files', () => {
     expect(checkoutsIn(section)).toEqual([])
     expect(textOf(section)).toEqual(['r', '7 files changed · +7 −0'])
     expect(section).toMatchObject({ action: { name: 'popout', value: { path: '/r' } }, popup: REVIEW })
-    expect(section.hint).toContain('Click to open its files')
+    expect(section.hint).toBeUndefined()
   })
 })
