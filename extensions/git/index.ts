@@ -25,7 +25,7 @@ import {
   type Problem,
   type ToolOutcome,
 } from './checks.ts'
-import { cleanupCheckout, cleanupStrayWorktrees } from './cleanup.ts'
+import { cleanupCheckout, cleanupStrayWorktrees, cleanupSubagentCopies } from './cleanup.ts'
 import { repoFileOf, unchangedFileView, type LinkedFile } from './file-links.ts'
 import { annotationsOf, checksView, elsewhereView, fileProblemsView, problemComment, splitProblems, toneOf, type RepoChecks } from './problems.ts'
 import { parseNumstat, type FileChange } from './numstat.ts'
@@ -1121,6 +1121,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         forget(host, space.id)
         host.refresh(space.id)
       }
+      // Subagents' copies whose branch was merged outside Kothar (on GitHub, say): done, clean, and merged.
+      for (const copy of await cleanupSubagentCopies(host.run, space, idle).catch(() => [])) {
+        const kept = copy.branchKept ? `; its branch ${copy.branch} stays, since git wouldn’t delete it` : ''
+        if (host.chat(space.id)) host.note(space.id, `Removed a subagent’s copy of ${copy.branch}: ${copy.reason}${kept}`, { panel: PANEL })
+        forgetPath(copy.path)
+        forgetRare(copy.path)
+        host.refresh(space.id)
+      }
       // Other worktrees in the work folder, one repo at a time across spaces, since they share its worktree list.
       await Promise.all(
         [...new Set(space.checkouts.map((c) => c.folder))].map((folder) => {
@@ -1582,7 +1590,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           'turn, a checkout goes once its branch’s pull request is merged, or the branch is merged into the default ' +
           'branch and deleted on the remote. Never your own checkout or one in use by a running chat. The next message ' +
           'makes a fresh checkout. Other copies an agent made in the space’s work folder go too, once their branch ' +
-          'is merged and deleted on the remote.',
+          'is merged and deleted on the remote, and so does a finished subagent’s own copy once its pull request is merged.',
         type: 'boolean',
         default: true,
       },
