@@ -158,7 +158,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
       | undefined
     return ui?.messageActions?.find((a) => a.extension === 'memory' && a.id === 'pin')?.marked ?? []
   }
-  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, view, learnedRow, entryOf, pinMessage, marked }
+  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, drawn, view, learnedRow, entryOf, pinMessage, marked }
 }
 
 // The extractor's reply: the current lines kept as they are, plus these, minus these numbers.
@@ -626,7 +626,7 @@ describe('the Pinned section (Context) and Learned (Memory tab)', () => {
     expect(items.map((i) => i.button?.label)).toEqual(['Unpin', 'Unpin'])
     expect(items.every((i) => /^≈\d+$/.test(i.detail ?? ''))).toBe(true)
     // The header: how many, and what they add to every message.
-    expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+ tokens per message$/)])
+    expect(badges!.map((b) => b.text)).toEqual(["2", expect.stringMatching(/^≈\d+$/)])
     // Unpin from its row: the line goes, and the agent's stay.
     await t.panelAction(chatId, { name: 'pinned-unpin', value: 3 })
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['Ship it today', 'Always stack PRs', 'Use tabs'])
@@ -643,8 +643,10 @@ describe('the Pinned section (Context) and Learned (Memory tab)', () => {
     expect(title).toBe('Learned')
     expect(children.map((c) => c.type)).toEqual(['list'])
     expect(children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs', 'Use tabs'])
-    expect(children[0]!.items!.map((i) => i.detail)).toEqual(['≈7', '≈5'])
-    expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+ tokens per message$/)])
+    // Its ≈tokens and the message it came from, on one line under it.
+    expect(children[0]!.items!.map((i) => i.detail)).toEqual(['≈7 · #1', '≈5 · #2'])
+    expect(children[0]!.items!.every((i) => !i.button)).toBe(true)
+    expect(badges!.map((b) => b.text)).toEqual(["2", expect.stringMatching(/^≈\d+$/)])
   })
 
   it('says so when either is empty, and Off on both while Pinned is off', async () => {
@@ -665,7 +667,8 @@ describe('the Pinned section (Context) and Learned (Memory tab)', () => {
     const picked = await t.view(chatId, 'learned')
     expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
     expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
-    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to…'])
+    // Its message opens from here, by its number.
+    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to…', '#1'])
     const menu = picked.children[1]!.children![2] as unknown as { items: { label: string }[] }
     expect(menu.items.map((i) => i.label)).toEqual(['Move to About you', 'Move to this space'])
     expect(picked.children[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
@@ -698,6 +701,23 @@ describe('the Pinned section (Context) and Learned (Memory tab)', () => {
     await t.panelAction(chatId, row.action!)
     const shown = t.messages.find((m) => m.type === 'extension.panel.show' && m.chatId === chatId)
     expect(shown).toMatchObject({ extension: 'memory', panel: 'memory', placement: 'tab' })
+  })
+
+  it('the Memory tab has In every message (Learned, a Pinned line opening Context) and In the full history', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    const tab = (await t.drawn(chatId, 'memory')) as unknown as { children: { type: string; text?: string; title?: string; label?: string; items?: { label: string; detail?: string; action?: { name: string } }[] }[] }
+    const headings = tab.children.filter((c) => c.type === 'heading').map((c) => c.text)
+    expect(headings).toEqual(['In every message', 'In the full history'])
+    const every = tab.children.slice(1, tab.children.findIndex((c) => c.type === 'divider'))
+    expect(every.map((c) => c.title ?? c.label)).toEqual(['Learned', 'Pinned'])
+    const pinned = every[1]!.items![0]!
+    expect(pinned.label).toBe('Pinned →')
+    expect(pinned.detail).toMatch(/^1 · ≈\d+$/)
+    await t.panelAction(chatId, pinned.action!, 'memory')
+    const shown = t.messages.find((m) => m.type === 'extension.panel.show' && m.chatId === chatId)
+    expect(shown).toMatchObject({ extension: 'memory', panel: 'pinned', placement: 'context' })
   })
 
   it('the Learned row says None yet with nothing learned, and Off while Pinned is off', async () => {

@@ -406,6 +406,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     storage: (context, chat) => pinnedStorage(remember(context), chat.id),
     changed: (chatId) => host && afterChange(host, chatId),
     showLearned: (context, chat) => remember(context).showPanel(chat.id, TAB_ID),
+    showPinned: (context, chat) => remember(context).showPanel(chat.id, PINNED_PANEL_ID),
   })
 
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
@@ -414,6 +415,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
     tree: (context, chatId) => treeOf(remember(context), chatId),
     learned: (chat, context) => pinnedSection.renderLearned(chat, context),
+    pinned: (chat, context) => pinnedSection.pinnedRow(chat, context),
     learnedAction: (action, chat, context) => pinnedSection.onAction(action, chat, context),
     rolling(context, chatId, messages) {
       const host = remember(context)

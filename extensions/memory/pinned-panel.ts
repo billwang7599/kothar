@@ -27,9 +27,13 @@ export type PinnedPanelDeps = {
   // The chat's storage, with lists from before Pinned moved in.
   storage(context: ExtensionContext, chat: ChatDetail): ReturnType<ExtensionContext['host']['chatStorage']>
   changed(chatId: string): void
-  // Shows the Memory tab, where Learned is (host.showPanel).
+  // Shows the Memory tab, where Learned is, or the Context tab, where Pinned is (host.showPanel).
   showLearned(context: ExtensionContext, chat: ChatDetail): void
+  showPinned(context: ExtensionContext, chat: ChatDetail): void
 }
+
+// The Memory tab's row for Pinned: what it adds, and where it is.
+export const PINNED_ROW_HINT = 'Messages you pinned. Every session of this chat gets them. Open the Context tab to read or unpin one.'
 
 // The Context tab's row for Learned: what it adds, and where it went.
 export const LEARNED_ROW_HINT = 'Rules and facts the agent noted itself. Every session of this chat gets them. Open the Memory tab to forget, edit or move one.'
@@ -61,7 +65,7 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
     return [
       { text: `${lines.length}`, hint: what },
       ...(tokens
-        ? [{ text: `${tokens.label} tokens per message`, tone: 'muted' as const, hint: 'Sent with every message of this chat. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
+        ? [{ text: tokens.label, tone: 'muted' as const, hint: 'Tokens sent with every message of this chat. An estimate: characters ÷ 4, as everywhere in Kothar.' }]
         : []),
     ]
   }
@@ -84,13 +88,28 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         {
           key: 'learned',
           label: 'Learned →',
-          detail: !on ? 'Off' : rules.length ? `${rules.length} · ${ruleTokens ? ruleTokens.label : ''}`.replace(/ · $/, '') : 'None yet',
+          detail: !on ? 'Off' : rules.length ? `${rules.length}${ruleTokens ? ` · ${ruleTokens.label}` : ''}` : 'None yet',
           hint: LEARNED_ROW_HINT,
           action: { name: 'pinned-open-learned' },
         },
       ],
     }
     return { type: 'stack', gap: 'tight', children: [pinnedView(context, on, parent, pins, count), learned] }
+  }
+
+  // The Memory tab's read-only line for Pinned: how many and what they add, opening the Context tab, where it's kept.
+  const pinnedRow = (chat: ChatDetail, context: ExtensionContext): ExtensionListItem => {
+    const count = counter(context)
+    const on = deps.isOn(context, chat)
+    const pins = readLines(deps.storage(context, chat)).filter((line) => isUserPin(line) && line.from[0] !== undefined)
+    const tokens = pins.length ? count(pinnedText(pins)) : undefined
+    return {
+      key: 'pinned',
+      label: 'Pinned →',
+      detail: !on ? 'Off' : pins.length ? `${pins.length}${tokens ? ` · ${tokens.label}` : ''}` : 'None yet',
+      hint: PINNED_ROW_HINT,
+      action: { name: 'pinned-open-context' },
+    }
   }
 
   const pinnedView = (
@@ -149,22 +168,23 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
     const pickedLine = state.picked !== undefined ? lines[state.picked] : undefined
     if (state.picked !== undefined && (!pickedLine || isUserPin(pickedLine))) Object.assign(state, { picked: undefined, editing: false })
     const rules = lines.map((line, i) => ({ line, i })).filter(({ line }) => !isUserPin(line))
+    // One meta line under the text: its ≈tokens and the message it came from. That message opens from the picked
+    // row's controls, so the row is one target.
     const ruleItem = ({ line, i }: { line: PinnedLine; i: number }): ExtensionListItem => {
       const source = line.from.at(-1)
+      const meta = [count(lineText(line))?.label, source !== undefined ? `#${source}` : undefined].filter(Boolean).join(' · ')
       return {
         key: `l${i}`,
         label: line.text,
         wrap: true,
-        ...(count(lineText(line)) && { detail: count(lineText(line))!.label }),
+        ...(meta && { detail: meta }),
         selected: state.picked === i,
         action: { name: 'pinned-pick', value: state.picked === i ? null : i },
         hint: state.picked === i ? 'Fold it away' : 'Forget, edit, or move it',
-        ...(source !== undefined && {
-          button: { label: `#${source}`, action: { name: 'pinned-go', value: source }, hint: 'Go to the message it came from' },
-        }),
       }
     }
     const picked = state.picked !== undefined ? lines[state.picked] : undefined
+    const pickedSource = picked?.from.at(-1)
     const over = pinnedChars(agentLines(lines)) > PINNED_MAX_CHARS
     const at = rules.findIndex(({ i }) => i === state.picked)
     const before = at < 0 ? rules : rules.slice(0, at + 1)
@@ -206,6 +226,9 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
                     },
                   ],
                 },
+                ...(pickedSource !== undefined
+                  ? [{ type: 'button' as const, label: `#${pickedSource}`, variant: 'ghost' as const, action: { name: 'pinned-go', value: pickedSource }, hint: 'Go to the message it came from' }]
+                  : []),
               ],
             },
           ]
@@ -264,6 +287,9 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
       case 'pinned-open-learned':
         deps.showLearned(context, chat)
         break
+      case 'pinned-open-context':
+        deps.showPinned(context, chat)
+        break
       case 'pinned-switch':
         deps.setOn(context, chat, action.value === true)
         break
@@ -301,5 +327,5 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
     return true
   }
 
-  return { renderPinned, renderLearned, onAction, forget: (chatId: string) => states.delete(chatId) }
+  return { renderPinned, renderLearned, pinnedRow, onAction, forget: (chatId: string) => states.delete(chatId) }
 }
