@@ -13,6 +13,7 @@ import { rememberExtensionTab } from './extension-tabs.tsx'
 import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
+import { DIALOG_PAD } from './pad.ts'
 
 /**
  * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
@@ -134,7 +135,7 @@ function ExtensionSetupDialog({ open, extension, connected, send, close }: Setup
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-4">
