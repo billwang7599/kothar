@@ -99,7 +99,11 @@ its weight (`--weight`), so every size and weight below is a token, never a raw 
 ### Type scale
 
 The sizes follow macOS text styles ([HIG typography](https://developer.apple.com/design/human-interface-guidelines/typography),
-which gives Body 13/16, Callout 12/15, Subheadline 11/14, Footnote 10/13, Title 3 15/20, Title 2 17/22). Each size has
+which gives Body 13/16, Callout 12/15, Subheadline 11/14, Footnote 10/13, Title 3 15/20, Title 2 17/22). The
+whitespace and typography research of 2026-12-04 (the Kothar artifact "Research: For a calm, minimal macOS desktop app
+UI…", run mx8l6qcl) confirms these from that page, its strongest source: body is 13 pt on a 16 pt line, Headline is
+13 pt **Bold**, the default size is 13 and the **minimum is 10**, tracking at 13 pt is −0.08 pt (−6/1000 em), and macOS
+has **no Dynamic Type**, so each style's size is fixed (our Appearance size setting is the only scaling). Each size has
 one job:
 
 | Size | Token | Line height | Tracking | Use |
@@ -121,7 +125,9 @@ one job:
   headings and titles; a one-line control is centred in its fixed height (`h-28`), so its line height doesn't matter.
   Use these four; drop `leading-[1.2]`, `[1.35]`, `[normal]` when touched.
 - **Tracking:** none on Archivo body sizes (the font is spaced for them). Mono capitals (`label-k`) +0.06em; display
-  and titles −0.005em. Never track lowercase text. *Ours.*
+  and titles −0.005em. Never track lowercase text. *Ours.* Apple's SF Pro table differs (−0.08 pt at 13, 0 at 12,
+  +6/1000 em at 11, per the research above); that table is for SF Pro, whose spacing the system adjusts per size, so it
+  isn't copied onto Archivo.
 
 ### Weight
 
@@ -171,6 +177,38 @@ percentages, table columns of figures. (12 places today; every count badge and t
   preview of longer content (a message snippet in search). Each cut gets `Hint whenCut`. `line-clamp-2/3` only for
   previews.
 - Today's 88 `truncate` uses are audited one by one when their files are touched.
+
+### Never a collapsed column
+
+"Names wrap, never cut" means **wrapping at word boundaries within a sane width**. It never means a column one
+syllable wide. Apple's layout guidance says a row grows a line rather than crop its text (HIG
+[Layout](https://developer.apple.com/design/human-interface-guidelines/layout), via the research above); it doesn't say
+the row's name gives up its width to the text beside it.
+
+- **UI text never breaks mid-word.** Names, titles, labels, messages and errors use `wrap-break-word`
+  (`overflow-wrap: break-word`): it breaks only a single token too long for the whole line. Never `wrap-anywhere`,
+  `[overflow-wrap:anywhere]`, `break-all` or `word-break: break-all` on them. Those are for mono content only: code,
+  diffs, paths, ids, URLs.
+- **A title keeps a minimum width.** In a row, the name is the item that keeps its room: `min-w-[min(16ch,100%)]`
+  (never `min-w-0` alone on a name beside other text), and it takes the width it needs before anything secondary.
+- **Secondary text gives way first.** A preview, subtitle, path or meta line beside a name is
+  `min-w-0 flex-1 basis-0 truncate`. Basis 0 means it gets only the room left after the name, so it is cut off,
+  drops to its own line (`basis-full` in a `flex-wrap` row) or disappears, before the name loses a single character
+  of width.
+- **Check:** `scripts/check-squeeze.mjs` renders the main views with very long names at 1280, 900 and 650 px and fails
+  on any word split across lines, any text under about 6 characters wide that runs past 2 lines, and any wrapped
+  name squeezed beside a wider cut-off sibling.
+
+**Example** (the maintainer's screenshot, 2026-12-04): a folded research report in the chat. The name, *"Research:
+Design philosophy research for Kothar, a macOS desktop app for driving coding…"*, had `min-w-0` with
+`overflow-wrap: anywhere`; the grey one-line preview beside it had `min-w-0 truncate` and a first line hundreds of
+characters long. Flexbox shrinks items in proportion to their natural width, so the long preview kept about 830 px
+and the name got about 50 px: "Res / earc / h: / Desi / gn …", one row as tall as the screen.
+
+![A report row whose name is squeezed into a one-syllable column beside a wide grey preview](design/squeezed-report-row.png)
+
+The fix: the name gets `min-w-[min(16ch,100%)] wrap-break-word`, and the preview gets `flex-1 basis-0`. Now the name wraps
+between words over the full row, and the preview shows in whatever room is left.
 
 ### Documents and Markdown in panes
 
@@ -232,6 +270,13 @@ from `packages/ui/src`, 2026-12-04):
 | 32 | Around a page title; a document's top margin in a wide pane | 2 |
 | 48 | An empty state's breathing room | 0 |
 
+- **Sources:** Apple's macOS guidance gives no pixel spacing scale; it asks for comfortable density and margins from
+  the system's layout guides (HIG [Layout](https://developer.apple.com/design/human-interface-guidelines/layout),
+  [Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)). The Linear
+  values often quoted (a 4 px base, 8 px between form rows, 16 px between cards, 96–120 px between page sections) come
+  **only from third-party write-ups** that disagree with each other on the step count; Linear publishes no spacing
+  tokens of its own. The research above found no measured values for Raycast or Things 3. So the scale here is *ours*;
+  the 4 px base is the one point every source agrees on.
 - Off the scale today: 1, 3, 5, 7, 10 (68 uses), 13, 14 (30), 15, 18, 24, 26. Round them in any PR that touches
   them: 10 → 8 or 12, 14 → 12 or 16, 18 and 24 → 20.
 - **Sections are 20 apart,** everywhere: side panel tabs, popups, Settings pages. The maintainer asked for 16–20; 20 is the
