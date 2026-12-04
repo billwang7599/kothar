@@ -996,8 +996,10 @@ export type ExtensionListItem = {
   marks?: [number, number][]
   // A quieter line under the label, such as the line of text a search matched, with its own highlighted ranges.
   excerpt?: { text: string; marks?: [number, number][] }
-  // A small button at the end of the row, apart from its action, such as "Link" on a mention.
-  button?: { label: string; action: ExtensionAction; hint?: string }
+  // A small button at the end of the row, apart from its action, such as "Link" on a mention. icon: drawn as that icon
+  // alone, label its name for screen readers. pressed: a toggle, on or off, such as a file's Read tick; it says so to
+  // screen readers (aria-pressed), and an icon toggle is drawn faint when off and in the accent colour when on.
+  button?: { label: string; action: ExtensionAction; hint?: string; icon?: PanelIcon; pressed?: boolean }
 }
 
 // An entry of a menu view: acts as a button does (confirm and pick too; an entry whose pick has no picker, in a
@@ -1051,6 +1053,9 @@ export type ExtensionView =
       variant?: 'normal' | 'primary' | 'ghost'
       // Draws the button as this icon alone, a small square ghost button, such as 'refresh' for a Refresh button.
       icon?: PanelIcon
+      // A toggle, on or off, such as a file's Read tick: screen readers hear it as pressed or not (aria-pressed), and an
+      // icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does.
+      pressed?: boolean
       disabled?: boolean
       hint?: string
       // Asks first, in Kothar's own dialog: text is the question, body what follows it (such as what's lost), ok the
@@ -1393,6 +1398,7 @@ export type PanelIcon =
   | 'gauge'
   | 'tree'
   | 'refresh'
+  | 'check'
 
 // A tab beside General and Context in the right sidebar, a popup over the chat, a dock beside it, or a section of
 // the Context tab.

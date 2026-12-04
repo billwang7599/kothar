@@ -460,8 +460,9 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       <Button
         variant="ghost"
         size="icon"
-        className="grid shrink-0 place-items-center"
+        className={`grid shrink-0 place-items-center ${node.pressed === undefined ? '' : TOGGLE}`}
         aria-label={node.label}
+        aria-pressed={node.pressed}
         disabled={node.disabled}
         data-icon-button={node.icon}
         onClick={async () => {
@@ -642,13 +643,29 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
   )
 }
 
+// An icon toggle (a button with pressed): a faint outline while off, the accent colour on a tinted ground while on.
+const TOGGLE = 'text-faint not-aria-pressed:opacity-45 hover:opacity-100 focus-visible:opacity-100 aria-pressed:bg-accent/15 aria-pressed:text-accent hover:aria-pressed:text-accent'
+
 function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['button']>; act: Act }) {
-  const control = (
-    <Button size="small" variant="ghost" className="shrink-0" onClick={() => act(button.action)}>
+  const control = button.icon ? (
+    <Button
+      size="icon"
+      variant="ghost"
+      className={`grid shrink-0 place-items-center ${button.pressed === undefined ? '' : TOGGLE}`}
+      aria-label={button.label}
+      aria-pressed={button.pressed}
+      data-icon-button={button.icon}
+      onClick={() => act(button.action)}
+    >
+      <PanelIcon icon={button.icon} title={button.label} />
+    </Button>
+  ) : (
+    <Button size="small" variant="ghost" className="shrink-0" aria-pressed={button.pressed} onClick={() => act(button.action)}>
       {button.label}
     </Button>
   )
-  return button.hint ? <Hint text={button.hint}>{control}</Hint> : control
+  const hint = button.hint ?? (button.icon ? button.label : undefined)
+  return hint ? <Hint text={hint}>{control}</Hint> : control
 }
 
 type FormNode = Extract<ExtensionView, { type: 'form' }>

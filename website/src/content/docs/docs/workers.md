@@ -90,11 +90,11 @@ The large view has the files on the left and a file's diff beside them:
   folded, with their counts. **Show diff** opens one.
 - **Hide whitespace-only changes**, in **⋯** above the list, leaves out lines whose only change is spaces or tabs. The
   space remembers it.
-- **Mark read** ticks a file off (or press V in its diff). Once you've read some, the checkout's status line, on its
-  card and in the large view, counts them ("3 of 7 read"). A tick clears if the file changes again, or once the file is
-  no longer in the list.
-- Each file's row in the list has its own **Mark read** button, so you can tick files off without opening them; a
-  ticked row says **✓ Read**, and clicking it again takes the tick off.
+- The **checkmark** above a file's diff ticks it off as read (or press V in its diff), and turns the accent colour.
+  Once you've read some, the checkout's status line, on its card and in the large view, counts them ("3 of 7 read"). A
+  tick clears if the file changes again, or once the file is no longer in the list.
+- Each file's row in the list has its own checkmark, so you can tick files off without opening them; clicking a ticked
+  one again takes the tick off.
 - **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
   open the file at that line.
 - **Deleting a comment** you haven't sent shows **Undo** for a few seconds.

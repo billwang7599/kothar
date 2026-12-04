@@ -33,6 +33,8 @@ const PATHS: Record<PanelIconName, string> = {
   tree: 'M8 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM4 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8 5v3M4 11V8h8v3',
   // A circular arrow, for Refresh (on an extension's button; ExtensionView button.icon).
   refresh: 'M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3',
+  // A tick, for a toggle such as a file's Read mark (a button's pressed).
+  check: 'M3.5 8.5l3 3 6-7',
 }
 
 // Icons only the core's own entries use, which extensions can't ask for.
