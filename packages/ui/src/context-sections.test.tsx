@@ -263,7 +263,9 @@ test('the work folder and install command are quiet rows at the end of the folde
   )
   const quiet = [...section('paths')!.querySelectorAll('[data-quiet-row]')]
   expect(quiet.map((q) => q.getAttribute('aria-label'))).toEqual(['Work folder', 'Install command'])
-  expect(quiet[0]!.textContent).toContain('/w/c1')
+  // Kothar's own folder, named by the space's id: the row names it and doesn't show the path.
+  expect(quiet[0]!.textContent).toBe('Work folder')
+  expect(quiet[0]!.querySelector('[aria-label="Show the work folder in Finder"]')).not.toBeNull()
   expect(quiet[1]!.textContent).toContain('npm ci')
   expect(quiet[1]!.querySelector('textarea')).toBeNull()
 })

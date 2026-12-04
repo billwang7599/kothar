@@ -89,9 +89,14 @@ test('a folder card opens the terminal at the folder, and at its checkout', () =
 
 test('the General tab opens the space’s work folder, from a worker too', () => {
   render('general', 'sub')
-  expect(host.querySelector('section[aria-label="Work folder"]')!.textContent).toContain('/work/space')
+  // Its path is Kothar's own folder name, so the row says only Work folder, with Show in Finder and Open in Terminal.
+  expect(host.querySelector('section[aria-label="Work folder"]')!.textContent).toBe('Work folder')
+  act(() => button('Show the work folder in Finder')!.click())
   act(() => button('Open the work folder in Terminal')!.click())
-  expect(sent).toEqual([{ type: 'terminal.open', chatId: 'sub', path: '/work/space' }])
+  expect(sent).toEqual([
+    { type: 'reveal', path: '/work/space' },
+    { type: 'terminal.open', chatId: 'sub', path: '/work/space' },
+  ])
 })
 
 test('a failure shows inline under what failed, and a later success clears it', () => {

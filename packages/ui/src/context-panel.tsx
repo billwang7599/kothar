@@ -187,7 +187,7 @@ export const GIT_MODE_UI: Record<GitMode, { label: string; about: string }> = {
   },
 }
 const GIT_MODE_HINT = 'A pick here is for this chat and the subagents it starts. From the chat’s next message.'
-export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
+export const EDIT_IN_PLACE_WARNING = 'No git here, so edits can’t be undone.'
 const FOLDER_MODE_HINT ='A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
 
@@ -1124,26 +1124,25 @@ function AddRow({ chatId, disabled, send, pickers }: {
     </form>
   )
   return (
-    <div className="flex flex-col gap-8 pt-4" data-add-row>
+    <div className="flex flex-col gap-8 px-8 pt-4" data-add-row>
       {pickers && (
-        <div className="flex flex-wrap items-center gap-6">
+        <div className="flex flex-wrap items-center gap-x-12 gap-y-6">
           <Button type="button" size="small" disabled={disabled} onClick={() => void pick('folders')}>
             Add folder…
           </Button>
           <Button type="button" size="small" disabled={disabled} onClick={() => void pick('files')}>
             Add files…
           </Button>
-          <Button
+          {/* Quiet text, no box: wrapped onto its own line, it starts at the same edge as the buttons and rows. */}
+          <button
             type="button"
-            variant="ghost"
-            size="small"
-            className="text-muted"
+            className="min-h-24 text-sm text-muted hover:text-text disabled:text-faint"
             aria-expanded={typing}
             disabled={disabled}
             onClick={() => (typing ? closeTyping() : setTyping(true))}
           >
             Type a path
-          </Button>
+          </button>
         </div>
       )}
       {form}
@@ -1309,21 +1308,18 @@ function ContextMore({ chatId, lines, commands, names, disabled, send }: {
   )
 }
 
-// Keeps a path's slashes in order inside a right-to-left box, which cuts it from the left so its end stays in view.
-const LRM = '‎'
-
-/** A quiet row's path: one line, cut from the left so the folder's own name stays, in full on hover when cut. */
-function QuietPath({ path }: { path: string }) {
+function FolderIcon() {
   return (
-    <Hint text={path} whenCut>
-      <span tabIndex={0} className="min-w-0 flex-1 basis-0 truncate text-left font-mono text-xs text-faint [direction:rtl]">
-        {LRM + path + LRM}
-      </span>
-    </Hint>
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+      <path d="M1.75 4.25c0-.83.67-1.5 1.5-1.5h3l1.5 1.75h5c.83 0 1.5.67 1.5 1.5v5.75c0 .83-.67 1.5-1.5 1.5h-9.5c-.83 0-1.5-.67-1.5-1.5Z" strokeLinejoin="round" />
+    </svg>
   )
 }
 
-/** Where this space's agents work: a quiet row at the end of Folders, with Open in Terminal. */
+/**
+ * Where this space's agents work: a quiet row at the end of Folders, with Show in Finder and Open in Terminal. Its path
+ * is Kothar's own (a folder named by the space's id), so it shows only when Settings shows paths in the Context panel.
+ */
 function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   chatId: string
   path: string
@@ -1331,13 +1327,26 @@ function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   send: (m: ClientMessage) => void
   errors?: TerminalErrors
 }) {
+  const paths = usePathsShown()
   return (
     <section className="flex flex-col px-8" aria-label="Work folder" data-quiet-row>
-      <div className="flex min-h-24 min-w-0 items-center gap-8 text-sm text-muted">
-        <span className="shrink-0">Work folder</span>
-        <QuietPath path={path} />
+      <div className="flex min-h-24 min-w-0 items-center gap-4 text-sm text-muted">
+        <span className="min-w-0 flex-1">Work folder</span>
+        <Hint text="Show in Finder">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="grid shrink-0 place-items-center"
+            aria-label="Show the work folder in Finder"
+            disabled={disabled}
+            onClick={() => send({ type: 'reveal', path })}
+          >
+            <FolderIcon />
+          </Button>
+        </Hint>
         <TerminalButton chatId={chatId} path={path} what="the work folder" disabled={disabled} send={send} />
       </div>
+      {paths.context && <span className="font-mono text-xs leading-[1.45] break-all text-faint">{path}</span>}
       <TerminalError chatId={chatId} path={path} errors={errors} />
     </section>
   )

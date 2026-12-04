@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ContextItem, ToolCost, WorkFolder } from '@kothar/core/shared'
-import { PanelBody, sectionTotal } from './context-panel.tsx'
+import { EDIT_IN_PLACE_WARNING, PanelBody, sectionTotal } from './context-panel.tsx'
 import type { ChatView } from './state.ts'
 import { receiveToolCost, Tokens } from './settings/tool-cost.tsx'
 import { reloadTokenCounts, showTokenCounts, useTokenCountsShown } from './token-counts.ts'
@@ -118,4 +118,10 @@ test('the Context tab’s ⋯ menu and Settings switch one setting, kept for the
   expect(container.textContent).toBe('≈840')
   reloadTokenCounts()
   expect(seen).toBe(true)
+})
+
+test('the edit-in-place warning is one short line', () => {
+  expect(EDIT_IN_PLACE_WARNING.split(' ').length).toBeLessThanOrEqual(10)
+  show()
+  expect(container.querySelector('[data-path-row="folders"]')!.textContent).toContain(EDIT_IN_PLACE_WARNING)
 })

@@ -130,7 +130,7 @@ test('the work folder and install command sit at the end of the Context tab, wit
   expect(sections.map((el) => el.getAttribute('aria-label'))).not.toContain('Permissions')
   expect(host.querySelector('details')).toBeNull()
   const group = host.querySelector('[data-context-sections]')!
-  expect(group.querySelector('section[aria-label="Work folder"]')!.textContent).toContain('/w/space')
+  expect(group.querySelector('section[aria-label="Work folder"]')!.textContent).toContain('Work folder')
   // A quiet row, which opens its box on a click.
   const install = group.querySelector('section[aria-label="Install command"]')!
   expect(install.querySelector('textarea')).toBeNull()
