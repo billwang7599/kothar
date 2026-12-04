@@ -108,11 +108,12 @@ one job:
 | 11 | `text-xs` | 1.4 | 0; `label-k` +0.06em | Kickers (`label-k`), badges, counts |
 | 12 | `text-sm` | 1.45 | 0 | Subtitles, hints, meta lines, code blocks |
 | 13 | `text-ui` | 1.45 | 0 | Everything by default: rows, controls, menus, Settings, list titles |
-| 14 | `text-body` | 1.6 | 0 | Reading text: messages and documents (**Proposed**: 13, see below) |
+| 13 | `text-body` | 1.6 | 0 | Reading text: messages and documents (macOS Body) |
+| 14 | `text-lead` | 1.25 | −0.005em | A document's h2; the search field |
 | 16 | `text-title` | 1.25 | −0.005em | Dialog titles; a document's h1 |
 | 18 | `text-page` | 1.25 | −0.005em | Settings page titles |
 
-- **Seven sizes, no more.** Today's code also uses 12.5 (Markdown `pre`), 19 (Markdown h1), 40 (one empty state) and
+- **Seven sizes, no more** (13 has two tokens, one size). Today's code also uses 12.5 (Markdown `pre`), 19 (Markdown h1), 40 (one empty state) and
   `text-[10px]`, `[12px]`, `[14px]`, `[16px]` (10 places): each maps to the nearest token above in any PR that
   touches it.
 - **Three sizes in one view at most,** plus its title. A popup that shows 11, 12, 13 and 14 has one too many.
@@ -179,7 +180,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Element | Size | Weight | Space above / below |
 |---|---|---|---|
 | h1 | `text-title` 16 | 700 | 0 at the top, else 24 / 8 |
-| h2 | 14 (`text-body`) | 700 | 20 / 8 |
+| h2 | 14 (`text-lead`) | 700 | 20 / 8 |
 | h3 | 13 | 600 | 16 / 4 |
 | h4–h6 | 13 | 600, `text-muted` | 12 / 4 |
 | Paragraph, list, table, code block | body | 400 | 0 / 12 |
@@ -201,7 +202,8 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Get started, Marketplace, New space, the work folder, extension setup, Settings pages |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
 
-- **Proposed:** messages drop from 14 to 13 to match Body; 14 is a web-scale size (Geist's Label 14), not a macOS one.
+- Messages are 13, macOS's Body, like every other reading text; `text-body` and `text-ui` share the size but not the
+  line height (1.6 for reading, 1.45 for UI).
 
 Every button in the app reads in sentence case, core or extension, full size or small, so two side by side never look
 like different kinds of thing. Header actions (refresh, close, maximise) are icons from `panel-icons.tsx`, never text

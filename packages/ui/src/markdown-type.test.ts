@@ -21,7 +21,7 @@ function rule(selector: string): Record<string, string> {
 // DESIGN.md → Documents and Markdown in panes.
 test('Markdown headings sit one or two steps above the text: h1 16/700, h2 14/700, h3 and h4 13/600', () => {
   expect(rule('.markdown h1')).toMatchObject({ 'font-size': 'var(--text-title)', 'font-weight': 'var(--weight-bold)', margin: '24px 0 8px' })
-  expect(rule('.markdown h2')).toMatchObject({ 'font-weight': 'var(--weight-bold)', margin: '20px 0 8px' })
+  expect(rule('.markdown h2')).toMatchObject({ 'font-size': 'var(--text-lead)', 'font-weight': 'var(--weight-bold)', margin: '20px 0 8px' })
   expect(rule('.markdown h3')).toMatchObject({ 'font-size': 'var(--text-ui)', 'font-weight': 'var(--weight-semibold)', margin: '16px 0 4px' })
   expect(rule('.markdown :is(h4, h5, h6)')).toMatchObject({ 'font-size': 'var(--text-ui)', color: 'var(--muted)', margin: '12px 0 4px' })
   expect(rule('.markdown :is(h1, h2, h3, h4, h5, h6)')).toMatchObject({ 'line-height': '1.25', 'font-stretch': '100%', 'text-wrap': 'balance' })
@@ -54,6 +54,12 @@ test('in a pane or popup a document stops at a reading width; the chat column is
 
 test('a note being edited uses the same heading sizes as the note rendered', () => {
   expect(rule('.markdown-editor .cm-md-h1')['font-size']).toBe('var(--text-title)')
-  expect(rule('.markdown-editor .cm-md-h2')['font-size']).toBe('var(--text-body)')
+  expect(rule('.markdown-editor .cm-md-h2')['font-size']).toBe('var(--text-lead)')
   expect(rule('.markdown-editor .cm-md-h3')['font-size']).toBe('var(--text-ui)')
+})
+
+test('reading text is 13, as macOS Body, and the Appearance size still scales it', () => {
+  expect(css).toContain('--text-body: calc(13px * var(--text-scale));')
+  expect(css).toContain('--text-lead: calc(14px * var(--text-scale));')
+  expect(source('./chat/parts.tsx')).toMatch(/ASSISTANT = '[^']*text-body leading-\[1\.6\]/)
 })

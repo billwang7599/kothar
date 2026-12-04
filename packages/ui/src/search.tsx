@@ -311,7 +311,7 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                 <div className="flex items-center gap-8 border-b px-14">
                   <input
                     ref={input}
-                    className="h-44 min-w-0 flex-1 border-0 bg-transparent px-0 text-body shadow-none outline-none focus:shadow-none"
+                    className="h-44 min-w-0 flex-1 border-0 bg-transparent px-0 text-lead shadow-none outline-none focus:shadow-none"
                     placeholder={placeholder}
                     aria-label={title}
                     role="combobox"

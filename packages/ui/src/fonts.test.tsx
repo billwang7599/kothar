@@ -84,10 +84,11 @@ test('defaults leave existing windows exactly as before: no inline font, scale o
   expect(html.style.getPropertyValue('--sans')).toBe('')
   expect(html.style.getPropertyValue('--text-scale')).toBe('')
   expect(html.style.getPropertyValue('--weight')).toBe('')
-  // The stylesheet's own sizes at scale 1 are the old fixed ones.
+  // The stylesheet's own sizes at scale 1: 13 for UI and reading text alike, as macOS's Body.
   expect(styles).toContain('--text-scale: 1;')
   expect(styles).toContain('--text-ui: calc(13px * var(--text-scale));')
-  expect(styles).toContain('--text-body: calc(14px * var(--text-scale));')
+  expect(styles).toContain('--text-body: calc(13px * var(--text-scale));')
+  expect(styles).toContain('--text-lead: calc(14px * var(--text-scale));')
   // With no --weight, the heavier weights are the old 500, 600, 700 and 800.
   expect(styles).toContain('--weight-medium: min(900, calc(var(--weight, 400) + 100));')
   expect(styles).toContain('--weight-bold: min(900, calc(var(--weight, 400) + 300));')
