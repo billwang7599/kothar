@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { BUILT_IN_PROFILES, PERMISSION_SWITCHES, type ClientMessage, type PermissionProfile, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
 import type { ChatView } from '../state.ts'
-import { chipHint, cycleProfile, PermissionChip, permissionProfile, ProfileNotice, switchesSummary } from './permission-chip.tsx'
+import { chipHint, cycleProfile, looserThanDefault, PermissionChip, permissionProfile, ProfileNotice, switchesSummary } from './permission-chip.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -169,7 +169,6 @@ describe('the permission chip', () => {
     expect(sent).toEqual([setProfile('allow-within-space')])
     show(WITHIN_SPACE, sent)
     expect(chip().textContent).toBe('Allow within space')
-    expect(chip().className).not.toContain('text-amber')
     expect(chipHint('allow-within-space', [], view(WITHIN_SPACE))).toContain('reads outside the space ask')
   })
 
@@ -209,12 +208,33 @@ describe('the permission chip', () => {
     expect(managed).toEqual(['custom', 'read-only'])
   })
 
-  test('the chip pads the shield side 2px less, so what it draws sits centred', () => {
-    // jsdom has no layout: the padding is checked here, and measured in a browser (shield ink 3px inside its box,
-    // chevron 1px: pl-6 pr-8 gives 10px of space either side at 1400px, px-4 gives 8px each at 450px).
-    show({}, [])
-    const classes = chip().className.split(/\s+/)
-    expect(classes).toEqual(expect.arrayContaining(['pl-6', 'pr-8', '@max-[480px]:px-4']))
+  test('the chip is only a shield, its profile named for screen readers and in a short hint', () => {
+    show({ ...READ_ONLY, profile: 'read-only' }, [])
+    expect(chip().getAttribute('aria-label')).toBe('Permissions: Read only')
+    expect(chip().querySelector('span')!.className).toBe('sr-only')
+    expect(chip().className.split(/\s+/)).toEqual(expect.arrayContaining(['size-26', 'place-items-center']))
+    expect(chip().querySelector('svg')).not.toBeNull()
+  })
+
+  test('the chip is amber only when the chat allows more than a new space would', () => {
+    // No default in Settings: Always ask. Always ask is quiet, and so is Read only, which only lets agents look.
+    show(ALWAYS_ASK, [])
+    expect(chip().className).not.toContain('text-amber')
+    expect(looserThanDefault(view(ALWAYS_ASK))).toBe(false)
+    show(READ_ONLY, [])
+    expect(chip().className).not.toContain('text-amber')
+    show(WITHIN_SPACE, [])
+    expect(chip().className).toContain('text-amber')
+    // With Allow within space as the default for new spaces, a chat on it is quiet, and a stricter one too.
+    const roomy: WorkFolder = { ...workFolder, defaultProfile: 'allow-within-space' }
+    show(WITHIN_SPACE, [], { folder: roomy })
+    expect(chip().className).not.toContain('text-amber')
+    show(READ_ONLY, [], { folder: roomy })
+    expect(chip().className).not.toContain('text-amber')
+    // Allow all is always amber, on a filled background.
+    show({ allowAll: true }, [], { folder: roomy })
+    expect(chip().className).toContain('bg-warning-bg')
+    expect(chip().className).toContain('text-amber')
   })
 
   test('cycleProfile switches Always ask to Read only and back, never into Allow all', async () => {

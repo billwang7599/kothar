@@ -54,8 +54,9 @@ project out to let agents write."
 
 ### From the message box
 
-The shield chip beside the model and thinking level in the message box shows the chat's permission profile. Click it
-to pick one for this chat only, from its next message:
+The shield beside the model in the message box shows the chat's permission profile: hover it for the profile's name.
+It's amber when the chat lets agents change or run more without asking than a new space would (Settings' default
+profile), and on an amber fill for Allow all. Click it to pick a profile for this chat only, from its next message:
 
 | Profile | What it sets |
 |---|---|
@@ -85,8 +86,7 @@ never changes Settings. Changing one of the chat's switches by hand takes it off
 match no profile, as an older chat's do, the chip says **Custom**, and nothing about the chat changes until you pick one.
 
 **Shift+Tab** in the message box switches between Always ask and Read only, never into Allow all. On a list line it
-still outdents the line, and while a card waits for your answer it still leaves the box to reach the card. In a narrow
-message box the chip shows only its shield. Some engines, such as pi, never ask before running a tool; for them only the
+still outdents the line, and while a card waits for your answer it still leaves the box to reach the card. Some engines, such as pi, never ask before running a tool; for them only the
 sandbox and Allow all make a difference.
 
 ### Profiles in Settings
@@ -112,9 +112,9 @@ top-level switches and `sshHosts`; a chat's `chat.json` keeps the id of the prof
 
 ### Only in the message box
 
-The shield chip is the one place to pick a chat's profile; the sidebar has no picker and no switches. Hover the chip
-for what the profile allows, what agents may do right now (such as "Sandboxed · writes in work folder · commands
-ask") and, for a subagent with no switches of its own, whose profile it follows ("from Storefront"). Profiles are
+The shield is the one place to pick a chat's profile; the sidebar has no picker and no switches. Hover it for the
+profile's name and, for a subagent with no switches of its own, whose profile it follows ("from Storefront"); its menu
+says what each profile allows. Profiles are
 made and edited in **Settings → Permissions**.
 
 ### The switches

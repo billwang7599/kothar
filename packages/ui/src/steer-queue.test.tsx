@@ -133,9 +133,10 @@ describe('the composer', () => {
     renderComposer()
     expect(placeholder()).toBe('Message')
     expect(container.querySelector('[data-composer-teach]')).toBeNull()
-    expect(buttons()).toEqual(['Attach files', 'Send'])
+    // More stands in for Attach (and the modes) only in a narrow box; CSS hides one or the other.
+    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
     type('hi')
-    expect(buttons()).toEqual(['Attach files', 'Send'])
+    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
     expect(container.querySelector('[data-send-menu]')).toBeNull()
   })
 

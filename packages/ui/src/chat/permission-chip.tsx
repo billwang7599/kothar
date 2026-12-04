@@ -105,6 +105,29 @@ export const chipHint = (profile: string, custom: readonly PermissionProfile[] =
   )
 }
 
+// Switches that only let agents look (read files, fetch pages) without asking: they never change anything, so Read
+// only doesn't tint the chip.
+const LOOKING: readonly PermissionSwitch[] = ['autoRead', 'autoReadInSpace', 'autoFetch']
+
+/**
+ * Whether the chat lets agents change or run more without asking than a new space does (Settings' default profile,
+ * else Always ask): a switch beyond looking is on here that the default has off. The chip is tinted only then, so a
+ * looser chat stands out and a usual one stays quiet.
+ */
+export function looserThanDefault({ chat, above, workFolder }: View) {
+  const custom = workFolder.profiles ?? []
+  const base = profileOf(workFolder.defaultProfile ?? 'always-ask', custom)?.switches ?? {}
+  return PERMISSION_SWITCHES.some(
+    (name) => !LOOKING.includes(name) && switchedOn(name, chat, ...above, workFolder) && !(base[name] ?? PERMISSION_DEFAULTS[name]),
+  )
+}
+
+/** The chip's hover hint: the profile's name, and whose it is when the chat follows its space's. The menu says the rest. */
+export const shortChipHint = (name: string, view: Pick<View, 'chat' | 'above'>) => {
+  const from = inheritedFrom(view)
+  return `Permissions: ${name}${from ? `, from ${from}` : ''}`
+}
+
 /** The space whose profile a chat with no switches of its own follows, if any. */
 export function inheritedFrom({ chat, above }: Pick<View, 'chat' | 'above'>) {
   if (chat.profile || PERMISSION_SWITCHES.some((name) => chat[name] !== undefined)) return undefined
@@ -119,6 +142,7 @@ export function PermissionChip(props: ChipProps) {
   const custom = workFolder.profiles ?? []
   const profile = permissionProfile(props)
   const { name: label } = profileSummary(profile, custom)
+  const loose = profile === 'allow-all' || looserThanDefault(props)
   // A header chip or the Context summary's Change… asks for the menu (openPermissionMenu).
   const asks = usePermissionMenuAsks()
   const [open, setOpen] = useState(false)
@@ -144,24 +168,24 @@ export function PermissionChip(props: ChipProps) {
   }
   return (
     <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
-      <Hint text={!open && chipHint(profile, custom, props)}>
+      <Hint text={!open && shortChipHint(label, props)}>
         <DropdownMenu.Trigger asChild disabled={disabled}>
-          {/* pl-6 pr-8: the shield draws 3px inside its box and the chevron 1px, so this centres what you see. */}
+          {/* Only the shield shows; its name is for screen readers and the hint. Amber only when looser than the default. */}
           <button
             type="button"
             aria-label={`Permissions: ${label}`}
             data-permission-chip={profile}
-            className={`flex h-26 max-w-160 min-w-0 shrink items-center gap-6 rounded border pr-8 pl-6 text-sm whitespace-nowrap transition-[background-color,border-color,color,box-shadow] disabled:cursor-default disabled:opacity-50 data-[state=open]:border-border @max-[480px]:px-4 ${
+            data-loose={loose || undefined}
+            className={`grid size-26 shrink-0 place-items-center rounded transition-[background-color,color] disabled:cursor-default disabled:opacity-50 ${
               profile === 'allow-all'
-                ? 'border-transparent bg-warning-bg text-amber'
-                : 'border-transparent text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised data-[state=open]:text-text'
+                ? 'bg-warning-bg text-amber'
+                : loose
+                  ? 'text-amber enabled:hover:bg-warning-bg data-[state=open]:bg-warning-bg'
+                  : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
             }`}
           >
             <ShieldIcon />
-            <span className="truncate @max-[480px]:sr-only">{label}</span>
-            <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true" className="shrink-0 text-faint @max-[480px]:hidden">
-              <path d="M1 1l4 4 4-4" strokeWidth="1.5" />
-            </svg>
+            <span className="sr-only">{label}</span>
           </button>
         </DropdownMenu.Trigger>
       </Hint>

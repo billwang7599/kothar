@@ -665,6 +665,17 @@ export const NO_LISTS: ModelLists = { chat: [], workers: [] }
 export const levelsOf = (engine: EngineInfo | undefined, model?: string): ThinkingLevel[] =>
   engine?.models?.find((m) => m.id === model)?.thinking ?? engine?.thinking ?? []
 
+/** The level among `levels` nearest to `level`, the cheaper one on a tie; undefined when there are none. */
+export function snapLevel(level: ThinkingLevel, levels: readonly ThinkingLevel[]): ThinkingLevel | undefined {
+  const at = THINKING_LEVELS.indexOf(level)
+  const distance = (l: ThinkingLevel) => Math.abs(THINKING_LEVELS.indexOf(l) - at)
+  return [...levels].sort((a, b) => distance(a) - distance(b) || THINKING_LEVELS.indexOf(a) - THINKING_LEVELS.indexOf(b))[0]
+}
+
+/** The level a model runs at when nothing names one: what its engine runs with no flag, else medium, snapped. */
+export const defaultLevel = (engine: EngineInfo | undefined, model?: string) =>
+  snapLevel(engine?.defaultThinking ?? 'medium', levelsOf(engine, model))
+
 // What a chat runs now: the engine, model and thinking level the core picked for it (models.ts). The core sends it
 // with every chat and never saves it; it's absent when nothing can run.
 export type Run = { engine: string; model: string; thinking?: ThinkingLevel }

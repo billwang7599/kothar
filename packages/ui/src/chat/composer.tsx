@@ -1,16 +1,18 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, Send, and Stop while a turn runs.
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
-import { Button, Hint, Select } from '../controls.tsx'
+import { DropdownMenu } from 'radix-ui'
+import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
+import { Button, Hint } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
-import { MODEL_SEARCH, modelKey, type ChatView, type modelMenu } from '../state.ts'
+import { type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
+import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { withQuote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
@@ -25,8 +27,6 @@ export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
 export const stopHint = (mac?: boolean, queuedNow = false) =>
   `Stops the turn. ${formatBinding('Mod+Enter', mac)} in the message box stops it and sends what you typed.` +
   (queuedNow ? ` Enter in the empty box stops it and sends what's queued.` : '')
-const MODEL_HINT = 'Model'
-const THINKING_HINT = 'Thinking level'
 
 const WAITING_ON: Record<ChatStatus, string> = {
   idle: 'Message',
@@ -248,67 +248,43 @@ export function Composer(props: ComposerProps) {
           />
         </div>
         {/*
-          The toolbar narrows in steps, by the composer's width (its @container), never by drawing one thing over another:
-          1. The mode picker shows only its icon (mode-picker.tsx).
-          2. The model name is cut short with an ellipsis; the thinking level, Send and Attach keep their size.
-          3. When the right-hand group would get narrower than its floor, it wraps onto a line of its own.
-          The left group is never squeezed beside the right one, so its chips can't spill under it; alone on a line, its
-          chips wrap.
+          One calm row: Attach on the left; the model chip, permissions, mode, Stop and Send on the right. Only the model
+          chip has words, and they're never cut short. Below 380 px of composer (its @container), Attach and the mode
+          move into one ⋯ menu instead of squeezing; should the row still not fit, the right group wraps onto a line of
+          its own, whole.
         */}
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-6" data-composer-toolbar>
-          <span className="flex min-w-0 flex-wrap items-center gap-6">
-            <Hint text="Attach files">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="grid shrink-0 place-items-center"
-                aria-label="Attach files"
-                disabled={!canAttach}
-                onClick={() => fileInput.current?.click()}
-              >
-                <PaperclipIcon />
-              </Button>
-            </Hint>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                void attach([...(e.target.files ?? [])])
-                e.target.value = ''
-              }}
-            />
-          </span>
-          <span
-            className={`ml-auto flex min-w-0 grow items-center justify-end gap-6 ${busy ? 'basis-280' : 'basis-200'}`}
-          >
-            {menu.value && (
-              <Select
-                variant="chip"
-                className="shrink"
-                label="Model"
-                hint={MODEL_HINT}
-                value={menu.value}
-                disabled={!canChange}
-                options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group }))}
-                search={MODEL_SEARCH}
-                onChange={(key) => setModel(key, menu.thinking)}
-              />
-            )}
-            {menu.levels.length > 0 && (
-              <Select
-                variant="chip"
-                className="shrink-0"
-                label="Thinking"
-                hint={THINKING_HINT}
-                value={menu.thinking ?? ''}
-                placeholder="Thinking"
-                disabled={!canChange}
-                options={menu.levels.map((l) => ({ value: l, label: THINKING_LABELS[l] }))}
-                onChange={(thinking) => setModel(menu.value, thinking as ThinkingLevel)}
-              />
-            )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" data-composer-toolbar>
+          <Hint text="Attach files">
+            <Button
+              variant="ghost"
+              size="none"
+              className="grid size-26 shrink-0 place-items-center @max-[380px]:hidden"
+              aria-label="Attach files"
+              disabled={!canAttach}
+              onClick={() => fileInput.current?.click()}
+            >
+              <PaperclipIcon />
+            </Button>
+          </Hint>
+          <ComposerMore
+            canAttach={canAttach}
+            attach={() => fileInput.current?.click()}
+            modes={props.send ? props.toggles : undefined}
+            modesDisabled={!connected || archived}
+            setMode={(mode, on) => props.send?.({ type: 'extension.toggle', chatId: chat.id, extension: mode.extension, toggle: mode.id, on })}
+          />
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+          <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
+            <ModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
               <PermissionChip
                 chat={chat}
@@ -320,38 +296,137 @@ export function Composer(props: ComposerProps) {
               />
             )}
             {props.toggles && props.send && (
-              <ModePicker modes={props.toggles} chatId={chat.id} disabled={!connected || archived} send={props.send} />
+              <ModePicker
+                modes={props.toggles}
+                chatId={chat.id}
+                disabled={!connected || archived}
+                send={props.send}
+                className="@max-[380px]:hidden"
+              />
             )}
             {/* While a turn runs, Stop joins Send; typing never adds, removes or relabels a button (Send's hint says what it does). */}
             {busy && (
               <Hint text={chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(undefined, !hasContent && chat.queue.length > 0)}>
-                <Button
-                  variant="danger"
-                  className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
+                <button
+                  type="button"
+                  data-stop
+                  className={`grid size-26 shrink-0 place-items-center rounded-full text-red transition-[background-color] enabled:hover:bg-red/10 disabled:text-faint ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
                   disabled={!connected}
                   onClick={stop}
                 >
-                  {chat.status === 'stopping' ? 'Stopping…' : 'Stop'}
-                </Button>
+                  <StopIcon />
+                  <span className="sr-only">{chat.status === 'stopping' ? 'Stopping…' : 'Stop'}</span>
+                </button>
               </Hint>
             )}
-            {/* Send does what Enter does: sends when idle, steers or queues while a turn runs. */}
+            {/* Send does what Enter does: sends when idle, steers or queues while a turn runs. Accent once there's something to send. */}
             <Hint text={words.hint}>
               <span className="flex shrink-0">
-                <Button
-                  variant="primary"
-                  className="disabled:pointer-events-none"
+                <button
+                  type="button"
+                  data-send
+                  className="grid size-26 place-items-center rounded-full bg-accent text-on-accent transition-[background-color,color] enabled:hover:bg-accent-hover disabled:pointer-events-none disabled:bg-raised disabled:text-faint"
                   disabled={!(busy ? canQueue : canSend) || !hasContent}
                   onClick={() => submit(busy && steers)}
                 >
-                  Send
-                </Button>
+                  <ArrowUpIcon />
+                  <span className="sr-only">Send</span>
+                </button>
               </span>
             </Hint>
           </span>
         </div>
       </div>
     </div>
+  )
+}
+
+const ICON = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'aria-hidden': true } as const
+
+function ArrowUpIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M8 13V3.5M3.8 7.5L8 3.3l4.2 4.2" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function StopIcon() {
+  return (
+    <svg {...ICON}>
+      <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+const MORE_ITEM =
+  'flex min-h-26 cursor-default items-center gap-8 rounded-sm py-4 pr-12 pl-8 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
+
+type MoreProps = {
+  canAttach: boolean
+  attach: () => void
+  modes?: readonly ComposerToggleInfo[]
+  modesDisabled: boolean
+  setMode: (mode: ComposerToggleInfo, on: boolean) => void
+}
+
+/**
+ * The ⋯ a narrow composer shows (below 380 px) in place of Attach and the mode picker: one menu with both, so the row
+ * keeps its few buttons whole instead of squeezing them. A picked mode tints it, as it tints the mode picker.
+ */
+function ComposerMore({ canAttach, attach, modes = [], modesDisabled, setMode }: MoreProps) {
+  const picked = modes.find((m) => m.on)
+  return (
+    <DropdownMenu.Root modal={false}>
+      <Hint text={picked ? `More: ${picked.label} is on` : 'Attach files and modes'}>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label="More"
+            data-composer-more
+            className={`hidden size-26 shrink-0 place-items-center rounded transition-[background-color,color] @max-[380px]:grid ${
+              picked ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-raised hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+            }`}
+          >
+            <svg {...ICON}>
+              <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          </button>
+        </DropdownMenu.Trigger>
+      </Hint>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          side="top"
+          sideOffset={4}
+          collisionPadding={8}
+          className="z-40 flex max-w-[min(320px,calc(100vw-16px))] min-w-180 flex-col rounded-lg border bg-panel p-4 text-text shadow-floating outline-none"
+        >
+          <DropdownMenu.Item className={MORE_ITEM} disabled={!canAttach} onSelect={attach}>
+            <span className="w-12 shrink-0" />
+            Attach files…
+          </DropdownMenu.Item>
+          {modes.length > 0 && (
+            <>
+              <DropdownMenu.Separator className="my-4 h-px bg-border" />
+              <DropdownMenu.Label className="flex h-22 items-center px-8 text-xs text-faint">For your next message</DropdownMenu.Label>
+              {modes.map((mode) => (
+                <DropdownMenu.Item
+                  key={`${mode.extension}\n${mode.id}`}
+                  className={MORE_ITEM}
+                  disabled={modesDisabled}
+                  data-mode={`${mode.extension}\n${mode.id}`}
+                  onSelect={() => setMode(mode, !mode.on)}
+                >
+                  <span className="w-12 shrink-0 text-accent">{mode.on ? '✓' : ''}</span>
+                  {mode.label}
+                </DropdownMenu.Item>
+              ))}
+            </>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }
 
