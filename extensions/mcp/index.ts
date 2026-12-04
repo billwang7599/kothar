@@ -245,7 +245,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
               detail: isOff ? 'Off' : `${clients!.tools(server.id).length} tools`,
               hint: lead
                 ? whyHint(server, !isOff)
-                : `Follows its space: the space's own MCP tab turns servers on and off for the whole space. This switch is for this subagent alone.`,
+                : `Follows its space: the space's own MCP servers tab turns servers on and off for the whole space. This switch is for this subagent alone.`,
               ...(broken && { description: problemOf(status) }),
               ...(broken
                 ? { link: { text: 'Fix in Settings', url: SETTINGS_LINK } }
@@ -301,7 +301,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         return `${lines.join('\n')}\nChanges count from the next message.`
       }
       if (input.action !== 'set') throw new Error("action must be 'list' or 'set'")
-      if (caller.parentId) throw new Error("A subagent can't change its space's MCP servers. Ask the chat that started you, or the user, to change them in the space's MCP tab.")
+      if (caller.parentId) throw new Error("A subagent can't change its space's MCP servers. Ask the chat that started you, or the user, to change them in the space's MCP servers tab.")
       if (spaceId === undefined) throw new Error('This chat is in no space')
       const server = store.server(String(input.server ?? ''))
       if (!server) throw new Error(`No MCP server with the id ${JSON.stringify(input.server ?? '')}; call list for the ids`)
@@ -404,7 +404,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     panels: [
       {
         id: 'servers',
-        title: 'MCP',
+        title: 'MCP servers',
         icon: 'plug',
         shown: (chat) => !!store && tabServers(chat).length > 0,
         render: (chat) => chatTab(chat),

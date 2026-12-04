@@ -24,7 +24,7 @@ as a guide.
 - **The chat header** shows a quiet total. For a space, it includes its subagents. Hover it for the breakdown.
 - **What was sent** (from the Inspector extension), folded under each of your messages, has a row with what that turn
   used.
-- **The Activity tab** lists model calls made outside a turn. Its icon starts hidden: open it from **⌘P**.
+- **The Inspector tab** lists model calls made outside a turn. Its icon starts hidden: open it from **⌘P**.
 
 ## Where it's kept
 

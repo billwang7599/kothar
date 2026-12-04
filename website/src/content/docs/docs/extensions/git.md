@@ -1,12 +1,12 @@
 ---
 title: Git
-description: The Changes tab, which shows what changed in each checkout of a space and opens its diffs.
+description: The Git tab, which shows what changed in each checkout of a space and opens its diffs.
 ---
 
-**Git** is a built-in extension, on by default. It adds a **Changes** tab to spaces with git folders. It only reads:
+**Git** is a built-in extension, on by default. It adds a **Git** tab to spaces with git folders. It only reads:
 it never commits, pushes or merges.
 
-## The Changes tab
+## The Git tab
 
 - **One card per checkout:** the space's own, then each subagent's, with one plain line on how much changed and its
   pull request, if the GitHub CLI (`gh`) is signed in. Hover a card for the git details.
@@ -24,4 +24,4 @@ it never commits, pushes or merges.
   `path:line` they print becomes a problem on that line.
 - **Run checks after each turn:** after a turn that changed files. Off by default.
 
-Each space also has **Hide whitespace changes** in its Changes tab.
+Each space also has **Hide whitespace changes** in its Git tab.

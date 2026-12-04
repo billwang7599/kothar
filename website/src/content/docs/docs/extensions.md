@@ -42,7 +42,7 @@ Each extension's page in Settings has a **Docs ↗** link to its page here.
 | [**Artifacts**](/docs/extensions/artifacts/) | On | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A) that opens on this space, and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. PDFs the space's agents write (with an edit tool, or a command such as pandoc or LaTeX in the space's work folder) show in the same lists and open in the library's PDF viewer, where they are: nothing is copied, and **Remove from Artifacts** leaves the file alone. |
 | [**Browser**](/docs/extensions/browser/) | On | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. Until the Chrome extension connects, its row says **Needs the Chrome extension**, with a link to how to set it up. |
 | [**Research**](/docs/extensions/research/) | On | Turns a question into a cited report: a plan you approve, subagents that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) opens on this space's research and reads a finished report in place. A failed or stopped run has **Run again**. A new install starts at the **Quick** depth, the cheapest; deeper runs start more subagents on your own login. Change it in Research's options. |
-| [**Git**](/docs/extensions/git/) | On | A **Changes** tab for spaces with git folders: one card per checkout (the space's, then each subagent's) with one plain line on how much changed, its pull request if `gh` is signed in, and the git details on hover. Clicking a card opens the checkout's files and diffs in a large view. Read only. |
+| [**Git**](/docs/extensions/git/) | On | A **Git** tab for spaces with git folders: one card per checkout (the space's, then each subagent's) with one plain line on how much changed, its pull request if `gh` is signed in, and the git details on hover. Clicking a card opens the checkout's files and diffs in a large view. Read only. |
 | [**Inspector**](/docs/extensions/inspector/) | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, subagents, retries. |
 | [**MCP servers**](#your-own-mcp-servers) | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
 | [**Memory Tree**](/docs/memory/) | On | Every chat remembers its whole conversation, and keeps what the agent learned in front of every session. See [Memory](/docs/memory/). |
@@ -191,7 +191,7 @@ Each server's **Spaces** setting in Settings picks its default:
 Switching a server from **On in every space** to **Off unless a space turns it on** doesn't take it away from the
 spaces using it: each one keeps it, as if it had turned it on itself. Spaces that had turned it off stay off, and
 spaces you make later don't get it until they turn it on. Switching back to **On in every space** gives it to every
-space again, except those that turned it off in their MCP tab.
+space again, except those that turned it off in their MCP servers tab.
 
 Each space then decides for itself in the **MCP** tab of its sidebar. It lists every server that's on in Settings,
 with **Turn on here** or **Turn off here** for the whole space. Hover a row to see whether it's the default or the
@@ -199,7 +199,7 @@ space's own choice. You can also ask the space's agent: it has an `mcp_servers` 
 one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
 turning one off doesn't ask. Changes count from the next message.
 
-A subagent gets the servers its space has. Its MCP tab switches them off for that subagent alone, and it can't change
+A subagent gets the servers its space has. Its MCP servers tab switches them off for that subagent alone, and it can't change
 the space's servers.
 
 ### Import from apps you already use
