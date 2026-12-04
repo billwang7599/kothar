@@ -1,5 +1,5 @@
-// Review of a worker's changes, under its report: what it changed on its own branch, and Merge, Squash, Keep or
-// Discard. The core keeps the branches on the space (ChatInfo.workerBranches) and says what each action did in a
+// Review of a worker's changes, under its report: that they wait for your review, what it changed on its own branch,
+// and Merge, Squash, Keep or Discard. The core keeps the branches on the space (ChatInfo.workerBranches) and says what each action did in a
 // note in the chat; once merged or discarded, the bar goes.
 import { useEffect, useState } from 'react'
 import type { ClientMessage, WorkerBranch } from '@kothar/core/shared'
@@ -63,24 +63,24 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
     </Hint>
   )
   return (
-    <div role="group" aria-label={`Changes of subagent ${branch.name}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm" data-worker-review>
+    <div role="group" aria-label={`${branch.name}’s changes, ${branch.state === 'kept' ? 'kept for later' : 'waiting for your review'}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm" data-worker-review>
       <Hint text={where} align="start">
         <span className="text-muted">
+          {branch.state === 'kept' ? 'Kept for later: ' : 'Waiting for your review: '}
           {plural(t.files, 'file')} changed{' '}
           <span className="font-mono text-xs">
             <span className="text-green">+{t.added}</span> <span className="text-red">−{t.removed}</span>
           </span>
           {' · '}
           {plural(t.commits, 'commit')}
-          {t.uncommitted > 0 && ` · ${t.uncommitted} uncommitted`}
-          {branch.state === 'kept' && ' · kept'}
+          {t.uncommitted > 0 && ` · ${t.uncommitted} not committed`}
         </span>
       </Hint>
       {confirming ? (
         <span className="flex items-center gap-6">
           <span className="text-red">
             Discard {plural(t.files, 'file')}
-            {t.uncommitted > 0 && `, ${t.uncommitted} uncommitted`}?
+            {t.uncommitted > 0 && `, ${t.uncommitted} not committed`}?
           </span>
           <Button size="small" variant="danger" disabled={disabled} onClick={() => act('discard')}>
             Discard
