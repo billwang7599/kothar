@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 
 /** The slowest the reveal types, in characters per second, so text that trickles in still reads as typed. */
 export const BASE_CPS = 90
@@ -38,7 +38,7 @@ export function cut(text: string, shown: number): number {
  */
 export type RevealFrom = 'start' | 'end' | 'none'
 
-type Reveal = { text: string; shown: number; last: number; mounted: number }
+type Reveal = { text: string; shown: number; last: number; mounted: number; listeners: Set<() => void> }
 
 /**
  * Reveals by key, kept outside React so a reveal outlives the element showing it: when a streamed draft becomes the
@@ -46,10 +46,40 @@ type Reveal = { text: string; shown: number; last: number; mounted: number }
  */
 const reveals = new Map<string, Reveal>()
 
+/**
+ * One animation loop for every reveal on screen. It runs while some shown reveal is behind its text, advances them all
+ * in the same frame, and tells only those whose cut moved, so React redraws each text at most once a frame. A new
+ * chunk of text doesn't restart anything: the loop is woken if it's asleep, and otherwise just finds more to show.
+ */
+let frame = 0
+
+function tick(now: number) {
+  frame = 0
+  const moved: Reveal[] = []
+  for (const reveal of reveals.values()) {
+    if (!reveal.listeners.size || reveal.shown >= reveal.text.length) continue
+    const before = cut(reveal.text, reveal.shown)
+    reveal.shown = advance(reveal.shown, reveal.text.length, now - reveal.last)
+    reveal.last = now
+    if (cut(reveal.text, reveal.shown) !== before) moved.push(reveal)
+    if (reveal.shown < reveal.text.length) frame ||= requestAnimationFrame(tick)
+  }
+  for (const reveal of moved) for (const listener of reveal.listeners) listener()
+}
+
+/** Starts the loop if it's asleep and a shown reveal is behind; idempotent, so render may call it. */
+function wake(reveal: Reveal) {
+  if (!frame && reveal.listeners.size && reveal.shown < reveal.text.length) frame = requestAnimationFrame(tick)
+}
+
 /** Forget every reveal (tests). */
 export function resetReveals() {
   reveals.clear()
+  if (frame) cancelAnimationFrame(frame)
+  frame = 0
 }
+
+const noSubscribe = () => () => {}
 
 /**
  * `text`, typed out as it grows at a steady rate that speeds up when it falls behind. `key` names the text across
@@ -57,7 +87,6 @@ export function resetReveals() {
  * that's been off screen shows it caught up, as do reduced motion and `enabled` false.
  */
 export function useReveal(key: string, text: string, from: RevealFrom, enabled = true): string {
-  const [, setFrame] = useState(0)
   const firstRender = useRef(true)
   // oxlint-disable-next-line react/purity -- the reveal is a clock kept outside React on purpose (see reveals above)
   const now = performance.now()
@@ -68,7 +97,7 @@ export function useReveal(key: string, text: string, from: RevealFrom, enabled =
   }
   const known = !!reveal
   if (enabled && !reveal && from !== 'none') {
-    reveal = { text, shown: from === 'start' ? 0 : text.length, last: now, mounted: 0 }
+    reveal = { text, shown: from === 'start' ? 0 : text.length, last: now, mounted: 0, listeners: new Set() }
     reveals.set(key, reveal)
   }
   if (reveal) {
@@ -78,35 +107,32 @@ export function useReveal(key: string, text: string, from: RevealFrom, enabled =
     // A caught-up reveal's clock stands still, so text arriving after a pause types out rather than jumping.
     if (reveal.shown >= reveal.text.length) reveal.last = now
     reveal.text = text
+    if (enabled) wake(reveal)
   }
   // oxlint-disable-next-line react/refs -- see above
   firstRender.current = false
-  const done = !reveal || reveal.shown >= text.length
 
-  useEffect(() => {
-    const reveal = reveals.get(key)
-    if (!reveal) return
-    reveal.mounted++
-    return () => {
-      reveal.mounted--
-    }
-  }, [key])
-
-  useEffect(() => {
-    if (!enabled || done) return
-    let frame = 0
-    const tick = (now: number) => {
+  // Subscribing counts this element as showing the reveal (a first look at an unshown one shows it caught up) and puts
+  // it on the shared loop; the snapshot is where the text is cut, so a frame that shows no new character redraws nothing.
+  const subscribe = useCallback(
+    (listener: () => void) => {
       const reveal = reveals.get(key)
-      if (!reveal) return
-      reveal.shown = advance(reveal.shown, reveal.text.length, now - reveal.last)
-      reveal.last = now
-      setFrame((n) => n + 1)
-      if (reveal.shown < reveal.text.length) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [key, text, enabled, done])
+      if (!reveal) return () => {}
+      reveal.mounted++
+      reveal.listeners.add(listener)
+      wake(reveal)
+      return () => {
+        reveal.mounted--
+        reveal.listeners.delete(listener)
+      }
+    },
+    [key],
+  )
+  const at = useSyncExternalStore(enabled && reveal ? subscribe : noSubscribe, () => {
+    const reveal = reveals.get(key)
+    return reveal ? cut(reveal.text, Math.min(reveal.shown, reveal.text.length)) : -1
+  })
 
-  if (!enabled || !reveal) return text
-  return text.slice(0, cut(text, Math.min(reveal.shown, text.length)))
+  if (!enabled || !reveal || at < 0) return text
+  return text.slice(0, at)
 }

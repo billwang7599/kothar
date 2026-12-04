@@ -64,7 +64,6 @@
         "packages/ui/src/sheet.ts",
         "packages/ui/src/shortcuts.ts",
         "packages/ui/src/sidebar.tsx",
-        "packages/ui/src/smooth.ts",
         "packages/ui/src/ssh-hosts.tsx",
         "packages/ui/src/unread.ts"
       ],
