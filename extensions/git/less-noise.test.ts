@@ -85,8 +85,8 @@ const views = (view: ExtensionView): ExtensionView[] => [
 const rows = (view: ExtensionView): ExtensionListItem[] => views(view).flatMap((v) => (v.type === 'list' ? v.items : []))
 const row = (view: ExtensionView, path: string) => rows(view).find((r) => r.label === path)!
 const pick = (dir: string, file: string) => ({ path: dir, group: 'uncommitted', file })
-const heading = (view: ExtensionView) =>
-  views(view).flatMap((v) => (v.type === 'section' ? (v.badges ?? []).map((b) => b.text) : []))
+// The section's status line, which counts the files read.
+const heading = (view: ExtensionView) => views(view).flatMap((v) => (v.type === 'text' && v.text.includes('changed') ? [v.text] : []))
 
 it('names lock, minified and map files by their names, and reads generated marks from .gitattributes', () => {
   expect(generatedKind('web/package-lock.json')).toBe('lock file')
@@ -147,25 +147,25 @@ it('hides whitespace changes when the space says so, keeping the file listed as 
   expect(views(view.main).find((v) => v.type === 'diff')).toMatchObject({ text: expect.stringContaining('+  margin: 0;') })
 })
 
-it('ticks a file viewed, counts it in the heading, and clears the tick when the file changes again', async () => {
+it('ticks a file read, counts it in the status line, and clears the tick when the file changes again', async () => {
   const dir = repo()
   const { draw, act } = setup(dir)
   await draw()
   await act('viewed', pick(dir, 'long.txt'))
   await act('viewed', pick(dir, 'style.css'))
   let view = await draw()
-  expect(heading(view)).toContain('2 of 4 viewed')
-  expect(row(view, 'long.txt').button?.label).toBe('✓ Viewed')
+  expect(heading(view)).toContainEqual(expect.stringMatching(/ · 2 of 4 read$/))
+  expect(row(view, 'long.txt').button?.label).toBe('✓ Read')
   expect(row(view, 'long.txt').badges).toBeUndefined()
   writeFileSync(join(dir, 'long.txt'), 'rewritten\n')
   await act('refresh')
   view = await draw()
-  expect(heading(view)).toContain('1 of 4 viewed')
-  expect(row(view, 'long.txt').button?.label).toBe('Mark viewed')
+  expect(heading(view)).toContainEqual(expect.stringMatching(/ · 1 of 4 read$/))
+  expect(row(view, 'long.txt').button?.label).toBe('Mark read')
   // A second click takes a tick off.
   await act('viewed', pick(dir, 'style.css'))
   view = await draw()
-  expect(heading(view).some((t) => t.endsWith('viewed'))).toBe(false)
+  expect(heading(view).some((t) => t.endsWith(' read'))).toBe(false)
 })
 
 it('opens the shown file in the editor, at the line the diff sent', async () => {
@@ -212,8 +212,8 @@ it('V in the diff ticks the open file, and a tick for a file that left the list 
   await act('viewed')
   await act('viewed', pick(dir, 'style.css'))
   view = await draw()
-  expect(heading(view)).toContain('2 of 4 viewed')
-  expect(row(view, 'long.txt').button?.label).toBe('✓ Viewed')
+  expect(heading(view)).toContainEqual(expect.stringMatching(/ · 2 of 4 read$/))
+  expect(row(view, 'long.txt').button?.label).toBe('✓ Read')
   execFileSync('git', ['-C', dir, 'checkout', '--', 'style.css'])
   await act('refresh')
   await draw()

@@ -193,10 +193,11 @@ it('runs custom commands with sh and names a clean run’s tools', async () => {
   expect(spawned[0]![0]).toBe('sh')
   expect(spawned[0]![1]).toEqual(['-c', 'exec 2>&1\nmake lint'])
   expect(texts(await draw())).toContain('2 errors from make lint')
-  // The tab has no checks of its own: its checkout's row counts the problems, and opens the pop-out that has them.
+  // The tab has no checks of its own: its checkout's header counts the problems, and opens the pop-out that has them.
   const tab = await drawTab()
   expect(buttons(tab)).not.toContain('Run checks')
-  expect(rows(tab)[0]!.badges).toContainEqual(expect.objectContaining({ text: '2 errors', tone: 'error' }))
+  const section = views(tab).find((v) => v.type === 'section')
+  expect(section?.type === 'section' && section.badges).toContainEqual(expect.objectContaining({ text: '2 errors', tone: 'error' }))
 })
 
 it('Undo after deleting a comment puts it back where it was', async () => {

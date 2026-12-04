@@ -80,18 +80,20 @@ it('marks a staged file, and a partly staged one, and leaves the rest alone', as
   expect(badges('old name.txt')).toBeUndefined()
 })
 
-it('says "Not pushed" only for a branch with commits in a repo with a remote', async () => {
+it('says "not pushed" only for a branch with commits in a repo with a remote', async () => {
+  // The status line's words, after the counts.
   const header = async (dir: string) => {
     const view = repoView(await repoState(run, target(dir)))
-    return view.type === 'section' ? (view.badges ?? []).map((b) => b.text) : []
+    const line = view.type === 'section' ? view.children.find((v) => v.type === 'text') : undefined
+    return line?.type === 'text' ? line.text.split(' · ') : []
   }
   const dir = repo()
   sh(dir, 'checkout', '-q', '-b', 'work')
   writeFileSync(join(dir, 'a.txt'), 'two\n')
   sh(dir, 'commit', '-q', '-am', 'second')
-  expect(await header(dir)).not.toContain('Not pushed')
+  expect(await header(dir)).not.toContain('not pushed')
   sh(dir, 'remote', 'add', 'origin', 'https://example.invalid/r.git')
-  expect(await header(dir)).toContain('Not pushed')
+  expect(await header(dir)).toContain('not pushed')
   sh(dir, 'checkout', '-q', '-b', 'empty', 'main')
-  expect(await header(dir)).not.toContain('Not pushed')
+  expect(await header(dir)).not.toContain('not pushed')
 })
