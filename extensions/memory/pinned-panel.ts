@@ -1,6 +1,7 @@
-// The Context tab's This chat group (ExtensionPanels with placement 'context'): two sections from the one pinned.md.
-// Pinned: the messages the user pinned, one row each by number, opening its message, with Unpin. Learned: what the
-// agent noted itself (pin tool, Notice rules) as text; clicking one unfolds Forget, Edit and Move to… under it.
+// Two sections from the one pinned.md. Pinned, in the Context tab's This chat group (an ExtensionPanel with placement
+// 'context'): the messages the user pinned, one row each by number, opening its message, with Unpin, then one row for
+// Learned that opens the Memory tab. Learned, in the Memory tab (panel.ts): what the agent noted itself (pin tool,
+// Notice rules) as text; clicking one unfolds Forget, Edit and Move to… under it.
 import type { ChatDetail, ExtensionAction, ExtensionContext, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import {
   agentLines,
@@ -26,7 +27,12 @@ export type PinnedPanelDeps = {
   // The chat's storage, with lists from before Pinned moved in.
   storage(context: ExtensionContext, chat: ChatDetail): ReturnType<ExtensionContext['host']['chatStorage']>
   changed(chatId: string): void
+  // Shows the Memory tab, where Learned is (host.showPanel).
+  showLearned(context: ExtensionContext, chat: ChatDetail): void
 }
+
+// The Context tab's row for Learned: what it adds, and where it went.
+export const LEARNED_ROW_HINT = 'Rules and facts the agent noted itself. Every session of this chat gets them. Open the Memory tab to forget, edit or move one.'
 
 // A pinned message's first line that has text, with … when more follows: its number's hover hint.
 export function firstLine(text: string): string {
@@ -61,13 +67,39 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
   }
   const small = (text: string, tone: 'muted' | 'warning' = 'muted'): ExtensionView => ({ type: 'text', small: true, tone, text })
 
-  // Pinned: only what the user pinned, each message by its number, with Unpin.
+  // Pinned: only what the user pinned, each message by its number, with Unpin; then Learned's one row, which opens the
+  // Memory tab, so This chat's total still adds up from what it lists.
   const renderPinned = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const count = counter(context)
     const lines = readLines(deps.storage(context, chat))
     const on = deps.isOn(context, chat)
     const parent = chat.worker ? deps.parentLines(context, chat) : []
     const pins = lines.map((line, i) => ({ line, i })).filter(({ line }) => isUserPin(line) && line.from[0] !== undefined)
+    const rules = agentLines(lines)
+    const ruleTokens = rules.length ? count(pinnedText(rules)) : undefined
+    const learned: ExtensionView = {
+      type: 'list',
+      label: 'Learned',
+      items: [
+        {
+          key: 'learned',
+          label: 'Learned →',
+          detail: !on ? 'Off' : rules.length ? `${rules.length} · ${ruleTokens ? ruleTokens.label : ''}`.replace(/ · $/, '') : 'None yet',
+          hint: LEARNED_ROW_HINT,
+          action: { name: 'pinned-open-learned' },
+        },
+      ],
+    }
+    return { type: 'stack', gap: 'tight', children: [pinnedView(context, on, parent, pins, count), learned] }
+  }
+
+  const pinnedView = (
+    context: ExtensionContext,
+    on: boolean,
+    parent: PinnedLine[],
+    pins: { line: PinnedLine; i: number }[],
+    count: ReturnType<typeof counter>,
+  ): ExtensionView => {
     return {
       type: 'section',
       title: 'Pinned',
@@ -229,6 +261,9 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         if (state.picked !== undefined && state.picked > i) state.picked--
         break
       }
+      case 'pinned-open-learned':
+        deps.showLearned(context, chat)
+        break
       case 'pinned-switch':
         deps.setOn(context, chat, action.value === true)
         break

@@ -41,7 +41,7 @@ import {
   writeState,
   type PinnedLine,
 } from './pinned.ts'
-import { createMemoryPanels } from './panel.ts'
+import { createMemoryPanels, TAB_ID } from './panel.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
@@ -61,8 +61,6 @@ export type MemoryMode = 'tree' | 'rolling'
 
 // The Pinned section's panel id (Context tab).
 export const PINNED_PANEL_ID = 'pinned'
-// The Learned section's: what the agent noted itself, from the same pinned.md.
-export const LEARNED_PANEL_ID = 'learned'
 
 export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's memory, as it was when it started you, with parent: true."
 
@@ -114,14 +112,14 @@ const noticing = (values: ExtensionValues) => values.learnedNotice === true && n
 // Summary tree is the default; a saved 'rolling' keeps the rolling summary.
 const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
 
-// Draws the chat's status line (Context → Advanced) again (all chats without one); a host without refresh (a test's) skips it.
+// Draws the chat's status line (Context's ⋯ More menu) again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** The chat's status line under Context → Advanced: the mode, and how many messages its summaries cover. */
+/** The chat's status line in Context's ⋯ More menu: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
   if (mode === 'rolling') {
     return {
@@ -407,6 +405,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     },
     storage: (context, chat) => pinnedStorage(remember(context), chat.id),
     changed: (chatId) => host && afterChange(host, chatId),
+    showLearned: (context, chat) => remember(context).showPanel(chat.id, TAB_ID),
   })
 
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
@@ -414,6 +413,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     mode: (context) => modeOf(context.values),
     messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
     tree: (context, chatId) => treeOf(remember(context), chatId),
+    learned: (chat, context) => pinnedSection.renderLearned(chat, context),
+    learnedAction: (action, chat, context) => pinnedSection.onAction(action, chat, context),
     rolling(context, chatId, messages) {
       const host = remember(context)
       checkRolling(host, chatId, messages)
@@ -609,7 +610,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       return statusLineOf(mode, messages.filter((message, id) => tree.get(id, 1)?.at === message.at).length, messages.length)
     },
     // Pinned is a section of the Context tab (placement 'context'), right after the chat's AGENTS.md, whose sessions
-    // get it there too.
+    // get it there too. Learned is in the Memory tab (panel.ts), with one row in Pinned's section that opens it.
     panels: [
       ...view.panels,
       {
@@ -617,15 +618,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         title: 'Pinned',
         placement: 'context',
         render: (chat, context) => pinnedSection.renderPinned(chat, context),
-        onAction(action, chat, context) {
-          pinnedSection.onAction(action, chat, context)
-        },
-      },
-      {
-        id: LEARNED_PANEL_ID,
-        title: 'Learned',
-        placement: 'context',
-        render: (chat, context) => pinnedSection.renderLearned(chat, context),
         onAction(action, chat, context) {
           pinnedSection.onAction(action, chat, context)
         },

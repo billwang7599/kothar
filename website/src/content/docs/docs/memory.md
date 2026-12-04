@@ -91,13 +91,16 @@ is still used, new messages are still checked for rules, and it tries again only
 restart). If the whole list is still too long for a session, the oldest pinned messages are
 sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps them as they were.
 
-**See and change it** under **This chat** in the chat's **Context** tab, in two sections:
+**See and change it** in two places:
 
-- **Pinned** holds only the messages you pinned, one row each by number, such as `#4812`. Hover a number to see the
-  message's first line; click it to open the whole message in the chat. **Unpin** on its row removes it (so does the
-  pin beside that message). Each row shows its ≈tokens, and the header what they add to every message.
-- **Learned** holds what the agent noted itself, as text, each with the `#number` of the message it came from and its
-  ≈tokens. The agent forgets its own items once they're out of date. Click one, and its controls open right under it:
+- **Pinned**, under **This chat** in the chat's **Context** tab, holds only the messages you pinned, one row each by
+  number, such as `#4812`. Hover a number to see the message's first line; click it to open the whole message in the
+  chat. **Unpin** on its row removes it (so does the pin beside that message). Each row shows its ≈tokens, and the
+  header what they add to every message. Below it, one **Learned** row says how many rules the agent noted and their
+  ≈tokens; click it to open them.
+- **Learned**, at the top of the chat's **Memory Tree** tab, holds what the agent noted itself, as text, each with the
+  `#number` of the message it came from and its ≈tokens. The agent forgets its own items once they're out of date.
+  Click one, and its controls open right under it:
   - **Forget** removes it. The agent won't note a forgotten item again.
   - **Edit** rewrites it.
   - **Move to…** puts it in **About you** (your rules, which every chat gets) or this space's **Space

@@ -48,6 +48,9 @@ export type PanelDeps = {
   messages(context: ExtensionContext, chatId: string): MemoryMessage[]
   tree(context: ExtensionContext, chatId: string): Summaries
   rolling(context: ExtensionContext, chatId: string, messages: MemoryMessage[]): Rolling | undefined
+  // Learned (pinned-panel.ts): what the agent noted itself, drawn at the top of the tab, and its pinned-* actions.
+  learned?(chat: ChatDetail, context: ExtensionContext): ExtensionView
+  learnedAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
 }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
@@ -181,10 +184,18 @@ export function createMemoryPanels(deps: PanelDeps) {
     render: (chat, context) => memoryTab(chat, context),
     onAction(action, chat, context) {
       if (action.name === 'pick') pick(chat, context, action)
+      else deps.learnedAction?.(action, chat, context)
     },
   }
 
+  // The tab: Learned first, then how the log reaches the next session.
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
+    const learned = deps.learned?.(chat, context)
+    const log = logView(chat, context)
+    return learned ? { type: 'stack', gap: 'normal', children: [learned, { type: 'divider' }, log] } : log
+  }
+
+  const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
       const { mode, messages, summaries, map } = mapOf(context, chat)
       if (!messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({

@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
-import { firstLine } from './pinned-panel.ts'
+import { firstLine, LEARNED_ROW_HINT } from './pinned-panel.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -116,16 +116,28 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
   const dir = (chatId: string) => join(garage, 'chats', chatId)
   const lines = (chatId: string) => parsePinned(existsSync(join(dir(chatId), PINNED_FILE)) ? readFileSync(join(dir(chatId), PINNED_FILE), 'utf8') : '')
   const writePinned = (chatId: string, text: string) => writeFileSync(join(dir(chatId), PINNED_FILE), text)
-  const panelAction = async (chatId: string, action: { name: string; value?: unknown }) => {
-    handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'pinned', action } as never)
+  // Pinned's actions come from the Context tab, Learned's from the Memory tab (where they're sent as 'memory').
+  const panelAction = async (chatId: string, action: { name: string; value?: unknown }, panel: 'pinned' | 'memory' = 'pinned') => {
+    handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel, action } as never)
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  // The Pinned (or Learned) section as the Context tab draws it now.
-  const view = async (chatId: string, panel: 'pinned' | 'learned' = 'pinned') => {
+  type Section = { type: string; title?: string; badges?: { text: string; hint?: string }[]; children: { type: string; text?: string; items?: { key?: string; label: string; detail?: string; hint?: string; action?: { name: string }; button?: { label: string } }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] }
+  const drawn = async (chatId: string, panel: string) => {
     handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel } as never)
     await new Promise((resolve) => setTimeout(resolve, 20))
     const shown = [...messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === panel)
-    return (shown as { view?: { title?: string; badges?: { text: string; hint?: string }[]; children: { type: string; text?: string; items?: { label: string; detail?: string; hint?: string; button?: { label: string } }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] } }).view!
+    return (shown as { view?: Section }).view!
+  }
+  // Every section of a drawn view, in order, however deep its stacks go.
+  const sections = (view: Section): Section[] =>
+    view.type === 'section' ? [view] : (view.children ?? []).flatMap((child) => sections(child as unknown as Section))
+  // The Pinned section as the Context tab draws it, or the Learned section as the Memory tab draws it.
+  const view = async (chatId: string, panel: 'pinned' | 'learned' = 'pinned') =>
+    sections(await drawn(chatId, panel === 'pinned' ? 'pinned' : 'memory')).find((s) => s.title === (panel === 'pinned' ? 'Pinned' : 'Learned'))!
+  // Learned's one row in the Context tab, under Pinned.
+  const learnedRow = async (chatId: string) => {
+    const pinned = await drawn(chatId, 'pinned')
+    return pinned.children.find((c) => c.type === 'list' && (c as { label?: string }).label === 'Learned')!.items![0]!
   }
   // Where a message is in the chat's log (its entry), by its type and text.
   const entryOf = (chatId: string, type: string, text: string) =>
@@ -146,7 +158,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
       | undefined
     return ui?.messageActions?.find((a) => a.extension === 'memory' && a.id === 'pin')?.marked ?? []
   }
-  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, view, entryOf, pinMessage, marked }
+  return { ...kothar, garage, memory, sessions, learnCalls, messages, handle, send, tool, space, dir, lines, writePinned, panelAction, view, learnedRow, entryOf, pinMessage, marked }
 }
 
 // The extractor's reply: the current lines kept as they are, plus these, minus these numbers.
@@ -600,7 +612,7 @@ describe('remapUserPins', () => {
   })
 })
 
-describe('the Pinned and Learned sections', () => {
+describe('the Pinned section (Context) and Learned (Memory tab)', () => {
   it('shows only the messages the user pinned in Pinned, by number, each with Unpin', async () => {
     const t = await start()
     const chatId = t.space()
@@ -649,7 +661,7 @@ describe('the Pinned and Learned sections', () => {
     const t = await start()
     const chatId = t.space()
     t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
-    await t.panelAction(chatId, { name: 'pinned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 1 }, 'memory')
     const picked = await t.view(chatId, 'learned')
     expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
     expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
@@ -658,10 +670,42 @@ describe('the Pinned and Learned sections', () => {
     expect(menu.items.map((i) => i.label)).toEqual(['Move to About you', 'Move to this space'])
     expect(picked.children[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
     // A message isn't picked: its number opens it, and Forget there would do nothing.
-    await t.panelAction(chatId, { name: 'pinned-pick', value: 0 })
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 0 }, 'memory')
     expect((await t.view(chatId, 'learned')).children.map((c) => c.type)).toEqual(['list'])
-    await t.panelAction(chatId, { name: 'pinned-delete' })
+    await t.panelAction(chatId, { name: 'pinned-delete' }, 'memory')
     expect(t.lines(chatId)).toHaveLength(3)
+  })
+
+  it('Forget in the Memory tab removes a Learned item, and Pinned is left as it was', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    await t.panelAction(chatId, { name: 'pinned-pick', value: 2 }, 'memory')
+    await t.panelAction(chatId, { name: 'pinned-delete' }, 'memory')
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Ship it today', 'Always stack PRs'])
+  })
+
+  it('Learned is no section of the Context tab: Pinned ends with one Learned row that opens the Memory tab', async () => {
+    const t = await start()
+    const chatId = t.space()
+    expect(t.memory.panels!.filter((p) => p.placement === 'context').map((p) => p.id)).toEqual(['pinned'])
+    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    const row = await t.learnedRow(chatId)
+    expect(row.label).toBe('Learned →')
+    // How many, and what they add: the same count as the Learned section's own header.
+    expect(row.detail).toMatch(/^2 · ≈\d+$/)
+    expect(row.hint).toBe(LEARNED_ROW_HINT)
+    await t.panelAction(chatId, row.action!)
+    const shown = t.messages.find((m) => m.type === 'extension.panel.show' && m.chatId === chatId)
+    expect(shown).toMatchObject({ extension: 'memory', panel: 'memory', placement: 'tab' })
+  })
+
+  it('the Learned row says None yet with nothing learned, and Off while Pinned is off', async () => {
+    const t = await start()
+    const chatId = t.space()
+    expect((await t.learnedRow(chatId)).detail).toBe('None yet')
+    await t.panelAction(chatId, { name: 'pinned-switch', value: false })
+    expect((await t.learnedRow(chatId)).detail).toBe('Off')
   })
 
   it('shows a pinned message by its first line, with … when more follows', () => {
