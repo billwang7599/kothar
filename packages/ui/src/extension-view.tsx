@@ -449,7 +449,23 @@ function SectionTitle({ title, hint }: { title: string; hint?: string }) {
   )
 }
 
+// A section's goTo: a ref that scrolls its header into view once per new value. A ref callback runs when the node
+// mounts and again whenever it's a new function, which here is when goTo changes, so no effect is needed.
+function useGoTo(goTo: string | undefined) {
+  const done = useRef<string | undefined>(undefined)
+  return useMemo(
+    () => (element: HTMLElement | null) => {
+      if (!element || goTo === undefined || done.current === goTo) return
+      done.current = goTo
+      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+      element.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+    },
+    [goTo],
+  )
+}
+
 function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
+  const goTo = useGoTo(node.goTo)
   const [open, setOpen] = useState(node.open ?? true)
   // A redraw that changes open (a Collapse all) sets it, as the user's own folds do; one that doesn't leaves theirs.
   const [given, setGiven] = useState(node.open)
@@ -475,7 +491,12 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
     </button>
   )
   return (
-    <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
+    <section
+      ref={goTo}
+      className={`flex min-w-0 scroll-mt-8 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`}
+      aria-label={node.title}
+      data-section
+    >
       <div className="flex min-w-0 items-center gap-4">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
           {fresh(node.hint, node.title) ? (
