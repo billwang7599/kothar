@@ -1,6 +1,6 @@
 // The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used
 // and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
-import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { allowsAll, editsAnywhere, type AccountLimits, type ClientMessage, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
 import { Hint, PanelToggle } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
 import { InboxButton } from '../inbox-badge.tsx'
@@ -54,14 +54,27 @@ type ChatHeaderProps = {
   connected?: boolean
 }
 
+/**
+ * The cost and the usage-limit ring, once an engine has said where the chat's account stands. Only then does the clock
+ * run: read every half minute, so a limit whose reset time passes stops showing as close or reached.
+ */
+function AccountUsage(props: { usage?: ReturnType<typeof usageFor>; accounts?: EngineAccounts; limits: AccountLimits; open: () => void }) {
+  const now = new Date(useNow())
+  return (
+    <>
+      <UsageTotal usage={props.usage} limits={props.limits} now={now} />
+      <UsageMeter accounts={props.accounts} open={props.open} now={now} />
+    </>
+  )
+}
+
 export function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   const paths = usePathsShown()
   // The usage limits are the account's, so only the chat's own engine's accounts count.
   const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
-  // Read every half minute, so a limit whose reset time passes stops showing as reached.
-  const now = new Date(useNow())
+  const limits = activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
@@ -109,8 +122,11 @@ export function ChatHeader(props: ChatHeaderProps) {
           </button>
         </Hint>
       )}
-      <UsageTotal usage={props.usage} limits={activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits} now={now} />
-      <UsageMeter accounts={ownAccounts} open={() => openSettings('usage')} now={now} />
+      {limits ? (
+        <AccountUsage usage={props.usage} accounts={ownAccounts} limits={limits} open={() => openSettings('usage')} />
+      ) : (
+        <UsageTotal usage={props.usage} />
+      )}
       {accounts && !engineOff && (
         <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
       )}
