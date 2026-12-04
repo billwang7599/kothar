@@ -118,11 +118,12 @@ test("a folded group's dot follows the same rules and keeps its count", () => {
   nav([A, B], '', [WORK])
   const groupDot = host.querySelector('[data-group-dot]')!
   expect(groupDot.className).toContain('border-amber')
-  expect(groupDot.parentElement!.getAttribute('aria-label')).toBe('waiting on you')
+  expect(groupDot.getAttribute('aria-label')).toBe('waiting on you')
 
+  // Two waiting: still one dot, with no second number beside the count; the number is in the dot's name.
   nav([A, { ...B, status: 'waiting' }], '', [WORK])
-  expect(host.querySelector('[data-group-needing]')!.textContent).toBe('2')
-  expect(host.querySelector('[data-group-dot]')!.parentElement!.getAttribute('aria-label')).toBe('2 waiting')
+  expect(host.querySelector('[data-group-needing]')).toBeNull()
+  expect(host.querySelector('[data-group-dot]')!.getAttribute('aria-label')).toBe('2 waiting')
 
   nav([{ ...A, status: 'running' }, B], '', [WORK])
   expect(host.querySelector('[data-group-dot]')!.className).toContain('motion-safe:animate-blink')

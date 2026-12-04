@@ -228,9 +228,10 @@ test('a collapsed group shows a dot when a space inside is running, waiting or u
   expect(dot()).toBeNull()
 })
 
-test('a collapsed group counts the spaces in its top status, from two up', () => {
+test('a collapsed group names how many spaces are in its top status, from two up, on its dot', () => {
   act(() => collapseGroup('g1', true))
   const E = chat({ id: 'e', name: 'Epsilon', order: 2, group: 'g1' })
+  // The number is said, not shown: the row's one visible number is its count of spaces.
   const counted = () => groupRow('Work').querySelector('[data-group-needing]')?.textContent ?? null
   const label = () => groupRow('Work').querySelector('[role="img"]')?.getAttribute('aria-label') ?? null
   // One waiting: just the dot, named in words.
@@ -245,7 +246,7 @@ test('a collapsed group counts the spaces in its top status, from two up', () =>
     items: [{ kind: 'permission', id: 'p', tool: 'Bash', input: {}, outcome: 'pending' } as never],
   })
   render([A, { ...B, status: 'waiting' }, { ...E, status: 'running' }, asking])
-  expect(counted()).toBe('2')
+  expect(counted()).toBeNull()
   expect(label()).toBe('2 waiting')
   expect(groupRow('Work').querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('2 waiting')
   // Nothing busy, three unread: "3 unread".
