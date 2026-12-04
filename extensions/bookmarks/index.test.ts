@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import type { Extension } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import bookmarks from './index.ts'
+import bookmarks, { EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, labelOf, whenOf } from './index.ts'
 import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -216,5 +216,72 @@ describe('the bookmarks file', () => {
       { entry: 4, at: 'a' },
     ])
     expect(toggleBookmark([{ entry: 4, at: 'a' }], 4, 'b')).toEqual([])
+  })
+})
+
+describe('the list in the chat header', () => {
+  type Item = { key: string; label: string; detail?: string; action: { name: string; value: number }; button: { label: string; icon: string; pressed: boolean } }
+  const view = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
+    t.handle({ type: 'extension.panel.get', chatId, extension: 'bookmarks', panel: 'list' } as never)
+    await tick()
+    const shown = [...t.messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && (m as { extension?: string }).extension === 'bookmarks')
+    return (shown as unknown as { view: { type: string; title?: string; text?: string; items?: Item[] } }).view
+  }
+  const act = async (t: Awaited<ReturnType<typeof start>>, chatId: string, action: { name: string; value: number }) => {
+    t.handle({ type: 'extension.panel.action', chatId, extension: 'bookmarks', panel: 'list', action } as never)
+    await tick()
+  }
+
+  it('is a header button with the bookmark icon', () => {
+    expect(bookmarks.panels).toEqual([expect.objectContaining({ id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header' })])
+  })
+
+  it('says how to add one while there are none', async () => {
+    const t = await start()
+    const chatId = t.space()
+    expect(await view(t, chatId)).toEqual({ type: 'empty', title: EMPTY_TITLE, text: EMPTY_TEXT })
+  })
+
+  it("lists each bookmark in chat order by its message's first words, who and when, each with a filled bookmark to remove it", async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, '## Release plan\nShip on Friday').end(`Sure. ${'word '.repeat(40)}`)
+    const mine = t.entryOf(chatId, 'user.message', '## Release plan\nShip on Friday')
+    const reply = t.entryOf(chatId, 'text.completed', `Sure. ${'word '.repeat(40)}`)
+    await t.toggle(chatId, reply)
+    await t.toggle(chatId, mine)
+    const { items } = await view(t, chatId)
+    expect(items!.map((i) => i.label)).toEqual(['Release plan', expect.stringMatching(/^Sure\. word( word)+…$/)])
+    expect(items![1]!.label.length).toBeLessThanOrEqual(LABEL_MAX_CHARS)
+    expect(items!.map((i) => i.detail!.split(' · ')[0])).toEqual(['You', 'Agent'])
+    expect(items![0]!.action).toEqual({ name: 'go', value: mine })
+    expect(items![0]!.button).toMatchObject({ label: 'Remove bookmark', icon: 'bookmark', pressed: true })
+
+    await act(t, chatId, { name: 'remove', value: mine })
+    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
+    expect((await view(t, chatId)).items!.map((i) => i.key)).toEqual([`e${reply}`])
+  })
+
+  it('a click opens the chat at the message, however far back, for the window to load and flash it', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'the old one').end('ok')
+    for (let n = 0; n < 30; n++) t.send(chatId, `later ${n}`).end(`reply ${n}`)
+    const old = t.entryOf(chatId, 'user.message', 'the old one')
+    await t.toggle(chatId, old)
+    await act(t, chatId, { name: 'go', value: old })
+    expect(t.messages.filter((m) => m.type === 'extension.chat.open')).toEqual([{ type: 'extension.chat.open', chatId, extension: 'bookmarks', entry: old }])
+  })
+
+  it('cuts a label only at a word, and says when in short', () => {
+    expect(labelOf('one two three')).toBe('one two three')
+    const long = labelOf(`${'alpha '.repeat(30)}`)
+    expect(long.endsWith('alpha…')).toBe(true)
+    expect(labelOf('\n\n> **Quoted** text\nmore')).toBe('Quoted text')
+    const now = new Date('2026-12-04T15:00:00')
+    expect(whenOf('2026-12-04T09:05:00', now)).toMatch(/9:05/)
+    expect(whenOf('2026-11-02T09:05:00', now)).toMatch(/Nov|11/)
+    expect(whenOf('2025-11-02T09:05:00', now)).toMatch(/2025/)
+    expect(whenOf('nope', now)).toBe('')
   })
 })
