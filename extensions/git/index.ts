@@ -31,9 +31,24 @@ import { annotationsOf, checksView, elsewhereView, fileProblemsView, problemComm
 import { parseNumstat, type FileChange } from './numstat.ts'
 import { mayChangeRefs, rareKeyOf, refsSignature, type RareCache, type RareReads } from './rare-reads.ts'
 import { backToMain, branchActions, deleteBranch, tryIt } from './branch-actions.ts'
-import { belowOf, createBranchReads } from './branch-reads.ts'
+import { belowOf, createBranchReads, summaryOf } from './branch-reads.ts'
+import {
+  branchStatus,
+  branchViewKey,
+  commitsView,
+  filesView,
+  fingerprintOf,
+  loadBranchViewed,
+  overviewView,
+  REVIEW_TABS,
+  saveBranchViewed,
+  statusRow,
+  tabsView,
+  viewedFiles,
+  type ReviewTab,
+} from './branch-review.ts'
 import { createPrLists, needALook, prBadge, prLine, type BranchPr } from './gh-extras.ts'
-import { branchesView, branchMain, branchSide, groupsOf, STACKS, type BranchGroup } from './stack-view.ts'
+import { branchesView, branchSide, groupsOf, STACKS, standsText, type BranchGroup } from './stack-view.ts'
 import { cachedStacks, type Branch, type RepoStacks, type StackCache } from './stacks.ts'
 import { attributeKinds, DIFF_CONTEXT, fingerprints, generatedKind, loadViewed, saveViewed, staleTicks, viewKey } from './less-noise.ts'
 import {
@@ -786,11 +801,21 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return parts.flat()
   }
 
-  // Per chat, the stack its pop-out shows: the repo it was read from, the card's group, the branch and file picked, and
-  // whether the user opened the folded middle of a long run.
-  type StackOpen = { repo: string; group: string; branch?: string; file?: string; opened?: boolean }
+  // Per chat, the stack its pop-out shows: the repo it was read from, the card's group, the branch picked, whether the user opened the folded middle of a long run, and the branch's review: its tab,
+  // the commit picked in Commits, the user's folds in Files and the file to scroll to there.
+  type StackOpen = {
+    repo: string
+    group: string
+    branch?: string
+    opened?: boolean
+    tab?: ReviewTab
+    commit?: string
+    folds?: Map<string, boolean>
+    goTo?: { file: string; key: string }
+  }
   const stackOpen = new Map<string, StackOpen>()
   const branchReads = createBranchReads()
+  let goTos = 0
 
   // The group a pop-out shows, as the tab drew it. A branch merged or deleted since leaves its group; the pop-out then
   // shows the group the chosen branch is in now, if it's still anywhere.
@@ -806,6 +831,24 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return host.chats().some((c) => (c.id === space.id || c.parentId === space.id) && c.status !== 'idle')
   }
 
+  const messageOf = (error: unknown, repo: string) => ({ error: errorText(error instanceof Error ? error.message : String(error), repo) })
+
+  // A branch's commits and files, counted from the branch below it.
+  const readsOf = (repo: string, stacks: RepoStacks, branch: Branch, run: ExtensionHost['run']) => {
+    const below = belowOf(stacks, branch)
+    return (below || branch.merged ? branchReads.reads(run, repo, below, branch.tip) : Promise.reject(new Error('no main branch to count from'))).catch((error: unknown) =>
+      messageOf(error, repo),
+    )
+  }
+
+  // What a branch needs before it goes in: whether it clashes with the one below, its pull request's checks, pushed.
+  const statusOf = async (run: ExtensionHost['run'], repo: string, stacks: RepoStacks, branch: Branch, prs: Map<string, BranchPr> | undefined) => {
+    const below = belowOf(stacks, branch)
+    const clash = below && !branch.merged ? await branchReads.clash(run, repo, below, branch.tip) : undefined
+    const pr = prs?.get(branch.name)
+    return branchStatus(branch, { ...(clash !== undefined && { clash }), ...(pr && { pr }), below: branch.parent ?? stacks.baseName, ...(stacks.baseName && { baseName: stacks.baseName }) })
+  }
+
   const stackPanel = async (host: ExtensionHost, chat: ChatDetail): Promise<ExtensionView> => {
     const open = stackOpen.get(chat.id)
     const gone: ExtensionView = { type: 'empty', title: 'Nothing to show', text: 'Open a stack from the Git tab to see its branches here.' }
@@ -818,40 +861,51 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     }
     const group = groupFor(host, chat.id, open, stacks)
     if (!group) return { type: 'empty', title: 'These branches are gone', text: 'They were merged or deleted since. The Git tab shows what’s left.' }
-    const branch = group.branches.find((b) => b.name === open.branch) ?? group.branches.find((b) => b.here) ?? group.branches[0]!
-    // The user picked a branch: a narrow pop-out shows it, with Back to the list. Else the list comes first.
-    const picked = branch.name === open.branch
     open.group = group.key
-    const below = belowOf(stacks, branch)
-    const reads = await (below || branch.merged ? branchReads.reads(host.run, open.repo, below, branch.tip) : Promise.reject(new Error('no main branch to count from'))).catch(
-      (error: unknown) => ({ error: errorText(error instanceof Error ? error.message : String(error), open.repo) }),
-    )
-    const files = 'error' in reads ? [] : reads.files
-    const file = files.find((f) => f.path === open.file) ?? files.find((f) => !generatedKind(f.path)) ?? files[0]
-    const diff =
-      file && below
-        ? await branchReads.diff(host.run, open.repo, below, branch.tip, file.path, file.from).catch((error: unknown) => ({ error: errorText(String((error as Error)?.message ?? error), open.repo) }))
-        : undefined
     const prs = prsFor(host, chat.id, open.repo)
     const title = titleWith(prs)
-    return {
-      type: 'split',
-      open: picked,
-      side: branchSide(group, branch.name, !!open.opened, {
-        title,
-        badges: (b) => {
-          const pr = prs?.get(b.name)
-          return pr ? [prBadge(pr)] : []
-        },
-      }),
-      main: branchMain(branch, stacks, reads, {
-        title: title(branch),
-        extras: prLine(branch, prs),
-        ...(file && { file: file.path }),
-        ...(diff !== undefined && { diff }),
-        actions: branchActions(branch, stacks, open.repo, spaceBusy(host, chat.id)),
-      }),
+    const branch = group.branches.find((b) => b.name === open.branch) ?? group.branches.find((b) => b.here) ?? group.branches[0]!
+    const side = branchSide(group, branch.name, !!open.opened, {
+      title,
+      badges: (b) => {
+        const pr = prs?.get(b.name)
+        return pr ? [prBadge(pr)] : []
+      },
+    })
+    // The user picked a branch: a narrow pop-out shows it, with Back to the list. Else the list comes first.
+    const picked = branch.name === open.branch
+    const below = belowOf(stacks, branch)
+    const tab = open.tab ?? 'overview'
+    const reads = await readsOf(open.repo, stacks, branch, host.run)
+    const status = await statusOf(host.run, open.repo, stacks, branch, prs)
+    const ok = 'error' in reads ? undefined : reads
+    // Files and the read count need the whole diff; Commits needs only the picked commit's.
+    const diffs = ok && below && tab !== 'commits' ? await branchReads.diffs(host.run, open.repo, below, branch.tip).catch((error: unknown) => messageOf(error, open.repo)) : undefined
+    const storage = storageOf(host, chat.id)
+    const diffMap = diffs && !('error' in diffs) ? diffs : undefined
+    const read = viewedFiles(storage ? loadBranchViewed(storage) : {}, open.repo, branch.name, diffMap)
+    let body: ExtensionView[]
+    if (!ok) body = [{ type: 'text', text: `Couldn’t read the branch: ${(reads as { error: string }).error}`, tone: 'error', small: true }]
+    else if (!ok.commits.length && !ok.files.length) body = [{ type: 'empty', text: branch.merged ? 'Its work is already in the main branch.' : 'It adds nothing yet.' }]
+    else if (tab === 'files') body = filesView(ok, { repo: open.repo, branch, diffs, read, folds: open.folds ?? new Map(), ...(open.goTo && { goTo: open.goTo }) })
+    else if (tab === 'commits') {
+      const sha = ok.commits.find((c) => c.sha === open.commit)?.sha ?? ok.commits[0]?.sha
+      const diff = sha ? await branchReads.commit(host.run, open.repo, sha).catch((error: unknown) => messageOf(error, open.repo)) : undefined
+      body = commitsView(ok, sha, diff)
+    } else body = overviewView(ok, { status, summary: summaryOf(ok.commits), stands: standsText(branch, stacks), read })
+    const main: ExtensionView = {
+      type: 'stack',
+      gap: 'normal',
+      children: [
+        { type: 'heading', text: title(branch) },
+        statusRow(status, ok),
+        { type: 'text', text: branch.name, mono: true, small: true, copy: true },
+        ...prLine(branch, prs),
+        { type: 'row', justify: 'between', children: [tabsView(tab, ok), { type: 'row', children: branchActions(branch, stacks, open.repo, spaceBusy(host, chat.id)) }] },
+        ...body,
+      ],
     }
+    return { type: 'split', open: picked, side, main }
   }
 
   const stackAction = async (action: ExtensionAction, chat: ChatDetail, host: ExtensionHost) => {
@@ -869,14 +923,59 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     }
     const open = stackOpen.get(chat.id)
     if (!open) return
+    // The branch the pop-out shows now, and its reads, for the actions that need them.
+    const shown = async () => {
+      const stacks = await cachedStacks(host.run, open.repo, stackCache)
+      const group = groupFor(host, chat.id, open, stacks)
+      const branch = group?.branches.find((b) => b.name === open.branch) ?? group?.branches.find((b) => b.here) ?? group?.branches[0]
+      const below = branch && belowOf(stacks, branch)
+      const reads = branch ? await readsOf(open.repo, stacks, branch, host.run) : undefined
+      return { branch, below, reads: reads && !('error' in reads) ? reads : undefined }
+    }
     if (action.name === 'stack-branch' && typeof value === 'string') {
-      stackOpen.set(chat.id, { ...open, branch: value, file: undefined })
+      stackOpen.set(chat.id, { repo: open.repo, group: open.group, branch: value, ...(open.opened && { opened: true }), ...(open.tab && { tab: open.tab }) })
       redraw()
     } else if (action.name === 'stack-more') {
       open.opened = true
       redraw()
-    } else if (action.name === 'stack-file' && typeof value === 'string') {
-      open.file = value
+    } else if (action.name === 'stack-tab' && REVIEW_TABS.includes(value as ReviewTab)) {
+      open.tab = value as ReviewTab
+      open.goTo = undefined
+      redraw()
+    } else if ((action.name === 'stack-goto' || action.name === 'stack-file') && typeof value === 'string') {
+      // A file in Overview: Files, scrolled to it, open.
+      open.tab = 'files'
+      open.goTo = { file: value, key: `${value}\n${++goTos}` }
+      ;(open.folds ??= new Map()).set(value, true)
+      redraw()
+    } else if (action.name === 'stack-fold') {
+      const { key, open: unfolded } = (value ?? {}) as { key?: unknown; open?: unknown }
+      if (typeof key !== 'string' || typeof unfolded !== 'boolean') return
+      ;(open.folds ??= new Map()).set(key, unfolded)
+      // A file folded in place needs no redraw; one opened past the budget needs its diff.
+      if (unfolded) redraw()
+    } else if (action.name === 'stack-fold-all' && typeof value === 'boolean') {
+      const { reads } = await shown()
+      open.folds = new Map((reads?.files ?? []).map((f) => [f.path, !value]))
+      open.goTo = undefined
+      redraw()
+    } else if (action.name === 'stack-viewed' && typeof value === 'string') {
+      const storage = storageOf(host, chat.id)
+      const { branch, below } = await shown()
+      if (!storage || !branch || !below) return
+      const diff = (await branchReads.diffs(host.run, open.repo, below, branch.tip)).get(value)
+      if (diff === undefined) return
+      const viewed = loadBranchViewed(storage)
+      const id = branchViewKey(open.repo, branch.name, value)
+      if (viewed[id] === fingerprintOf(diff)) delete viewed[id]
+      else viewed[id] = fingerprintOf(diff)
+      saveBranchViewed(storage, viewed)
+      // Ticked, it folds away; unticked, it opens again: the user's own fold for it gives way.
+      open.folds?.delete(value)
+      if (open.goTo?.file === value) open.goTo = undefined
+      redraw()
+    } else if (action.name === 'stack-commit' && typeof value === 'string') {
+      open.commit = value
       redraw()
     } else if (['stack-try', 'stack-delete', 'stack-terminal', 'stack-main'].includes(action.name)) {
       const stacks = await cachedStacks(host.run, open.repo, stackCache)
@@ -889,7 +988,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       else {
         await deleteBranch(host.run, open.repo, branch, stacks.baseName)
         open.branch = undefined
-        open.file = undefined
+        open.goTo = undefined
+        open.folds = undefined
       }
       // The folder's branch or the repo's branches changed: every tab showing the repo reads it again.
       stackCache.delete(open.repo)

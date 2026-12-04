@@ -4,8 +4,6 @@
 // it works offline; GitHub's pull requests only add to it (gh extras).
 import { basename } from 'node:path'
 import type { ExtensionAction, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
-import type { BranchReads } from './branch-reads.ts'
-import type { FileChange } from './numstat.ts'
 import type { Branch, RepoStacks } from './stacks.ts'
 
 // Lone branches shown as cards of their own; past this many, the older ones share the "Other branches" card.
@@ -202,70 +200,4 @@ export function standsText(b: Branch, stacks: Pick<RepoStacks, 'baseName'>): str
   if (b.here) words.push('checked out here')
   else if (b.worktree) words.push(`open in ${basename(b.worktree)}`)
   return words.join(' · ')
-}
-
-const countsOf = (f: FileChange) => (f.binary ? 'binary' : `+${f.added ?? 0} −${f.removed ?? 0}`)
-
-export type BranchMainOptions = {
-  title?: string
-  // The file open, and its diff (or why it couldn't be read).
-  file?: string
-  diff?: string | { error: string }
-  // Views under the title, such as Try it and the ⋯ menu.
-  actions?: ExtensionView[]
-  // Lines about the branch from GitHub, such as its pull request.
-  extras?: ExtensionView[]
-}
-
-// The chosen branch: its words, where it stands, its name to copy, then its commits, its files and the open file's
-// diff. reads: undefined while they're read, or why they couldn't be.
-export function branchMain(b: Branch, stacks: Pick<RepoStacks, 'baseName'>, reads: BranchReads | { error: string }, options: BranchMainOptions = {}): ExtensionView {
-  const head: ExtensionView[] = [
-    { type: 'heading', text: options.title ?? (b.subject || b.name) },
-    { type: 'text', text: standsText(b, stacks), tone: 'muted', small: true },
-    { type: 'text', text: b.name, mono: true, small: true, copy: true, hint: 'The branch’s name' },
-    ...(options.extras ?? []),
-    ...(options.actions?.length ? [{ type: 'row' as const, children: options.actions }] : []),
-  ]
-  if ('error' in reads) return { type: 'stack', gap: 'normal', children: [...head, { type: 'text', text: `Couldn’t read the branch: ${reads.error}`, tone: 'error', small: true }] }
-  const commits: ExtensionView[] = reads.commits.length
-    ? [
-        { type: 'heading', text: 'Commits' },
-        {
-          type: 'list',
-          label: 'Commits',
-          items: reads.commits.map((c) => ({ key: c.sha, label: c.subject || c.sha, wrap: true, detail: c.sha, hint: `Commit ${c.sha}` })),
-        },
-        ...(reads.more ? [{ type: 'text' as const, text: `and ${plural(reads.more, 'more commit')}`, tone: 'muted' as const, small: true }] : []),
-      ]
-    : []
-  const files: ExtensionView[] = reads.files.length
-    ? [
-        { type: 'heading', text: 'Files' },
-        {
-          type: 'list',
-          label: 'Files',
-          items: reads.files.map((f) => ({
-            key: f.path,
-            label: f.from ? `${f.from} → ${f.path}` : f.path,
-            path: true,
-            detail: countsOf(f),
-            selected: f.path === options.file,
-            action: { name: 'stack-file', value: f.path },
-            hint: 'Show its diff',
-          })),
-        },
-      ]
-    : []
-  const diff = options.diff
-  const shown: ExtensionView[] =
-    diff === undefined
-      ? []
-      : typeof diff === 'object'
-        ? [{ type: 'text', text: `Couldn’t read the diff: ${diff.error}`, tone: 'error', small: true }]
-        : diff.trim()
-          ? [{ type: 'diff', key: `${b.name}\n${b.tip}\n${options.file}`, text: diff, maxLines: 800 }]
-          : [{ type: 'empty', text: 'No diff' }]
-  const nothing: ExtensionView[] = !reads.commits.length && !reads.files.length ? [{ type: 'empty', text: b.merged ? 'Its work is already in the main branch.' : 'It adds nothing yet.' }] : []
-  return { type: 'stack', gap: 'normal', children: [...head, ...commits, ...files, ...shown, ...nothing] }
 }

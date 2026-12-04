@@ -1,5 +1,6 @@
-// What the stack pop-out reads about one branch, only when it's opened there: its commits, its files and one file's
-// diff, each counted from the branch below it (or the default branch). A branch's tip is a commit, which never
+// What the stack pop-out reads about one branch, only when it's opened there: its commits, its files, its whole diff
+// split by file, one commit's diff and whether it clashes with the branch below, each counted from the branch below it
+// (or the default branch). A branch's tip is a commit, which never
 // changes, so what's read for a tip is kept: picking a branch again reads nothing.
 import type { ExtensionHost } from '@kothar/extension-api'
 import { parseNumstat, type FileChange } from './numstat.ts'
@@ -14,8 +15,11 @@ const CONTEXT = 25
 // Branches whose reads are kept; the oldest go past this.
 const KEPT = 64
 
-export type Commit = { sha: string; subject: string }
+// body: the commit message past its subject line, trimmed ('' when there's none).
+export type Commit = { sha: string; subject: string; body?: string }
 export type BranchReads = { commits: Commit[]; more: number; files: FileChange[] }
+// A branch's whole diff, each file's part by its path (a rename's by its new one).
+export type BranchDiffs = Map<string, string>
 
 async function git(run: Run, cwd: string, args: string[]) {
   const result = await run('git', ['-C', cwd, ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS })
@@ -29,20 +33,71 @@ export function belowOf(stacks: RepoStacks, branch: Branch): string | undefined 
   return parent?.tip ?? stacks.base
 }
 
-// git log --format=%h%x00%s: one commit a line.
+// git log --format=%h%x00%s: one commit a line; or, with LOG_FORMAT, each commit's record ends in \x1e and carries
+// its body too.
+export const LOG_FORMAT = '%h%x00%s%x00%b%x1e'
 export function parseCommits(out: string): Commit[] {
-  return out
-    .split('\n')
+  const records = out.includes('\x1e') ? out.split('\x1e') : out.split('\n')
+  return records
+    .map((r) => r.replace(/^\n+/, ''))
     .filter(Boolean)
-    .map((line) => {
-      const [sha = '', ...subject] = line.split('\0')
-      return { sha, subject: subject.join('\0') }
+    .map((record) => {
+      const [sha = '', subject = '', ...body] = record.split('\0')
+      const text = body.join('\0').trim()
+      return { sha, subject, ...(out.includes('\x1e') && { body: text }) }
     })
+}
+
+// A branch's summary in its own words: the first paragraph of each commit's body, newest first, once each. Empty when
+// its commits say no more than their subjects.
+const SUMMARY_MAX = 600
+export function summaryOf(commits: Commit[]): string {
+  const paragraphs = [...new Set(commits.map((c) => (c.body ?? '').split(/\n\s*\n/)[0]!.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean))]
+  const text = paragraphs.join('\n\n')
+  return text.length > SUMMARY_MAX ? `${text.slice(0, text.lastIndexOf(' ', SUMMARY_MAX)).trimEnd()}…` : text
+}
+
+// The path a file's part of a diff is about: its new name, or its old one when it was deleted.
+// Read with core.quotePath off, git quotes only names with a quote, backslash or control character in them.
+const unquote = (path: string) => {
+  if (!path.startsWith('"')) return path
+  try {
+    return JSON.parse(path) as string
+  } catch {
+    return path.slice(1, -1)
+  }
+}
+export function pathOfPart(part: string): string | undefined {
+  const lines = part.split('\n', 12)
+  const field = (prefix: string) => lines.find((l) => l.startsWith(prefix))?.slice(prefix.length).replace(/\t$/, '')
+  const renamed = field('rename to ')
+  if (renamed) return unquote(renamed)
+  const now = field('+++ ')
+  if (now && now !== '/dev/null') return unquote(now).replace(/^b\//, '')
+  const was = field('--- ')
+  if (was && was !== '/dev/null') return unquote(was).replace(/^a\//, '')
+  // No hunks (a binary file, or only its mode changed): "diff --git a/x b/x".
+  const head = lines[0]!.match(/^diff --git a\/(.+) b\/(.+)$/)
+  return head?.[2]
+}
+
+// git diff's text cut into each file's part.
+export function splitDiff(text: string): BranchDiffs {
+  const parts = new Map<string, string>()
+  const starts = [...text.matchAll(/^diff --git /gm)].map((m) => m.index!)
+  starts.forEach((start, i) => {
+    const part = text.slice(start, starts[i + 1] ?? text.length)
+    const path = pathOfPart(part)
+    if (path !== undefined) parts.set(path, part)
+  })
+  return parts
 }
 
 export function createBranchReads() {
   const kept = new Map<string, Promise<BranchReads>>()
   const diffs = new Map<string, Promise<string>>()
+  const wholes = new Map<string, Promise<BranchDiffs>>()
+  const clashes = new Map<string, Promise<boolean | undefined>>()
   const keep = <T>(map: Map<string, T>, key: string, value: T) => {
     map.set(key, value)
     if (map.size > KEPT) map.delete(map.keys().next().value!)
@@ -64,7 +119,7 @@ export function createBranchReads() {
     if (found) return found
     const range = below ? [`${below}..${tip}`] : [tip]
     const read = Promise.all([
-      git(run, repo, ['log', '--format=%h%x00%s', ...range, '--']),
+      git(run, repo, ['log', `--format=${LOG_FORMAT}`, ...range, '--']),
       below ? git(run, repo, ['diff', '--numstat', '-z', '--find-renames', `${below}...${tip}`, '--']) : Promise.resolve(''),
     ]).then(([log, numstat]) => {
       const all = parseCommits(log)
@@ -82,5 +137,38 @@ export function createBranchReads() {
     return unkeepOnError(diffs, key, git(run, repo, ['diff', `-U${CONTEXT}`, '--find-renames', `${below}...${tip}`, '--', ...paths]), below)
   }
 
-  return { reads, diff }
+  // Every file's diff on the branch at once, cut by file: the Files view shows them all in one scroll.
+  const diffs_ = (run: Run, repo: string, below: string, tip: string): Promise<BranchDiffs> => {
+    const key = `${repo}\n${below}\n${tip}`
+    const found = wholes.get(key)
+    if (found) return found
+    const read = git(run, repo, ['-c', 'core.quotePath=false', 'diff', `-U${CONTEXT}`, '--find-renames', `${below}...${tip}`, '--']).then(splitDiff)
+    return unkeepOnError(wholes, key, read, below)
+  }
+
+  // One commit's own diff. A commit never changes, so it's kept.
+  const commit = (run: Run, repo: string, sha: string): Promise<string> => {
+    const key = `${repo}\n${sha}`
+    const found = diffs.get(key)
+    if (found) return found
+    const read = git(run, repo, ['show', '--format=', `-U${CONTEXT}`, '--find-renames', sha, '--'])
+    read.catch(() => diffs.get(key) === read && diffs.delete(key))
+    return keep(diffs, key, read)
+  }
+
+  // Whether the branch's work would clash with the branch below it, as merging them would find, without touching any
+  // folder: true, false, or undefined when git can't tell (too old for merge-tree --write-tree, say).
+  const clash = (run: Run, repo: string, below: string, tip: string): Promise<boolean | undefined> => {
+    const key = `${repo}\n${below}\n${tip}`
+    const found = clashes.get(key)
+    if (found) return found
+    const read = run('git', ['-C', repo, 'merge-tree', '--write-tree', '--no-messages', '--name-only', below, tip], { cwd: repo, timeoutMs: GIT_TIMEOUT_MS }).then(
+      (r) => (r.code === 0 ? false : r.code === 1 ? true : undefined),
+      () => undefined,
+    )
+    if (!/^[0-9a-f]{40}$/.test(below)) return read
+    return keep(clashes, key, read)
+  }
+
+  return { reads, diff, diffs: diffs_, commit, clash }
 }
