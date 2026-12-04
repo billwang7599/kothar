@@ -206,12 +206,14 @@ test("a core prompt's description shows once, under its own prompt", () => {
   expect(document.getElementById('prompt-kothar-combine')!.textContent).toContain(combine.description)
 })
 
-test("a built-in extension's row shows its whole description, with no tooltip", () => {
+test("a built-in extension's row shows one short line, with no tooltip, and its page the whole description", () => {
   settings('extensions')
   const row = document.getElementById('setting-extension-notes')!
-  expect(row.textContent).toContain('Your notes, in a popup.')
-  expect(row.textContent).toContain('Agents read and write them')
+  expect(row.querySelector('[data-row-summary]')!.textContent).toBe('Your notes, in a popup')
+  expect(row.textContent).not.toContain('Agents read and write them')
   expect(row.querySelector('[data-hint]')).toBeNull()
+  settings('extension:notes')
+  expect(document.body.textContent).toContain('Your notes, in a popup. Agents read and write them')
 })
 
 test('release notes render as Markdown, with links that open in the browser', () => {

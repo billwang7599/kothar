@@ -46,6 +46,70 @@ export function SettingRow({ id, name, hint, description, children, below }: Row
   )
 }
 
+type NavRowProps = {
+  /** The anchor search and kothar:settings links jump to. */
+  id?: string
+  /** The id of the button that opens the page, so focus can come back to it. */
+  openId?: string
+  name: string
+  /** One short plain line under the name: what it is. The whole explanation is on its page. */
+  summary?: ReactNode
+  /** Status under the summary, such as what it still needs: inline, as status is. */
+  status?: ReactNode
+  open: () => void
+  /** Its switch (and any other control), at the right before the ›. Clicking them never opens the page. */
+  children?: ReactNode
+  below?: ReactNode
+}
+
+const INTERACTIVE = 'a, button, input, select, textarea, label, [role="switch"]'
+
+/**
+ * A row that opens a page of its own, as in macOS System Settings: name and one short line, its switch at the right, then
+ * a ›. A click anywhere on it but its controls opens the page; only the switch turns it on or off. The name is a button,
+ * so Tab reaches it and Enter opens the page; the switch is a stop of its own, Space toggling it.
+ */
+export function NavRow({ id, openId, name, summary, status, open, children, below }: NavRowProps) {
+  const ids = openId ?? id ?? name.replace(/[^a-z0-9-]/gi, '-')
+  return (
+    <div
+      id={id}
+      data-nav-row
+      className="relative isolate flex scroll-mt-12 cursor-pointer flex-wrap items-center gap-x-12 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t before:pointer-events-none before:absolute before:inset-y-2 before:-inset-x-8 before:-z-10 before:rounded-md before:transition-colors before:content-[''] hover:before:bg-hover"
+      onClick={(e) => {
+        if (e.target instanceof Element && e.target.closest(INTERACTIVE)) return
+        if (window.getSelection()?.toString()) return
+        open()
+      }}
+    >
+      <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-anywhere" data-row-name>
+        <button
+          type="button"
+          id={openId}
+          className="w-fit cursor-pointer text-left focus-visible:outline-offset-4"
+          aria-describedby={summary || status ? `${ids}-about` : undefined}
+          onClick={open}
+        >
+          {name}
+        </button>
+        {(summary || status) && (
+          <div id={`${ids}-about`} className="flex flex-col gap-2 text-sm text-muted">
+            {summary && <span data-row-summary>{summary}</span>}
+            {status}
+          </div>
+        )}
+      </div>
+      <div data-row-controls className="flex max-w-full min-w-0 flex-wrap items-center justify-end gap-6">
+        {children}
+        <span aria-hidden className="flex cursor-pointer pl-4" data-row-chevron>
+          <Chevron />
+        </span>
+      </div>
+      {below && <div className="min-w-0 basis-full">{below}</div>}
+    </div>
+  )
+}
+
 type SectionProps = {
   id?: string
   title: ReactNode

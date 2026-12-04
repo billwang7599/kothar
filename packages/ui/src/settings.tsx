@@ -67,7 +67,7 @@ const PAGES = [
   {
     id: 'extensions',
     title: 'Extensions',
-    intro: 'Turn extensions on or off. Options… opens one’s settings, whether it’s on or off.',
+    intro: 'Turn extensions on or off. Click one to see what it does and change its settings.',
     body: (props: PageProps) => (
       <ExtensionTabs
         builtIn={<BuiltInSection {...props} />}

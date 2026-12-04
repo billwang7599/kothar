@@ -651,25 +651,28 @@ test('an extension with nothing to set gets no page; one with settings gets the 
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'plain', enabled: false }])
 })
 
-test('an extension with docs links to them: beside its kind on its page, or under its row when it has no page', () => {
+test('an extension with docs links to them beside its kind on its page, never on its row', () => {
   const docs = 'https://kothar.sh/docs/memory/'
   const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
   const paged: ExtensionInfo = { id: 'paged', name: 'Paged', description: 'Has a page.', docs, enabled: true, settings: [setting], values: { n: 1 } }
   renderExtensions([paged], 'extension:paged')
   const link = dialog().querySelector('[data-testid="extension-kind"] a') as HTMLAnchorElement
-  expect(link.textContent).toBe('Docs ↗')
+  expect(link.textContent).toBe('Learn more ↗')
   expect(link.href).toBe(docs)
   expect(link.target).toBe('_blank')
   expect(link.rel).toBe('noopener noreferrer')
-  expect(link.getAttribute('aria-label')).toBe('Paged docs, opens in your browser')
-  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension · Docs ↗')
+  expect(link.getAttribute('aria-label')).toBe('Learn more about Paged, opens in your browser')
+  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension · Learn more ↗')
 
   // On the list, one with a page shows it only on its page.
   renderExtensions([paged], 'extensions')
   expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
 
-  const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'No page.', docs, enabled: true, settings: [], values: {} }
+  // One with nothing to set has a page too, with the link there.
+  const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Nothing to set.', docs, enabled: true, settings: [], values: {} }
   renderExtensions([plain], 'extensions')
+  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
+  renderExtensions([plain], 'extension:plain')
   expect((dialog().querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe(docs)
 
   // None set, no link.
@@ -702,7 +705,7 @@ test('a setting that needs an extension that is off is greyed out and says which
   expect(dialog().textContent).toContain('Needs the Subagents extension')
 })
 
-test('an on extension that still needs something says so in the list, with a link to its page, and on its page; off, it says nothing', () => {
+test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {
   const browser: ExtensionInfo = {
     id: 'browser',
     name: 'Browser',
@@ -715,7 +718,7 @@ test('an on extension that still needs something says so in the list, with a lin
   }
   const needs = () => [...dialog().querySelectorAll('[data-testid="extension-needs"]')].map((e) => e.textContent)
   renderExtensions([browser], 'extensions')
-  expect(needs()).toEqual(['Needs the Chrome extension · How to set it up'])
+  expect(needs()).toEqual(['Needs the Chrome extension'])
   renderExtensions([browser], 'extension:browser')
   expect(needs()).toEqual(['Needs the Chrome extension'])
   renderExtensions([{ ...browser, enabled: false }], 'extensions')
