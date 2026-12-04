@@ -58,7 +58,8 @@ export const PR_TTL_MS = 60_000
 const DIFF_MAX_LINES = 800
 // A group lists at most this many files; a build folder an agent forgot to ignore can hold thousands.
 export const FILES_MAX = 200
-// While a turn runs, the tab is drawn again at most this often after the agent's shell commands and edits.
+// While a space's agents work, its tabs are drawn again at most this often after their shell commands, edits and turn
+// ends; and a repo's state, once read, is shared by every tab showing it for this long.
 export const LIVE_REFRESH_MS = 3000
 
 type Run = ExtensionHost['run']
@@ -741,9 +742,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   const before = new Map<string, Map<string, Snapshot>>()
   const shownStates = new Map<string, RepoState[]>()
   const reuse = new Set<string>()
-  // Per chat, its running shell commands and edits, and when its tab was last drawn for one.
+  // Per chat, its running shell commands and edits.
   const writing = new Map<string, Set<string>>()
-  const live = new Map<string, { at: number; timer?: ReturnType<typeof setTimeout> }>()
+  // Per space (keyed by liveKeyOf): when its tabs were last drawn for its agents' work, the redraw waiting if one is,
+  // and the chats and repos it's for.
+  type Live = { at: number; timer?: ReturnType<typeof setTimeout>; chats: Set<string>; paths: Set<string> }
+  const live = new Map<string, Live>()
+  // Per repo, the state last read, keyed by readKeyOf: every chat and panel showing that repo draws from one read.
+  const reads = new Map<string, { at: number; state: Promise<RepoState> }>
   // Per panel, the lock and generated files the user unfolded, by diffKeyOf.
   const unfolded = new Map<string, Set<string>>()
   // Per chat, whether the pop-out lists files by commit (All / By commit); one list unless the user picked otherwise.
@@ -928,10 +934,24 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     prs.set(key, { at: now(), ...(status && { status }) })
     return status
   }
+  // Drops what's kept about a repo, so its next draw reads git (and gh) again.
+  const forgetPath = (path: string) => {
+    for (const map of [prs, reads]) for (const key of map.keys()) if (key.startsWith(`${path}\n`)) map.delete(key)
+  }
   const forget = (host: ExtensionHost, chatId: string) => {
-    for (const target of targetsOf(host, chatId)) {
-      for (const key of prs.keys()) if (key.startsWith(`${target.path}\n`)) prs.delete(key)
+    for (const target of targetsOf(host, chatId)) forgetPath(target.path)
+  }
+  const readKeyOf = (target: Target, whitespace: boolean) => `${target.path}\n${target.checkout?.from ?? ''}\n${whitespace}`
+  // A repo's state for a panel: the one read lately if there is one, else a new read the next panel shares. Each panel
+  // gets its own copy (it marks Read ticks on it), with its own target, whose label and hint are per chat.
+  const readRepo = (host: ExtensionHost, target: Target, whitespace: boolean): Promise<RepoState> => {
+    const key = readKeyOf(target, whitespace)
+    let kept = reads.get(key)
+    if (!kept || now() - kept.at >= LIVE_REFRESH_MS) {
+      kept = { at: now(), state: repoState(host.run, target, prFor(host.run, target.path), { whitespace }) }
+      reads.set(key, kept)
     }
+    return kept.state.then(({ target: _, ...state }) => ({ ...structuredClone(state), target }))
   }
   // Removes the space's checkouts whose branch is merged, once nothing in the space runs.
   const sweeping = new Set<string>()
@@ -973,30 +993,37 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   }
   const cleansUp = (values: ExtensionValues) => values.cleanup === true
 
-  // A turn of the space or one of its workers shows in the space's tab and its own.
-  const refreshAround = (host: ExtensionHost, chat: ChatDetail) => {
-    host.refresh(chat.id)
-    if (chat.parentId && host.chat(chat.parentId)) host.refresh(chat.parentId)
-  }
-  // An agent's commit or edit shows during a long turn too, not only once it ends: drawn at once, then at most every
-  // LIVE_REFRESH_MS, with the last one always drawn. host.refresh draws only tabs that are open.
-  const refreshLive = (host: ExtensionHost, chat: ChatDetail) => {
-    const last = live.get(chat.id) ?? { at: -Infinity }
-    live.set(chat.id, last)
+  // A space's lead and its subagents share one live redraw: eight subagents working in one folder read it once, not
+  // eight times, and draw the lead's tab once, not once each.
+  const liveKeyOf = (host: ExtensionHost, chat: ChatDetail) => host.space(chat.id)?.id ?? chat.parentId ?? chat.id
+  // An agent's commit, edit or turn end shows in its own tab and its space's, also during a long turn: drawn at once,
+  // then at most every LIVE_REFRESH_MS for the whole space, with the last one always drawn. The repos it may have
+  // changed are read again then, once, for every tab showing them. host.refresh draws only tabs that are open.
+  const changed = (host: ExtensionHost, chat: ChatDetail) => {
+    const key = liveKeyOf(host, chat)
+    const last = live.get(key) ?? { at: -Infinity, chats: new Set<string>(), paths: new Set<string>() }
+    live.set(key, last)
+    last.chats.add(chat.id)
+    if (chat.parentId) last.chats.add(chat.parentId)
+    for (const target of targetsOf(host, chat.id)) last.paths.add(target.path)
     if (last.timer) return
-    const wait = last.at + LIVE_REFRESH_MS - now()
     const draw = () => {
       delete last.timer
       last.at = now()
-      if (host.chat(chat.id)) refreshAround(host, chat)
+      const { chats, paths } = last
+      last.chats = new Set()
+      last.paths = new Set()
+      for (const path of paths) forgetPath(path)
+      for (const id of chats) if (host.chat(id)) host.refresh(id)
     }
+    const wait = last.at + LIVE_REFRESH_MS - now()
     if (wait <= 0) draw()
     else last.timer = setTimeout(draw, wait)
   }
-  const stopLive = (chatId: string) => {
-    clearTimeout(live.get(chatId)?.timer)
-    live.delete(chatId)
-    writing.delete(chatId)
+  const stopLive = () => {
+    for (const last of live.values()) clearTimeout(last.timer)
+    live.clear()
+    writing.clear()
   }
 
   const keyOf = (chatId: string, panel: string) => `${chatId}\n${panel}`
@@ -1016,7 +1043,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     const whitespace = hidesWhitespace(host, chat.id)
     const kept = reuse.delete(key) ? shownStates.get(key) : undefined
     const same = kept?.length === targets.length && kept.every((s, i) => s.target.path === targets[i]!.path)
-    const states = kept && same ? kept : await Promise.all(targets.map((t) => repoState(host.run, t, prFor(host.run, t.path), { whitespace })))
+    const states = kept && same ? kept : await Promise.all(targets.map((t) => readRepo(host, t, whitespace)))
     shownStates.set(key, states)
     const storage = storageOf(host, chat.id)
     const viewed = storage ? loadViewed(storage) : {}
@@ -1602,15 +1629,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         const ids = writing.get(chat.id) ?? new Set()
         writing.set(chat.id, ids.add(event.toolId))
       } else if (event.type === 'tool.completed' && writing.get(chat.id)?.delete(event.toolId)) {
-        refreshLive(host, chat)
+        changed(host, chat)
       }
     },
     async onTurnCompleted({ chat }, { host, values }) {
       if (!chat.keepsContext) return
-      stopLive(chat.id)
+      writing.delete(chat.id)
       const shots = before.get(chat.id)
       before.delete(chat.id)
-      forget(host, chat.id)
       if (!chat.worker && shots) {
         const counts: { branch: string; files: number }[] = []
         for (const target of targetsOf(host, chat.id)) {
@@ -1626,8 +1652,9 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         if (text && host.chat(chat.id)) host.note(chat.id, text, { panel: PANEL })
         if (text && values.checkAfterTurn === true && host.chat(chat.id)) startChecks(host, chat.id, values)
       }
-      if (host.chat(chat.id)) refreshAround(host, chat)
-      else if (chat.parentId && host.chat(chat.parentId)) host.refresh(chat.parentId)
+      // Its tab and its space's show the turn's work (and the branch's pull request is asked about again), within
+      // LIVE_REFRESH_MS of the space's last redraw. A removed chat's draws only its space's.
+      changed(host, chat)
       if (cleansUp(values)) await sweep(host, chat)
     },
     onChatRemoved(chat) {
@@ -1642,7 +1669,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       linked.delete(chat.id)
       foldedIn.delete(chat.id)
       before.delete(chat.id)
-      stopLive(chat.id)
+      writing.delete(chat.id)
     },
     // The core removes a deleted space's checkouts; what's cached about them goes too.
     onSpaceRemoved(space) {
@@ -1652,7 +1679,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       }
     },
     onStop() {
-      for (const chatId of [...live.keys()]) stopLive(chatId)
+      stopLive()
       for (const run of checkRuns.values()) run.stop()
     },
   }
