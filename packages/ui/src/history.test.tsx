@@ -8,6 +8,7 @@ import type { ChatEntry, ChatState, ClientMessage, CoreMessage } from '@kothar/c
 import { Chat, OLDER_PX } from './chat.tsx'
 import { FLASH_MS, revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
+import { stubResizeObserver } from './test-layout.ts'
 import { foldSteps, initialState, reduce, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -161,17 +162,13 @@ const layout = {
   },
 }
 
+let layoutChanged: () => Promise<void>
+
 beforeEach(() => {
   resetReveals()
   Object.defineProperties(HTMLElement.prototype, layout)
   HTMLElement.prototype.scrollTo = vi.fn()
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  )
+  layoutChanged = stubResizeObserver()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -222,12 +219,13 @@ const scrollTo = (top: number) =>
 const texts = () => rows().map((r) => r.textContent ?? '')
 
 describe('the chat view', () => {
-  test('asks for the older page near the top, shows it is loading, and keeps the view on the same row', () => {
+  test('asks for the older page near the top, shows it is loading, and keeps the view on the same row', async () => {
     const log = turns(20)
     const from = 60
     let state = opened(log, from)
     const sent: ClientMessage[] = []
     render(chatOf(state), (m) => sent.push(m))
+    await layoutChanged()
     expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX)
     expect(sent.filter((m) => m.type === 'chat.history')).toEqual([])
 

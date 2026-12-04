@@ -12,6 +12,7 @@ import { prunePending } from './pending-attachments.ts'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
 import { resetReveals } from './smooth.ts'
+import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
 import {
@@ -59,30 +60,16 @@ const sizes = {
     },
   },
 }
-let resizeCallbacks: (() => void)[]
+let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
   page.scrollHeight = 2000
   resetReveals()
-  resizeCallbacks = []
   Object.defineProperties(HTMLElement.prototype, sizes)
   HTMLElement.prototype.scrollTo = vi.fn()
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      targets: Element[] = []
-      constructor(callback: (entries: ResizeObserverEntry[]) => void) {
-        const entries = () => this.targets.map((target) => ({ target, contentRect: { width: 700 } }))
-        resizeCallbacks.push(() => callback(entries() as unknown as ResizeObserverEntry[]))
-      }
-      observe(target: Element) {
-        this.targets.push(target)
-      }
-      disconnect() {}
-    },
-  )
+  layoutChanged = stubResizeObserver({ rect: () => ({ width: 700 }) })
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -261,9 +248,9 @@ test('a running tool shows the dots in its row instead of the transcript', () =>
 const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')!
 const bottom = () => page.scrollHeight - VIEW_PX
 const jumpButton = () => container.querySelector<HTMLButtonElement>('[aria-label="Scroll to bottom"]')
-const grow = (px: number) => {
+const grow = async (px: number) => {
   page.scrollHeight += px
-  act(() => resizeCallbacks.forEach((callback) => callback()))
+  await layoutChanged()
 }
 const scrollTo = (top: number) =>
   act(() => {
@@ -284,65 +271,75 @@ function type(text: string, keys: KeyboardEventInit = {}) {
 
 const REPLY: Item = { kind: 'text', text: 'Hello' }
 
-test('a chat opens scrolled to the bottom', () => {
+test('a chat opens scrolled to the bottom', async () => {
   render({ items: [USER, REPLY] })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('streamed output keeps the view at the bottom while the user is there', () => {
+test('streamed output keeps the view at the bottom while the user is there', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   page.scrollHeight += 800
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
   // Scrolling back down to within FOLLOW_PX of the bottom picks the stream up again.
   scrollTo(bottom() - 200)
   scrollTo(bottom() - FOLLOW_PX)
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('streamed output never drags the view once the user scrolls up', () => {
+test('streamed output never drags the view once the user scrolls up', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(bottom() - FOLLOW_PX - 1)
   const top = list().scrollTop
   page.scrollHeight += 800
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   render({ status: 'running', items: [USER, REPLY, { kind: 'text', text: 'More and more' }, tool('running')] })
-  grow(300)
+  await layoutChanged()
+  await grow(300)
   expect(list().scrollTop).toBe(top)
   expect(jumpButton()).not.toBeNull()
   scrollTo(bottom())
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
 })
 
 test('a down button shows once more than the threshold of output is below the view', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(bottom() - FOLLOW_PX - 1)
-  grow(JUMP_BELOW_PX - FOLLOW_PX - 1)
+  await grow(JUMP_BELOW_PX - FOLLOW_PX - 1)
   expect(jumpButton()).toBeNull()
-  grow(1)
+  await grow(1)
   expect(jumpButton()).not.toBeNull()
   scrollTo(bottom() - JUMP_BELOW_PX)
   await vi.waitFor(() => expect(jumpButton()).toBeNull())
 })
 
-test('the down button turns amber while a permission request waits below', () => {
+test('the down button turns amber while a permission request waits below', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   expect(jumpButton()!.className).not.toContain('text-amber')
   render({ status: 'waiting', items: [USER, REPLY] })
+  await layoutChanged()
   const asking = container.querySelector<HTMLButtonElement>('[aria-label="Scroll to the permission request"]')!
   expect(asking.className).toContain('text-amber')
 })
 
 test('the down button smooth-scrolls to the bottom, hides there and follows output again', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   act(() => jumpButton()!.click())
   expect(list().scrollTo).toHaveBeenCalledWith({ top: page.scrollHeight, behavior: 'smooth' })
   scrollTo(400)
@@ -350,13 +347,16 @@ test('the down button smooth-scrolls to the bottom, hides there and follows outp
   await vi.waitFor(() => expect(jumpButton()).toBeNull())
   page.scrollHeight += 800
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('sending scrolls your message to the top once, and it stays there while the reply grows under it', () => {
+test('sending scrolls your message to the top once, and it stays there while the reply grows under it', async () => {
   const send = vi.fn()
   render({ items: [USER, REPLY] }, send)
+  await layoutChanged()
   type('Next')
+  await layoutChanged()
   expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next', draft: true })
   // Where the new message sits in the transcript's content, by layout.
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
@@ -368,47 +368,55 @@ test('sending scrolls your message to the top once, and it stays there while the
   const asked: Item[] = [USER, REPLY, { kind: 'user', text: 'Next' }]
   page.scrollHeight += 100
   render({ items: asked })
+  await layoutChanged()
   expect(list().scrollTo).toHaveBeenCalledWith({ top: 1200 - PIN_TOP_PX, behavior: 'smooth' })
   scrollTo(1200 - PIN_TOP_PX)
   page.scrollHeight += 600
   render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A long reply' })
-  grow(300)
+  await layoutChanged()
+  await grow(300)
   expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
   // A layout read clamped the scroll for a moment: it's put back while the message is held.
   scrollTo(1100)
-  grow(10)
+  await grow(10)
   expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
   expect(jumpButton()).not.toBeNull()
   // Scrolling yourself lets go; at the bottom the view follows again.
   act(() => list().dispatchEvent(new Event('wheel', { bubbles: true })))
   scrollTo(bottom())
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetTop
 })
 
-test('a message sent while a turn runs (steered or queued) scrolls to the bottom and follows', () => {
+test('a message sent while a turn runs (steered or queued) scrolls to the bottom and follows', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
   type('Also check the totals')
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
   page.scrollHeight += 400
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('the room under a sent message fills the view below it, and is gone once the reply fills it', () => {
+test('the room under a sent message fills the view below it, and is gone once the reply fills it', async () => {
   expect(roomBelow(800, 100)).toBe(800 - PIN_TOP_PX - 100)
   expect(roomBelow(800, 800)).toBe(0)
 })
 
-test('queueing a message during a turn scrolls to the bottom and follows from there', () => {
+test('queueing a message during a turn scrolls to the bottom and follows from there', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
   type('Later')
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
   page.scrollHeight += 300
   render({ status: 'running', items: [USER, REPLY, tool('running')] })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
@@ -804,11 +812,13 @@ test('with steps folded, a question waiting for an answer keeps its turn unfolde
   )
 })
 
-test('the down button points at a question waiting below', () => {
+test('the down button points at a question waiting below', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   render({ status: 'waiting', items: [USER, REPLY, question()] })
+  await layoutChanged()
   const asking = container.querySelector<HTMLButtonElement>('[aria-label="Scroll to the question"]')!
   expect(asking.className).toContain('text-amber')
 })
@@ -1006,15 +1016,16 @@ const pendingTool = (outcome: 'pending' | 'allowed') =>
 const worker = (change: Partial<ChatView> = {}) =>
   viewOf({ id: 's1', name: 'Fix tests', parentId: 'p1', worker: true, status: 'waiting', items: [USER, pendingTool('pending')], ...change })
 
-test("a subagent's permission request waits in its space, which answers it and turns the down button amber", () => {
+test("a subagent's permission request waits in its space, which answers it and turns the down button amber", async () => {
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY], draft: 'More' }
   render(space, (m) => sent.push(m), { chats: [worker()] })
+  await layoutChanged()
   const card = () => container.querySelector('[aria-label="Subagent requests"] [role="group"]')
   expect(card()!.textContent).toContain('Subagent Fix tests: Run')
   expect(card()!.textContent).toContain('rm -rf build')
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   expect(container.querySelector('[aria-label="Scroll to the permission request"]')!.className).toContain('text-amber')
 
   const approve = [...card()!.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
@@ -1022,8 +1033,10 @@ test("a subagent's permission request waits in its space, which answers it and t
   expect(sent.at(-1)).toEqual({ type: 'permission.respond', chatId: 's1', requestId: 'r1', allow: true })
 
   render(space, () => {}, { chats: [worker({ status: 'running', items: [USER, pendingTool('allowed')] })] })
+  await layoutChanged()
   expect(card()).toBeNull()
   render(space, () => {}, { chats: [worker({ status: 'stopping' })] })
+  await layoutChanged()
   expect(card()).toBeNull()
 })
 
@@ -1124,15 +1137,16 @@ test("a subagent's own view shows where its request waits, with a way to the spa
   expect(select).toHaveBeenCalledWith('p1')
 })
 
-test("a subagent's question waits in its space, labelled with the subagent, and answering it there resolves it", () => {
+test("a subagent's question waits in its space, labelled with the subagent, and answering it there resolves it", async () => {
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY] }
   const asking = worker({ items: [USER, question({ questions: [QUESTIONS[0]!] })] })
   render(space, (m) => sent.push(m), { chats: [asking] })
+  await layoutChanged()
   const inSpace = () => container.querySelector('[aria-label="Subagent requests"] [data-question]')
   expect(inSpace()!.textContent).toContain(`Subagent Fix tests: ${FORMAT}`)
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   expect(container.querySelector('[aria-label="Scroll to the question"]')!.className).toContain('text-amber')
 
   press('2')
@@ -1143,6 +1157,7 @@ test("a subagent's question waits in its space, labelled with the subagent, and 
 
   // Answered (here, in the Inbox or anywhere else), it leaves the space.
   render(space, () => {}, { chats: [worker({ status: 'running', items: [USER, question({ outcome: 'answered' })] })] })
+  await layoutChanged()
   expect(inSpace()).toBeNull()
 })
 

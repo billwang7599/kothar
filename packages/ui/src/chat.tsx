@@ -1,7 +1,7 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the Context panel beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
@@ -368,11 +368,10 @@ export function Chat(props: ChatProps) {
     setAskedBefore(from)
     send({ type: 'chat.history', chatId: chat.id, before: from, ...(to !== undefined && { to }) })
   }
-  // For effects that run on fewer changes than these do (declared first, so it's current when they run).
-  const latest = useRef({ loadOlder, entries: chat.entries })
-  useLayoutEffect(() => {
-    latest.current = { loadOlder, entries: chat.entries }
-  })
+  // For effects and observers that run on fewer changes than these do.
+  const latest = useRef({ loadOlder, entries: chat.entries, follow })
+  // oxlint-disable-next-line react/refs -- the latest values, for the effects and observers below
+  latest.current = { loadOlder, entries: chat.entries, follow }
   const nearTop = () => {
     const list = listRef.current
     if (list && list.scrollTop < OLDER_PX && !following.current) loadOlder()
@@ -387,8 +386,6 @@ export function Chat(props: ChatProps) {
     kept.top = kept.node.offsetTop
     if (!loadingOlder) anchor.current = null
   }, [from, loadingOlder])
-
-  useLayoutEffect(follow, [chat.items, chat.status, chat.draft, requests.length])
 
   // Opened from a message match in the search palette: show that message instead of the bottom, loading the history
   // back to it first if it's older than what's loaded.
@@ -416,17 +413,32 @@ export function Chat(props: ChatProps) {
     // The view is keyed by chat id (main.tsx); it runs again when an older page it asked for lands.
   }, [chat.id, from, revealAsked])
 
-  useLayoutEffect(() => {
-    const list = listRef.current
-    if (!list || !contentRef.current) return
-    const observer = new ResizeObserver(() => {
-      follow()
+  /**
+   * The transcript's one follower, set up once on the scrolling list (its content's ref is attached first). It keeps
+   * the held message's room, brings a new waiting card into view, follows the bottom and places the jump button
+   * whenever the layout changes: the list or the content resizing (a streamed reply growing, an image loading, the
+   * window), or a row coming or going, which can leave the content's size as it was while it's shorter than the view.
+   * A ResizeObserver reports after layout, so following there reads no stale layout, and once a frame however many
+   * chunks arrived; a render that changes nothing on screen (most streamed chunks) does no layout work at all.
+   */
+  const watchList = useCallback((list: HTMLDivElement | null) => {
+    listRef.current = list
+    const content = contentRef.current
+    if (!list || !content) return
+    const resized = new ResizeObserver(() => {
+      latest.current.follow()
       // A page too short to scroll can't be scrolled up to load more.
       if (list.scrollHeight <= list.clientHeight) latest.current.loadOlder()
     })
-    observer.observe(list)
-    observer.observe(contentRef.current)
-    return () => observer.disconnect()
+    resized.observe(list)
+    resized.observe(content)
+    const rows = new MutationObserver(() => latest.current.follow())
+    rows.observe(content, { childList: true })
+    return () => {
+      resized.disconnect()
+      rows.disconnect()
+      listRef.current = null
+    }
   }, [])
 
   useEffect(() => {
@@ -605,7 +617,7 @@ export function Chat(props: ChatProps) {
           // transcript never scrolls sideways (code blocks and tables scroll on their own), and a gutter on both
           // edges keeps the column centred under a visible scrollbar, in line with the composer below.
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
-          ref={listRef}
+          ref={watchList}
           onScroll={scrolled}
           onWheel={(event) => userScrolls(event.deltaY)}
           onTouchStart={() => userScrolls()}
