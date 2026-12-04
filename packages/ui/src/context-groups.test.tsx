@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLOBAL_CONTEXT, type ContextItem, type WorkFolder } from '@kothar/core/shared'
 import { ABOUT_YOU, PanelBody, SPACE_INSTRUCTIONS } from './context-panel.tsx'
 import type { ChatView, State } from './state.ts'
+import { SettingsLinkContext } from './extension-view.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -129,4 +130,47 @@ test('a group folds to its header and stays folded after a remount', async () =>
   show(ui)
   expect(toggle().getAttribute('aria-expanded')).toBe('false')
   expect(group('you')!.querySelector('textarea')).not.toBeNull()
+})
+
+test('a folded, read-only Kothar row comes first: the total less the groups, split into instructions and tools', async () => {
+  const opened: string[] = []
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            <SettingsLinkContext.Provider value={(page) => opened.push(page)}>
+              <PanelBody chatId="c1" items={items} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" extensionUi={ui} />
+            </SettingsLinkContext.Provider>
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+  act(() =>
+    receiveToolCost({
+      type: 'toolCost',
+      for: 'c1',
+      cost: {
+        chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
+        tokens: 8000,
+        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2000, items: [{ name: 'Memory Tree: pinned', tokens: 250, pinned: true }] }],
+        declared: {},
+      },
+    }),
+  )
+  expect([...container.querySelectorAll('section[data-context-group]')].map((s) => s.getAttribute('data-context-group'))).toEqual(['kothar', 'you', 'space', 'chat'])
+  const row = group('kothar')!
+  expect(row.textContent).toContain('built-in, read-only')
+  // 8000 less You 500, This space 450 and This chat 250.
+  expect(total('kothar')).toBe('≈6.8k')
+  const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(row.querySelector('textarea, input, [role="switch"]')).toBeNull()
+  act(() => toggle.click())
+  // Instructions: 2000 less the groups' 1200; tools: 8000 less the 2000 of instructions.
+  await vi.waitFor(() => expect(row.textContent).toContain('Tool descriptions'))
+  expect([...row.querySelectorAll('p [data-tokens]')].map((t) => t.textContent)).toEqual(['≈800', '≈6k'])
+  act(() => [...row.querySelectorAll('button')].find((b) => b.textContent === 'Settings → Tools and context')!.click())
+  expect(opened).toEqual(['tools'])
 })

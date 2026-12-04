@@ -147,6 +147,9 @@ for every chat in **Settings → Appearance**.
 
 The tab is one list, grouped by how far each item reaches. Every message gets the items that are on, in this order:
 
+- **Kothar** (built-in, read-only): Kothar's own instructions and the descriptions of every tool the agent can
+  call. It's folded; unfold it to see how much is instructions and how much is tools, with a link to **Settings →
+  Tools and context** for the details.
 - **You** (every chat): **About you and your rules**, the global `AGENTS.md`, which you can edit from any chat, and
   any instruction files linked from another app by Import from your setup, such as `~/.claude/CLAUDE.md`.
 - **This space**:
@@ -169,8 +172,8 @@ from the next message.
 Every card also shows roughly how many tokens it adds to each message (≈, about 4 characters a token): a folder
 counts its instruction files that are on, and each file row shows its own. Each group's header adds up its items that
 are on. The top of the tab has the total every
-message starts with, Pinned and tool descriptions included, the same number as **Settings → Tools and context**
-for this space; hover it for how much is instructions and how much is tools.
+message starts with, the same number as **Settings → Tools and context** for this space. The **Kothar** row and the
+groups add up to it.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows

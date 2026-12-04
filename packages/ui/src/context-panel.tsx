@@ -39,7 +39,6 @@ import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { ESTIMATE_HINT, Tokens, useToolCost } from './settings/tool-cost.tsx'
-import { formatTokens } from '@kothar/core/shared'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
@@ -539,6 +538,49 @@ function ContextGroup({ id, tokens, children }: { id: GroupId; tokens?: number; 
       </div>
       <CardBody collapsed={collapsed} className="gap-12 pt-8">
         {children}
+      </CardBody>
+    </section>
+  )
+}
+
+/**
+ * The Context tab's first row: what Kothar itself adds to every message (its instructions and every tool description),
+ * read-only and folded. Its count is the tab's total less the groups below it, so the rows always add up to the total.
+ */
+function KotharRow({ tokens, instructions, tools }: { tokens: number; instructions: number; tools: number }) {
+  const open = useContext(SettingsLinkContext)
+  const [unfolded, setUnfolded] = useState(false)
+  return (
+    <section className="flex flex-col" aria-label="Kothar" data-context-group="kothar">
+      <div className="relative flex min-h-28 items-center gap-8 pr-12">
+        <button
+          type="button"
+          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold after:absolute after:inset-0"
+          aria-expanded={unfolded}
+          aria-label={`${unfolded ? 'Collapse' : 'Expand'} Kothar`}
+          data-open={unfolded || undefined}
+          onClick={() => setUnfolded(!unfolded)}
+        >
+          <Chevron />
+          <span className="truncate">Kothar</span>
+          <span className="shrink-0 font-normal text-faint">· built-in, read-only</span>
+        </button>
+        <Tokens tokens={tokens} className="relative" hint={`What Kothar itself adds to every message: its instructions and the descriptions of every tool the agent can call. ${ESTIMATE_HINT}`} />
+      </div>
+      <CardBody collapsed={!unfolded} className="gap-2 pt-6 pr-12 pl-16 text-sm">
+        <p className="flex min-h-24 items-center gap-8 text-muted">
+          <span className="flex-1">Instructions</span>
+          <Tokens tokens={instructions} />
+        </p>
+        <p className="flex min-h-24 items-center gap-8 text-muted">
+          <span className="flex-1">Tool descriptions</span>
+          <Tokens tokens={tools} />
+        </p>
+        {open && (
+          <button type="button" className="mt-4 w-fit text-xs text-accent hover:underline" onClick={() => open('tools')}>
+            Settings → Tools and context
+          </button>
+        )}
       </CardBody>
     </section>
   )
@@ -1362,6 +1404,14 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
     cost?.chat?.id === chatId
       ? cost.sections.find((s) => s.source === 'context')?.items.reduce((sum, item) => sum + (item.pinned ? (item.tokens ?? 0) : 0), 0)
       : undefined
+  // Kothar's own share: the total less the groups, split into its instructions and the tool descriptions.
+  const counted = cost?.chat?.id === chatId ? cost : undefined
+  const userTokens = tokensOf(yours) + tokensOf(spaceItems) + (chatTokens ?? 0)
+  const kothar = counted && {
+    tokens: Math.max(0, counted.tokens - userTokens),
+    instructions: Math.max(0, instructions - userTokens),
+    tools: counted.tokens - instructions,
+  }
   const card = (item: ContextItem, listed: ContextItem[]) => {
     const names = distinctNames(listed.map((i) => i.path))
     return (
@@ -1407,7 +1457,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                   tokens={cost.tokens}
                   unit
                   className="text-sm"
-                  hint={`What every message here starts with: ${formatTokens(instructions)} tokens of instructions (the items below, Pinned, and what Kothar and extensions tell the agent) and ${formatTokens(cost.tokens - instructions)} of tool descriptions. Each item’s own count is on its row; Settings → Tools and context has the rest. ${ESTIMATE_HINT}`}
+                  hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below. ${ESTIMATE_HINT}`}
                 />
               ) : extensionTab && tabView?.type === 'stack' && tabView.header?.length ? (
                 <ExtensionViewer
@@ -1426,6 +1476,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           failures.map((failure) => <DropFailed key={failure.path} failure={failure} dismiss={() => dismiss(failure.path)} />)}
         {shown === 'context' && (
           <>
+            {kothar && <KotharRow {...kothar} />}
             <ContextGroup id="you" tokens={tokensOf(yours)}>
               <div className="flex flex-col">
                 <AnimatePresence initial={false}>{yours.map((item) => card(item, yours))}</AnimatePresence>
