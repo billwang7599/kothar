@@ -111,6 +111,12 @@ const noticing = (values: ExtensionValues) => values.learnedNotice === true && n
 
 // Summary tree is the default; a saved 'rolling' keeps the rolling summary.
 const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
+// How many summary calls run at once: the setting, a whole number from 1, else SUMMARIES_AT_ONCE.
+export const SUMMARIES_AT_ONCE = 3
+const summariesAtOnce = (values: ExtensionValues) => {
+  const value = values.summariesAtOnce
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.floor(value) : SUMMARIES_AT_ONCE
+}
 
 // Draws the chat's status line (Context's ⋯ More menu) again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
@@ -287,6 +293,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
       system: () => (mode === 'tree' ? promptOf(host, 'summarizer-tree', COMPACTOR_INSTRUCTIONS) : promptOf(host, 'summarizer-rolling', FOLD_INSTRUCTIONS)),
       onFailure: failing,
+      limit: () => summariesAtOnce(values),
       now: () => host.now().getTime(),
       ...(options.debounceMs !== undefined && { debounceMs: options.debounceMs }),
       ...(options.retryBaseMs !== undefined && { retryBaseMs: options.retryBaseMs }),
@@ -458,6 +465,17 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           { value: 'rolling', label: 'Rolling summary' },
         ],
         default: 'tree',
+      },
+      {
+        key: 'summariesAtOnce',
+        label: 'Summaries at once',
+        description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
+        hint: 'More catches up a long backlog sooner, but uses your usage limit faster. Applies from the next call.',
+        type: 'number',
+        default: SUMMARIES_AT_ONCE,
+        min: 1,
+        max: 8,
+        integer: true,
       },
       {
         key: 'learned',

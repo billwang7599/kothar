@@ -372,6 +372,9 @@ export function openCompactor(options: {
   // The summarizer's instructions as the user left them (the prompt "summarizer-tree"), else COMPACTOR_INSTRUCTIONS.
   system?(): string
   onFailure?(reason: string): void
+  // How many calls run at once (the setting "Summaries at once"); 1 when absent. A chat with more ready items than
+  // one batch takes more than one of them, once every other chat with work has one.
+  limit?(): number
   debounceMs?: number
   retryBaseMs?: number
   retryMaxMs?: number
@@ -385,9 +388,15 @@ export function openCompactor(options: {
   // mark: how many calls had succeeded at the item's first failed try, then at its last try alone.
   const items = new Map<string, { tries: number; mark: number; alone: boolean }>()
   let successes = 0
+  // Each chat's items in a call that hasn't committed yet, so its next call takes the items after them. A ready item
+  // never waits on another ready one (pendingOf lists a block only once both its halves are written), so calls on
+  // disjoint items can run at once; their commits each add to the same Summaries, one after the other.
+  const inFlight = new Map<string, Set<string>>()
 
   return openJobQueue({
     onFailure: options.onFailure,
+    limit: options.limit,
+    perChat: options.limit,
     debounceMs: options.debounceMs ?? COMPACT_DEBOUNCE_MS,
     retryBaseMs: options.retryBaseMs ?? RETRY_BASE_MS,
     retryMaxMs: options.retryMaxMs ?? RETRY_MAX_MS,
@@ -398,8 +407,12 @@ export function openCompactor(options: {
       const chars = chat?.messages.reduce((sum, m) => sum + m.text.length, 0) ?? 0
       const pending = chat && chars > minChars ? pendingOf(chat.messages, chat.summaries) : []
       const failedAlone = (block: Block) => items.get(`${chatId}:${keyOf(block.id, block.n)}`)?.alone === true
-      if (!chat || !pending.length) return undefined
-      return { ...chat, pending: [...pending.filter((b) => !failedAlone(b)), ...pending.filter(failedAlone)] }
+      const sent = inFlight.get(chatId)
+      // A chat whose calls are failing takes one at a time, while its batches shrink.
+      if (sent?.size && batchMaxItems.has(chatId)) return undefined
+      const ready = pending.filter((b) => !sent?.has(keyOf(b.id, b.n)))
+      if (!chat || !ready.length) return undefined
+      return { ...chat, pending: [...ready.filter((b) => !failedAlone(b)), ...ready.filter(failedAlone)] }
     },
     async work(chatId, { messages, summaries, pending }) {
       const lineOf = lineReader(messages, summaries)
@@ -411,6 +424,9 @@ export function openCompactor(options: {
         promptChars += (batch.length ? 2 : 0) + input.length
         batch.push({ ...block, input })
       }
+      const sent = inFlight.get(chatId) ?? new Set<string>()
+      inFlight.set(chatId, sent)
+      for (const { id, n } of batch) sent.add(keyOf(id, n))
       let lines: Map<string, string> | undefined
       let reason = ''
       try {
@@ -429,6 +445,8 @@ export function openCompactor(options: {
       }
 
       return (): JobOutcome => {
+        for (const { id, n } of batch) sent.delete(keyOf(id, n))
+        if (!sent.size) inFlight.delete(chatId)
         if (lines) successes++
         const written: Summary[] = []
         for (const { id, n } of batch) {

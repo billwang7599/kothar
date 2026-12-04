@@ -540,7 +540,8 @@ describe('A chat removed while its summaries are queued', () => {
     const errors = unhandled()
     const garage = tempGarage()
     oldChat(garage, 'aaaa0001', 40)
-    let reply = (_text: string) => {}
+    // Every call still running (the tree may split a chat's items across a few at once), answered after the delete.
+    const replies: (() => void)[] = []
     const memory = createMemoryExtension({ debounceMs: 0, retryBaseMs: 10 })
     const t = await start({
       garage,
@@ -549,16 +550,18 @@ describe('A chat removed while its summaries are queued', () => {
       complete: (_machine, request) =>
         new Promise((resolve) => {
           const keys = [...request.prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => key)
-          reply = () => resolve(keys.length ? JSON.stringify({ summaries: keys.map((key) => ({ key, text: `s ${key}` })) }) : 'rolled')
+          replies.push(() => resolve(keys.length ? JSON.stringify({ summaries: keys.map((key) => ({ key, text: `s ${key}` })) }) : 'rolled'))
         }),
     })
-    await until(() => t.completions.length === 1)
+    await until(() => t.completions.length >= 1)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const calls = t.completions.length
     t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
-    reply('')
+    replies.splice(0).forEach((reply) => reply())
     await new Promise((resolve) => setTimeout(resolve, 100))
     await memory.whenIdle()
     expect(errors).toEqual([])
-    expect(t.completions).toHaveLength(1)
+    expect(t.completions).toHaveLength(calls)
     expect(existsSync(join(garage, 'chats', 'aaaa0001'))).toBe(false)
   })
 })
