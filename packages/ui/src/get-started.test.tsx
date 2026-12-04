@@ -164,3 +164,28 @@ test('one screen with only the two steps a first task needs: no extensions, Mark
   // Skills and tools come up in one line, with ⌘⇧X's live keys.
   expect(d.textContent).toMatch(/Add skills and tools any time with .+X\./)
 })
+
+test('engines show as cards, a ready one marked, each with its one next step', () => {
+  show({ engines: [missing, signedOut, off, ready] })
+  unfold('Pick your AI')
+  expect(line('Delta').dataset.ready).toBe('true')
+  expect(line('Alpha').dataset.ready).toBeUndefined()
+  expect(line('Alpha').textContent).toContain('npm install -g alpha')
+  expect(button('Sign in…', line('Beta'))).toBeTruthy()
+  expect(button('Turn on', line('Gamma'))).toBeTruthy()
+})
+
+test('coming back to the window detects the engines again while none is ready, without a click', () => {
+  const { sent } = show({ engines: [missing] })
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(sent.filter((m) => m.type === 'engines.detect')).toHaveLength(1)
+  // Still checking: a second focus doesn't ask again.
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(sent.filter((m) => m.type === 'engines.detect')).toHaveLength(1)
+})
+
+test('with an engine ready, coming back to the window asks nothing', () => {
+  const { sent } = show({ engines: [ready] })
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(sent.filter((m) => m.type === 'engines.detect')).toHaveLength(0)
+})
