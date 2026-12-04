@@ -505,7 +505,6 @@ function App() {
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
-    <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user" transition={reduceMotion ? { duration: 0 } : TRANSITION}>
         <div
           className="relative isolate flex h-full"
@@ -805,15 +804,18 @@ function App() {
           <ConfirmDialog />
         </div>
       </MotionConfig>
-    </LazyMotion>
     </SettingsLinkContext.Provider>
   )
 }
 
 startAppearance()
 startFonts()
+// LazyMotion sits out here, where nothing re-renders it: it hands its context a new object each time it renders, which
+// makes every motion element in the app render again, memoized or not. Inside App that was every streamed chunk.
 createRoot(document.getElementById('root')!).render(
   <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
-    <App />
+    <LazyMotion features={domAnimation} strict>
+      <App />
+    </LazyMotion>
   </Tooltip.Provider>,
 )
