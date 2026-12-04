@@ -9,6 +9,7 @@ import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.ts
 import { ABOUT_YOU, AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
+import { forgetFolds } from './chat/folds.ts'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
 import { resetReveals } from './smooth.ts'
@@ -77,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  forgetFolds()
   prunePending([])
   vi.unstubAllGlobals()
   delete (navigator as unknown as Record<string, unknown>).clipboard
