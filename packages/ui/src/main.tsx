@@ -124,7 +124,7 @@ function App() {
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
     (action: Action) => {
-      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast') {
+      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload') {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
