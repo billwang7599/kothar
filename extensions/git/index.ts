@@ -29,6 +29,8 @@ import { cleanupCheckout, cleanupStrayWorktrees } from './cleanup.ts'
 import { repoFileOf, unchangedFileView, type LinkedFile } from './file-links.ts'
 import { annotationsOf, checksView, elsewhereView, fileProblemsView, problemComment, splitProblems, toneOf, type RepoChecks } from './problems.ts'
 import { mayChangeRefs, rareKeyOf, refsSignature, type RareCache, type RareReads } from './rare-reads.ts'
+import { branchesView } from './stack-view.ts'
+import { cachedStacks, type StackCache } from './stacks.ts'
 import { attributeKinds, DIFF_CONTEXT, fingerprints, generatedKind, loadViewed, saveViewed, staleTicks, viewKey } from './less-noise.ts'
 import {
   anchorOf,
@@ -781,6 +783,28 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   // Per chat, the file a link in it opened in the pop-out, until the user picks another there.
   const linked = new Map<string, LinkedFile>()
   let links = 0
+  // Per repo folder, its branches as stacks, kept until a ref moves (stacks.ts): shared by every tab of every chat.
+  const stackCache: StackCache = new Map()
+
+  // The tab's Branches part: each git folder of the space once, read from the space's own copy of it. A subagent's tab
+  // shows only its own copy, so it has none. Branches git can't read are left out, not shown as an error: the
+  // checkout's card above already says what's wrong.
+  const branchesFor = async (host: ExtensionHost, states: RepoState[]): Promise<ExtensionView[]> => {
+    const own = new Map<string, RepoState>()
+    for (const s of states) if (!s.target.stands && !s.error && !own.has(s.target.folder)) own.set(s.target.folder, s)
+    // A lone branch checked out in a folder that has a card above (the space's or a subagent's) isn't listed twice.
+    const hidden = new Set(states.map((s) => s.target.path))
+    const several = own.size > 1
+    const parts = await Promise.all(
+      [...own.values()].map((s) =>
+        cachedStacks(host.run, s.target.path, stackCache).then(
+          (stacks) => branchesView(stacks, { hidden, ...(several && { repo: basename(s.target.folder) }) }),
+          () => [],
+        ),
+      ),
+    )
+    return parts.flat()
+  }
 
   const spaceIdOf = (host: ExtensionHost, chatId: string) => host.space(chatId)?.id
 
@@ -961,6 +985,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     for (const target of targetsOf(host, chatId)) {
       forgetPath(target.path)
       forgetRare(target.path)
+      stackCache.delete(target.path)
     }
   }
   const forgetRare = (path: string) => {
@@ -1511,14 +1536,23 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
             ...(changed || running ? [checksButton(running)] : []),
           ]
           // One card a checkout, each its own section with a loose gap between, so the space's and each subagent's read
-          // apart. A card opens the pop-out, where the files, diffs, checks and Read ticks are.
+          // apart. A card opens the pop-out, where the files, diffs, checks and Read ticks are. The space's own folders
+          // first, then their branches as stacks, newest on top, then the subagents' copies.
+          const card = (s: RepoState) => checkoutSection(s, { comments, checks: checks.get(s.target.path) })
+          const mine = states.filter((s) => !s.target.stands)
+          const theirs = states.filter((s) => s.target.stands)
+          const branches = mine.length ? await branchesFor(host, states) : []
+          const copies: ExtensionView[] = theirs.length && mine.length ? [{ type: 'heading', text: 'Subagents’ copies' }] : []
           return {
             type: 'stack',
             gap: 'loose',
             // Refresh is about the whole tab: on its title line.
             header: [refreshButton],
             children: [
-              ...states.map((s) => checkoutSection(s, { comments, checks: checks.get(s.target.path) })),
+              ...mine.map(card),
+              ...branches,
+              ...copies,
+              ...theirs.map(card),
               ...(foot.length ? [{ type: 'row' as const, justify: 'end' as const, children: foot }] : []),
             ],
           }
