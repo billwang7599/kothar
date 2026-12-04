@@ -367,7 +367,7 @@ function SendOrStop({ stopping, status, hint, canSend, canStop, send, stop }: Se
           {...(isStop ? { 'data-stop': '' } : { 'data-send': '' })}
           className={`relative grid size-26 place-items-center rounded-full transition-[background-color,color] duration-(--base) motion-reduce:transition-none disabled:pointer-events-none ${
             isStop
-              ? `bg-transparent text-red enabled:hover:bg-red/10 disabled:text-faint ${status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`
+              ? `bg-transparent text-red enabled:hover:bg-red/10 disabled:text-faint ${status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}`
               : 'bg-accent text-on-accent enabled:hover:bg-accent-hover disabled:bg-raised disabled:text-faint'
           }`}
           disabled={held || !(isStop ? canStop : canSend)}

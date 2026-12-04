@@ -210,7 +210,7 @@ export function WorkerBar({ chat, parentName, busy, connected, stop }: WorkerBar
           <Button
             variant="danger"
             size="small"
-            className={chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}
+            className={chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}
             disabled={!connected}
             onClick={stop}
           >

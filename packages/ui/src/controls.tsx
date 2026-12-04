@@ -32,7 +32,9 @@ export const MOTION = {
   fade: { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } },
   pop: { initial: { opacity: 0, scale: 0.97 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.97 } },
   rise: { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 } },
-  menu: { initial: { opacity: 0, y: -4 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.15, ease: EASE_OUT } },
+  // Menus and tooltips open dozens of times a day, so they just appear: at most a --quick (80 ms) fade, never a rise
+  // (INTERACTIONS.md [07]).
+  menu: { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.08, ease: EASE_OUT } },
   // Overflow is hidden only while animating, so focus rings aren't clipped once open.
   collapse: {
     initial: { height: 0, opacity: 0, overflow: 'hidden' },

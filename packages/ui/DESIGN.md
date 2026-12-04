@@ -491,16 +491,14 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Easing | `--ease`: `cubic-bezier(0.16, 1, 0.3, 1)`; Motion's `EASE_OUT` is the same curve | styles.css, controls.tsx |
 | Press | `--fast` 150 ms | styles.css |
 | Hover, colour, Motion's default | `--base` 220 ms; `TRANSITION` 0.22 s | styles.css, controls.tsx |
-| Menus and tooltips | 150 ms rise of 4 px | `MOTION.menu` |
+| Menus and tooltips | 80 ms fade, no rise (they open dozens of times a day) | `MOTION.menu` |
 | A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
 | Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
 - **Buttons** (`press` utility): on hover a main button lifts 1 px with a hard 1 px line under it, like a key; on
   press it drops back and shrinks to 98%.
-- **Known gaps** (from the [audit](INTERACTIONS.md#audit-and-backlog)): menus and tooltips still rise 4 px on open;
-  Stop's "stopping" blink is a smooth loop, not stepped; chat images' loading placeholder uses `animate-pulse`, which
-  does nothing here because styles.css clears Tailwind's built-in animations.
+- **Known gaps:** see the [audit](INTERACTIONS.md#audit-and-backlog).
 - **Tooltip to tooltip:** once a tooltip shows, the next trigger's opens at once (the Provider's skip delay) and its
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
   never blinks. A closing tooltip leaves a ghost (a copy hidden from screen readers) for 120 ms to bridge the gap
