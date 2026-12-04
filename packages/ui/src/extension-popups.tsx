@@ -154,7 +154,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   return (
     <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
       {panel && (
-        <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16" {...whileStale(shown?.stale)}>
+        <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
           <ExtensionViewer
             extension={panel.extension}
             view={view}
@@ -242,7 +242,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
               <m.div
                 ref={content}
                 tabIndex={-1}
-                className={`fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay outline-none ${
+                className={`@container fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay outline-none ${
                   size.max
                     ? 'inset-8'
                     : // In a narrow window it fills nearly all of it, whatever size it was left at.
@@ -260,7 +260,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 data-maximised={size.max || undefined}
                 {...MOTION.pop}
               >
-                <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16" onDoubleClick={(e) => e.target === e.currentTarget && maximise(!size.max)}>
+                <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12" onDoubleClick={(e) => e.target === e.currentTarget && maximise(!size.max)}>
                   {/* Not a heading: what's inside (a Settings page, a note) has its own. It names the dialog all the same. */}
                   <Dialog.Title asChild>
                     <div className="min-w-0 flex-1 truncate font-semibold" data-popup-title>
