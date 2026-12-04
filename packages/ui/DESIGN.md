@@ -80,45 +80,223 @@ Default theme (`THEMES.default` in `themes.tsx`):
 - `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted and faint 4.5:1 in light, labels 3:1 on the
   accent) and that the accent stays far from amber. Run it after any change.
 
-## Type
+## Typography
+
+Hierarchy comes from **colour and weight first, then space, and size last**. A view that needs more emphasis gets a
+heavier weight or more room, not a new size. Values marked *ours* are our taste, not measurements of another app.
+
+### Fonts
 
 | Role | Font | Variable | Where it comes from |
 |---|---|---|---|
 | Everything | **Archivo** (variable weight and width) | `--sans` (styles.css), `font-sans` | `@fontsource-variable/archivo/wdth.css` |
-| Code, paths, labels, main buttons, keys | **IBM Plex Mono** 400, 500, 600 | `--mono`, `font-mono` | `@fontsource/ibm-plex-mono` |
+| Code, paths, ids, keys, and the `label-k` kicker | **IBM Plex Mono** 400, 500, 600 | `--mono`, `font-mono` | `@fontsource/ibm-plex-mono` |
 
 Both are SIL OFL 1.1, npm packages imported at the top of `styles.css`. Vite bundles the `.woff2` files, so the app
-serves them itself. Never add a font CDN.
+serves them itself. Never add a font CDN. Settings → Appearance can swap the sans font, its size (`--text-scale`) and
+its weight (`--weight`), so every size and weight below is a token, never a raw `px` or `700`.
+
+### Type scale
+
+The sizes follow macOS text styles ([HIG typography](https://developer.apple.com/design/human-interface-guidelines/typography),
+which gives Body 13/16, Callout 12/15, Subheadline 11/14, Footnote 10/13, Title 3 15/20, Title 2 17/22). Each size has
+one job:
+
+| Size | Token | Line height | Tracking | Use |
+|---|---|---|---|---|
+| 10 | `text-2xs` | 1.4 | 0 | Rare: a key inside a key cap, a count on a tab. The floor |
+| 11 | `text-xs` | 1.4 | 0; `label-k` +0.06em | Kickers (`label-k`), badges, counts |
+| 12 | `text-sm` | 1.45 | 0 | Subtitles, hints, meta lines, code blocks |
+| 13 | `text-ui` | 1.45 | 0 | Everything by default: rows, controls, menus, Settings, list titles |
+| 14 | `text-body` | 1.6 | 0 | Reading text: messages and documents (**Proposed**: 13, see below) |
+| 16 | `text-title` | 1.25 | −0.005em | Dialog titles; a document's h1 |
+| 18 | `text-page` | 1.25 | −0.005em | Settings page titles |
+
+- **Seven sizes, no more.** Today's code also uses 12.5 (Markdown `pre`), 19 (Markdown h1), 40 (one empty state) and
+  `text-[10px]`, `[12px]`, `[14px]`, `[16px]` (10 places): each maps to the nearest token above in any PR that
+  touches it.
+- **Three sizes in one view at most,** plus its title. A popup that shows 11, 12, 13 and 14 has one too many.
+- **Line height:** 1.45 for UI text (looser than Apple's 13/16, *ours*: part of the calm); 1.6 for reading; 1.25 for
+  headings and titles; a one-line control is centred in its fixed height (`h-28`), so its line height doesn't matter.
+  Use these four; drop `leading-[1.2]`, `[1.35]`, `[normal]` when touched.
+- **Tracking:** none on Archivo body sizes (the font is spaced for them). Mono capitals (`label-k`) +0.06em; display
+  and titles −0.005em. Never track lowercase text. *Ours.*
+
+### Weight
+
+| Weight | Token | Use |
+|---|---|---|
+| 400 | `font-normal` | Body, rows, values |
+| 500 | `font-medium` | A row's name when its subtitle sits under it; buttons (`BUTTON_FACE`) |
+| 600 | `font-semibold` | Section and detail headings (`heading`), `label-k`, Markdown h3–h4 |
+| 700 | `font-bold` | Titles, Markdown h1–h2, `**bold**` in text |
+| 800 | `font-extrabold` (`display`) | Only `display` titles: one line, under about 40 characters, in capitals |
+
+- **The heaviest weight in content is 700.** 800 is for a short `display` title in dialog and page chrome, never for
+  text an agent or user wrote: a heading that can run to three lines at 800 is a wall (see the
+  [worked example](#worked-example-a-report-in-a-narrow-pane)).
+- Weights are relative to `--weight` (`--weight-medium` = weight + 100 …), so a user's heavier body keeps its
+  hierarchy. Two steps apart at least for a heading over its text (400 → 600).
+
+### Colour for hierarchy
+
+`text-text` for what the user reads or acts on, `text-muted` for secondary text and kickers, `text-faint` for hints,
+placeholders and meta. A subtitle is one size smaller **or** one colour quieter, not both and a lighter weight too.
+
+### Measure
+
+- Reading text (messages, documents, notes) is **60–75 characters per line** at most
+  ([Bringhurst](https://en.wikipedia.org/wiki/The_Elements_of_Typographic_Style), 45–75 for body text): `max-w-[68ch]`
+  in a wide pane, left-aligned with the pane's padding. The chat's column (`--column`, a user setting) is the exception.
+- A Settings hint or row subtitle stays one line (about 90 characters, [PATTERNS.md](PATTERNS.md#settings-rows)).
+
+### Mono
+
+Mono is for things a person might copy or type exactly: **code, paths, commands, ids, branch names, keys**, plus the
+`label-k` kicker (the specimen look's one mono label). Never for UI values or labels: versions ("v2"), counts, dates,
+sizes, model names and buttons are Archivo.
+
+### Numbers
+
+Any number that updates in place or lines up in a column uses `tabular-nums`: counts, ≈tokens, elapsed times, sizes,
+percentages, table columns of figures. (12 places today; every count badge and timer needs it.)
+
+### Wrap or cut
+
+- **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:
+  pretty`). If a name is too long to wrap well, the fix is a shorter name ([Paths, ids and raw text](PATTERNS.md#paths-ids-and-raw-text)),
+  not an ellipsis.
+- **Cut only what isn't a name:** a path (`PathLabel`, cut from the left so the file name stays), an id, a one-line
+  preview of longer content (a message snippet in search). Each cut gets `Hint whenCut`. `line-clamp-2/3` only for
+  previews.
+- Today's 88 `truncate` uses are audited one by one when their files are touched.
+
+### Documents and Markdown in panes
+
+Rendered Markdown (`.markdown` in styles.css) is the same in a message, an artifact, a note or a report. Its headings
+are a document's structure, so they sit **one or two steps above the body, never in display type**:
+
+| Element | Size | Weight | Space above / below |
+|---|---|---|---|
+| h1 | `text-title` 16 | 700 | 0 at the top, else 24 / 8 |
+| h2 | 14 (`text-body`) | 700 | 20 / 8 |
+| h3 | 13 | 600 | 16 / 4 |
+| h4–h6 | 13 | 600, `text-muted` | 12 / 4 |
+| Paragraph, list, table, code block | body | 400 | 0 / 12 |
+| List item | body | 400 | 4 between items; 20 indent |
+| Inline code | 0.88em mono | 400 | |
+| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12 |
+
+- Headings use `text-wrap: balance`, 1.25 line height, no extra width (`font-stretch` 100%).
+- A narrow pane (under 480 px) changes no size: it keeps the padding in [Whitespace](#whitespace) and lets lines
+  wrap. Headings are already small enough that a long one takes two or three lines, not fifteen.
+- The agent writes the document; Kothar decides its look. Nothing in an artifact's Markdown can raise a heading's
+  size or weight.
+
+### Elements today
 
 | Element | Style | Where |
 |---|---|---|
-| UI text | 13 px / 1.45 (`text-ui`) | `:root` in styles.css |
-| Messages | 14 px (`text-body`) | transcript |
-| Small, fine print | 12 px (`text-sm`), 11 px (`text-xs`) | |
 | Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), panel tabs, Settings section headings, Markdown table heads |
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Get started, Marketplace, New space, the work folder, extension setup, Settings pages |
-| Markdown headings | Archivo 800 (h1 19 px, h2 16 px), 700 below, 104% wide | `.markdown` in styles.css |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
 
-**The scale follows macOS text styles** ([HIG typography](https://developer.apple.com/design/human-interface-guidelines/typography)):
-13 is the default and 10 the floor. Each size has one job:
-
-| Size | macOS style | Token | Use |
-|---|---|---|---|
-| 13 | Body (13/16) | `text-ui` | Everything by default: rows, controls, Settings, menus |
-| 12 | Callout (12/15) | `text-sm` | Subtitles, hints, meta lines |
-| 11 | Subheadline (11/14) | `text-xs`, `label-k` | Kickers, badges, counts |
-| 10 | Footnote (10/13), the minimum | `text-2xs` | Rare: keys inside a key cap |
-
-- Nothing goes under 10 px, and no new sizes: a view that needs more emphasis uses weight or space, not a 15 px.
-- We keep 13/1.45 rather than Apple's 13/16 line: the looser line is part of the calm (our choice).
 - **Proposed:** messages drop from 14 to 13 to match Body; 14 is a web-scale size (Geist's Label 14), not a macOS one.
-  Titles (`display`, Markdown headings) keep their sizes.
 
 Every button in the app reads in sentence case, core or extension, full size or small, so two side by side never look
 like different kinds of thing. Header actions (refresh, close, maximise) are icons from `panel-icons.tsx`, never text
-glyphs such as ↻ or ×. Text is never
-written in capitals in the source; `uppercase` does it, so screen readers and tests read the words as written.
+glyphs such as ↻ or ×. Text is never written in capitals in the source; `uppercase` does it, so screen readers and
+tests read the words as written.
+
+## Whitespace
+
+Space is what makes Kothar calm, and it groups things before any line or box does. The spacing unit is 1 px
+(`--spacing` in styles.css), so `gap-8` is 8 px.
+
+### Spacing scale
+
+A 4 px grid, with 2 and 6 allowed only inside a control. *Ours,* built from what the code already uses most (counts
+from `packages/ui/src`, 2026-12-04):
+
+| Step | Use | Uses today |
+|---|---|---|
+| 2 | Inside a control: icon to tight label, badge padding | 113 |
+| 4 | Icon to label; between a name and its subtitle; list items | 195 |
+| 6 | Inside a control only: a button's or row's vertical padding | 190 |
+| 8 | Between controls in a row; a row's side padding; between a heading and what it heads | 316 |
+| 12 | Between groups inside a section; a pane's padding when it is narrow | 110 |
+| 16 | A pane's padding (popup, dock, side panel, card); between items in a calm list | 49 |
+| 20 | **Between sections** | 11 |
+| 32 | Around a page title; a document's top margin in a wide pane | 2 |
+| 48 | An empty state's breathing room | 0 |
+
+- Off the scale today: 1, 3, 5, 7, 10 (68 uses), 13, 14 (30), 15, 18, 24, 26. Round them in any PR that touches
+  them: 10 → 8 or 12, 14 → 12 or 16, 18 and 24 → 20.
+- **Sections are 20 apart,** everywhere: side panel tabs, popups, Settings pages. The maintainer asked for 16–20; 20 is the
+  one value. Inside a section, 12 at most, so a section's gap is always the biggest on screen and reads as the break.
+
+### Group with space first
+
+1. **Space** separates groups: 20 between sections, 12 between groups, 4–8 inside one.
+2. **A kicker** (`label-k`) names a group when space alone doesn't say what it is.
+3. **A hairline** only where space can't: between a header and scrolling content, between side-by-side panes, between
+   a toolbar and a list. Never a hairline and a 20 gap together, and never a hairline between every row.
+4. **A box** (border or fill) only for a thing the user acts on as one unit: a card, an approval, a code block. Never
+   a box around a section that space already groups, and never a box in a box.
+
+### Padding
+
+| Container | Padding | Notes |
+|---|---|---|
+| Popup content, dock, side panel | 16; 12 when the pane is under 360 px | The content's left edge lines up with the header title's (`pl-16` on headers) |
+| Popup or dock header | `h-44`, 16 left, 8 right | Icon buttons hug the right edge |
+| Card, approval | 12 | |
+| List row | 8 sides, 6 top and bottom (28 px with one line) | Rows touch; the hover wash shows their edge |
+| Menu | 4 around, rows 8 sides | |
+| Document (rendered Markdown) in a pane | The pane's padding, plus `max-w-[68ch]` | Never less than 12 at the sides |
+| Settings page | 20 top, 32 sides; 16 under 600 px | Today the right side drops to 2 px under 600 px (`pr-2` in settings.tsx): text can touch the edge |
+
+### Calm or dense
+
+| Calm: more space | Dense: less space |
+|---|---|
+| Settings, popups' detail, documents, empty states, first run, approvals | Lists people scan or search: ⌘O, model menu, file trees, the Changes stack, diffs, logs, tables |
+| 16 padding, 20 between sections, one-line subtitles | 28 px rows, no subtitles, 4–8 gaps, kickers instead of space between groups |
+
+A dense view stays on the same scale and the same sizes; it drops subtitles and gaps, never text size or padding at
+the pane's edge. Density is for when the user wants to see many items at once and knows what they're looking for.
+
+### Narrow widths
+
+- **Padding never collapses.** Under 360 px a pane's padding steps from 16 to 12; nothing goes under 12, so text
+  never touches an edge.
+- Gaps between sections stay 20. What gives way is the layout: toolbars wrap or move into Actions, side-by-side
+  columns stack, shortcuts shown inline hide ([PATTERNS.md](PATTERNS.md#narrow-widths)).
+
+## Worked example: a report in a narrow pane
+
+The maintainer's screenshot of 2026-12-04: a research report open in the Artifacts popup, about 300 px wide.
+
+**Before:**
+
+- The document's h1 is the whole research question, nine lines of 19 px Archivo at 800, 104% wide, so the first
+  screen holds no content at all.
+- The text sits about 8 px from the pane's left edge, closer than the header's 16.
+- The header stacks six rows in four styles: "← This space", the title in "Research: …" form cut after two lines, a
+  "Document" pill, a mono "v1 of 1" pager with arrows and ⋯, a Preview/Code switch, and Copy and Download as plain
+  text.
+
+**What the rules say:**
+
+| Rule | Instead |
+|---|---|
+| [Raw input is never a title](PATTERNS.md#paths-ids-and-raw-text) | The report's h1 and the artifact's title are a short title (under about 60 characters); the full question is a quiet paragraph under it |
+| [Heaviest weight in content is 700](#weight); [h1 is 16](#documents-and-markdown-in-panes) | 16 px at 700, two lines at most |
+| [Padding never collapses](#narrow-widths) | 12 at the sides in this pane, the same edge as the header |
+| [Names never cut](#wrap-or-cut) | The title wraps in the detail head |
+| [Say it once](#principles), [hide what's empty](#principles) | No "Research:" prefix (the list already says what kind it is), no "Document" pill, no pager when there's one version |
+| [Mono](#mono) | "v2 of 3" in Archivo, and only when there's more than one |
+| [One primary action](#principles) | Open beside chat (or nothing in the dock), with Copy, Download, Rename and Delete in the ⋯ menu |
 
 ## Shape and depth
 
