@@ -1284,7 +1284,8 @@ export type ClientMessage =
   | { type: 'chat.setProfile'; chatId: string; profile: string }
   | { type: 'chat.dismissProfileNotice'; chatId: string }
   // A worker's changes waiting on its space (ChatInfo.workerBranches): chatId is the space, workerId the worker's.
-  | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' }
+  // done: it sent its work for review on a branch of its own; its copy goes (worker-checkouts.ts done).
+  | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' | 'done' }
   // A space's setup script for its workers' own worktrees; empty or absent: none.
   | { type: 'chat.setSetupScript'; chatId: string; script?: string }
   // steer: hand it to the running turn if its engine can steer; otherwise, or without it, it waits for the turn to end.

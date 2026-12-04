@@ -6,9 +6,14 @@
 // A worker is removed once it reports, so what its branch holds is kept on the space, not the worker: chat.json's
 // `workerBranches`, by worker id. While the worker runs the entry is `working`; once it's gone, an entry with changes
 // waits for review (`review`, or `kept` once the user says to leave it), and one without any is removed with its
-// worktree and branch. Review is Merge (or Squash) into the space's branch, Discard, or Keep. Nothing here deletes
-// work nobody saw: Merge commits what's uncommitted first, Discard is only ever asked for, and deleting the space
-// commits what's left on each branch and keeps every branch with commits of its own.
+// worktree and branch. Review is Merge (or Squash) into the space's branch, Discard, or Keep. A worker may instead move
+// its worktree onto a branch of its own that it sends for review (a pull request on top of others): its work goes in
+// through that review, so Merge and Squash refuse and Done removes its copy, keeping that branch; one that's pushed
+// with nothing left uncommitted lets its copy go by itself. Merge brings in nothing but the worker's own commits, and
+// only into the space's checkout on its own branch. Nothing here deletes work nobody saw: Merge commits what's
+// uncommitted first, Discard is only ever asked for and never deletes a branch the worker sent, Done refuses while
+// anything is uncommitted or unpushed, and deleting the space commits what's left on each branch and keeps every
+// branch with commits of its own.
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { ChatInfo, Machine, WorkerBranch, WorkerRepo, WorkerRepoChanges, Worktree } from './shared.ts'
@@ -30,8 +35,9 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 export type PullRequestOf = (path: string, branch: string) => Promise<{ base: string; title: string; number: number } | undefined>
 
 export type MergeHow = 'merge' | 'squash'
-export type ReviewAction = MergeHow | 'discard' | 'keep'
-export const REVIEW_ACTIONS = ['merge', 'squash', 'discard', 'keep'] as const satisfies readonly ReviewAction[]
+// done: a worker that sent its work for review on a branch of its own is finished with: its copy goes, its branch stays.
+export type ReviewAction = MergeHow | 'discard' | 'keep' | 'done'
+export const REVIEW_ACTIONS = ['merge', 'squash', 'discard', 'keep', 'done'] as const satisfies readonly ReviewAction[]
 export const isReviewAction = (value: unknown): value is ReviewAction => REVIEW_ACTIONS.includes(value as ReviewAction)
 
 /** What the worker checkouts need of a space: its saved info, kept with updateSpace. */
@@ -110,8 +116,10 @@ export function openWorkerCheckouts<S extends Space>(deps: {
   const identity = async (path: string) => ((await tryRun(path, ['config', 'user.email'])) ? [] : FALLBACK_IDENTITY)
 
   // Commits whatever is uncommitted in the worker's worktree to its branch, so nothing is lost when it goes.
-  const commitLeftovers = async (repo: WorkerRepo, message: string) => {
+  // onlyOwn: only while the worktree is on the worker's own branch, never onto a branch it moved to.
+  const commitLeftovers = async (repo: WorkerRepo, message: string, onlyOwn = false) => {
     if (!existsSync(repo.path)) return false
+    if (onlyOwn && (await tryRun(repo.path, ['symbolic-ref', '--short', '-q', 'HEAD'])) !== repo.branch) return false
     const status = await run(repo.path, ['status', '--porcelain'])
     if (!status) return false
     await run(repo.path, ['add', '-A'])
@@ -215,6 +223,26 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     return changes
   }
 
+  // Whether the worker's own branch holds nothing past where it was made (it moved off it at once).
+  const branchEmpty = async (repo: WorkerRepo) =>
+    (Number(await tryRun(repo.folder, ['rev-list', '--count', `${repo.base}..refs/heads/${repo.branch}`])) || 0) === 0
+
+  /**
+   * Whether a worker that moved its worktree onto a branch of its own can let its copy go: nothing uncommitted there,
+   * and every commit of its own on a remote. Undefined when it can; else why not, in plain words.
+   */
+  const whyNotDone = (name: string, c: WorkerRepoChanges) => {
+    if (c.uncommitted) return `Subagent "${name}" left ${c.uncommitted} change${c.uncommitted === 1 ? '' : 's'} not committed in its copy of ${basename(c.folder)}, so it was kept`
+    if (c.unpushed) return `Subagent "${name}" has ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} in ${basename(c.folder)} not pushed anywhere yet, so its copy was kept`
+    return undefined
+  }
+
+  // Its copies go, its own branches too when they hold nothing, and the branches it moved to stay.
+  const letGo = async (space: S, workerId: string, entry: WorkerBranch) => {
+    for (const repo of entry.repos) await removeWorktree(repo, await branchEmpty(repo))
+    save(space, workerId, undefined)
+  }
+
   const changesOf = async (entry: WorkerBranch) => Promise.all(entry.repos.map((repo) => changesOfRepo(repo)))
 
   return {
@@ -289,6 +317,12 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         save(space, workerId, undefined)
         return undefined
       }
+      // It sent all its work for review on branches of its own, pushed, with nothing left uncommitted: its copies go,
+      // and that review is where its work goes in.
+      if (changes.every((c) => c.head !== undefined && !whyNotDone(entry.name, c))) {
+        await letGo(space, workerId, entry)
+        return undefined
+      }
       const settled: WorkerBranch = { ...entry, state: 'review', changes }
       save(space, workerId, settled)
       return settled
@@ -303,17 +337,43 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       const entry = branchesOf(space)[workerId]
       if (!entry) throw new Error('That subagent has no changes waiting')
       if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
-      const result: MergeResult = { merged: [], conflicts: [], unchanged: [] }
-      const left: WorkerRepo[] = []
+      // Every repo is checked before any is merged, so a refusal leaves them all as they were.
       for (const repo of entry.repos) {
         const target = space.info.worktrees?.[repo.folder]
         if (!target || !existsSync(target.path)) {
           throw new Error(`The space's checkout of ${repo.folder} is gone. Send the space a message to check it out again, then merge`)
         }
+        const on = await tryRun(target.path, ['symbolic-ref', '--short', '-q', 'HEAD'])
+        if (on !== repo.into) {
+          throw new Error(
+            `The space's checkout of ${basename(repo.folder)} isn't on its branch ${repo.into} (it's on ${on ?? 'no branch'}), so nothing was merged`,
+          )
+        }
         if (await run(target.path, ['status', '--porcelain', '--untracked-files=no'])) {
           throw new Error(`The space's checkout of ${repo.folder} (${target.path}) has uncommitted changes. Commit or stash them first`)
         }
-        await commitLeftovers(repo, `${entry.name}: work left uncommitted`)
+        const work = await workOf(repo)
+        if (work.moved) {
+          throw new Error(
+            `Subagent "${entry.name}" sent its work in ${basename(repo.folder)} for review on a branch of its own, so it goes in through that review, ` +
+              'not a merge here. Nothing was merged. Use "Done" to remove its copy, or Keep',
+          )
+        }
+        await commitLeftovers(repo, `${entry.name}: work left uncommitted`, true)
+        const own = new Set((await workOf(repo)).own)
+        const incoming = (await run(target.path, ['rev-list', `HEAD..${repo.branch}`])).split('\n').filter(Boolean)
+        const others = incoming.filter((commit) => !own.has(commit)).length
+        if (others) {
+          throw new Error(
+            `Subagent "${entry.name}"'s branch in ${basename(repo.folder)} also holds ${others} commit${others === 1 ? '' : 's'} that aren't its own, ` +
+              'so merging it would bring those in too. Nothing was merged. Keep it, or Discard it',
+          )
+        }
+      }
+      const result: MergeResult = { merged: [], conflicts: [], unchanged: [] }
+      const left: WorkerRepo[] = []
+      for (const repo of entry.repos) {
+        const target = space.info.worktrees![repo.folder]!
         const ahead = Number(await run(target.path, ['rev-list', '--count', `HEAD..${repo.branch}`])) || 0
         if (!ahead) {
           result.unchanged.push(repo.folder)
@@ -349,8 +409,41 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       const entry = branchesOf(space)[workerId]
       if (!entry) throw new Error('That subagent has no changes waiting')
       if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
+      // A branch it moved to and sent for review is never deleted, but what's on it only here would be left behind.
+      for (const repo of entry.repos) {
+        if (!existsSync(repo.path)) continue
+        const c = await changesOfRepo(repo)
+        if (c.head !== undefined && c.unpushed) {
+          throw new Error(
+            `Subagent "${entry.name}" has ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} in ${basename(repo.folder)} not pushed anywhere yet. ` +
+              'Nothing was discarded. Push them, or Keep its copy',
+          )
+        }
+      }
+      // Only its own branch goes (removeWorktree), never the one its worktree moved to.
       for (const repo of entry.repos) await removeWorktree(repo, true)
       save(space, workerId, undefined)
+    },
+
+    /**
+     * The worker sent its work for review on branches of its own and that's where it goes in: its copies go, its
+     * empty own branches too, and the branches it sent stay. Refuses, keeping everything, while anything there is
+     * uncommitted or not pushed.
+     */
+    async done(space: S, workerId: string) {
+      const entry = branchesOf(space)[workerId]
+      if (!entry) throw new Error('That subagent has no changes waiting')
+      if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
+      for (const repo of entry.repos) {
+        if (!existsSync(repo.path)) continue
+        const c = await changesOfRepo(repo)
+        if (c.head === undefined) {
+          throw new Error(`Subagent "${entry.name}"'s work in ${basename(repo.folder)} is on its own branch, not sent for review. Merge, Keep or Discard it`)
+        }
+        const why = whyNotDone(entry.name, c)
+        if (why) throw new Error(why)
+      }
+      await letGo(space, workerId, entry)
     },
 
     /** Leaves the worker's branches as they are, out of the way, for the user to deal with later. */
@@ -379,12 +472,13 @@ export function openWorkerCheckouts<S extends Space>(deps: {
 
 export type WorkerCheckouts = ReturnType<typeof openWorkerCheckouts>
 
-const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept' }
+const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept', done: 'Done' }
 
 /** What a review did, as the space's note and the lead's tool result say it. */
 export function reviewText(name: string, action: ReviewAction, into: string[], result?: MergeResult) {
   if (action === 'discard') return `Discarded subagent "${name}"'s changes, with its worktrees and branches.`
   if (action === 'keep') return `Kept subagent "${name}"'s branches as they are, for later.`
+  if (action === 'done') return `Removed subagent "${name}"'s copy. The work it sent for review stays where it sent it.`
   const lines: string[] = []
   // Folders by name: their paths are in the Changes tab, and a note is read at a glance.
   const names = (folders: string[]) => folders.map((f) => basename(f)).join(', ')

@@ -105,6 +105,30 @@ test('says where work sent for review went, in plain words', () => {
     'Waiting for your review: Changed 4 files (+25 −22). Sent for review as “Git tab: Run checks at the top”, on top of 70 earlier changes still waiting.',
   )
   expect(bar()!.textContent).not.toMatch(/ux\/run-checks-top|commit/)
+  // It goes in through that review: Done, not Merge or Squash.
+  expect(button('Merge')).toBeUndefined()
+  expect(button('Squash')).toBeUndefined()
+  expect(button('Done, remove its copy')!.disabled).toBe(false)
+})
+
+test('Done waits while its copy holds work found nowhere else, and Done is what it sends', () => {
+  const sent: ClientMessage[] = []
+  const change = { folder: '/repo', files: 1, added: 1, removed: 0, commits: 1, head: 'ux/mine' }
+  render(chatOf({ w1: branch({ changes: [{ ...change, uncommitted: 0, unpushed: 1 }] }) }), (m) => sent.push(m))
+  expect(button('Done, remove its copy')!.disabled).toBe(true)
+  expect(bar()!.textContent).toContain('Some of it isn’t sent yet.')
+  render(chatOf({ w1: branch({ changes: [{ ...change, uncommitted: 0, unpushed: 0 }] }) }), (m) => sent.push(m))
+  act(() => button('Done, remove its copy')!.click())
+  expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'done' }])
+})
+
+test("a branch holding others' work offers no Merge or Squash", () => {
+  render(chatOf({ w1: branch({ changes: [{ folder: '/repo', files: 1, added: 1, removed: 0, uncommitted: 0, commits: 1, under: 66 }] }) }), () => {})
+  expect(bar()!.textContent).toContain('on top of 66 earlier changes that aren’t its own, so it can’t be merged here.')
+  expect(button('Merge')).toBeUndefined()
+  expect(button('Squash')).toBeUndefined()
+  expect(button('Keep')).toBeDefined()
+  expect(button('Discard…')).toBeDefined()
 })
 
 test("once its copy is gone, the report keeps what it changed, as it said it", () => {

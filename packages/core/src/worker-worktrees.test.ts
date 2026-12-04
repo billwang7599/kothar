@@ -213,7 +213,7 @@ describe("reviewing a subagent's changes", () => {
     await until(() => errors.length > 0)
     expect(errors).toEqual([{ type: 'error', message: 'That subagent has no changes waiting for review' }])
     expect(() => t.handle({ type: 'worker.review', chatId: spaceId, workerId: id, action: 'rebase' as 'merge' })).toThrow(
-      'Merge, squash, discard or keep',
+      'Merge, squash, discard, keep or done',
     )
   })
 })

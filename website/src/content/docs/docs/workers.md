@@ -61,6 +61,12 @@ as “Run checks at the top”, on top of 70 earlier changes still waiting."
 | **Keep** | Leaves the branch for later. |
 | **Discard…** | Throws the changes away. It asks first. |
 
+A subagent that sent its work for review on a branch of its own doesn't offer Merge or Squash: its work goes in through
+that review. **Done, remove its copy** removes the subagent's copy and keeps the branch it sent. It waits while
+anything in the copy is uncommitted or not pushed yet, and once that branch is pushed with nothing left behind, the copy
+goes by itself. Merge never brings in anything but the subagent's own work: a branch that also holds others' changes
+offers only Keep and Discard, and nothing is merged into the space's copy while it's off its own branch.
+
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A subagent that changed nothing leaves no branch behind.
 

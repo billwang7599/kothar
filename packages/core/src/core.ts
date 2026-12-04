@@ -1267,6 +1267,7 @@ function assembleCore(options: {
       let result: MergeResult | undefined
       if (action === 'merge' || action === 'squash') result = await workerCheckouts.merge(space, workerId, action)
       else if (action === 'discard') await workerCheckouts.discard(space, workerId)
+      else if (action === 'done') await workerCheckouts.done(space, workerId)
       else workerCheckouts.keep(space, workerId)
       const text = reviewText(entry.name, action, into, result)
       append(space, { at: now().toISOString(), type: 'extension.note', text })
@@ -1276,14 +1277,14 @@ function assembleCore(options: {
     }
   }
 
-  // The lead's review_worker: Keep at once, anything else once the user says so on a card only they, or Allow all
-  // (turn.ts), can answer.
+  // The lead's review_worker: Keep and Done at once (Done refuses while anything would be lost), anything else once the
+  // user says so on a card only they, or Allow all (turn.ts), can answer.
   const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
     const space = chainOf(caller)[0]!
     const entry = space.info.workerBranches?.[workerId]
     if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
     if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
-    if (action !== 'keep') {
+    if (action !== 'keep' && action !== 'done') {
       const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
       const { uncommitted } = totalsOf(entry.changes)
       const lines = changesText(entry)
