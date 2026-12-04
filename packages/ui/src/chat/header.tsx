@@ -1,5 +1,5 @@
-// The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used,
-// the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
+// The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used
+// and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
 import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
 import { Hint, PanelToggle } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
@@ -10,6 +10,8 @@ import { openPermissionMenu } from '../panel-tab.ts'
 import { AccountMenu } from './account-menu.tsx'
 import { HeaderPanelButton } from './header-panels.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
+import { activeAccount } from '../usage-limits.ts'
+import { UsageMeter } from './usage-meter.tsx'
 
 const WARNING_CHIP =
   'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber hover:brightness-95'
@@ -55,6 +57,8 @@ export function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   const paths = usePathsShown()
+  // The usage limits are the account's, so only the chat's own engine's accounts count.
+  const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
@@ -102,7 +106,8 @@ export function ChatHeader(props: ChatHeaderProps) {
           </button>
         </Hint>
       )}
-      <UsageTotal usage={props.usage} />
+      <UsageTotal usage={props.usage} limits={activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits} />
+      <UsageMeter accounts={ownAccounts} open={() => openSettings('usage')} />
       {accounts && !engineOff && (
         <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
       )}
