@@ -117,9 +117,8 @@ function App() {
   }))
   // Notifications see each message with what the user saw before it (notifications.ts).
   const seenRef = useRef({ chats: state.chats, selectedId: state.selectedId })
-  useLayoutEffect(() => {
-    seenRef.current = { chats: state.chats, selectedId: state.selectedId }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  seenRef.current = { chats: state.chats, selectedId: state.selectedId }
   const openRef = useRef((_chatId: string) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
@@ -277,12 +276,11 @@ function App() {
     setOverlay((open) => (open === 'sidebar' ? null : open))
   }, [])
   // A notification clicked: its chat opens, if it's still there.
-  useEffect(() => {
-    openRef.current = (target) =>
-      openNotice(target, (chatId) => {
-        if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
-      })
-  }, [select])
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  openRef.current = (target) =>
+    openNotice(target, (chatId) => {
+      if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
+    })
   useEffect(() => window.kothar?.onOpenChat?.((chatId) => openRef.current(chatId)), [])
   const engine = state.engines.find((e) => e.id === selected?.engine)
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
@@ -361,10 +359,9 @@ function App() {
     if (done) dismissGetStarted()
   }, [])
   const selectedIdRef = useRef(state.selectedId)
-  // A layout effect, so it's current before Get started's own effect closes it in the same update.
-  useLayoutEffect(() => {
-    selectedIdRef.current = state.selectedId
-  }, [state.selectedId])
+  // Assigned as this renders, so it's current before Get started's own effect closes it in the same update.
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  selectedIdRef.current = state.selectedId
   const closeGetStarted = useCallback((finished?: boolean) => {
     dismissGetStarted()
     setGetStarted(false)
@@ -418,9 +415,8 @@ function App() {
     },
     [showContext, sidebarDocks],
   )
-  useLayoutEffect(() => {
-    setSideOpener(showTab)
-  })
+  // How a side panel is opened from outside React (side-opener), always this render's.
+  setSideOpener(showTab)
   const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {
     previousSpace: () => goTo(stepSpace(state.chats, state.selectedId, -1, navGroups())),

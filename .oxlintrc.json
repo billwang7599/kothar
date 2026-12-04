@@ -38,7 +38,6 @@
         "packages/ui/src/diff-view.tsx",
         "packages/ui/src/engine-state.tsx",
         "packages/ui/src/extension-breadcrumb.tsx",
-        "packages/ui/src/extension-dock.test.tsx",
         "packages/ui/src/extension-dock.tsx",
         "packages/ui/src/extension-popups.tsx",
         "packages/ui/src/extension-view.tsx",
@@ -64,7 +63,6 @@
         "packages/ui/src/sheet.ts",
         "packages/ui/src/shortcuts.ts",
         "packages/ui/src/sidebar.tsx",
-        "packages/ui/src/ssh-hosts.tsx",
         "packages/ui/src/unread.ts"
       ],
       "rules": { "no-restricted-imports": "off" }
