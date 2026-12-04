@@ -700,6 +700,7 @@ function App() {
             send={send}
             openSettings={openSettingsLink}
             newSpace={newSpace}
+            openChat={select}
             importProjects={importProjects}
           />
           <MarketplaceDialog

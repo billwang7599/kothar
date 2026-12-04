@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { readiness } from './engine-state.tsx'
-import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
+import { dismissGetStarted, getStartedDismissed, GetStartedDialog, homePicked, setUpDone } from './get-started.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -48,7 +48,7 @@ type Render = {
 
 function show({ engines, chats = [], accounts = [betaAccounts] }: Render) {
   const sent: ClientMessage[] = []
-  const actions = { close: vi.fn(), openSettings: vi.fn(), newSpace: vi.fn() }
+  const actions = { close: vi.fn(), openSettings: vi.fn(), newSpace: vi.fn(), openChat: vi.fn() }
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -188,4 +188,23 @@ test('with an engine ready, coming back to the window asks nothing', () => {
   const { sent } = show({ engines: [ready] })
   act(() => window.dispatchEvent(new Event('focus')))
   expect(sent.filter((m) => m.type === 'engines.detect')).toHaveLength(0)
+})
+
+test('Just chat in Home opens Home and counts as the second step, so no folder is needed', () => {
+  const { openChat } = show({ engines: [ready], chats: [home] })
+  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space')
+  // New space… stays first: the Home way is the quiet one.
+  const buttons = [...step('Start your first space').querySelectorAll('button')].map((b) => b.textContent)
+  expect(buttons.indexOf('New space…')).toBeLessThan(buttons.indexOf('Just chat in Home'))
+  click(button('Just chat in Home'))
+  expect(openChat).toHaveBeenCalledWith('main')
+  expect(homePicked()).toBe(true)
+  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space, done')
+  expect(setUpDone([ready], [], [home])).toBe(true)
+})
+
+test('without Home, there is no Just chat in Home, and Home alone doesn’t finish setup', () => {
+  show({ engines: [ready], chats: [] })
+  expect(button('Just chat in Home')).toBeUndefined()
+  expect(setUpDone([ready], [], [home])).toBe(false)
 })

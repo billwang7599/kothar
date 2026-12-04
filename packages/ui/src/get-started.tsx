@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, MOTION, useReturnFocus } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain, type EngineReadiness } from './engine-state.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { engineName } from './state.ts'
@@ -16,16 +16,27 @@ import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.
 
 const DISMISSED_KEY = 'kothar.getStarted.dismissed'
 
+const HOME_KEY = 'kothar.getStarted.home'
+
 export const getStartedDismissed = () => localStorage.getItem(DISMISSED_KEY) === 'true'
 export const dismissGetStarted = () => localStorage.setItem(DISMISSED_KEY, 'true')
+/** The user picked Just chat in Home: the second step is done without a space of their own. */
+export const homePicked = () => localStorage.getItem(HOME_KEY) === 'true'
+const pickHome = () => localStorage.setItem(HOME_KEY, 'true')
+
+/** Home's chat, while there is one: what Just chat in Home opens. */
+const HOME_CHAT = 'main'
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a worker. */
 export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
   chats.some((c) => !c.parentId && !c.extension)
 
-/** Every step needed is done: an engine that's ready, and a space. Extensions and the Marketplace are optional. */
+/**
+ * Every step needed is done: an engine that's ready, and a space (or Home, picked with Just chat in Home). Extensions
+ * and the Marketplace are optional.
+ */
 export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[]) =>
-  engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready') && hasSpace(chats)
+  engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready') && (hasSpace(chats) || homePicked())
 
 type Props = {
   open: boolean
@@ -39,6 +50,8 @@ type Props = {
   /** Settings at a page, scrolled to the anchor (an engine's accounts). */
   openSettings: (page: string, anchor?: string) => void
   newSpace: () => void
+  /** Opens a chat, such as Home for Just chat in Home. */
+  openChat?: (chatId: string) => void
   /**
    * Import from your setup: the engines' recent folders as spaces, and their MCP servers, skills and instructions;
    * 'carryover' opens it at Bring what your old agent knows.
@@ -50,7 +63,15 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
   const focus = useReturnFocus()
   const accountsOf = (engine: EngineInfo) => accounts.find((a) => a.engine === engine.id)
   const engineReady = engines.some((e) => readiness(e, accountsOf(e)) === 'ready')
-  const spaceMade = hasSpace(chats)
+  // Just chat in Home: for someone with no project folder, Home is enough to start, so it counts as the second step.
+  const [home, setHome] = useState(homePicked)
+  const homeChat = chats.some((c) => c.id === HOME_CHAT)
+  const spaceMade = hasSpace(chats) || home
+  const chatInHome = () => {
+    pickHome()
+    setHome(true)
+    actions.openChat?.(HOME_CHAT)
+  }
   const done = engineReady && spaceMade
   const doneCount = Number(engineReady) + Number(spaceMade)
   const primaryEngine = engineReady
@@ -195,6 +216,13 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                       >
                         New {CHAT_NOUN.one}…
                       </Button>
+                      {homeChat && actions.openChat && (
+                        <Hint text="No project folder needed. Make a space any time from the sidebar.">
+                          <Button size="small" variant="ghost" disabled={!connected} onClick={chatInHome}>
+                            Just chat in Home
+                          </Button>
+                        </Hint>
+                      )}
                     </div>
                     {actions.importProjects && !spaceMade && (
                       <p className="flex flex-wrap items-center gap-x-8 text-sm text-muted">
