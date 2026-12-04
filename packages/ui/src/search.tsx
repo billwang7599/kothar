@@ -3,6 +3,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, SearchHit } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { marketplaceName, useBindings } from './shortcuts.ts'
@@ -324,7 +325,9 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                   />
                   {binding && <Keys binding={binding} />}
                 </div>
-                <ul id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
+                <ul id={listId} role="listbox" aria-label="Results" className="relative isolate min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
+                  {/* The active row's highlight, which glides as arrows or the pointer move it. */}
+                  <HoverGlide follow='[aria-selected="true"]' className="bg-raised" />
                   {children}
                 </ul>
               </m.div>
@@ -360,7 +363,8 @@ export function CommandRow({ id, index, active, label, detail, keys, hover, run 
       data-palette-index={index}
       role="option"
       aria-selected={active}
-      className={`flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6 ${active ? 'bg-raised' : ''}`}
+      {...GLIDE_ROW}
+      className="flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6"
       onPointerMove={hover}
       onClick={run}
     >
@@ -393,7 +397,8 @@ function PaletteRow({ index, result, active, heading, hover, choose }: RowProps)
         data-palette-index={index}
         role="option"
         aria-selected={active}
-        className={`flex cursor-default flex-col gap-2 rounded px-8 py-6 ${active ? 'bg-raised' : ''}`}
+        {...GLIDE_ROW}
+        className="flex cursor-default flex-col gap-2 rounded px-8 py-6"
         onPointerMove={hover}
         onClick={choose}
       >

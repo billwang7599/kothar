@@ -9,7 +9,8 @@ import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type
 import { Keys } from './shortcuts-page.tsx'
 import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
-import { ROW_HOVER, ROW_SELECTED } from './row-states.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
@@ -158,12 +159,13 @@ function ChatRow(props: RowProps) {
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
-  const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_HOVER}` : `text-muted hover:text-text ${ROW_HOVER}`
+  const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_GLIDE}` : `text-muted hover:text-text ${ROW_GLIDE}`
   const words = statusWords(status, unread)
   const described = `${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`
   return (
     <m.div
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight} ${reorder?.dragging ? 'opacity-50' : ''}`}
+      {...GLIDE_ROW}
       {...MOTION.collapse}
       initial={animate && MOTION.collapse.initial}
     >
@@ -644,7 +646,9 @@ export function ChatNav({
   const overUngrouped = !!drag?.over && 'into' in drag.over && drag.over.into === ''
 
   return (
-    <nav className="@container flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8">
+    <nav className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8">
+      {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
+      <HoverGlide />
       <AnimatePresence>{tree.active.slice(0, split).filter(shown).map(row)}</AnimatePresence>
       {launchers}
       {pinnedRows.length > 0 && (
@@ -808,7 +812,8 @@ function GroupRow(props: GroupRowProps) {
     >
       <HoverCard.Trigger asChild>
         <m.div
-          className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_HOVER} ${dragging ? 'opacity-50' : ''} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
+          className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_GLIDE} ${dragging ? 'opacity-50' : ''} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
+          {...GLIDE_ROW}
           {...MOTION.collapse}
           initial={animate && MOTION.collapse.initial}
         >

@@ -7,6 +7,11 @@ export const ROW_SELECTED = 'bg-raised text-text shadow-[inset_2px_0_0_var(--acc
 /** A row under the pointer (or with its menu open), for rows that pick the open one by class. */
 export const ROW_HOVER = 'hover:bg-raised/50 has-data-[state=open]:bg-raised/50 has-data-[state=open]:text-text'
 /**
+ * A row in a list with a HoverGlide (hover-glide.tsx): no hover wash of its own, since the list's one wash glides
+ * under it, but still lit while its menu is open.
+ */
+export const ROW_GLIDE = 'has-data-[state=open]:bg-raised/50 has-data-[state=open]:text-text'
+/**
  * The same two states for a row button marked open with aria-pressed: the wash only on rows that aren't open, so
  * hovering the open row leaves it looking open.
  */

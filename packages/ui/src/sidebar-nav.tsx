@@ -2,6 +2,7 @@ import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { ContextMenu } from 'radix-ui'
 import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { useDrag } from './panel-drag.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import type { Side } from './panel-sides.ts'
 import { HideMenu, PanelTabs, type TabEntry } from './panel-tabs.tsx'
@@ -100,10 +101,11 @@ export function NavRows({ side, entries, active, choose, hide }: Required<Pick<S
       role={tabs ? 'tablist' : 'group'}
       aria-orientation={tabs ? 'vertical' : undefined}
       aria-label={side === 'left' ? 'Open' : 'Panel'}
-      className="flex shrink-0 flex-col gap-1"
+      className="relative isolate flex shrink-0 flex-col gap-1"
       data-nav-rows={side}
       onKeyDown={onKeyDown}
     >
+      <HoverGlide className="bg-raised" />
       {entries.map((entry) => {
         const launcher = !!entry.open
         const selected = !launcher && entry.id === active
@@ -117,7 +119,8 @@ export function NavRows({ side, entries, active, choose, hide }: Required<Pick<S
             aria-label={entry.label}
             data-nav-row={entry.id}
             data-launcher={launcher ? entry.id : undefined}
-            className="flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text aria-selected:bg-raised aria-selected:text-text"
+            {...GLIDE_ROW}
+            className="flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors hover:text-text aria-selected:bg-raised aria-selected:text-text"
             onClick={() => (entry.open ? entry.open() : choose(entry.id))}
           >
             <PanelIcon icon={entry.icon} title={entry.label} />

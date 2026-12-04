@@ -44,8 +44,8 @@ One set of names, used in CSS (styles.css) and in Motion (controls.tsx). A compo
 | Rise | 6 px | The furthest anything travels as it arrives (`MOTION.rise`). Arrivals never scale |
 
 Today: `--fast`, `--base`, `--ease`, `--hover-in` (0) and `--hover-out` (150) exist in styles.css; `TRANSITION`
-(a 220 ms ease-out tween), `MOTION` and `GLIDE_MS` in controls.tsx; one `SPRING` (bounce 0, 0.22 s) in
-actions-list.tsx. `--instant`, `--quick`, `--slow` and the three named springs are **new names** for the first PR
+(a 220 ms ease-out tween), `MOTION` and `GLIDE_MS` in controls.tsx; the three named springs (`SPRING.glide`, `.base`,
+`.layout`) and `EASE_OUT` in motion-tokens.ts. `--instant`, `--quick` and `--slow` are **new names** for the first PR
 that needs them.
 
 **Never:** bounce or overshoot, a loop for decoration, scale on arrival (things grow from nowhere), a duration over
@@ -83,7 +83,7 @@ Each entry: what happens, its timing as tokens, how to build it, the reduced-mot
 | **How** | One absolutely placed element per list, not one per row. On `pointerenter` of a row, read `event.currentTarget.offsetTop` and `offsetHeight` and set them as the wash's target; `m.div` animates `y` and `height`. The list's `pointerleave` clears it. A `skipGlide` flag, set when the wash was hidden, makes the next move jump (`transition={{ duration: 0 }}`). This is the Actions list's highlight (actions-list.tsx), made into one shared `HoverGlide` |
 | **Reduced motion** | The wash jumps to the new row; no fade |
 | **Avoid** | `layoutId` per row for this (layout projection on every row of a long list costs frames); a wash that lags a fast sweep by more than one row; gliding across a list's gap or group heading (the wash hides there and reappears in place) |
-| **Today** | ✓ Actions list (spring, pointer and keys). Elsewhere each row lights at once and trails off over 150 ms, which is calm but blinks when sweeping |
+| **Today** | ✓ `HoverGlide` (hover-glide.tsx): the sidebar's spaces and groups, its launcher and tab rows, Settings nav (pointer); ⌘O, ⌘P, the Actions list and every `Select` (pointer and keys, `follow`). Rows in those lists use `GLIDE_ROW` and `ROW_GLIDE` instead of a `hover:` wash. Extension lists and Radix dropdown menus still light per row |
 
 ```tsx
 // One wash per list. No effects: the target is set in the pointer handler, so it moves the frame the pointer does.
@@ -155,7 +155,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | The list's `onKeyDown` sets the highlight target from the next row's box (as actions-list.tsx does), then `scrollIntoView({ block: 'nearest' })` |
 | **Reduced motion** | The highlight jumps |
 | **Avoid** | Animating `outline`; a highlight that lags behind held-down arrow keys (if a new target arrives mid-glide, the spring retargets from where it is; never queue) |
-| **Today** | ✓ Actions list. ⌘O's highlight jumps |
+| **Today** | ✓ ⌘O, ⌘P, the Actions list and `Select` (`HoverGlide follow`) |
 
 #### [06] Toggles
 
@@ -406,8 +406,8 @@ small PR.
 
 | # | Gap today | Entry | Delight | Effort |
 |---|---|---|---|---|
-| 1 | Hover blinks between rows in the sidebar, menus, selects, ⌘O, popup lists and Settings nav; only the Actions list glides | [01] | 3 | S: lift the Actions list's highlight into one shared `HoverGlide` and use it in the shared row components |
-| 2 | ⌘O's keyboard highlight jumps | [05] | 3 | XS: the same component |
+| 1 | ~~Hover blinks between rows in the sidebar, selects, ⌘O and Settings nav~~ Done; extension lists and dropdown menus left | [01] | 3 | S: `HoverGlide` in extension-view.tsx's lists and the dropdown menus |
+| 2 | ~~⌘O's keyboard highlight jumps~~ Done | [05] | 3 | XS |
 | 3 | Panel tabs' underline fades per tab instead of sliding | [04] | 3 | XS: one `layoutId` underline |
 | 4 | The open row's accent edge switches in place in the sidebar and popup lists | [04] | 2 | S |
 | 5 | Copy and save swap to a check at once; it doesn't draw | [10] | 2 | XS |
