@@ -9,6 +9,7 @@ import { EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
 import { Section } from './rows.tsx'
 import { ANCHORS } from './search.ts'
 import { ESTIMATE_HINT, ToolItems, Tokens, useToolCost } from './tool-cost.tsx'
+import { useTokenCountsShown } from '../token-counts.ts'
 import type { PageProps } from './types.ts'
 
 export const TOOLS_PAGE_INTRO = 'What every message in a space starts with: Kothar’s instructions and the tools agents are offered.'
@@ -28,6 +29,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], connec
   const [chatId, setChatId] = useState(NEWEST)
   const [filter, setFilter] = useState('')
   const cost = useToolCost(send, connected, extensions, chatId === NEWEST ? undefined : chatId)
+  const tokensShown = useTokenCountsShown()
   const spaces = chats.filter((c) => !c.parentId && !c.worker && !c.archived)
   const text = filter.trim().toLowerCase()
   const sections = [...(cost?.sections ?? [])]
@@ -41,7 +43,9 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], connec
       <section id={ANCHORS.toolsSummary} aria-label="Total" className="flex scroll-mt-12 flex-col gap-8 pb-8">
         <div className="flex flex-wrap items-center gap-12">
           <p className="min-w-0 flex-1 text-ui" data-testid="tools-total">
-            {cost?.chat ? (
+            {cost?.chat && !tokensShown ? (
+              <span className="text-muted">What a space’s sessions get before your first message.</span>
+            ) : cost?.chat ? (
               <>
                 <Hint text={ESTIMATE_HINT}>
                   <span tabIndex={0} className="text-lg font-semibold tabular-nums">

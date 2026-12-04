@@ -104,9 +104,9 @@ test('the line’s name is plain text where Settings can’t open, and an unknow
   expect(lines()?.querySelector('.text-green')?.textContent).toBe('On')
 })
 
-test('the Context heading has no More menu without lines or actions', () => {
+test('without extensions’ lines or actions, the Context heading’s More menu still holds Show token counts', () => {
   general(undefined)
-  expect(container.querySelector('button[aria-label="More"]')).toBeNull()
+  expect(container.querySelector('button[aria-label="More"]')).not.toBeNull()
   expect(lines()).toBeNull()
 })
 

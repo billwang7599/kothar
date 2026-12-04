@@ -43,6 +43,7 @@ import { ESTIMATE_HINT, Tokens, useToolCost } from './settings/tool-cost.tsx'
 import { ANCHORS } from './settings/search.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
+import { showTokenCounts, useTokenCountsShown } from './token-counts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
 
 export const SECTIONS: Record<ContextSection, { label: string; inherited: string }> = {
@@ -562,6 +563,7 @@ function PanelSection({ id, title, tokens, tokensHint, missing = 0, children }: 
   missing?: number
   children: ReactNode
 }) {
+  const tokensShown = useTokenCountsShown()
   return (
     <section className="flex min-w-0 flex-col gap-8" aria-label={title} data-context-section={id}>
       <div className="flex min-h-20 items-center gap-8 pr-12">
@@ -569,11 +571,13 @@ function PanelSection({ id, title, tokens, tokensHint, missing = 0, children }: 
           {title}
           {missing > 0 && <span className="font-normal text-amber"> · {missing} not found</span>}
         </h3>
-        <span className={COUNT_SLOT}>
-          {tokens !== undefined && (
-            <Tokens tokens={tokens} tone="muted" hint={tokensHint ?? `What the items that are on add to every message. ${ESTIMATE_HINT}`} />
-          )}
-        </span>
+        {tokensShown && (
+          <span className={COUNT_SLOT}>
+            {tokens !== undefined && (
+              <Tokens tokens={tokens} tone="muted" hint={tokensHint ?? `What the items that are on add to every message. ${ESTIMATE_HINT}`} />
+            )}
+          </span>
+        )}
       </div>
       {children}
     </section>
@@ -622,6 +626,7 @@ export function everyMessage(cost: ToolCost, aboutYou: number, shown = 0) {
 
 /** One quiet line of the block: its name, then its ≈tokens in the shared slot. */
 function EveryLine({ name, tokens, hint, amber, children }: { name: string; tokens: number; hint?: string; amber?: boolean; children?: ReactNode }) {
+  const tokensShown = useTokenCountsShown()
   return (
     <li className={`flex min-h-24 min-w-0 items-center gap-8 px-8 text-sm ${amber ? 'text-amber' : 'text-muted'}`} data-every-line={name}>
       <span className="min-w-[min(16ch,100%)] flex-1 wrap-break-word">
@@ -630,9 +635,11 @@ function EveryLine({ name, tokens, hint, amber, children }: { name: string; toke
         </Hint>
         {children}
       </span>
-      <span className={COUNT_SLOT}>
-        <Tokens tokens={tokens} tone="muted" className={amber ? 'text-amber!' : ''} />
-      </span>
+      {tokensShown && (
+        <span className={COUNT_SLOT}>
+          <Tokens tokens={tokens} tone="muted" className={amber ? 'text-amber!' : ''} />
+        </span>
+      )}
     </li>
   )
 }
@@ -686,6 +693,13 @@ const rank = (item: ContextItem, chatId: string) => (item.linked ? 2 : item.from
 
 /** What the items that are on add to every message: each card's own count, summed. */
 const tokensOf = (items: ContextItem[]) => items.reduce((sum, item) => sum + (item.enabled && !item.missing ? (item.tokens ?? 0) : 0), 0)
+
+/**
+ * A section's total, by the one rule that counts nothing twice: each item shows its own count, and a section adds them
+ * up only when two or more of its items have one. With one, its row already says it.
+ */
+export const sectionTotal = (items: ContextItem[]) =>
+  items.filter((item) => item.enabled && !item.missing && (item.tokens ?? 0) > 0).length > 1 ? tokensOf(items) : undefined
 
 /** Each path's card title: its base name, with parent folders added while that still matches another path's. */
 export function distinctNames(paths: string[]): Map<string, string> {
@@ -1188,8 +1202,8 @@ const MENU_LABEL = 'px-12 pt-6 pb-2 text-xs font-medium text-muted'
 
 /**
  * The Context heading's ⋯ More menu: extensions' lines about this chat (Extension.statusLine), each opening its
- * extension's Settings page, then the actions extensions add for this chat, under each extension's name. Nothing to
- * show, no menu.
+ * extension's Settings page, then the actions extensions add for this chat, under each extension's name, then Show
+ * token counts.
  */
 function ContextMore({ chatId, lines, commands, names, disabled, send }: {
   chatId: string
@@ -1201,7 +1215,7 @@ function ContextMore({ chatId, lines, commands, names, disabled, send }: {
   send: (m: ClientMessage) => void
 }) {
   const open = useContext(SettingsLinkContext)
-  if (!lines.length && !commands.length) return null
+  const tokensShown = useTokenCountsShown()
   const groups = new Map<string, CommandInfo[]>()
   for (const c of commands) groups.set(c.extension, [...(groups.get(c.extension) ?? []), c])
   return (
@@ -1275,6 +1289,19 @@ function ContextMore({ chatId, lines, commands, names, disabled, send }: {
                 </DropdownMenu.Group>
               )
             })}
+            {(lines.length > 0 || groups.size > 0) && <DropdownMenu.Separator className="my-4 border-t border-border" />}
+            {/* The same setting as Settings → Appearance → Token counts. */}
+            <DropdownMenu.CheckboxItem
+              className={MENU_ITEM}
+              checked={tokensShown}
+              onCheckedChange={(checked) => showTokenCounts(checked === true)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              <span className="w-12 shrink-0 text-accent" aria-hidden>
+                <DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator>
+              </span>
+              Show token counts
+            </DropdownMenu.CheckboxItem>
           </m.div>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -1631,11 +1658,11 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
     )
   }
   // Extensions' lines and actions for this chat, in the heading's ⋯ menu.
-  const more = shown === 'context' && chat && (extensionUi?.statusLines?.length || extensionUi?.commands.length) ? (
+  const more = shown === 'context' && chat ? (
     <ContextMore
       chatId={chatId}
-      lines={extensionUi.statusLines ?? []}
-      commands={extensionUi.commands}
+      lines={extensionUi?.statusLines ?? []}
+      commands={extensionUi?.commands ?? []}
       names={extensionNames}
       disabled={locked}
       send={send}
@@ -1700,7 +1727,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           // Sections sit 20 px apart, the biggest gap in the tab, so each reads as its own (DESIGN.md, Whitespace).
           <div className="flex flex-col gap-20" data-context-sections>
             {instructionCards.length > 0 && (
-              <PanelSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={counted && tokensOf(instructionCards)}>
+              <PanelSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={counted && sectionTotal(instructionCards)}>
                 <div className="flex flex-col gap-8 pr-12">
                   <AnimatePresence initial={false}>{instructionCards.map((item) => card(item, instructionCards))}</AnimatePresence>
                 </div>
@@ -1710,7 +1737,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
               <PanelSection
                 id="paths"
                 title={pathItems.some((item) => item.section === 'files') ? 'Folders and files' : 'Folders'}
-                tokens={counted && tokensOf(pathItems)}
+                tokens={counted && sectionTotal(pathItems)}
                 missing={pathItems.filter((item) => item.missing).length}
               >
                 <div className="flex flex-col pr-12">

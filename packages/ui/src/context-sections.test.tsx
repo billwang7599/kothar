@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { showTokenCounts } from './token-counts.ts'
 import { GLOBAL_CONTEXT, type ContextItem, type FolderInstruction, type ToolCost, type WorkFolder } from '@kothar/core/shared'
 import { ABOUT_YOU, everyMessage, guessSection, HEAVY_TOOLS, instructionChip, NO_PATHS, PanelBody, previewOf, TOOLS_HINT, YOUR_INSTRUCTIONS } from './context-panel.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
@@ -16,6 +17,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let root: Root
 let container: HTMLElement
 beforeEach(() => {
+  // These check the counts, which show only with Show token counts on.
+  showTokenCounts(true)
   localStorage.clear()
   // No count for c1 yet: an earlier test's stays in tool-cost.tsx's store otherwise.
   receiveToolCost({ type: 'toolCost', for: 'c1', cost: { tokens: 0, sections: [], declared: {} } })
@@ -23,6 +26,7 @@ beforeEach(() => {
   root = createRoot(container)
 })
 afterEach(() => {
+  showTokenCounts(false)
   act(() => root.unmount())
   container.remove()
   localStorage.clear()
@@ -444,7 +448,7 @@ test('every section’s ≈count sits in one right-aligned slot of the same widt
   // Your instructions, Folders and files, Also in every message.
   expect(slots.length).toBe(3)
   for (const slot of slots) expect(slot.className).toContain('w-44')
-  for (const count of slots.map((slot) => slot.querySelector('[data-tokens]')!)) {
+  for (const count of slots.flatMap((slot) => [...slot.querySelectorAll('[data-tokens]')])) {
     expect(count.className).toContain('text-muted')
     expect(count.className).toContain('tabular-nums')
   }

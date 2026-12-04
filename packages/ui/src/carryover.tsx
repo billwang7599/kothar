@@ -15,6 +15,7 @@ import {
 } from '@kothar/core/shared'
 import { Button, Hint } from './controls.tsx'
 import { ROW_HOVER } from './row-states.ts'
+import { useTokenCountsShown } from './token-counts.ts'
 
 let parsed: CarryOver | undefined
 const listeners = new Set<() => void>()
@@ -151,6 +152,7 @@ export function CarryOverSection({ carry, connected, send, openPermissions, grou
 }
 
 function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType<typeof useCarryOver>; tokens: number; openPermissions?: () => void }) {
+  const tokensShown = useTokenCountsShown()
   const result = carry.result!
   const from = result.from ?? 'your old agent'
   const lines = (kind: 'about' | 'rules', label: string, items: string[]) =>
@@ -205,7 +207,7 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
       {(result.about.length > 0 || result.rules.length > 0 || result.unparsed !== undefined) && (
         <p className="text-xs text-muted">
           <Hint text={AGENTS_HINT} align="start">
-            <span>{tokens ? `Adds ${formatTokens(tokens)} tokens to every message, under “Imported from ${from}”` : 'Nothing picked for AGENTS.md'}</span>
+            <span>{!tokens ? 'Nothing picked for AGENTS.md' : tokensShown ? `Adds ${formatTokens(tokens)} tokens to every message, under “Imported from ${from}”` : `Goes in every message, under “Imported from ${from}”`}</span>
           </Hint>
         </p>
       )}

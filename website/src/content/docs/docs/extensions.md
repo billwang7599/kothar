@@ -10,16 +10,17 @@ every engine.
 **Community** has the switch for community extensions, the ones you installed, and the Marketplace. An extension with
 settings has an **Options…** button that opens its own page, where its prompts and tool descriptions are also
 editable; **‹ Extensions** goes back to the tab you came from. Each extension's page also lists **Tools it adds**: every
-tool it gives agents, with its first line and roughly how many tokens it adds to each message (≈, about 4 characters
-a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
+tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
+many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
 yet*, since Kothar doesn't start a server just to count. An extension that's off lists its tools as they'd be if it
 were on. Settings search finds an extension on either tab.
 On and off apply from the next message.
 
 ### Tools and context
 
-**Settings → Tools and context** shows what every message in a space starts with, before you type anything, in
-tokens (≈, about 4 characters a token, the same count everywhere in Kothar). At the top is the total for your latest
+**Settings → Tools and context** shows what every message in a space starts with, before you type anything. With
+**Show token counts** on (**Settings → Appearance**), it shows it in tokens (≈, about 4 characters a token, the same
+count everywhere in Kothar). At the top is the total for your latest
 space; the menu beside it picks another, since each space's folders, `AGENTS.md` and MCP servers differ. Below,
 each source folds open, biggest first:
 

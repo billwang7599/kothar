@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { showTokenCounts } from './token-counts.ts'
 import type { ClientMessage, ContextItem, FolderInstruction, WorkFolder } from '@kothar/core/shared'
 import { NO_FOLDER_INSTRUCTIONS, PanelBody } from './context-panel.tsx'
 import type { ChatView } from './state.ts'
@@ -15,10 +16,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let root: Root
 let container: HTMLElement
 beforeEach(() => {
+  // These check the counts, which show only with Show token counts on.
+  showTokenCounts(true)
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
 afterEach(() => {
+  showTokenCounts(false)
   act(() => root.unmount())
   container.remove()
 })
@@ -139,7 +143,8 @@ test('each item and instruction file shows its ≈tokens, and the tab its total 
       cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 5400, sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2100, items: [] }], declared: {} },
     }),
   )
-  // The tab's total, as the rows show theirs, then the section's, the folder's and its files', then Also in every
-  // message: its total, Kothar's rules (the instructions' 2.1k, none of them the user's here) and the tools (none).
-  expect(counts()).toEqual(['≈5.4k', '≈120', '≈120', '≈120', '≈1.3k', '≈2.1k', '≈2.1k', '≈0'])
+  // The tab's total, as the rows show theirs, then the folder's and its files' (one folder: its section adds no total of
+  // its own), then Also in every message: its total, Kothar's rules (the instructions' 2.1k, none of them the user's
+  // here) and the tools (none).
+  expect(counts()).toEqual(['≈5.4k', '≈120', '≈120', '≈1.3k', '≈2.1k', '≈2.1k', '≈0'])
 })

@@ -27,6 +27,7 @@ import { sideOf, useSides, type Side } from '../panel-sides.ts'
 import { NAV_STYLE_CHOICES, setNavStyle, useNavStyle, type NavStyle } from '../sidebar-nav.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
+import { showTokenCounts, useTokenCountsShown } from '../token-counts.ts'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
 import { Appearance } from '../themes.tsx'
 import { Section, SettingRow } from './rows.tsx'
@@ -273,6 +274,18 @@ function ShownPaths() {
   )
 }
 
+/** Whether ≈token counts show, in the Context tab and in Settings → Tools and context (token-counts.ts). */
+function TokenCounts() {
+  const shown = useTokenCountsShown()
+  return (
+    <Section id={ANCHORS.tokenCounts} title="Token counts">
+      <SettingRow id={settingAnchor('tokens', 'shown')} name="Show token counts" description="How much each part of the context adds to every message, as an estimate">
+        <Switch label="Show token counts" checked={shown} onChange={showTokenCounts} />
+      </SettingRow>
+    </Section>
+  )
+}
+
 // The Icons section's anchor, for links and settings search.
 export const ICONS_ANCHOR = ANCHORS.icons
 
@@ -341,6 +354,7 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
       <SidebarNavigation />
       <Icons extensions={extensions} />
       <ShownPaths />
+      <TokenCounts />
     </>
   )
 }

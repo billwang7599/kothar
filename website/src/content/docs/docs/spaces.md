@@ -181,9 +181,11 @@ is folded; the space's own cards need no label, as their group says **This space
 the header to fold or unfold it. Cards from above are drawn flat. You can turn any item off for one chat. Changes apply
 from the next message.
 
-Every card also shows roughly how many tokens it adds to each message (≈, about 4 characters a token): a folder
-counts its instruction files that are on, and each file row shows its own. Each group's header adds up its items that
-are on. The top of the tab has the total every
+Token counts are hidden unless you turn on **Show token counts**, in **Settings → Appearance → Token counts** or the
+Context tab's **⋯** menu (one setting, kept in both places). Then every card shows roughly how many tokens it adds to
+each message (≈, about 4 characters a token): a folder counts its instruction files that are on, and each file row
+shows its own. Nothing is counted twice: a group's header adds up its items only when two or more of them have a
+count. The top of the tab has the total every
 message starts with, the same number as **Settings → Tools and context** for this space, less Learned, which is sent
 too but counted in the **Memory Tree** tab (the total's hover says how much). The **Kothar** row and the groups add up
 to it.

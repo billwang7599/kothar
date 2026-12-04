@@ -116,7 +116,8 @@ function render() {
 const tabs = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))
 const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.getAttribute('aria-label') === name) as HTMLElement
 // The panel heading: the open tab's name, the first line of the panel body.
-const heading = () => host.querySelector<HTMLElement>('[role="tabpanel"] > h2')
+// The tab's heading: on its own, or on a title line with the tab's actions (the Context tab's ⋯ menu).
+const heading = () => host.querySelector<HTMLElement>('[role="tabpanel"] > h2, [role="tabpanel"] > [data-panel-heading] > h2')
 // Each tab's spot in the row, by name, as an order of what's there.
 const rowOrder = () => tabs().join(',')
 const more = () => host.querySelector<HTMLElement>('[aria-label^="More tabs"]')
@@ -220,7 +221,7 @@ test("the panel body opens with the open tab's name as its heading", () => {
 test("the heading is the panel body's first line, in the left sidebar's section-label style, not in the tab row", () => {
   render()
   const h = heading()!
-  expect(host.querySelector('[role="tabpanel"]')!.firstElementChild).toBe(h)
+  expect(host.querySelector('[role="tabpanel"]')!.firstElementChild).toBe(h.closest('[data-panel-heading]') ?? h)
   expect(host.querySelector('header')!.contains(h)).toBe(false)
   // The same look as the sidebar's Pinned and group labels (NAV_LABEL is SECTION_LABEL plus their spacing).
   expect(NAV_LABEL).toContain(SECTION_LABEL)

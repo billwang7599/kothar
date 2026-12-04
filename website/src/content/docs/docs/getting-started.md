@@ -72,8 +72,8 @@ doesn't show:
   writes out what it knows under fixed headings: **About me**, **Rules**, **Permissions** and **Projects**. Paste its
   answer into the box and click **Read answer**. Kothar reads it on this Mac by those headings, with no model call, so
   nothing leaves the machine. What it found comes back ticked: **About you** and **Rules** lines are added to the end
-  of your global `AGENTS.md` under "Imported from …" (the line under them says how many ≈tokens that adds to every
-  message), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
+  of your global `AGENTS.md` under "Imported from …" (the line under them says they go in every message, and how
+  many ≈tokens that adds when **Show token counts** is on), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
   never grants anything, and Kothar starts on **Always ask**. Lines that look like an API key, token or password are
   dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
   and edit it there. Get started's **Bring what it knows…** opens the dialog at this step.

@@ -115,7 +115,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
-| **≈tokens** | Wherever something adds to what the agent reads, its cost shows as `≈1.2k` | Quiet, right-aligned, `tabular-nums` |
+| **≈tokens** | Hidden unless Show token counts is on (Settings → Appearance, or the Context tab's ⋯ menu). Then, wherever something adds to what the agent reads, its cost shows as `≈1.2k`, each thing counted once: a group totals its items only when two or more have a count | Quiet, right-aligned, `tabular-nums`; no empty slot kept while hidden |
 
 ## Signature ideas
 

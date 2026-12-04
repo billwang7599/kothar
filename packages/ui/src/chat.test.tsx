@@ -876,8 +876,8 @@ test('the Context tab has no How this works fold and no explanation tooltips', (
   expect(panel.textContent).not.toContain('How this works')
   expect(panel.querySelector('section[aria-label="Folders"]')).not.toBeNull()
   expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
-  // Explanations stay out of tooltips: the sections' names say what they are.
-  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual([])
+  // Explanations stay out of tooltips: the sections' names say what they are. Only the icon-only ⋯ button has one.
+  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual(['More'])
   localStorage.clear()
 })
 
