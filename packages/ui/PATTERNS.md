@@ -240,6 +240,10 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] No zero, empty or "1 of 1" values shown; empty sections hidden.
 - [ ] Each name, path or explanation appears once in the view.
 - [ ] Names wrap, not cut, at 450 px. No sideways scroll.
+- [ ] [Never a collapsed column](DESIGN.md#never-a-collapsed-column): no word split mid-word in UI text
+  (`wrap-break-word`, never `wrap-anywhere`/`break-all` outside code, paths and ids); a name in a row keeps
+  `min-w-[min(16ch,100%)]`; text beside it is `flex-1 basis-0 truncate`, or drops to its own line. `scripts/check-squeeze.mjs`
+  passes.
 - [ ] No raw paths, ids, slugs or Markdown source shown; full values in a `Hint` or Copy.
 - [ ] Explanations longer than one line moved to a `Hint`, the options page or the wiki.
 - [ ] Shared pieces used: `Button`, `Switch`, `Select`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
