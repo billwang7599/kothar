@@ -627,8 +627,9 @@ export type ExtensionQuestion = {
 // kind: 'model' (a model call outside the chat's turn), 'permission' (a request answered, and which rule answered it),
 // 'turn' (how an extension changed a turn: read only, another model list, a toggle that was on, a rewritten message),
 // 'worker' (a chat started or sent a message by an extension, such as a quiet worker), 'tool' (an extension called
-// another's tool), 'retry' (a turn carried on or run again), 'account' (an account switch), 'browser', 'other'.
-export type ActivityKind = 'model' | 'permission' | 'turn' | 'worker' | 'tool' | 'retry' | 'account' | 'browser' | 'other'
+// another's tool), 'retry' (a turn carried on or run again), 'account' (an account switch), 'other' (anything else,
+// such as an extension launching its browser: give it a label).
+export type ActivityKind = 'model' | 'permission' | 'turn' | 'worker' | 'tool' | 'retry' | 'account' | 'other'
 export type ActivityEvent = {
   id: string
   at: string
@@ -637,6 +638,9 @@ export type ActivityEvent = {
   // The chat's turn running then (SentTurn.turn), if any.
   turn?: string
   kind: ActivityKind
+  // A short name for what it is, shown in place of the kind's own and filtered by, such as "Browser" (up to 40
+  // characters).
+  label?: string
   // Who did it: Kothar itself (no extension), or an extension by id and name.
   by: { extension?: string; name: string }
   title: string
@@ -651,7 +655,7 @@ export type ActivityEvent = {
   rule?: string
 }
 export type ActivityInput = { kind: ActivityKind; title: string; chatId?: string } & Partial<
-  Pick<ActivityEvent, 'detail' | 'model' | 'sections' | 'result' | 'error'>
+  Pick<ActivityEvent, 'label' | 'detail' | 'model' | 'sections' | 'result' | 'error'>
 >
 
 // How a note shows (host.note). card: title in bold, then text, with a badge (such as a kind) and a quieter detail
