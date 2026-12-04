@@ -9,8 +9,10 @@ import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, Machine, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import {
+  checkoutSection,
   checksOf,
   createGitExtension,
+  filesOf,
   FILES_MAX,
   LIVE_REFRESH_MS,
   noteText,
@@ -169,7 +171,8 @@ describe('the Changes tab', () => {
     const t = await start()
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'Review changes →'])
+    // Its files are listed under the status line, each opening its diff in the pop-out.
+    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'a.txt', '+0 −1', 'Review changes →'])
     // Refresh sits on the tab's title line (the stack's header), as an icon.
     expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([expect.objectContaining({ label: 'Refresh', icon: 'refresh' })])
     // The branch is no chip: it's in the status line's hint, in words.
@@ -198,7 +201,10 @@ describe('the Changes tab', () => {
     const view = await t.panel(id)
     // The tab is a block a checkout: its name, one plain status line, and a button that opens it in the pop-out.
     // New files have no line counts yet, so new.txt adds to the files, not the lines.
-    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'Review changes →'])
+    // One list of files, by path, committed or not.
+    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'a.txt', '+1 −1', 'b.txt', '+1 −0', 'new.txt', 'new', 'Review changes →'])
+    const files = checkoutsIn(view)
+    expect(files.every((f) => f.popup === REVIEW && f.action?.name === 'review' && !f.button)).toBe(true)
     const [section] = sectionsIn(view)
     expect(statusIn(section!).hint).toBe(`On branch ${branch}\nChanges count from where it left main`)
     const row = reviewIn(section!)
@@ -211,7 +217,14 @@ describe('the Changes tab', () => {
     const tab = await t.panel(id, { action: row!.action! })
     expect(textOf(tab).some((text) => text.startsWith('diff --git'))).toBe(false)
     const popped = await t.panel(id, undefined, REVIEW)
-    expect(textOf(popped)).toEqual(expect.arrayContaining(['Uncommitted', 'a.txt', 'new.txt', 'Committed since main', 'b.txt']))
+    // The pop-out lists them as one list too, with All / By commit to split them.
+    expect(textOf(popped)).toEqual(expect.arrayContaining(['a.txt', 'b.txt', 'new.txt']))
+    expect(textOf(popped)).not.toContain('Committed since main')
+    expect(viewsIn(popped)).toContainEqual(expect.objectContaining({ type: 'segmented', value: 'all', action: 'files-by' }))
+    const split = await t.panel(id, { action: { name: 'files-by', value: 'commit' } }, REVIEW)
+    expect(textOf(split)).toEqual(expect.arrayContaining(['Not committed yet', 'a.txt', 'new.txt', 'Committed since main', 'b.txt']))
+    expect(viewsIn(split)).toContainEqual(expect.objectContaining({ type: 'segmented', value: 'commit' }))
+    await t.panel(id, { action: { name: 'files-by', value: 'all' } }, REVIEW)
     expect(diffIn(popped)!.text).toContain('a.txt')
     await t.panel(id, { action: { name: 'open', value: { path: t.chat(id).worktrees![dir]!.path, group: 'committed', file: 'b.txt' } } }, REVIEW)
     const b = await t.panel(id, undefined, REVIEW)
@@ -516,6 +529,8 @@ function viewsIn(view: ExtensionView): ExtensionView[] {
           : []
   return [view, ...kids.flatMap(viewsIn)]
 }
+// List rows anywhere in a view: the tab's and pop-out's file rows.
+const checkoutsIn = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'list' ? v.items : []))
 // The tab's blocks, one a checkout.
 const sectionsIn = (view: ExtensionView) => viewsIn(view).filter((v): v is Extract<ExtensionView, { type: 'section' }> => v.type === 'section')
 // A block's status line, and its Review changes button.
@@ -679,5 +694,32 @@ describe('the status line', () => {
     )
     expect(whereText(state({ upstream: 'origin/feat', ahead: 0, behind: 0 }))).toContain('Up to date with origin/feat')
     expect(whereText(state({}))).toContain('The branch isn’t on the remote yet')
+  })
+})
+
+describe('one list of files', () => {
+  it('sorts every changed file by path, and marks the two rows of a file changed both committed and since', () => {
+    const rows = filesOf({
+      committed: [{ path: 'b.ts', added: 1, removed: 0 }, { path: 'a.ts', added: 2, removed: 0 }],
+      uncommitted: [{ path: 'c.ts', added: 1, removed: 1 }, { path: 'a.ts', added: 1, removed: 0 }],
+    })
+    expect(rows.map((r) => [r.file.path, r.group, r.twice])).toEqual([
+      ['a.ts', 'uncommitted', true],
+      ['a.ts', 'committed', true],
+      ['b.ts', 'committed', false],
+      ['c.ts', 'uncommitted', false],
+    ])
+  })
+
+  it('lists the first five in the tab and counts the rest', () => {
+    const state: RepoState = {
+      target: { folder: '/r', path: '/r' },
+      branch: 'main',
+      committed: [],
+      uncommitted: ['f', 'e', 'd', 'c', 'b', 'a', 'g'].map((p) => ({ path: `${p}.ts`, added: 1, removed: 0 })),
+    }
+    const section = checkoutSection(state)
+    expect(checkoutsIn(section).map((r) => r.label)).toEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts'])
+    expect(textOf(section)).toContain('2 more')
   })
 })

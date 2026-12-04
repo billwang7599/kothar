@@ -67,12 +67,17 @@ A subagent's block is titled by the name its task gave it, such as **MEMSPLIT2's
 words; hover the title for its whole name and where its work stands. Under the title, one line says what changed and where it stands, only when that matters:
 "5 files changed · +63 −15 · not pushed". Hover that line for the git details, such as the branch, what the changes are
 counted against, and commits not pushed or not pulled yet. A pull request shows under it as a link: "Pull request #763 ·
-open · checks passing". Comments you haven't sent and problems the checks found are counted beside the title. A clean
-checkout says **No changes**. A folder that is no longer a git repo, such as a subagent's checkout whose worktree was
+open · checks passing". Then come its first five files, as one list by path with the lines added and removed, and
+how many more there are; click a file to open its diff in the large view. Comments you haven't sent and problems the
+checks found are counted beside the title. A clean checkout says **No changes**. A folder that is no longer a git repo, such as a subagent's checkout whose worktree was
 pruned, isn't listed. The round arrow at the top looks at git and the pull requests again.
 
 Click **Review changes →** on a block to open its changes in a large view, with its files on the left and a file's diff
 beside them:
+
+- The files are one list, committed or not. When some changes are committed and some aren't, **All / By commit** at the
+  top splits the list into **Not committed yet** and **Committed since** the branch's start. A file changed both ways
+  has a row for each, marked **not committed** and **committed**. Hover a file to see whether it's staged.
 
 - Long runs of unchanged lines fold to one row, such as **⋯ 42 unchanged lines**. Click it to open it.
 - Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start

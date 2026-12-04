@@ -383,35 +383,69 @@ const countsOf = (file: FileChange) =>
 
 const GENERATED_HINT = 'Its diff starts folded: lock and generated files are rarely worth reading line by line'
 
-function fileItem(state: RepoState, group: Group, file: FileChange, selected?: Selected, comments = 0, popup = false, problems: Pick<Problem, 'severity'>[] = []): ExtensionListItem {
+// A file's row. popup: it opens the diff in the pop-out rather than under it. tab: the tab's short list, which has no
+// Read buttons. twice: the file also has committed changes (or uncommitted ones), so its row says which it shows.
+type FileItemOptions = {
+  selected?: Selected
+  comments?: number
+  popup?: boolean
+  problems?: Pick<Problem, 'severity'>[]
+  twice?: boolean
+  tab?: boolean
+}
+
+// What git's index holds of a file, for its row's hint: it's no mark of its own.
+const STAGED_HINTS = { all: 'Staged for the next commit', part: 'Some of its changes are staged for the next commit' }
+
+function fileItem(state: RepoState, group: Group, file: FileChange, options: FileItemOptions = {}): ExtensionListItem {
+  const { selected, comments = 0, popup = false, problems = [], twice = false, tab = false } = options
   const counts = countsOf(file)
   const value = { path: state.target.path, group, file: file.path }
   const marks: NonNullable<ExtensionListItem['badges']> = []
   if (problems.length) marks.push({ text: countText(problems), tone: toneOf(problems), hint: 'Problems the checks found in this file' })
   if (file.generated) marks.push({ text: file.generated, tone: 'muted', hint: GENERATED_HINT })
-  if (file.staged === 'all') marks.push({ text: 'staged', tone: 'muted', hint: 'Staged for the next commit' })
-  if (file.staged === 'part') marks.push({ text: 'partly staged', tone: 'muted', hint: 'Some of its changes are staged for the next commit' })
+  if (twice) {
+    marks.push({ text: group === 'uncommitted' ? 'not committed' : 'committed', tone: 'faint', hint: 'This file has committed changes and changes not committed yet; each row shows one' })
+  }
   if (comments > 0) marks.push({ text: `${comments}`, tone: 'accent', hint: plural(comments, 'comment') })
   const badges = marks.length ? { badges: marks } : {}
   const label = file.from ? `${file.from} → ${file.path}` : file.path
+  const staged = file.staged ? `\n${STAGED_HINTS[file.staged]}` : ''
+  const key = `${group}:${file.path}`
+  if (tab) return { key, label, path: true, detail: counts, ...badges, action: { name: 'review', value }, popup: REVIEW, hint: `Open the diff${staged}` }
   const button = viewedButton(file, value)
   // The tab is a menu: a file's row opens its diff in the pop-out, never under the row.
   if (popup) {
-    return { key: `${group}:${file.path}`, label, path: true, detail: counts, ...badges, action: { name: 'review', value }, popup: REVIEW, hint: 'Open the diff', button }
+    return { key, label, path: true, detail: counts, ...badges, action: { name: 'review', value }, popup: REVIEW, hint: `Open the diff${staged}`, button }
   }
   const open = selected?.path === state.target.path && selected.group === group && selected.file === file.path
   return {
-    key: `${group}:${file.path}`,
+    key,
     label,
     path: true,
     detail: counts,
     selected: open,
     ...badges,
     action: { name: 'open', value },
-    hint: 'Show the diff',
+    hint: `Show the diff${staged}`,
     button,
   }
 }
+
+// Every changed file of a checkout as one list, by path: uncommitted and committed alike. A file changed both ways has a
+// row for each, uncommitted first, since each has its own diff.
+export function filesOf(state: Pick<RepoState, 'uncommitted' | 'committed'>): { group: Group; file: FileChange; twice: boolean }[] {
+  const committed = new Set(state.committed.map((f) => f.path))
+  const uncommitted = new Set(state.uncommitted.map((f) => f.path))
+  const rows = [
+    ...state.uncommitted.slice(0, FILES_MAX).map((file) => ({ group: 'uncommitted' as const, file, twice: committed.has(file.path) })),
+    ...state.committed.slice(0, FILES_MAX).map((file) => ({ group: 'committed' as const, file, twice: uncommitted.has(file.path) })),
+  ]
+  return rows.sort((a, b) => a.file.path.localeCompare(b.file.path) || (a.group === 'uncommitted' ? -1 : 1))
+}
+
+// How many files the tab lists for a checkout; the rest are counted under them, and the pop-out lists them all.
+export const TAB_FILES = 5
 
 // A row's Read toggle, after GitHub's per-file Viewed checkbox; its label is its state, so the row needs no badge. (The
 // action and storage keep the name viewed.)
@@ -426,7 +460,23 @@ export type Diff = string | { error: string }
 
 // popup: file rows open their diffs in the pop-out rather than below them.
 // checks: the repo's check results and run, for counts, the run's lines and problems in files the change didn't touch.
-export type RepoViewOptions = { comments?: ReviewComment[]; diffKey?: string; popup?: boolean; checks?: RepoChecks }
+// byCommit: list a checkout's files as two groups, not committed yet and committed, rather than one list.
+export type RepoViewOptions = { comments?: ReviewComment[]; diffKey?: string; popup?: boolean; checks?: RepoChecks; byCommit?: boolean }
+
+// Whether a checkout has both committed and uncommitted changes, so there's something to split by commit.
+export const bothKinds = (state: Pick<RepoState, 'uncommitted' | 'committed'>) => state.uncommitted.length > 0 && state.committed.length > 0
+
+// The pop-out's one switch, over every checkout, between one list of files and the two by commit.
+export const byCommitToggle = (byCommit: boolean): ExtensionView => ({
+  type: 'segmented',
+  label: 'How the files are listed',
+  value: byCommit ? 'commit' : 'all',
+  action: 'files-by',
+  options: [
+    { value: 'all', label: 'All', hint: 'Every changed file in one list' },
+    { value: 'commit', label: 'By commit', hint: 'Files not committed yet, then those committed since the branch began' },
+  ],
+})
 
 export const diffKeyOf = (s: Selected) => `${s.path}\n${s.group}\n${s.file}`
 
@@ -577,34 +627,42 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   const { byFile, elsewhere } = splitProblems(checks.progress ? undefined : checks.results, changed)
   const inChanged = [...byFile.values()].reduce((n, list) => n + list.length, 0)
   children.push(...checksView(target.path, checks, inChanged))
-  const group = (name: Group, heading: string, files: FileChange[]) => {
-    if (!files.length) return
-    children.push({ type: 'text', text: heading, tone: 'muted', small: true })
-    const shown = files.slice(0, FILES_MAX)
-    const count = (file: string) => comments.filter((c) => c.group === name && c.file === file).length
-    const problemsIn = (file: string) => (byFile.get(file) ?? []).map((p) => p.problem)
-    children.push({ type: 'list', label: heading, items: shown.map((f) => fileItem(state, name, f, selected, count(f.path), options.popup, problemsIn(f.path))) })
-    if (files.length > shown.length) {
-      children.push({ type: 'text', text: `and ${plural(files.length - shown.length, 'more file')}`, tone: 'muted', small: true })
-    }
-    const open = !options.popup && selected?.path === target.path && selected.group === name
-    if (!open || diff === undefined || !shown.some((f) => f.path === selected.file)) return
-    if (typeof diff !== 'string') {
-      children.push({ type: 'text', text: diff.error, tone: 'error', small: true })
-      return
-    }
-    children.push(diff.trim() ? diffView(selected, diff, comments) : { type: 'empty', text: 'No diff' })
+  const count = (name: Group, file: string) => comments.filter((c) => c.group === name && c.file === file).length
+  const problemsIn = (file: string) => (byFile.get(file) ?? []).map((p) => p.problem)
+  const item = (name: Group, f: FileChange, twice = false) =>
+    fileItem(state, name, f, { selected, comments: count(name, f.path), popup: options.popup, problems: problemsIn(f.path), twice })
+  // The file open under its row, in a panel that opens diffs there.
+  const openDiff = (shown: { group: Group; file: FileChange }[]) => {
+    if (options.popup || selected?.path !== target.path || diff === undefined) return
+    if (!shown.some((f) => f.group === selected.group && f.file.path === selected.file)) return
+    if (typeof diff !== 'string') children.push({ type: 'text', text: diff.error, tone: 'error', small: true })
+    else children.push(diff.trim() ? diffView(selected, diff, comments) : { type: 'empty', text: 'No diff' })
   }
-  group('uncommitted', 'Uncommitted', state.uncommitted)
-  group('committed', `Committed since ${state.base}`, state.committed)
-  if (!state.uncommitted.length && !state.committed.length) children.push(noChanges(state))
+  const more = (n: number) => {
+    if (n > 0) children.push({ type: 'text', text: `and ${plural(n, 'more file')}`, tone: 'muted', small: true })
+  }
+  // Split by commit only when there's both to split; the choice is the user's, from the pop-out's toggle.
+  if (bothKinds(state) && options.byCommit) {
+    for (const [name, heading] of [['uncommitted', 'Not committed yet'], ['committed', `Committed since ${state.base}`]] as const) {
+      const shown = state[name].slice(0, FILES_MAX)
+      children.push({ type: 'text', text: heading, tone: 'muted', small: true })
+      children.push({ type: 'list', label: heading, items: shown.map((f) => item(name, f)) })
+      more(state[name].length - shown.length)
+      openDiff(shown.map((file) => ({ group: name, file })))
+    }
+  } else if (state.uncommitted.length || state.committed.length) {
+    const rows = filesOf(state)
+    children.push({ type: 'list', label: 'Changed files', items: rows.map((r) => item(r.group, r.file, r.twice)) })
+    more(Math.max(0, state.uncommitted.length - FILES_MAX) + Math.max(0, state.committed.length - FILES_MAX))
+    openDiff(rows)
+  } else children.push(noChanges(state))
   children.push(...elsewhereView(target.path, elsewhere, checks.stale))
   const all = checks.progress ? [] : (checks.results?.problems ?? [])
   return { type: 'section', title, hint, badges: marksOf(comments.length, all), children }
 }
 
-// The tab's block for a checkout: its name, one status line (the git details on hover) and its pull request, then a
-// button that opens its files and diffs in the pop-out. The button sits under them, not on the title line, so a 280 px
+// The tab's block for a checkout: its name, one status line (the git details on hover) and its pull request, its first
+// few files as one list, then a button that opens its files and diffs in the pop-out. The button sits under them, not on the title line, so a 280 px
 // tab shows the name whole. Each is a section of its own, so a space with several checkouts reads as separate blocks.
 export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): Extract<ExtensionView, { type: 'section' }> {
   const { target } = state
@@ -615,6 +673,20 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
   const problems = checks.progress ? [] : (checks.results?.problems ?? [])
   const badges = marksOf(comments.length, problems, !!checks.progress)
   const { files } = totalsOf(state)
+  // The first few files, as one list; their rows open the diff in the pop-out. The rest are counted.
+  const rows = filesOf(state)
+  const listed: ExtensionView[] = rows.length
+    ? [
+        {
+          type: 'list',
+          label: `${title}: changed files`,
+          items: rows.slice(0, TAB_FILES).map((r) =>
+            fileItem(state, r.group, r.file, { comments: comments.filter((c) => c.group === r.group && c.file === r.file.path).length, twice: r.twice, tab: true }),
+          ),
+        },
+        ...(rows.length > TAB_FILES ? [{ type: 'text' as const, text: `${rows.length - TAB_FILES} more`, tone: 'muted' as const, small: true, hint: 'Review changes lists them all' }] : []),
+      ]
+    : []
   const review: ExtensionView = {
     type: 'button',
     label: 'Review changes →',
@@ -627,7 +699,7 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
     title,
     hint,
     ...(badges.length && { badges }),
-    children: [...statusViews(state), ...(files ? [{ type: 'row' as const, justify: 'end' as const, children: [review] }] : [])],
+    children: [...statusViews(state), ...listed, ...(files ? [{ type: 'row' as const, justify: 'end' as const, children: [review] }] : [])],
   }
 }
 
@@ -680,6 +752,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   const live = new Map<string, { at: number; timer?: ReturnType<typeof setTimeout> }>()
   // Per panel, the lock and generated files the user unfolded, by diffKeyOf.
   const unfolded = new Map<string, Set<string>>()
+  // Per chat, whether the pop-out lists files by commit (All / By commit); one list unless the user picked otherwise.
+  const byCommit = new Set<string>()
   // Per space, its checks running: each repo's tools' progress, and how to stop them all.
   const checkRuns = new Map<string, { stop: () => void; progress: Map<string, RepoChecks['progress']>; names: Map<string, string[]> }>()
   // Comments deleted lately, by id, with where they stood, so Undo can put one back.
@@ -1099,6 +1173,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       startChecks(host, chat.id, values, typeof only === 'string' ? only : undefined)
       return
     }
+    if (action.name === 'files-by') {
+      if (action.value === 'commit') byCommit.add(chat.id)
+      else byCommit.delete(chat.id)
+      // Only the listing changed: draw from the state already shown.
+      reuse.add(key)
+      host.refresh(chat.id)
+      return
+    }
     if (action.name === 'whitespace') {
       host.setSpaceValue(chat.id, 'hideWhitespace', action.value === true)
       host.refresh(chat.id)
@@ -1402,7 +1484,9 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
                   { type: 'row', children: [refreshButton, moreMenu(running, whitespace)] },
                 ],
               },
-              ...states.map((s) => repoView(s, unchanged ? undefined : pick, undefined, { comments, checks: checks.get(s.target.path) })),
+              // One All / By commit for the whole list, and only when a checkout has both to split.
+              ...(states.some(bothKinds) ? [byCommitToggle(byCommit.has(chat.id))] : []),
+              ...states.map((s) => repoView(s, unchanged ? undefined : pick, undefined, { comments, checks: checks.get(s.target.path), byCommit: byCommit.has(chat.id) })),
             ],
           }
           if (unchanged) {
