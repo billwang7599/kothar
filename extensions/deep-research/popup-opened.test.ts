@@ -8,7 +8,12 @@ const split = (view: ExtensionView) => {
   if (view.type !== 'split') throw new Error(`Not a split: ${view.type}`)
   return view
 }
-const reading = (view: ExtensionView) => nodeOf(split(view).main, 'markdown')?.text
+// The report being read: its title (drawn as a heading above the Markdown) and its body.
+const reading = (view: ExtensionView) => {
+  const main = split(view).main
+  const body = nodeOf(main, 'markdown')?.text
+  return body === undefined ? undefined : `# ${nodeOf(main, 'heading')?.text}\n${body}`
+}
 
 it('opens Research from its launcher or keys on this space’s list, not the report read last', async () => {
   const t = await start()

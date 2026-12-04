@@ -10,7 +10,12 @@ const crumbs = (view: ExtensionView) => nodeOf(split(view).side, 'breadcrumb')!
 // Where the popup is: the breadcrumb's last item.
 const heading = (view: ExtensionView) => crumbs(view).items.at(-1)!.label
 const selected = (view: ExtensionView) => nodeOf(view, 'list')!.items.find((i) => i.selected)?.label
-const reading = (view: ExtensionView) => nodeOf(split(view).main, 'markdown')?.text
+// The report being read: its title (drawn as a heading above the Markdown) and its body.
+const reading = (view: ExtensionView) => {
+  const main = split(view).main
+  const body = nodeOf(main, 'markdown')?.text
+  return body === undefined ? undefined : `# ${nodeOf(main, 'heading')?.text}\n${body}`
+}
 
 async function twoSpaces() {
   const core = await start()
