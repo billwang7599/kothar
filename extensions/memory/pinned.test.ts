@@ -120,12 +120,12 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
     handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'pinned', action } as never)
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  // The Pinned section as the Context tab draws it now.
-  const view = async (chatId: string) => {
-    handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel: 'pinned' } as never)
+  // The Pinned (or Learned) section as the Context tab draws it now.
+  const view = async (chatId: string, panel: 'pinned' | 'learned' = 'pinned') => {
+    handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel } as never)
     await new Promise((resolve) => setTimeout(resolve, 20))
-    const shown = [...messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'pinned')
-    return (shown as { view?: { badges?: { text: string; hint?: string }[]; children: { type: string; items?: { label: string; detail?: string }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] } }).view!
+    const shown = [...messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === panel)
+    return (shown as { view?: { title?: string; badges?: { text: string; hint?: string }[]; children: { type: string; text?: string; items?: { label: string; detail?: string; hint?: string; button?: { label: string } }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] } }).view!
   }
   // Where a message is in the chat's log (its entry), by its type and text.
   const entryOf = (chatId: string, type: string, text: string) =>
@@ -232,7 +232,7 @@ describe('injection', () => {
     writeFileSync(join(t.dir(chatId), PINNED_STATE_FILE), JSON.stringify({ on: false }))
     const off = t.send(chatId, 'hi')
     expect(off.options.instructions).not.toContain('Always run the tests')
-    expect(off.options.instructions).not.toContain('Pin on your own')
+    expect(off.options.instructions).not.toContain('Note to Learned with pin on your own')
     off.end('ok')
 
     const d = await start({ settings: { learned: false } })
@@ -324,7 +324,7 @@ describe('the background pass', () => {
     expect(t.lines(chatId)).toEqual([])
     // Nor can the agent pin it again.
     const s = t.send(chatId, 'again')
-    expect((await t.tool(s.options.kotharMcp!.token, 'pin', { text: 'Always use tabs' })).text).toMatch(/unpinned/)
+    expect((await t.tool(s.options.kotharMcp!.token, 'pin', { text: 'Always use tabs' })).text).toMatch(/forgot/)
     expect(t.lines(chatId)).toEqual([])
   })
 
@@ -431,8 +431,8 @@ describe('the background pass', () => {
   })
 })
 
-describe('Move to instructions', () => {
-  it('moves a line into the chat’s AGENTS.md or the global one, out of Pinned', async () => {
+describe('Move to…', () => {
+  it('moves a Learned item into Space instructions or About you, out of Learned', async () => {
     const t = await start()
     const chatId = t.space()
     mkdirSync(t.dir(chatId), { recursive: true })
@@ -600,36 +600,66 @@ describe('remapUserPins', () => {
   })
 })
 
-describe('the Pinned section', () => {
-  it('shows pinned messages as a row of their numbers and the agent’s rules as text', async () => {
+describe('the Pinned and Learned sections', () => {
+  it('shows only the messages the user pinned in Pinned, by number, each with Unpin', async () => {
     const t = await start()
     const chatId = t.space()
     t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n- The box is 10.0.0.7 (you pinned 5)\n')
-    const { children, badges } = await t.view(chatId)
-    expect(children.map((c) => c.type)).toEqual(['row', 'list'])
-    const numbers = children[0]!.children!
-    expect(numbers.map((c) => c.text ?? c.label)).toEqual(['Messages', '#3', '#5'])
-    // Each line's ≈tokens: a message's in its number's hint, a rule's as its row's quiet detail.
-    expect(numbers.slice(1).map((c) => c.hint)).toEqual([expect.stringMatching(/^Ship it today · ≈\d+$/), expect.stringMatching(/^The box is 10\.0\.0\.7 · ≈\d+$/)])
-    expect(children[1]!.items!.map((i) => i.label)).toEqual(['Always stack PRs', 'Use tabs'])
-    expect(children[1]!.items!.map((i) => i.detail)).toEqual(['≈7', '≈5'])
-    // The header: what Pinned adds to every message, as sent.
-    expect(badges!.map((b) => b.text)).toEqual(['4', expect.stringMatching(/^≈\d+ tokens per message$/)])
+    const { title, children, badges } = await t.view(chatId)
+    expect(title).toBe('Pinned')
+    expect(children.map((c) => c.type)).toEqual(['list'])
+    const items = children[0]!.items!
+    expect(items.map((i) => i.label)).toEqual(['#3', '#5'])
+    expect(items.map((i) => i.hint)).toEqual(['Ship it today', 'The box is 10.0.0.7'])
+    expect(items.map((i) => i.button?.label)).toEqual(['Unpin', 'Unpin'])
+    expect(items.every((i) => /^≈\d+$/.test(i.detail ?? ''))).toBe(true)
+    // The header: how many, and what they add to every message.
+    expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+ tokens per message$/)])
+    // Unpin from its row: the line goes, and the agent's stay.
+    await t.panelAction(chatId, { name: 'pinned-unpin', value: 3 })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Ship it today', 'Always stack PRs', 'Use tabs'])
+    // An agent's line isn't unpinned this way.
+    await t.panelAction(chatId, { name: 'pinned-unpin', value: 1 })
+    expect(t.lines(chatId)).toHaveLength(3)
   })
 
-  it('opens a picked rule’s controls right under it, and picks no message', async () => {
+  it('shows what the agent noted in Learned, as text, with its ≈tokens', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    const { title, children, badges } = await t.view(chatId, 'learned')
+    expect(title).toBe('Learned')
+    expect(children.map((c) => c.type)).toEqual(['list'])
+    expect(children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs', 'Use tabs'])
+    expect(children[0]!.items!.map((i) => i.detail)).toEqual(['≈7', '≈5'])
+    expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+ tokens per message$/)])
+  })
+
+  it('says so when either is empty, and Off on both while Pinned is off', async () => {
+    const t = await start()
+    const chatId = t.space()
+    expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([expect.stringMatching(/^Nothing pinned/)])
+    expect((await t.view(chatId, 'learned')).children.map((c) => c.text)).toEqual([expect.stringMatching(/^Nothing learned yet/)])
+    await t.panelAction(chatId, { name: 'pinned-switch', value: false })
+    expect((await t.view(chatId)).badges!.map((b) => b.text)).toEqual(['Off'])
+    expect((await t.view(chatId, 'learned')).badges!.map((b) => b.text)).toEqual(['Off'])
+  })
+
+  it('opens a picked Learned item’s Forget, Edit and Move to… right under it, and picks no message', async () => {
     const t = await start()
     const chatId = t.space()
     t.writePinned(chatId, '- Ship it today (you pinned 3)\n- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
     await t.panelAction(chatId, { name: 'pinned-pick', value: 1 })
-    const picked = await t.view(chatId)
-    expect(picked.children.map((c) => c.type)).toEqual(['row', 'list', 'row', 'list'])
-    expect(picked.children[1]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
-    expect(picked.children[2]!.children!.map((c) => c.label)).toEqual(['Edit', 'Unpin', 'Move to instructions'])
-    expect(picked.children[3]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
-    // A message isn't picked: its number opens it, and Unpin there would do nothing.
+    const picked = await t.view(chatId, 'learned')
+    expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
+    expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
+    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to…'])
+    const menu = picked.children[1]!.children![2] as unknown as { items: { label: string }[] }
+    expect(menu.items.map((i) => i.label)).toEqual(['Move to About you', 'Move to this space'])
+    expect(picked.children[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
+    // A message isn't picked: its number opens it, and Forget there would do nothing.
     await t.panelAction(chatId, { name: 'pinned-pick', value: 0 })
-    expect((await t.view(chatId)).children.map((c) => c.type)).toEqual(['row', 'list'])
+    expect((await t.view(chatId, 'learned')).children.map((c) => c.type)).toEqual(['list'])
     await t.panelAction(chatId, { name: 'pinned-delete' })
     expect(t.lines(chatId)).toHaveLength(3)
   })
@@ -660,7 +690,7 @@ describe('Notice rules (Settings → Memory Tree)', () => {
     expect(t.learnCalls).toEqual([])
     expect(t.lines(chatId)).toEqual([])
     // The pin tool still works and is still offered.
-    expect(t.send(chatId, 'next').options.instructions).toContain('Pin on your own')
+    expect(t.send(chatId, 'next').options.instructions).toContain('Note to Learned with pin on your own')
   })
 
   it('an existing install keeps it on, and one that turned it off keeps it off', async () => {
