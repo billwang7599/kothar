@@ -5,9 +5,10 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AccountLimits, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { bindingWindow, levelOf, shortReset } from '../usage-limits.ts'
+import { ConfirmDialog } from '../controls.tsx'
+import { bindingWindow, levelOf, openLimitReset, resetQuestion, shortReset } from '../usage-limits.ts'
 import { NO_LIMIT_ENGINES, USAGE_EMPTY, UsagePage } from './usage.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -26,8 +27,9 @@ afterEach(() => {
 const NOW = new Date(2030, 0, 7, 12, 0)
 const at = (hours: number) => new Date(NOW.getTime() + hours * 3600_000).toISOString()
 
+const RESETS = { url: 'https://claude.ai/settings/usage', name: 'Claude' }
 const ENGINES: EngineInfo[] = [
-  { id: 'claude-code', name: 'Claude Code', enabled: true, installed: true, signedIn: true, limits: true },
+  { id: 'claude-code', name: 'Claude Code', enabled: true, installed: true, signedIn: true, limits: true, limitResets: RESETS },
   { id: 'codex', name: 'Codex', enabled: true, installed: true, signedIn: true, limits: true },
   { id: 'pi', name: 'pi', enabled: true, installed: true, signedIn: true },
 ]
@@ -134,5 +136,39 @@ describe('which window binds first', () => {
     expect(shortReset({ kind: 'short', resetsAt: at(3) }, NOW)).toMatch(/^Resets 3:00\s?pm$/i)
     expect(shortReset({ kind: 'short', resetsAt: at(26) }, NOW)).toMatch(/^Resets tomorrow 2:00\s?pm$/i)
     expect(shortReset({ kind: 'short' }, NOW)).toBeUndefined()
+  })
+})
+
+test("an engine whose maker offers limit resets links to where they're managed; others don't", () => {
+  render()
+  const link = container.querySelector<HTMLAnchorElement>('#usage-claude-code [data-limit-resets]')!
+  expect(link.textContent).toBe('Manage limit resets on claude.ai')
+  expect(link.href).toBe(RESETS.url)
+  expect(link.target).toBe('_blank')
+  expect(container.querySelector('#usage-codex [data-limit-resets]')).toBeNull()
+})
+
+describe('using a limit reset', () => {
+  const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+  const press = (name: string) =>
+    act(() => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === name)!.click())
+
+  test("asks first, and opens the maker's usage page only on yes; Kothar does nothing else there", async () => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    act(() => root.render(<LazyMotion features={domAnimation}><ConfirmDialog /></LazyMotion>))
+    let answer!: Promise<boolean>
+    act(() => void (answer = openLimitReset(RESETS)))
+    expect(dialog()!.textContent).toContain(resetQuestion('Claude'))
+    expect(dialog()!.textContent).toContain('limited number of free resets')
+    expect(opened).not.toHaveBeenCalled()
+    press('Cancel')
+    expect(await answer).toBe(false)
+    expect(opened).not.toHaveBeenCalled()
+
+    act(() => void (answer = openLimitReset(RESETS)))
+    press('Open usage page')
+    expect(await answer).toBe(true)
+    expect(opened).toHaveBeenCalledExactlyOnceWith(RESETS.url, '_blank', 'noopener,noreferrer')
+    opened.mockRestore()
   })
 })

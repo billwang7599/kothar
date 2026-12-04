@@ -98,6 +98,18 @@ function agoWords(iso: string, now: Date) {
   return `${n} ${word} ago`
 }
 
+/**
+ * Where the engine's maker lets you spend free limit resets (claude.ai), which Kothar can't see or use: opened in your
+ * browser, where you use one yourself.
+ */
+function ResetsLink({ resets }: { resets: { url: string; name: string } }) {
+  return (
+    <a className="text-sm text-accent underline" href={resets.url} target="_blank" rel="noreferrer" data-limit-resets>
+      Manage limit resets on {new URL(resets.url).host}
+    </a>
+  )
+}
+
 /** One engine's accounts, the one in use first. */
 function EngineUsage({ engine, accounts, now }: { engine: EngineInfo; accounts: EngineAccounts; now: Date }) {
   const listed = listedAccounts(accounts)
@@ -106,9 +118,10 @@ function EngineUsage({ engine, accounts, now }: { engine: EngineInfo; accounts: 
   const anyFraction = ordered.some((a) => a.limits?.windows.some((w) => w.usedFraction !== undefined))
   const anyLimits = ordered.some((a) => a.limits)
   const name = engineName(engine)
+  const resets = engine.limitResets
   const hint = anyLimits && !anyFraction ? `${name} says whether each limit is fine, close or reached, not how much is used.` : undefined
   return (
-    <Section id={`usage-${engine.id}`} title={name} hint={hint} plain>
+    <Section id={`usage-${engine.id}`} title={name} hint={hint} action={resets && <ResetsLink resets={resets} />} plain>
       <div className="flex flex-col gap-12">
         {ordered.map((a) => (
           <AccountCard key={a.id} account={a} active={a.id === listed.active} showActive={ordered.length > 1} now={now} />

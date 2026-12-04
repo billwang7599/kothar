@@ -1999,6 +1999,19 @@ describe('Try again', () => {
     expect(button('Switch account')).toBeUndefined()
   })
 
+  test('a usage limit offers Use a reset where the engine\'s maker has them, and only for a usage limit', () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const limitResets = { url: 'https://claude.ai/settings/usage', name: 'Claude' }
+    const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, limitResets }]
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { engines })
+    expect(button('Use a reset')).toBeDefined()
+    expect(button('Try again')).toBeDefined()
+    render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), () => {}, { engines })
+    expect(button('Use a reset')).toBeUndefined()
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }))
+    expect(button('Use a reset')).toBeUndefined()
+  })
+
   test('the box says Queue while a held chat waits, even on an engine that steers', () => {
     render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')

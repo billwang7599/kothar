@@ -3,6 +3,7 @@
 // composer's model button both draw from here.
 import type { Account, AccountLimits, UsageWindow } from '@kothar/core/shared'
 import { resetWords } from './chat/error-words.ts'
+import { confirm } from './controls.tsx'
 
 /** Each kind's name, as Claude's own usage page names them, in the order Settings → Usage lists them. */
 export const WINDOW_NAMES: Record<UsageWindow['kind'], string> = {
@@ -82,3 +83,16 @@ export const percentOf = (fraction: number) => `${fraction >= 1 ? 100 : Math.min
 /** The account that runs a chat on this engine now, and its limits. */
 export const activeAccount = (accounts: readonly Account[] | undefined, active: string | undefined) =>
   accounts?.find((a) => a.id === active)
+
+/** What the confirm step asks before Kothar opens the page a limit reset is spent on. */
+export const resetQuestion = (name: string) => `You have a limited number of free resets. Open ${name}’s usage page to use one?`
+
+/**
+ * Asks first, since a reset is spent for good, then opens the maker's usage page in the user's browser, where they
+ * use the reset themselves. Kothar never clicks anything there or reads the page.
+ */
+export async function openLimitReset(resets: { url: string; name: string }) {
+  if (!(await confirm({ text: resetQuestion(resets.name), ok: 'Open usage page' }))) return false
+  window.open(resets.url, '_blank', 'noopener,noreferrer')
+  return true
+}

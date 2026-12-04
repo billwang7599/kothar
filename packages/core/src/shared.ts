@@ -181,6 +181,7 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   completes?: boolean
   // Its sessions report the account's usage limits (Adapter.limits).
   limits?: true
+  limitResets?: { url: string; name: string }
 }
 
 export type SessionOptions = {
@@ -344,6 +345,9 @@ export interface Adapter {
   steering?: boolean
   // Its sessions say where the account's usage limits stand (usage.updated), so Settings → Usage lists it.
   limits?: boolean
+  // Where the engine's maker lets the user spend a free limit reset, which no engine does headless: the page Kothar
+  // opens in the user's browser (asking first), and the maker's name ("Claude"). Kothar never acts on the page itself.
+  limitResets?: { url: string; name: string }
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
