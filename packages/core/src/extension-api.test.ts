@@ -670,7 +670,8 @@ describe('the host', () => {
     const listed = [...t.messages, ...t.replies].findLast((m) => m.type === 'chat.extensions' && m.chatId === id)
     expect(listed?.type === 'chat.extensions' && listed.panels).toEqual([
       { extension: 'test', id: 'doc', title: 'Doc', placement: 'dock', tab: false },
-      { extension: 'test', id: 'list', title: 'List' },
+      // A tab is called what its extension is called; only a dock off the tabs keeps a heading of its own.
+      { extension: 'test', id: 'list', title: 'Test extension' },
     ])
   })
 
@@ -861,8 +862,8 @@ describe('panels and commands', () => {
         type: 'chat.extensions',
         chatId: id,
         panels: [
-          { extension: 'test', id: 'count', title: 'Count' },
-          { extension: 'test', id: 'broken', title: 'Broken' },
+          { extension: 'test', id: 'count', title: 'Test extension' },
+          { extension: 'test', id: 'broken', title: 'Test extension' },
         ],
         commands: [{ extension: 'test', id: 'hello', label: 'Say hello', hint: 'Notes hello' }],
       },

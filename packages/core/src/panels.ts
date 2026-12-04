@@ -167,7 +167,7 @@ export function openPanels(deps: PanelDeps) {
     const on = extensions.filter((extension) => isOnFor(extension, chat))
     const panels = on.flatMap((extension) =>
       (extension.panels ?? []).flatMap((p): PanelTab[] =>
-        offeredBy(extension, p, chat) ? [panelTabOf(extension.id, p)] : [],
+        offeredBy(extension, p, chat) ? [panelTabOf(extension.id, p, extension.name)] : [],
       ),
     )
     const commands = on.flatMap((extension) =>
