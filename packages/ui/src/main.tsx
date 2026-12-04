@@ -181,6 +181,8 @@ function App() {
     return () => setToastSink()
   }, [])
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
+  // The chat view lets go of the part of a long chat far from where it's scrolled (state.ts unloaded).
+  const unload = useCallback((chatId: string, from: number, to: number) => dispatch({ type: 'chat.unload', chatId, from, to }), [])
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
@@ -640,6 +642,7 @@ function App() {
             {selected ? (
               <Chat
                 key={selected.id}
+                unload={unload}
                 chat={selected}
                 chats={state.chats}
                 folder={folderOf(state.chats, selected)}
