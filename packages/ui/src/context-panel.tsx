@@ -555,11 +555,15 @@ const foldedGroups = (): string[] => {
   }
 }
 
+/** A Context group: a line above, as an extension tab's sections have. */
+const GROUP = 'flex flex-col gap-4 border-t pt-8'
+
 /** The width of a group row's ≈count, the same on every row so the counts line up, whether loaded or not. */
 const COUNT_SLOT = 'flex w-44 shrink-0 justify-end'
 
 /**
- * A Context group's header row: its fold button, named in full (wrapping, never cut; what it reaches is the button's
+ * A Context group's header row, drawn as an extension tab's folding section is (extension-view.tsx), so every tab's
+ * sections look alike: its fold button, named in full (wrapping, never cut; what it reaches is the button's
  * hint, not a suffix beside the name), and its ≈tokens in a fixed slot at the end, empty while it's counted. The focus
  * ring goes round the whole row, count included.
  */
@@ -572,32 +576,22 @@ function GroupHeader({ name, hint, open, toggle, tokens, tokensHint }: {
   tokensHint: string
 }) {
   return (
-    <div className="relative flex min-h-32 items-center gap-8 rounded-sm pr-12 has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-offset-2 has-[>button:focus-visible]:outline-accent">
+    <div className="relative flex min-h-24 items-center gap-8 rounded-sm pr-12 has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-offset-2 has-[>button:focus-visible]:outline-accent">
       <Hint text={hint} align="start">
         <button
           type="button"
-          className="group flex min-h-32 min-w-0 flex-1 items-center gap-6 py-4 text-left text-ui font-medium after:absolute after:inset-0 focus-visible:outline-none"
+          className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left text-ui font-medium after:absolute after:inset-0 focus-visible:outline-none"
           aria-expanded={open}
           aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
           data-open={open || undefined}
           onClick={toggle}
         >
-          <GroupChevron />
+          <Chevron />
           <span className="min-w-0 wrap-anywhere">{name}</span>
         </button>
       </Hint>
       <span className={COUNT_SLOT}>{tokens !== undefined && <Tokens tokens={tokens} tone="muted" className="relative" hint={tokensHint} />}</span>
     </div>
-  )
-}
-
-/** A group row's ›, turning down while open: muted and larger than a card's, so it reads as the row's control. */
-function GroupChevron() {
-  return (
-    <span
-      aria-hidden
-      className="flex w-12 shrink-0 justify-center text-muted before:inline-block before:text-[16px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-data-open:before:rotate-90"
-    />
   )
 }
 
@@ -616,7 +610,7 @@ function ContextGroup({ id, tokens, label: named, children }: { id: GroupId; tok
     setCollapsed(!collapsed)
   }
   return (
-    <section className="flex flex-col" aria-label={label} data-context-group={id}>
+    <section className={GROUP} aria-label={label} data-context-group={id}>
       <GroupHeader
         name={label}
         hint={hint}
@@ -625,7 +619,7 @@ function ContextGroup({ id, tokens, label: named, children }: { id: GroupId; tok
         tokens={tokens}
         tokensHint={`What this group adds to every message, from the items that are on. ${ESTIMATE_HINT}`}
       />
-      <CardBody collapsed={collapsed} className="gap-8 pt-4 pb-12">
+      <CardBody collapsed={collapsed} className="gap-8 pt-4 pb-4">
         {children}
       </CardBody>
     </section>
@@ -640,7 +634,7 @@ function KotharRow({ tokens, instructions, tools }: { tokens: number; instructio
   const open = useContext(SettingsLinkContext)
   const [unfolded, setUnfolded] = useState(false)
   return (
-    <section className="flex flex-col" aria-label="Kothar" data-context-group="kothar">
+    <section className={GROUP} aria-label="Kothar" data-context-group="kothar">
       <GroupHeader
         name="Kothar"
         hint={KOTHAR_HINT}
@@ -649,7 +643,7 @@ function KotharRow({ tokens, instructions, tools }: { tokens: number; instructio
         tokens={tokens}
         tokensHint={`What Kothar itself adds to every message: its instructions and the descriptions of every tool the agent can call. ${ESTIMATE_HINT}`}
       />
-      <CardBody collapsed={!unfolded} className="gap-2 pt-4 pr-12 pb-12 pl-18 text-sm">
+      <CardBody collapsed={!unfolded} className="gap-2 pt-2 pr-12 pb-4 pl-16 text-sm">
         <p className="flex min-h-24 items-center gap-8 text-muted">
           <span className="flex-1">Instructions</span>
           <span className={COUNT_SLOT}>
@@ -1581,7 +1575,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
     <div className="relative flex min-h-0 flex-1 flex-col" {...ownDrop.handlers}>
       {ownDrop.overlay}
       <div
-        className={`flex min-w-0 flex-1 scroll-inset flex-col ${shown === 'context' ? 'gap-4' : 'gap-18'} overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
+        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
         role="tabpanel"
         aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
@@ -1618,7 +1612,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
         {shown === 'context' &&
           failures.map((failure) => <DropFailed key={failure.path} failure={failure} dismiss={() => dismiss(failure.path)} />)}
         {shown === 'context' && (
-          <>
+          // The groups sit 8 px apart, as an extension tab's sections do; the tab's heading, 18 px above, as on every tab.
+          <div className="flex flex-col gap-8" data-context-groups>
             {kothar && <KotharRow {...kothar} />}
             <ContextGroup id="you" tokens={counted && tokensOf(yours)}>
               <div className="flex flex-col">
@@ -1663,7 +1658,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                   )}
                 </ContextGroup>
             )}
-          </>
+          </div>
         )}
         {extensionTab && (
           <ExtensionViewer
