@@ -85,8 +85,6 @@ const views = (view: ExtensionView): ExtensionView[] => [
 const rows = (view: ExtensionView): ExtensionListItem[] => views(view).flatMap((v) => (v.type === 'list' ? v.items : []))
 const row = (view: ExtensionView, path: string) => rows(view).find((r) => r.label === path)!
 const pick = (dir: string, file: string) => ({ path: dir, group: 'uncommitted', file })
-// The section's status line, which counts the files read.
-const heading = (view: ExtensionView) => views(view).flatMap((v) => (v.type === 'text' && v.text.includes('changed') ? [v.text] : []))
 
 it('names lock, minified and map files by their names, and reads generated marks from .gitattributes', () => {
   expect(generatedKind('web/package-lock.json')).toBe('lock file')

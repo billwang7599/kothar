@@ -65,7 +65,6 @@ const views = (view: ExtensionView): ExtensionView[] => [
   ...('children' in view && Array.isArray(view.children) ? view.children.flatMap(views) : []),
   ...(view.type === 'split' ? [...views(view.side), ...views(view.main)] : []),
 ]
-const row = (view: ExtensionView, path: string) => views(view).flatMap((v) => (v.type === 'list' ? v.items : [])).find((r) => r.label === path)!
 const textsOf = (view: ExtensionView) => views(view).flatMap((v) => (v.type === 'text' ? [v.text] : []))
 
 // The tab lists checkouts, not files: the Viewed ticks live in the pop-out's file rows, and the tab's checkout row counts
@@ -78,7 +77,7 @@ const viewedBadge = (line: { text: string }) => line.text.match(/(\d+ of \d+ rea
 // A file's section in the pop-out's Files, and its Read tick on its header.
 const section = (view: ExtensionView, path: string) => views(view).find((v): v is Extract<ExtensionView, { type: 'section' }> => v.type === 'section' && v.title === path)!
 const tick = (view: ExtensionView, path: string) => section(view, path).buttons![0] as Extract<ExtensionView, { type: 'button' }>
-const files = async (draw: (id?: string) => Promise<ExtensionView>, act: (a: ExtensionListItem['action'], id?: string) => Promise<void>) => {
+const files = async (draw: (id?: string) => Promise<ExtensionView>, act: (a: ExtensionListItem['action'], id?: string) => void | Promise<void>) => {
   await draw(REVIEW)
   await act({ name: 'stack-tab', value: 'files' }, REVIEW)
   return draw(REVIEW)
