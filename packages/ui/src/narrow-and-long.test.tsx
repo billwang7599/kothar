@@ -2,6 +2,7 @@
 // Narrow widths and long text: edge fades and Wrap lines on wide blocks, twin folder names, the pill row, Copy changes
 // back's pinned buttons, and the header name's Hint.
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -120,7 +121,7 @@ test('selecting text in a code block marks it, so its corner buttons fade, and c
 })
 
 test('the corner buttons fade while selecting, unless focused from the keyboard, and Wrap lines shows only on hover even when on', () => {
-  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+  const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
   expect(css).toMatch(/\.code-block\[data-selecting\] > button:not\(:focus-visible\) \{\s*opacity: 0 !important;\s*pointer-events: none;/)
   render(<Markdown className="assistant" text={'```\n' + 'x'.repeat(400) + '\n```'} />)
   size(host.querySelector('pre')!, { scrollWidth: 2000, clientWidth: 300 })
