@@ -7,7 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLOBAL_CONTEXT, type ContextItem, type WorkFolder } from '@kothar/core/shared'
 import { ABOUT_YOU, GROUPS, KOTHAR_HINT, PanelBody, SPACE_INSTRUCTIONS } from './context-panel.tsx'
-import type { ChatView, State } from './state.ts'
+import { panelKey, type ChatView, type State } from './state.ts'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
 
@@ -204,4 +204,65 @@ test("a group header's focus ring goes round the whole row, its ≈tokens includ
   expect(toggle.className).toContain('focus-visible:outline-none')
   expect(row.className).toContain('has-[>button:focus-visible]:outline-2')
   expect(row.querySelector('[data-tokens]')!.textContent).toBe('≈450')
+})
+
+test('the total and Kothar’s share wait for the chat’s items, so Kothar never takes in what the groups haven’t listed', () => {
+  const cost = {
+    type: 'toolCost' as const,
+    for: 'c1',
+    cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 8000, sections: [], declared: {} },
+  }
+  const render = (list: ContextItem[] | undefined, stale = false) =>
+    act(() =>
+      root.render(
+        <LazyMotion features={domAnimation} strict>
+          <Tooltip.Provider>
+            <PanelBody chatId="c1" items={list} itemsStale={stale} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" />
+          </Tooltip.Provider>
+        </LazyMotion>,
+      ),
+    )
+  render(undefined)
+  act(() => receiveToolCost(cost))
+  expect(group('kothar')).toBeNull()
+  expect(container.querySelector('[data-tokens="8000"]')).toBeNull()
+  render(items, true)
+  expect(group('kothar')).toBeNull()
+  render(items)
+  // 8000 less You 500 and This space 450.
+  expect(total('kothar')).toBe('≈7k')
+})
+
+test('a pin or an unpin asks for the counts again, though no item changed', () => {
+  const sent: { type: string }[] = []
+  // One send for every render, as the app's is.
+  const send = (m: { type: string }) => void sent.push(m)
+  const render = (pins: number) =>
+    act(() =>
+      root.render(
+        <LazyMotion features={domAnimation} strict>
+          <Tooltip.Provider>
+            <PanelBody
+              chatId="c1"
+              items={items}
+              chats={[chat]}
+              workFolder={workFolder}
+              readOnly={false}
+              connected
+              send={send}
+              tab="context"
+              extensionUi={ui}
+              panelViews={{ [panelKey('c1', 'memory', 'pinned')]: { view: { type: 'text', text: `${pins} pinned` } } }}
+            />
+          </Tooltip.Provider>
+        </LazyMotion>,
+      ),
+    )
+  render(1)
+  const asked = () => sent.filter((m) => m.type === 'toolCost.get').length
+  const before = asked()
+  render(1)
+  expect(asked()).toBe(before)
+  render(2)
+  expect(asked()).toBe(before + 1)
 })

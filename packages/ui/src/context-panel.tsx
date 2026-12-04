@@ -1466,8 +1466,10 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
   // The Context tab's total: what every message of this chat starts with, as Settings → Tools and context counts it.
-  // Asked again when an item, a switch or an extension changes.
-  const countsKey = shown === 'context' ? (items ?? []).map((i) => `${i.path}:${i.enabled}:${i.tokens}`).join('|') : ''
+  // Asked again when an item, a switch, an extension or a Context section (Pinned) changes: a pin or an unpin redraws
+  // Pinned without touching the items.
+  const sectionsKey = contextSections.map((p) => JSON.stringify(props.panelViews?.[panelKey(chatId, p.extension, p.id)]?.view ?? null)).join('|')
+  const countsKey = shown === 'context' ? `${(items ?? []).map((i) => `${i.path}:${i.enabled}:${i.tokens}`).join('|')}#${sectionsKey}` : ''
   const cost = useToolCost(send, connected && shown === 'context' && !!chat, props.extensions ?? [], chatId, countsKey)
   const instructions = cost?.sections.find((s) => s.source === 'context')?.tokens ?? 0
   const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
@@ -1483,7 +1485,9 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const yours = (items ?? []).filter((item) => item.section === 'agents' && item.from === GLOBAL_CONTEXT)
   const spaceItems = (items ?? []).filter((item) => !yours.includes(item))
   const spaceAgents = spaceItems.filter((item) => item.section === 'agents')
-  const counted = cost?.chat?.id === chatId ? cost : undefined
+  // The total and Kothar's share, which is what's left of it, wait for this chat's items: counted without them, Kothar's
+  // row would take in everything the groups haven't listed yet.
+  const counted = cost?.chat?.id === chatId && items !== undefined && !props.itemsStale ? cost : undefined
   const sentItems = counted?.sections.find((s) => s.source === 'context')?.items ?? []
   const tokensWhere = (pick: (item: (typeof sentItems)[number]) => boolean | undefined) =>
     sentItems.reduce((sum, item) => sum + (pick(item) ? (item.tokens ?? 0) : 0), 0)
@@ -1561,7 +1565,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           <PanelHeading
             title={panelTitle}
             actions={
-              shown === 'context' && (cost?.chat?.id === chatId || more) ? (
+              shown === 'context' && (shownTotal !== undefined || more) ? (
                 <>
                   {shownTotal !== undefined && (
                     <Tokens
