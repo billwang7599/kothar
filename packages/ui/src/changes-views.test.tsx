@@ -159,6 +159,39 @@ test('a section with an action is one card: clicked anywhere or with the keyboar
   expect(card.getAttribute('type')).toBe('button')
 })
 
+test("a row's icon toggle is a checkmark: named for what a click does, pressed when on, faint when off", () => {
+  const acted: ExtensionAction[] = []
+  const tick = (pressed: boolean) => ({ label: pressed ? 'Mark as unread' : 'Mark as read', icon: 'check' as const, pressed, hint: pressed ? 'Mark as unread' : 'Mark as read', action: { name: 'viewed', value: pressed } })
+  draw(
+    {
+      type: 'stack',
+      children: [
+        { type: 'list', items: [{ key: 'a', label: 'a.ts', path: true, button: tick(false) }, { key: 'b', label: 'b.ts', path: true, button: tick(true) }] },
+        { type: 'button', label: 'Mark as unread', icon: 'check', pressed: true, action: { name: 'viewed' }, hint: 'Mark as unread (V)' },
+      ],
+    },
+    acted,
+  )
+  const [off, on, header] = [...host.querySelectorAll<HTMLButtonElement>('button[data-icon-button="check"]')]
+  expect(off!.getAttribute('aria-label')).toBe('Mark as read')
+  expect(off!.getAttribute('aria-pressed')).toBe('false')
+  expect(on!.getAttribute('aria-label')).toBe('Mark as unread')
+  expect(on!.getAttribute('aria-pressed')).toBe('true')
+  expect(header!.getAttribute('aria-pressed')).toBe('true')
+  // Faint when off, the accent when on: by aria-pressed, so the state and its look can't drift apart.
+  for (const b of [off, on, header]) {
+    expect(b!.className).toContain('text-faint')
+    expect(b!.className).toContain('not-aria-pressed:opacity-45')
+    expect(b!.className).toContain('aria-pressed:text-accent')
+    expect(b!.querySelector('svg')).not.toBeNull()
+    expect(b!.textContent).toBe('')
+  }
+  expect(host.textContent).not.toMatch(/Mark read|✓ Read/)
+  act(() => off!.click())
+  act(() => on!.click())
+  expect(acted).toEqual([{ name: 'viewed', value: false }, { name: 'viewed', value: true }])
+})
+
 const DIFF = ['diff --git a/a.txt b/a.txt', '--- a/a.txt', '+++ b/a.txt', '@@ -1,3 +1,3 @@', ' one', '-two', '+TWO', ' three'].join('\n')
 
 test('a diff numbers its lines from the hunk header and wraps instead of scrolling sideways', () => {

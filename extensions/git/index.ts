@@ -431,12 +431,12 @@ export function filesOf(state: Pick<RepoState, 'uncommitted' | 'committed'>): { 
   return rows.sort((a, b) => a.file.path.localeCompare(b.file.path) || (a.group === 'uncommitted' ? -1 : 1))
 }
 
-// A row's Read toggle, after GitHub's per-file Viewed checkbox; its label is its state, so the row needs no badge. (The
-// action and storage keep the name viewed.)
+// A row's Read tick, after GitHub's per-file Viewed checkbox: a checkmark toggle, faint until ticked, then in the accent
+// colour. Its name is what a click does. (The action and storage keep the name viewed.)
+export const READ_TOGGLE = { off: 'Mark as read', on: 'Mark as unread' }
 function viewedButton(file: FileChange, value: Selected): NonNullable<ExtensionListItem['button']> {
-  return file.viewed
-    ? { label: '✓ Read', action: { name: 'viewed', value }, hint: `You’ve read ${file.path}. Click to mark it unread` }
-    : { label: 'Mark read', action: { name: 'viewed', value }, hint: `Mark ${file.path} read (V in its diff). The mark clears if the file changes again` }
+  const label = file.viewed ? READ_TOGGLE.on : READ_TOGGLE.off
+  return { label, icon: 'check', pressed: !!file.viewed, action: { name: 'viewed', value }, hint: label }
 }
 
 // A diff, or why it couldn't be read.
@@ -1134,10 +1134,11 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
             : []),
           {
             type: 'button',
-            label: change.viewed ? '✓ Read' : 'Mark read',
-            variant: change.viewed ? 'normal' : 'ghost',
+            label: change.viewed ? READ_TOGGLE.on : READ_TOGGLE.off,
+            icon: 'check',
+            pressed: !!change.viewed,
             action: { name: 'viewed', value: { ...pick } },
-            hint: change.viewed ? 'Read. Click or press V to mark it unread' : 'Tick it off as read (V). The mark clears if the file changes again',
+            hint: `${change.viewed ? READ_TOGGLE.on : READ_TOGGLE.off} (V)`,
           },
           ...(onDisk(pick)
             ? [
