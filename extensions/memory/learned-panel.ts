@@ -270,5 +270,8 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     return true
   }
 
-  return { renderLearned, onAction, forget: (chatId: string) => states.delete(chatId) }
+  // Picks a line, as clicking it does, such as the one a card under a reply saved; undefined only clears the pick.
+  const reveal = (chatId: string, index: number | undefined) => Object.assign(stateOf(chatId), { picked: index, editing: false, error: undefined })
+
+  return { renderLearned, onAction, reveal, forget: (chatId: string) => states.delete(chatId) }
 }

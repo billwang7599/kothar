@@ -986,3 +986,17 @@
   background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
 }
+
+/* Memory's card under a reply that saved to Learned rises in, once, as a menu does (4 px over --base); with reduced
+   motion it's simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-note-view='memory:remembered'] {
+    animation: note-rise var(--base) var(--ease) both;
+  }
+}
+@keyframes note-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
