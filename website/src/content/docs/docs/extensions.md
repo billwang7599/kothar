@@ -124,7 +124,8 @@ their folder and any linked folders, and has an **Open Skills** button that take
     an agent reads one, so if something else keeps the folder up to date (by hand or with an automation), agents get
     the latest with no import. Linked skills work on every engine, not only the one whose folder it is. Nothing from
     an engine's folder reaches agents until you link it.
-  - **Import from your setup…** also copies Claude Code's slash commands as skills, if you tick them: see
+  - **Import from your setup…** also links Cursor's `~/.cursor/skills` and copies Claude Code's slash commands as
+    skills, if you tick them: see
     [Getting started](/docs/getting-started/#3-make-a-space-for-your-project).
   - **Import a copy** from a folder or a `.zip` or `.skill` file (desktop app), or type a folder, a file or a GitHub
     link. The copy is yours to edit, and doesn't follow the original. Skills from GitHub links start off, so you can
@@ -215,7 +216,9 @@ and each project's), `~/.cursor/mcp.json`, and the `.mcp.json` and `.cursor/mcp.
 
 **Import from your setup…** (Get started, the New space dialog, ⌘P) also offers servers, alongside projects, skills and
 instructions, and reads Codex's `~/.codex/config.toml` (`[mcp_servers]`, or `$CODEX_HOME`), Antigravity's
-`~/.gemini/config/mcp_config.json` and Gemini CLI's `~/.gemini/settings.json` too. It reads only config files in your
+`~/.gemini/config/mcp_config.json` and Gemini CLI's `~/.gemini/settings.json` too. Cursor's servers
+(`~/.cursor/mcp.json`) are listed there as **Cursor**, and **Also the servers in the projects you import** adds each
+imported project's `.cursor/mcp.json`, read only when you click Import. It reads only config files in your
 home folder's app folders. Servers imported there are turned on straight away. Whether each is on in every space is
 still your choice under [Which spaces get a server](#which-spaces-get-a-server). A key the other app took from your
 shell (`${GITHUB_TOKEN}`) isn't copied: the row says **Needs GITHUB_TOKEN** and you set it under its keys.

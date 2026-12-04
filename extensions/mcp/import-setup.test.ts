@@ -175,3 +175,69 @@ it('copies the picked Claude Code commands, and the imported projects’ own, as
   const again = t.messages.findLast((m) => m.type === 'setup.imported')!
   expect(again.type === 'setup.imported' && again.skipped).toEqual(['/review-pr: A skill named review-pr already exists'])
 })
+
+// Cursor isn't an engine: the MCP servers and Skills extensions find its setup (Extension.findSetup), and the dialog
+// lists it under "Cursor" beside the engines'. A project's own .cursor/mcp.json is read only on Import, when ticked.
+it('offers Cursor’s servers and skills, and a picked project’s Cursor servers only when ticked', async () => {
+  const home = temp('kothar-import-home-')
+  const cursor = join(home, '.cursor')
+  put(
+    join(cursor, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        linear: { url: 'https://mcp.linear.example/sse' },
+        github: { command: 'npx', args: ['-y', 'gh-mcp'], env: { GITHUB_TOKEN: '${GITHUB_TOKEN}' } },
+        off: { command: 'npx', args: ['-y', 'off'], disabled: true },
+      },
+    }),
+  )
+  put(join(cursor, 'skills', 'release', 'SKILL.md'), '---\nname: release\ndescription: Cut a release\n---\nSteps.\n')
+  const project = join(home, 'code', 'shop')
+  put(join(project, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'npx', args: ['-y', 'db-mcp'] } } }))
+  const before = snapshot(cursor)
+  const t = await start(home)
+
+  t.handle({ type: 'projects.suggest' })
+  await until(() => t.messages.some((m) => m.type === 'projects.suggested'))
+  const found = t.messages.find((m) => m.type === 'projects.suggested')!
+  if (found.type !== 'projects.suggested' || !found.setup) throw new Error('no answer')
+  expect(found.setup.servers.map((s) => [s.name, s.app, s.engines, s.attention?.map((a) => a.kind)])).toEqual([
+    ['linear', 'Cursor', ['Cursor'], ['signIn']],
+    ['github', 'Cursor', ['Cursor'], expect.arrayContaining(['token'])],
+  ])
+  expect(found.setup.skills).toEqual([{ path: join(cursor, 'skills'), count: 1, engines: ['Cursor'] }])
+  expect(found.setup.projectServers).toEqual([{ source: 'Cursor', file: join('.cursor', 'mcp.json') }])
+
+  // Not ticked: the project's file isn't read.
+  t.handle({ type: 'setup.import', folders: [project], servers: [found.setup.servers[0]!], skills: [], instructions: [] })
+  await until(() => t.messages.some((m) => m.type === 'setup.imported'))
+  expect(t.mcp.state().store!.servers().map((s) => s.name)).toEqual(['linear'])
+
+  // Ticked: the picked project's servers come too, from Cursor; the skills folder is linked.
+  const other = join(home, 'code', 'cafe')
+  put(join(other, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'npx', args: ['-y', 'db-mcp'] } } }))
+  t.handle({ type: 'setup.import', folders: [other], servers: [], skills: [join(cursor, 'skills')], instructions: [], projectServers: true })
+  await until(() => t.messages.filter((m) => m.type === 'setup.imported').length === 2)
+  const result = t.messages.findLast((m) => m.type === 'setup.imported')!
+  expect(result.type === 'setup.imported' && result.done).toEqual(['Made 1 space', 'Added db', 'Linked skills from ~/.cursor/skills'])
+  expect(t.mcp.state().store!.servers().map((s) => [s.name, s.publisher])).toEqual([
+    ['linear', 'Cursor'],
+    ['db', 'Cursor'],
+  ])
+
+  // Once linked, Cursor's skills folder isn't offered again; Cursor's files are as they were.
+  t.handle({ type: 'projects.suggest' })
+  await until(() => t.messages.filter((m) => m.type === 'projects.suggested').length === 2)
+  const again = t.messages.findLast((m) => m.type === 'projects.suggested')!
+  expect(again.type === 'projects.suggested' && again.setup?.skills).toEqual([])
+  expect(snapshot(cursor)).toEqual(before)
+})
+
+it('offers nothing from Cursor when it isn’t set up', async () => {
+  const home = temp('kothar-import-home-')
+  const t = await start(home)
+  t.handle({ type: 'projects.suggest' })
+  await until(() => t.messages.some((m) => m.type === 'projects.suggested'))
+  const found = t.messages.find((m) => m.type === 'projects.suggested')!
+  expect(found.type === 'projects.suggested' && found.setup).toEqual({ servers: [], skills: [], instructions: [], commands: [] })
+})

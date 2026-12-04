@@ -45,7 +45,8 @@ const sameServer = (server: SetupServer) =>
 
 export type JoinOptions = { machine: Machine; home: string; prompted: string[] }
 
-/** Every engine's setup as one list each, servers marked with what needs the user. */
+/** Every engine's setup as one list each, servers marked with what needs the user. A source is an engine, or an app an
+ * extension found (Extension.findSetup), by its name. */
 export async function joinSetups(adapters: Pick<Adapter, 'id'>[], setups: UserSetup[], options: JoinOptions): Promise<DetectedSetup> {
   const servers = new Map<string, DetectedSetup['servers'][number]>()
   const skills = new Map<string, DetectedSetup['skills'][number]>()

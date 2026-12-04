@@ -734,8 +734,22 @@ export type SetupImportServer = {
 export type SetupImportCommand = { name: string; file: string; description: string; body: string; argumentHint?: string }
 
 // What Import from your setup hands extensions: the servers, skill folders (to link live) and commands (to copy as
-// skills) the user picked.
-export type SetupImport = { mcpServers: SetupImportServer[]; skillFolders: string[]; commands: SetupImportCommand[] }
+// skills) the user picked. projectFolders: the picked project folders whose own servers the user ticked to bring too
+// (SetupFound.projectServers), read now and not before; empty unless they did.
+export type SetupImport = { mcpServers: SetupImportServer[]; skillFolders: string[]; commands: SetupImportCommand[]; projectFolders: string[] }
+
+// What an extension finds of the user's setup in an app that isn't one of Kothar's engines (Extension.findSetup), for
+// Import from your setup to offer beside what the engines found. source: the app's name, shown on each row ("Cursor");
+// mcpServers: its servers; skills: its skill folders and how many skills each holds now; projectServers: the file a
+// project folder may keep its own servers in (".cursor/mcp.json"), which the dialog offers to read from the folders the
+// user imports, on Import. Read only config files under the home folder's own config folders (~/.cursor), never
+// Documents, Desktop or Downloads, which macOS guards with a prompt.
+export type SetupFound = {
+  source: string
+  mcpServers?: SetupImportServer[]
+  skills?: { path: string; count: number }[]
+  projectServers?: string
+}
 
 // What an extension did with an import: what it took, and what it left and why, one short line each.
 export type SetupImportResult = { done: string[]; skipped?: string[] }
@@ -1664,6 +1678,9 @@ export type Extension = {
   // extension takes what's its own (the MCP servers extension the servers, Skills the folders) and says what it did,
   // one short line each, for the import's summary. Only called while the extension is on.
   importSetup?(picked: SetupImport, context: ExtensionContext): SetupImportResult | Promise<SetupImportResult>
+  // Import from your setup, before the user picks: what it finds in an app that isn't an engine (see SetupFound), or
+  // nothing. Read-only and quick; asked each time the dialog opens, only while the extension is on.
+  findSetup?(context: ExtensionContext): SetupFound | undefined | Promise<SetupFound | undefined>
   // Kothar is ready for model calls (engines detected, a work folder chosen), or the extension was turned on after
   // that. For background work, such as summarizing chats.
   onStart?(context: ExtensionContext): void | Promise<void>

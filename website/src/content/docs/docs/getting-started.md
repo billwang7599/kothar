@@ -38,7 +38,7 @@ fills in from the folder; change it if you like. Click **Create**. Agents edit a
 does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
 ([spaces](/docs/spaces/)).
 
-Coming from Claude Code, Codex, Antigravity or pi? If Kothar finds their setup on this Mac, the step says what it
+Coming from Claude Code, Codex, Antigravity, pi or Cursor? If Kothar finds their setup on this Mac, the step says what it
 found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import
 from your setup…** first. The dialog has a ticked group for each kind of thing it found; a group with nothing in it
 doesn't show:
@@ -49,8 +49,10 @@ doesn't show:
   not looked inside, until you import it, so macOS doesn't ask for access just to show the list.
 - **MCP servers**: copied into Kothar and turned on. A server that still needs you says so in amber on its row:
   **Needs GITHUB_TOKEN** (a key it took from your shell, which you set in Settings → MCP servers), **May ask you to
-  sign in**, or **npx isn't installed**. It imports anyway.
-- **Skills**: each skills folder is linked, not copied, so agents on every engine see its skills and edits made there
+  sign in**, or **npx isn't installed**. It imports anyway. Cursor's servers (`~/.cursor/mcp.json`) are here too,
+  labelled **Cursor**. **Also the servers in the projects you import** (unticked) adds each imported project's
+  `.cursor/mcp.json`, read only when you click Import.
+- **Skills**: each skills folder (including Cursor's `~/.cursor/skills`) is linked, not copied, so agents on every engine see its skills and edits made there
   show up on the next message.
 - **Instructions**: your global instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)
   are linked for every space, after Kothar's own global `AGENTS.md`. They're read fresh each message and never
