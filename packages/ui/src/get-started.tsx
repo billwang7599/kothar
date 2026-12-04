@@ -22,10 +22,10 @@ export const getStartedDismissed = () => localStorage.getItem(DISMISSED_KEY) ===
 export const dismissGetStarted = () => localStorage.setItem(DISMISSED_KEY, 'true')
 /** The user picked Just chat in Home: the second step is done without a space of their own. */
 export const homePicked = () => localStorage.getItem(HOME_KEY) === 'true'
-const pickHome = () => localStorage.setItem(HOME_KEY, 'true')
+export const pickHome = () => localStorage.setItem(HOME_KEY, 'true')
 
 /** Home's chat, while there is one: what Just chat in Home opens. */
-const HOME_CHAT = 'main'
+export const HOME_CHAT = 'main'
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a worker. */
 export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
@@ -302,7 +302,7 @@ function Step({ n, title, about, done = false, children }: StepProps) {
   )
 }
 
-type EngineCardProps = {
+export type EngineCardProps = {
   engine: EngineInfo
   state: EngineReadiness
   canSignIn: boolean
@@ -314,7 +314,7 @@ type EngineCardProps = {
 }
 
 /** One engine as a card: its name, where it stands, and the one thing to do next. A ready one has a green edge. */
-function EngineCard({ engine, state, canSignIn, connected, primary, signIn, turnOn }: EngineCardProps) {
+export function EngineCard({ engine, state, canSignIn, connected, primary, signIn, turnOn }: EngineCardProps) {
   const name = engineName(engine)
   // Without an install command (an ACP agent), what detection said, such as "x not found".
   const install = state === 'missing' && !!engine.install

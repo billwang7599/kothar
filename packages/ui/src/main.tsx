@@ -21,6 +21,7 @@ import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
+import { SetupScreen } from './setup-screen.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
@@ -203,7 +204,12 @@ function App() {
   // it does the dialog open, so the user isn't stuck.
   const [defaultRefused, setDefaultRefused] = useState(false)
   const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
-  if (firstRun && state.connected && triedDefaultAfter === undefined) setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
+  // A brand-new install (no work folder yet) gets the setup screen instead of Get started, once the folder is set.
+  const [setupScreen, setSetupScreen] = useState(false)
+  if (firstRun && state.connected && triedDefaultAfter === undefined) {
+    setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
+    setSetupScreen(true)
+  }
   useEffect(() => {
     if (triedDefaultAfter !== undefined) send({ type: 'workFolder.set', path: state.workFolder.defaultPath })
     // Once per window: a refusal opens the dialog instead of trying again.
@@ -343,12 +349,17 @@ function App() {
   const spaceMadeInGetStarted = useRef(false)
   if (!getStartedAsked && state.loaded && state.workFolder.path) {
     setGetStartedAsked(true)
-    if (!getStartedDismissed() && !setUpDone(state.engines, state.accounts, state.chats)) {
+    if (!getStartedDismissed() && !setupScreen && !setUpDone(state.engines, state.accounts, state.chats)) {
       setGetStarted(true)
       setGetStartedSelf(true)
     }
   }
   const openGetStarted = useCallback(() => setGetStarted(true), [])
+  // Gone through to the end, Get started needn't open again; skipped, it opens by itself next launch instead.
+  const closeSetupScreen = useCallback((done: boolean) => {
+    setSetupScreen(false)
+    if (done) dismissGetStarted()
+  }, [])
   const selectedIdRef = useRef(state.selectedId)
   // A layout effect, so it's current before Get started's own effect closes it in the same update.
   useLayoutEffect(() => {
@@ -702,6 +713,21 @@ function App() {
             newSpace={newSpace}
             openChat={select}
             importProjects={importProjects}
+          />
+          <SetupScreen
+            // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
+            open={setupScreen && !firstRun && !settingsOpen}
+            close={closeSetupScreen}
+            engines={state.engines}
+            accounts={state.accounts}
+            chats={state.chats}
+            extensions={state.extensions}
+            connected={connected}
+            send={send}
+            openSettings={openSettingsLink}
+            newSpace={newSpace}
+            importProjects={importProjects}
+            openChat={select}
           />
           <MarketplaceDialog
             open={marketplace}
