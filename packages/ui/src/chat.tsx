@@ -1,7 +1,7 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the Context panel beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
@@ -47,7 +47,7 @@ import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts
 import { Composer, lostText } from './chat/composer.tsx'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
-import { ItemView, MESSAGE_KINDS, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
+import { ItemView, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
 import { QuoteSelection } from './chat/quote.tsx'
 import { editorLabel, FileLinks } from './file-links.tsx'
@@ -73,20 +73,24 @@ function useFailedTurn(
     const logged = (chat.entries ?? []).filter((e) => e.type !== 'thinking.shown')
     return failedTurn(logged, chat.from ?? 0)
   }, [chat.entries, chat.from])
-  if (!turn) return undefined
-  const { end, resetsAt } = turn
+  const end = turn?.end
   const several = accounts?.engine === chat.engine && accounts.accounts.length > 1
   const limited = chat.items.some((i) => i.kind === 'error' && i.entry === end && errorReason(i.text, i.errorKind) === 'rate_limit')
-  const retry = () => {
-    setSentFor(end)
-    send({ type: 'chat.retry', chatId: chat.id, entry: end })
-  }
-  return {
-    entry: end,
-    ...(resetsAt && { resetsAt }),
-    ...(canRetry && sentFor !== end && { retry }),
-    ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
-  }
+  // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
+  return useMemo(() => {
+    if (!turn) return undefined
+    const { end, resetsAt } = turn
+    const retry = () => {
+      setSentFor(end)
+      send({ type: 'chat.retry', chatId: chat.id, entry: end })
+    }
+    return {
+      entry: end,
+      ...(resetsAt && { resetsAt }),
+      ...(canRetry && sentFor !== end && { retry }),
+      ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
+    }
+  }, [turn, canRetry, sentFor, several, limited, chat.id, chat.engine, send, openSettings])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -112,6 +116,55 @@ function topIn(list: HTMLElement, el: HTMLElement) {
 export const FOLLOW_PX = 16
 // Scrolled this close to the top, the view asks for the page of history before what it has.
 export const OLDER_PX = 600
+
+type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
+  row: ReturnType<typeof foldSteps>[number]
+  // How many older items loaded pages put in front of the first one loaded.
+  shift: number
+  // A message's place in the feed (aria-posinset), and the feed's size.
+  position?: number
+  setSize: number
+  enter: false | (typeof MOTION)['rise']['initial']
+}
+
+/**
+ * One row of the transcript with its entering motion. Memoized with sameRow, wrapper and all: the chat renders on every
+ * streamed chunk, and a row whose props are the same (a chat that only streamed more of its draft counts as the same)
+ * does no work at all, not even its motion wrapper's.
+ */
+const TranscriptRow = memo(function TranscriptRow({ row, shift, position, setSize, enter, ...itemProps }: TranscriptRowProps) {
+  const kind = 'item' in row ? row.item.kind : 'steps'
+  const at = row.at - shift
+  const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
+  const message = 'item' in row && position !== undefined ? { label: articleLabel(row.item), at: position } : undefined
+  return (
+    <m.div
+      data-item-kind={kind}
+      data-entry={'item' in row ? entryOf(row.item)[0] : undefined}
+      data-entry-first={logged[0]}
+      data-entry-last={logged.at(-1)}
+      {...(message && {
+        role: 'article',
+        tabIndex: -1,
+        'aria-label': message.label,
+        'aria-posinset': message.at,
+        'aria-setsize': setSize,
+        [FEED_ARTICLE]: '',
+      })}
+      className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
+      initial={kind !== 'text' && at >= 0 && enter}
+      animate={MOTION.rise.animate}
+    >
+      {'steps' in row ? (
+        <TurnSteps steps={row.steps} {...itemProps} />
+      ) : (
+        <InSteps.Provider value={!!row.step}>
+          <ItemView item={row.item} at={row.at} {...itemProps} />
+        </InSteps.Provider>
+      )}
+    </m.div>
+  )
+}, sameRow)
 
 type ChatProps = {
   chat: ChatView
@@ -507,11 +560,13 @@ export function Chat(props: ChatProps) {
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
   const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
-  const rows = foldSteps(chat.items, stepsShown, busy)
-  const messages = rows.flatMap((row) => ('item' in row && MESSAGE_KINDS.includes(row.item.kind) ? [row.item] : []))
+  // The same rows (and step lists) while the items are the same, so a streamed chunk redraws none of them.
+  const rows = useMemo(() => foldSteps(chat.items, stepsShown, busy), [chat.items, stepsShown, busy])
+  const messages = useMemo(() => rows.flatMap((row) => ('item' in row && MESSAGE_KINDS.includes(row.item.kind) ? [row.item] : [])), [rows])
   // Only the loaded part's count is known while older messages wait to load.
   const setSize = from > 0 ? -1 : messages.length
-  const articleOf = (item: Item) => ({ label: articleLabel(item), at: messages.indexOf(item) + 1 })
+  // Each message's place in the feed, counted once per change of the rows.
+  const positions = useMemo(() => new Map(messages.map((item, i) => [item, i + 1])), [messages])
   const dockPanel = useOpenDock(props.extensionUi?.chatId === chat.id ? props.extensionUi.panels : NO_PANELS, chat.id)
   // One right-hand column at a time: with the right sidebar docked in front, the dock waits out of sight.
   const dockHidden = useDock(chat.id).panel && !props.contextOverlay
@@ -519,6 +574,34 @@ export function Chat(props: ChatProps) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
   const failed = useFailedTurn(chat, accounts, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
+  // The transcript's rows are memoized (transcript-items.tsx, sameRow), so what they're given stays the same object
+  // until it changes: chat names and which chats exist (not every streamed chunk), and a panel opener that's always
+  // this render's.
+  const { select } = props
+  const chatList = JSON.stringify(props.chats.map((c) => [c.id, c.name]))
+  const names = useMemo(() => new Map<string, string>(JSON.parse(chatList)), [chatList])
+  const chatName = useCallback((chatId: string) => names.get(chatId) ?? chatId, [names])
+  const openChat = useCallback((chatId: string) => (select && names.has(chatId) ? () => select(chatId) : undefined), [names, select])
+  const openPanelNow = (extension: string, panel: string, action?: ExtensionAction) => {
+    // The action first, so the panel draws what the note is about as it opens.
+    if (action && connected) send({ type: 'extension.panel.action', chatId: chat.id, extension, panel, action })
+    const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
+    if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
+    if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
+    // A Context section shows with the Context tab.
+    const tab = placement === 'context' ? 'context' : extensionTabId(extension, panel)
+    // The tab shows in whichever sidebar the user keeps it, which opens.
+    if (choosePanelTab(tab) === 'left') {
+      if (!props.sidebarOpen) props.toggleSidebar()
+    } else if (!props.contextOpen) props.toggleContext()
+  }
+  const panelOpener = useRef(openPanelNow)
+  // oxlint-disable-next-line react/refs -- the latest value, for clicks after this render
+  panelOpener.current = openPanelNow
+  const openPanel = useCallback(
+    (extension: string, panel: string, action?: ExtensionAction) => panelOpener.current(extension, panel, action),
+    [],
+  )
   const itemProps = {
     chat,
     ...(failed && { failed }),
@@ -531,24 +614,9 @@ export function Chat(props: ChatProps) {
     detailViews: props.detailViews,
     noteViews: props.extensionUi?.chatId === chat.id ? props.extensionUi.noteViews : undefined,
     ...(viewOnly && space !== chat && { space, select: props.select }),
-    chatName: (chatId: string) => props.chats.find((c) => c.id === chatId)?.name ?? chatId,
-    openChat: (chatId: string) => {
-      const select = props.select
-      return select && props.chats.some((c) => c.id === chatId) ? () => select(chatId) : undefined
-    },
-    openPanel: (extension: string, panel: string, action?: ExtensionAction) => {
-      // The action first, so the panel draws what the note is about as it opens.
-      if (action && connected) send({ type: 'extension.panel.action', chatId: chat.id, extension, panel, action })
-      const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
-      if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
-      if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
-      // A Context section shows with the Context tab.
-      const tab = placement === 'context' ? 'context' : extensionTabId(extension, panel)
-      // The tab shows in whichever sidebar the user keeps it, which opens.
-      if (choosePanelTab(tab) === 'left') {
-        if (!props.sidebarOpen) props.toggleSidebar()
-      } else if (!props.contextOpen) props.toggleContext()
-    },
+    chatName,
+    openChat,
+    openPanel,
   }
 
   // The waiting card sits above the message box, so Shift+Tab out of the box goes to it first.
@@ -652,38 +720,19 @@ export function Chat(props: ChatProps) {
                   </div>
                 )}
                 {rows.map((row) => {
-                  const kind = 'item' in row ? row.item.kind : 'steps'
-                  const message = 'item' in row && MESSAGE_KINDS.includes(kind as Item['kind']) ? articleOf(row.item) : undefined
                   // Keyed from the first item loaded, so a page added in front leaves the rows already shown alone.
                   const at = row.at - shift
-                  const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
+                  const position = 'item' in row ? positions.get(row.item) : undefined
                   return (
-                    <m.div
-                      key={kind === 'steps' ? `steps-${at}` : at}
-                      data-item-kind={kind}
-                      data-entry={'item' in row ? entryOf(row.item)[0] : undefined}
-                      data-entry-first={logged[0]}
-                      data-entry-last={logged.at(-1)}
-                      {...(message && {
-                        role: 'article',
-                        tabIndex: -1,
-                        'aria-label': message.label,
-                        'aria-posinset': message.at,
-                        'aria-setsize': setSize,
-                        [FEED_ARTICLE]: '',
-                      })}
-                      className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
-                      initial={kind !== 'text' && at >= 0 && enter}
-                      animate={MOTION.rise.animate}
-                    >
-                      {'steps' in row ? (
-                        <TurnSteps steps={row.steps} {...itemProps} />
-                      ) : (
-                        <InSteps.Provider value={!!row.step}>
-                          <ItemView item={row.item} at={row.at} {...itemProps} />
-                        </InSteps.Provider>
-                      )}
-                    </m.div>
+                    <TranscriptRow
+                      key={'steps' in row ? `steps-${at}` : at}
+                      row={row}
+                      shift={shift}
+                      {...(position !== undefined && { position })}
+                      setSize={setSize}
+                      enter={enter}
+                      {...itemProps}
+                    />
                   )
                 })}
                 {chat.draft && (
