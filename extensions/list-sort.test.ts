@@ -3,12 +3,13 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { sortRows } from './notes/list-sort.ts'
 
-// Research, Notes and Artifacts each carry list-sort.ts (extensions don't import from one another), so their sort
-// controls act alike; the copies must stay the same.
+// Research, Notes and Artifacts each carry list-sort.ts (extensions don't import from one another), and so does Memory
+// for Learned, so their sort controls act alike; the copies must stay the same.
 it('keeps one list-sort.ts in every library extension', () => {
   const read = (id: string) => readFileSync(join(import.meta.dirname, id, 'list-sort.ts'), 'utf8')
   expect(read('notes')).toBe(read('deep-research'))
   expect(read('artifacts')).toBe(read('deep-research'))
+  expect(read('memory')).toBe(read('deep-research'))
 })
 
 it('sorts names as people read them, keeps ties in order, puts rows with nothing last and the lead on top', () => {
