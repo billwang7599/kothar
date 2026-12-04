@@ -1,8 +1,10 @@
 // A chat's MCP servers tab, drawn from what the extension knows about each server: one row per server, its name on one
 // line with a short status under it and an on/off switch at its end. Only the switch toggles; clicking the row unfolds
-// its tools in place. Pure, so the tests draw it from plain values.
+// its tools in place. With many servers a search box filters them. Pure, so the tests draw it from plain values.
 import type { ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 
+// From this many servers the tab shows a search box above them.
+export const SEARCH_FROM = 7
 // How tall an unfolded server's tool list grows before it scrolls inside (px): about eight names.
 const TOOLS_HEIGHT = 176
 
@@ -20,7 +22,7 @@ export type TabServer = {
   pending?: boolean
 }
 
-export type TabState = { open: ReadonlySet<string>; settings: string }
+export type TabState = { open: ReadonlySet<string>; query: string; settings: string }
 
 const count = (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`
 const REACH = { every: 'every space', space: 'this space only', inherited: 'on in this space' } as const
@@ -34,9 +36,27 @@ export function subtitleOf(server: TabServer): string {
   return `${tools} · ${REACH[server.reach]}`
 }
 
-const rowOf = (server: TabServer, open: boolean, settings: string): ExtensionListItem => ({
+// Where the query sits in a name, ignoring case: the ranges to highlight, or undefined when it isn't there.
+export function matchOf(name: string, query: string): [number, number][] | undefined {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  const at = name.toLowerCase().indexOf(q)
+  return at < 0 ? undefined : [[at, at + q.length]]
+}
+
+// The servers the search keeps, in their own order, each with what matched.
+export function filtered<T extends { name: string }>(servers: T[], query: string) {
+  const searching = servers.length >= SEARCH_FROM
+  return servers.flatMap((server) => {
+    const marks = searching ? matchOf(server.name, query) : []
+    return marks ? [{ server, marks }] : []
+  })
+}
+
+const rowOf = (server: TabServer, marks: [number, number][], open: boolean, settings: string): ExtensionListItem => ({
   key: server.id,
   label: server.name,
+  ...(marks.length && { marks }),
   dot: !server.on ? 'faint' : server.problem?.startsWith('Needs') ? 'warning' : server.problem ? 'error' : 'success',
   excerpt: { text: subtitleOf(server) },
   action: { name: 'open', value: server.id },
@@ -67,22 +87,28 @@ const toolsOf = (server: TabServer, settings: string): ExtensionView => ({
 export function renderTab(servers: TabServer[], state: TabState): ExtensionView {
   const add: ExtensionView = { type: 'link', text: 'Add servers in Settings', url: state.settings }
   if (!servers.length) return { type: 'stack', children: [{ type: 'empty', text: 'No MCP servers yet' }, add] }
+  const searching = servers.length >= SEARCH_FROM
+  const shown = filtered(servers, state.query)
   const children: ExtensionView[] = []
+  if (searching) {
+    children.push({ type: 'search', key: 'mcp-servers', value: state.query, placeholder: 'Search servers', label: 'Search servers', action: 'search', submit: 'top' })
+  }
   // One list, broken after each unfolded server for its tools, so the rows keep their order and nothing jumps.
   let rows: ExtensionListItem[] = []
   const flush = () => {
     if (rows.length) children.push({ type: 'list', label: 'MCP servers', items: rows })
     rows = []
   }
-  for (const server of servers) {
+  for (const { server, marks } of shown) {
     const open = state.open.has(server.id)
-    rows.push(rowOf(server, open, state.settings))
+    rows.push(rowOf(server, marks, open, state.settings))
     if (open) {
       flush()
       children.push(toolsOf(server, state.settings))
     }
   }
   flush()
+  if (!shown.length) children.push({ type: 'text', small: true, tone: 'faint', text: 'No servers match' })
   children.push(add)
   return { type: 'stack', children }
 }
