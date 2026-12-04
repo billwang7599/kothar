@@ -91,7 +91,8 @@ export type PrStatus = {
 // One git folder of a space: its checkout in the work folder, or the folder itself before the first message.
 // label: the card's title, when the folder's name isn't enough (a worker's own checkout). about: what the title leaves
 // out, for its hint (a subagent's whole name, its folder and where its work stands).
-type Target = { folder: string; path: string; checkout?: Checkout; label?: string; about?: string }
+// stands: a subagent's, where its work is: still going, waiting for the user's review, or kept for later.
+type Target = { folder: string; path: string; checkout?: Checkout; label?: string; about?: string; stands?: 'working' | 'review' | 'kept' }
 
 export type RepoState = {
   target: Target
@@ -198,6 +199,7 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
         checkout,
         label: `${subagentTitle(name)}${where}`,
         about: `Subagent ${name}\n${stands}, in a copy of ${basename(checkout.folder)}`,
+        stands: state,
         worker,
       }
     })
@@ -590,9 +592,17 @@ export function prText(pr: PrStatus) {
   return [`Pull request #${pr.number}`, ...(state ? [state] : []), ...checks].join(' · ')
 }
 
-// What needs the user, as marks on a checkout's header: comments not sent yet and problems the checks found.
-function marksOf(comments: number, problems: Pick<Problem, 'severity'>[] = [], checking = false): NonNullable<ExtensionListItem['badges']> {
-  const badges: NonNullable<ExtensionListItem['badges']> = []
+// A subagent's work, as the first mark on its block: whether it waits for the user, in a word or two.
+const STANDS: Record<NonNullable<Target['stands']>, NonNullable<ExtensionListItem['badges']>[number]> = {
+  review: { text: 'waiting for your review', tone: 'accent', hint: 'It’s done. Review its changes, then Merge, Squash, Keep or Discard them under its report in the chat' },
+  working: { text: 'still working', tone: 'muted', hint: 'It’s still running; its changes so far' },
+  kept: { text: 'kept for later', tone: 'faint', hint: 'You kept its branch. Merge, Squash or Discard it under its report in the chat' },
+}
+
+// What needs the user, as marks on a checkout's header: a subagent's work waiting for review, comments not sent yet
+// and problems the checks found.
+function marksOf(comments: number, problems: Pick<Problem, 'severity'>[] = [], checking = false, stands?: Target['stands']): NonNullable<ExtensionListItem['badges']> {
+  const badges: NonNullable<ExtensionListItem['badges']> = stands ? [STANDS[stands]] : []
   if (comments) badges.push({ text: plural(comments, 'comment'), tone: 'accent', hint: 'Not sent yet' })
   if (problems.length) badges.push({ text: countText(problems), tone: toneOf(problems), hint: 'Problems the checks found in this repo' })
   if (checking) badges.push({ text: 'checking', tone: 'muted', hint: 'Its checks are running' })
@@ -658,7 +668,7 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   } else children.push(noChanges(state))
   children.push(...elsewhereView(target.path, elsewhere, checks.stale))
   const all = checks.progress ? [] : (checks.results?.problems ?? [])
-  return { type: 'section', title, hint, badges: marksOf(comments.length, all), children }
+  return { type: 'section', title, hint, badges: marksOf(comments.length, all, false, target.stands), children }
 }
 
 // The tab's block for a checkout: its name, one status line (the git details on hover) and its pull request, its first
@@ -672,7 +682,7 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
   const comments = (options.comments ?? []).filter((c) => c.path === target.path)
   const checks = options.checks ?? {}
   const problems = checks.progress ? [] : (checks.results?.problems ?? [])
-  const badges = marksOf(comments.length, problems, !!checks.progress)
+  const badges = marksOf(comments.length, problems, !!checks.progress, target.stands)
   const { files } = totalsOf(state)
   // The first few files, as one list; their rows open the diff in the pop-out. The rest are counted.
   const rows = filesOf(state)
@@ -694,7 +704,7 @@ export function checkoutSection(state: RepoState, options: { comments?: ReviewCo
     variant: options.sending ? 'normal' : 'primary',
     action: { name: 'popout', value: { path: target.path } },
     popup: REVIEW,
-    hint: 'Open its files, their diffs and your comments',
+    hint: target.stands === 'review' ? 'Open its files and diffs to review; Merge, Squash, Keep or Discard are under its report in the chat' : 'Open its files, their diffs and your comments',
   }
   return {
     type: 'section',

@@ -64,7 +64,9 @@ card. A subagent that changed nothing leaves no branch behind.
 
 The **Changes** tab (from the Git extension) shows the space's checkout and then each subagent's, as separate blocks.
 A subagent's block is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its first few
-words; hover the title for its whole name and where its work stands. Under the title, one line says what changed and where it stands, only when that matters:
+words. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**, **Keep** or
+**Discard** under its report; **still working** and **kept for later** say the rest. Hover the title for its whole
+name. Under the title, one line says what changed and where it stands, only when that matters:
 "5 files changed · +63 −15 · not pushed". Hover that line for the git details, such as the branch, what the changes are
 counted against, and commits not pushed or not pulled yet. A pull request shows under it as a link: "Pull request #763 ·
 open · checks passing". Then come its first five files, as one list by path with the lines added and removed, and

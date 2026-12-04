@@ -67,8 +67,8 @@ const button = (label: string) => [...container.querySelectorAll('button')].find
 test("shows a subagent's changes under its report and sends Merge, Squash and Keep for its space", () => {
   const sent: ClientMessage[] = []
   render(chatOf({ w1: branch() }), (m) => sent.push(m))
-  expect(bar()!.getAttribute('aria-label')).toBe('Changes of subagent Fix the bug')
-  expect(bar()!.textContent).toContain('3 files changed +12 −4 · 2 commits · 1 uncommitted')
+  expect(bar()!.getAttribute('aria-label')).toBe('Fix the bug’s changes, waiting for your review')
+  expect(bar()!.textContent).toContain('Waiting for your review: 3 files changed +12 −4 · 2 commits · 1 not committed')
   act(() => button('Squash')!.click())
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'squash' }])
   // Busy until the core answers: no second click.
@@ -80,10 +80,10 @@ test('asks before Discard, saying what goes, and a kept branch offers no Keep', 
   const sent: ClientMessage[] = []
   render(chatOf({ w1: branch({ state: 'kept' }) }), (m) => sent.push(m))
   expect(button('Keep')).toBeUndefined()
-  expect(bar()!.textContent).toContain('kept')
+  expect(bar()!.textContent).toContain('Kept for later: ')
   act(() => button('Discard…')!.click())
   expect(sent).toEqual([])
-  expect(bar()!.textContent).toContain('Discard 3 files, 1 uncommitted?')
+  expect(bar()!.textContent).toContain('Discard 3 files, 1 not committed?')
   act(() => button('Cancel')!.click())
   act(() => button('Discard…')!.click())
   act(() => button('Discard')!.click())

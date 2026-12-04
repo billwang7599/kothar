@@ -453,8 +453,13 @@ describe("subagents' own checkouts", () => {
         checkout: { folder: '/repo', path: mine, branch: 'kothar-worker/app/w1-a', from: 'kothar/app' },
         label: 'A',
         about: 'Subagent A\nStill working, in a copy of repo',
+        stands: 'working',
       },
     ])
+    // A subagent's block says first whether it waits for you.
+    const review = checkoutSection({ target: targetsOf(host, 's1')[2]!, branch: 'b', committed: [{ path: 'x.ts', added: 1, removed: 0 }], uncommitted: [] })
+    expect(review.badges?.[0]).toMatchObject({ text: 'waiting for your review', tone: 'accent' })
+    expect(viewsIn(review)).toContainEqual(expect.objectContaining({ type: 'button', label: 'Review changes →', hint: expect.stringContaining('Merge, Squash, Keep or Discard') }))
   })
 
   it('names a subagent by the name its task gave it, else its first words, so a narrow title never cuts it', () => {
