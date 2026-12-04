@@ -2,14 +2,15 @@
 // PRs") isn't lost when the summary tree compresses the message it came in. Two ways in: the agent notes one with its
 // learn tool, and a background pass after each turn reads the user's new messages with the summary model. The list is
 // the chat's learned-items.md, plain Markdown; the user forgets, edits or moves lines into an AGENTS.md (their own)
-// from the Memory tab. Messages the user pins are the Pinned extension's, in pinned.md.
+// from the Memory tab. (The user's own marks on messages are Bookmarks, which no session gets.)
 import type { ChatEntry, CompletionRequest, ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
 import { openJobQueue, type JobOutcome, type Timers } from './queue.ts'
 
 export const LEARNED_FILE = 'learned-items.md'
 // The cursor (the first message not read yet), the lines the user deleted, and the chat's own switch.
 export const LEARNED_STATE_FILE = 'learned-items.json'
-// Where Learned was before: shared with the user's pins in pinned.md / pinned.json (the Pinned extension's now), and
+// Where Learned was before: shared with the user's pins in pinned.md / pinned.json (later the Pinned extension's,
+// whose pins Bookmarks moved in), and
 // before that learned.md / learned.json. Read once and moved into learned-items.md / .json (migrateLearned).
 export const SHARED_PINNED_FILE = 'pinned.md'
 export const SHARED_PINNED_STATE_FILE = 'pinned.json'
@@ -518,7 +519,7 @@ const readJson = (text: string | undefined): LearnedState => {
  * Moves a chat's Learned into learned-items.md and learned-items.json, once, losing nothing: the agent's lines in the
  * pinned.md it shared with the user's pins, and the cursor, deleted lines and switch in pinned.json; and from before
  * that, learned.md and learned.json. The new files are written first; then pinned.md keeps only the user's pins and
- * pinned.json only the switch (both the Pinned extension's), and learned.md and learned.json go. Returns whether
+ * pinned.json only the switch (left for Bookmarks to read the pins from), and learned.md and learned.json go. Returns whether
  * anything moved.
  */
 export function migrateLearned(storage: ExtensionStorage): boolean {
@@ -547,7 +548,7 @@ export function migrateLearned(storage: ExtensionStorage): boolean {
     ...(dismissed.length && { dismissed }),
     ...(typeof on === 'boolean' && { on }),
   })
-  // Only now, with learned-items written: what's left of the shared files is the Pinned extension's.
+  // Only now, with learned-items written: what's left of the shared files is the user's pins, for Bookmarks.
   if (sharedLines.length) {
     const pins = shared.filter(isUserPin)
     if (pins.length) storage.write(SHARED_PINNED_FILE, linesText(pins))

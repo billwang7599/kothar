@@ -25,7 +25,7 @@ async function until(check: () => boolean, timeoutMs = 5000) {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 async function start(extensions: Extension[] = [bookmarks]) {
-  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-bookmarks-')))
+  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-marks-')))
   cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
   const sessions: { options: SessionOptions; end(reply?: string): void }[] = []
   const engine: Adapter = {
@@ -52,6 +52,15 @@ async function start(extensions: Extension[] = [bookmarks]) {
   const send = (chatId: string, text: string) => {
     handle({ type: 'chat.send', chatId, text })
     return sessions.at(-1)!
+  }
+  const tool = async (token: string, name: string, args: object = {}) => {
+    const response = await fetch(`http://127.0.0.1:${kothar.port}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    const { result, error } = await response.json()
+    return { isError: !!error || result?.isError === true, text: String(error?.message ?? result.content[0].text) }
   }
   const space = (name = 'App') => {
     handle({ type: 'chat.create', name })
@@ -80,7 +89,7 @@ async function start(extensions: Extension[] = [bookmarks]) {
     kothar.core.handle({ type: 'context.get', chatId }, (m) => messages.push(m))
     await tick()
   }
-  return { ...kothar, garage, messages, sessions, handle, send, space, dir, file, saved, entryOf, toggle, action, open }
+  return { ...kothar, garage, messages, sessions, handle, send, tool, space, dir, file, saved, entryOf, toggle, action, open }
 }
 
 describe('bookmarking messages', () => {
@@ -179,6 +188,24 @@ describe('never sent to agents', () => {
       mcpServers: undefined,
     })
     expect((panels as Extension['panels'])?.some((p) => p.placement === 'context')).not.toBe(true)
+  })
+
+  it('a subagent gets nothing of its lead’s bookmarks or old pins, and no agent has an unpin tool', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'Never merge anything').end('Understood')
+    await t.toggle(chatId, t.entryOf(chatId, 'user.message', 'Never merge anything'))
+    writeFileSync(join(t.dir(chatId), PINNED_FILE), '- Ship on Fridays only (you pinned 0)\n')
+    const lead = t.send(chatId, 'Plan the release')
+    expect((await t.tool(lead.options.kotharMcp!.token, 'unpin', { message: '0' })).isError).toBe(true)
+    await t.tool(lead.options.kotharMcp!.token, 'spawn_subagent', { task: 'Check the changelog' })
+    const worker = t.sessions.at(-1)!
+    expect(worker).not.toBe(lead)
+    for (const { instructions } of [lead.options, worker.options]) {
+      expect(instructions).not.toContain('Ship on Fridays only')
+      expect(instructions).not.toMatch(/Pinned in|bookmark/i)
+    }
+    worker.end('Checked')
   })
 
   it("a session's instructions are the same with bookmarks as without", async () => {

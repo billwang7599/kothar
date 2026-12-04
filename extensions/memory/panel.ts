@@ -93,7 +93,7 @@ export const STATS_HINT = {
     rolling: 'One summary, rewritten as messages leave',
   } satisfies Record<Mode, string>,
   messages: 'Numbered from #0, oldest on the left',
-  total: 'Before instructions, Pinned, Learned and tools',
+  total: 'Before instructions, Learned and tools',
   waiting: 'Written in the background after each turn',
 }
 

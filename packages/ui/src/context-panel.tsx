@@ -596,7 +596,7 @@ const HEAVY_HINT = 'An MCP server whose tools add a lot to every message. Turn i
  * What else every message starts with, from the core's count (ToolCost), each part summed directly: Kothar's rules
  * (the core's instructions and extensions' that aren't blocks, plus the blank lines joining the parts), the tools
  * (with any MCP server over HEAVY_TOOLS on its own line), About you (the global AGENTS.md, edited in Settings) and
- * blocks an extension counts in its own panel (Learned). Pinned and the user's own items have rows of their own above.
+ * blocks an extension counts in its own panel (Learned). Extensions' Context sections and the user's own items have rows of their own above.
  */
 export function everyMessage(cost: ToolCost, aboutYou: number, shown = 0) {
   const context = cost.sections.find((s) => s.source === 'context')
@@ -1608,8 +1608,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
   // The Context tab's total: what every message of this chat starts with, as Settings → Tools and context counts it.
-  // Asked again when an item, a switch, an extension or a Context section (Pinned) changes: a pin or an unpin redraws
-  // Pinned without touching the items.
+  // Asked again when an item, a switch, an extension or a Context section changes: a section can redraw without touching
+  // the items.
   const sectionsKey = contextSections.map((p) => JSON.stringify(props.panelViews?.[panelKey(chatId, p.extension, p.id)]?.view ?? null)).join('|')
   const countsKey = shown === 'context' ? `${(items ?? []).map((i) => `${i.path}:${i.enabled}:${i.tokens}`).join('|')}#${sectionsKey}` : ''
   const cost = useToolCost(send, connected && shown === 'context' && !!chat, props.extensions ?? [], chatId, countsKey)
@@ -1712,7 +1712,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                       tokens={counted.tokens}
                       tone="muted"
                       className="mr-6"
-                      hint={`What every message here starts with: your instructions, folders and files, Pinned, and what’s listed under Also in every message. ${ESTIMATE_HINT}`}
+                      hint={`What every message here starts with: your instructions, folders and files, and what’s listed under Also in every message. ${ESTIMATE_HINT}`}
                     />
                   )}
                   {more}
@@ -1770,7 +1770,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                 )}
               </PanelSection>
             )}
-            {/* Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned. */}
+            {/* Extensions' Context sections (ExtensionPanel placement 'context'). */}
             {extensionSections}
             {every && <EveryMessage parts={every} />}
           </div>

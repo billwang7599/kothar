@@ -1,5 +1,5 @@
 // Extensions' buttons on a message in the transcript (ExtensionMessageAction), beside Copy: shown on hover or keyboard
-// focus, and kept in view, filled, on a message the extension marks (such as a pinned one).
+// focus, and kept in view, filled, on a message the extension marks (such as a bookmarked one).
 import type { ClientMessage, MessageActionInfo } from '@kothar/core/shared'
 import { COPY_REVEAL, Hint } from '../controls.tsx'
 

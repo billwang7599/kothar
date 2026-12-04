@@ -8,7 +8,7 @@ import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
 import { LEARNED_ABOUT } from './learned-panel.ts'
-import pinnedExtension from '../pinned/index.ts'
+import bookmarksExtension from '../bookmarks/index.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -85,7 +85,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
   }
   const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_PORT: '0', KOTHAR_WORK: join(garage, 'work') }
   const messages: CoreMessage[] = []
-  const kothar = await startCore({ env, adapters: [held], extensions: [memory, pinnedExtension], machine: sandboxingMachine })
+  const kothar = await startCore({ env, adapters: [held], extensions: [memory, bookmarksExtension], machine: sandboxingMachine })
   kothar.core.onMessage((m) => messages.push(m))
   cleanups.push(() => kothar.close(true))
   const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
@@ -548,7 +548,7 @@ describe('moving Learned out of pinned.md', () => {
     ])
     expect(JSON.parse(files[LEARNED_STATE_FILE]!)).toEqual({ cursor: 12, dismissed: ['Use spaces', 'Use tabs'], on: false })
     expect(files['pinned.md']).toBe('- Deploys go through CI (you pinned 2)\n- The key is in 1Password (you pinned 11)\n')
-    // Pinned keeps its switch.
+    // The old switch stays where it was.
     expect(JSON.parse(files['pinned.json']!)).toEqual({ on: false })
     expect(Object.keys(files).sort()).toEqual([LEARNED_FILE, LEARNED_STATE_FILE, 'pinned.json', 'pinned.md'].sort())
     // Run again, nothing moves and nothing doubles.
@@ -722,7 +722,7 @@ describe('Learned (Memory tab)', () => {
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['Always stack PRs'])
   })
 
-  it('Memory has no Context section and no message actions: Pinned is its own extension', async () => {
+  it('Memory has no Context section and no message actions: marking a message is Bookmarks’', async () => {
     const t = await start()
     expect((t.memory.panels ?? []).filter((p) => p.placement === 'context')).toEqual([])
     expect(t.memory.messageActions ?? []).toEqual([])
