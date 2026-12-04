@@ -997,10 +997,10 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return found
   }
 
-  const refreshButton: ExtensionView = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' }
+  const refreshButton: Extract<ExtensionView, { type: 'button' }> = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' }, hint: 'Look at git and the pull requests again' }
 
   // The tab's quiet Run checks (Stop checks while they run), on its title line, as the pop-out's ⋯ has them.
-  const checksButton = (running: boolean): ExtensionView =>
+  const checksButton = (running: boolean): Extract<ExtensionView, { type: 'button' }> =>
     running
       ? { type: 'button', label: 'Stop checks', variant: 'ghost', action: { name: 'stop-checks' }, hint: 'Stop the checks running now. What they found so far is kept.' }
       : {
