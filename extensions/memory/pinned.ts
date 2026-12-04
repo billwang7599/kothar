@@ -104,14 +104,15 @@ export const FOLD_PINNED_INSTRUCTIONS = [
 ].join('\n')
 
 export const PIN_TOOL_INSTRUCTIONS =
-  "Pinned is the list of rules, facts and messages from this chat that every session gets (below the user's " +
-  'instructions): the user pins messages, and you pin rules. Pin on your own, at once and without asking, when the ' +
-  'user states something that passes this rule; when they change or revoke a line, pin the new one with replaces, or ' +
-  'unpin the old. If they ask you to remember or pin something, pin it.\n' +
+  "Pinned in this chat (in your instructions) holds the messages the user pins (you pinned N) and your Learned items " +
+  "(from N), which every session gets below the user's instructions. Note to Learned with pin on your own, at once " +
+  'and without asking, when the user states something that passes this rule; when they change or revoke one, pin the ' +
+  'new one with replaces, or unpin the old. Unpin your own Learned items once they are out of date. If they ask you to ' +
+  'remember something, pin it.\n' +
   PIN_RULE
 
 export const PIN_DESCRIPTION =
-  'Pin a standing rule, preference or correction (or core project context) to Pinned, which every later session of ' +
+  'Note a standing rule, preference or correction (or core project context) in Learned, which every later session of ' +
   'this chat gets. Call it yourself, without asking, as soon as the user states one. Only if a session that ' +
   "doesn't know it would get something wrong; events, plans, dates, task details and secrets stay in memory. " +
   'replaces: an earlier line (its number or words) this one replaces.'

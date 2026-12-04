@@ -65,10 +65,10 @@ Things get pinned three ways:
 - **You pin a message.** Hover a message, yours or the agent's, and click the pin beside **Copy**. Click it again to
   unpin. A long message is cut to about 500 characters in the list; its number opens it whole, and agents can `zoom`
   to it.
-- **The agent pins a rule.** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
+- **The agent notes a rule (Learned).** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
   or core context every session needs (what the project is, your role, the stack), the agent calls its `pin` tool
-  straight away, with nothing to approve. When you change a rule, it replaces the old one, and `unpin` removes one you
-  take back. Ask it to "remember this" and it pins it too.
+  straight away, with nothing to approve. When you change a rule, it replaces the old one, and `unpin` forgets one you
+  take back or one that's out of date. Ask it to "remember this" and it notes it too.
 - **Kothar notices rules (if you turn it on).** A little after each turn, the same cheap model that writes summaries
   reads your new messages, each only once, and updates the agent's rules. That's one small model call per turn on
   your own login, so it's off for new installs; turn it on under **Notice rules in new messages** (below). A newer message wins: "actually, do merge #621" replaces
@@ -91,23 +91,22 @@ is still used, new messages are still checked for rules, and it tries again only
 restart). If the whole list is still too long for a session, the oldest pinned messages are
 sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps them as they were.
 
-**See and change it** in the **Pinned** section of the chat's **Context** tab, right under `AGENTS.md`:
+**See and change it** under **This chat** in the chat's **Context** tab, in two sections:
 
-- The header says how many tokens Pinned adds to every message, as sessions get it: if long pinned messages are
-  sent shorter, it's the shorter size, and hovering it gives the whole one.
-- **Messages** lists the messages you pinned by number, such as `#4812`. Hover a number to see the message's first
-  line and its ≈tokens; click it to open the whole message in the chat. To unpin one, use the pin beside that message.
-- The agent's rules follow as text, each with the `#number` of the message it came from and its ≈tokens. Click a rule, and its
-  controls open right under it:
+- **Pinned** holds only the messages you pinned, one row each by number, such as `#4812`. Hover a number to see the
+  message's first line; click it to open the whole message in the chat. **Unpin** on its row removes it (so does the
+  pin beside that message). Each row shows its ≈tokens, and the header what they add to every message.
+- **Learned** holds what the agent noted itself, as text, each with the `#number` of the message it came from and its
+  ≈tokens. The agent forgets its own items once they're out of date. Click one, and its controls open right under it:
+  - **Forget** removes it. The agent won't note a forgotten item again.
   - **Edit** rewrites it.
-  - **Unpin** removes it. The agent won't pin an unpinned rule again.
-  - **Move to instructions** puts it in the chat's `AGENTS.md` or the global one. It's then yours, and the agent stops
-    managing it.
-- **Turn off** stops Pinned for that chat: it isn't sent and nothing new is pinned.
+  - **Move to…** puts it in **About you** (your rules, which every chat gets) or this space's **Space
+    instructions**. It's then yours, and the agent stops managing it.
+- **Turn off**, on Pinned, stops both for that chat: neither is sent and nothing new is noted.
 
 In **Settings → Extensions → Memory Tree**:
 
-- **Pinned** sets whether new chats have it on.
+- **Pinned** sets whether new chats have Pinned and Learned on.
 - **Notice rules in new messages** turns the background pass on or off. It's off for new installs; installs from
   before it changed keep it as they had it. Off, only you and the agent's `pin` add to Pinned. While it's on, the
   same row shows:

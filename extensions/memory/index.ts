@@ -61,6 +61,8 @@ export type MemoryMode = 'tree' | 'rolling'
 
 // The Pinned section's panel id (Context tab).
 export const PINNED_PANEL_ID = 'pinned'
+// The Learned section's: what the agent noted itself, from the same pinned.md.
+export const LEARNED_PANEL_ID = 'learned'
 
 export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's memory, as it was when it started you, with parent: true."
 
@@ -76,7 +78,7 @@ export const PROMPTS = [
   { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'parent-zoom', label: 'Reading the memory of the chat that started it (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
-  { id: 'learned-pin', label: 'When to pin (Pinned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
+  { id: 'learned-pin', label: 'When to note (Learned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'learned-notice',
     label: 'What counts as a rule',
@@ -393,10 +395,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
   const pinnedSection = createPinnedSection({
     isOn: (context, chat) => pinnedOn(remember(context), context.values, chat),
-    sent(context, chat) {
-      const parts = pinnedParts(remember(context), context.values, chat)
-      return parts ? { text: pinnedBlock(parts), whole: pinnedBlock(parts, Infinity) } : undefined
-    },
     setOn(context, chat, on) {
       const storage = pinnedStorage(remember(context), chat.id)
       writeState(storage, { ...readState(storage), on })
@@ -464,7 +462,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'learned',
         label: 'Pinned',
         description:
-          'Messages you pin, and rules and facts the agent pins, such as "always run the tests", sent to every session ' +
+          'Messages you pin (Pinned), and rules and facts the agent notes itself (Learned), such as "always run the tests", sent to every session ' +
           'right after its AGENTS.md, so they last after old messages are summarized. This is the default for each ' +
           'chat; switch one chat in its Context tab. Subagents take the setting of the chat that started them.',
         type: 'boolean',
@@ -509,7 +507,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           if (!line) throw new Error('Give the rule or fact to pin as text.')
           const dismissed = readState(storage).dismissed ?? []
           if (dismissed.some((d) => normalized(d) === normalized(line.text))) {
-            return 'The user unpinned this from Pinned before, so it was not pinned again.'
+            return 'The user forgot this from Learned before, so it was not noted again.'
           }
           let lines = readLines(storage)
           let replaced = ''
@@ -520,26 +518,28 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
               lines = lines.filter((_, i) => i !== index)
             }
           }
-          if (lines.some((l) => normalized(l.text) === normalized(line.text))) return `Already in Pinned: ${line.text}`
+          if (lines.some((l) => normalized(l.text) === normalized(line.text))) return `Already kept: ${line.text}`
           lines = [...lines, line]
           writeLines(storage, lines)
           afterChange(host, caller.id)
-          return `Pinned${replaced ? `, replacing "${replaced}"` : ''}: ${line.text}. Pinned has ${lines.length}.`
+          return `Learned${replaced ? `, replacing "${replaced}"` : ''}: ${line.text}. Learned has ${agentLines(lines).length}.`
         },
       },
       {
         name: 'unpin',
-        description: 'Unpin something from Pinned, such as a rule the user revoked or a message they asked you to unpin. line: its number in the list or its words.',
+        description:
+          'Forget one of your Learned items once it is out of date or the user revoked it, or unpin a message the user ' +
+          'asked you to unpin from Pinned. line: its number in the list or its words.',
         inputSchema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'] },
         offered: (caller) => !!host && pinnedOn(host, values, caller),
         run(input, { caller, host }) {
           const storage = pinnedStorage(host, caller.id)
           const lines = readLines(storage)
           const index = findLine(lines, input.line)
-          if (index < 0) throw new Error(`No line in Pinned matches "${String(input.line)}"`)
+          if (index < 0) throw new Error(`No Learned item or pinned message matches "${String(input.line)}"`)
           writeLines(storage, lines.filter((_, i) => i !== index))
           afterChange(host, caller.id)
-          return `Unpinned: ${lines[index]!.text}`
+          return `${isUserPin(lines[index]!) ? 'Unpinned' : 'Forgot'}: ${lines[index]!.text}`
         },
       },
       {
@@ -616,7 +616,16 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         id: PINNED_PANEL_ID,
         title: 'Pinned',
         placement: 'context',
-        render: (chat, context) => pinnedSection.render(chat, context),
+        render: (chat, context) => pinnedSection.renderPinned(chat, context),
+        onAction(action, chat, context) {
+          pinnedSection.onAction(action, chat, context)
+        },
+      },
+      {
+        id: LEARNED_PANEL_ID,
+        title: 'Learned',
+        placement: 'context',
+        render: (chat, context) => pinnedSection.renderLearned(chat, context),
         onAction(action, chat, context) {
           pinnedSection.onAction(action, chat, context)
         },

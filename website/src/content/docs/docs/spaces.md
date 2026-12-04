@@ -159,10 +159,10 @@ The tab is one list, grouped by how far each item reaches. Every message gets th
      a switch to leave it out; edit it in the folder. A file that links to, or is a copy of, one above it says **same
      as** and is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
   3. Its **files**. Text files are pasted in full; other files go by path.
-- **This chat**: **Pinned**, the numbers of messages you pin (the pin beside a message's **Copy**), and the standing
-  rules the agent pins from the chat, such as "always run the tests". Every message gets it right after the space's
-  own `AGENTS.md`, so your instructions come first; see [Pinned](/docs/memory/#pinned). To make a pinned rule part of
-  your instructions, click it and use **Move to instructions**.
+- **This chat**: **Pinned**, the messages you pin (the pin beside a message's **Copy**), each by number with
+  **Unpin**, and **Learned**, the standing rules the agent noted itself, such as "always run the tests", each with
+  **Forget**. Every message gets them right after the space's own `AGENTS.md`, so your instructions come first; see
+  [Pinned](/docs/memory/#pinned). To make a Learned rule part of your instructions, click it and use **Move to…**.
 
 Click a group's name to fold it; it stays folded. Each card's header says where its item comes from (**This space**,
 or **This subagent** in a subagent, or **From** the space above it), even while the card is folded. Click anywhere on

@@ -598,7 +598,7 @@ const steps: ExtensionView = {
 `placement: 'context'` puts a panel inside the **Context** tab instead of beside it: a section in its **This
 chat** group, after **You** and **This space**. Use it for something that goes into every session of the chat, the way
 `AGENTS.md` does, so the user sees and changes it where they see the rest of what agents get. The built-in Memory Tree
-draws **Pinned** this way.
+draws **Pinned** and **Learned** this way.
 
 It has no icon, tab, launcher or keys of its own (`icon`, `shortcut` and `launcher` are ignored); it draws whenever
 the Context tab shows, and redraws as a tab does. Return a `section` view, so it gets a heading and can fold. Putting

@@ -14,7 +14,7 @@ it('Research is called Research everywhere a person reads it', () => {
 
 it('Memory Tree is called Memory Tree in its tab and its popup', () => {
   const memory = createMemoryExtension()
-  // Pinned is its own section (in Context); every Memory Tree panel, tab or popup, has the one name.
-  const titles = new Set((memory.panels ?? []).map((p) => p.title).filter((t) => t !== 'Pinned'))
+  // Pinned and Learned are sections of Context; every Memory Tree panel, tab or popup, has the one name.
+  const titles = new Set((memory.panels ?? []).filter((p) => p.placement !== 'context').map((p) => p.title))
   expect([...titles]).toEqual([MEMORY_NAME])
 })
