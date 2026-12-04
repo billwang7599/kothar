@@ -34,15 +34,16 @@ const INDENTS = ['pl-8', 'pl-22', 'pl-36', 'pl-50']
 // A row's ⋯: shown on hover, on keyboard focus and while its menu is open. Its place is always kept (never display:
 // none), so nothing in the row moves when the pointer comes in: the workers chevron beside it stays put under the click.
 const ROW_ACTION =
-  'pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 ' +
+  'transition-opacity duration-120 ease-out motion-reduce:transition-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 ' +
   'group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 ' +
   'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
-// A group row's ⋯ sits over its count instead of beside it, so the count keeps one column on every row: the two
-// crossfade on hover, keyboard focus or an open menu (instant under reduced motion). Tailwind needs the classes in full.
-const SWAP = 'transition-opacity duration-120 ease-out motion-reduce:transition-none'
-const OVER_COUNT = `absolute top-1/2 right-0 -translate-y-1/2 ${SWAP}`
-const COUNT_GIVES_WAY =
-  `${SWAP} group-hover/row:opacity-0 group-focus-within/row:opacity-0 group-has-[[data-state=open]]/row:opacity-0`
+// A group row's right side is three fixed slots, kept on every group row whatever its state (folded or not, hovered,
+// with a dot or none), so each is one column down the list: the count (right-aligned, tabular, so 4 and 12 end at one
+// edge), the status dot (an empty slot when there's none), and the ⋯ (its place kept at rest, as on every row). They
+// share the space rows' grid: a group's count ends where a space's folded-subagent count does, its dot sits where
+// that row's chevron is, and its ⋯ over theirs. The dot slot is centred on the chevron: change both together.
+const GROUP_COUNT_SLOT = 'w-[19px] shrink-0 text-right text-xs text-faint tabular-nums'
+const GROUP_DOT_SLOT = 'flex w-[19px] shrink-0 justify-center'
 // The Spaces label's New group button: the same, shown on hover or focus with its place kept.
 const LABEL_ACTION =
   'pointer-events-none opacity-0 group-hover/label:pointer-events-auto group-hover/label:opacity-100 ' +
@@ -100,17 +101,14 @@ function RowMenu({
   label,
   items,
   onOpenChange,
-  overCount,
 }: {
   label: string
   items: MenuItem[]
   onOpenChange?: (open: boolean) => void
-  // Laid over the row's count column rather than after it (group rows).
-  overCount?: boolean
 }) {
   return (
     <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
-      <div className={`mr-2 shrink-0 ${ROW_ACTION} ${overCount ? OVER_COUNT : ''}`} data-row-action>
+      <div className={`mr-2 shrink-0 ${ROW_ACTION}`} data-row-action>
         <DropdownMenu.Trigger asChild>
           <Button variant="ghost" size="icon" aria-label={`More for ${label}`}>
             ⋯
@@ -822,10 +820,8 @@ type GroupRowProps = {
   peek?: Peek
 }
 
-/** A folded group's count takes its dot's colour, so it reads as part of the dot, not a second total. */
-const NEEDING_TEXT: Record<ChatStatus, string> = { idle: 'text-text', running: 'text-green', waiting: 'text-amber', stopping: 'text-muted' }
 const NEEDING: Record<ChatStatus, string> = { waiting: 'waiting', stopping: 'stopping', running: 'running', idle: 'unread' }
-/** What a folded group's count says: "2 waiting", "3 unread". */
+/** What a folded group's dot says to screen readers, from two up: "2 waiting", "3 unread". */
 export const needingLabel = (count: number, status: ChatStatus) => `${count} ${NEEDING[status]}`
 
 /**
@@ -907,28 +903,28 @@ function GroupRow(props: GroupRowProps) {
               <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
                 {group.name}
               </span>
-              {/* The dot sits just before the count column, so it never moves the count. */}
-              {dot && (
-                <span className="flex shrink-0 items-center gap-3" role="img" aria-label={dotLabel}>
-                  {props.needing > 1 && (
-                    <span className={`text-xs font-medium tabular-nums ${NEEDING_TEXT[status]}`} aria-hidden data-group-needing>
-                      {props.needing}
-                    </span>
-                  )}
-                  <span aria-hidden className={`size-7 shrink-0 rounded-full ${dot}`} data-status={status} data-group-dot />
+              {/* Three fixed slots: count, dot, then the ⋯ after the button. Only a folded group fills the first two. */}
+              <span className="flex shrink-0 items-center" data-slots>
+                <span className={GROUP_COUNT_SLOT} data-count-slot>
+                  {collapsed && <span data-count>{count}</span>}
                 </span>
-              )}
-              {/* The count column: the ⋯'s own place (24 px), kept on every group row, folded or not; the ⋯ fades in over
-                  it. Right-aligned, tabular, so 1 and 12 end at one edge. */}
-              <span className={`w-24 shrink-0 pr-7 text-right text-xs text-faint tabular-nums ${COUNT_GIVES_WAY}`} data-count-slot>
-                {collapsed && <span data-count>{count}</span>}
+                <span className={GROUP_DOT_SLOT} data-dot-slot>
+                  {dot && (
+                    <span
+                      role="img"
+                      aria-label={dotLabel}
+                      className={`size-7 shrink-0 rounded-full ${dot}`}
+                      data-status={status}
+                      data-group-dot
+                    />
+                  )}
+                </span>
               </span>
             </button>
           </Hint>
           <RowMenu
             label={group.name}
             items={menu}
-            overCount
             onOpenChange={(open) => {
               setMenuOpen(open)
               if (open) setPeeking(false)

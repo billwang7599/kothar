@@ -9,9 +9,10 @@ import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { ChatNav } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
 
-// jsdom lays nothing out, so this checks what puts a group row's count at one x on every row: the count column is the
-// last thing laid out in the row, with a fixed width, the dot sits before it, and the ⋯ is laid over it (taken out of
-// the row's flow) rather than beside it. The x itself is measured in a real browser by the screenshot script.
+// jsdom lays nothing out, so this checks what puts each of a group row's three slots (count, dot, ⋯) at one x on
+// every row, at rest and hovered: each has a fixed width, they come in that order last in the row, nothing appears or
+// goes between them, and hovering only changes the ⋯'s opacity. The x positions themselves were measured in a real
+// browser (headless Chromium): count right edge, dot centre and ⋯ centre matched on every row, at rest and hovered.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -78,51 +79,63 @@ const groupRow = (name: string) =>
   container.querySelector(`[role="group"][aria-label="${name}"] button[aria-expanded]`)!.parentElement as HTMLElement
 const classes = (el: Element | null) => [...(el?.classList ?? [])]
 
-/** Everything in the row that takes up width after the count column, in layout order: should be nothing. */
-function laidOutAfter(row: HTMLElement, slot: Element) {
-  const button = row.querySelector('button[aria-expanded]')!
-  const inButton = [...button.children].slice([...button.children].indexOf(slot) + 1)
-  const inRow = [...row.children].filter((el) => !el.contains(button) && !classes(el).includes('absolute'))
-  return [...inButton, ...inRow]
+/** The row's laid-out slots after its name, in order: the count, the dot and the ⋯. */
+function slotsOf(row: HTMLElement) {
+  const slots = row.querySelector('[data-slots]')!
+  return {
+    slots,
+    count: slots.querySelector('[data-count-slot]')!,
+    dot: slots.querySelector('[data-dot-slot]')!,
+    more: row.querySelector('[data-row-action]')!,
+  }
 }
 
-test('every group row keeps its count in one column, with or without a dot, hovered or not', () => {
+test('every group row keeps its count, dot and ⋯ each in one column, with or without a dot, hovered or not', () => {
   for (const id of ['g1', 'g2', 'g3']) act(() => collapseGroup(id, true))
   render()
   const rows = ['learning', 'games', 'random projects'].map(groupRow)
-  // games has a running dot; random projects has "2" unread beside its dot; learning has neither.
+  // games has a running dot; random projects has two unread (said on its dot); learning has neither.
   expect(rows[0]!.querySelector('[data-group-dot]')).toBeNull()
   expect(rows[1]!.querySelector('[data-group-dot]')?.getAttribute('data-status')).toBe('running')
-  expect(rows[2]!.querySelector('[data-group-needing]')?.textContent).toBe('2')
+  expect(rows[2]!.querySelector('[data-group-dot]')?.getAttribute('aria-label')).toBe('2 unread')
 
+  const widths = new Set<string>()
   for (const row of rows) {
-    const slot = row.querySelector('[data-count-slot]')!
-    // The same fixed width on every row, right-aligned in tabular figures.
-    expect(classes(slot)).toEqual(expect.arrayContaining(['w-24', 'shrink-0', 'text-right', 'tabular-nums']))
-    // Nothing after it takes width: the dot comes before it and the ⋯ is laid over it.
-    expect(laidOutAfter(row, slot)).toEqual([])
-    const dot = row.querySelector('[data-group-dot]')
-    if (dot) expect(dot.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const more = row.querySelector('[data-row-action]')!
-    expect(classes(more)).toEqual(expect.arrayContaining(['absolute', 'right-0']))
-    // Hovered or focused, the ⋯ fades in where the count was and the count fades out: neither changes width.
-    expect(classes(more)).toEqual(expect.arrayContaining(['opacity-0', 'group-hover/row:opacity-100', 'group-focus-within/row:opacity-100']))
-    expect(classes(slot)).toEqual(
-      expect.arrayContaining(['group-hover/row:opacity-0', 'group-focus-within/row:opacity-0', 'group-has-[[data-state=open]]/row:opacity-0']),
+    const { slots, count, dot, more } = slotsOf(row)
+    // The slots come last in the button, after the name, in order: nothing else takes width there.
+    const button = row.querySelector('button[aria-expanded]')!
+    expect(button.lastElementChild).toBe(slots)
+    expect([...slots.children]).toEqual([count, dot])
+    // Fixed widths: the count right-aligned in tabular figures, the dot centred in its slot (empty without a dot).
+    expect(classes(count)).toEqual(expect.arrayContaining(['shrink-0', 'text-right', 'tabular-nums']))
+    expect(classes(dot)).toEqual(expect.arrayContaining(['shrink-0', 'justify-center']))
+    widths.add([...classes(count), ...classes(dot)].filter((c) => c.startsWith('w-')).join(' '))
+    // The ⋯ is the row's last thing, in the flow (its place kept at rest), not laid over anything.
+    expect(row.lastElementChild === more || row.lastElementChild?.contains(more)).toBe(true)
+    expect(classes(more)).not.toContain('absolute')
+    // Only one number on the row: the count, never hidden on hover; the dot's number is in its name.
+    expect(row.querySelector('[data-group-needing]')).toBeNull()
+    expect(classes(count).some((c) => c.includes('opacity'))).toBe(false)
+    // Hovered or focused, only the ⋯'s opacity changes, with a short fade, instant under reduced motion.
+    expect(classes(more)).toEqual(
+      expect.arrayContaining(['opacity-0', 'group-hover/row:opacity-100', 'group-focus-within/row:opacity-100', 'shrink-0']),
     )
-    // A short crossfade, instant under reduced motion.
-    for (const el of [more, slot]) expect(classes(el)).toEqual(expect.arrayContaining(['transition-opacity', 'duration-120', 'motion-reduce:transition-none']))
+    expect(classes(more)).toEqual(expect.arrayContaining(['transition-opacity', 'duration-120', 'motion-reduce:transition-none']))
     // Still a Tab stop with its name.
     expect(more.querySelector('button')?.getAttribute('aria-label')).toMatch(/^More for /)
   }
+  // The same widths on every row, so each slot starts at the same x.
+  expect(widths.size).toBe(1)
   expect(rows.map((r) => r.querySelector('[data-count]')?.textContent)).toEqual(['1', '2', '3'])
 })
 
-test('an unfolded group keeps the count column empty, so its ⋯ sits where folded rows show their count', () => {
+test('an unfolded group keeps its slots, empty, so its ⋯ sits where folded rows have theirs', () => {
   act(() => collapseGroup('g1', true))
   render()
   const open = groupRow('games')
   expect(open.querySelector('[data-count]')).toBeNull()
+  expect(open.querySelector('[data-group-dot]')).toBeNull()
   expect(open.querySelector('[data-count-slot]')).not.toBeNull()
+  expect(open.querySelector('[data-dot-slot]')).not.toBeNull()
   expect(groupRow('learning').querySelector('[data-count]')?.textContent).toBe('1')
 })
