@@ -62,22 +62,28 @@ review, right under it:
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A subagent that changed nothing leaves no branch behind.
 
-The **Changes** tab (from the Git extension) lists each subagent's checkout beside the space's, one row each: its folder,
-its branch and pull request, and how much changed ("3 files: 2 uncommitted, 1 committed since main", with the lines
-added and removed). A clean checkout says **No changes**. A folder that is no longer a git repo, such as a subagent's
-checkout whose worktree was pruned, isn't listed. The round arrow at the top looks at git and the pull requests again.
+The **Changes** tab (from the Git extension) shows the space's checkout and then each subagent's, as separate blocks.
+A subagent's block is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its first few
+words; hover the title for its whole name and where its work stands. Under the title, one line says what changed and where it stands, only when that matters:
+"5 files changed · +63 −15 · not pushed". Hover that line for the git details, such as the branch, what the changes are
+counted against, and commits not pushed or not pulled yet. A pull request shows under it as a link: "Pull request #763 ·
+open · checks passing". Comments you haven't sent and problems the checks found are counted beside the title. A clean
+checkout says **No changes**. A folder that is no longer a git repo, such as a subagent's checkout whose worktree was
+pruned, isn't listed. The round arrow at the top looks at git and the pull requests again.
 
-Click a checkout's row to open its changes in a large view, with its files on the left and a file's diff beside them:
+Click **Review changes →** on a block to open its changes in a large view, with its files on the left and a file's diff
+beside them:
 
 - Long runs of unchanged lines fold to one row, such as **⋯ 42 unchanged lines**. Click it to open it.
 - Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start
   folded, with their counts. **Show diff** opens one.
 - **Hide whitespace-only changes**, in **⋯** above the list, leaves out lines whose only change is spaces or tabs. The
   space remembers it.
-- **Mark as viewed** ticks a file off (or press V in its diff); the checkout's heading, and its row in the tab, count
-  them ("3 of 7 viewed"). A tick clears if the file changes again, or once the file is no longer in the list.
-- Each file's row in the list has its own **Mark viewed** button, so you can tick files off without opening them; a
-  ticked row says **✓ Viewed**, and clicking it again takes the tick off.
+- **Mark read** ticks a file off (or press V in its diff). Once you've read some, the checkout's status line, in the
+  tab and in the large view, counts them ("3 of 7 read"). A tick clears if the file changes again, or once the file is
+  no longer in the list.
+- Each file's row in the list has its own **Mark read** button, so you can tick files off without opening them; a
+  ticked row says **✓ Read**, and clicking it again takes the tick off.
 - **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
   open the file at that line.
 - **Deleting a comment** you haven't sent shows **Undo** for a few seconds.
@@ -96,7 +102,7 @@ find on the diff:
   under **Details**, while the others' results still show.
 - A problem on a line of the diff shows under that line, with the tool and its rule. One inside a folded run is counted
   on the fold's row, and one elsewhere in a changed file is listed under its diff. File rows count them ("2 errors,
-  1 warning"), and so do the repo's heading and its row in the tab. Press N in a diff to go to the next problem, or Shift+N to the previous
+  1 warning"), and so do the repo's heading and its block in the tab. Press N in a diff to go to the next problem, or Shift+N to the previous
   one, across files.
 - Problems in files the change didn't touch are listed after the files, under **In files this change didn't touch**.
   Kothar doesn't run the checks on the base too, so it can't tell whether the change caused them. Click one to open it

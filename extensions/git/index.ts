@@ -10,7 +10,6 @@ import type {
   ExtensionHost,
   ExtensionListItem,
   ExtensionStorage,
-  ExtensionTone,
   ExtensionValues,
   ExtensionView,
 } from '@kothar/extension-api'
@@ -43,11 +42,11 @@ import {
   type ReviewTarget,
 } from './review.ts'
 
-// The Changes tab lists each git folder of a space as its agents left it, one row each, and a note follows a turn that
-// changed files. Agents already use git and gh through their shell, so this adds no tools and no buttons that change
+// The Changes tab lists each git folder of a space as its agents left it, one block each, and a note follows a turn that
+// changed files. Each is a block of its own: a plain status line, its git details on hover. Agents already use git and gh through their shell, so this adds no tools and no buttons that change
 // the repo. Its one change there is its cleanup: a checkout whose branch is merged goes (cleanup.ts). Every git and
-// gh call goes through the Machine (host.run). A checkout's row opens it in a large view (REVIEW): its files, their
-// diffs, Viewed ticks and checks, and comments on lines of a diff, which go to the space's agent in one message
+// gh call goes through the Machine (host.run). A checkout's Review changes opens it in a large view (REVIEW): its files, their
+// diffs, Read ticks and checks, and comments on lines of a diff, which go to the space's agent in one message
 // (review.ts).
 
 export const PANEL = 'changes'
@@ -90,8 +89,9 @@ export type PrStatus = {
 }
 
 // One git folder of a space: its checkout in the work folder, or the folder itself before the first message.
-// label: the card's title, when the folder's name isn't enough (a worker's own checkout).
-type Target = { folder: string; path: string; checkout?: Checkout; label?: string }
+// label: the card's title, when the folder's name isn't enough (a worker's own checkout). about: what the title leaves
+// out, for its hint (a subagent's whole name, its folder and where its work stands).
+type Target = { folder: string; path: string; checkout?: Checkout; label?: string; about?: string }
 
 export type RepoState = {
   target: Target
@@ -185,15 +185,22 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
     .map((checkout) => ({ folder: checkout.folder, path: checkout.path, checkout }))
   // Workers' own checkouts: a worker sees only its own; the space sees its own, then each worker's that's still there,
   // counted against the space's branch it merges into.
-  const workers = (space.workerCheckouts ?? [])
+  const all = space.workerCheckouts ?? []
+  const workers = all
     .filter((c) => isRepo(c.path))
-    .map(({ worker, name, state, ...checkout }) => ({
-      folder: checkout.folder,
-      path: checkout.path,
-      checkout,
-      label: `${basename(checkout.folder)} · subagent ${name}${state === 'working' ? '' : state === 'kept' ? ' (kept)' : ' (to review)'}`,
-      worker,
-    }))
+    .map(({ worker, name, state, ...checkout }) => {
+      // A subagent's name is often its whole task: the title says who in a word or two, the hint the rest.
+      const where = all.filter((c) => c.worker === worker).length > 1 ? ` in ${basename(checkout.folder)}` : ''
+      const stands = state === 'working' ? 'Still working' : state === 'kept' ? 'Kept for later' : 'Waiting for your review'
+      return {
+        folder: checkout.folder,
+        path: checkout.path,
+        checkout,
+        label: `${subagentTitle(name)}${where}`,
+        about: `Subagent ${name}\n${stands}, in a copy of ${basename(checkout.folder)}`,
+        worker,
+      }
+    })
   const own = workers.filter((w) => w.worker === chatId)
   if (own.length) return own.map(({ worker: _, ...target }) => target)
   // A folder of the user's that went missing still shows, to say so.
@@ -201,6 +208,29 @@ export function targetsOf(host: ExtensionHost, chatId: string): Target[] {
     .filter((f) => f.git && (!existsSync(f.path) || isRepo(f.path)) && !checkouts.some((c) => c.folder === f.path))
     .map((f) => ({ folder: f.path, path: f.path }))
   return [...checkouts, ...waiting, ...workers.map(({ worker: _, ...target }) => target)]
+}
+
+// Fits a 280 px tab's title line whole, beside the fold's chevron.
+const SHORT_NAME_MAX = 24
+
+// The name a subagent's task gave it ("bill wang. You are MEMSPLIT2. Never…" → MEMSPLIT2), if it gave one.
+const givenName = (name: string) => name.match(/\bYou are ([\p{L}\p{N}_-]+)/u)?.[1]
+
+// A subagent's name short enough for a narrow title: the name its task gave it, else its first words, cut at a word.
+export function shortName(name: string) {
+  const given = givenName(name)
+  if (given) return given
+  const words = name.replace(/\s+/g, ' ').trim()
+  if (words.length <= SHORT_NAME_MAX) return words
+  const cut = words.slice(0, SHORT_NAME_MAX)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > 8 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, '')}…`
+}
+
+// A subagent's block title in the tab, short enough never to be cut: "MEMSPLIT2’s changes", or its first words.
+export function subagentTitle(name: string) {
+  const given = givenName(name)
+  return given ? `${given}’s changes` : shortName(name)
 }
 
 async function defaultBranch(run: Run, cwd: string) {
@@ -352,7 +382,6 @@ const countsOf = (file: FileChange) =>
   file.binary ? 'binary' : file.untracked ? 'new' : file.whitespace ? 'whitespace only' : `+${file.added} −${file.removed}`
 
 const GENERATED_HINT = 'Its diff starts folded: lock and generated files are rarely worth reading line by line'
-const VIEWED_HINT = 'You marked it viewed. The mark clears if the file changes again'
 
 function fileItem(state: RepoState, group: Group, file: FileChange, selected?: Selected, comments = 0, popup = false, problems: Pick<Problem, 'severity'>[] = []): ExtensionListItem {
   const counts = countsOf(file)
@@ -384,18 +413,12 @@ function fileItem(state: RepoState, group: Group, file: FileChange, selected?: S
   }
 }
 
-// A row's Viewed toggle, after GitHub's per-file checkbox; its label is its state, so the row needs no viewed badge.
+// A row's Read toggle, after GitHub's per-file Viewed checkbox; its label is its state, so the row needs no badge. (The
+// action and storage keep the name viewed.)
 function viewedButton(file: FileChange, value: Selected): NonNullable<ExtensionListItem['button']> {
   return file.viewed
-    ? { label: '✓ Viewed', action: { name: 'viewed', value }, hint: `${file.path} is viewed. Click to mark it not viewed` }
-    : { label: 'Mark viewed', action: { name: 'viewed', value }, hint: `Mark ${file.path} viewed (V in its diff). The mark clears if the file changes again` }
-}
-
-const PR_TONES: Record<string, ExtensionTone> = { OPEN: 'success', MERGED: 'accent', CLOSED: 'faint' }
-const CHECK_TONES: Record<NonNullable<PrStatus['checks']>, ExtensionTone> = {
-  passing: 'success',
-  failing: 'error',
-  running: 'warning',
+    ? { label: '✓ Read', action: { name: 'viewed', value }, hint: `You’ve read ${file.path}. Click to mark it unread` }
+    : { label: 'Mark read', action: { name: 'viewed', value }, hint: `Mark ${file.path} read (V in its diff). The mark clears if the file changes again` }
 }
 
 // A diff, or why it couldn't be read.
@@ -451,47 +474,104 @@ export function noChanges(state: Pick<RepoState, 'base'>): ExtensionView {
   }
 }
 
-// A repo's header: its branch, where it stands against its upstream, and its pull request and CI.
-function badgesOf(state: RepoState, comments: number, problems: Pick<Problem, 'severity'>[] = []): NonNullable<ExtensionListItem['badges']> {
-  const { target } = state
-  const badges: NonNullable<ExtensionListItem['badges']> = []
-  if (state.detached) {
-    badges.push({ text: `detached at ${state.detached}`, tone: 'warning', hint: 'No branch is checked out' })
-  } else if (state.branch) {
-    const hint = target.checkout ? undefined : 'Not checked out yet: this is the folder itself'
-    badges.push({ text: state.branch, tone: 'normal', ...(hint && { hint }) })
+// How much a checkout changed: its files, each counted once though changed both committed and since, and its lines.
+export function totalsOf(state: Pick<RepoState, 'uncommitted' | 'committed'>) {
+  const all = [...state.uncommitted, ...state.committed]
+  return {
+    files: new Set(all.map((f) => f.path)).size,
+    added: all.reduce((n, f) => n + (f.added ?? 0), 0),
+    removed: all.reduce((n, f) => n + (f.removed ?? 0), 0),
   }
+}
+
+// Where a checkout stands, in a few plain words, only when it matters to the user: no branch, commits nobody else has
+// yet, or commits on the remote it hasn't got.
+export function standingOf(state: RepoState): string[] {
+  const words: string[] = []
+  if (state.detached) words.push('no branch')
   const { upstream, ahead, behind } = state
   if (upstream) {
-    if (ahead) badges.push({ text: `↑${ahead}`, hint: `${plural(ahead, 'commit')} not pushed to ${upstream}` })
-    if (behind) {
-      badges.push({ text: `↓${behind}`, tone: 'warning', hint: `${plural(behind, 'commit')} on ${upstream} not here` })
-    }
+    if (ahead) words.push('not pushed')
+    if (behind) words.push(`behind by ${plural(behind, 'commit')}`)
   } else if (state.remote && state.branch && state.branch !== 'HEAD' && state.committed.length) {
-    badges.push({ text: 'Not pushed', tone: 'faint', hint: 'The branch has commits and no upstream' })
+    words.push('not pushed')
   }
-  if (state.pr) {
-    badges.push({ text: state.pr.state.toLowerCase(), tone: PR_TONES[state.pr.state] ?? 'muted' })
-    if (state.pr.checks) badges.push({ text: `CI ${state.pr.checks}`, tone: CHECK_TONES[state.pr.checks] })
+  return words
+}
+
+// The git details the status line leaves out, in plain words, for its hint: the branch, what changes count against,
+// and where it stands against its remote.
+export function whereText(state: RepoState): string {
+  const lines: string[] = []
+  if (state.detached) lines.push(`No branch is checked out: it’s at commit ${state.detached}`)
+  else if (state.branch) lines.push(`On branch ${state.branch}${state.target.checkout ? '' : ', in the folder itself'}`)
+  if (state.base) lines.push(`Changes count from where it left ${state.base}`)
+  const { upstream, ahead, behind } = state
+  if (upstream) {
+    if (ahead) lines.push(`${plural(ahead, 'commit')} not pushed to ${upstream}`)
+    if (behind) lines.push(`${plural(behind, 'commit')} on ${upstream} not here yet`)
+    if (!ahead && !behind) lines.push(`Up to date with ${upstream}`)
+  } else if (state.remote && state.branch && state.branch !== 'HEAD') {
+    lines.push('The branch isn’t on the remote yet')
   }
+  return lines.join('\n')
+}
+
+// The read ticks, counted over the files a panel lists.
+const readOf = (state: RepoState) => {
+  const files = [...state.uncommitted.slice(0, FILES_MAX), ...state.committed.slice(0, FILES_MAX)]
+  return { read: files.filter((f) => f.viewed).length, of: files.length }
+}
+
+// A checkout's one status line: how much changed, where it stands when that matters, and how much the user has read.
+export function statusLine(state: RepoState): string {
+  const { files, added, removed } = totalsOf(state)
+  if (!files) return ['No changes', ...standingOf(state)].join(' · ')
+  const { read, of } = readOf(state)
+  return [`${plural(files, 'file')} changed`, `+${added} −${removed}`, ...standingOf(state), ...(read ? [`${read} of ${of} read`] : [])].join(' · ')
+}
+
+const PR_WORDS: Record<string, string> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed', DRAFT: 'draft' }
+
+// The pull request, in words: "Pull request #763 · open · checks passing".
+export function prText(pr: PrStatus) {
+  const state = PR_WORDS[pr.state] ?? pr.state.toLowerCase()
+  const checks = pr.checks ? [`checks ${pr.checks}`] : []
+  return [`Pull request #${pr.number}`, ...(state ? [state] : []), ...checks].join(' · ')
+}
+
+// What needs the user, as marks on a checkout's header: comments not sent yet and problems the checks found.
+function marksOf(comments: number, problems: Pick<Problem, 'severity'>[] = [], checking = false): NonNullable<ExtensionListItem['badges']> {
+  const badges: NonNullable<ExtensionListItem['badges']> = []
   if (comments) badges.push({ text: plural(comments, 'comment'), tone: 'accent', hint: 'Not sent yet' })
   if (problems.length) badges.push({ text: countText(problems), tone: toneOf(problems), hint: 'Problems the checks found in this repo' })
-  const files = [...state.uncommitted.slice(0, FILES_MAX), ...state.committed.slice(0, FILES_MAX)]
-  const viewed = files.filter((f) => f.viewed).length
-  if (viewed) badges.push({ text: `${viewed} of ${files.length} viewed`, tone: viewed === files.length ? 'success' : 'muted', hint: VIEWED_HINT })
+  if (checking) badges.push({ text: 'checking', tone: 'muted', hint: 'Its checks are running' })
   return badges
+}
+
+// A checkout's title and its hint: what the title leaves out, then where it is.
+const titleOf = (target: Target) => {
+  const title = target.label ?? basename(target.folder)
+  return { title, hint: [target.about ?? (target.label ? title : undefined), target.path].filter(Boolean).join('\n') }
+}
+
+// The status line, with the git details on hover, and the pull request under it.
+const statusViews = (state: RepoState): ExtensionView[] => {
+  const where = whereText(state)
+  return [
+    { type: 'text', text: statusLine(state), tone: 'muted', small: true, ...(where && { hint: where }) },
+    ...(state.pr ? [{ type: 'link' as const, text: prText(state.pr), url: state.pr.url }] : []),
+  ]
 }
 
 export function repoView(state: RepoState, selected?: Selected, diff?: Diff, options: RepoViewOptions = {}): ExtensionView {
   const { target } = state
-  const title = target.label ?? basename(target.folder)
-  const hint = target.label ? `${title}\n${target.path}` : target.path
+  const { title, hint } = titleOf(target)
   if (state.error) {
     return { type: 'section', title, hint, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
   }
   const comments = (options.comments ?? []).filter((c) => c.path === target.path)
-  const children: ExtensionView[] = []
-  if (state.pr) children.push({ type: 'link', text: `#${state.pr.number} ${state.pr.title}`, url: state.pr.url })
+  const children: ExtensionView[] = [...statusViews(state)]
   const checks = options.checks ?? {}
   const changed = new Set([...state.uncommitted, ...state.committed].map((f) => f.path))
   const { byFile, elsewhere } = splitProblems(checks.progress ? undefined : checks.results, changed)
@@ -520,49 +600,34 @@ export function repoView(state: RepoState, selected?: Selected, diff?: Diff, opt
   if (!state.uncommitted.length && !state.committed.length) children.push(noChanges(state))
   children.push(...elsewhereView(target.path, elsewhere, checks.stale))
   const all = checks.progress ? [] : (checks.results?.problems ?? [])
-  return { type: 'section', title, hint, badges: badgesOf(state, comments.length, all), children }
+  return { type: 'section', title, hint, badges: marksOf(comments.length, all), children }
 }
 
-// The tab's one row for a checkout: its name, branch, PR and marks, and how much changed, as a summary. Its files, diffs
-// and Viewed ticks live in the pop-out, which the row opens on this checkout.
-export function checkoutItem(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): ExtensionListItem {
+// The tab's block for a checkout: its name, one status line (the git details on hover) and its pull request, then a
+// button that opens its files and diffs in the pop-out. The button sits under them, not on the title line, so a 280 px
+// tab shows the name whole. Each is a section of its own, so a space with several checkouts reads as separate blocks.
+export function checkoutSection(state: RepoState, options: { comments?: ReviewComment[]; checks?: RepoChecks } = {}): Extract<ExtensionView, { type: 'section' }> {
   const { target } = state
-  const label = target.label ?? basename(target.folder)
-  const key = target.path
-  if (state.error) return { key, label, dot: 'error', description: state.error, hint: target.path }
+  const { title, hint } = titleOf(target)
+  if (state.error) return { type: 'section', title, hint, children: [{ type: 'text', text: state.error, tone: 'error', small: true }] }
   const comments = (options.comments ?? []).filter((c) => c.path === target.path)
   const checks = options.checks ?? {}
   const problems = checks.progress ? [] : (checks.results?.problems ?? [])
-  const badges = badgesOf(state, comments.length, problems)
-  if (checks.progress) badges.push({ text: 'checking', tone: 'muted', hint: 'Its checks are running' })
-  const link = state.pr ? { link: { text: `#${state.pr.number}`, url: state.pr.url } } : {}
-  const uncommitted = state.uncommitted.length
-  const committed = state.committed.length
-  if (!uncommitted && !committed) {
-    const since = state.base ? `since ${state.base}` : 'since the last commit'
-    return { key, label, badges, detail: 'No changes', hint: `Nothing has changed ${since}, committed or not`, ...link }
-  }
-  const all = [...state.uncommitted, ...state.committed]
-  const files = new Set(all.map((f) => f.path)).size
-  const added = all.reduce((n, f) => n + (f.added ?? 0), 0)
-  const removed = all.reduce((n, f) => n + (f.removed ?? 0), 0)
-  const since = `committed since ${state.base}`
-  const description =
-    uncommitted && committed
-      ? `${plural(files, 'file')}: ${uncommitted} uncommitted, ${committed} ${since}`
-      : uncommitted
-        ? `${plural(files, 'file')}, uncommitted`
-        : `${plural(files, 'file')} ${since}`
-  return {
-    key,
-    label,
-    badges,
-    detail: `+${added} −${removed}`,
-    description,
+  const badges = marksOf(comments.length, problems, !!checks.progress)
+  const { files } = totalsOf(state)
+  const review: ExtensionView = {
+    type: 'button',
+    label: 'Review changes →',
     action: { name: 'popout', value: { path: target.path } },
     popup: REVIEW,
-    hint: `Open its changes: the files, their diffs and comments\n${target.path}`,
-    ...link,
+    hint: 'Open its files, their diffs and your comments',
+  }
+  return {
+    type: 'section',
+    title,
+    hint,
+    ...(badges.length && { badges }),
+    children: [...statusViews(state), ...(files ? [{ type: 'row' as const, justify: 'end' as const, children: [review] }] : [])],
   }
 }
 
@@ -970,7 +1035,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return existsSync(path) ? path : undefined
   }
 
-  // The open file's name, with its Viewed tick and Open in editor.
+  // The open file's name, with its Read tick and Open in editor.
   // problems: how many the checks found in the file, offered as comments.
   const fileHeader = (pick: Selected, state: RepoState, change: FileChange, problems = 0): ExtensionView => ({
     type: 'row',
@@ -999,10 +1064,10 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
             : []),
           {
             type: 'button',
-            label: change.viewed ? '✓ Viewed' : 'Mark as viewed',
+            label: change.viewed ? '✓ Read' : 'Mark read',
             variant: change.viewed ? 'normal' : 'ghost',
             action: { name: 'viewed', value: { ...pick } },
-            hint: change.viewed ? 'Viewed. Click or press V to mark it not viewed' : 'Tick it off (V). The mark clears if the file changes again',
+            hint: change.viewed ? 'Read. Click or press V to mark it unread' : 'Tick it off as read (V). The mark clears if the file changes again',
           },
           ...(onDisk(pick)
             ? [
@@ -1274,15 +1339,16 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           const found = checksFor(host, chat.id, states)
           if (found.stale) await found.stale()
           const { checks } = found
-          // A menu: one row a checkout, which opens it in the pop-out; the files, diffs, checks and Viewed ticks are there.
+          // One block a checkout, each its own section with a loose gap between, so the space's and each subagent's read
+          // apart. Its button opens the pop-out, where the files, diffs, checks and Read ticks are.
           return {
             type: 'stack',
-            gap: 'normal',
+            gap: 'loose',
             // Refresh is about the whole tab: on its title line.
             header: [refreshButton],
             children: [
               ...(comments.length ? [{ type: 'row' as const, justify: 'end' as const, children: sendButton(comments.length) }] : []),
-              { type: 'list', label: 'Checkouts', items: states.map((s) => checkoutItem(s, { comments, checks: checks.get(s.target.path) })) },
+              ...states.map((s) => checkoutSection(s, { comments, checks: checks.get(s.target.path) })),
             ],
           }
         },

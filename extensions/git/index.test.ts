@@ -19,7 +19,11 @@ import {
   repoState,
   repoView,
   REVIEW,
+  shortName,
+  subagentTitle,
+  statusLine,
   targetsOf,
+  whereText,
   type RepoState,
 } from './index.ts'
 
@@ -165,12 +169,13 @@ describe('the Changes tab', () => {
     const t = await start()
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual([basename(dir), '+0 −1'])
+    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1', 'Review changes →'])
     // Refresh sits on the tab's title line (the stack's header), as an icon.
     expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([expect.objectContaining({ label: 'Refresh', icon: 'refresh' })])
-    expect(checkoutsIn(view)).toEqual([
-      expect.objectContaining({ badges: [expect.objectContaining({ text: 'main', hint: 'Not checked out yet: this is the folder itself' })], description: '1 file, uncommitted' }),
-    ])
+    // The branch is no chip: it's in the status line's hint, in words.
+    const [section] = sectionsIn(view)
+    expect(section!.badges).toBeUndefined()
+    expect(statusIn(section!).hint).toBe('On branch main, in the folder itself')
   })
 
   it("lists a checkout's committed and uncommitted changes, opens a file's diff, and notes the turn", async () => {
@@ -191,18 +196,13 @@ describe('the Changes tab', () => {
       panel: 'changes',
     })
     const view = await t.panel(id)
-    // The tab is a menu of checkouts: one row each, with its branch and a summary, and no files.
+    // The tab is a block a checkout: its name, one plain status line, and a button that opens it in the pop-out.
     // New files have no line counts yet, so new.txt adds to the files, not the lines.
-    expect(textOf(view)).toEqual([basename(dir), '+2 −1'])
-    const [row] = checkoutsIn(view)
-    expect(row).toMatchObject({
-      label: basename(dir),
-      badges: [expect.objectContaining({ text: branch })],
-      description: '3 files: 2 uncommitted, 1 committed since main',
-      popup: REVIEW,
-      action: { name: 'popout', value: { path: t.chat(id).worktrees![dir]!.path } },
-    })
-    expect(row!.button).toBeUndefined()
+    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1', 'Review changes →'])
+    const [section] = sectionsIn(view)
+    expect(statusIn(section!).hint).toBe(`On branch ${branch}\nChanges count from where it left main`)
+    const row = reviewIn(section!)
+    expect(row).toMatchObject({ popup: REVIEW, action: { name: 'popout', value: { path: t.chat(id).worktrees![dir]!.path } } })
     expect(buttonsIn(view)).not.toContain('Pop out')
     expect(buttonsIn(view)).not.toContain('Run checks')
     const refresh = (view as Extract<ExtensionView, { type: 'stack' }>).header!.find((v) => v.type === 'button' && v.label === 'Refresh')
@@ -238,10 +238,9 @@ describe('the Changes tab', () => {
     const t = await start(() => {}, () => ({ code: 0, stdout: JSON.stringify(pr), stderr: '' }), clock)
     const id = t.create('Repo', [repo()])
     const view = await t.panel(id)
-    expect(checkoutsIn(view)[0]).toMatchObject({
-      link: { text: '#7', url: 'https://github.com/o/r/pull/7' },
-      badges: expect.arrayContaining([expect.objectContaining({ text: 'open' }), expect.objectContaining({ text: 'CI running' })]),
-    })
+    // The pull request is a line of words under the status, not chips.
+    expect(sectionsIn(view)[0]!.children).toContainEqual({ type: 'link', text: 'Pull request #7 · open · checks running', url: 'https://github.com/o/r/pull/7' })
+    expect(sectionsIn(view)[0]!.badges).toBeUndefined()
     expect(t.ghCalls).toEqual([['pr', 'view', 'main', '--json', 'number,title,state,url,statusCheckRollup']])
     await t.panel(id)
     expect(t.ghCalls).toHaveLength(1)
@@ -258,9 +257,9 @@ describe('the Changes tab', () => {
     const view = await t.panel(id)
     expect(textOf(view)).toEqual([expect.any(String), 'No changes'])
     // A clean checkout has nothing to open.
-    const clean = checkoutsIn(view)[0]!
-    expect(clean.hint).toBe('Nothing has changed since the last commit, committed or not')
-    expect([clean.action, clean.popup, clean.link]).toEqual([undefined, undefined, undefined])
+    const clean = sectionsIn(view)[0]!
+    expect(reviewIn(clean)).toBeUndefined()
+    expect(clean.children.some((v) => v.type === 'link')).toBe(false)
   })
 })
 
@@ -314,8 +313,11 @@ describe('reading git, edge cases', () => {
     sh(dir, 'checkout', '-q', '--detach')
     const state = await repoState(run, { folder: dir, path: dir })
     expect(state.detached).toBe(sha)
-    expect(textOf(repoView(state))).toContain(`detached at ${sha}`)
-    expect(textOf(repoView(state))).not.toContain('HEAD')
+    // The status line says so plainly, and its hint names the commit.
+    const view = repoView(state) as Extract<ExtensionView, { type: 'section' }>
+    expect(textOf(view)).toContain('No changes · no branch')
+    expect((view.children[0] as Extract<ExtensionView, { type: 'text' }>).hint).toContain(`at commit ${sha}`)
+    expect(textOf(view)).not.toContain('HEAD')
   })
 
   it('lists at most FILES_MAX files a group, and says how many more', () => {
@@ -424,12 +426,28 @@ describe("subagents' own checkouts", () => {
     const host = { space: () => detail } as unknown as ExtensionHost
     expect(targetsOf(host, 's1').map((t) => [t.path, t.label])).toEqual([
       [space, undefined],
-      [mine, 'repo · subagent A'],
-      [theirs, 'repo · subagent B (to review)'],
+      [mine, 'A'],
+      [theirs, 'B'],
     ])
+    expect(targetsOf(host, 's1')[2]!.about).toBe('Subagent B\nWaiting for your review, in a copy of repo')
     expect(targetsOf(host, 'w1')).toEqual([
-      { folder: '/repo', path: mine, checkout: { folder: '/repo', path: mine, branch: 'kothar-worker/app/w1-a', from: 'kothar/app' }, label: 'repo · subagent A' },
+      {
+        folder: '/repo',
+        path: mine,
+        checkout: { folder: '/repo', path: mine, branch: 'kothar-worker/app/w1-a', from: 'kothar/app' },
+        label: 'A',
+        about: 'Subagent A\nStill working, in a copy of repo',
+      },
     ])
+  })
+
+  it('names a subagent by the name its task gave it, else its first words, so a narrow title never cuts it', () => {
+    expect(shortName('bill wang. You are MEMSPLIT2. Never merge anything.')).toBe('MEMSPLIT2')
+    expect(shortName('Fix the cart')).toBe('Fix the cart')
+    expect(shortName('Design exploration for the website directions')).toBe('Design exploration for…')
+    expect(shortName('ok bill wang here is the plan for importing')).toBe('ok bill wang here is…')
+    expect(subagentTitle('bill wang. You are MEMSPLIT2. Never merge anything.')).toBe('MEMSPLIT2’s changes')
+    expect(subagentTitle('Fix the cart')).toBe('Fix the cart')
   })
 })
 
@@ -498,7 +516,12 @@ function viewsIn(view: ExtensionView): ExtensionView[] {
           : []
   return [view, ...kids.flatMap(viewsIn)]
 }
-const checkoutsIn = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'list' ? v.items : []))
+// The tab's blocks, one a checkout.
+const sectionsIn = (view: ExtensionView) => viewsIn(view).filter((v): v is Extract<ExtensionView, { type: 'section' }> => v.type === 'section')
+// A block's status line, and its Review changes button.
+const statusIn = (section: Extract<ExtensionView, { type: 'section' }>) => section.children.find((v) => v.type === 'text') as Extract<ExtensionView, { type: 'text' }>
+const reviewIn = (section: Extract<ExtensionView, { type: 'section' }>) =>
+  viewsIn(section).find((v) => v.type === 'button' && v.label === 'Review changes →') as Extract<ExtensionView, { type: 'button' }> | undefined
 const diffIn = (view: ExtensionView) => viewsIn(view).find((v) => v.type === 'diff') as Extract<ExtensionView, { type: 'diff' }> | undefined
 const buttonsIn = (view: ExtensionView) => viewsIn(view).flatMap((v) => (v.type === 'button' ? [v.label] : []))
 
@@ -602,11 +625,14 @@ describe('the tab as a menu of checkouts', () => {
     const t = await start()
     const id = t.create('Repos', [one, two])
     const tab = await t.panel(id)
-    const rows = checkoutsIn(tab)
-    expect(rows.map((r) => [r.label, r.detail, r.description])).toEqual([
-      [basename(one), '+1 −1', '1 file, uncommitted'],
-      [basename(two), '+1 −1', '2 files, uncommitted'],
+    // Each checkout is a section of its own, in a stack with a loose gap, so the blocks read apart.
+    expect(tab).toMatchObject({ type: 'stack', gap: 'loose' })
+    const sections = sectionsIn(tab)
+    expect(sections.map((s) => [s.title, statusIn(s).text])).toEqual([
+      [basename(one), '1 file changed · +1 −1'],
+      [basename(two), '2 files changed · +1 −1'],
     ])
+    const rows = sections.map((s) => reviewIn(s)!)
     expect(rows.every((r) => r.popup === REVIEW)).toBe(true)
     await t.panel(id, { action: rows[1]!.action! })
     expect(diffIn(await t.panel(id, undefined, REVIEW))!.text).toContain('+TWO')
@@ -624,5 +650,34 @@ describe('settings', () => {
     const setting = createGitExtension().settings!.find((s) => s.key === 'cleanup')!
     const first = setting.description!.split(/(?<=\.) /)[0]!
     expect(first).toMatch(/^Deletes a space’s checkout and its local branch once merged; never one with uncommitted changes\.$/)
+  })
+})
+
+describe('the status line', () => {
+  const state = (over: Partial<RepoState>): RepoState => ({
+    target: { folder: '/r', path: '/r', checkout: { folder: '/r', path: '/r', branch: 'feat' } },
+    branch: 'feat',
+    base: 'main',
+    remote: true,
+    committed: [{ path: 'a.ts', added: 40, removed: 12 }],
+    uncommitted: [{ path: 'b.ts', added: 3, removed: 1, viewed: true }, { path: 'a.ts', added: 1, removed: 0 }],
+    ...over,
+  })
+
+  it('says how much changed in plain words, and where it stands only when that matters', () => {
+    // a.ts changed both committed and since counts once.
+    expect(statusLine(state({ upstream: 'origin/feat', ahead: 0, behind: 0 }))).toBe('2 files changed · +44 −13 · 1 of 3 read')
+    expect(statusLine(state({ upstream: 'origin/feat', ahead: 3, behind: 2 }))).toBe('2 files changed · +44 −13 · not pushed · behind by 2 commits · 1 of 3 read')
+    expect(statusLine(state({}))).toContain('not pushed')
+    expect(statusLine(state({ committed: [], uncommitted: [] }))).toBe('No changes')
+    expect(statusLine(state({ branch: 'HEAD', detached: 'abc1234', remote: false, committed: [], uncommitted: [] }))).toBe('No changes · no branch')
+  })
+
+  it('keeps the git details for its hint, worded plainly', () => {
+    expect(whereText(state({ upstream: 'origin/feat', ahead: 3, behind: 1 }))).toBe(
+      'On branch feat\nChanges count from where it left main\n3 commits not pushed to origin/feat\n1 commit on origin/feat not here yet',
+    )
+    expect(whereText(state({ upstream: 'origin/feat', ahead: 0, behind: 0 }))).toContain('Up to date with origin/feat')
+    expect(whereText(state({}))).toContain('The branch isn’t on the remote yet')
   })
 })
