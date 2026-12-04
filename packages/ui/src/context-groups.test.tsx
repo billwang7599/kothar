@@ -110,12 +110,12 @@ test('each group shows what its items that are on add, and This space adds what 
       cost: {
         chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
         tokens: 8000,
-        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 1200, items: [{ name: 'Memory Tree: pinned', tokens: 250, pinned: true }, { name: 'Memory Tree: learned', tokens: 120, learned: true }, { name: 'Showing files', tokens: 90 }] }],
+        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 1200, items: [{ name: 'Memory Tree: pinned', tokens: 250, block: { title: 'Pinned', counted: 'context', from: 'Memory Tree' } }, { name: 'Memory Tree: learned', tokens: 120, block: { title: 'Learned', counted: 'own', from: 'Memory Tree' } }, { name: 'Showing files', tokens: 90 }] }],
         declared: {},
       },
     }),
   )
-  // 450 and Pinned's 250; Learned is the Memory tab's to count.
+  // 450 and Pinned's 250; Learned is counted in its extension's own tab.
   expect(total('space')).toBe('≈700')
 })
 
@@ -177,7 +177,7 @@ test('a folded, read-only Kothar row comes first: the total less the groups, spl
       cost: {
         chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' },
         tokens: 8000,
-        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2000, items: [{ name: 'Memory Tree: pinned', tokens: 250, pinned: true }] }],
+        sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2000, items: [{ name: 'Memory Tree: pinned', tokens: 250, block: { title: 'Pinned', counted: 'context', from: 'Memory Tree' } }] }],
         declared: {},
       },
     }),

@@ -594,15 +594,18 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         },
       },
     ],
+    // Pinned, then Learned, right after the chat's own AGENTS.md: Pinned counted in the Context tab, Learned in the
+    // Memory tab.
+    contextInstructions({ chat }, context) {
+      const parts = pinnedParts(remember(context), context.values, chat)
+      if (!parts) return undefined
+      const { pinned, learned } = pinnedBlocks(parts)
+      return [
+        { title: 'Pinned', text: pinned },
+        { title: 'Learned', text: learned, counted: 'own' as const },
+      ]
+    },
     memory: {
-      pinned({ chat }, context) {
-        const parts = pinnedParts(remember(context), context.values, chat)
-        return parts && pinnedBlocks(parts).pinned
-      },
-      learned({ chat }, context) {
-        const parts = pinnedParts(remember(context), context.values, chat)
-        return parts && pinnedBlocks(parts).learned
-      },
       view({ chat, messages, tools }, context) {
         const host = remember(context)
         if (modeOf(context.values) === 'rolling') {

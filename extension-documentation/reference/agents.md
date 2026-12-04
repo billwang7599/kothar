@@ -185,6 +185,29 @@ export default {
 - The [Inspector](../using-extensions.md#inspector) shows what each turn was sent, with your text labelled by your
   extension.
 
+### Context instructions
+
+`contextInstructions(session, context)` returns blocks to keep in front of every session among the chat's context
+items, such as rules pinned in the chat ("always run the tests"), or nothing to add none. Each block has a `title` and
+its `text`:
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  contextInstructions: ({ chat }) => (chat.worker ? undefined : [{ title: 'House rules', text: 'House rules:\n- Run the tests before you finish.' }]),
+} satisfies Partial<Extension>
+```
+
+- `place`, optional: `'after-agents'` (the default) puts the block right after the chat's own `AGENTS.md`, before its
+  files, so the user's own instructions come first. `'before-agents'` puts it before the first context item.
+- `counted`, optional: `'context'` (the default) counts the block in the chat's **Context** tab, under **This space**.
+  `'own'` leaves it to a panel of your own: the Context tab's total says it's sent but doesn't add it.
+- Blocks go in the order the extensions load, and yours in the order you return them. Each is trimmed, and an empty
+  one is dropped. If the hook throws or returns something else, its error shows and nothing is added.
+- The [Inspector](../using-extensions.md#inspector) labels each block with its title and your extension. The built-in
+  Memory Tree returns **Pinned** and **Learned** this way.
+
 ## Memory
 
 Each message starts a fresh session, so the chat's history has to be sent again. `memory` decides how. The first
@@ -215,9 +238,8 @@ export default {
   the same way by every memory, and change when the user deletes messages ([`onMessagesRemoved`](events.md)).
 - `instructions(request, context)`, optional, returns how to read the view. It goes in the session's instructions after
   the extensions' texts.
-- `pinned(request, context)`, optional, returns what the memory keeps in front of every session whether or not the
-  agent thinks to look, such as rules pinned in the chat ("always run the tests"). It goes in the instructions
-  right after the chat's own `AGENTS.md`, before its files. The built-in Memory Tree uses it for **Pinned**.
+- To keep something in front of every session whether or not the agent thinks to look, such as rules pinned in the
+  chat, use [`contextInstructions`](#context-instructions); it isn't part of `memory`.
 - If `view` throws or returns something other than text, its error shows and Kothar uses its own window for that
   session.
 - Keep what you work out for a chat in [`host.chatStorage(chatId)`](host.md). It goes when the chat is deleted.

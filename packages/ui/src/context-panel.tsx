@@ -1512,12 +1512,16 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const sentItems = counted?.sections.find((s) => s.source === 'context')?.items ?? []
   const tokensWhere = (pick: (item: (typeof sentItems)[number]) => boolean | undefined) =>
     sentItems.reduce((sum, item) => sum + (pick(item) ? (item.tokens ?? 0) : 0), 0)
-  const chatTokens = counted ? tokensWhere((item) => item.pinned) : undefined
-  // Learned is sent too, but it's the Memory tab's to count: left out of this tab's total and of Kothar's share.
-  const learnedTokens = tokensWhere((item) => item.learned)
-  const shownTotal = counted ? Math.max(0, counted.tokens - learnedTokens) : undefined
+  // Extensions' blocks among the context items (such as Pinned) count under This space.
+  const chatTokens = counted ? tokensWhere((item) => item.block?.counted === 'context') : undefined
+  // Blocks an extension counts in a panel of its own (such as Learned) are sent too, but left out of this tab's total
+  // and of Kothar's share.
+  const ownBlocks = sentItems.filter((item) => item.block?.counted === 'own')
+  const ownTokens = tokensWhere((item) => item.block?.counted === 'own')
+  const ownTitles = [...new Set(ownBlocks.map((item) => `${item.block!.title} (${item.block!.from})`))]
+  const shownTotal = counted ? Math.max(0, counted.tokens - ownTokens) : undefined
   // Kothar's own share: the total less the groups, split into its instructions and the tool descriptions.
-  const userTokens = tokensOf(yours) + tokensOf(spaceItems) + (chatTokens ?? 0) + learnedTokens
+  const userTokens = tokensOf(yours) + tokensOf(spaceItems) + (chatTokens ?? 0) + ownTokens
   const kothar = counted && {
     tokens: Math.max(0, counted.tokens - userTokens),
     instructions: Math.max(0, instructions - userTokens),
@@ -1593,7 +1597,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
                       tokens={shownTotal}
                       tone="muted"
                       className="mr-6"
-                      hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below.${learnedTokens ? ` Learned is sent too (${formatTokens(learnedTokens)}), and counted in the Memory tab.` : ''} ${ESTIMATE_HINT}`}
+                      hint={`What every message here starts with: Kothar’s own instructions and tools, then each group below.${ownTokens ? ` ${ownTitles.join(' and ')} ${ownTitles.length > 1 ? 'are' : 'is'} sent too (${formatTokens(ownTokens)}), and counted in ${ownTitles.length > 1 ? 'their extensions’ own tabs' : 'its extension’s own tab'}.` : ''} ${ESTIMATE_HINT}`}
                     />
                   )}
                   {more}

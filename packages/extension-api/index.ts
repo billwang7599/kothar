@@ -927,18 +927,25 @@ export type ExtensionMemory = {
   // How to read the view, for the session's instructions, where the memory goes: after extensions' instructions, before
   // the chat's context.
   instructions?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
-  // What the memory keeps in front of every session, whether or not the agent thinks to look: rules and facts it
-  // pinned in the chat (and, for a worker, its parent's), such as "always stack PRs". Placed in the instructions right
-  // after the chat's own AGENTS.md (after the last instructions file among its context items), so the user's own
-  // instructions come first and the agent reads what it pinned next to them. Nothing to add: return nothing.
-  pinned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
-  // What the memory learned in the chat on its own (rules and facts the agent noted), kept apart from pinned so each
-  // is counted where the user sees it: Pinned in the Context tab, Learned in the extension's own panel. Placed right
-  // after pinned. Nothing to add: return nothing.
-  learned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
 }
 
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }
+
+// A block of text an extension keeps in front of every session of a chat, among the chat's context items
+// (Extension.contextInstructions), such as rules pinned in the chat.
+export type ExtensionContextInstruction = {
+  // Its name, as the Inspector and Settings → Tools and context label it ("Pinned").
+  title: string
+  text: string
+  // Where it goes among the chat's context items. 'after-agents' (the default): right after the chat's own AGENTS.md
+  // (the last instructions file that's on), before its files, so the user's own instructions come first and the agent
+  // reads the block next to them. 'before-agents': before the first context item.
+  place?: 'before-agents' | 'after-agents'
+  // Where the user sees what it adds to every message. 'context' (the default): the Context tab counts it, under This
+  // space. 'own': a panel of the extension's own counts it; the Context tab's total leaves it out and says it's sent.
+  counted?: 'context' | 'own'
+}
+
 
 // A session about to start. tools: it has the Kothar MCP server, so the extension's tools are offered to it.
 export type ExtensionInstructionsFor = { chat: ChatDetail; tools: boolean }
@@ -1683,6 +1690,10 @@ export type Extension = {
   // Text for every session's instructions, after where the chat may write and before its memory. Return nothing to add
   // none. Extensions are joined in load order.
   instructions?(session: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
+  // Blocks kept in front of every session of the chat among its context items (ExtensionContextInstruction), such as
+  // rules pinned in the chat, each placed and counted as it says. Return nothing, or no blocks, to add none.
+  // Extensions' blocks go in load order, each extension's in the order it returns them. Keep it quick and synchronous.
+  contextInstructions?(session: ExtensionInstructionsFor, context: ExtensionContext): ExtensionContextInstruction[] | undefined
   setup?: ExtensionSetup
   // What it still needs from the user before it does anything, while it's on, such as "Needs the Chrome extension":
   // shown inline under its row in Settings → Extensions and on its page. Return nothing once it works. Keep it quick

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BROWSER_LAUNCH_RULES, buildInstructions, CHECKOUT_RULES, contextTextOf, FILE_RULES, FOLDER_RULES, type InstructionParts, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
+import { BROWSER_LAUNCH_RULES, buildInstructions, CHECKOUT_RULES, contextTextOf, FILE_RULES, FOLDER_RULES, type InstructionParts, instructionSections, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 import type { ContextItem } from './shared.ts'
 
 const item = (section: ContextItem['section'], path: string, text: string, more: Partial<ContextItem> = {}): ContextItem => ({
@@ -73,6 +73,27 @@ describe('buildInstructions', () => {
     expect(buildInstructions(EMPTY)).toBe(FILE_RULES)
     expect(buildInstructions({ ...EMPTY, role: '', parentView: '', setup: { name: 'Plain' } })).toBe(FILE_RULES)
     expect(buildInstructions({ ...EMPTY, items: [item('agents', '/c/AGENTS.md', 'RULES')] })).toBe(`${FILE_RULES}\n\nRULES`)
+  })
+
+  it("puts extensions' context blocks after the last AGENTS.md (or before every item), labelled and counted as they say", () => {
+    const block = (title: string, place: 'before-agents' | 'after-agents' = 'after-agents', counted: 'context' | 'own' = 'context') => ({
+      extension: 'x',
+      title,
+      text: title.toUpperCase(),
+      place,
+      counted,
+    })
+    const items = [item('agents', '/g/AGENTS.md', 'GLOBAL'), item('agents', '/c/AGENTS.md', 'RULES'), item('files', '/c/a.md', 'FILE')]
+    const parts = { ...EMPTY, items, blocks: [block('Pinned'), block('Learned', 'after-agents', 'own'), block('First', 'before-agents')] }
+    expect(buildInstructions(parts).split('\n\n').slice(1)).toEqual(['FIRST', 'GLOBAL', 'RULES', 'PINNED', 'LEARNED', '<file path="/c/a.md">\nFILE\n</file>'])
+    // With no instructions file on, after-agents blocks go before every item.
+    expect(buildInstructions({ ...parts, items: [items[2]!] }).split('\n\n').slice(1)).toEqual(['FIRST', 'PINNED', 'LEARNED', '<file path="/c/a.md">\nFILE\n</file>'])
+    const sections = instructionSections(parts).filter((section) => section.block)
+    expect(sections.map(({ label, extension, block }) => [label, extension, block!.counted])).toEqual([
+      ['First', 'x', 'context'],
+      ['Pinned', 'x', 'context'],
+      ['Learned', 'x', 'own'],
+    ])
   })
 
   it('keeps the workers instructions even when empty, as before', () => {
