@@ -4,8 +4,10 @@ import { renderTab, subtitleOf, type TabServer } from './panel.ts'
 
 const SETTINGS = 'kothar:settings/extension:mcp'
 const server = (id: string, change: Partial<TabServer> = {}): TabServer => ({ id, name: id[0]!.toUpperCase() + id.slice(1), on: true, reach: 'every', tools: ['a', 'b'], ...change })
-const draw = (servers: TabServer[]) => renderTab(servers, { settings: SETTINGS }) as Extract<ExtensionView, { type: 'stack' }>
+const draw = (servers: TabServer[], state: { open?: string[] } = {}) =>
+  renderTab(servers, { open: new Set(state.open), settings: SETTINGS }) as Extract<ExtensionView, { type: 'stack' }>
 const lists = (view: ReturnType<typeof draw>) => view.children.filter((c) => c.type === 'list')
+const keys = (view: ReturnType<typeof draw>) => lists(view).flatMap((l) => l.items.map((i) => i.key))
 
 describe('a server row', () => {
   it('says what it gives, where, or why it can’t', () => {
@@ -18,14 +20,31 @@ describe('a server row', () => {
     expect(subtitleOf(server('linear', { on: false, pending: true }))).toBe('From your next message')
   })
 
-  it('toggles only by its switch', () => {
+  it('toggles only by its switch; the row itself unfolds', () => {
     const [row] = lists(draw([server('linear')]))[0]!.items
-    expect(row).toMatchObject({ label: 'Linear', button: { switch: true, pressed: true, action: { name: 'off', value: 'linear' } } })
+    expect(row).toMatchObject({ label: 'Linear', action: { name: 'open', value: 'linear' }, button: { switch: true, pressed: true, action: { name: 'off', value: 'linear' } } })
     expect(row).not.toHaveProperty('hint')
-    expect(row).not.toHaveProperty('action')
     const needs = lists(draw([server('github', { problem: 'Needs sign-in' })]))[0]!.items[0]!
     expect(needs).toMatchObject({ dot: 'warning', link: { text: 'Fix in Settings', url: SETTINGS } })
     expect(needs).not.toHaveProperty('button')
+  })
+})
+
+describe('unfolding a server', () => {
+  it('lists its tools under its row, in a short scrolling list, and keeps the rows in order', () => {
+    const view = draw([server('a'), server('b', { tools: ['create_issue', 'list_issues'] }), server('c')], { open: ['b'] })
+    expect(keys(view)).toEqual(['a', 'b', 'c'])
+    expect(view.children.map((c) => c.type)).toEqual(['list', 'stack', 'list', 'link'])
+    const tools = view.children[1] as Extract<ExtensionView, { type: 'stack' }>
+    expect(tools.children[0]).toMatchObject({ type: 'stack', maxHeight: expect.any(Number), children: [{ type: 'text', text: 'create_issue', mono: true, tone: 'muted' }, { type: 'text', text: 'list_issues', mono: true, tone: 'muted' }] })
+    expect(tools.children[1]).toEqual({ type: 'link', text: 'Open in Settings', url: SETTINGS })
+    expect(lists(view)[0]!.items[0]).not.toHaveProperty('selected')
+    expect(lists(view)[0]!.items[1]).toMatchObject({ selected: true })
+  })
+
+  it('says so when it has no tools, or hasn’t started yet', () => {
+    expect(JSON.stringify(draw([server('a', { tools: [] })], { open: ['a'] }))).toContain('No tools')
+    expect(JSON.stringify(draw([server('a', { tools: undefined })], { open: ['a'] }))).toContain('Its tools show once it has started')
   })
 })
 

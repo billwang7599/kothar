@@ -417,7 +417,7 @@ describe('the MCP tab', () => {
     expect(view.children!.at(-1)).toMatchObject({ type: 'link', text: 'Add servers in Settings' })
     const items = rows(t)
     expect(items.map((i) => i.key)).toEqual(['fake', 'other'])
-    expect(items[0]).toMatchObject({ label: 'Fake', excerpt: { text: 'Starts when first used · every space' }, button: { label: 'Fake', pressed: true, action: { name: 'off' } } })
+    expect(items[0]).toMatchObject({ label: 'Fake', excerpt: { text: 'Starts when first used · every space' }, action: { name: 'open', value: 'fake' }, button: { label: 'Fake', pressed: true, action: { name: 'off' } } })
     expect(items[1]).toMatchObject({ dot: 'faint', excerpt: { text: 'Off' }, button: { pressed: false, action: { name: 'on' } } })
   })
 
