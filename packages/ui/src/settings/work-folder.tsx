@@ -22,6 +22,7 @@ import { FullDiskAccessSection } from './full-disk-access.tsx'
 import { ANCHORS } from './search.ts'
 import type { PageProps } from './types.ts'
 import { ProfilesSection } from './profiles.tsx'
+import { DIALOG_PAD } from './pad.ts'
 import { GIT_MODE_UI } from '../context-panel.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
@@ -226,7 +227,7 @@ export function WorkFolderDialog({ open, workFolder, connected, send, toasts, pi
               onCloseAutoFocus={focus.restore}
             >
               <m.form
-                className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
                 {...MOTION.pop}
                 onSubmit={submit}
               >

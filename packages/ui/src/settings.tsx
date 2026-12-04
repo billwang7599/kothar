@@ -17,6 +17,7 @@ import type { Page, PageProps } from './settings/types.ts'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
+import { PAGE_PAD } from './settings/pad.ts'
 
 const PAGES = [
   {
@@ -256,7 +257,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                       <Tabs.Content key={tab.id} value={tab.id} asChild>
                         <m.div
                           key={p.id}
-                          className="min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pr-18 pb-32 pl-32 [--scroll-top:48px] focus-visible:-outline-offset-2 max-[600px]:pr-2 max-[600px]:pl-16"
+                          className={`min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pb-32 [--scroll-top:48px] focus-visible:-outline-offset-2 ${PAGE_PAD}`}
                           initial={MOTION.fade.initial}
                           animate={MOTION.fade.animate}
                         >
