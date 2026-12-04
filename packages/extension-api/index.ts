@@ -940,9 +940,9 @@ export type ExtensionMemory = {
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }
 
 // A block of text an extension keeps in front of every session of a chat, among the chat's context items
-// (Extension.contextInstructions), such as rules pinned in the chat.
+// (Extension.contextInstructions), such as a short list of house rules.
 export type ExtensionContextInstruction = {
-  // Its name, as the Inspector and Settings → Tools and context label it ("Pinned").
+  // Its name, as the Inspector and Settings → Tools and context label it ("House rules").
   title: string
   text: string
   // Where it goes among the chat's context items. 'after-agents' (the default): right after the chat's own AGENTS.md

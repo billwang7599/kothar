@@ -16,7 +16,7 @@ export const TOOLS_PAGE_INTRO = 'What every message in a space starts with: Koth
 
 const SOURCE_HINTS: Record<ToolCostSection['source'], string> = {
   context:
-    'Kothar’s instructions, part by part: where the agent may write, its memory, your AGENTS.md files and Pinned, and what extensions add. Change them in the space’s Context tab or on each extension’s page.',
+    'Kothar’s instructions, part by part: where the agent may write, its memory, your AGENTS.md files, and what extensions add. Change them in the space’s Context tab or on each extension’s page.',
   kothar: 'Kothar’s own tools: memory, chats and subagents. Some show only where they apply, such as subagent tools in a space.',
   extension: 'This extension’s tools. Turn it off on its page to drop them, or turn off an MCP server in the space’s MCP tab.',
   engine: '',
