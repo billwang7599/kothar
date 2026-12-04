@@ -12,7 +12,9 @@ Each message starts a fresh engine session. Kothar seeds it with a bounded view 
 full, and older ones as short summaries. A short chat goes in whole.
 
 Summaries are written in the background by a cheap model, through your own engine login, so no extra API key is
-needed.
+needed. By default it's the cheapest model an engine you have on offers (such as Haiku); pick another in **Settings →
+Engines → Models → Summaries**. If your pick can't run (its engine is off or the model is gone), the cheapest runs
+instead and Settings says so.
 
 **Settings → Extensions → Memory Tree → Older messages** picks how older messages are kept:
 

@@ -529,8 +529,8 @@ export type ExtensionHost = {
   messages(chatId: string): MemoryMessage[]
   // The message at entry in the chat's log, if a message is there (see ExtensionMessage).
   message(chatId: string, entry: number): ExtensionMessage | undefined
-  // One call to the model picked for summaries (Settings → Models), on the user's own login, in Kothar's scratch
-  // folder. Rejects when no engine that is on can make one.
+  // One call to the model picked for summaries (Settings → Engines → Models → Summaries; the cheapest by default), on
+  // the user's own login, in Kothar's scratch folder. Rejects when no engine that is on can make one.
   complete(request: CompletionRequest): Promise<string>
   // Opens one of this extension's panels for the chat, without moving the user's focus: a dock panel slides in beside
   // the chat and a tab shows in the right sidebar, if the user is looking at that chat (or at a chat below it). A popup

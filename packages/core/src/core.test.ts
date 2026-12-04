@@ -2409,7 +2409,7 @@ describe('settings', () => {
   it('starts with every engine off, refuses to send, and points at Settings', () => {
     const fake = recording(createFakeAdapter(textScript, 0))
     const t = open(tempDir(), [fake.adapter], 'fake', TEST_STOP_GRACE_MS, [])
-    expect(t.core.engines()).toEqual([{ id: 'fake', name: 'Fake', enabled: false, installed: false, signedIn: false }])
+    expect(t.core.engines()).toEqual([{ id: 'fake', name: 'Fake', enabled: false, installed: false, signedIn: false, completes: true }])
     expect(JSON.parse(readFileSync(settingsFile(t), 'utf8')).engines).toEqual({})
     expect(() => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow(/"fake" is off.*Settings/)
     expect(fake.calls).toHaveLength(0)
@@ -2425,7 +2425,7 @@ describe('settings', () => {
     t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
     expect(t.messages.at(-1)).toEqual({
       type: 'engine.updated',
-      engine: { id: 'fake', name: 'Fake', enabled: true, installed: false, signedIn: false },
+      engine: { id: 'fake', name: 'Fake', enabled: true, installed: false, signedIn: false, completes: true },
     })
     expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: work })
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })

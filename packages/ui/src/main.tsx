@@ -608,6 +608,7 @@ function App() {
               contextDefaults={state.contextDefaults}
               extensions={state.extensions}
               modelLists={state.modelLists}
+              memory={state.memory}
               aboutYou={aboutYouOf(state.context?.items) ?? Object.values(state.contexts).map(aboutYouOf).find(Boolean)}
               workers={state.workers}
               engineTools={state.engineTools}
