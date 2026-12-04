@@ -778,6 +778,22 @@ describe('the stack pop-out', () => {
     expect(viewsIn(all.side).flatMap((v) => (v.type === 'list' ? v.items : []))).toHaveLength(9)
   })
 
+  it('Try it switches the space’s folder to the branch, and the tab and pop-out follow; Delete removes a merged one', async () => {
+    const dir = makeStackRepo(tempDir(), { stack: 2, merged: 1 })
+    const t = await start()
+    const id = t.create('Repo', [dir])
+    await t.panel(id, { action: { name: 'stack', value: { repo: dir, group: 'stack:ux/stack-1' } } })
+    const before = await t.panel(id, { action: { name: 'stack-branch', value: 'ux/stack-1' } }, STACKS)
+    expect(viewsIn(before)).toContainEqual(expect.objectContaining({ type: 'button', label: 'Try it' }))
+    const after = await t.panel(id, { action: { name: 'stack-try', value: 'ux/stack-1' } }, STACKS)
+    expect(sh(dir, 'branch', '--show-current').trim()).toBe('ux/stack-1')
+    expect(viewsIn(after)).toContainEqual(expect.objectContaining({ type: 'button', label: 'You’re here', disabled: true }))
+    expect(sectionsIn(await t.panel(id)).find((s) => s.title.startsWith('Stack step 2'))!.badges).toEqual([expect.objectContaining({ text: 'you’re here' })])
+    await t.panel(id, { action: { name: 'stack', value: { repo: dir, group: 'merged' } } })
+    await t.panel(id, { action: { name: 'stack-delete', value: 'done/merged-1' } }, STACKS)
+    expect(sh(dir, 'branch', '--list', 'done/merged-1')).toBe('')
+  })
+
   it('says so when the stack’s branches are gone', async () => {
     const dir = makeStackRepo(tempDir(), { stack: 2 })
     const t = await start()

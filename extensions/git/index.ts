@@ -30,6 +30,7 @@ import { repoFileOf, unchangedFileView, type LinkedFile } from './file-links.ts'
 import { annotationsOf, checksView, elsewhereView, fileProblemsView, problemComment, splitProblems, toneOf, type RepoChecks } from './problems.ts'
 import { parseNumstat, type FileChange } from './numstat.ts'
 import { mayChangeRefs, rareKeyOf, refsSignature, type RareCache, type RareReads } from './rare-reads.ts'
+import { backToMain, branchActions, deleteBranch, tryIt } from './branch-actions.ts'
 import { belowOf, createBranchReads } from './branch-reads.ts'
 import { branchesView, branchMain, branchSide, groupsOf, STACKS, type BranchGroup } from './stack-view.ts'
 import { cachedStacks, type RepoStacks, type StackCache } from './stacks.ts'
@@ -48,9 +49,11 @@ import {
 } from './review.ts'
 
 // The Changes tab lists each git folder of a space as its agents left it, one block each, and a note follows a turn that
-// changed files. Each is a block of its own: a plain status line, its git details on hover. Agents already use git and gh through their shell, so this adds no tools and no buttons that change
-// the repo. Its one change there is its cleanup: a checkout whose branch is merged goes (cleanup.ts). Every git and
-// gh call goes through the Machine (host.run). A checkout's card opens it in a large view (REVIEW): its files, their
+// changed files. Each is a block of its own: a plain status line, its git details on hover. Agents already use git and gh through their shell, so this adds no tools. Under them, the
+// repo's branches as stacks (stacks.ts, stack-view.ts), which open in a pop-out (STACKS). The tab changes the repo in
+// three ways only: its cleanup (a checkout whose branch is merged goes, cleanup.ts), and the pop-out's Try it and Delete
+// (branch-actions.ts), each asked first and refusing rather than risking work. Every git and gh call goes through the
+// Machine (host.run). A checkout's card opens it in a large view (REVIEW): its files, their
 // diffs, Read ticks and checks, and comments on lines of a diff, which go to the space's agent in one message
 // (review.ts).
 
@@ -780,6 +783,13 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     return groups.find((g) => g.key === open.group) ?? (open.branch ? groups.find((g) => g.branches.some((b) => b.name === open.branch)) : undefined)
   }
 
+  // An agent is working in the chat's space: its lead or any subagent isn't idle. Try it waits for them.
+  const spaceBusy = (host: ExtensionHost, chatId: string) => {
+    const space = host.space(chatId)
+    if (!space) return false
+    return host.chats().some((c) => (c.id === space.id || c.parentId === space.id) && c.status !== 'idle')
+  }
+
   const stackPanel = async (host: ExtensionHost, chat: ChatDetail): Promise<ExtensionView> => {
     const open = stackOpen.get(chat.id)
     const gone: ExtensionView = { type: 'empty', title: 'Nothing to show', text: 'Open a stack from the Changes tab to see its branches here.' }
@@ -810,11 +820,15 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       type: 'split',
       open: picked,
       side: branchSide(group, branch.name, !!open.opened),
-      main: branchMain(branch, stacks, reads, { ...(file && { file: file.path }), ...(diff !== undefined && { diff }) }),
+      main: branchMain(branch, stacks, reads, {
+        ...(file && { file: file.path }),
+        ...(diff !== undefined && { diff }),
+        actions: branchActions(branch, stacks, open.repo, spaceBusy(host, chat.id)),
+      }),
     }
   }
 
-  const stackAction = (action: ExtensionAction, chat: ChatDetail, host: ExtensionHost) => {
+  const stackAction = async (action: ExtensionAction, chat: ChatDetail, host: ExtensionHost) => {
     // Only the pop-out changes: the tab draws from what it last showed.
     const redraw = () => {
       reuse.add(keyOf(chat.id, PANEL))
@@ -838,6 +852,24 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     } else if (action.name === 'stack-file' && typeof value === 'string') {
       open.file = value
       redraw()
+    } else if (['stack-try', 'stack-delete', 'stack-terminal', 'stack-main'].includes(action.name)) {
+      const stacks = await cachedStacks(host.run, open.repo, stackCache)
+      const branch = typeof value === 'string' ? stacks.byName.get(value) : undefined
+      if (action.name === 'stack-terminal') return host.openTerminal(branch?.worktree ?? open.repo)
+      // What git said no to shows as Kothar's notice; the folder is as it was.
+      if (action.name === 'stack-main') await backToMain(host.run, open.repo, stacks.baseName ?? 'main', spaceBusy(host, chat.id))
+      else if (!branch) throw new Error('That branch is gone. The pop-out shows what’s left')
+      else if (action.name === 'stack-try') await tryIt(host.run, open.repo, branch, spaceBusy(host, chat.id))
+      else {
+        await deleteBranch(host.run, open.repo, branch, stacks.baseName)
+        open.branch = undefined
+        open.file = undefined
+      }
+      // The folder's branch or the repo's branches changed: every tab showing the repo reads it again.
+      stackCache.delete(open.repo)
+      forgetPath(open.repo)
+      forgetRare(open.repo)
+      host.refresh(chat.id)
     }
   }
 
@@ -1509,7 +1541,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     docs: 'https://kothar.sh/docs/extensions/git/',
     description:
       'A Changes tab for spaces with git folders: one row a checkout, with its branch, how far it is from its upstream, ' +
-      'how much changed and its pull request if gh is signed in, which opens its files and diffs in a large view. Read-only.',
+      'how much changed and its pull request if gh is signed in, which opens its files and diffs in a large view. ' +
+      'Under them, the repo’s branches as stacks, each opening in a pop-out where you can try a branch or delete one.',
     enabledByDefault: true,
     settings: [
       {
@@ -1701,7 +1734,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         shown: (chat, { host }) => chat.keepsContext && targetsOf(host, chat.id).length > 0,
         render: (chat, { host }) => stackPanel(host, chat),
         async onAction(action, chat, { host }) {
-          stackAction(action, chat, host)
+          await stackAction(action, chat, host)
         },
       },
     ],
