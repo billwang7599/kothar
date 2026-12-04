@@ -138,17 +138,17 @@ test('the old Community extensions link opens the Community tab', async () => {
   expect(shown('section-community-hub')).toBe(true)
 })
 
-test('a community extension’s Options… and ‹ Extensions come back to the Community tab, focus on its Options…', async () => {
+test('a community extension’s row and ‹ Extensions come back to the Community tab, focus on its row', async () => {
   render('extensions')
   act(() => void tab('Community').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
-  act(() => (dialog().querySelector('[aria-label="Counter options"]') as HTMLElement).click())
+  act(() => (document.getElementById('extension-options-counter') as HTMLElement).click())
   await frames()
   expect(heading()).toBe('Counter')
   act(() => button('‹ Extensions').click())
   await frames()
   expect(heading()).toBe('Extensions')
   expect(selected()).toBe('Community1')
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Counter options')
+  expect(document.activeElement?.id).toBe('extension-options-counter')
 })
 
 test('a built-in extension’s page reached by link goes back to the Built-in tab', async () => {

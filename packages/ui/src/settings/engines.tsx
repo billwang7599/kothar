@@ -11,7 +11,8 @@ import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF } from './engine-tools.tsx'
 import { ModelListsSection, SummaryModelRow } from './models.tsx'
-import { Section, SettingRow } from './rows.tsx'
+import { NavRow, Section, SettingRow } from './rows.tsx'
+import { optionsId } from './extensions.tsx'
 import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
@@ -78,21 +79,17 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
         )}
         {rotation && (
           <div className={`${GROUP} mt-12`}>
-            <SettingRow
+            <NavRow
               id={ANCHORS.accountRotation}
+              openId={optionsId(ACCOUNT_ROTATION)}
               name="Usage limits"
-              description={
+              summary={
                 rotation.enabled
-                  ? 'On. At a usage limit, the chat moves to the next account you picked in Options, then to the next model in its list.'
+                  ? 'On. At a usage limit, the chat moves to the next account you picked, then to the next model in its list.'
                   : 'Off. A turn that hits a usage limit stops.'
               }
-            >
-              {openPage && (
-                <Button size="small" aria-label="Usage limits options" onClick={() => openPage(`extension:${ACCOUNT_ROTATION}`)}>
-                  Options…
-                </Button>
-              )}
-            </SettingRow>
+              open={openPage && (() => openPage(`extension:${ACCOUNT_ROTATION}`))}
+            />
           </div>
         )}
       </Section>

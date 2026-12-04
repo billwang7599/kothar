@@ -253,11 +253,11 @@ test('subagent models show in Agents', () => {
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 
-test('Engines › Accounts says whether Usage limits is on, with its Options…', () => {
+test('Engines › Accounts says whether Usage limits is on, and its row opens its page', () => {
   render('engines')
   const row = document.getElementById('setting-account-rotation')!
   expect(row.textContent).toContain('Off.')
-  click(row.querySelector('[aria-label="Usage limits options"]'))
+  click(row.querySelector('[data-row-chevron]'))
   expect(heading()).toBe('Usage limits')
 })
 

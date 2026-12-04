@@ -14,20 +14,6 @@ import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 
-/** Opens an extension's sub-page; the "‹ Extensions" link there comes back to it. */
-export function OptionsButton({ extension, openPage }: { extension: ExtensionInfo; openPage: (page: string) => void }) {
-  return (
-    <Button
-      size="small"
-      id={optionsId(extension.id)}
-      aria-label={`${extension.name} options`}
-      onClick={() => openPage(`extension:${extension.id}`)}
-    >
-      Options…
-    </Button>
-  )
-}
-
 /**
  * The one short line a row shows under an extension's name: the first part of its description, up to its first full
  * stop, colon or semicolon. The whole description is on its page.
@@ -37,6 +23,7 @@ export const summaryOf = (extension: Pick<ExtensionInfo, 'description'>) => {
   return text.match(/^(.+?)[.:;](?=\s|$)/s)?.[1] ?? text
 }
 
+/** The id of the button on an extension's row that opens its page; "‹ Extensions" brings focus back to it. */
 export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
 
 export function BuiltInSection({ extensions: all, connected, send, openPage }: PageProps) {
