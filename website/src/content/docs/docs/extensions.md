@@ -194,14 +194,21 @@ spaces using it: each one keeps it, as if it had turned it on itself. Spaces tha
 spaces you make later don't get it until they turn it on. Switching back to **On in every space** gives it to every
 space again, except those that turned it off in their MCP servers tab.
 
-Each space then decides for itself in the **MCP** tab of its sidebar. It lists every server that's on in Settings,
-with **Turn on here** or **Turn off here** for the whole space. Hover a row to see whether it's the default or the
-space's own choice. You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
+Each space then decides for itself in the **MCP servers** tab of its sidebar. It lists every server that's on in
+Settings, in the same order, one row each: the server's name, a short line under it, and a switch that turns it on or
+off for the whole space. The line says how many tools it has and where it's on: **every space** (its default) or
+**this space only** (this space turned it on). It says **Off** when it's off here, and what went wrong (such as
+**Needs sign-in**) when it can't run, with **Fix in Settings** in place of the switch. Right after you flip a switch,
+the line reads **From your next message** until you send one. Only the switch turns a server on or off.
+
+With no servers at all, the tab says so, with **Add servers in Settings**.
+
+You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
 one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
 turning one off doesn't ask. Changes count from the next message.
 
-A subagent gets the servers its space has. Its MCP servers tab switches them off for that subagent alone, and it can't change
-the space's servers.
+A subagent gets the servers its space has. Its MCP servers tab switches them off for that subagent alone (each line
+says **on in this space**), and it can't change the space's servers.
 
 ### Import from apps you already use
 
