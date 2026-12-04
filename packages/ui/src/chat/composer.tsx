@@ -422,7 +422,7 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
         .filter((p) => p.lost)
         .map((p) => (
           <div key={p.id} className="flex min-w-0 items-center gap-8" role="status">
-            <p className="min-w-0 flex-1 text-sm text-red wrap-anywhere">{lostText(p.name)}</p>
+            <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{lostText(p.name)}</p>
             <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
               Remove
             </Button>

@@ -77,7 +77,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
       {...(answerable && { [WAITING_CARD]: '' })}
     >
       <div className="flex flex-col gap-2">
-        <div id={leadId} className="text-body [overflow-wrap:anywhere]">
+        <div id={leadId} className="text-body wrap-break-word">
           {fromWorker && (
             <>
               Subagent <strong>{chat.name}</strong>:{' '}

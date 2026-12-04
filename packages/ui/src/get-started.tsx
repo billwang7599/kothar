@@ -350,7 +350,7 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
       data-ready={ready || undefined}
     >
       <div className="flex min-w-0 items-start gap-8">
-        <span className="min-w-0 flex-1 font-semibold wrap-anywhere">{name}</span>
+        <span className="min-w-0 flex-1 font-semibold wrap-break-word">{name}</span>
         {ready && (
           <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
             ✓
@@ -369,7 +369,7 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
         </Button>
       )}
       {install && <InstallCommand engine={engine} />}
-      {note && <span className="text-sm text-muted wrap-anywhere">{note}</span>}
+      {note && <span className="text-sm text-muted wrap-break-word">{note}</span>}
     </li>
   )
 }

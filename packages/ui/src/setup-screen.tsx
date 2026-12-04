@@ -289,7 +289,7 @@ function ToolsStep({ extensions, connected, send, next }: ToolsStepProps) {
                 >
                   {extension.enabled ? '✓' : ''}
                 </span>
-                <span className="min-w-0 font-semibold wrap-anywhere">{extension.name}</span>
+                <span className="min-w-0 font-semibold wrap-break-word">{extension.name}</span>
               </button>
             </Hint>
           </li>

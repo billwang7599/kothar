@@ -383,7 +383,7 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
           <span className="min-w-0 truncate text-xs text-faint">{comment.label}</span>
         </Hint>
       )}
-      <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{comment.text}</p>
+      <p className="min-w-0 whitespace-pre-wrap wrap-break-word">{comment.text}</p>
       {(node.comment || node.remove) && (
         <div className="flex items-center gap-4">
           {node.comment && (
@@ -438,8 +438,8 @@ function Problem({ a, k, node, act, at }: { a: ExtensionDiffAnnotation; k: numbe
       <span className={`shrink-0 font-medium ${s.tone}`}>
         <span aria-hidden="true">{s.icon}</span> {s.word}
       </span>
-      <span className="min-w-0 flex-1 wrap-anywhere text-text">{a.message}</span>
-      <span className="min-w-0 text-xs wrap-anywhere text-faint">
+      <span className="min-w-0 flex-1 wrap-break-word text-text">{a.message}</span>
+      <span className="min-w-0 text-xs wrap-break-word text-faint">
         {a.source}
         {a.rule ? ` · ${a.rule}` : ''}
       </span>

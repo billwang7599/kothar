@@ -83,7 +83,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
   if (failure) {
     return (
       <span className={NOTE} role="note" data-image-failure={failure}>
-        <span className="min-w-0 wrap-anywhere">
+        <span className="min-w-0 wrap-break-word">
           {FAILURES[failure]}: {path}
         </span>
       </span>
