@@ -41,7 +41,7 @@ const chat = (change: Partial<ChatView>): ChatView => ({
 })
 
 const SPACE = chat({ id: 's', name: 'Space', group: 'g1' })
-// Another engine, so rows show their engine label too.
+// Another engine: rows still show no engine tag.
 const WORKER = chat({ id: 'w', name: 'Subagent', parentId: 's', worker: true, engine: 'other' })
 
 function render() {
@@ -92,10 +92,10 @@ test('a space row with subagents keeps its ⋯ laid out, so the subagents chevro
   expect(shiftingClasses(row)).toEqual([])
 })
 
-test('the engine label stays put on hover, and so does a group row’s ⋯', () => {
+test('a row stays put on hover and shows no engine tag, and a group row’s ⋯ stays put', () => {
   render()
   const row = container.querySelector('button[data-chat-id="w"]')!.parentElement!
-  expect(row.textContent).toContain('other')
+  expect(row.textContent).not.toContain('other')
   expect(shiftingClasses(row)).toEqual([])
   const group = container.querySelector('button[data-group-id="g1"]')!.parentElement!
   expect(group.querySelector('[data-row-action]')!.classList).not.toContain('hidden')
