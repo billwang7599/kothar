@@ -84,7 +84,8 @@ function render(given?: Pickers, readOnly = false) {
 
 const button = (name: string) =>
   [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name)
-const input = (what: 'folder' | 'file') => host.querySelector<HTMLInputElement>(`[aria-label="Add a ${what} by path"]`)
+// One box for both: Enter takes a path with an extension for a file, else a folder; its buttons say which.
+const input = (_what?: 'folder' | 'file') => host.querySelector<HTMLInputElement>('[aria-label="Add a folder or file by path"]')
 const section = (label: string) => host.querySelector<HTMLElement>(`section[aria-label="${label}"]`)!
 
 async function click(target: HTMLElement | undefined) {

@@ -160,9 +160,11 @@ const path = (section: 'folders' | 'files', p: string, more: Partial<ContextItem
   text: '',
   ...more,
 })
+// Rows start closed; open them, as a click would, so what they hold shows.
+const opened = (items: ContextItem[]) => (localStorage.setItem('kothar.contextOpen', JSON.stringify(items.map((i) => i.path))), items)
 const panel = (items: ContextItem[], extra: Record<string, unknown> = {}) => ({
   chatId: 'c1',
-  items,
+  items: opened(items),
   chats: [chat],
   workFolder,
   readOnly: false,
@@ -181,13 +183,12 @@ describe('context items gone from disk', () => {
   test('show Not found, a count in their heading, no Mode or Terminal, and keep Remove', () => {
     show(<PanelBody {...panel(items)} tab="context" />)
     const heading = (label: string) => [...container.querySelectorAll('h3')].find((h) => h.textContent!.startsWith(label))!
-    expect(heading('Folders').textContent).toBe('Folders · 1 not found')
-    expect(heading('Files').textContent).toBe('Files · 1 not found')
+    expect(heading('Folders').textContent).toBe('Folders and files · 2 not found')
     expect(container.textContent!.match(/Not found/g)).toHaveLength(2)
     expect(container.querySelector('[aria-label="Open /p/old-mockups in Terminal"]')).toBeNull()
     expect(container.querySelector('[aria-label="Open /p/design-notes in Terminal"]')).not.toBeNull()
     expect(container.querySelector('[aria-label="Remove /p/old-mockups"]')).not.toBeNull()
-    const card = (name: string) => [...container.querySelectorAll('.mb-6.rounded-lg')].find((c) => c.textContent!.includes(name))!
+    const card = (name: string) => [...container.querySelectorAll('[data-path-row]')].find((c) => c.textContent!.includes(name))!
     expect(card('design-notes').textContent).toContain('Edit in place')
     expect(card('old-mockups').textContent).not.toContain('Edit in place')
     expect(card('old-mockups').textContent).not.toContain('No AGENTS.md')

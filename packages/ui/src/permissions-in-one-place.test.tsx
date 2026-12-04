@@ -131,7 +131,11 @@ test('the work folder and install command sit at the end of the Context tab, wit
   expect(host.querySelector('details')).toBeNull()
   const group = host.querySelector('[data-context-sections]')!
   expect(group.querySelector('section[aria-label="Work folder"]')!.textContent).toContain('/w/space')
-  expect(group.querySelector('section[aria-label="Install command"] textarea')).not.toBeNull()
+  // A quiet row, which opens its box on a click.
+  const install = group.querySelector('section[aria-label="Install command"]')!
+  expect(install.querySelector('textarea')).toBeNull()
+  act(() => install.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
+  expect(install.querySelector('textarea')).not.toBeNull()
 })
 
 test.each([
@@ -170,18 +174,18 @@ test.each([
   setSideOpener(() => {})
 })
 
-test("a folded card keeps its source pill in the header, and its whole header row is the fold target", () => {
+test("a closed row keeps its source pill on the row, and the whole row is the open target", () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   const worker: ChatView = { ...base, id: 'sub', name: 'Image caching', parentId: 'space', worker: true }
   panel([space, worker], 'sub', { tab: 'context', items: [folder('/code/web')] })
-  const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Collapse web"]')!
-  act(() => toggle.click())
+  const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Open web"]')!
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
-  const header = toggle.closest('.relative')!
-  expect(header.querySelector('[data-source-pill]')!.textContent).toBe('From Storefront')
+  const row = toggle.closest('[data-path-row]')!
+  expect(row.querySelector('[data-source-pill]')!.textContent).toBe('From Storefront')
   expect(toggle.className).toContain('after:inset-0')
-  expect(header.className).toContain('min-h-24')
-  expect(toggle.closest('.rounded-lg')!.className).not.toContain('shadow-raised')
+  // A row, not a card: no box, no raised fill.
+  expect(row.className).not.toContain('border')
+  expect(row.className).not.toContain('shadow-raised')
 })
 
 test('a subagent’s own card says This subagent', () => {
@@ -191,10 +195,9 @@ test('a subagent’s own card says This subagent', () => {
   expect(host.querySelector('[data-source-pill]')!.textContent).toBe('This subagent')
 })
 
-test('a space’s own card has no source pill, as its group already says This space, and is drawn raised', () => {
+test('a space’s own row has no source pill: everything in its Context is the space’s unless it says otherwise', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/web')] })
   expect(host.querySelector('[data-source-pill]')).toBeNull()
-  const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Collapse web"]')!
-  expect(toggle.closest('.rounded-lg')!.className).toContain('shadow-raised')
+  expect(host.querySelector('button[aria-label="Open web"]')).not.toBeNull()
 })

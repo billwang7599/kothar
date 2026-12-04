@@ -340,7 +340,7 @@ test("a Context section (placement 'context') draws in the Context tab, after th
   expect(region.textContent).toContain('Always run the tests')
   // A section of its own, after the folders and files.
   expect(region.parentElement!.hasAttribute('data-context-sections')).toBe(true)
-  const folders = host.querySelector('section[aria-label="Files"]')!
+  const folders = host.querySelector('section[data-context-section="paths"]')!
   expect(folders.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   sent = []
   const row = [...region.querySelectorAll<HTMLElement>('button, [role="option"], [role="button"]')].find((b) => b.textContent?.includes('Always run the tests'))!

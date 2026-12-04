@@ -5,8 +5,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { GLOBAL_CONTEXT, type ContextItem, type WorkFolder } from '@kothar/core/shared'
-import { ABOUT_YOU, KOTHAR_HINT, PanelBody, previewOf, YOUR_INSTRUCTIONS } from './context-panel.tsx'
+import { GLOBAL_CONTEXT, type ContextItem, type FolderInstruction, type WorkFolder } from '@kothar/core/shared'
+import { ABOUT_YOU, guessSection, instructionChip, KOTHAR_HINT, NO_PATHS, PanelBody, previewOf, YOUR_INSTRUCTIONS } from './context-panel.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
@@ -87,9 +87,10 @@ test('Your instructions comes first: the space’s own, then linked files; the g
   expect(cardNames()).toEqual(['Instructions for Payments API', '~/.claude/CLAUDE.md'])
   expect(container.textContent).not.toContain(ABOUT_YOU)
   expect(container.querySelector('section[data-context-group]')).toBeNull()
-  // Pinned sits after the files.
+  // Then one section for folders and files (named for both once there's a file), then Pinned.
+  expect(section('paths')!.getAttribute('aria-label')).toBe('Folders and files')
   const pinned = container.querySelector('[role="region"][aria-label="Pinned"]')!
-  expect(container.querySelector('section[aria-label="Files"]')!.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(section('paths')!.compareDocumentPosition(pinned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('a subagent sees its own card first, then its space’s as From <space>', () => {
@@ -155,6 +156,102 @@ test('an extension’s own chat (Home) has no folders: its linked files, then it
   expect(cardNames()).toEqual(['~/.claude/CLAUDE.md'])
   expect(container.querySelector('section[aria-label="Folders"]')).toBeNull()
   expect(container.querySelector('[role="region"][aria-label="Pinned"]')).not.toBeNull()
+})
+
+test('a folder is one row: its name, its instruction files’ chip, ≈tokens and a switch; a click opens the rest', async () => {
+  const sent: { type: string }[] = []
+  const folder: ContextItem = {
+    section: 'folders',
+    path: '/p/api',
+    from: 'c1',
+    enabled: true,
+    text: '',
+    tokens: 400,
+    instructions: [
+      { name: 'AGENTS.md', path: '/p/api/AGENTS.md', text: 'x', enabled: true, tokens: 300 },
+      { name: 'CLAUDE.md', path: '/p/api/CLAUDE.md', text: 'y', enabled: true, tokens: 100 },
+    ],
+  }
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            <PanelBody chatId="c1" items={[folder]} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={(m) => void sent.push(m)} tab="context" />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+  const row = container.querySelector<HTMLElement>('[data-path-row="folders"]')!
+  expect(row.querySelector('[data-row-name]')!.textContent).toBe('api')
+  expect(row.querySelector('[data-instruction-chip]')!.textContent).toBe('AGENTS.md +1')
+  expect(row.querySelector('[data-tokens]')!.textContent).toBe('≈400')
+  // Closed: no box, nothing it holds, and the switch works without opening it.
+  expect(row.className).not.toContain('border')
+  expect(row.querySelector('[aria-label="Remove /p/api"]')).toBeNull()
+  act(() => row.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
+  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: '/p/api', enabled: false })
+  const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(toggle.className).toContain('after:inset-0')
+  expect(toggle.className).toContain('min-w-[min(16ch,100%)]')
+  act(() => toggle.click())
+  await vi.waitFor(() => expect(row.querySelector('[aria-label="Remove /p/api"]')).not.toBeNull())
+  expect(row.querySelector('[aria-label="Open /p/api in Terminal"]')).not.toBeNull()
+  expect(row.querySelector('[data-instruction-file="CLAUDE.md"]')).not.toBeNull()
+  // Its chips give way before its name does.
+  expect(row.querySelector('[data-instruction-chip]')!.parentElement!.className).toContain('basis-0')
+})
+
+test('a folder’s chip names its instruction files that are on and have text', () => {
+  const folder = (files: { name: FolderInstruction['name']; enabled: boolean; text: string; sameAs?: string }[]): ContextItem => ({
+    section: 'folders',
+    path: '/p',
+    from: 'c1',
+    enabled: true,
+    text: '',
+    instructions: files.map((f) => ({ ...f, path: `/p/${f.name}` })),
+  })
+  expect(instructionChip(folder([]))).toBeUndefined()
+  expect(instructionChip(folder([{ name: 'CLAUDE.md', enabled: true, text: 'x' }]))).toBe('CLAUDE.md')
+  expect(instructionChip(folder([{ name: 'AGENTS.md', enabled: false, text: 'x' }, { name: 'CLAUDE.md', enabled: true, text: '' }]))).toBeUndefined()
+  expect(instructionChip(folder([{ name: 'AGENTS.md', enabled: true, text: 'x' }, { name: 'CLAUDE.md', enabled: true, text: 'x', sameAs: 'AGENTS.md' }]))).toBe('AGENTS.md')
+})
+
+test('one Add row under folders and files; a typed path with an extension is taken for a file', () => {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider>
+          <PanelBody chatId="c1" items={[]} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  expect(container.querySelectorAll('[data-add-row]')).toHaveLength(1)
+  expect(section('paths')!.textContent).toContain(NO_PATHS)
+  expect(guessSection('/p/notes.md')).toBe('files')
+  expect(guessSection('/p/repo')).toBe('folders')
+  expect(guessSection('/p/repo.v2/')).toBe('folders')
+  expect(guessSection('~/.config')).toBe('files')
+})
+
+test('the work folder and install command are quiet rows at the end of the folders section', () => {
+  const space: ChatView = { ...chat, workDir: '/w/c1', setupScript: 'npm ci' }
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider>
+          <PanelBody chatId="c1" items={[]} chats={[space]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  const quiet = [...section('paths')!.querySelectorAll('[data-quiet-row]')]
+  expect(quiet.map((q) => q.getAttribute('aria-label'))).toEqual(['Work folder', 'Install command'])
+  expect(quiet[0]!.textContent).toContain('/w/c1')
+  expect(quiet[1]!.textContent).toContain('npm ci')
+  expect(quiet[1]!.querySelector('textarea')).toBeNull()
 })
 
 test('a folded, read-only Kothar row comes last: the total less what’s listed, split into instructions and tools', async () => {
@@ -289,7 +386,7 @@ test('every section’s ≈count sits in one right-aligned slot of the same widt
   show(ui)
   counted()
   const slots = [...container.querySelectorAll('section[data-context-group] > div > span:last-child, section[data-context-section] > div > span:last-child')]
-  expect(slots.length).toBe(2)
+  expect(slots.length).toBe(3)
   for (const slot of slots) expect(slot.className).toContain('w-44')
   for (const count of slots.map((slot) => slot.querySelector('[data-tokens]')!)) {
     expect(count.className).toContain('text-muted')

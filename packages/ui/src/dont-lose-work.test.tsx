@@ -186,7 +186,7 @@ describe('AGENTS.md saves itself (C-01)', () => {
 })
 
 describe('a typed path (C-03)', () => {
-  const field = () => container.querySelector<HTMLInputElement>('input[aria-label="Add a folder by path"]')!
+  const field = () => container.querySelector<HTMLInputElement>('input[aria-label="Add a folder or file by path"]')!
   const adds = () => sent.filter((m) => m.type === 'context.add')
 
   test('stays in the field with the reason under it when the core refuses it, then clears once taken', async () => {

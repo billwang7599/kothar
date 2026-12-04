@@ -57,6 +57,8 @@ const folder = (instructions: FolderInstruction[], more: Partial<ContextItem> = 
 })
 
 function show(items: ContextItem[], send: (m: ClientMessage) => void = () => {}) {
+  // Rows start closed; open them, as a click would, so what they hold shows.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify(items.map((i) => i.path)))
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -137,6 +139,6 @@ test('each item and instruction file shows its ≈tokens, and the tab its total 
       cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 5400, sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2100, items: [] }], declared: {} },
     }),
   )
-  // The tab's total, as the rows show theirs, then the folder's and its files', then Kothar's share at the end.
-  expect(counts()).toEqual(['≈5.4k', '≈120', '≈120', '≈1.3k', '≈5.3k'])
+  // The tab's total, as the rows show theirs, then the section's, the folder's and its files', then Kothar's share.
+  expect(counts()).toEqual(['≈5.4k', '≈120', '≈120', '≈120', '≈1.3k', '≈5.3k'])
 })

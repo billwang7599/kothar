@@ -124,6 +124,8 @@ const folder = (path: string, extra: Partial<ContextItem> = {}): ContextItem => 
   ...extra,
 })
 const panel = (chatId: string, items: ContextItem[]) => {
+  // Rows start closed; open them, as a click would, so what they hold shows.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify(items.map((i) => i.path)))
   localStorage.setItem('kothar.panelTab', 'context')
   render(
     <ContextPanel

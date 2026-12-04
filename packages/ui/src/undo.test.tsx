@@ -250,6 +250,8 @@ test('removing a folder offers an Undo that restores its place, switch and mode'
     ...more,
   })
   const space = chat({ id: 'space', name: 'Space', folders: ['/p/one', '/p/two'] })
+  // Remove sits in a row's opened part.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify(['/p/one', '/p/two']))
   render(
     <ContextPanel
       chatId="space"
@@ -262,7 +264,7 @@ test('removing a folder offers an Undo that restores its place, switch and mode'
     />,
   )
   const remove = container.querySelector<HTMLButtonElement>('[aria-label="Remove /p/two"]')!
-  expect(remove.className).toContain('size-24')
+  expect(remove.textContent).toBe('Remove')
   act(() => remove.click())
   expect(sent.at(-1)).toEqual({ type: 'context.remove', chatId: 'space', section: 'folders', path: '/p/two' })
   expect(toasts.at(-1)!.message).toBe('Removed two')

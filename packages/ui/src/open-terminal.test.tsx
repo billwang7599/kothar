@@ -50,6 +50,8 @@ afterEach(() => {
 })
 
 function render(tab: 'context' | 'general', chatId = 'space', terminalErrors: State['terminalErrors'] = {}) {
+  // Rows start closed; open them, as a click would, so what they hold shows.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify([folder].map((i) => i.path)))
   localStorage.setItem('kothar.panelTab', tab)
   act(() =>
     root.render(

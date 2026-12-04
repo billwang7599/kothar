@@ -53,6 +53,8 @@ afterEach(() => {
 })
 
 function render(items: ContextItem[], readOnly = false) {
+  // Rows start closed; open them, as a click would, so what they hold shows.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify(items.map((i) => i.path)))
   const tab = 'context'
   const chatId = 'space'
   localStorage.setItem('kothar.panelTab', tab)
@@ -98,12 +100,10 @@ test("a folder in Kothar's main folder says why it stays read only, with no pick
   render([{ ...docs, blocked: "inside Kothar's main folder (~/Library/Application Support/Kothar)" }])
   expect(modeSelect('/docs')).toBeNull()
   expect(host.textContent).toContain("Read only: inside Kothar's main folder")
-  // The long reason takes the room left beside "Mode" and wraps there, so the label never gets squeezed under it.
-  const reason = [...host.querySelectorAll('span')].find((s) => s.textContent?.startsWith('Read only: '))!
-  const label = [...reason.parentElement!.children].find((s) => s.textContent === 'Mode')!
-  expect(label.className).toContain('shrink-0')
-  expect(reason.className).toContain('min-w-0')
-  expect(reason.className).toContain('flex-1')
+  // The reason is a warning, so it stays on the row, open or closed: a line of its own under the name, which nothing
+  // beside it can squeeze.
+  const reason = host.querySelector('[data-path-row] > p[data-blocked]')!
+  expect(reason.textContent).toMatch(/^Read only: inside Kothar's main folder/)
 })
 
 test('an archived chat shows the mode but cannot change it', () => {

@@ -223,6 +223,8 @@ describe('the Context panel', () => {
   const agents = (from: string): ContextItem => ({ section: 'agents', path: `/garage/chats/${from}/AGENTS.md`, from, enabled: true, text: '' })
   const panel = (tab: string, chatId = 'space', items: ContextItem[] = [app], hide?: () => void) => {
     localStorage.setItem('kothar.panelTab', tab)
+    // Folder rows start closed; open them, as a click would, so their checkout shows.
+    localStorage.setItem('kothar.contextOpen', JSON.stringify(items.filter((i) => i.section !== 'agents').map((i) => i.path)))
     render(
       <ContextPanel
         chatId={chatId}

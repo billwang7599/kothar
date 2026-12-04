@@ -1,11 +1,10 @@
-import { useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
 import {
   allowsAll,
   ASK_FIRST_COMMANDS,
   editsAnywhere,
-  CONTEXT_SECTIONS,
   FOLDER_MODES,
   GLOBAL_CONTEXT,
   GIT_MODES,
@@ -134,11 +133,8 @@ export async function setAllowAll(enabled: boolean, scope: string, apply: (enabl
 }
 
 export const FOLDED_SWITCHES = `The other ${PERMISSION_SWITCHES.length - 1} switches and the allowed SSH hosts are kept, but not used while Allow all is on.`
-const EMPTY_SECTION: Record<ContextSection, string> = {
-  agents: '',
-  folders: 'No folders.',
-  files: 'No files.',
-}
+/** What the Context tab says under Folders before any is added. */
+export const NO_PATHS = 'No folders or files yet. Agents read what you add here.'
 /** What an empty AGENTS.md says: the global one, and a space's own. */
 export const AGENTS_EMPTY = {
   global: 'Empty. Instructions here go to every agent, in every space.',
@@ -193,7 +189,6 @@ export const GIT_MODE_UI: Record<GitMode, { label: string; about: string }> = {
 const GIT_MODE_HINT = 'A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
 const FOLDER_MODE_HINT ='A pick here is for this chat and the subagents it starts. From the chat’s next message.'
-const COLLAPSED_KEY = 'kothar.contextCollapsed'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
 
 type ItemProps = {
@@ -246,25 +241,6 @@ function TerminalError({ chatId, path, errors }: { chatId: string; path: string;
   return error ? <p className="text-xs leading-[normal] wrap-anywhere text-red">{error}</p> : null
 }
 
-function useCollapsed(item: ContextItem) {
-  const key = item.from === GLOBAL_CONTEXT && !item.linked ? GLOBAL_CONTEXT : item.path
-  const saved = (): string[] => {
-    try {
-      const keys = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')
-      return Array.isArray(keys) ? keys : []
-    } catch {
-      return []
-    }
-  }
-  const [collapsed, setCollapsed] = useState(() => saved().includes(key))
-  const toggle = () => {
-    const others = saved().filter((k) => k !== key)
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed ? others : [...others, key]))
-    setCollapsed(!collapsed)
-  }
-  return { collapsed, toggle }
-}
-
 /** Where a card's item comes from, in the words every card uses. */
 const sourceWords = (item: ContextItem, chatId: string, source: string, own: string) =>
   item.from === chatId ? own : item.linked ? linkedName(item.path) : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
@@ -312,22 +288,6 @@ export function useOpen(key: string) {
 
 /** A linked instruction file's card title: its home-relative path, such as ~/.claude/CLAUDE.md. */
 const linkedName = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')
-
-/** A card's name and fold button; its click area stretches over the whole header row, under the row's own controls. */
-function CardToggle({ name, collapsed, toggle }: { name: string; collapsed: boolean; toggle: () => void }) {
-  return (
-    <button
-      className="group flex min-h-24 min-w-0 items-center gap-6 text-left font-semibold after:absolute after:inset-0"
-      aria-expanded={!collapsed}
-      aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${name}`}
-      data-open={!collapsed || undefined}
-      onClick={toggle}
-    >
-      <Chevron />
-      <span className="truncate">{name}</span>
-    </button>
-  )
-}
 
 function CardBody({ collapsed, className, children }: { collapsed: boolean; className: string; children: ReactNode }) {
   return (
@@ -585,16 +545,6 @@ function AboutYouText({ item, disabled, send }: { item: ContextItem; disabled: b
 export const aboutYouOf = (items: readonly ContextItem[] | undefined) =>
   items?.find((item) => item.section === 'agents' && item.from === GLOBAL_CONTEXT && !item.linked)
 
-/** A Context section's heading, with how many of its items are gone from disk. */
-function SectionHeading({ label, missing }: { label: string; missing: number }) {
-  return (
-    <h3 className="mb-6 text-xs font-medium text-muted">
-      {label}
-      {missing > 0 && <span className="font-normal text-amber"> · {missing} not found</span>}
-    </h3>
-  )
-}
-
 /** A line above Kothar's row, as an extension tab's sections have. */
 const GROUP = 'flex flex-col gap-4 border-t pt-8'
 
@@ -639,11 +589,13 @@ function GroupHeader({ name, hint, open, toggle, tokens, tokensHint }: {
  * cut, and what its items that are on add to every message, in a fixed slot at the end. Sections sit 20 px apart; what
  * they hold, 8.
  */
-function ContextSection({ id, title, tokens, tokensHint, children }: {
+function PanelSection({ id, title, tokens, tokensHint, missing = 0, children }: {
   id: string
   title: string
   tokens?: number
   tokensHint?: string
+  // How many of its items are gone from disk, said beside its name.
+  missing?: number
   children: ReactNode
 }) {
   return (
@@ -651,6 +603,7 @@ function ContextSection({ id, title, tokens, tokensHint, children }: {
       <div className="flex min-h-20 items-center gap-8 pr-12">
         <h3 className="min-w-[min(16ch,100%)] flex-1 text-ui font-semibold wrap-break-word" data-section-title>
           {title}
+          {missing > 0 && <span className="font-normal text-amber"> · {missing} not found</span>}
         </h3>
         <span className={COUNT_SLOT}>
           {tokens !== undefined && (
@@ -734,7 +687,19 @@ function removeItem(send: (m: ClientMessage) => void, chatId: string, item: Cont
   })
 }
 
-function PathCard({
+/** A folder's chip: the names of its instruction files that are on, such as AGENTS.md, or AGENTS.md +1. */
+export const instructionChip = (item: ContextItem) => {
+  const on = (item.instructions ?? []).filter((file) => file.enabled && !file.sameAs && file.text.trim())
+  return on.length ? `${on[0]!.name}${on.length > 1 ? ` +${on.length - 1}` : ''}` : undefined
+}
+
+/**
+ * A folder or file in the Context tab: one row with its name, a chip or two (its instruction files, where it's from),
+ * its ≈tokens and its switch. A click anywhere on the row opens what it holds: a folder's instruction files, where
+ * agents edit it, its checkout and Open in Terminal; a file's contents. Only the switch turns it on or off. Warnings
+ * (not found, editing in place) stay on the row.
+ */
+function PathRow({
   item,
   chatId,
   source,
@@ -749,51 +714,58 @@ function PathCard({
 }: ItemProps & { worktree?: Worktree; terminalErrors?: TerminalErrors; connected: boolean; place: number; name?: string }) {
   const folder = item.section === 'folders'
   const own = item.from === chatId
-  const preview = folder ? 'AGENTS.md' : 'Contents'
-  const { collapsed, toggle } = useCollapsed(item)
+  const { open, toggle } = useOpen(item.path)
   const paths = usePathsShown()
+  const dim = item.enabled ? '' : 'opacity-55'
+  const chip = folder && !item.missing ? instructionChip(item) : undefined
+  // A space's own items need no source; a subagent's and inherited ones say where they're from.
+  const from = !(own && ownLabel === OWN_SOURCE.space) ? sourceWords(item, chatId, source, ownLabel) : undefined
   return (
-    <div className={`mb-6 flex flex-col rounded-lg border px-8 py-6 ${item.enabled && own ? 'bg-bg shadow-raised' : ''}`}>
-      <div className="relative flex min-h-24 items-center gap-6">
-        <span className={`flex min-w-0 flex-1 items-center gap-6 ${item.enabled ? '' : 'opacity-55'}`}>
-          <Hint text={!paths.context && item.path} align="start">
-            <span className="flex min-w-0">
-              <CardToggle name={name} collapsed={collapsed} toggle={toggle} />
+    <div className="relative flex flex-col rounded-md px-8 py-6 hover:bg-raised/50" data-path-row={item.section}>
+      <div className="flex min-h-20 min-w-0 items-center gap-8">
+        <Hint text={!paths.context && item.path} align="start">
+          {/* The row's one button: its click area stretches over the whole row, under the chips' hints and the switch. */}
+          <button
+            type="button"
+            className={`group flex min-w-[min(16ch,100%)] items-center gap-6 text-left text-ui after:absolute after:inset-0 after:rounded-md ${dim}`}
+            aria-expanded={open}
+            aria-label={`${open ? 'Close' : 'Open'} ${name}`}
+            data-open={open || undefined}
+            onClick={toggle}
+          >
+            <Chevron />
+            <span className="min-w-0 wrap-break-word" data-row-name>
+              {name}
             </span>
-          </Hint>
-          {/* The This space group already says where a space's own items are from; a subagent's and inherited ones say. */}
-          {!(own && ownLabel === OWN_SOURCE.space) && (
-            <Hint text={sourceWords(item, chatId, source, ownLabel)} whenCut>
-              <span className={`${PILL} max-w-[50%] truncate`} data-source-pill>
-                {sourceWords(item, chatId, source, ownLabel)}
+          </button>
+        </Hint>
+        {/* Chips give way first: they get only the room the name leaves, and are cut before it loses any. */}
+        <span className={`flex min-w-0 flex-1 basis-0 items-center justify-end gap-6 ${dim}`}>
+          {chip && (
+            <span className={`${PILL} min-w-0 truncate font-mono`} data-instruction-chip>
+              {chip}
+            </span>
+          )}
+          {from && (
+            <Hint text={from} whenCut>
+              <span className={`${PILL} relative min-w-0 truncate`} data-source-pill>
+                {from}
               </span>
             </Hint>
           )}
           {item.missing && (
             <Hint text="Kothar can't find this path. Agents don't get it until it's back.">
-              <span className={`relative ${NOT_FOUND}`}>Not found</span>
+              <span className={`relative ${NOT_FOUND} ml-0`}>Not found</span>
             </Hint>
           )}
         </span>
-        {folder && !item.missing && (
-          <TerminalButton chatId={chatId} path={item.path} what={item.path} disabled={!connected} send={send} />
-        )}
-        {own && (
-          <Hint text="Remove from this chat's context">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
-              aria-label={`Remove ${item.path}`}
-              disabled={readOnly}
-              onClick={() => removeItem(send, chatId, item, place)}
-            >
-              ×
-            </Button>
-          </Hint>
-        )}
         {item.tokens !== undefined && item.tokens > 0 && !item.missing && (
-          <Tokens tokens={item.tokens} className={item.enabled ? '' : 'opacity-55'} hint={item.section === 'folders' ? `Its instruction files that are on. ${ESTIMATE_HINT}` : ESTIMATE_HINT} />
+          <Tokens
+            tokens={item.tokens}
+            tone="muted"
+            className={`relative ${dim}`}
+            hint={folder ? `Its instruction files that are on. ${ESTIMATE_HINT}` : ESTIMATE_HINT}
+          />
         )}
         <Switch
           size="small"
@@ -803,61 +775,66 @@ function PathCard({
           onChange={(enabled) => send({ type: 'context.set', chatId, path: item.path, enabled })}
         />
       </div>
-      {folder && item.gitMode && !item.blocked && (
-        <GitModeRow item={item} mode={item.gitMode} chatId={chatId} disabled={readOnly} send={send} />
+      {/* What stays on the row, open or not: its path when Settings shows paths, and its warnings. */}
+      {paths.context && <span className={`pl-16 font-mono text-xs leading-[1.45] break-all text-faint ${dim}`}>{item.path}</span>}
+      {folder && !item.missing && item.blocked && (
+        <p className={`pt-4 pl-16 text-xs text-muted ${dim}`} data-blocked>
+          {blockedText(item.blocked)}
+        </p>
       )}
-      {folder && item.mode && (!item.gitMode || item.blocked) && (
-        <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} />
-      )}
-      {folder && item.unborn && (
-        <span className={`pt-4 text-xs text-muted ${item.enabled ? '' : 'opacity-55'}`}>
-          Git repo with no commits yet: checked out from the first message after its first commit
-        </span>
-      )}
-      {folder && item.mode === 'copy' && !item.blocked && (
-        <CopyRow chatId={chatId} path={item.path} copy={item.copy} disabled={readOnly} send={send} />
+      {folder && !item.blocked && item.mode === 'edit' && !item.gitMode && (
+        <p className={`pt-4 pl-16 text-xs text-amber ${dim}`}>{EDIT_IN_PLACE_WARNING}</p>
       )}
       {folder && <TerminalError chatId={chatId} path={item.path} errors={terminalErrors} />}
-      <CardBody collapsed={collapsed} className="gap-4 pt-4">
-        {paths.context && (
-          <span className="font-mono text-xs leading-[normal] wrap-anywhere text-faint">
-            {item.path}
-          </span>
+      <CardBody collapsed={!open} className="relative gap-8 pt-8 pl-16">
+        {folder && item.gitMode && !item.blocked && (
+          <GitModeRow item={item} mode={item.gitMode} chatId={chatId} disabled={readOnly} send={send} />
+        )}
+        {folder && item.mode && !item.blocked && !item.gitMode && (
+          <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} warn={false} />
+        )}
+        {folder && item.unborn && (
+          <span className={`text-xs text-muted ${dim}`}>Git repo with no commits yet: checked out from the first message after its first commit</span>
+        )}
+        {folder && item.mode === 'copy' && !item.blocked && (
+          <CopyRow chatId={chatId} path={item.path} copy={item.copy} disabled={readOnly} send={send} />
         )}
         {worktree && (
           <div className="flex items-center gap-4">
-            <span className="min-w-0 text-xs leading-[normal] wrap-anywhere text-muted">
-              Checked out at <span className="font-mono">{worktree.path}</span> on{' '}
-              <span className="font-mono">{worktree.branch}</span>
+            <span className="min-w-0 text-xs leading-[1.45] wrap-break-word text-muted">
+              Checked out at <span className="font-mono break-all">{worktree.path}</span> on{' '}
+              <span className="font-mono break-all">{worktree.branch}</span>
             </span>
-            <TerminalButton
-              chatId={chatId}
-              path={worktree.path}
-              what={`the checkout ${worktree.path}`}
-              disabled={!connected}
-              send={send}
-            />
+            <TerminalButton chatId={chatId} path={worktree.path} what={`the checkout ${worktree.path}`} disabled={!connected} send={send} />
           </div>
         )}
         {worktree && <TerminalError chatId={chatId} path={worktree.path} errors={terminalErrors} />}
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
-          {item.section === 'files' && !item.missing && (
-            <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
-          )}
+          {item.section === 'files' && !item.missing && <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>}
           {item.instructions && !item.missing ? (
             <FolderInstructions item={item} chatId={chatId} readOnly={readOnly} send={send} />
           ) : item.binary || item.missing ? null : item.text.trim() ? (
             <details className="group min-w-0 flex-1">
               <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
                 <Chevron />
-                {preview}
+                {folder ? 'AGENTS.md' : 'Contents'}
               </summary>
               <pre className={PREVIEW}>{item.text}</pre>
             </details>
           ) : (
-            <span className="py-2">{item.section === 'folders' ? 'No AGENTS.md' : 'Empty'}</span>
+            <span className="py-2">{folder ? 'No AGENTS.md' : 'Empty'}</span>
           )}
         </div>
+        {(folder && !item.missing) || own ? (
+          <div className="flex items-center justify-end gap-4">
+            {folder && !item.missing && <TerminalButton chatId={chatId} path={item.path} what={item.path} disabled={!connected} send={send} />}
+            {own && (
+              <Button size="small" variant="ghost" aria-label={`Remove ${item.path}`} disabled={readOnly} onClick={() => removeItem(send, chatId, item, place)}>
+                Remove
+              </Button>
+            )}
+          </div>
+        ) : null}
       </CardBody>
     </div>
   )
@@ -939,15 +916,17 @@ function FolderInstructionRow({ file, folderOn, chatId, readOnly, send }: {
 }
 
 /** How agents may write in a folder that isn't a git repo: its mode, or why Kothar keeps it read only. */
-export function FolderModeRow({ item, mode, chatId, disabled, send }: {
+export function FolderModeRow({ item, mode, chatId, disabled, send, warn = true }: {
   item: ContextItem
   mode: FolderMode
   chatId: string
   disabled: boolean
   send: (m: ClientMessage) => void
+  // Whether it says editing in place can't be undone; the Context tab's row says it already.
+  warn?: boolean
 }) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
+    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
       {/* The label never shrinks, so a long reason wraps beside it instead of drawing over it. */}
       <span className={`shrink-0 text-muted ${item.blocked ? '' : 'flex-1'}`}>Mode</span>
       {item.blocked ? (
@@ -963,7 +942,7 @@ export function FolderModeRow({ item, mode, chatId, disabled, send }: {
           onChange={(value) => send({ type: 'context.folderMode', chatId, path: item.path, mode: value as FolderMode })}
         />
       )}
-      {!item.blocked && mode === 'edit' && <p className="basis-full text-xs text-amber">{EDIT_IN_PLACE_WARNING}</p>}
+      {warn && !item.blocked && mode === 'edit' && <p className="basis-full text-xs text-amber">{EDIT_IN_PLACE_WARNING}</p>}
     </div>
   )
 }
@@ -980,7 +959,7 @@ export function GitModeRow({ item, mode, chatId, disabled, send }: {
   send: (m: ClientMessage) => void
 }) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
+    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
       <span className="flex-1 shrink-0 text-muted">Agents edit</span>
       <Select
         variant="chip"
@@ -1017,21 +996,25 @@ export function droppedPaths(data: DataTransfer, pathForFile: Pickers['pathForFi
   return found
 }
 
-function AddPath({ section, chatId, disabled, send, pickers }: {
-  section: 'folders' | 'files'
+/** What a typed path is taken for when Enter adds it: a file when its last part has an extension, else a folder. */
+export const guessSection = (path: string): 'folders' | 'files' => (/\.[^/.]+$/.test(path.replace(/\/+$/, '')) && !path.endsWith('/') ? 'files' : 'folders')
+
+/**
+ * The Context tab's one Add row, under its folders and files. In the desktop app the system pickers come first (Add
+ * folder…, Add files…) and Type a path opens a box for a copied path; a browser tab can only type, so its box shows.
+ */
+function AddRow({ chatId, disabled, send, pickers }: {
   chatId: string
   disabled: boolean
   send: (m: ClientMessage) => void
   pickers?: Pickers
 }) {
   const [path, setPath] = useState('')
-  // In the desktop app the system picker comes first and typing is the fallback; a browser tab can only type.
   const [typing, setTyping] = useState(!pickers)
   const [error, setError] = useState<string>()
   const [adding, setAdding] = useState<string>()
-  const what = section === 'folders' ? 'folder' : 'file'
   const errorId = useId()
-  const add = (path: string, done?: () => void) => {
+  const add = (section: 'folders' | 'files', path: string, done?: () => void) => {
     setError(undefined)
     ask(send, { type: 'context.add', chatId, section, path }, (problem) => {
       setAdding((current) => (current === path ? undefined : current))
@@ -1044,46 +1027,56 @@ function AddPath({ section, chatId, disabled, send, pickers }: {
     setError(undefined)
     if (pickers) setTyping(false)
   }
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const submit = (section?: 'folders' | 'files') => {
     const typed = path.trim()
     if (disabled || !typed || adding) return
     setAdding(typed)
-    add(typed, () => {
+    add(section ?? guessSection(typed), typed, () => {
       setPath((current) => (current.trim() === typed ? '' : current))
       if (pickers) setTyping(false)
     })
   }
-  const pick = async () => {
+  const pick = async (section: 'folders' | 'files') => {
     if (!pickers) return
     if (section === 'files') {
-      for (const picked of await pickers.pickFiles('Add files')) add(picked)
+      for (const picked of await pickers.pickFiles('Add files')) add('files', picked)
       return
     }
     const picked = await pickers.pickFolder('Add a folder')
-    if (picked) add(picked)
+    if (picked) add('folders', picked)
   }
   const form = typing && (
-    <form className="flex flex-col gap-4" onSubmit={submit}>
-      <div className="flex gap-6">
-        <input
-          className="min-w-0 flex-1 font-mono text-sm"
-          aria-label={`Add a ${what} by path`}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          placeholder={section === 'folders' ? '/path/to/folder' : '/path/to/file.md'}
-          value={path}
-          spellCheck={false}
-          disabled={disabled}
-          autoFocus={!!pickers}
-          onChange={(e) => {
-            setPath(e.target.value)
-            setError(undefined)
-          }}
-          onKeyDown={(e) => e.key === 'Escape' && pickers && (e.preventDefault(), closeTyping())}
-        />
-        <Button disabled={disabled || !path.trim() || !!adding}>{pickers ? 'Add' : `Add ${what}`}</Button>
-      </div>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <input
+        className="min-w-0 font-mono text-sm"
+        aria-label="Add a folder or file by path"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        placeholder="/path/to/folder or file.md"
+        value={path}
+        spellCheck={false}
+        disabled={disabled}
+        autoFocus={!!pickers}
+        onChange={(e) => {
+          setPath(e.target.value)
+          setError(undefined)
+        }}
+        onKeyDown={(e) => e.key === 'Escape' && pickers && (e.preventDefault(), closeTyping())}
+      />
+      <span className="flex flex-wrap justify-end gap-6">
+        <Button type="button" size="small" disabled={disabled || !path.trim() || !!adding} onClick={() => submit('folders')}>
+          Add folder
+        </Button>
+        <Button type="button" size="small" disabled={disabled || !path.trim() || !!adding} onClick={() => submit('files')}>
+          Add file
+        </Button>
+      </span>
       {error && (
         <div id={errorId}>
           <ErrorText>{error}</ErrorText>
@@ -1091,25 +1084,29 @@ function AddPath({ section, chatId, disabled, send, pickers }: {
       )}
     </form>
   )
-  if (!pickers) return form
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-6">
-        <Button type="button" disabled={disabled} onClick={() => void pick()}>
-          {section === 'folders' ? 'Add folder…' : 'Add files…'}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="small"
-          className="text-muted"
-          aria-expanded={typing}
-          disabled={disabled}
-          onClick={() => (typing ? closeTyping() : setTyping(true))}
-        >
-          Type a path
-        </Button>
-      </div>
+    <div className="flex flex-col gap-8 pt-4" data-add-row>
+      {pickers && (
+        <div className="flex flex-wrap items-center gap-6">
+          <Button type="button" size="small" disabled={disabled} onClick={() => void pick('folders')}>
+            Add folder…
+          </Button>
+          <Button type="button" size="small" disabled={disabled} onClick={() => void pick('files')}>
+            Add files…
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="small"
+            className="text-muted"
+            aria-expanded={typing}
+            disabled={disabled}
+            onClick={() => (typing ? closeTyping() : setTyping(true))}
+          >
+            Type a path
+          </Button>
+        </div>
+      )}
       {form}
       {!typing && error && <ErrorText>{error}</ErrorText>}
     </div>
@@ -1260,6 +1257,21 @@ function ContextMore({ chatId, lines, commands, names, disabled, send }: {
   )
 }
 
+// Keeps a path's slashes in order inside a right-to-left box, which cuts it from the left so its end stays in view.
+const LRM = '‎'
+
+/** A quiet row's path: one line, cut from the left so the folder's own name stays, in full on hover when cut. */
+function QuietPath({ path }: { path: string }) {
+  return (
+    <Hint text={path} whenCut>
+      <span tabIndex={0} className="min-w-0 flex-1 basis-0 truncate text-left font-mono text-xs text-faint [direction:rtl]">
+        {LRM + path + LRM}
+      </span>
+    </Hint>
+  )
+}
+
+/** Where this space's agents work: a quiet row at the end of Folders, with Open in Terminal. */
 function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   chatId: string
   path: string
@@ -1268,10 +1280,10 @@ function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   errors?: TerminalErrors
 }) {
   return (
-    <section className="flex flex-col" aria-label="Work folder">
-      <SectionHeading label="Work folder" missing={0} />
-      <div className="flex items-center gap-8 pr-12">
-        <span className="min-w-0 flex-1 font-mono text-xs leading-[normal] wrap-anywhere text-muted">{path}</span>
+    <section className="flex flex-col px-8" aria-label="Work folder" data-quiet-row>
+      <div className="flex min-h-24 min-w-0 items-center gap-8 text-sm text-muted">
+        <span className="shrink-0">Work folder</span>
+        <QuietPath path={path} />
         <TerminalButton chatId={chatId} path={path} what="the work folder" disabled={disabled} send={send} />
       </div>
       <TerminalError chatId={chatId} path={path} errors={errors} />
@@ -1281,7 +1293,8 @@ function WorkFolderRow({ chatId, path, disabled, send, errors }: {
 
 export const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's copy of a git folder before its first message, such as npm ci."
 
-// A space's install command for its subagents' own copies (worktrees), saved when the field loses focus.
+// A space's install command for its subagents' own copies (worktrees): a quiet row showing it (or None) that opens its
+// box on a click. Saved when the box loses focus.
 function SetupScriptRow({ chatId, script, disabled, send }: {
   chatId: string
   script: string
@@ -1290,27 +1303,41 @@ function SetupScriptRow({ chatId, script, disabled, send }: {
 }) {
   const [draft, setDraft] = useState(script)
   const [saved, setSaved] = useState(script)
+  const { open, toggle } = useOpen(`install:${chatId}`)
   if (saved !== script) {
     setSaved(script)
     setDraft(script)
   }
+  const shown = script.trim().split('\n')[0] ?? ''
   return (
-    <section className="flex flex-col pr-12" aria-label="Install command">
-      <SectionHeading label="Install command" missing={0} />
-      <span className="mb-6 text-xs text-faint">{SETUP_SCRIPT_ABOUT}</span>
-      <textarea
-        className="block w-full resize-y px-8 py-6 font-mono text-xs leading-[1.5] focus:border-accent disabled:text-muted"
-        aria-label="Install command"
-        placeholder="npm ci"
-        rows={Math.min(8, Math.max(2, draft.split('\n').length))}
-        spellCheck={false}
-        value={draft}
-        disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft !== script) send({ type: 'chat.setSetupScript', chatId, ...(draft.trim() && { script: draft }) })
-        }}
-      />
+    <section className="relative flex flex-col gap-6 rounded-md px-8" aria-label="Install command" data-quiet-row>
+      <button
+        type="button"
+        className="group flex min-h-24 min-w-0 items-center gap-8 text-left text-sm text-muted"
+        aria-expanded={open}
+        data-open={open || undefined}
+        onClick={toggle}
+      >
+        <span className="shrink-0">Install command</span>
+        <span className={`min-w-0 flex-1 basis-0 truncate ${shown ? 'font-mono text-xs text-faint' : 'text-faint'}`}>{shown || 'None'}</span>
+        <Chevron />
+      </button>
+      {open && <span className="text-xs text-faint">{SETUP_SCRIPT_ABOUT}</span>}
+      {open && (
+        <textarea
+          className="block w-full resize-y px-8 py-6 font-mono text-xs leading-[1.5] focus:border-accent disabled:text-muted"
+          aria-label="Install command"
+          placeholder="npm ci"
+          rows={Math.min(8, Math.max(2, draft.split('\n').length))}
+          spellCheck={false}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            if (draft !== script) send({ type: 'chat.setSetupScript', chatId, ...(draft.trim() && { script: draft }) })
+          }}
+        />
+      )}
     </section>
   )
 }
@@ -1512,7 +1539,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const above = chat ? lineOf(chats, chat).slice(1) : []
   // The space's work folder, once its first message has picked one.
   const workDir = chat && !chat.extension ? (above.at(-1) ?? chat).workDir : undefined
-  const sections: readonly ContextSection[] = chat?.extension ? ['agents'] : CONTEXT_SECTIONS
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx).
   const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'context' && p.tab !== false) : []
@@ -1579,7 +1605,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
             worker={chat?.worker}
           />
         ) : (
-          <PathCard
+          <PathRow
             item={item}
             chatId={chatId}
             source={sourceOf(item)}
@@ -1666,33 +1692,42 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           // Sections sit 20 px apart, the biggest gap in the tab, so each reads as its own (DESIGN.md, Whitespace).
           <div className="flex flex-col gap-20" data-context-sections>
             {instructionCards.length > 0 && (
-              <ContextSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={counted && tokensOf(instructionCards)}>
+              <PanelSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={counted && tokensOf(instructionCards)}>
                 <div className="flex flex-col gap-8 pr-12">
                   <AnimatePresence initial={false}>{instructionCards.map((item) => card(item, instructionCards))}</AnimatePresence>
                 </div>
-              </ContextSection>
+              </PanelSection>
             )}
-            {!chat?.extension &&
-              sections
-                .filter((section): section is 'folders' | 'files' => section !== 'agents')
-                .map((section) => {
-                  const listed = pathItems.filter((item) => item.section === section)
-                  return (
-                    <section key={section} className="flex flex-col" aria-label={SECTIONS[section].label}>
-                      <SectionHeading label={SECTIONS[section].label} missing={listed.filter((i) => i.missing).length} />
-                      <AnimatePresence initial={false}>{listed.map((item) => card(item, listed))}</AnimatePresence>
-                      {items && !listed.length && <p className="mb-8 text-sm text-faint">{EMPTY_SECTION[section]}</p>}
-                      <AddPath section={section} chatId={chatId} disabled={locked} send={send} pickers={pickers} />
-                    </section>
-                  )
-                })}
+            {!chat?.extension && (
+              <PanelSection
+                id="paths"
+                title={pathItems.some((item) => item.section === 'files') ? 'Folders and files' : 'Folders'}
+                tokens={counted && tokensOf(pathItems)}
+                missing={pathItems.filter((item) => item.missing).length}
+              >
+                <div className="flex flex-col pr-12">
+                  {(['folders', 'files'] as const).map((section) => {
+                    const listed = pathItems.filter((item) => item.section === section)
+                    return (
+                      <div key={section} className="flex flex-col" data-path-list={section}>
+                        <AnimatePresence initial={false}>{listed.map((item) => card(item, listed))}</AnimatePresence>
+                      </div>
+                    )
+                  })}
+                  {items && !pathItems.length && <p className="px-8 text-sm text-faint">{NO_PATHS}</p>}
+                  <AddRow chatId={chatId} disabled={locked} send={send} pickers={pickers} />
+                </div>
+                {/* Where this space's agents work, and what runs in each subagent's own copy first: quiet rows at the end. */}
+                {(workDir || !chat?.parentId) && (
+                  <div className="flex flex-col gap-2 pr-12">
+                    {workDir && <WorkFolderRow chatId={chatId} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />}
+                    {chat && !chat.parentId && <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />}
+                  </div>
+                )}
+              </PanelSection>
+            )}
             {/* Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned. */}
             {extensionSections}
-            {/* Where this space's agents work, and what runs in each subagent's own copy first. */}
-            {workDir && <WorkFolderRow chatId={chatId} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />}
-            {chat && !chat.parentId && !chat.extension && (
-              <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />
-            )}
             {kothar && <KotharRow {...kothar} />}
           </div>
         )}
