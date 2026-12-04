@@ -10,9 +10,8 @@ import { Advanced, Section, SettingRow } from './rows.tsx'
 import { ANCHORS, promptsOnly, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
-export const WORKERS_INTRO =
-  'A subagent is a chat started below another for one task, which reports back when it ends. Agents start them, and ' +
-  'extensions start them for their own work, such as Research’s searches.'
+export const WORKERS_INTRO = 'A subagent is a chat started below another for one task, which reports back when it ends.'
+const WORKERS_MORE = 'Agents start them, and extensions start them for their own work, such as Research’s searches.'
 
 const LIMIT = {
   key: 'limit',
@@ -25,22 +24,23 @@ const LIMIT = {
   empty: { value: -1, placeholder: 'No limit' },
 } as const
 
-export const LIMIT_HINT =
-  'Each subagent may get its own copy of the repo on disk and runs its own session on your login, so more at once ' +
-  'means more disk space and faster use of your usage limits. New installs start at 2.'
+export const LIMIT_HINT = 'More at once uses more disk space and more of your usage limits. New installs start at 2.'
+const LIMIT_MORE = 'Each subagent may get its own copy of the repo on disk, and runs its own session on your login.'
 
-export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first, kept in the global AGENTS.md. The same text as each chat’s Context tab, under You.`
+export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first.`
+const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
 
 type Props = { workers?: WorkersSettings; connected: boolean; send: (m: ClientMessage) => void }
 
 function WorkersSection({ workers, connected, send }: Props) {
   if (!workers) return null
   return (
-    <Section id={ANCHORS.workers} title="Subagents" hint={WORKERS_INTRO}>
+    <Section id={ANCHORS.workers} title="Subagents" hint={WORKERS_INTRO} more={WORKERS_MORE}>
       <SettingRow
         id={settingAnchor('workers', 'start')}
         name="Let agents start subagents"
-        hint="Off: agents can’t start subagents and aren’t told about them. Extensions can still start subagents for their own work."
+        hint="Off: agents can’t start subagents and aren’t told about them."
+        more="Extensions can still start subagents for their own work."
       >
         <Switch
           label="Let agents start subagents"
@@ -52,7 +52,8 @@ function WorkersSection({ workers, connected, send }: Props) {
       <SettingRow
         id={settingAnchor('workers', 'worktree')}
         name="Own copy per subagent"
-        hint="Each subagent gets its own branch and copy of each git folder, so subagents never clash. Its changes wait in its report to be merged or discarded. Off: subagents share the space’s checkout. Only for git folders agents edit on a separate branch (Settings → General → Where agents edit): in a folder edited in place, subagents share the folder."
+        hint="Each subagent gets its own branch and copy of each git folder, so subagents never clash."
+        more="Its changes wait in its report to be merged or discarded. Off: subagents share the space’s checkout. Only for git folders agents edit on a separate branch (Settings → General → Where agents edit): in a folder edited in place, subagents share the folder."
       >
         <Switch
           label="Own copy per subagent"
@@ -65,6 +66,7 @@ function WorkersSection({ workers, connected, send }: Props) {
         id={settingAnchor('workers', 'limit')}
         setting={LIMIT}
         hint={LIMIT_HINT}
+        more={LIMIT_MORE}
         value={workers.limit}
         disabled={!connected}
         save={(limit) => {
@@ -76,16 +78,14 @@ function WorkersSection({ workers, connected, send }: Props) {
   )
 }
 
-const CONTEXT_HINT =
-  `What a ${CHAT_NOUN.one} uses from the global AGENTS.md and the chats above it, unless you switch it in its Context ` +
-  'panel. Its own AGENTS.md, folders and files always start on.'
+const CONTEXT_HINT = `What a ${CHAT_NOUN.one} uses from the global AGENTS.md and the chats above it.`
+const CONTEXT_MORE = 'Switch any of it in its Context panel. Its own AGENTS.md, folders and files always start on.'
 
-export const CORE_PROMPTS_INTRO =
-  'Kothar’s own prompts, sent with every message of the chats they apply to. Your edit is sent instead of the default; ' +
-  'the Inspector shows each where it’s sent.'
+export const CORE_PROMPTS_INTRO = 'Kothar’s own prompts, sent with every message of the chats they apply to.'
+const CORE_PROMPTS_MORE = 'Your edit is sent instead of the default; the Inspector shows where each is sent.'
 
-const WORKER_MODELS_HINT =
-  'The models subagents run, first that can run first. Empty, subagents use the Chat list. Every list is in Engines › Models.'
+const WORKER_MODELS_HINT = 'The models subagents run, first that can run first. Empty, they use the Chat list.'
+const WORKER_MODELS_MORE = 'Every list is in Engines › Models.'
 
 function WorkerModels({ engines, modelLists, extensions, connected, send, openPage }: PageProps) {
   return (
@@ -93,6 +93,7 @@ function WorkerModels({ engines, modelLists, extensions, connected, send, openPa
       id={ANCHORS.workerModels}
       title="Subagent models"
       hint={WORKER_MODELS_HINT}
+      more={WORKER_MODELS_MORE}
       plain
       action={
         openPage && (
@@ -123,13 +124,13 @@ export function AgentsPage(props: PageProps) {
   const { workers, extensions, contextDefaults, corePrompts = [], connected, send } = props
   return (
     <>
-      <Section id={ANCHORS.aboutYou} title="About you" hint={ABOUT_YOU_HINT} plain>
+      <Section id={ANCHORS.aboutYou} title="About you" hint={ABOUT_YOU_HINT} more={ABOUT_YOU_MORE} plain>
         <AboutYouEditor item={props.aboutYou} disabled={!connected} send={send} />
       </Section>
       <WorkersSection workers={workers} connected={connected} send={send} />
       <WorkerModels {...props} />
       <Advanced page="agents">
-        <Section id={ANCHORS.context} title="Context from above" hint={CONTEXT_HINT}>
+        <Section id={ANCHORS.context} title="Context from above" hint={CONTEXT_HINT} more={CONTEXT_MORE}>
           {CONTEXT_SECTIONS.map((section) => (
             <SettingRow
               key={section}
@@ -146,7 +147,7 @@ export function AgentsPage(props: PageProps) {
             </SettingRow>
           ))}
         </Section>
-        <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} plain>
+        <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} more={CORE_PROMPTS_MORE} plain>
           {workers && (
             <PromptRow
               prompt={workers.instructions}

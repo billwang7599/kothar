@@ -514,6 +514,8 @@ type ExtensionSettingProps = {
   blocked?: string
   // A longer why, under the description, as other Settings rows give it.
   hint?: string
+  // More of the why, under ⓘ after the hint, with the rest of a long description.
+  more?: string
   save: (value: string | number | boolean) => void
   // Drawn inside the row, under it, such as a switch's checkboxes and prompt.
   below?: ReactNode
@@ -545,33 +547,36 @@ const shown = (setting: ExtensionSetting, value: ExtensionSettingProps['value'])
 
 // One extension setting. Its description's first sentence shows in the row and the whole of it on hover; one with a
 // link shows whole, so the link can be clicked.
-export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hint, save, below: belowRow }: ExtensionSettingProps) {
+/** An extension setting's description, as one short line and the rest: a long one keeps its first sentence inline. */
+export function firstSentence(text?: string): [string | undefined, string | undefined] {
+  if (!text || text.length <= HINT_SHORT) return [text, undefined]
+  const m = /^(.+?[.!?])\s+([A-Z"“‘(][\s\S]*)$/.exec(text)
+  return m ? [m[1], m[2]] : [text, undefined]
+}
+const HINT_SHORT = 90
+
+export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hint, more: moreRow, save, below: belowRow }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
   if (value !== was) {
     setWas(value)
     setDraft(shown(setting, value))
   }
-  const text = setting.description?.trim()
-  const withLink = !!text && HAS_LINK.test(text)
-  const shownText = withLink ? linked(text) : text
+  const [text, rest] = firstSentence(setting.description?.trim())
+  const show = (t: string) => (HAS_LINK.test(t) ? linked(t) : t)
+  const shownText = text && show(text)
+  // The rest of a long description, then the extension's own hint, under ⓘ.
+  const more = [rest, setting.hint, moreRow].filter(Boolean).join(' ')
   const row = (control: ReactNode, below?: ReactNode) => (
     <SettingRow
       id={id}
       name={setting.label}
       hint={hint}
+      more={more ? show(more) : undefined}
       description={
         (text || blocked) && (
           <>
-            {text && setting.hint ? (
-              <Hint text={setting.hint}>
-                <span className="w-fit" tabIndex={0}>
-                  {shownText}
-                </span>
-              </Hint>
-            ) : (
-              shownText
-            )}
+            {shownText}
             {blocked && <BlockedLine text={blocked} />}
           </>
         )

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { FULL_DISK_ACCESS_HINT, FullDiskAccessSection, type FullDiskAccess } from './settings/full-disk-access.tsx'
 import { ANCHORS, searchSettings, settingsIndex } from './settings/search.ts'
@@ -30,13 +31,13 @@ const flush = () => act(async () => {})
 const row = () => document.getElementById(ANCHORS.fullDiskAccess)
 
 test('hidden without the desktop bridge (a browser tab, an unpackaged or non-Mac app)', () => {
-  act(() => root.render(<FullDiskAccessSection />))
+  act(() => root.render(<Tooltip.Provider><FullDiskAccessSection /></Tooltip.Provider>))
   expect(container.textContent).toBe('')
 })
 
 test('shows whether Full Disk Access is on, and opens System Settings', async () => {
   const { open } = bridge(['off'])
-  act(() => root.render(<FullDiskAccessSection />))
+  act(() => root.render(<Tooltip.Provider><FullDiskAccessSection /></Tooltip.Provider>))
   await flush()
   expect(row()?.textContent).toContain('Full Disk Access')
   expect(row()?.textContent).toContain('Off')
@@ -48,7 +49,7 @@ test('shows whether Full Disk Access is on, and opens System Settings', async ()
 
 test('checks again when the window comes back to the front', async () => {
   const { status } = bridge(['off', 'on'])
-  act(() => root.render(<FullDiskAccessSection />))
+  act(() => root.render(<Tooltip.Provider><FullDiskAccessSection /></Tooltip.Provider>))
   await flush()
   expect(row()?.textContent).toContain('Off')
   act(() => void dispatchEvent(new Event('focus')))
@@ -61,7 +62,7 @@ test('says Unknown when the check fails', async () => {
   window.kothar = {
     fullDiskAccess: { status: async () => Promise.reject(new Error('no')), open: () => {} },
   } as unknown as NonNullable<Window['kothar']>
-  act(() => root.render(<FullDiskAccessSection />))
+  act(() => root.render(<Tooltip.Provider><FullDiskAccessSection /></Tooltip.Provider>))
   await flush()
   expect(row()?.textContent).toContain('Unknown')
 })

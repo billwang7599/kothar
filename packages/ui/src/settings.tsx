@@ -18,6 +18,7 @@ import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work
 import { AgentsPage } from './settings/workers.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
+import { More } from './settings/rows.tsx'
 
 const PAGES = [
   {
@@ -76,8 +77,9 @@ const PAGES = [
         community={
           <>
             <section id="section-community-hub" aria-label="Community extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
-              <p className="pb-12 text-sm text-muted" data-section-hint>
-                {COMMUNITY_HINT}
+              <p className="pb-12 text-sm text-muted">
+                <span data-section-hint>{COMMUNITY_HINT}</span>
+                <More text={COMMUNITY_MORE} />
               </p>
               <CommunitySection {...props} />
             </section>
@@ -94,8 +96,8 @@ const PAGES = [
 /** Each page in Settings' list, by id and title, for the command palette (⌘P). */
 export const SETTINGS_PAGES: readonly { id: string; title: string }[] = PAGES.map(({ id, title }) => ({ id, title }))
 
-const COMMUNITY_HINT =
-  'Extensions installed from the Marketplace or a folder. Each stays off until you turn it on, and changes apply when Kothar restarts.'
+const COMMUNITY_HINT = 'Extensions installed from the Marketplace or a folder. Each starts off.'
+const COMMUNITY_MORE = 'Turning one on or off applies when Kothar restarts.'
 
 /**
  * Pages that became sections of another, so links to them (the app's own, kothar:settings/<page> links the core and

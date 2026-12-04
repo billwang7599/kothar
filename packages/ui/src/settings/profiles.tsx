@@ -30,9 +30,9 @@ const PILL = 'rounded-full border px-6 text-xs text-muted'
 export const CURRENT = 'current'
 const CURRENT_ABOUT = 'Your current switches, which match no profile. Changes apply as you make them.'
 
-export const PROFILES_HINT =
-  `Pick a profile to see what it allows. A ${CHAT_NOUN.one} picks its own from the shield in its message box; editing ` +
-  `a profile updates every ${CHAT_NOUN.one} on it.`
+export const PROFILES_HINT = 'Pick a profile to see what it allows.'
+const PROFILES_MORE =
+  `A ${CHAT_NOUN.one} picks its own from the shield in its message box; editing a profile updates every ${CHAT_NOUN.one} on it.`
 export const BUILT_IN_HINT = 'Built in, so it never changes: changing a switch saves a copy named Custom and picks that.'
 const DEFAULT_HINT = `New ${CHAT_NOUN.many} start on it, and every ${CHAT_NOUN.one} and subagent without switches of its own follows it.`
 
@@ -159,6 +159,7 @@ export function ProfilesSection({ workFolder, connected, send }: Props) {
         id={ANCHORS.profiles}
         title="Profiles"
         hint={PROFILES_HINT}
+        more={PROFILES_MORE}
         action={
           <Button variant="ghost" size="small" disabled={!connected} onClick={() => saveCopy({ ...entries[0]!, id: '' }, 'New profile')}>
             New profile

@@ -16,12 +16,11 @@ import { optionsId } from './extensions.tsx'
 import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
-const ACCOUNTS_HINT =
-  'Each engine runs as its Active account: one saved here, or whoever the engine itself is signed in as. Accounts ' +
-  'show while their engine is on.'
-const MODELS_HINT =
-  'Each list runs its first model that can run, on any engine; if that engine is off or stops offering it, the next ' +
-  `one runs. A ${CHAT_NOUN.one}'s own pick in its message box comes first.`
+const ACCOUNTS_HINT = 'Each engine runs as its Active account. Accounts show while their engine is on.'
+const ACCOUNTS_MORE = 'The Active account is one saved here, or whoever the engine itself is signed in as.'
+const MODELS_HINT = 'Each list runs its first model that can run, on any engine.'
+const MODELS_MORE =
+  `If that engine is off or stops offering it, the next one runs. A ${CHAT_NOUN.one}'s own pick in its message box comes first.`
 
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
@@ -63,7 +62,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           <AddAcpAgent connected={connected} send={send} />
         </div>
       </Section>
-      <Section id={ANCHORS.accounts} title="Accounts" hint={ACCOUNTS_HINT} plain>
+      <Section id={ANCHORS.accounts} title="Accounts" hint={ACCOUNTS_HINT} more={ACCOUNTS_MORE} plain>
         {shownAccounts.length ? (
           shownAccounts.map((a) => (
             <EngineAccountsSection
@@ -93,7 +92,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           </div>
         )}
       </Section>
-      <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} plain>
+      <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} more={MODELS_MORE} plain>
         {anyOn ? (
           <ModelListsSection
             engines={engines}

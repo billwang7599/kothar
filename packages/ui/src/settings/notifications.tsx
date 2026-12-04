@@ -17,7 +17,8 @@ const NOTIFY_KINDS: { kind: NotifyKind; name: string; hint: string }[] = [
   { kind: 'errors', name: 'Errors', hint: 'A turn ended with an error, a subagent\'s too' },
 ]
 
-const NOTIFY_HINT = `Only while you aren't looking at that ${CHAT_NOUN.one}. With Kothar in front, only what needs you or failed in another ${CHAT_NOUN.one} shows. Several at once show as one; clicking it opens the ${CHAT_NOUN.one}.`
+const NOTIFY_HINT = `Only while you aren't looking at that ${CHAT_NOUN.one}.`
+const NOTIFY_MORE = `With Kothar in front, only what needs you or failed in another ${CHAT_NOUN.one} shows. Several at once show as one; clicking it opens the ${CHAT_NOUN.one}.`
 
 export function NotificationsSection() {
   const prefs = useNotificationPrefs()
@@ -25,7 +26,7 @@ export function NotificationsSection() {
   const [allowed, setAllowed] = useState(notificationsAllowed)
   const allow = async () => setAllowed((await askNotificationLeave()) === 'granted')
   return (
-    <Section id={ANCHORS.notifications} title="Notifications" hint={NOTIFY_HINT}>
+    <Section id={ANCHORS.notifications} title="Notifications" hint={NOTIFY_HINT} more={NOTIFY_MORE}>
       <SettingRow id={settingAnchor('notifications')} name="Show notifications">
         {prefs.enabled && !allowed && (
           <Button size="small" onClick={() => void allow()}>

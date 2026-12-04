@@ -5,9 +5,8 @@ import { updateStatus, updatesBridge, useUpdates } from '../updates.ts'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
-export const UPDATES_HINT =
-  'Kothar checks for a new version at launch and every few hours, and asks before it downloads anything. Updates ' +
-  'install only when you click Update.'
+export const UPDATES_HINT = 'Kothar checks at launch and every few hours, and asks before it downloads anything.'
+const UPDATES_MORE = 'Updates install only when you click Update.'
 
 export function UpdatesSection() {
   const info = useUpdates()
@@ -16,7 +15,7 @@ export function UpdatesSection() {
   const { state } = info
   return (
     <Section id={ANCHORS.updates} title="Updates">
-      <SettingRow id={settingAnchor('updates')} name={`Kothar ${info.current}`} hint={UPDATES_HINT} description={updateStatus(info)}>
+      <SettingRow id={settingAnchor('updates')} name={`Kothar ${info.current}`} hint={UPDATES_HINT} more={UPDATES_MORE} description={updateStatus(info)}>
         {state.status === 'ready' ? (
           <Button size="small" variant="primary" onClick={() => updates.restart()}>
             Restart
