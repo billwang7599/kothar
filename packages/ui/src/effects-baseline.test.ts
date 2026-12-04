@@ -8,7 +8,7 @@ import { expect, test } from 'vitest'
 const GRANDFATHERED: Record<string, number> = {
   'carryover.tsx': 1,
   'chat-image.tsx': 1,
-  'chat.tsx': 10,
+  'chat.tsx': 7,
   'chat/attachments.tsx': 1,
   'chat/composer.tsx': 4,
   'chat/message-details.tsx': 1,

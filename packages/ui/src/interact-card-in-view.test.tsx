@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Chat, PIN_TOP_PX } from './chat.tsx'
 import type { ClientMessage } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
+import { stubResizeObserver } from './test-layout.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -49,27 +50,17 @@ const layout = {
   },
 }
 
-let resizeCallbacks: (() => void)[]
+let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
   END = 1300
-  resizeCallbacks = []
   Object.defineProperties(HTMLElement.prototype, layout)
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
     if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
   }) as HTMLElement['scrollTo']
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: (entries: ResizeObserverEntry[]) => void) {
-        resizeCallbacks.push(() => callback([]))
-      }
-      observe() {}
-      disconnect() {}
-    },
-  )
+  layoutChanged = stubResizeObserver()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -81,7 +72,7 @@ afterEach(() => {
   for (const key of [...Object.keys(layout), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
 })
 
-function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () => {}) {
+async function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () => {}) {
   const view: ChatView = {
     id: 'c1',
     name: 'demo',
@@ -124,9 +115,10 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
     ),
   )
   list().style.paddingBottom = `${PAD_PX}px`
+  await layoutChanged()
 }
 
-function type(text: string) {
+async function type(text: string) {
   const area = container.querySelector('textarea')!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, text)
@@ -135,6 +127,7 @@ function type(text: string) {
   act(() => {
     area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   })
+  await layoutChanged()
 }
 
 const USER: Item = { kind: 'user', text: 'Hi' }
@@ -149,39 +142,39 @@ const ASKED: Item = {
 const jump = () => container.querySelector<HTMLElement>('[data-asking]')
 
 /** Sends "Next" while idle, so it's held at the top while its reply runs. */
-function sendWhileIdle() {
-  render({ items: [USER, REPLY] })
-  type('Next')
-  render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+async function sendWhileIdle() {
+  await render({ items: [USER, REPLY] })
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
 }
 
-test('a question that lands below the held message scrolls into view with its buttons', () => {
-  sendWhileIdle()
+test('a question that lands below the held message scrolls into view with its buttons', async () => {
+  await sendWhileIdle()
   END = 1900
-  render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
   expect(roomPx()).toBe(0)
   expect(list().scrollTop).toBe(contentPx() - VIEW_PX)
-  act(() => resizeCallbacks.forEach((callback) => callback()))
+  await layoutChanged()
   expect(list().scrollTop).toBe(contentPx() - VIEW_PX)
 })
 
-test('a question that already fits leaves the held message where it is', () => {
-  sendWhileIdle()
-  render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
+test('a question that already fits leaves the held message where it is', async () => {
+  await sendWhileIdle()
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
   expect(jump()).toBeNull()
 })
 
-test('a user scrolled up to read stays put, and the jump button says a card is waiting', () => {
-  sendWhileIdle()
+test('a user scrolled up to read stays put, and the jump button says a card is waiting', async () => {
+  await sendWhileIdle()
   act(() => {
     list().dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
     list().scrollTop = 1000
     list().dispatchEvent(new Event('scroll'))
   })
   END = 1600
-  render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
   expect(list().scrollTop).toBe(1000)
   expect(jump()?.getAttribute('aria-label')).toBe('Scroll to the question')
 })

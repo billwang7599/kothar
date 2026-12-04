@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Chat, PIN_TOP_PX, roomBelow } from './chat.tsx'
 import type { ClientMessage } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
+import { stubResizeObserver } from './test-layout.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -49,26 +50,16 @@ const layout = {
   },
 }
 
-let resizeCallbacks: (() => void)[]
+let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
-  resizeCallbacks = []
   Object.defineProperties(HTMLElement.prototype, layout)
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
     if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
   }) as HTMLElement['scrollTo']
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: (entries: ResizeObserverEntry[]) => void) {
-        resizeCallbacks.push(() => callback([]))
-      }
-      observe() {}
-      disconnect() {}
-    },
-  )
+  layoutChanged = stubResizeObserver()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -80,7 +71,7 @@ afterEach(() => {
   for (const key of [...Object.keys(layout), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
 })
 
-function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () => {}) {
+async function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () => {}) {
   const view: ChatView = {
     id: 'c1',
     name: 'demo',
@@ -123,9 +114,10 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
     ),
   )
   list().style.paddingBottom = `${PAD_PX}px`
+  await layoutChanged()
 }
 
-function type(text: string) {
+async function type(text: string) {
   const area = container.querySelector('textarea')!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, text)
@@ -134,6 +126,7 @@ function type(text: string) {
   act(() => {
     area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   })
+  await layoutChanged()
 }
 
 const USER: Item = { kind: 'user', text: 'Hi' }
@@ -142,38 +135,38 @@ const SENT: Item = { kind: 'user', text: 'Next' }
 const ROOM_PX = roomBelow(VIEW_PX, END + PAD_PX - SENT_TOP)
 
 /** Sends "Next" while idle, so it's held at the top with room under its short reply. */
-function sendWhileIdle() {
-  render({ items: [USER, REPLY] })
-  type('Next')
-  render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+async function sendWhileIdle() {
+  await render({ items: [USER, REPLY] })
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
   expect(roomPx()).toBe(ROOM_PX)
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
 }
 
-test('a message queued while the reply runs takes the room away, so the view ends at the transcript', () => {
-  sendWhileIdle()
-  type('And the totals')
+test('a message queued while the reply runs takes the room away, so the view ends at the transcript', async () => {
+  await sendWhileIdle()
+  await type('And the totals')
   expect(roomPx()).toBe(0)
   expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
-  render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
-  act(() => resizeCallbacks.forEach((callback) => callback()))
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
+  await layoutChanged()
   expect(roomPx()).toBe(0)
   expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
-  render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
   expect(roomPx()).toBe(0)
   expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
 })
 
-test('the room stays under a short reply while its message is held, through the turn ending', () => {
-  sendWhileIdle()
-  render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
-  act(() => resizeCallbacks.forEach((callback) => callback()))
+test('the room stays under a short reply while its message is held, through the turn ending', async () => {
+  await sendWhileIdle()
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  await layoutChanged()
   expect(roomPx()).toBe(ROOM_PX)
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
 })
 
-test('the room goes once the held message leaves the transcript', () => {
-  sendWhileIdle()
-  render({ status: 'idle', items: [USER, REPLY] })
+test('the room goes once the held message leaves the transcript', async () => {
+  await sendWhileIdle()
+  await render({ status: 'idle', items: [USER, REPLY] })
   expect(roomPx()).toBe(0)
 })
