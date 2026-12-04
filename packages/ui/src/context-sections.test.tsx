@@ -206,13 +206,15 @@ test('a folder is one row: its name, its instruction files’ chip, ≈tokens an
   expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: '/p/api', enabled: false })
   const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   expect(toggle.className).toContain('after:inset-0')
-  expect(toggle.className).toContain('min-w-[min(16ch,100%)]')
+  // The name and its chips share one wrapping line, so the chips move under the name rather than draw over it.
+  expect(toggle.parentElement!.className).toContain('flex-wrap')
   act(() => toggle.click())
   await vi.waitFor(() => expect(row.querySelector('[aria-label="Remove /p/api"]')).not.toBeNull())
   expect(row.querySelector('[aria-label="Open /p/api in Terminal"]')).not.toBeNull()
   expect(row.querySelector('[data-instruction-file="CLAUDE.md"]')).not.toBeNull()
-  // Its chips give way before its name does.
-  expect(row.querySelector('[data-instruction-chip]')!.parentElement!.className).toContain('basis-0')
+  // Its chips give way before its name does: they're cut, never the name.
+  expect(row.querySelector('[data-instruction-chip]')!.className).toContain('truncate')
+  expect(row.querySelector('[data-row-name]')!.className).not.toContain('truncate')
 })
 
 test('a folder’s chip names its instruction files that are on and have text', () => {
@@ -363,7 +365,7 @@ test('the block is the tab’s last section, its heavy server in amber, About yo
   expect(container.querySelector('[data-panel-heading] [data-tokens]')!.textContent).toBe('≈33k')
   // No About you card, but its tokens show here, with the way to edit it.
   expect(container.querySelector('[data-instruction-card]')!.textContent).not.toContain(ABOUT_YOU)
-  act(() => [...block.querySelectorAll('button')].find((b) => b.textContent === 'in Settings →')!.click())
+  act(() => [...block.querySelectorAll('button')].find((b) => b.textContent === 'Edit →')!.click())
   act(() => [...block.querySelectorAll('button')].find((b) => b.textContent === 'Manage tools →')!.click())
   expect(opened).toEqual([
     ['agents', 'section-about-you'],

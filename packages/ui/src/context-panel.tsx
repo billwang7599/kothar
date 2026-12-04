@@ -666,8 +666,9 @@ function EveryMessage({ parts }: { parts: ReturnType<typeof everyMessage> }) {
             {open && (
               <>
                 {' · '}
-                <button type="button" className={link} onClick={() => open('agents', ANCHORS.aboutYou)}>
-                  in Settings →
+                {/* One unit that never splits: "Edit →" moves to the next line whole, if at all. */}
+                <button type="button" className={`${link} whitespace-nowrap`} aria-label="Edit About you in Settings" onClick={() => open('agents', ANCHORS.aboutYou)}>
+                  Edit →
                 </button>
               </>
             )}
@@ -762,11 +763,13 @@ function PathRow({
   return (
     <div className="relative flex flex-col rounded-md px-8 py-6 hover:bg-raised/50" data-path-row={item.section}>
       <div className="flex min-h-20 min-w-0 items-center gap-8">
-        <Hint text={!paths.context && item.path} align="start">
-          {/* The row's one button: its click area stretches over the whole row, under the chips' hints and the switch. */}
+        {/* The name and its chips share one wrapping line: the name takes the room first and wraps only between words,
+            and the chips move under it when they don't fit beside it, so nothing ever draws over the name. */}
+        {/* The chevron hangs in the line's 16 px indent, so chips that wrap start under the name, not the chevron. */}
+        <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-4 pl-16 ${dim}`}>
           <button
             type="button"
-            className={`group flex min-w-[min(16ch,100%)] items-center gap-6 text-left text-ui after:absolute after:inset-0 after:rounded-md ${dim}`}
+            className="group -ml-16 flex max-w-[calc(100%+16px)] min-w-0 items-center gap-6 text-left text-ui after:absolute after:inset-0 after:rounded-md"
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'Open'} ${name}`}
             data-open={open || undefined}
@@ -777,27 +780,24 @@ function PathRow({
               {name}
             </span>
           </button>
-        </Hint>
-        {/* Chips give way first: they get only the room the name leaves, and are cut before it loses any. */}
-        <span className={`flex min-w-0 flex-1 basis-0 items-center justify-end gap-6 ${dim}`}>
-          {chip && (
-            <span className={`${PILL} min-w-0 truncate font-mono`} data-instruction-chip>
-              {chip}
+          {(chip || from || item.missing) && (
+            <span className="flex max-w-full min-w-0 items-center gap-6" data-row-chips>
+              {chip && (
+                <span className={`${PILL} min-w-0 truncate font-mono`} data-instruction-chip>
+                  {chip}
+                </span>
+              )}
+              {from && (
+                <Hint text={from} whenCut>
+                  <span className={`${PILL} relative min-w-0 truncate`} data-source-pill>
+                    {from}
+                  </span>
+                </Hint>
+              )}
+              {item.missing && <span className={`${NOT_FOUND} ml-0`}>Not found</span>}
             </span>
           )}
-          {from && (
-            <Hint text={from} whenCut>
-              <span className={`${PILL} relative min-w-0 truncate`} data-source-pill>
-                {from}
-              </span>
-            </Hint>
-          )}
-          {item.missing && (
-            <Hint text="Agents don't get it until it's back">
-              <span className={`relative ${NOT_FOUND} ml-0`}>Not found</span>
-            </Hint>
-          )}
-        </span>
+        </div>
         {item.tokens !== undefined && item.tokens > 0 && !item.missing && (
           <Tokens
             tokens={item.tokens}
