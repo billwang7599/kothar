@@ -1,6 +1,6 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard } from '@kothar/extension-api'
-import { Fragment, useContext, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useContext, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
@@ -391,8 +391,26 @@ function StepCounts({ total, failed, denied }: { total: number; failed: number; 
   )
 }
 
+/**
+ * Whether a transcript row draws the same as before: every prop the same, where a chat that has only streamed more of
+ * its reply counts as the same chat. No row reads the draft (the streaming reply is its own element under the rows), so
+ * a streamed chunk re-renders that element alone, not every loaded row. A chat's other changes (a new item, a thought
+ * growing, its status) still redraw the rows, which read those.
+ */
+export function sameRow<P extends { chat: ChatView }>(before: P, after: P) {
+  const keys = Object.keys(after) as (keyof P)[]
+  if (keys.length !== Object.keys(before).length) return false
+  return keys.every((key) => (key === 'chat' ? sameButDraft(before.chat, after.chat) : Object.is(before[key], after[key])))
+}
+
+function sameButDraft(before: ChatView, after: ChatView) {
+  if (before === after) return true
+  const keys = Object.keys(after) as (keyof ChatView)[]
+  return keys.length === Object.keys(before).length && keys.every((key) => key === 'draft' || Object.is(before[key], after[key]))
+}
+
 /** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
-export function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
+export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
   const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
   return (
     <Row
@@ -419,9 +437,10 @@ export function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & 
       </InSteps.Provider>
     </Row>
   )
-}
+}, sameRow)
 
-export function ItemView(props: ItemProps) {
+/** One transcript row. Memoized (sameRow): a streamed chunk doesn't redraw it. */
+export const ItemView = memo(function ItemView(props: ItemProps) {
   const newest = MESSAGE_KINDS.includes(props.item.kind) && props.chat.items.findLast((i) => MESSAGE_KINDS.includes(i.kind)) === props.item
   return (
     <>
@@ -429,7 +448,7 @@ export function ItemView(props: ItemProps) {
       <ItemBody {...props} />
     </>
   )
-}
+}, sameRow)
 
 function ItemBody(props: ItemProps) {
   const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel, failed } = props
