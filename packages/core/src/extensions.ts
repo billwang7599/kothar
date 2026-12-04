@@ -110,12 +110,20 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
 
 // What the UI gets of a panel: where it shows, its keys and whether it has a launcher in the left sidebar. Anything else an
 // extension put there is dropped, and a placement, shortcut or launcher of the wrong kind is left out.
-export function panelTabOf(extension: string, panel: ExtensionPanel): PanelTab {
-  const { id, title, icon, placement, shortcut, launcher, tab } = panel
+//
+// Its title: anything the sidebars show (a tab, a dock that's also a tab, a launcher) is called what its extension is
+// called (Extension.name, as Settings → Extensions lists it), so a tab's hint, its heading and the extension can never
+// disagree. Only a popup or dock with no tab or launcher, or a Context section, has a title of its own (falling back to
+// the name).
+export function panelTabOf(extension: string, panel: ExtensionPanel, name: string): PanelTab {
+  const { id, icon, placement, shortcut, launcher, tab } = panel
+  const inSidebar =
+    placement === undefined || placement === 'tab' || (placement === 'dock' && tab !== false) || (placement === 'popup' && launcher === true)
+  const own = typeof panel.title === 'string' && panel.title.trim() ? panel.title.trim() : undefined
   return {
     extension,
     id,
-    title,
+    title: inSidebar || !own ? name : own,
     // An icon Kothar doesn't draw is dropped, so the tab falls back to a letter rather than a blank.
     ...((PANEL_ICONS as readonly unknown[]).includes(icon) && { icon }),
     ...((placement === 'popup' || placement === 'dock' || placement === 'context') && { placement }),

@@ -1447,9 +1447,12 @@ export type PanelIcon =
 // the Context tab.
 export type ExtensionPanel = {
   id: string
-  title: string
-  // The tab's icon in the right sidebar, whose tabs are icons with their title on hover. Without one (or with a name
-  // Kothar doesn't know), the tab shows the title's first letter.
+  // The heading of a popup or dock that has no tab or launcher, or of a Context section, such as 'Branches'. A tab, a
+  // dock shown as a tab and a launcher are always called by the extension's name (Extension.name), so the sidebar
+  // and Settings → Extensions never disagree; there a title is ignored. Without one, the extension's name.
+  title?: string
+  // The tab's icon in the right sidebar, whose tabs are icons with their name on hover. Without one (or with a name
+  // Kothar doesn't know), the tab shows the name's first letter.
   icon?: PanelIcon
   // 'tab' (the default): a tab in the right sidebar. 'popup': a large window over the chat, for work that wants room,
   // such as notes; Esc closes it. 'dock': a column beside the chat, for something to look at while the chat goes on,
