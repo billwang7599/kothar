@@ -1,0 +1,284 @@
+// @vitest-environment jsdom
+// The transcript of a long chat keeps only a few screens loaded around the view (chat/transcript-window.ts): in a fake
+// layout where every row is ROW_PX tall and the empty space left for what's let go of is as tall as it's drawn, with a
+// fake core that answers chat.history.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { ChatEntry, ClientMessage, CoreMessage } from '@kothar/core/shared'
+import { Chat } from './chat.tsx'
+import { forgetFolds } from './chat/folds.ts'
+import { DROP_VIEWS, KEEP_VIEWS } from './chat/transcript-window.ts'
+import { forgetHeights } from './chat/row-heights.ts'
+import { resetReveals } from './smooth.ts'
+import { stubResizeObserver } from './test-layout.ts'
+import { endOf, initialState, reduce, TAIL_KEEP, type State } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+const at = '2026-01-01T00:00:00.000Z'
+// Six entries a turn, drawn as three rows: the question, its two steps folded, and the answer.
+const turn = (n: number): ChatEntry[] => [
+  { at, type: 'user.message', text: `question ${n}` },
+  { at, type: 'tool.started', toolId: `a${n}`, name: 'Bash', kind: 'shell', summary: `a${n}`, input: {} },
+  { at, type: 'tool.completed', toolId: `a${n}`, output: 'ok', isError: false },
+  { at, type: 'tool.started', toolId: `b${n}`, name: 'Bash', kind: 'shell', summary: `b${n}`, input: {} },
+  { at, type: 'tool.completed', toolId: `b${n}`, output: 'ok', isError: false },
+  { at, type: 'text.completed', text: `answer ${n}` },
+]
+const TURNS = 300
+const log = Array.from({ length: TURNS }, (_, n) => turn(n)).flat()
+const turnStart = (entry: number) => {
+  let from = entry
+  while (from > 0 && log[from]!.type !== 'user.message') from--
+  return from
+}
+// The core's pages, roughly: five turns before `before`, or five turns from `after`'s turn on.
+const PAGE = 30
+const answer = (m: Extract<ClientMessage, { type: 'chat.history' }>): CoreMessage => {
+  if ('after' in m) {
+    const from = turnStart(m.after)
+    const to = Math.min(log.length, from + PAGE)
+    return { type: 'chat.history', chatId: 'c1', before: to, from, entries: log.slice(from, to), after: m.after }
+  }
+  const from = Math.max(0, m.before - PAGE)
+  return { type: 'chat.history', chatId: 'c1', before: m.before, from, entries: log.slice(from, m.before) }
+}
+
+const VIEW_PX = 500
+const ROW_PX = 100
+let root: Root
+let container: HTMLElement
+let state: State
+let sent: ClientMessage[]
+const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')!
+const content = () => list().querySelector<HTMLElement>('[role="feed"]')!
+const heightOf = (el: HTMLElement) => (el.dataset.gone !== undefined ? parseFloat(el.style.height) || 0 : ROW_PX)
+const placed = () => [...content().children].filter((el): el is HTMLElement => el instanceof HTMLElement)
+const scrollTops = new WeakMap<Element, number>()
+const layout = {
+  scrollHeight: {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this === list() ? placed().reduce((px, el) => px + heightOf(el), 0) : 0
+    },
+  },
+  clientHeight: { configurable: true, get: () => VIEW_PX },
+  offsetHeight: {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.parentElement === content() ? heightOf(this) : 0
+    },
+  },
+  offsetTop: {
+    configurable: true,
+    get(this: HTMLElement) {
+      const els = placed()
+      const i = els.indexOf(this)
+      return i < 0 ? 0 : els.slice(0, i).reduce((px, el) => px + heightOf(el), 0)
+    },
+  },
+  scrollTop: {
+    configurable: true,
+    get(this: Element) {
+      return scrollTops.get(this) ?? 0
+    },
+    set(this: HTMLElement, top: number) {
+      scrollTops.set(this, Math.max(0, Math.min(top, this.scrollHeight - VIEW_PX)))
+    },
+  },
+}
+let layoutChanged: () => Promise<void>
+
+beforeEach(() => {
+  resetReveals()
+  forgetFolds()
+  Object.defineProperties(HTMLElement.prototype, layout)
+  HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
+    if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
+  }) as unknown as typeof HTMLElement.prototype.scrollTo
+  layoutChanged = stubResizeObserver()
+  forgetHeights()
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+  sent = []
+  state = reduce(
+    reduce(initialState, {
+      type: 'snapshot',
+      chats: [
+        {
+          id: 'c1',
+          name: 'long',
+          folders: [],
+          files: [],
+          engine: 'fake',
+          archived: false,
+          createdAt: at,
+          status: 'idle',
+          entries: log.slice(log.length - PAGE),
+          from: log.length - PAGE,
+          draft: '',
+          queue: [],
+        },
+      ],
+    } as unknown as CoreMessage),
+    { type: 'select', chatId: 'c1' },
+  )
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+  for (const key of [...Object.keys(layout), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
+})
+
+const chat = () => state.chats[0]!
+function render() {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider delayDuration={0}>
+            <Chat
+              chat={chat()}
+              chats={state.chats}
+              engines={[{ id: 'fake', enabled: true, installed: true, signedIn: true }]}
+              connected
+              send={(m) => sent.push(m)}
+              unload={(chatId, from, to) => {
+                state = reduce(state, { type: 'chat.unload', chatId, from, to })
+                queueMicrotask(render)
+              }}
+              openSettings={() => {}}
+              sidebarOpen
+              toggleSidebar={() => {}}
+              contextOpen={false}
+              contextOverlay={false}
+              toggleContext={() => {}}
+              contextDefaults={{ agents: true, folders: true, files: true }}
+              columnPx={720}
+              notify={() => {}}
+              workFolder={{ defaultPath: '/work', canSandbox: true }}
+            />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+}
+/** Answers what the view asked for, as the core would, until it asks for nothing more. */
+async function serve() {
+  for (let round = 0; round < 50; round++) {
+    await act(async () => {})
+    const asked = sent.filter((m): m is Extract<ClientMessage, { type: 'chat.history' }> => m.type === 'chat.history')
+    sent = []
+    if (!asked.length) return
+    for (const m of asked) state = reduce(state, answer(m))
+    render()
+    await layoutChanged()
+  }
+}
+const scrollTo = async (top: number) => {
+  act(() => {
+    list().scrollTop = top
+    list().dispatchEvent(new Event('scroll'))
+  })
+  await serve()
+}
+const rows = () => [...content().querySelectorAll<HTMLElement>('[data-item-kind]')]
+/** The text of the row at the top of the view. */
+const inView = () => {
+  const top = list().scrollTop
+  return rows().find((r) => r.offsetTop + ROW_PX > top)?.textContent
+}
+const held = () => (chat().entries?.length ?? 0) + (chat().window?.entries.length ?? 0)
+// What the view may keep, however long the chat: DROP_VIEWS screens each way, the view, a page either side still to be
+// let go of, and the latest part's last page (TAIL_KEEP entries, three rows a turn of six), which always stays.
+const MOST_ROWS = ((2 * DROP_VIEWS + 1) * VIEW_PX) / ROW_PX + 2 * (PAGE / 2) + TAIL_KEEP / 2 + 3
+
+describe('a long chat in the view', { timeout: 60_000 }, () => {
+  test('scrolling all the way up and back down keeps a bounded number of rows, and never moves what you look at', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    let most = 0
+    // Up, a screen and a half at a time, as a fast trackpad fling's steps do.
+    for (let step = 0; step < 400 && list().scrollTop > 0; step++) {
+      const before = list().scrollTop
+      const target = Math.max(0, before - 1.5 * VIEW_PX)
+      act(() => {
+        list().scrollTop = target
+        list().dispatchEvent(new Event('scroll'))
+      })
+      const shown = inView()
+      await serve()
+      // Whatever loaded or went above, the same row is in view.
+      expect(inView()).toBe(shown)
+      most = Math.max(most, rows().length)
+    }
+    expect(chat().window ?? chat()).toMatchObject({ from: 0 })
+    expect(rows()[0]!.textContent).toContain('question 0')
+    expect(most).toBeLessThanOrEqual(MOST_ROWS)
+    expect(held()).toBeLessThan(log.length / 4)
+
+    // And back down to the end: the window joins the latest part again.
+    for (let step = 0; step < 400; step++) {
+      const target = list().scrollTop + 1.5 * VIEW_PX
+      act(() => {
+        list().scrollTop = target
+        list().dispatchEvent(new Event('scroll'))
+      })
+      const shown = inView()
+      await serve()
+      expect(inView()).toBe(shown)
+      most = Math.max(most, rows().length)
+      if (!chat().window && list().scrollTop >= list().scrollHeight - VIEW_PX - 1) break
+    }
+    expect(chat().window).toBeUndefined()
+    expect(rows().at(-1)!.textContent).toContain(`answer ${TURNS - 1}`)
+    expect(most).toBeLessThanOrEqual(MOST_ROWS)
+  })
+
+  test('a fold opened far back is still open after it was let go of and came back', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    for (let step = 0; step < 400 && list().scrollTop > 0; step++) await scrollTo(Math.max(0, list().scrollTop - 1.5 * VIEW_PX))
+    // The first turn's steps, folded into the row under its question.
+    const fold = () => {
+      const question = rows().find((r) => r.textContent?.includes('question 0'))
+      const steps = question?.nextElementSibling as HTMLElement | null
+      return steps?.dataset.itemKind === 'steps' ? steps.querySelector<HTMLElement>('button[aria-expanded]') : null
+    }
+    act(() => fold()!.click())
+    expect(fold()!.getAttribute('aria-expanded')).toBe('true')
+    for (let step = 0; step < 60; step++) await scrollTo(list().scrollTop + 1.5 * VIEW_PX)
+    expect(fold()).toBeNull()
+    for (let step = 0; step < 400 && list().scrollTop > 0; step++) await scrollTo(Math.max(0, list().scrollTop - 1.5 * VIEW_PX))
+    expect(fold()!.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('the jump button, far back, lets go of the window and goes to the latest output', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    for (let step = 0; step < 60; step++) await scrollTo(Math.max(0, list().scrollTop - 1.5 * VIEW_PX))
+    expect(chat().window).toBeDefined()
+    const jump = container.querySelector<HTMLElement>('[aria-label="Scroll to bottom"]')!
+    act(() => jump.click())
+    await act(async () => {})
+    render()
+    await layoutChanged()
+    expect(chat().window).toBeUndefined()
+    expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX)
+    expect(rows().at(-1)!.textContent).toContain(`answer ${TURNS - 1}`)
+    expect(endOf(chat())).toBe(log.length)
+  })
+
+  test('KEEP_VIEWS is less than DROP_VIEWS, so a turn is never let go of and loaded again at once', () => {
+    expect(KEEP_VIEWS).toBeLessThan(DROP_VIEWS)
+  })
+})

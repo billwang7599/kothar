@@ -5,7 +5,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatEntry, ChatState, ClientMessage, CoreMessage } from '@kothar/core/shared'
-import { Chat, OLDER_PX } from './chat.tsx'
+import { Chat } from './chat.tsx'
+import { KEEP_VIEWS } from './chat/transcript-window.ts'
 import { FLASH_MS, revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
@@ -67,6 +68,12 @@ const older = (log: ChatEntry[], from: number, before: number): CoreMessage => (
   entries: log.slice(from, before),
 })
 const chatOf = (state: State) => state.chats[0]!
+// The page a jump to `entry` asks for (after): from the start of its turn, two turns' worth.
+const jumped = (log: ChatEntry[], entry: number): CoreMessage => {
+  let from = entry
+  while (from > 0 && log[from]!.type !== 'user.message') from--
+  return { type: 'chat.history', chatId: 'c1', before: from + 12, from, entries: log.slice(from, from + 12), after: entry }
+}
 
 describe('older pages in the state', () => {
   test('go in front, and a turn the page cut in two folds as one again', () => {
@@ -131,6 +138,8 @@ describe('older pages in the state', () => {
 
 // The transcript in a fake layout: every element in the list is ROW_PX tall, in document order.
 const VIEW_PX = 500
+// Within this of the top, the view asks for the page before what it has.
+const OLDER_PX = KEEP_VIEWS * VIEW_PX
 const ROW_PX = 100
 const scrollTops = new WeakMap<Element, number>()
 let root: Root
@@ -256,7 +265,7 @@ describe('the chat view', () => {
     expect(container.querySelector('[aria-label="Loading earlier messages"]')).toBeNull()
   })
 
-  test('opened from a search match older than what is loaded, loads back to it and shows it', () => {
+  test('opened from a search match older than what is loaded, loads the page about it (not all between) and shows it', () => {
     const log = turns(20)
     const from = 60
     let state = opened(log, from)
@@ -264,17 +273,15 @@ describe('the chat view', () => {
     revealLater({ chatId: 'c1', query: 'question 2', nth: 0, entry })
     const sent: ClientMessage[] = []
     render(chatOf(state), (m) => sent.push(m))
-    expect(sent.filter((m) => m.type === 'chat.history')).toEqual([
-      { type: 'chat.history', chatId: 'c1', before: from, to: entry },
-    ])
+    expect(sent.filter((m) => m.type === 'chat.history')).toEqual([{ type: 'chat.history', chatId: 'c1', after: entry }])
 
-    state = reduce(state, older(log, entry, from))
+    state = reduce(state, jumped(log, entry))
     render(chatOf(state), (m) => sent.push(m))
     const revealed = container.querySelector<HTMLElement>('[data-revealed]')
     expect(revealed?.textContent).toContain('question 2')
   })
 
-  test("an extension's quoted message older than what is loaded: loads back to it, then flashes it", () => {
+  test("an extension's quoted message older than what is loaded: loads the page about it, then flashes it", () => {
     const log = turns(20)
     const from = 60
     let state = opened(log, from)
@@ -283,16 +290,16 @@ describe('the chat view', () => {
     render(chatOf(state), (m) => sent.push(m))
     // The chat is open already when the panel asks.
     act(() => revealLater({ chatId: 'c1', entry }))
-    expect(sent.filter((m) => m.type === 'chat.history')).toEqual([{ type: 'chat.history', chatId: 'c1', before: from, to: entry }])
+    expect(sent.filter((m) => m.type === 'chat.history')).toEqual([{ type: 'chat.history', chatId: 'c1', after: entry }])
 
-    state = reduce(state, older(log, entry, from))
+    state = reduce(state, jumped(log, entry))
     render(chatOf(state), (m) => sent.push(m))
     const revealed = container.querySelector<HTMLElement>('[data-revealed]')
     expect(revealed?.dataset.entry).toBe(String(entry))
     expect(revealed?.textContent).toContain('answer 3')
   })
 
-  test("Show plan: a plan card older than what is loaded loads back, flashes the card's own row, and again on a second click", () => {
+  test("Show plan: a plan card older than what is loaded loads its page, flashes the card's own row, and again on a second click", () => {
     vi.useFakeTimers()
     try {
       // The card's note lands between the plan turn's steps, far above a long chat after it.
@@ -304,9 +311,9 @@ describe('the chat view', () => {
       const sent: ClientMessage[] = []
       render(chatOf(state), (m) => sent.push(m))
       act(() => revealLater({ chatId: 'c1', entry }))
-      expect(sent.filter((m) => m.type === 'chat.history')).toEqual([{ type: 'chat.history', chatId: 'c1', before: from, to: entry }])
+      expect(sent.filter((m) => m.type === 'chat.history')).toEqual([{ type: 'chat.history', chatId: 'c1', after: entry }])
 
-      state = reduce(state, older(log, entry, from))
+      state = reduce(state, jumped(log, entry))
       render(chatOf(state), (m) => sent.push(m))
       const row = () => container.querySelector<HTMLElement>(`[data-entry="${entry}"]`)
       expect(row()?.dataset.itemKind).toBe('note')
