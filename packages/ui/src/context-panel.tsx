@@ -38,6 +38,8 @@ import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './exten
 import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
+import { ESTIMATE_HINT, Tokens, useToolCost } from './settings/tool-cost.tsx'
+import { formatTokens } from '@kothar/core/shared'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
@@ -432,6 +434,7 @@ function AgentsCard({ item, chatId, source, ownLabel, readOnly, send, worker }: 
             </Button>
           </span>
         )}
+        {item.tokens !== undefined && item.tokens > 0 && <Tokens tokens={item.tokens} className={`${linked ? '' : 'ml-auto'} ${dim}`} />}
         <Switch
           label={linked ? `Use ${linkedName(item.path)}` : `Use the AGENTS.md of ${source}`}
           checked={item.enabled}
@@ -556,6 +559,9 @@ function PathCard({
               ×
             </Button>
           </Hint>
+        )}
+        {item.tokens !== undefined && item.tokens > 0 && !item.missing && (
+          <Tokens tokens={item.tokens} className={item.enabled ? '' : 'opacity-55'} hint={item.section === 'folders' ? `Its instruction files that are on. ${ESTIMATE_HINT}` : ESTIMATE_HINT} />
         )}
         <Switch
           label={`Use ${item.path}`}
@@ -683,6 +689,7 @@ function FolderInstructionRow({ file, folderOn, chatId, readOnly, send }: {
         <Hint text="Read-only: edit it in the folder">
           <span className={PILL}>Read-only</span>
         </Hint>
+        {!file.sameAs && !!file.tokens && <Tokens tokens={file.tokens} />}
         {!file.sameAs && (
           <Switch
             size="small"
@@ -1266,6 +1273,11 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const extensionNames = useMemo(() => new Map((props.extensions ?? []).map((e) => [e.id, e.name])), [props.extensions])
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
+  // The Context tab's total: what every message of this chat starts with, as Settings → Tools and context counts it.
+  // Asked again when an item, a switch or an extension changes.
+  const countsKey = shown === 'context' ? (items ?? []).map((i) => `${i.path}:${i.enabled}:${i.tokens}`).join('|') : ''
+  const cost = useToolCost(send, connected && shown === 'context' && !!chat, props.extensions ?? [], chatId, countsKey)
+  const instructions = cost?.sections.find((s) => s.source === 'context')?.tokens ?? 0
   const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
   const tabView = useMemo(() => withoutTabHeading(panelView?.view, panelTitle), [panelView?.view, panelTitle])
   // By the tab's names, not the tab object, which is new on every render.
@@ -1290,7 +1302,14 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
           <PanelHeading
             title={panelTitle}
             actions={
-              extensionTab && tabView?.type === 'stack' && tabView.header?.length ? (
+              shown === 'context' && cost?.chat?.id === chatId ? (
+                <Tokens
+                  tokens={cost.tokens}
+                  unit
+                  className="text-sm"
+                  hint={`What every message here starts with: ${formatTokens(instructions)} tokens of instructions (the items below, Pinned, and what Kothar and extensions tell the agent) and ${formatTokens(cost.tokens - instructions)} of tool descriptions. Each item’s own count is on its row; Settings → Tools and context has the rest. ${ESTIMATE_HINT}`}
+                />
+              ) : extensionTab && tabView?.type === 'stack' && tabView.header?.length ? (
                 <ExtensionViewer
                   extension={extensionTab.extension}
                   view={{ type: 'row', children: tabView.header }}

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import type { Chat } from './chat.ts'
+import { withTokens } from './instructions.ts'
 import { readJson } from './chat-store.ts'
 import { pageOf } from './history.ts'
 import type { openMarketplace } from './marketplace.ts'
@@ -209,7 +210,8 @@ export function openProtocol(deps: ProtocolDeps) {
     'instructions.unlink': (message) => deps.unlinkInstructions(message.path),
     'toolCost.get': (message, reply) => {
       try {
-        reply({ type: 'toolCost', cost: deps.toolCost(typeof message.chatId === 'string' ? message.chatId : undefined) })
+        const chatId = typeof message.chatId === 'string' ? message.chatId : undefined
+        reply({ type: 'toolCost', cost: deps.toolCost(chatId), ...(chatId && { for: chatId }) })
       } catch (error) {
         reply({ type: 'error', message: messageOf(error) })
       }
@@ -335,7 +337,7 @@ export function openProtocol(deps: ProtocolDeps) {
     // Context
     'context.get': (message, reply) => {
       const chat = chatFor(message.chatId)
-      reply({ type: 'chat.context', chatId: chat.info.id, items: deps.contextItems(chat) })
+      reply({ type: 'chat.context', chatId: chat.info.id, items: withTokens(deps.contextItems(chat)) })
       return reply(deps.extensionsOf(chat))
     },
     'context.add': (message, reply) =>

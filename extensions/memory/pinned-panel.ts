@@ -7,6 +7,7 @@ import {
   cleanLine,
   dismiss,
   isUserPin,
+  lineText,
   messageEntries,
   PINNED_MAX_CHARS,
   pinnedChars,
@@ -18,6 +19,8 @@ import {
 export type PinnedPanelDeps = {
   // Whether Pinned is on for the chat, and whether that's the chat's own choice or inherited.
   isOn(context: ExtensionContext, chat: ChatDetail): boolean
+  // Pinned as the chat's sessions get it (text), and whole, before long pinned messages are cut short; none while off.
+  sent(context: ExtensionContext, chat: ChatDetail): { text: string; whole: string } | undefined
   setOn(context: ExtensionContext, chat: ChatDetail, on: boolean): void
   // A worker's lead's lines, which it gets too.
   parentLines(context: ExtensionContext, chat: ChatDetail): PinnedLine[]
@@ -43,6 +46,8 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
   }
 
   const render = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
+    // ≈tokens by Kothar's one estimate (host.estimateTokens), so they match Settings → Tools and context.
+    const count = (text: string) => (typeof context.host.estimateTokens === 'function' ? context.host.estimateTokens(text) : undefined)
     const storage = deps.storage(context, chat)
     const lines = readLines(storage)
     const on = deps.isOn(context, chat)
@@ -60,6 +65,7 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         key: `l${i}`,
         label: line.text,
         wrap: true,
+        ...(count(lineText(line)) && { detail: count(lineText(line))!.label }),
         selected: state.picked === i,
         action: { name: 'pinned-pick', value: state.picked === i ? null : i },
         hint: state.picked === i ? 'Fold it away' : 'Edit, unpin, or move it to your instructions',
@@ -69,6 +75,20 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
       }
     }
     const picked = state.picked !== undefined ? lines[state.picked] : undefined
+    const sent = on ? deps.sent(context, chat) : undefined
+    const sentCount = sent?.text ? count(sent.text) : undefined
+    const wholeCount = sent && sent.whole !== sent.text ? count(sent.whole) : undefined
+    const sizeBadge = sentCount
+      ? [
+          {
+            text: `${sentCount.label} tokens per message`,
+            tone: 'muted' as const,
+            hint:
+              (wholeCount ? `Cut short from ${wholeCount.label}: long pinned messages go as their first words, to open with zoom. ` : '') +
+              'Sent with every message of this chat. An estimate: characters ÷ 4, as everywhere in Kothar.',
+          },
+        ]
+      : []
     const space = chat.worker ? "this space's" : "this chat's"
     const over = pinnedChars(agentLines(lines)) > PINNED_MAX_CHARS
     // The picked rule's controls go right under it: the list is cut in two there, so they never land below a long list.
@@ -126,7 +146,7 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
                 label: `#${line.from[0]}`,
                 variant: 'ghost',
                 action: { name: 'pinned-go', value: line.from[0]! },
-                hint: firstLine(line.text) || 'Open the message',
+                hint: [firstLine(line.text) || 'Open the message', count(lineText(line))?.label].filter(Boolean).join(' · '),
               })),
             ],
           },
@@ -140,8 +160,9 @@ export function createPinnedSection(deps: PinnedPanelDeps) {
         'summarized. Messages you pin (the pin beside a message’s Copy) show by number: click one to read it, and ' +
         'unpin it from the message. Rules the agent pins itself, such as "always run the tests", show as text: click ' +
         'one to edit, unpin or move it.',
-      // A count only when there's something to count: an empty list says so in words below.
-      badges: !on ? [{ text: 'Off', tone: 'muted' }] : lines.length ? [{ text: `${lines.length}`, hint: 'Pinned' }] : [],
+      // A count only when there's something to count: an empty list says so in words below. Then what it adds to each
+      // message, as sent: cut short when long pinned messages are, else whole.
+      badges: !on ? [{ text: 'Off', tone: 'muted' }] : lines.length ? [{ text: `${lines.length}`, hint: 'Pinned' }, ...sizeBadge] : [],
       buttons: [
         {
           type: 'button',

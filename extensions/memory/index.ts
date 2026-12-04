@@ -165,6 +165,16 @@ export const pinnedStorage = (host: ExtensionHost, chatId: string) => {
 }
 
 // The chat's own Pinned switch, else its lead's (a worker), else the default in Settings.
+// What a chat's sessions get of Pinned: its lead's lines (for a worker) and its own; undefined while Pinned is off.
+const pinnedParts = (host: ExtensionHost, values: ExtensionValues, chat: Pick<ChatSummary, 'id' | 'worker' | 'parentId'>) => {
+  if (!pinnedOn(host, values, chat)) return undefined
+  const parent = chat.worker && chat.parentId !== undefined ? host.chat(chat.parentId) : undefined
+  return [
+    ...(parent && pinnedOn(host, values, parent) ? [{ lines: linesOf(host, parent.id), parent: true }] : []),
+    { lines: linesOf(host, chat.id) },
+  ]
+}
+
 const pinnedOn = (host: ExtensionHost, values: ExtensionValues, chat: Pick<ChatSummary, 'id' | 'worker' | 'parentId'>): boolean => {
   let own: boolean | undefined
   try {
@@ -383,6 +393,10 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
   const pinnedSection = createPinnedSection({
     isOn: (context, chat) => pinnedOn(remember(context), context.values, chat),
+    sent(context, chat) {
+      const parts = pinnedParts(remember(context), context.values, chat)
+      return parts ? { text: pinnedBlock(parts), whole: pinnedBlock(parts, Infinity) } : undefined
+    },
     setOn(context, chat, on) {
       const storage = pinnedStorage(remember(context), chat.id)
       writeState(storage, { ...readState(storage), on })
@@ -563,13 +577,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     ],
     memory: {
       pinned({ chat }, context) {
-        const host = remember(context)
-        if (!pinnedOn(host, context.values, chat)) return undefined
-        const parent = chat.worker && chat.parentId !== undefined ? host.chat(chat.parentId) : undefined
-        return pinnedBlock([
-          ...(parent && pinnedOn(host, context.values, parent) ? [{ lines: linesOf(host, parent.id), parent: true }] : []),
-          { lines: linesOf(host, chat.id) },
-        ])
+        const parts = pinnedParts(remember(context), context.values, chat)
+        return parts && pinnedBlock(parts)
       },
       view({ chat, messages, tools }, context) {
         const host = remember(context)

@@ -541,14 +541,15 @@ export function fitPinned(lines: PinnedLine[], max = PINNED_BLOCK_MAX_CHARS): Pi
   return out
 }
 
-/** Pinned as a session reads it: what's on in the chain, the space's (a worker's lead's) first. */
-export function pinnedBlock(parts: { lines: PinnedLine[]; parent?: boolean }[]) {
+/** Pinned as a session reads it: what's on in the chain, the space's (a worker's lead's) first. max: past it, long
+ * pinned messages are cut short (fitPinned); Infinity gives the list whole. */
+export function pinnedBlock(parts: { lines: PinnedLine[]; parent?: boolean }[], max = PINNED_BLOCK_MAX_CHARS) {
   const blocks = parts.flatMap(({ lines, parent }) => {
     if (!lines.length) return []
     const heading = parent
       ? "Pinned in your lead's chat (zoom with parent: true to open a source message):"
       : 'Pinned in this chat: rules, facts and messages kept from earlier in the chat. (from N) is the message a rule came from; (you pinned N) is a message the user pinned, cut short if long. Open either with zoom(N, 1). The user’s own instructions above win if they disagree.'
-    return [`${heading}\n${fitPinned(lines).map(lineText).join('\n')}`]
+    return [`${heading}\n${fitPinned(lines, max).map(lineText).join('\n')}`]
   })
   return blocks.join('\n\n')
 }

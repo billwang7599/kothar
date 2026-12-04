@@ -32,6 +32,7 @@ import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
 import type { Answers, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
+import { estimateTokens, formatTokens } from './shared.ts'
 import { within } from './util.ts'
 
 // A note in the transcript (host.note) and its card, cut to what a line shows; its action is kept to what a click
@@ -423,6 +424,10 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       spawn: spawnFor(extension),
       storage: storageAt(dir, `${extension.name}'s storage`),
       chatStorage: (chatId) => chatStorageOf(chatFor(chatId)),
+      estimateTokens: (text) => {
+        const tokens = estimateTokens(String(text ?? ''))
+        return { tokens, label: formatTokens(tokens) }
+      },
       everyChatStorage: () => deps.allChats().map((chat) => ({ chatId: chat.info.id, storage: chatStorageOf(chat) })),
       home: deps.home,
       now: () => deps.now(),

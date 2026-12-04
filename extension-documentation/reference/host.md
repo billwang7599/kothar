@@ -17,7 +17,7 @@ names the missing entry.
 | `home` | `files` |
 | `spaceValues`, `setSpaceValue` | `settings` |
 | `wait`, `endWait`, `askUser`, `processes`, `processAction`, `processesChanged` | `panels` |
-| `note`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use` | nothing |
+| `note`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use`, `estimateTokens` | nothing |
 
 A community extension can't make any other host call, including one added in a later Kothar, until Kothar lists it here.
 Built-in extensions aren't held to `uses`.
@@ -418,6 +418,24 @@ The folder stays when the extension is turned off or uninstalled.
 |---|---|
 | `home` | The user's home folder, as the core has it. A test, or a core on another machine, can give a different one, so read it here rather than from `node:os`. Needs `files` listed. |
 | `now()` | The core's clock, as a `Date`. Use it instead of `Date.now()` or `new Date()`, so your times match the core's and tests can fix them. |
+
+## Token counts
+
+`estimateTokens(text)` returns `{ tokens, label }`: roughly how many tokens `text` adds to a message, by the one
+estimate every count in Kothar uses (characters / 4, rounded up), and the count as Kothar writes it (`≈840`, `≈1.2k`).
+Use it to show what something you add to sessions costs, so your numbers match Settings → Tools and context.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  instructions: (_session, { host }) => {
+    const text = 'Answer briefly.'
+    // Leave it out rather than add a long block to every message.
+    return host.estimateTokens(text).tokens < 500 ? text : undefined
+  },
+} satisfies Partial<Extension>
+```
 
 ## refresh
 

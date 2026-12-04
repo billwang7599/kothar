@@ -53,6 +53,7 @@ function pickers(over: Partial<Pickers> = {}): Pickers {
 }
 
 function answer(message: ClientMessage) {
+  if (message.type === 'toolCost.get') return
   const { requestId, ...asked } = message as ClientMessage & { requestId?: string }
   sent.push(asked as ClientMessage)
   if (requestId) contextReplied({ type: 'context.reply', requestId })

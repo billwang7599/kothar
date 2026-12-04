@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ContextItem, FolderInstruction, WorkFolder } from '@kothar/core/shared'
 import { NO_FOLDER_INSTRUCTIONS, PanelBody } from './context-panel.tsx'
 import type { ChatView } from './state.ts'
+import { receiveToolCost } from './settings/tool-cost.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -93,7 +94,7 @@ test('a folder with none says so, naming all three', () => {
 
 test('switching a file off sends its own path, and an off file looks off', () => {
   const sent: ClientMessage[] = []
-  show([folder([file('AGENTS.md'), file('CLAUDE.md', { enabled: false })])], (m) => sent.push(m))
+  show([folder([file('AGENTS.md'), file('CLAUDE.md', { enabled: false })])], (m) => void (m.type !== 'toolCost.get' && sent.push(m)))
   const claude = container.querySelector<HTMLButtonElement>('[aria-label="Use /p/api/CLAUDE.md"]')!
   expect(claude.getAttribute('aria-checked')).toBe('false')
   act(() => claude.click())
@@ -119,4 +120,21 @@ test('a copy of an earlier file says which, with no switch of its own', () => {
 test("a folder switched off turns its files' switches off too", () => {
   show([folder([file('AGENTS.md')], { enabled: false })])
   expect(container.querySelector<HTMLButtonElement>('[aria-label="Use /p/api/AGENTS.md"]')!.disabled).toBe(true)
+})
+
+test('each item and instruction file shows its ≈tokens, and the tab its total once the core counts it', () => {
+  const sent: ClientMessage[] = []
+  show([folder([file('AGENTS.md', { tokens: 120 }), file('CLAUDE.md', { tokens: 1300, enabled: false })], { tokens: 120 })], (m) => sent.push(m))
+  expect(sent).toEqual([{ type: 'toolCost.get', chatId: 'c1' }])
+  const counts = () => [...container.querySelectorAll('[data-tokens]')].map((el) => el.textContent)
+  // The folder counts only the files that are on; each file shows its own, on or off.
+  expect(counts()).toEqual(['≈120', '≈120', '≈1.3k'])
+  act(() =>
+    receiveToolCost({
+      type: 'toolCost',
+      for: 'c1',
+      cost: { chat: { id: 'c1', name: 'Payments API', engine: 'fake', engineName: 'Fake' }, tokens: 5400, sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 2100, items: [] }], declared: {} },
+    }),
+  )
+  expect(counts()[0]).toBe('≈5.4k tokens')
 })

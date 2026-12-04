@@ -93,9 +93,11 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
 
 **See and change it** in the **Pinned** section of the chat's **Context** tab, right under `AGENTS.md`:
 
+- The header says how many tokens Pinned adds to every message, as sessions get it: if long pinned messages are
+  sent shorter, it's the shorter size, and hovering it gives the whole one.
 - **Messages** lists the messages you pinned by number, such as `#4812`. Hover a number to see the message's first
-  line; click it to open the whole message in the chat. To unpin one, use the pin beside that message.
-- The agent's rules follow as text, each with the `#number` of the message it came from. Click a rule, and its
+  line and its ≈tokens; click it to open the whole message in the chat. To unpin one, use the pin beside that message.
+- The agent's rules follow as text, each with the `#number` of the message it came from and its ≈tokens. Click a rule, and its
   controls open right under it:
   - **Edit** rewrites it.
   - **Unpin** removes it. The agent won't pin an unpinned rule again.
