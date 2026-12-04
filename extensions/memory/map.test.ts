@@ -1,7 +1,7 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { isNode, keyOf, parseKey, pendingCount, rollingMap, treeMap, treeOutline } from './map.ts'
-import { createMemoryPanels, MAP_ID, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, stripHtml, TAB_ID, totalsOf } from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -166,6 +166,17 @@ describe('the panels', () => {
   }
   const json = (view: unknown) => JSON.stringify(view)
 
+  it('the tab is two groups: In every message, with how many of the latest go in full, then In the full history', async () => {
+    const { tab, chat: c, context } = setup('tree', chat(200))
+    const view = (await tab.render(c, context)) as Extract<ExtensionView, { type: 'stack' }>
+    expect(view.children.filter((v) => v.type === 'heading').map((v) => (v as { text: string }).text)).toEqual([GROUP_EVERY.text, GROUP_HISTORY.text])
+    const recent = view.children.find((v) => v.type === 'text' && /^Latest /.test((v as { text: string }).text)) as { text: string }
+    expect(recent.text).toMatch(/^Latest \d+ messages? in full, [\d,]+ older ones? as summaries or one line each$/)
+    // The strip and the parts list are under In the full history.
+    const history = view.children.slice(view.children.findIndex((v) => v.type === 'heading' && (v as { text: string }).text === GROUP_HISTORY.text))
+    expect(json(history)).toContain('How the messages are sent')
+  })
+
   it('has a tab and a popup map', () => {
     const { tab, map } = setup('tree', chat(10))
     expect(tab.id).toBe(TAB_ID)
@@ -175,9 +186,11 @@ describe('the panels', () => {
 
   it('says an empty chat has nothing, and a short one fits in full', async () => {
     const empty = setup('rolling', [])
-    expect(((await empty.tab.render(empty.chat, empty.context)) as ExtensionView).type).toBe('empty')
+    const groups = (await empty.tab.render(empty.chat, empty.context)) as Extract<ExtensionView, { type: 'stack' }>
+    expect(groups.children.at(-1)!.type).toBe('empty')
     const short = setup('rolling', chat(3, 100))
     expect(json(await short.tab.render(short.chat, short.context))).toContain('fits in full')
+    expect(json(await short.tab.render(short.chat, short.context))).toContain('All 3 messages in full')
     expect(json(await short.map.render(short.chat, short.context))).toContain('fits in full')
   })
 

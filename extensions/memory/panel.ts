@@ -51,7 +51,13 @@ export type PanelDeps = {
   // Learned (pinned-panel.ts): what the agent noted itself, drawn at the top of the tab, and its pinned-* actions.
   learned?(chat: ChatDetail, context: ExtensionContext): ExtensionView
   learnedAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
+  // Pinned's read-only line (it's kept in the Context tab), under Learned.
+  pinned?(chat: ChatDetail, context: ExtensionContext): ExtensionListItem
 }
+
+// The tab's two groups: what every session gets, and the log the agent can zoom into.
+export const GROUP_EVERY = { text: 'In every message', hint: 'What every session of this chat gets in full: the rules and pins, and the latest messages.' }
+export const GROUP_HISTORY = { text: 'In the full history', hint: 'The whole log, and how each part reaches the next session. Agents zoom into it when they need more.' }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
 
@@ -188,11 +194,38 @@ export function createMemoryPanels(deps: PanelDeps) {
     },
   }
 
-  // The tab: Learned first, then how the log reaches the next session.
+  // The tab, in two groups. In every message: Learned, Pinned's line, and how many of the latest messages go in full.
+  // In the full history: how the whole log reaches the next session, with the map.
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const learned = deps.learned?.(chat, context)
-    const log = logView(chat, context)
-    return learned ? { type: 'stack', gap: 'normal', children: [learned, { type: 'divider' }, log] } : log
+    const pinned = deps.pinned?.(chat, context)
+    const { map } = mapOf(context, chat)
+    const recent = recentLine(map)
+    return {
+      type: 'stack',
+      gap: 'normal',
+      children: [
+        { type: 'heading', ...GROUP_EVERY },
+        ...(learned ? [learned] : []),
+        ...(pinned ? [{ type: 'list' as const, label: 'Pinned', items: [pinned] }] : []),
+        ...(recent ? [recent] : []),
+        { type: 'divider' },
+        { type: 'heading', ...GROUP_HISTORY },
+        logView(chat, context),
+      ],
+    }
+  }
+
+  // How much of the log every message carries: the latest in full, and the older ones as summaries or one line each.
+  const recentLine = (map: MemoryMap): ExtensionView | undefined => {
+    if (!map.messages) return undefined
+    const totals = totalsOf(map)
+    const full = totals.find((t) => t.kind === 'full')?.count ?? 0
+    const shorter = totals.filter((t) => t.kind !== 'full' && t.kind !== 'left out').reduce((sum, t) => sum + t.count, 0)
+    const text = map.whole
+      ? `All ${plural(map.messages, 'message')} in full`
+      : `Latest ${plural(full, 'message')} in full${shorter ? `, ${plural(shorter, 'older one')} as summaries or one line each` : ''}`
+    return { type: 'text', small: true, tone: 'muted', text }
   }
 
   const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {

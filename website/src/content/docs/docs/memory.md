@@ -31,8 +31,13 @@ settings.
 
 ## See a chat's memory
 
-The **Memory Tree** tab in the right sidebar shows what the next session will get of the open chat. A strip runs across
-the whole log, oldest on the left, coloured by how each part is sent: **In full**, **Summaries**, **Not summarized
+The **Memory Tree** tab in the right sidebar shows what the next session will get of the open chat, in two groups:
+
+- **In every message**: **Learned** (see [Pinned](#pinned)), a **Pinned** line that opens the Context tab where your
+  pins are kept, and how many of the latest messages go in full and how many older ones go as summaries or one line.
+- **In the full history**: the whole log and how each part reaches the next session.
+
+In the full history, a strip runs across the whole log, oldest on the left, coloured by how each part is sent: **In full**, **Summaries**, **Not summarized
 yet** (a clipped stand-in until its summary is written), **One line each**, or **Left out**. Under it, each part
 lists how many messages it holds, how many characters they are, and how much the session gets of them, in characters
 and rough tokens (about four characters a token).
@@ -98,9 +103,10 @@ sent shorter, then as a pointer the agent can `zoom` to. The list itself keeps t
   chat. **Unpin** on its row removes it (so does the pin beside that message). Each row shows its ≈tokens, and the
   header what they add to every message. Below it, one **Learned** row says how many rules the agent noted and their
   ≈tokens; click it to open them.
-- **Learned**, at the top of the chat's **Memory Tree** tab, holds what the agent noted itself, as text, each with the
-  `#number` of the message it came from and its ≈tokens. The agent forgets its own items once they're out of date.
-  Click one, and its controls open right under it:
+- **Learned**, under **In every message** in the chat's **Memory Tree** tab, holds what the agent noted itself, as
+  text, with its ≈tokens and the `#number` of the message it came from on one line under it. The header shows how many
+  and their ≈tokens. The agent forgets its own items once they're out of date. Click one, and its controls open right
+  under it (its `#number` there opens the message):
   - **Forget** removes it. The agent won't note a forgotten item again.
   - **Edit** rewrites it.
   - **Move to…** puts it in **About you** (your rules, which every chat gets) or this space's **Space
