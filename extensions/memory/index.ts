@@ -11,7 +11,7 @@ import {
   type Rolling,
 } from './rolling.ts'
 import { MEMORY_NAME } from './name.ts'
-import { createLearnedSection } from './learned-panel.ts'
+import { createLearnedSection, LEARNED_OPEN_KEY } from './learned-panel.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -485,6 +485,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           'chat in its Memory tab. Subagents take the setting of the chat that started them.',
         type: 'boolean',
         default: true,
+      },
+      {
+        key: LEARNED_OPEN_KEY,
+        label: 'Show Learned open',
+        description: 'Learned starts unfolded in a chat’s Memory tab. Folding or unfolding it in a chat is remembered for that chat.',
+        type: 'boolean',
+        default: false,
       },
       {
         key: 'learnedNotice',

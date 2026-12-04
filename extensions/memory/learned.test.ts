@@ -503,6 +503,31 @@ describe('Learned (Memory tab)', () => {
     expect(t.send(chatId, 'hi').options.instructions).not.toContain('Always stack PRs')
   })
 
+  it('starts folded, and keeps the user’s fold or unfold for that chat only', async () => {
+    const t = await start()
+    const [a, b] = [t.space('A'), t.space('B')]
+    t.writeLearned(a, '- Always stack PRs (from 1)\n')
+    const folded = (await t.view(a)) as unknown as { open?: boolean; fold?: string; key?: string }
+    expect(folded).toMatchObject({ open: false, fold: 'learned-fold', key: 'learned' })
+    await t.panelAction(a, { name: 'learned-fold', value: { key: 'learned', open: true } })
+    expect(((await t.view(a)) as unknown as { open?: boolean }).open).toBe(true)
+    expect(((await t.view(b)) as unknown as { open?: boolean }).open).toBe(false)
+    // Kept in Learned's saved state, so it outlasts a restart; the rules themselves are untouched.
+    expect(JSON.parse(readFileSync(join(t.dir(a), LEARNED_STATE_FILE), 'utf8')).open).toBe(true)
+    expect(t.lines(a).map((l) => l.text)).toEqual(['Always stack PRs'])
+    await t.panelAction(a, { name: 'learned-fold', value: { key: 'learned', open: false } })
+    expect(((await t.view(a)) as unknown as { open?: boolean }).open).toBe(false)
+  })
+
+  it('Show Learned open unfolds it where the chat hasn’t folded it itself', async () => {
+    const t = await start()
+    const [a, b] = [t.space('A'), t.space('B')]
+    await t.panelAction(b, { name: 'learned-fold', value: { key: 'learned', open: false } })
+    t.handle({ type: 'extension.setValue', extensionId: 'memory', key: 'learnedOpen', value: true })
+    expect(((await t.view(a)) as unknown as { open?: boolean }).open).toBe(true)
+    expect(((await t.view(b)) as unknown as { open?: boolean }).open).toBe(false)
+  })
+
   it('opens a picked Learned item’s Forget, Edit and Move to… right under it', async () => {
     const t = await start()
     const chatId = t.space()
