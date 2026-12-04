@@ -1438,6 +1438,7 @@ export type PanelIcon =
   | 'terminal'
   | 'plug'
   | 'pin'
+  | 'bookmark'
   | 'note'
   | 'globe'
   | 'sparkle'
@@ -1479,7 +1480,12 @@ export type ExtensionPanel = {
   // 'context': a section of the Context tab, in its This chat group (after You and This space), for something every
   // session of the chat gets, such as pinned rules. No icon, tab, launcher or keys of its own; it draws and takes
   // actions as a tab does, whenever the Context tab shows. host.showPanel shows the Context tab.
-  placement?: 'tab' | 'popup' | 'dock' | 'context'
+  //
+  // 'header': an icon-only button in the chat's header (icon, with the title as its name on hover) that opens the
+  // panel in a small popover under it, for a short list about the chat, such as its bookmarks. It draws each time it
+  // opens; a list item's message (ExtensionListItem.message) jumps there and closes it. No tab, launcher or keys of its
+  // own, and host.showPanel and closePanel leave it alone.
+  placement?: 'tab' | 'popup' | 'dock' | 'context' | 'header'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
   // off; pick ones that are free.

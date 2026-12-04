@@ -42,6 +42,7 @@ import {
 import { localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'
+import { isHeaderPanel } from './chat/header-panels.tsx'
 import { ANCHORS, settingAnchor } from './settings/search.ts'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
@@ -813,6 +814,10 @@ export function Chat(props: ChatProps) {
   const setSize = firstFrom > 0 || windowPart ? -1 : messages.length
   // Each message's place in the feed, counted once per change of the rows.
   const positions = useMemo(() => new Map(messages.map((item, i) => [item, i + 1])), [messages])
+  const headerPanels = useMemo(
+    () => (props.extensionUi?.chatId === chat.id ? props.extensionUi.panels.filter(isHeaderPanel) : NO_PANELS),
+    [props.extensionUi, chat.id],
+  )
   const dockPanel = useOpenDock(props.extensionUi?.chatId === chat.id ? props.extensionUi.panels : NO_PANELS, chat.id)
   // One right-hand column at a time: with the right sidebar docked in front, the dock waits out of sight.
   const dockHidden = useDock(chat.id).panel && !props.contextOverlay
@@ -949,6 +954,9 @@ export function Chat(props: ChatProps) {
           contextOpen={props.contextOpen}
           toggleContext={props.toggleContext}
           usage={usage}
+          headerPanels={headerPanels}
+          panelViews={props.panelViews}
+          connected={connected}
         />
         <div
           // Chrome's scroll anchoring would otherwise drag the view along with output added near the bottom. The

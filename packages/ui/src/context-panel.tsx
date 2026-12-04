@@ -1602,7 +1602,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const workDir = chat && !chat.extension ? (above.at(-1) ?? chat).workDir : undefined
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx).
-  const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'context' && p.tab !== false) : []
+  const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'context' && p.placement !== 'header' && p.tab !== false) : []
   const contextSections = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement === 'context') : []
   const extensionNames = useMemo(() => new Map((props.extensions ?? []).map((e) => [e.id, e.name])), [props.extensions])
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)

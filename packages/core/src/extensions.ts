@@ -126,10 +126,10 @@ export function panelTabOf(extension: string, panel: ExtensionPanel, name: strin
     title: inSidebar || !own ? name : own,
     // An icon Kothar doesn't draw is dropped, so the tab falls back to a letter rather than a blank.
     ...((PANEL_ICONS as readonly unknown[]).includes(icon) && { icon }),
-    ...((placement === 'popup' || placement === 'dock' || placement === 'context') && { placement }),
-    // A Context section has no keys or launcher: it shows with the Context tab.
-    ...(placement !== 'context' && typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
-    ...(placement !== 'context' && launcher === true && { launcher }),
+    ...((placement === 'popup' || placement === 'dock' || placement === 'context' || placement === 'header') && { placement }),
+    // A Context section has no keys or launcher: it shows with the Context tab. Nor has a header button: it's in view.
+    ...(placement !== 'context' && placement !== 'header' && typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
+    ...(placement !== 'context' && placement !== 'header' && launcher === true && { launcher }),
     ...(placement === 'dock' && tab === false && { tab: false as const }),
   }
 }
