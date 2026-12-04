@@ -3,7 +3,7 @@
 // and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
 // they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home).
 // Every step can be skipped. Installs from before it never see it: main.tsx shows it only after first run's work folder.
-// No effects: the intro ends on its bar's animation, the particles run from a ref callback, and the engines are checked
+// No effects: the intro ends on a timer from a ref callback, the particles run from a ref callback, and the engines are checked
 // again on window focus from another.
 import { useCallback, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
@@ -73,6 +73,7 @@ export function SetupScreen({ open, close, ...props }: Props) {
 function Steps({ engines, accounts, chats, extensions, connected, send, close, start = 'intro', ...actions }: Omit<Props, 'open'>) {
   const [step, setStep] = useState<SetupStep>(start)
   const [introDone, setIntroDone] = useState(start !== 'intro')
+  const endIntro = useCallback(() => setIntroDone(true), [])
   // The intro lasts until its bar has filled and the core has said which engines there are.
   const shown: SetupStep = step === 'intro' && introDone && engines.length ? 'ai' : step
   const next = () => setStep(STEPS[STEPS.indexOf(shown) + 1] ?? shown)
@@ -107,7 +108,7 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, s
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
           >
-            {shown === 'intro' && <Intro done={() => setIntroDone(true)} />}
+            {shown === 'intro' && <Intro done={endIntro} />}
             {shown === 'ai' && (
               <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} {...actions} />
             )}
@@ -135,8 +136,18 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, s
 }
 
 function Intro({ done }: { done: () => void }) {
+  // Its own timer, not the bar's animation end, which reduced motion or a hidden window may never deliver. A ref
+  // callback starts it as the intro mounts and clears it if the intro goes first.
+  const time = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) return
+      const timer = setTimeout(done, INTRO_SECONDS * 1000)
+      return () => clearTimeout(timer)
+    },
+    [done],
+  )
   return (
-    <div className="flex flex-col items-center gap-16 text-center">
+    <div ref={time} className="flex flex-col items-center gap-16 text-center">
       <Dialog.Title className="display text-[40px] leading-[1.1]">Kothar</Dialog.Title>
       <p className="text-muted">Getting things ready…</p>
       <div className="h-2 w-160 overflow-hidden rounded-full bg-border" aria-hidden="true">
@@ -145,7 +156,6 @@ function Intro({ done }: { done: () => void }) {
           initial={{ scaleX: 0 }}
           animate={{ scaleX: 1 }}
           transition={{ duration: INTRO_SECONDS, ease: 'easeInOut' }}
-          onAnimationComplete={done}
         />
       </div>
     </div>
