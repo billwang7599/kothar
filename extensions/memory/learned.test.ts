@@ -729,9 +729,12 @@ describe('Learned (Memory tab)', () => {
     expect((t.memory.tools ?? []).map((tool) => tool.name)).toEqual(['learn', 'forget_learned', 'zoom', 'date'])
     const chatId = t.space()
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n')
-    const tab = (await t.drawn(chatId, 'memory')) as unknown as { children: { type: string; text?: string; title?: string; label?: string }[] }
-    expect(tab.children.filter((c) => c.type === 'heading').map((c) => c.text)).toEqual(['In every message', 'In the full history'])
-    const every = tab.children.slice(1, tab.children.findIndex((c) => c.type === 'divider'))
+    type Node = { type: string; text?: string; title?: string; label?: string; children?: Node[] }
+    const tab = (await t.drawn(chatId, 'memory')) as unknown as Node
+    // Two groups, each its heading (over its line) then its rows.
+    const groups = tab.children!.filter((c) => c.type === 'stack')
+    expect(groups.map((g) => g.children![0]!.children![0]!.text)).toEqual(['In every message', 'In the full history'])
+    const every = groups[0]!.children!.slice(1)
     expect(every.map((c) => c.title ?? c.label)).toContain('Learned')
     expect(every.map((c) => c.title ?? c.label)).not.toContain('Pinned')
   })

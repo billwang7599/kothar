@@ -118,13 +118,14 @@ export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }) {
 :root{--full:#2563d9;--summary:#3f7a4a;--pending:#9a6400;--lines:#5e626c;--out:#cfcdc4;--muted:#4a4f5c}
 @media (prefers-color-scheme:dark){:root{--full:#8a9dc4;--summary:#73b07f;--pending:#d9a24a;--lines:#85847e;--out:#2c2f38;--muted:#a9a8a2}}
 html,body{margin:0;background:transparent;overflow:hidden}
+body{padding:8px}
 body{font:11px ui-monospace,"IBM Plex Mono",monospace;color:var(--muted)}
 .bar{display:flex;height:14px;gap:1px;position:relative}
 .bar i{display:block;min-width:2px;height:100%}
 .full{background:var(--full)}.summary{background:var(--summary)}.pending{background:var(--pending)}
 .lines{background:var(--lines)}.left-out{background:repeating-linear-gradient(135deg,var(--out) 0 3px,transparent 3px 6px);outline:1px solid var(--out);outline-offset:-1px}
 .track{position:relative;height:4px;margin-top:2px}.track b{position:absolute;top:0;height:3px;min-width:3px;background:var(--muted)}
-.ends{display:flex;justify-content:space-between;margin-top:2px}
+.ends{display:flex;justify-content:space-between;margin-top:6px}
 </style><div class="bar">${bars}</div><div class="track">${marker}</div><div class="ends"><span>#0</span><span>#${map.messages - 1}</span></div>`
 }
 
@@ -132,7 +133,7 @@ const strip = (map: MemoryMap, mark?: { from: number; to: number }): ExtensionVi
   type: 'html',
   html: stripHtml(map, mark),
   label: `How the ${plural(map.messages, 'message')} of this chat reach the next session`,
-  height: 36,
+  height: 58,
   theme: true,
 })
 
@@ -213,21 +214,33 @@ export function createMemoryPanels(deps: PanelDeps) {
     const learned = deps.learned?.(chat, context)
     const { map } = mapOf(context, chat)
     const recent = recentLine(map)
+    // Spacing, by DESIGN.md's rule of more space between groups than inside one: a heading sits 4 above its line, the
+    // rows of a group are 18 apart, and the divider has 18 on either side.
     return {
       type: 'stack',
-      gap: 'normal',
+      gap: 'loose',
       children: [
-        { type: 'heading', text: GROUP_EVERY.text },
-        { type: 'text', text: GROUP_EVERY.about, small: true, tone: 'muted' },
-        ...(learned ? [learned] : []),
-        ...(recent ? [recent] : []),
+        group(GROUP_EVERY, [...(learned ? [learned] : []), ...(recent ? [recent] : [])]),
         { type: 'divider' },
-        { type: 'heading', text: GROUP_HISTORY.text },
-        { type: 'text', text: GROUP_HISTORY.about, small: true, tone: 'muted' },
-        logView(chat, context),
+        group(GROUP_HISTORY, [logView(chat, context)]),
       ],
     }
   }
+  const group = (title: { text: string; about: string }, rows: ExtensionView[]): ExtensionView => ({
+    type: 'stack',
+    gap: 'loose',
+    children: [
+      {
+        type: 'stack',
+        gap: 'tight',
+        children: [
+          { type: 'heading', text: title.text },
+          { type: 'text', text: title.about, small: true, tone: 'muted' },
+        ],
+      },
+      ...rows,
+    ],
+  })
 
   // How much of the log every message carries, as a row of its own so it doesn't read as part of Learned above it:
   // "Latest messages · 41 in full", with the older ones (summaries or one line each) in its tooltip.
@@ -266,25 +279,38 @@ export function createMemoryPanels(deps: PanelDeps) {
         action: { name: 'pick', value: pickOfPart(mode, map.parts.find((part) => part.kind === kind)!) },
       }))
       const waiting = summaries && !map.whole ? pendingCount(messages, summaries).pending : 0
+      // The chip and its strip as one group, then the list, then the totals, 18 apart.
       return {
         type: 'stack',
-        gap: 'normal',
+        gap: 'loose',
         children: [
           {
-            type: 'row',
-            justify: 'between',
+            type: 'stack',
+            gap: 'normal',
             children: [
-              { type: 'badge', text: MODE_LABEL[mode], hint: STATS_HINT.mode[mode] },
-              { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message'), hint: STATS_HINT.messages },
+              {
+                type: 'row',
+                justify: 'between',
+                children: [
+                  { type: 'badge', text: MODE_LABEL[mode], hint: STATS_HINT.mode[mode] },
+                  { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message'), hint: STATS_HINT.messages },
+                ],
+              },
+              strip(map),
+              ...(map.whole ? [wholeLine] : []),
             ],
           },
-          strip(map),
-          ...(map.whole ? [wholeLine] : []),
           { type: 'list', label: 'How the messages are sent', items: rows },
-          totalLine(map),
-          ...(waiting
-            ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting }]
-            : []),
+          {
+            type: 'stack',
+            gap: 'tight',
+            children: [
+              totalLine(map),
+              ...(waiting
+                ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting }]
+                : []),
+            ],
+          },
         ],
       }
   }
