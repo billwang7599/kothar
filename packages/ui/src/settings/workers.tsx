@@ -1,8 +1,8 @@
-// Settings → Agents: how agents work. Workers (part of Kothar, not an extension: whether agents may start them, how many
+// Settings → Agents: how agents work. About you (the global AGENTS.md, as in every chat's Context), Workers (part of Kothar, not an extension: whether agents may start them, how many
 // one chat runs at once, extensions' workers too), the models they use, and Setups; then, under Advanced, what a chat takes from the chats
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
 import { CONTEXT_SECTIONS, type ClientMessage, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
-import { SECTIONS } from '../context-panel.tsx'
+import { ABOUT_YOU, AboutYouEditor, SECTIONS } from '../context-panel.tsx'
 import { Button, CHAT_NOUN, Switch } from '../controls.tsx'
 import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
@@ -28,6 +28,8 @@ const LIMIT = {
 export const LIMIT_HINT =
   'Each subagent may get its own copy of the repo on disk and runs its own session on your login, so more at once ' +
   'means more disk space and faster use of your usage limits. New installs start at 2.'
+
+export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first, kept in the global AGENTS.md. The same text as each chat’s Context tab, under You.`
 
 type Props = { workers?: WorkersSettings; connected: boolean; send: (m: ClientMessage) => void }
 
@@ -121,6 +123,9 @@ export function AgentsPage(props: PageProps) {
   const { workers, extensions, contextDefaults, corePrompts = [], connected, send } = props
   return (
     <>
+      <Section id={ANCHORS.aboutYou} title="About you" hint={ABOUT_YOU_HINT} plain>
+        <AboutYouEditor item={props.aboutYou} disabled={!connected} send={send} />
+      </Section>
       <WorkersSection workers={workers} connected={connected} send={send} />
       <WorkerModels {...props} />
       <Advanced page="agents">

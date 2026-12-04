@@ -150,7 +150,8 @@ The tab is one list, grouped by how far each item reaches. Every message gets th
 - **Kothar** (built-in, read-only): Kothar's own instructions and the descriptions of every tool the agent can
   call. It's folded; unfold it to see how much is instructions and how much is tools, with a link to **Settings →
   Tools and context** for the details.
-- **You** (every chat): **About you and your rules**, the global `AGENTS.md`, which you can edit from any chat, and
+- **You** (every chat): **About you and your rules**, the global `AGENTS.md`, which you can edit from any chat or in
+  **Settings → Agents → About you**, and
   any instruction files linked from another app by Import from your setup, such as `~/.claude/CLAUDE.md`.
 - **This space**:
   1. **Space instructions**, the space's own `AGENTS.md`.

@@ -13,6 +13,7 @@ import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
 import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
 import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
+import { aboutYouOf } from './context-panel.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
 import { appCommands } from './app-commands.ts'
@@ -607,6 +608,7 @@ function App() {
               contextDefaults={state.contextDefaults}
               extensions={state.extensions}
               modelLists={state.modelLists}
+              aboutYou={aboutYouOf(state.context?.items) ?? Object.values(state.contexts).map(aboutYouOf).find(Boolean)}
               workers={state.workers}
               engineTools={state.engineTools}
               corePrompts={state.corePrompts}

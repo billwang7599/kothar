@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import type {
   ClientMessage,
+  ContextItem,
   ContextSection,
   EngineAccounts,
   EngineInfo,
@@ -51,6 +52,8 @@ export type PageProps = {
   chats?: ChatView[]
   // Opens the Marketplace window over Settings, on one kind's tab if given (such as Skills), else All.
   openMarketplace?: (kind?: 'tool' | 'skill') => void
+  // The global AGENTS.md (About you and your rules), from a chat's Context; absent until one has been opened.
+  aboutYou?: ContextItem
   /** Another Settings page, as in a kothar:settings/<page>#<anchor> link. */
   openPage?: (page: string) => void
 }
