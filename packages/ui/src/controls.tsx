@@ -27,6 +27,9 @@ export const COPIED_MS = 1_500
 export { EASE_OUT, SPRING } from './motion-tokens.ts'
 
 export const TRANSITION: Transition = { duration: 0.22, ease: EASE_OUT }
+const STILL: Transition = { duration: 0 }
+/** The app's default transition: none with reduced motion on. One object per mode, so it never changes identity. */
+export const motionTransition = (reduced: boolean | null): Transition => (reduced ? STILL : TRANSITION)
 
 export const MOTION = {
   fade: { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } },
