@@ -182,7 +182,7 @@ test("the sidebar's New space, Get started's New space… and Home's New space�
     return (
       <>
         <ChatNav chats={[]} selectedId="" connected send={() => {}} select={() => {}} askName={setRequest} />
-        <EmptyChat name="Home" home canAttach={false} connected />
+        <EmptyChat chatId="c1" name="Home" home canAttach={false} connected />
         <NameDialog request={request} connected send={() => {}} close={() => setRequest(null)} />
       </>
     )
@@ -293,14 +293,14 @@ test('a taken name shows a note under the field, and the space is still made', (
 
 test('"Add a folder…" shows only in an empty space with no folder', () => {
   const addFolder = vi.fn()
-  render(<EmptyChat name="storefront" home={false} canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat chatId="c1" name="storefront" home={false} canAttach={false} connected addFolder={addFolder} />)
   act(() => button('Add a folder…')!.click())
   expect(addFolder).toHaveBeenCalled()
-  render(<EmptyChat name="storefront" home={false} folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat chatId="c1" name="storefront" home={false} folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="storefront" home={false} canAttach={false} connected />)
+  render(<EmptyChat chatId="c1" name="storefront" home={false} canAttach={false} connected />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="Home" home canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat chatId="c1" name="Home" home canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
 })
 

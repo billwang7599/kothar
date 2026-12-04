@@ -2,7 +2,7 @@
 // the Context panel beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
-import { draftOf, saveDraft } from './drafts.ts'
+import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -190,6 +190,8 @@ export function Chat(props: ChatProps) {
   // The composer reads its text from the draft as it mounts, so it mounts again.
   const restored = chat.restored
   const [composerKey, setComposerKey] = useState(0)
+  // A starter prompt put in the box (offerDraft) mounts it again too.
+  const offered = useDraftOffers(chat.id)
   useEffect(() => {
     if (!restored || takenRestores.get(chat.id) === restored.nonce) return
     takenRestores.set(chat.id, restored.nonce)
@@ -623,6 +625,7 @@ export function Chat(props: ChatProps) {
               <ReportsOpen.Provider value={reportsShown}>
                 {chat.items.length === 0 && !chat.draft && (
                   <EmptyChat
+                    chatId={chat.id}
                     name={chat.name}
                     home={chat.extension === 'home'}
                     folder={folder}
@@ -764,7 +767,7 @@ export function Chat(props: ChatProps) {
           {!showEngineNote && !viewOnly && (
             <Composer
               quoteRef={quoteRef}
-              key={`${chat.id}:${composerKey}`}
+              key={`${chat.id}:${composerKey}:${offered}`}
               chat={chat}
               connected={connected}
               pending={pending}

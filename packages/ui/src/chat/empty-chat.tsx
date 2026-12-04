@@ -3,8 +3,10 @@ import { KeyHints } from '../key-hints.tsx'
 import { usePathsShown } from '../paths.ts'
 import { runShortcut } from '../shortcuts.ts'
 import { folderName } from '../state.ts'
+import { HOME_STARTERS, SPACE_STARTERS, StarterChips } from './starters.tsx'
 
 type EmptyChatProps = {
+  chatId: string
   name: string
   home: boolean
   // The folder each message starts in (undefined: a scratch folder). The engine isn't named: the model picker shows it.
@@ -16,7 +18,7 @@ type EmptyChatProps = {
 }
 
 /** What a chat with no messages yet says: one sentence on where messages go, one thing to do, and (in a space) the keys worth knowing. */
-export function EmptyChat({ name, home, folder, canAttach, connected, addFolder }: EmptyChatProps) {
+export function EmptyChat({ chatId, name, home, folder, canAttach, connected, addFolder }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
     <div className="m-auto flex max-w-480 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
@@ -47,6 +49,10 @@ export function EmptyChat({ name, home, folder, canAttach, connected, addFolder 
             </Button>
           )}
         </>
+      )}
+      {/* A few things to ask: a click puts one in the box, unsent. A space's need a folder to look in. */}
+      {(home || folder) && (
+        <StarterChips chatId={chatId} starters={home ? HOME_STARTERS : SPACE_STARTERS} disabled={!connected} className="mt-12" />
       )}
       {/* The keys come once a space exists: in its empty chat, not on Home or in Get started. */}
       {!home && <KeyHints className="mt-16" />}
