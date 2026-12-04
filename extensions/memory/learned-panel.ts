@@ -17,6 +17,13 @@ import {
   writeState,
   type LearnedLine,
 } from './learned.ts'
+import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type SortOption } from './list-sort.ts'
+
+// How Learned is ordered (one choice for every chat, in the extension's storage): Newest by the message a rule came
+// from (the flip gives Oldest), A–Z, or Most tokens.
+const SORT_LIST = 'learned'
+const SORT_OPTIONS: SortOption[] = [byDate('newest', 'Newest'), byName('az', 'A–Z'), { ...byCount('tokens', 'Most tokens'), asc: 'Fewest tokens first', desc: 'Most tokens first' }]
+const SORT_DEFAULT = { by: 'newest', direction: 'desc' as const }
 
 export type LearnedPanelDeps = {
   // Whether Learned is on for the chat, and whether that's the chat's own choice or inherited.
@@ -68,7 +75,18 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     // Only a Learned item can be picked: a message is opened, not edited here.
     const pickedLine = state.picked !== undefined ? lines[state.picked] : undefined
     if (state.picked !== undefined && (!pickedLine || isUserPin(pickedLine))) Object.assign(state, { picked: undefined, editing: false })
-    const rules = lines.map((line, i) => ({ line, i })).filter(({ line }) => !isUserPin(line))
+    const order = orderOf(context.host, SORT_LIST, SORT_OPTIONS, SORT_DEFAULT)
+    type Rule = { line: LearnedLine; i: number }
+    // Newest: the latest message a rule came from, then where it sits in the file; one from no message counts as oldest.
+    const rules = sortRows(
+      lines.map((line, i) => ({ line, i })).filter(({ line }) => !isUserPin(line)),
+      order,
+      {
+        newest: ({ line, i }: Rule) => (line.from.length ? Math.max(...line.from) : -1) * 1e6 + i,
+        az: ({ line }: Rule) => line.text,
+        tokens: ({ line }: Rule) => count(lineText(line))?.tokens ?? lineText(line).length,
+      },
+    )
     // One meta line under the text: its ≈tokens and the message it came from. That message opens from the picked
     // row's controls, so the row is one target.
     const ruleItem = ({ line, i }: { line: LearnedLine; i: number }): ExtensionListItem => {
@@ -155,6 +173,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       key: 'learned',
       children: [
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
+        ...(rules.length > 1 ? [sortView(SORT_OPTIONS, order, 'learned-sort')] : []),
         ...(before.length ? [{ type: 'list' as const, label: 'Learned', items: before.map(ruleItem) }] : []),
         ...controls,
         ...(after.length ? [{ type: 'list' as const, label: 'More learned', items: after.map(ruleItem) }] : []),
@@ -188,6 +207,9 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         if (entry !== undefined) host.openChat(chat.id, { entry })
         break
       }
+      case 'learned-sort':
+        saveOrder(host, SORT_LIST, SORT_OPTIONS, action.value)
+        break
       case 'learned-fold': {
         const open = (action.value as { open?: unknown } | null)?.open
         if (typeof open === 'boolean') writeState(storage, { ...readState(storage), open })
