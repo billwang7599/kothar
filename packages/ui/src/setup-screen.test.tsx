@@ -68,12 +68,13 @@ const screen = () => document.querySelector<HTMLElement>('[data-setup-screen]')!
 const title = () => screen().querySelector('h2')?.textContent
 const button = (text: string) => [...screen().querySelectorAll('button')].find((b) => b.textContent?.startsWith(text))
 const click = (b: HTMLElement | undefined) => act(() => b!.click())
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+const settle = (ms = 50) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
 
 test('opens on the intro, then shows Pick your AI once its bar has filled and the engines are known', async () => {
   const { draw } = show({ engines: [] })
   expect(title()).toBe('Kothar')
-  await settle()
+  // The bar takes its own 1.6 s; with no engines known yet, the intro stays after it.
+  await settle(1900)
   expect(title()).toBe('Kothar')
   draw([readyEngine])
   await settle()
