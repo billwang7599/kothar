@@ -474,6 +474,8 @@ export function Button({ variant = 'default', size = 'normal', className = '', .
 
 const SELECT_TRIGGERS = {
   field: `h-control gap-8 rounded border bg-bg px-8 enabled:hover:bg-raised ${PRESSABLE}`,
+  // A borderless chip that never clips its text: a soft fill on hover and while open (the composer's model chip).
+  quiet: 'h-26 shrink-0 gap-6 rounded px-8 text-sm text-muted enabled:hover:bg-raised enabled:hover:text-text disabled:text-faint data-[state=open]:bg-raised data-[state=open]:text-text',
   chip: 'h-26 max-w-220 gap-6 rounded border border-transparent pr-6 pl-8 text-sm text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised disabled:text-faint data-[state=open]:border-border data-[state=open]:text-text max-[900px]:max-w-150',
 }
 
@@ -506,6 +508,16 @@ type SelectProps = {
   search?: { label: string; empty: string }
   /** Called as the menu opens, such as to fetch rows only once someone looks (the installed fonts). */
   onOpen?: () => void
+  /**
+   * What the trigger shows in place of the picked option's label, never cut short (the composer's model chip: the model's
+   * name, and its thinking level when not the default).
+   */
+  face?: ReactNode
+  /**
+   * Controls under the rows, outside their scroll, so they stay in view (the model menu's thinking level). Tab moves
+   * between the rows (or search box) and the footer; inside it, its own keys work.
+   */
+  footer?: ReactNode
 }
 
 /** A searchable Select shows its search box only with more options than this; a short list stays as it is. */
@@ -517,7 +529,8 @@ export function optionMatches(option: SelectOption, query: string) {
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
-export function Select({ label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen }: SelectProps) {
+export function Select(props: SelectProps) {
+  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, face, footer } = props
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -537,14 +550,35 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
     if (!next) setQuery('')
   }
   const firstRow = (content: Element) => content.querySelector<HTMLElement>('[role="option"]:not([data-disabled])')
+  const inFooter = (target: EventTarget) => target instanceof Element && target.closest('[data-select-footer]') !== null
+  // Tab goes between the rows (or the search box) and the footer: Radix keeps Tab from leaving its menu, so nothing
+  // else would reach the footer by keyboard.
+  const footerTab = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!footer || e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return false
+    e.preventDefault()
+    e.stopPropagation()
+    const content = e.currentTarget
+    if (inFooter(e.target)) {
+      toRows.current = !searching
+      const row = content.querySelector<HTMLElement>('[role="option"][data-state="checked"]') ?? firstRow(content)
+      ;(searching ? input.current : row)?.focus({ preventScroll: true })
+    } else {
+      content.querySelector<HTMLElement>('[data-select-footer] [tabindex="0"], [data-select-footer] button')?.focus()
+    }
+    return true
+  }
+  // Without a search box, the menu still needs Tab to reach the footer; a search box's handlers below do that too.
+  const footerProps = footer ? { onKeyDownCapture: (e: ReactKeyboardEvent<HTMLDivElement>) => void footerTab(e) } : undefined
   const searchProps = searching && {
     onFocus: (e: ReactFocusEvent<HTMLDivElement>) => {
-      if (e.target !== input.current && !toRows.current) input.current?.focus({ preventScroll: true })
+      if (e.target !== input.current && !toRows.current && !inFooter(e.target)) input.current?.focus({ preventScroll: true })
     },
     onPointerMove: () => (toRows.current = true),
     // A key typed on a row (the pointer focuses rows) searches instead of jumping to a row by its first letters.
     onKeyDownCapture: (e: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (footerTab(e) || e.ctrlKey || e.metaKey || e.altKey) return
+      // The footer's own keys (arrows between its choices, Space) stay its own.
+      if (inFooter(e.target) && !(e.key.length === 1 && e.key !== ' ')) return
       const onRow = e.target !== input.current
       const typed = e.key.length === 1 && (e.key !== ' ' || query !== '')
       if (onRow && (typed || e.key === 'Backspace')) {
@@ -575,13 +609,17 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
           <button
             className={`flex min-w-0 items-center whitespace-nowrap transition-[background-color,border-color,color,box-shadow] data-placeholder:text-muted ${SELECT_TRIGGERS[variant]} ${className}`}
           >
-            <span className="min-w-0 truncate">
-              {/* A search can hide the checked row, which would take its text off the trigger, so it's given here; so is
-                  the full label when the row shows a shorter one. */}
-              <SelectPrimitive.Value placeholder={placeholder}>
-                {search || options.some((o) => o.rowLabel) ? options.find((o) => o.value === value)?.label : undefined}
-              </SelectPrimitive.Value>
-            </span>
+            {face !== undefined ? (
+              <SelectPrimitive.Value placeholder={placeholder}>{face}</SelectPrimitive.Value>
+            ) : (
+              <span className="min-w-0 truncate">
+                {/* A search can hide the checked row, which would take its text off the trigger, so it's given here; so is
+                    the full label when the row shows a shorter one. */}
+                <SelectPrimitive.Value placeholder={placeholder}>
+                  {search || options.some((o) => o.rowLabel) ? options.find((o) => o.value === value)?.label : undefined}
+                </SelectPrimitive.Value>
+              </span>
+            )}
             <SelectPrimitive.Icon className="shrink-0 text-faint">
               <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true">
                 <path d="M1 1l4 4 4-4" strokeWidth="1.5" />
@@ -598,6 +636,7 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
           sideOffset={4}
           collisionPadding={8}
           className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-clip rounded-lg border bg-panel text-text shadow-floating`}
+          {...footerProps}
           {...searchProps}
         >
           {searching && (
@@ -647,6 +686,11 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
               ),
             )}
           </SelectPrimitive.Viewport>
+          {footer && (
+            <div data-select-footer className="shrink-0 border-t p-4">
+              {footer}
+            </div>
+          )}
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     </SelectPrimitive.Root>

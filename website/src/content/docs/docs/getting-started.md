@@ -91,8 +91,9 @@ first time, the right sidebar opens on **Context** too: what the agent is given 
 
 ## 4. Pick the engine and model
 
-The message box at the bottom shows the model, then the thinking level. Click the model to see every model of every
-engine that's on, grouped under each engine's name. Picking a model picks its engine too. The default is fine for a
+The message box at the bottom shows the model's name, with the thinking level beside it only when you've changed it
+from the model's default. Click the model to see every model of every engine that's on, grouped under each engine's
+name, and the thinking level in a row under them. Picking a model picks its engine too. The default is fine for a
 first message. A long list scrolls, and with more than eight models a search box sits on top: type part of a model's or
 an engine's name, use the arrow keys or press Enter for the first match, and Escape clears the search, then closes the
 menu. Settings → Engines → Models' Add model menu works the same way.

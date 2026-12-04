@@ -1,7 +1,7 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
-import { bySpaceOrder, CORE_MODEL_ROLES, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
+import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
   RestartState,
   Answers,
@@ -1153,7 +1153,7 @@ export function modelMenu(chat: ChatView, engines: EngineInfo[]) {
   // A pick of the chat's own that can't run stays on show, so the user sees why nothing runs.
   if (!run && chat.model && !choices.some((c) => c.engine === chat.engine && c.model === chat.model)) {
     const label = `${chat.model} (not available)`
-    choices.push({ engine: chat.engine, model: chat.model, name: chat.model, label, group: engineName(engine) || chat.engine })
+    choices.push({ engine: chat.engine, model: chat.model, name: label, label, group: engineName(engine) || chat.engine })
   }
   const runnable = run !== undefined || (engine?.enabled === true && !engine.models?.length)
   const shown = run ?? (chat.model ? { engine: chat.engine, model: chat.model } : undefined)
@@ -1164,6 +1164,8 @@ export function modelMenu(chat: ChatView, engines: EngineInfo[]) {
     choices,
     thinking: run?.thinking,
     levels: run ? levelsOf(engine, run.model) : [],
+    /** The level the running model takes when none is picked; the composer names the level only when it differs. */
+    defaultThinking: run ? defaultLevel(engine, run.model) : undefined,
   }
 }
 
