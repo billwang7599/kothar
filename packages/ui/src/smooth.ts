@@ -72,6 +72,17 @@ function wake(reveal: Reveal) {
   if (!frame && reveal.listeners.size && reveal.shown < reveal.text.length) frame = requestAnimationFrame(tick)
 }
 
+/**
+ * Gives the reveal under `from` the name `to`, as a streaming reply's place in the log moves (something else was logged
+ * first), so it carries on rather than starting over. A reveal already under `to` (an older one) gives way.
+ */
+export function moveReveal(from: string, to: string) {
+  const reveal = reveals.get(from)
+  if (!reveal || from === to) return
+  reveals.delete(from)
+  reveals.set(to, reveal)
+}
+
 /** Forget every reveal (tests). */
 export function resetReveals() {
   reveals.clear()
