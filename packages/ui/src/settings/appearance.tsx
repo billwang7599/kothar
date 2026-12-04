@@ -1,8 +1,25 @@
 // Settings → Appearance: the theme and how things show. It has no Advanced part: everything here is one short list.
 // These live in this window, not the garage.
 import type { ExtensionInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Select, Switch } from '../controls.tsx'
-import { FONT_CHOICES, setFonts, SIZE_CHOICES, useFonts, type FontChoice } from '../fonts.ts'
+import { useState } from 'react'
+import { Button, CHAT_NOUN, Select, Switch, type SelectOption } from '../controls.tsx'
+import { fetchInstalledFonts } from '../connection.ts'
+import {
+  DEFAULT_FONTS,
+  familyOf,
+  familyValue,
+  FONT_CHOICES,
+  fontStack,
+  loadInstalledFonts,
+  nearestWeight,
+  setFonts,
+  SIZE_CHOICES,
+  SIZE_RANGE,
+  useFonts,
+  useInstalledFonts,
+  WEIGHT_CHOICES,
+  weightsFor,
+} from '../fonts.ts'
 import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
 import { PanelIcon } from '../panel-icons.tsx'
@@ -41,28 +58,152 @@ function Display() {
   )
 }
 
-// The interface font and text size (fonts.ts), for every chat and panel. Code keeps its monospace font.
+// The interface font, text size and weight (fonts.ts), for every chat and panel. Code keeps its monospace font.
 function FontRows() {
-  const { font, size } = useFonts()
+  const { font, size, weight } = useFonts()
+  const installed = useInstalledFonts()
+  // Which one has its Custom… box open.
+  const [typing, setTyping] = useState<'font' | 'size' | null>(null)
+  // Listed only once a menu that needs them opens (no effect): the core's first listing takes seconds on macOS.
+  const listFonts = () => void loadInstalledFonts(fetchInstalledFonts)
+  const pickFont = (next: string) => setFonts({ font: next, weight: nearestWeight(weight, weightsFor(next, installed)) })
+  const weights = weightsFor(font, installed)
+  const family = familyOf(font)
+  const listed = family !== undefined && installed?.some((f) => f.family.toLowerCase() === family.toLowerCase())
+  const fontOptions: SelectOption[] = [
+    ...FONT_CHOICES.map((c) => ({ value: c.value, label: c.label, style: { fontFamily: c.stack } })),
+    ...(family !== undefined && !listed
+      ? [{ value: font, label: installed ? `${family} (not installed)` : family, style: installed ? undefined : { fontFamily: fontStack(font) } }]
+      : []),
+    { value: CUSTOM, label: 'Custom…' },
+    ...(installed
+      ? installed.map((f) => ({ value: familyValue(f.family), label: f.family, group: INSTALLED, style: { fontFamily: fontStack(familyValue(f.family)) } }))
+      : [{ value: 'listing', label: 'Listing…', group: INSTALLED, disabled: true }]),
+  ]
+  const sizes: number[] = SIZE_CHOICES.includes(size as (typeof SIZE_CHOICES)[number]) ? [...SIZE_CHOICES] : [...SIZE_CHOICES, size].sort((a, b) => a - b)
   return (
     <>
-      <SettingRow id={settingAnchor('font')} name="Font" hint="For the whole app. Default is Archivo; code keeps its monospace font">
+      <SettingRow
+        id={settingAnchor('font')}
+        name="Font"
+        hint="For the whole app: a bundled font, or any font installed on this computer. Code keeps its monospace font"
+      >
+        {typing === 'font' && (
+          <CustomBox
+            label="Font name"
+            placeholder="Font name"
+            initial={family ?? ''}
+            check={(text) => (text.trim() ? undefined : 'Type a font name')}
+            done={(text) => {
+              setTyping(null)
+              if (text !== undefined) pickFont(familyValue(text.trim()))
+            }}
+          />
+        )}
         <Select
           label="Font"
           value={font}
-          options={FONT_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
-          onChange={(value) => setFonts({ font: value as FontChoice })}
+          options={fontOptions}
+          search={{ label: 'Search fonts', empty: 'No fonts match' }}
+          onOpen={listFonts}
+          onChange={(value) => (value === CUSTOM ? setTyping('font') : pickFont(value))}
         />
       </SettingRow>
-      <SettingRow id={settingAnchor('font-size')} name="Font size">
+      <SettingRow id={settingAnchor('font-size')} name="Font size" hint="The interface's text size; chat text is a step larger">
+        {typing === 'size' && (
+          <CustomBox
+            label="Font size in px"
+            placeholder="px"
+            initial={String(size)}
+            numeric
+            check={(text) => {
+              const px = Number(text)
+              return Number.isInteger(px) && px >= SIZE_RANGE.min && px <= SIZE_RANGE.max ? undefined : `${SIZE_RANGE.min} to ${SIZE_RANGE.max} px`
+            }}
+            done={(text) => {
+              setTyping(null)
+              if (text !== undefined) setFonts({ size: Number(text) })
+            }}
+          />
+        )}
         <Select
           label="Font size"
           value={String(size)}
-          options={SIZE_CHOICES.map((c) => ({ value: String(c.value), label: c.label }))}
-          onChange={(value) => setFonts({ size: Number(value) })}
+          options={[
+            ...sizes.map((px) => ({ value: String(px), label: px === DEFAULT_FONTS.size ? `${px} px (default)` : `${px} px` })),
+            { value: CUSTOM, label: 'Custom…' },
+          ]}
+          onChange={(value) => (value === CUSTOM ? setTyping('size') : setFonts({ size: Number(value) }))}
+        />
+      </SettingRow>
+      <SettingRow
+        id={settingAnchor('font-weight')}
+        name="Font weight"
+        hint="How heavy body text is, out of the weights the font has. Bold text and headings stay that much heavier"
+      >
+        <Select
+          label="Font weight"
+          onOpen={listFonts}
+          value={String(nearestWeight(weight, weights))}
+          options={WEIGHT_CHOICES.filter((c) => weights.includes(c.value)).map((c) => ({
+            value: String(c.value),
+            label: `${c.label} ${c.value}`,
+            style: { fontWeight: c.value },
+          }))}
+          onChange={(value) => setFonts({ weight: Number(value) })}
         />
       </SettingRow>
     </>
+  )
+}
+
+const CUSTOM = 'custom'
+const INSTALLED = 'Installed fonts'
+
+/**
+ * A Custom… box beside its menu: Enter or leaving it saves what's typed if check passes (its message shows inline
+ * otherwise); Esc closes it unchanged.
+ */
+function CustomBox({
+  label,
+  placeholder,
+  initial,
+  numeric,
+  check,
+  done,
+}: {
+  label: string
+  placeholder: string
+  initial: string
+  numeric?: boolean
+  check: (text: string) => string | undefined
+  done: (text?: string) => void
+}) {
+  const [text, setText] = useState(initial)
+  const problem = check(text)
+  const finish = () => done(problem ? undefined : text)
+  return (
+    <span className="flex items-center gap-6">
+      {problem && text !== initial && <span className="text-sm text-red">{problem}</span>}
+      <input
+        aria-label={label}
+        placeholder={placeholder}
+        className={numeric ? 'w-56' : 'w-140'}
+        inputMode={numeric ? 'numeric' : undefined}
+        spellCheck={false}
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={finish}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') finish()
+          else if (e.key === 'Escape') {
+            e.stopPropagation()
+            done()
+          }
+        }}
+      />
+    </span>
   )
 }
 

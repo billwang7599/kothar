@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { BAD_TOKEN_CLOSE_CODE, type ClientMessage } from '@kothar/core/shared'
+import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
@@ -160,3 +160,15 @@ export function useCore(dispatch: (action: Action) => void) {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
   }, [])
 }
+
+/** Where the core lists the fonts installed on this machine (core system-fonts.ts). */
+export function fontsUrl(socketUrl: string) {
+  const url = new URL(socketUrl)
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+  url.pathname = '/fonts'
+  return url.href
+}
+
+/** The installed fonts, from this window's core: family names and their weights. */
+export const fetchInstalledFonts = (): Promise<SystemFont[]> =>
+  fetch(fontsUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)))).then((r) => (r.ok ? r.json() : []))
