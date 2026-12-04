@@ -374,6 +374,14 @@ describe('the deep_research tool', () => {
     t.hold.release?.()
   })
 
+  it('records that the agent started a run it didn’t have to ask about', async () => {
+    const t = await core({ askFirst: false, depth: 'quick' })
+    const space = t.create()
+    const outcome = await t.callTool(space, 'Greek letters?')
+    const saved = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, `${outcome.run}.json`), 'utf8'))
+    expect(saved.startedBy).toBe('agent')
+  })
+
   it('does nothing on Cancel', async () => {
     const t = await core({ depth: 'quick' })
     const space = t.create()

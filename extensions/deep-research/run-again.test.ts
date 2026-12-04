@@ -115,3 +115,15 @@ it('shows a badge on a report only when it’s partial, and the dock the popup�
   view = await t.dock(t.site)
   expect(nodes(view).filter((n) => n.type === 'badge')).toEqual([expect.objectContaining({ text: 'Partial report', tone: 'warning' })])
 })
+
+it('says quietly who started a run in its where and when line, with more on hover', async () => {
+  const t = await space()
+  seedRun(t.garage, { id: 'bar', spaceId: t.site, question: 'Cheapest host?', phase: 'done', startedAt: '2026-11-28T10:00:00.000Z', report: true, startedBy: 'bar' })
+  seedRun(t.garage, { id: 'old', spaceId: t.site, question: 'Older host?', phase: 'done', startedAt: '2026-11-27T10:00:00.000Z', report: true })
+  const meta = (view: ExtensionView) => nodes(view).find((n): n is Extract<ExtensionView, { type: 'text' }> => n.type === 'text' && n.text.startsWith('Site · 0 sources'))
+  let view = await t.popup(t.site)
+  expect(meta(view)).toMatchObject({ text: expect.stringMatching(/ · Started by you$/), tone: 'muted', hint: expect.stringContaining('plan bar') })
+  // A run saved before this has no one to name.
+  view = await t.popup(t.site, { name: 'read', value: { space: t.site, run: 'old' } })
+  expect(meta(view)!.text).not.toContain('Started by')
+})
