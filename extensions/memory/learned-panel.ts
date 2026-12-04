@@ -23,9 +23,18 @@ import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type S
 export const LEARNED_ABOUT = 'Rules the agent noted itself. Every session of this chat gets them.'
 
 // How Learned is ordered (one choice for every chat, in the extension's storage): Newest by the message a rule came
-// from (the flip gives Oldest), A–Z, or Most tokens.
+// from (the flip gives Oldest), A–Z, or Most tokens. With Show token counts off there are no tokens to show, and it
+// sorts by length, so the same choice (value 'tokens', kept as picked) reads Longest instead.
 const SORT_LIST = 'learned'
-const SORT_OPTIONS: SortOption[] = [byDate('newest', 'Newest'), byName('az', 'A–Z'), { ...byCount('tokens', 'Most tokens'), asc: 'Fewest tokens first', desc: 'Most tokens first' }]
+const sortOptions = (counts: boolean): SortOption[] => [
+  byDate('newest', 'Newest'),
+  byName('az', 'A–Z'),
+  counts
+    ? { ...byCount('tokens', 'Most tokens'), asc: 'Fewest tokens first', desc: 'Most tokens first' }
+    : { ...byCount('tokens', 'Longest'), asc: 'Shortest first', desc: 'Longest first' },
+]
+// The values are the same either way, so a saved order is checked against either list.
+const SORT_OPTIONS = sortOptions(true)
 // How tall Learned's list gets (px, about 8 one-line rules) before it scrolls inside.
 export const LIST_MAX_HEIGHT = 240
 const SORT_DEFAULT = { by: 'newest', direction: 'desc' as const }
@@ -74,6 +83,8 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
   // Learned: what the agent noted itself, as text; the picked one's Forget, Edit and Move to… go right under it.
   const renderLearned = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const count = counter(context)
+    // Show token counts on: the host gives an estimate for any text, and undefined for all while it's off.
+    const counts = count('') !== undefined
     const lines = readLines(deps.storage(context, chat))
     const on = deps.isOn(context, chat)
     const state = stateOf(chat.id)
@@ -178,7 +189,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       children: [
         small(LEARNED_ABOUT),
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
-        ...(rules.length > 1 ? [sortView(SORT_OPTIONS, order, 'learned-sort')] : []),
+        ...(rules.length > 1 ? [sortView(sortOptions(counts), order, 'learned-sort')] : []),
         // The rules, with a picked one's controls under it, scroll inside past LIST_MAX_HEIGHT.
         ...(rules.length
           ? [

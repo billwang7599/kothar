@@ -672,6 +672,29 @@ describe('Learned (Memory tab)', () => {
     expect(picked[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
   })
 
+  it('calls the token sort Longest while Show token counts is off, and keeps it picked across the flip', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Use tabs (from 2)\n- Always stack PRs, one topic each (from 9)\n- Bun (from 5)\n')
+    type Option = { value: string; label: string; asc?: string; desc?: string }
+    type Sorted = { children: { type: string; value?: string; direction?: string; options?: Option[] }[] }
+    const sort = async () => ((await t.view(chatId)) as unknown as Sorted).children.find((c) => c.type === 'sort')!
+    const tokenOption = async () => (await sort()).options!.find((o) => o.value === 'tokens')!
+    // Off (the default): it sorts by length, so it says so.
+    expect(await tokenOption()).toMatchObject({ label: 'Longest', asc: 'Shortest first', desc: 'Longest first' })
+    expect((await sort()).options!.map((o) => o.label)).toEqual(['Newest', 'A–Z', 'Longest'])
+    await t.panelAction(chatId, { name: 'learned-sort', value: { by: 'tokens', direction: 'desc' } })
+    expect(await sort()).toMatchObject({ value: 'tokens', direction: 'desc' })
+    // On: the same choice stays picked, under its token name.
+    t.handle({ type: 'tokens.show', shown: true })
+    expect(await tokenOption()).toMatchObject({ label: 'Most tokens', asc: 'Fewest tokens first', desc: 'Most tokens first' })
+    expect(await sort()).toMatchObject({ value: 'tokens', direction: 'desc' })
+    // And back off again.
+    t.handle({ type: 'tokens.show', shown: false })
+    expect((await tokenOption()).label).toBe('Longest')
+    expect(await sort()).toMatchObject({ value: 'tokens', direction: 'desc' })
+  })
+
   it('opens a picked Learned item’s Forget, Edit and Move to… right under it', async () => {
     const t = await start()
     const chatId = t.space()
