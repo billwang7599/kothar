@@ -15,7 +15,8 @@ export type Report = { text: string; report: WorkerReport }
 export const CHANGES_WAITING =
   "Its changes are on its own branch, not yet in the space's. They wait for review: the user can merge, squash, " +
   'discard or keep them from the report, and you can with review_worker (the user approves merges and discards, ' +
-  'unless Allow all is on).'
+  'unless Allow all is on). Work it sent for review on a branch of its own goes in through that review, not a merge: ' +
+  'done removes its copy once that branch is pushed.'
 
 export function reportText({ text, report: { chatId, name, error, from, changes } }: Report) {
   if (from !== undefined) {

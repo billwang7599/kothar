@@ -341,4 +341,89 @@ describe('subagent checkouts', () => {
       expect(changes).toMatchObject({ files: 2, commits: 2, head: git(worktree.path, 'rev-parse', '--short', 'HEAD'), unpushed: 2 })
     })
   })
+
+  describe('review that never merges what isn\'t its own', () => {
+    // A subagent that made ux/mine on top of the stack in its worktree and committed one file there.
+    async function moved() {
+      const t = await setup()
+      const { worktree } = await t.checkout('w1')
+      stackIn(worktree.path)
+      git(worktree.path, 'switch', '-q', '-c', 'ux/mine')
+      commitFile(worktree.path, 'mine.txt')
+      return { ...t, worktree }
+    }
+
+    it('a subagent that sent its work for review: Merge refuses, Done refuses until pushed and clean, then removes only its copy', async () => {
+      const { repo, space, spaceTree, workers, worktree } = await moved()
+      // Still unpushed, so it waits for review when it goes.
+      expect((await workers.settle(space, 'w1'))!.state).toBe('review')
+      const before = git(spaceTree.path, 'rev-parse', 'HEAD')
+      await expect(workers.merge(space, 'w1', 'merge')).rejects.toThrow(/sent its work in repo for review on a branch of its own.*Nothing was merged/)
+      await expect(workers.merge(space, 'w1', 'squash')).rejects.toThrow(/Nothing was merged/)
+      expect(git(spaceTree.path, 'rev-parse', 'HEAD')).toBe(before)
+
+      await expect(workers.done(space, 'w1')).rejects.toThrow(/1 commit in repo not pushed/)
+      await expect(workers.discard(space, 'w1')).rejects.toThrow(/not pushed.*Nothing was discarded/)
+      git(worktree.path, 'push', '-q', 'origin', 'ux/mine')
+      writeFileSync(join(worktree.path, 'loose.txt'), 'loose\n')
+      await expect(workers.done(space, 'w1')).rejects.toThrow(/1 change not committed/)
+      expect(existsSync(worktree.path)).toBe(true)
+      rmSync(join(worktree.path, 'loose.txt'))
+
+      await workers.done(space, 'w1')
+      expect(existsSync(worktree.path)).toBe(false)
+      // Its empty own branch goes; the branch it sent stays.
+      expect(branchesOf(repo)).toContain('ux/mine')
+      expect(branchesOf(repo).some((b) => b.startsWith('kothar-worker/'))).toBe(false)
+      expect(space.info.workerBranches).toBeUndefined()
+      expect(git(spaceTree.path, 'rev-parse', 'HEAD')).toBe(before)
+    })
+
+    it('a subagent that sent its work, pushed and left nothing behind lets its copy go when it goes', async () => {
+      const { repo, space, workers, worktree } = await moved()
+      git(worktree.path, 'push', '-q', 'origin', 'ux/mine')
+      expect(await workers.settle(space, 'w1')).toBeUndefined()
+      expect(existsSync(worktree.path)).toBe(false)
+      expect(branchesOf(repo)).toContain('ux/mine')
+      expect(space.info.workerBranches).toBeUndefined()
+    })
+
+    it('discarding a subagent that sent its work keeps the branch it sent', async () => {
+      const { repo, space, workers, worktree } = await moved()
+      git(worktree.path, 'push', '-q', 'origin', 'ux/mine')
+      writeFileSync(join(worktree.path, 'loose.txt'), 'loose\n')
+      await workers.settle(space, 'w1')
+      await workers.discard(space, 'w1')
+      expect(existsSync(worktree.path)).toBe(false)
+      expect(branchesOf(repo)).toContain('ux/mine')
+      expect(branchesOf(repo).some((b) => b.startsWith('kothar-worker/'))).toBe(false)
+    })
+
+    it("a subagent that reset its own branch onto others' work: Merge refuses, and brings nothing in", async () => {
+      const { repo, space, spaceTree, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      stackIn(repo, 'main')
+      git(repo, 'switch', '-q', 'main')
+      git(worktree.path, 'reset', '-q', '--hard', 'ux/two')
+      commitFile(worktree.path, 'mine.txt')
+      await workers.settle(space, 'w1')
+      const before = git(spaceTree.path, 'rev-parse', 'HEAD')
+      await expect(workers.merge(space, 'w1', 'merge')).rejects.toThrow(/also holds 3 commits that aren't its own.*Nothing was merged/)
+      expect(git(spaceTree.path, 'rev-parse', 'HEAD')).toBe(before)
+      expect(existsSync(join(spaceTree.path, 'one.txt'))).toBe(false)
+      expect(space.info.workerBranches!.w1!.state).toBe('review')
+      await expect(workers.done(space, 'w1')).rejects.toThrow(/on its own branch, not sent for review/)
+    })
+
+    it("refuses to merge into a space checkout that isn't on its branch", async () => {
+      const { space, spaceTree, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      commitFile(worktree.path, 'a.txt')
+      await workers.settle(space, 'w1')
+      git(spaceTree.path, 'switch', '-q', '--detach')
+      await expect(workers.merge(space, 'w1', 'merge')).rejects.toThrow(/isn't on its branch .* \(it's on no branch\), so nothing was merged/)
+      expect(existsSync(join(spaceTree.path, 'a.txt'))).toBe(false)
+      expect(existsSync(worktree.path)).toBe(true)
+    })
+  })
 })

@@ -1267,6 +1267,7 @@ function assembleCore(options: {
       let result: MergeResult | undefined
       if (action === 'merge' || action === 'squash') result = await workerCheckouts.merge(space, workerId, action)
       else if (action === 'discard') await workerCheckouts.discard(space, workerId)
+      else if (action === 'done') await workerCheckouts.done(space, workerId)
       else workerCheckouts.keep(space, workerId)
       const text = reviewText(entry.name, action, into, result)
       append(space, { at: now().toISOString(), type: 'extension.note', text })
@@ -1276,14 +1277,14 @@ function assembleCore(options: {
     }
   }
 
-  // The lead's review_worker: Keep at once, anything else once the user says so on a card only they, or Allow all
-  // (turn.ts), can answer.
+  // The lead's review_worker: Keep and Done at once (Done refuses while anything would be lost), anything else once the
+  // user says so on a card only they, or Allow all (turn.ts), can answer.
   const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
     const space = chainOf(caller)[0]!
     const entry = space.info.workerBranches?.[workerId]
     if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
     if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
-    if (action !== 'keep') {
+    if (action !== 'keep' && action !== 'done') {
       const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
       const { uncommitted } = totalsOf(entry.changes)
       const lines = changesText(entry)
@@ -1307,13 +1308,22 @@ function assembleCore(options: {
 
   // Workers whose branches were still `working` when Kothar last stopped (loadAll has run) are gone now, or will be:
   // their changes wait for review.
+  // Those waiting already are counted again, one at a time in the background, since a count saved before only a
+  // worker's own work was counted may hold everything under it (and show Merge where Done belongs).
+  const recount: [Chat, string][] = []
   for (const space of [...chats.values()]) {
     for (const [id, entry] of Object.entries(space.info.workerBranches ?? {})) {
       if (entry.state === 'working' && !chats.has(id)) {
         workerCheckouts.settle(space, id).catch((error) => console.error(`Kothar couldn't settle subagent ${id}'s branches:`, error))
-      }
+      } else if (entry.state !== 'working') recount.push([space, id])
     }
   }
+  void (async () => {
+    for (const [space, id] of recount) {
+      if (chats.get(space.info.id) !== space || reviewing.has(id)) continue
+      await workerCheckouts.summarize(space, id).catch(() => undefined)
+    }
+  })()
 
   // Where a command an extension starts for a chat runs, and its sandbox: the chat's own, over the space's work folder
   // and the checkouts it has now. Nothing is checked out for it.

@@ -283,7 +283,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'worker.review': (message, reply) => {
       const chat = chatFor(message.chatId)
       if (typeof message.workerId !== 'string') throw new Error('Which subagent?')
-      if (!isReviewAction(message.action)) throw new Error('Merge, squash, discard or keep')
+      if (!isReviewAction(message.action)) throw new Error('Merge, squash, discard, keep or done')
       deps.checkActive(chat)
       return void deps.reviewWorker(chat, message.workerId, message.action).catch((error) =>
         reply({ type: 'error', message: messageOf(error) }),
