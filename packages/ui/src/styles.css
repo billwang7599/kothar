@@ -986,3 +986,36 @@
   background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
 }
+
+/* Memory's card under a reply that saved to Learned is as quiet as the "files changed" line beside it: no box, no
+   icon, muted text that lights on hover. A revealed one still lights up (the rule above is more specific). */
+[data-note-view='memory:remembered'] {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+[data-note-view='memory:remembered'] [data-card-icon] {
+  display: none;
+}
+[data-note-view='memory:remembered'] :is(li, button, span) {
+  color: var(--muted);
+}
+[data-note-view='memory:remembered'] :is(li, button):hover,
+[data-note-view='memory:remembered'] :is(li, button):hover span {
+  color: var(--text);
+}
+
+/* Memory's card under a reply that saved to Learned rises in, once, as a menu does (4 px over --base); with reduced
+   motion it's simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-note-view='memory:remembered'] {
+    animation: note-rise var(--base) var(--ease) both;
+  }
+}
+@keyframes note-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

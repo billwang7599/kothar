@@ -12,6 +12,7 @@ import {
 } from './rolling.ts'
 import { MEMORY_NAME } from './name.ts'
 import { createLearnedSection, LEARNED_OPEN_KEY } from './learned-panel.ts'
+import { lineOf, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -27,6 +28,7 @@ import {
   PIN_TOOL_INSTRUCTIONS,
   agentLines,
   cleanLine,
+  dismiss,
   learnedBlock,
   migrateLearned,
   readLines,
@@ -35,7 +37,7 @@ import {
   writeState,
   type LearnedLine,
 } from './learned.ts'
-import { createMemoryPanels } from './panel.ts'
+import { createMemoryPanels, TAB_ID } from './panel.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
@@ -413,6 +415,18 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     changed: (chatId) => host && afterChange(host, chatId),
   })
 
+  // What the agent saved to Learned in the turn running now, per chat: one card under the reply once the turn ends
+  // (saved-card.ts).
+  const saves = new Map<string, Save[]>()
+  const saved = (chatId: string, save: Save) => saves.set(chatId, [...(saves.get(chatId) ?? []), save])
+  const postSaves = (host: ExtensionHost, chatId: string) => {
+    const list = saves.get(chatId)
+    saves.delete(chatId)
+    if (!list?.length || !host.chat(chatId)) return
+    const key = storeSaves(host.chatStorage(chatId), host.now().toISOString(), list)
+    host.note(chatId, savesText(list), { view: { id: SAVED_VIEW, key } })
+  }
+
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
   const view = createMemoryPanels({
     mode: (context) => modeOf(context.values),
@@ -536,19 +550,20 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             return 'The user forgot this from Learned before, so it was not noted again.'
           }
           let lines = readLines(storage)
-          let replaced = ''
+          let replaced: LearnedLine | undefined
           if (input.replaces !== undefined) {
             const index = findLine(lines, input.replaces)
             if (index >= 0) {
-              replaced = lines[index]!.text
+              replaced = lines[index]!
               lines = lines.filter((_, i) => i !== index)
             }
           }
           if (lines.some((l) => normalized(l.text) === normalized(line.text))) return `Already kept: ${line.text}`
           lines = [...lines, line]
           writeLines(storage, lines)
+          saved(caller.id, replaced ? { kind: 'replace', line, old: replaced } : { kind: 'add', line })
           afterChange(host, caller.id)
-          return `Learned${replaced ? `, replacing "${replaced}"` : ''}: ${line.text}. Learned has ${agentLines(lines).length}.`
+          return `Learned${replaced ? `, replacing "${replaced.text}"` : ''}: ${line.text}. Learned has ${agentLines(lines).length}.`
         },
       },
       {
@@ -565,6 +580,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             storage,
             lines.filter((_, i) => i !== index),
           )
+          saved(caller.id, { kind: 'forget', old: lines[index]! })
           afterChange(host, caller.id)
           return `Forgot: ${lines[index]!.text}`
         },
@@ -637,6 +653,37 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), messages.length)
     },
     panels: view.panels,
+    // The card under a reply that saved to Learned: a row opens Learned at its item, Undo takes the save back.
+    noteViews: [
+      {
+        id: SAVED_VIEW,
+        render(key, chat, context) {
+          const host = remember(context)
+          return savedCard(savesOf(host.chatStorage(chat.id), key), linesOf(host, chat.id))
+        },
+        onAction(action, key, chat, context) {
+          const host = remember(context)
+          const save = savesOf(host.chatStorage(chat.id), key)[typeof action.value === 'number' ? action.value : -1]
+          if (!save) return
+          const storage = learnedStorage(host, chat.id)
+          const lines = readLines(storage)
+          if (action.name === 'open') {
+            // Learned unfolds (it starts folded) with the saved line picked, as if the user clicked it there.
+            writeState(storage, { ...readState(storage), open: true })
+            learnedSection.reveal(chat.id, lineOf(save, lines))
+            host.showPanel(chat.id, TAB_ID)
+            redraw(host, chat.id)
+          } else if (action.name === 'undo') {
+            const next = undo(save, lines)
+            if (!next) return
+            writeLines(storage, next.lines)
+            // What the user took back isn't noted again by the background pass.
+            if (next.undone) dismiss(storage, next.undone)
+            afterChange(host, chat.id)
+          }
+        },
+      },
+    ],
     settingsView: {
       render(context) {
         remember(context)
@@ -671,15 +718,16 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       rollingChecked.clear()
     },
     onSessionEnded({ chat }, context) {
-      remember(context)
+      postSaves(remember(context), chat.id)
       touch(chat.id)
     },
     // Each turn's new messages are read for rules once the chat settles (the pass waits PIN_DEBOUNCE_MS).
     onTurnCompleted({ chat }, context) {
-      remember(context)
+      postSaves(remember(context), chat.id)
       if (!chat.worker) touchLearned(chat.id)
     },
     onChatRemoved(chat) {
+      saves.delete(chat.id)
       compactors?.tree.forget(chat.id)
       compactors?.rolling.forget(chat.id)
       trees.delete(chat.id)

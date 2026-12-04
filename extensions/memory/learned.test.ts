@@ -175,6 +175,98 @@ describe('learn', () => {
   })
 })
 
+describe('the card under a reply that saved to Learned', () => {
+  type Item = { label: string; detail?: string; hint?: string; button?: { label: string } }
+  const card = async (t: Awaited<ReturnType<typeof start>>, chatId: string, key: string) => {
+    const replies: CoreMessage[] = []
+    t.core.handle({ type: 'extension.noteView.get', chatId, extension: 'memory', noteView: 'remembered', key } as never, (m) => replies.push(m))
+    await until(() => replies.some((m) => m.type === 'extension.noteView'))
+    const shown = replies.find((m) => m.type === 'extension.noteView') as { view?: { items: Item[] }; error?: string }
+    if (shown.error) throw new Error(shown.error)
+    return shown.view?.items ?? []
+  }
+  const act = async (t: Awaited<ReturnType<typeof start>>, chatId: string, key: string, name: string, value: number) => {
+    t.handle({ type: 'extension.noteView.action', chatId, extension: 'memory', noteView: 'remembered', key, action: { name, value } } as never)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  const logOf = (t: Awaited<ReturnType<typeof start>>, chatId: string) =>
+    readFileSync(join(t.dir(chatId), 'log.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { type: string; text?: string; extension?: string; view?: { id: string; key: string } })
+
+  it('lists every save of the turn in one card after the reply, and Undo takes each back', async () => {
+    const t = await start({ notice: false })
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Never merge PRs (from 0)\n- Use tabs (from 0)\n')
+    const s = t.send(chatId, 'Always lint. You may merge #621. Tabs no longer matter.')
+    const token = s.options.kotharMcp!.token
+    await t.tool(token, 'learn', { text: 'Always lint' })
+    await t.tool(token, 'learn', { text: 'PR #621 may be merged', replaces: 'Never merge PRs' })
+    await t.tool(token, 'forget_learned', { line: 'Use tabs' })
+    s.end('Noted.')
+    await until(() => logOf(t, chatId).some((e) => e.type === 'extension.note'))
+
+    const log = logOf(t, chatId)
+    const notes = log.filter((e) => e.type === 'extension.note')
+    expect(notes).toHaveLength(1)
+    const note = notes[0]!
+    expect(log.indexOf(note)).toBeGreaterThan(log.findIndex((e) => e.type === 'text.completed'))
+    expect(note).toMatchObject({ extension: 'memory', view: { id: 'remembered' } })
+    expect(note.text).toBe('Remembered: Always lint\nUpdated memory: PR #621 may be merged\nForgot: Use tabs')
+    const key = note.view!.key
+
+    let items = await card(t, chatId, key)
+    expect(items.map((i) => i.label)).toEqual(['Remembered: Always lint', 'Updated memory: PR #621 may be merged', 'Forgot: Use tabs'])
+    expect(items.every((i) => i.button?.label === 'Undo')).toBe(true)
+    expect(items[1]!.hint).toContain('Before: “Never merge PRs”')
+
+    await act(t, chatId, key, 'undo', 0)
+    await act(t, chatId, key, 'undo', 1)
+    await act(t, chatId, key, 'undo', 2)
+    expect(t.lines(chatId).map((l) => l.text).sort()).toEqual(['Never merge PRs', 'Use tabs'])
+    // What was taken back isn't noted again.
+    const state = JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8'))
+    expect(state.dismissed).toEqual(expect.arrayContaining(['Always lint', 'PR #621 may be merged']))
+
+    items = await card(t, chatId, key)
+    expect(items.map((i) => i.detail)).toEqual(['No longer kept', 'Changed since', 'Kept again'])
+    expect(items.some((i) => i.button)).toBe(false)
+  })
+
+  it('opens Learned at the item, and draws again after a restart', async () => {
+    const t = await start({ notice: false })
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Use tabs (from 0)\n')
+    const s = t.send(chatId, 'Always lint')
+    await t.tool(s.options.kotharMcp!.token, 'learn', { text: 'Always lint' })
+    s.end('Noted.')
+    await until(() => logOf(t, chatId).some((e) => e.type === 'extension.note'))
+    const key = logOf(t, chatId).find((e) => e.type === 'extension.note')!.view!.key
+
+    await act(t, chatId, key, 'open', 0)
+    expect(t.messages.findLast((m) => m.type === 'extension.panel.show')).toMatchObject({ chatId, extension: 'memory', panel: 'memory' })
+    const learned = await t.view(chatId)
+    expect((learned as unknown as { open?: boolean }).open).toBe(true)
+    type Node = { type: string; items?: { label: string; selected?: boolean }[]; children?: Node[] }
+    const items = (node: Node): { label: string; selected?: boolean }[] => [...(node.items ?? []), ...(node.children ?? []).flatMap(items)]
+    expect(items(learned as unknown as Node).find((i) => i.selected)?.label).toBe('Always lint')
+
+    await t.close(true)
+    const again = await start({ garage: t.garage, notice: false })
+    expect((await card(again, chatId, key)).map((i) => i.label)).toEqual(['Remembered: Always lint'])
+  })
+
+  it('adds no card to a turn that saved nothing', async () => {
+    const t = await start({ notice: false })
+    const chatId = t.space()
+    t.send(chatId, 'hello').end('hi')
+    await until(() => logOf(t, chatId).some((e) => e.type === 'turn.completed'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(logOf(t, chatId).some((e) => e.type === 'extension.note')).toBe(false)
+  })
+})
+
 describe('injection', () => {
   it('goes right after the chat’s own AGENTS.md, before its files', async () => {
     const t = await start()

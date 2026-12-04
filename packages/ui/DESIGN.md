@@ -492,6 +492,7 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Press | `--fast` 150 ms | styles.css |
 | Hover, colour, Motion's default | `--base` 220 ms; `TRANSITION` 0.22 s | styles.css, controls.tsx |
 | Menus and tooltips | 150 ms rise of 4 px | `MOTION.menu` |
+| A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
 | Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
