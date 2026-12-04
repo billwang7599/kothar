@@ -3545,6 +3545,58 @@ describe('accounts', () => {
     await until(() => !accountsOf(t.core).login)
   }
 
+  describe('usage limits', () => {
+    const short = { kind: 'short' as const, status: 'warning' as const, resetsAt: '2030-01-01T05:00:00.000Z' }
+    const weekly = { kind: 'weekly' as const, usedFraction: 0.4, resetsAt: '2030-01-05T00:00:00.000Z' }
+    const limitsScript: FakeStep[] = [
+      { type: 'turn.started' },
+      { type: 'usage.updated', windows: [weekly] },
+      { type: 'usage.updated', windows: [{ kind: 'short', status: 'ok' }] },
+      { type: 'usage.updated', windows: [short] },
+      { type: 'text.completed', text: 'Done.' },
+      { type: 'turn.completed' },
+    ]
+
+    it('keeps the latest window of each kind in the account folder, out of the log, and sends it on live', async () => {
+      const t = setupAccounts(limitsScript)
+      const chat = createChat(t)
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => settled(t.core, chat.id) && entriesOf(t.core, chat.id).some((e) => e.type === 'turn.completed'))
+      expect(types(entriesOf(t.core, chat.id))).not.toContain('usage.updated')
+      const saved = JSON.parse(readFileSync(join(accountDir(t.garage, 'default'), 'usage.json'), 'utf8'))
+      expect(saved).toEqual({ windows: [weekly, short], at: expect.any(String) })
+      const sent = t.messages.filter((m) => m.type === 'accounts.updated').at(-1) as any
+      expect(sent.accounts.accounts[0].limits).toEqual(saved)
+      expect(accountsOf(t.core).accounts[0]!.limits).toEqual(saved)
+      // Kothar's own accounts file keeps only the accounts.
+      expect(existsSync(join(t.garage, 'accounts', 'fake.json')) && readFileSync(join(t.garage, 'accounts', 'fake.json'), 'utf8')).not.toContain('limits')
+    })
+
+    it('reads them back after a restart, and ignores a broken file', async () => {
+      const garage = tempDir()
+      const dir = accountDir(garage, 'default')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'usage.json'), JSON.stringify({ windows: [weekly, { kind: 'nonsense' }], at: '2030-01-01T00:00:00.000Z' }))
+      const t = setupAccounts(textScript, garage)
+      expect(accountsOf(t.core).accounts[0]!.limits).toEqual({ windows: [weekly], at: '2030-01-01T00:00:00.000Z' })
+      writeFileSync(join(dir, 'usage.json'), '{not json')
+      expect(accountsOf(setupAccounts(textScript, garage).core).accounts[0]!.limits).toBeUndefined()
+    })
+
+    it('puts them on the account the turn ran on', async () => {
+      const t = setupAccounts(limitsScript)
+      await signIn(t, 'Work')
+      t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+      const chat = createChat(t)
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => accountsOf(t.core).accounts.some((a) => a.limits?.windows.some((w) => w.status === 'warning')))
+      const [first, work] = accountsOf(t.core).accounts
+      expect(first!.limits).toBeUndefined()
+      expect(work!.limits?.windows).toEqual([weekly, short])
+      expect(existsSync(join(accountDir(t.garage, 'work'), 'usage.json'))).toBe(true)
+    })
+  })
+
   it("lists the engine's own login as the default account, only for engines with accounts", async () => {
     const t = setupAccounts()
     await t.core.refreshAccounts()
