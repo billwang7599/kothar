@@ -157,7 +157,7 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
           ×
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-12" {...whileStale(shown?.stale)}>
+      <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-12" {...whileStale(shown?.stale)}>
         <ExtensionViewer
           extension={panel.extension}
           view={shown?.view}
