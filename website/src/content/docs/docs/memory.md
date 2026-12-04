@@ -25,6 +25,10 @@ instead and Settings says so.
 
 If you picked a mode yourself before, Kothar keeps it.
 
+**Summaries at once** (same page, default 3) is how many summary calls run at the same time: one per chat first, then
+more for a long chat's backlog, so catching up after a long session is quicker. More uses your usage limit faster; 1
+runs one call at a time. A rolling summary always takes one call per chat, since each fold builds on the last.
+
 With Memory Tree off, a fresh session sees only the latest messages that fit.
 
 The **⋯ More** menu beside each chat's **Context** heading says which mode its memory uses and how many older messages

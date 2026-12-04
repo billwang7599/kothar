@@ -152,13 +152,16 @@ export function foldOf(messages: MemoryMessage[], rolling: Rolling | undefined, 
 
 type RollingChat = { messages: MemoryMessage[]; storage: Pick<ExtensionStorage, 'read' | 'write'> }
 
-// Folds chats one call at a time, latest touched first, with backoff on failure, on the same queue as the tree.
+// Folds chats latest touched first, up to `limit` chats at once and one call per chat (each fold builds on the last),
+// with backoff on failure, on the same queue as the tree.
 export function openRollingCompactor(options: {
   chat(chatId: string): RollingChat | undefined
   complete(request: CompletionRequest): Promise<string>
   // The summarizer's instructions as the user left them (the prompt "summarizer-rolling"), else FOLD_INSTRUCTIONS.
   system?(): string
   onFailure?(reason: string): void
+  // How many chats fold at once (the setting "Summaries at once"); 1 when absent.
+  limit?(): number
   debounceMs?: number
   retryBaseMs?: number
   retryMaxMs?: number
@@ -168,6 +171,7 @@ export function openRollingCompactor(options: {
 }) {
   return openJobQueue({
     onFailure: options.onFailure,
+    limit: options.limit,
     debounceMs: options.debounceMs ?? COMPACT_DEBOUNCE_MS,
     retryBaseMs: options.retryBaseMs ?? RETRY_BASE_MS,
     retryMaxMs: options.retryMaxMs ?? RETRY_MAX_MS,
