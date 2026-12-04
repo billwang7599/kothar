@@ -686,6 +686,8 @@ export type ExtensionInfo = {
   id: string
   name: string
   description: string
+  // Its docs page (Extension.docs), an http(s) address; left out when it sets none or something else.
+  docs?: string
   enabled: boolean
   settings: ExtensionSetting[]
   values: ExtensionValues

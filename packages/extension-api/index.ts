@@ -1615,6 +1615,9 @@ export type Extension = {
   name: string
   description: string
   enabledByDefault: boolean
+  // A page that explains it, such as its wiki page or README: an https:// address. Its Settings page shows a Docs ↗
+  // link to it beside its kind, opened in the browser. Anything but an http(s) address is ignored.
+  docs?: string
   // Part of Kothar rather than an add-on, such as Home: always on, with no switch, and not listed among the
   // extensions. Its page (settings, prompts) shows under Options instead. A saved "off" is ignored. Built-in
   // extensions only: a community extension's is ignored, as those always start off.

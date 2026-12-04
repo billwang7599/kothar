@@ -82,6 +82,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     const settingsError = [settingsErrors.get(id), deps.modelRoles.problems.get(id)].filter(Boolean).join('. ')
     const modelRoles = deps.isOn(extension) ? deps.modelRoles.of(extension) : []
     const view = settingsViewOf(extension)
+    const docs = docsOf(extension)
     const missing = needsOf(extension)
     const market = marketOf(extension)
     const prompts = deps.promptsOf(extension)
@@ -99,6 +100,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       id,
       name,
       description,
+      ...(docs && { docs }),
       enabled,
       settings: declared,
       values,
@@ -376,5 +378,17 @@ export function migrateExtensionSettings(deps: {
       deps.settingsErrors.set(extension.id, `Its saved settings couldn't be updated: ${messageOf(error)}`)
       deps.extensionError(extension, error)
     }
+  }
+}
+
+// An extension's docs page, only as an http(s) address, so a link in Settings can't run script (javascript:) or open a
+// file.
+export function docsOf(extension: { docs?: unknown }): string | undefined {
+  if (typeof extension.docs !== 'string') return undefined
+  try {
+    const url = new URL(extension.docs)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined
+  } catch {
+    return undefined
   }
 }

@@ -57,6 +57,12 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
           description={
             <>
               {m.description.trim()}
+              {/* One with a page shows it there, beside its kind; one without, here. */}
+              {m.docs && !hasPage(m) && (
+                <span className="block">
+                  <DocsLink extension={m} />
+                </span>
+              )}
               {m.enabled && m.setup?.status === 'missing' && <span className="block text-amber">{setupTitle(m)}</span>}
               {m.enabled && m.needs && <NeedsLine text={m.needs} open={hasPage(m) && openPage ? () => openPage(`extension:${m.id}`) : undefined} />}
               {m.blocked && <BlockedLine text={m.blocked} />}
@@ -227,6 +233,22 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
 
 const TAB_NAMES = { tool: 'Tools', skill: 'Skills' } as const
 
+// The extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
+export function DocsLink({ extension }: { extension: ExtensionInfo }) {
+  return (
+    <a
+      className="text-accent underline-offset-2 hover:underline"
+      href={extension.docs}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${extension.name} docs, opens in your browser`}
+      data-testid="extension-docs"
+    >
+      Docs ↗
+    </a>
+  )
+}
+
 function ExtensionPage({ extension, connected, send, openMarketplace }: SetupProps & { openMarketplace?: PageProps['openMarketplace'] }) {
   const { enabled, community, alwaysOn } = extension
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
@@ -252,6 +274,12 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
                 : alwaysOn
                   ? 'Part of Kothar'
                   : 'Built-in extension'}
+              {extension.docs && (
+                <>
+                  {' · '}
+                  <DocsLink extension={extension} />
+                </>
+              )}
             </span>
             {enabled && extension.needs && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
