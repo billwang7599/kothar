@@ -95,6 +95,7 @@ export function createSecondOpinion(): Extension {
   return {
     id: 'second-opinion',
     name: 'Second opinion',
+    docs: 'https://kothar.sh/docs/extensions/#second-opinion',
     description:
       'A reviewer on a different engine checks a finished change or answer and reports back, like any subagent. Ask the ' +
       'agent for a second opinion, or use Get a second opinion in the command palette. Pick its models in Settings → ' +

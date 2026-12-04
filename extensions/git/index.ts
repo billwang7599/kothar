@@ -1392,6 +1392,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   return {
     id: 'git',
     name: 'Git',
+    docs: 'https://kothar.sh/docs/extensions/git/',
     description:
       'A Changes tab for spaces with git folders: one row a checkout, with its branch, how far it is from its upstream, ' +
       'how much changed and its pull request if gh is signed in, which opens its files and diffs in a large view. Read-only.',

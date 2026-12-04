@@ -776,6 +776,7 @@ export function createPlanExtension(): Extension {
   const extension: Extension = {
     id: 'plan',
     name: 'Plan',
+    docs: 'https://kothar.sh/docs/extensions/plan/',
     description:
       'Plan first, then build, on every engine. Pick Plan first in the message box’s mode menu: the agent can only read ' +
       'while it works out a plan, then you approve, edit or cancel it, and the Plan tab ticks off its steps as the ' +

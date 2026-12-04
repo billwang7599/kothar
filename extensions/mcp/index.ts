@@ -354,6 +354,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
   return {
     id: EXTENSION_ID,
     name: 'MCP servers',
+    docs: 'https://kothar.sh/docs/extensions/#your-own-mcp-servers',
     description: 'Connect MCP servers (GitHub, Linear, a filesystem, …) to your chats, on every engine, through Kothar.',
     enabledByDefault: true,
     settings: [
