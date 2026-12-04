@@ -169,9 +169,13 @@ function update(change: Partial<Pick<Appearance, 'wanted' | 'scheme'>>) {
   else root.removeAttribute('data-glass')
   if (stops && !vibrancy) root.style.setProperty('background', backdropOf(stops))
   else root.style.removeProperty('background')
-  for (const [name, value] of Object.entries({ '--glass-base': base, '--glass-dialog': theme.dialog?.[scheme] }))
-    if (vibrancy && value) root.style.setProperty(name, value)
-    else root.style.removeProperty(name)
+  // --glass-base is the theme's solid backdrop colour: floating layers fill with it over a see-through window, and a
+  // heading that stays put over scrolling rows (bg-panel-solid) sits on it in either glass mode.
+  if (base) root.style.setProperty('--glass-base', base)
+  else root.style.removeProperty('--glass-base')
+  const dialog = theme.dialog?.[scheme]
+  if (vibrancy && dialog) root.style.setProperty('--glass-dialog', dialog)
+  else root.style.removeProperty('--glass-dialog')
   window.kothar?.setAppearance({
     scheme: current.scheme,
     vibrancy,

@@ -613,7 +613,8 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
               />
             </div>
           )}
-          <SelectPrimitive.Viewport className={searching ? 'px-4 pb-4' : 'p-4'}>
+          {/* scroll-pt: a row brought into view with the arrow keys lands below the sticky group heading, not under it. */}
+          <SelectPrimitive.Viewport className={searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}>
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
@@ -621,7 +622,7 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
               ) : (
                 <SelectPrimitive.Group key={group} className="not-first:pt-4">
                   <SelectPrimitive.Label
-                    className={`flex h-22 items-center px-8 text-xs text-faint ${search ? 'sticky top-0 z-1 bg-panel' : ''}`}
+                    className={`flex h-22 items-center px-8 text-xs text-faint ${search ? 'sticky top-0 z-1 bg-panel-solid' : ''}`}
                   >
                     {group}
                   </SelectPrimitive.Label>
