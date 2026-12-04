@@ -499,7 +499,20 @@ function ItemBody(props: ItemProps) {
             chatId={chat.id}
             id={item.entry !== undefined ? `e${item.entry}` : props.at === undefined ? undefined : String(props.at)}
             open={openChat?.(item.chatId)}
-            review={branch && <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />}
+            review={
+              branch ? (
+                <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />
+              ) : (
+                // Its copy is gone (its work sent for review, or merged): what it changed, as it reported it.
+                item.summary && (
+                  <div className="flex flex-col text-sm text-muted" data-worker-summary>
+                    {item.summary.map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
+                  </div>
+                )
+              )
+            }
             actions={
               <>
                 {actions('work', item.entry, undefined, 'marked')}

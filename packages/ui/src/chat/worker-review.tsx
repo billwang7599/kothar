@@ -1,8 +1,8 @@
-// Review of a worker's changes, under its report: that they wait for your review, what it changed on its own branch,
-// and Merge, Squash, Keep or Discard. The core keeps the branches on the space (ChatInfo.workerBranches) and says what each action did in a
+// Review of a worker's changes, under its report: that they wait for your review, what it changed in plain words (its
+// own work only, changeSummary), and Merge, Squash, Keep or Discard. The core keeps the branches on the space (ChatInfo.workerBranches) and says what each action did in a
 // note in the chat; once merged or discarded, the bar goes.
 import { useEffect, useState } from 'react'
-import type { ClientMessage, WorkerBranch } from '@kothar/core/shared'
+import { changesSummary, type ClientMessage, type WorkerBranch } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
 
 type Action = 'merge' | 'squash' | 'discard' | 'keep'
@@ -53,7 +53,6 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
     setBusy(action)
     send({ type: 'worker.review', chatId: spaceId, workerId, action })
   }
-  const where = branch.repos.map((r) => `${r.folder}: ${r.branch} → ${r.into}`).join('\n')
   const disabled = !connected || busy !== undefined
   const button = (action: Action, label: string, variant: 'default' | 'ghost' | 'danger' = 'ghost') => (
     <Hint text={HINTS[action]}>
@@ -64,18 +63,10 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
   )
   return (
     <div role="group" aria-label={`${branch.name}’s changes, ${branch.state === 'kept' ? 'kept for later' : 'waiting for your review'}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm" data-worker-review>
-      <Hint text={where} align="start">
-        <span className="text-muted">
-          {branch.state === 'kept' ? 'Kept for later: ' : 'Waiting for your review: '}
-          {plural(t.files, 'file')} changed{' '}
-          <span className="font-mono text-xs">
-            <span className="text-green">+{t.added}</span> <span className="text-red">−{t.removed}</span>
-          </span>
-          {' · '}
-          {plural(t.commits, 'commit')}
-          {t.uncommitted > 0 && ` · ${t.uncommitted} not committed`}
-        </span>
-      </Hint>
+      <span className="text-muted" data-worker-changes>
+        {branch.state === 'kept' ? 'Kept for later: ' : 'Waiting for your review: '}
+        {changesSummary(branch.changes).join(' ')}
+      </span>
       {confirming ? (
         <span className="flex items-center gap-6">
           <span className="text-red">
