@@ -16,6 +16,7 @@ import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
+import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 
 const PAGES = [
   {
@@ -34,6 +35,12 @@ const PAGES = [
     title: 'Agents',
     intro: 'Subagents and the models they use, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
+  },
+  {
+    id: 'tools',
+    title: 'Tools and context',
+    intro: TOOLS_PAGE_INTRO,
+    body: (props: PageProps) => <ToolsPage {...props} />,
   },
   {
     id: 'permissions',
@@ -113,6 +120,8 @@ export type SettingsPage = PageId | `${PageId}#${string}`
 export const pageOf = (link: string): { page: string; anchor?: string } => {
   const [page = '', anchor] = link.split(/#(.*)/s)
   // Shortcuts was the end of General; old general#…shortcut… links land on its own page.
+  // Engine tools moved from Engines' Advanced to Tools and context.
+  if (page === 'engines' && anchor && /^(section-engine-tools|setting-engine-tool-)/.test(anchor)) return { page: 'tools', anchor }
   if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved

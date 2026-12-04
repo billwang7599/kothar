@@ -1,6 +1,6 @@
 // Settings → Engines: Get started until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
-// Add ACP agent), the accounts of the engines that are on with Usage limits' state, the model lists, then (under Advanced) each engine's
-// built-in tools.
+// Add ACP agent), the accounts of the engines that are on with Usage limits' state, and the model lists. Each engine's
+// built-in tools are on Tools and context (tools-page.tsx).
 import { useState } from 'react'
 import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, GROUP, Switch } from '../controls.tsx'
@@ -9,9 +9,9 @@ import { setUpDone } from '../get-started.tsx'
 import { engineName, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
-import { ENGINE_TOOLS_OFF, EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
+import { ENGINE_TOOLS_OFF } from './engine-tools.tsx'
 import { ModelListsSection } from './models.tsx'
-import { Advanced, Section, SettingRow } from './rows.tsx'
+import { Section, SettingRow } from './rows.tsx'
 import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
@@ -41,7 +41,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           </SettingRow>
         </div>
       )}
-      {engineTools && !engineTools.enabled && <p className="pt-12 text-sm text-amber">{ENGINE_TOOLS_OFF} Turn them back on under Advanced.</p>}
+      {engineTools && !engineTools.enabled && <p className="pt-12 text-sm text-amber">{ENGINE_TOOLS_OFF} Turn them back on in Tools and context.</p>}
       <Section id={ANCHORS.engines} title="Engines" hint="Kothar only starts the engines you turn on here." plain>
         <div className={GROUP}>
           {engines.map((engine) => (
@@ -103,14 +103,6 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           <p className="text-sm text-muted">Turn on an engine to pick models.</p>
         )}
       </Section>
-      {engineTools && (
-        <Advanced page="engines" note={engineTools.enabled ? undefined : 'Engine tools off'}>
-          <div id={ANCHORS.engineTools} className="flex scroll-mt-12 flex-col">
-            <EngineToolsMaster settings={engineTools} connected={connected} send={send} />
-            <EngineToolsSections settings={engineTools} engines={engines} connected={connected} send={send} />
-          </div>
-        </Advanced>
-      )}
     </>
   )
 }

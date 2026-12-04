@@ -93,9 +93,9 @@ const typeSearch = (text: string) => {
   return input
 }
 
-test('Settings has six pages of its own, then one Extensions entry', () => {
+test('Settings has seven pages of its own, then one Extensions entry', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {
