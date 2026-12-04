@@ -12,6 +12,7 @@ import { Advanced, linked, SettingRow } from './rows.tsx'
 import { rememberExtensionTab } from './extension-tabs.tsx'
 import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
+import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 
 /** Opens an extension's sub-page; the "‹ Extensions" link there comes back to it. */
 export function OptionsButton({ extension, openPage }: { extension: ExtensionInfo; openPage: (page: string) => void }) {
@@ -231,6 +232,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community
   const uses = community?.uses ?? extension.uses
+  const cost = useToolCost(send, connected, [extension])
   // ‹ Extensions comes back to the tab this extension's row is on.
   useEffect(() => {
     if (!alwaysOn) rememberExtensionTab(community ? 'community' : 'built-in')
@@ -306,6 +308,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
+    <ExtensionTools extension={extension} cost={cost} />
     {extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
       <Advanced page={`extension:${extension.id}`}>
         <PromptsSection extension={extension} connected={connected} send={send} />
