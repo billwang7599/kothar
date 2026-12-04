@@ -10,7 +10,8 @@ import type { ChatView, Item } from './state.ts'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 
-// Every message row with a log entry builds its ⋯ menu's Delete as it renders, so its calls count row renders.
+// Every reply and report with a log entry builds its ⋯ menu's Delete as it renders, so its calls count row renders (a
+// message of yours builds its menu as it opens, from the chat as it is then).
 const rendered = vi.hoisted(() => ({ rows: 0 }))
 vi.mock('./chat/message-menu.tsx', async (original) => {
   const actual = await original<typeof import('./chat/message-menu.tsx')>()
@@ -102,7 +103,7 @@ const workFolder = { defaultPath: '/work', canSandbox: true }
 
 test('a streamed chunk redraws no transcript row', () => {
   render({ draft: 'The' })
-  expect(rendered.rows).toBeGreaterThanOrEqual(80)
+  expect(rendered.rows).toBeGreaterThanOrEqual(40)
   rendered.rows = 0
   for (const draft of ['The reply', 'The reply grows', 'The reply grows word by word']) render({ draft })
   expect(rendered.rows).toBe(0)

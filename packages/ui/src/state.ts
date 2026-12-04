@@ -382,8 +382,9 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     }
     case 'turn.completed':
     case 'session.ended': {
+      // Only what was still going changes: the rest keep their objects, so their rows don't redraw at every turn's end.
       const settled = items.filter((i) => i.kind !== 'thinking').map((i): Item =>
-        i.kind === 'tool'
+        i.kind === 'tool' && (i.state === 'running' || i.state === 'waiting' || i.permission?.outcome === 'pending')
           ? {
               ...i,
               ...((i.state === 'running' || i.state === 'waiting') && { state: 'stopped' }),

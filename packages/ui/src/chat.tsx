@@ -1,7 +1,7 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the Context panel beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
@@ -52,6 +52,7 @@ import { glide, glideFrom } from './chat/glide.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
+import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
 import { QuoteSelection } from './chat/quote.tsx'
@@ -82,9 +83,10 @@ function useFailedTurn(
   const several = accounts?.engine === chat.engine && accounts.accounts.length > 1
   const limited = chat.items.some((i) => i.kind === 'error' && i.entry === end && errorReason(i.text, i.errorKind) === 'rate_limit')
   // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
+  // By value: the turn is found again on every new entry, though it's the same turn.
+  const resetsAt = turn?.resetsAt
   return useMemo(() => {
-    if (!turn) return undefined
-    const { end, resetsAt } = turn
+    if (end === undefined) return undefined
     const retry = () => {
       setSentFor(end)
       send({ type: 'chat.retry', chatId: chat.id, entry: end })
@@ -95,7 +97,7 @@ function useFailedTurn(
       ...(canRetry && sentFor !== end && { retry }),
       ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
     }
-  }, [turn, canRetry, sentFor, several, limited, chat.id, chat.engine, send, openSettings])
+  }, [end, resetsAt, canRetry, sentFor, several, limited, chat.id, chat.engine, send, openSettings])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -127,18 +129,24 @@ type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
   part: 'window' | 'tail'
   // How many older items loaded pages put in front of the first one loaded.
   shift: number
-  // A message's place in the feed (aria-posinset), and the feed's size.
+  // A message's place in the feed (aria-posinset); the feed's size comes from FeedSize.
   position?: number
-  setSize: number
   enter: false | (typeof MOTION)['rise']['initial']
 }
 
 /**
- * One row of the transcript with its entering motion. Memoized with sameRow, wrapper and all: the chat renders on every
- * streamed chunk, and a row whose props are the same (a chat that only streamed more of its draft counts as the same)
- * does no work at all, not even its motion wrapper's.
+ * How many messages the feed has (aria-setsize), or -1 while some wait to load. A context, so a new message changes
+ * only each row's wrapper, not what's in it.
  */
-const TranscriptRow = memo(function TranscriptRow({ row, rowKey, part, shift, position, setSize, enter, ...itemProps }: TranscriptRowProps) {
+const FeedSize = createContext(-1)
+
+/**
+ * One row of the transcript with its entering motion. Memoized with sameRow, wrapper and all: the chat renders on every
+ * streamed chunk and every new item, and a row whose props are the same (a chat whose change it doesn't read counts as
+ * the same, row-facts.ts) does no work at all, not even its motion wrapper's.
+ */
+const TranscriptRow = memo(function TranscriptRow({ row, rowKey, part, shift, position, enter, ...itemProps }: TranscriptRowProps) {
+  const setSize = useContext(FeedSize)
   const kind = 'item' in row ? row.item.kind : 'steps'
   const at = row.at - shift
   const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
@@ -259,6 +267,51 @@ const entryOf = (item: Item) => ('entry' in item && item.entry !== undefined ? [
 const rowKeyOf = (row: ReturnType<typeof foldSteps>[number], at: number) => {
   const id = 'steps' in row ? row.steps.map(itemId).find(Boolean) : itemId(row.item)
   return `${'steps' in row ? 'steps' : row.item.kind}:${id ?? `i${at}`}`
+}
+
+type ItemProps = Omit<TranscriptRowProps, 'row' | 'rowKey' | 'part' | 'shift' | 'position' | 'enter'>
+
+/** One row of the transcript, in the window or the latest part. */
+function transcriptRow(
+  row: ReturnType<typeof foldSteps>[number],
+  part: 'window' | 'tail',
+  partShift: number,
+  positions: Map<Item, number>,
+  enter: TranscriptRowProps['enter'],
+  itemProps: ItemProps,
+) {
+  const rowKey = rowKeyOf(row, row.at - partShift)
+  const position = 'item' in row ? positions.get(row.item) : undefined
+  return (
+    <TranscriptRow
+      key={rowKey}
+      row={row}
+      rowKey={rowKey}
+      part={part}
+      shift={partShift}
+      {...(position !== undefined && { position })}
+      enter={part === 'tail' && enter}
+      {...itemProps}
+    />
+  )
+}
+
+/**
+ * The chat as the transcript's rows are given it: the same object while only its streaming draft grows, which no row
+ * reads, so a streamed chunk doesn't build the rows' list again.
+ */
+function useRowChat(chat: ChatView) {
+  const kept = useRef(chat)
+  // oxlint-disable-next-line react/refs -- the last chat a row was given, swapped during render when more than the draft changed
+  if (!draftOnly(kept.current, chat)) kept.current = chat
+  // oxlint-disable-next-line react/refs -- see above
+  return kept.current
+}
+/** Whether after is before with only more of its draft streamed. */
+function draftOnly(before: ChatView, after: ChatView) {
+  if (before === after) return true
+  const keys = Object.keys(after) as (keyof ChatView)[]
+  return keys.length === Object.keys(before).length && keys.every((key) => key === 'draft' || Object.is(before[key], after[key]))
 }
 
 export function Chat(props: ChatProps) {
@@ -795,43 +848,46 @@ export function Chat(props: ChatProps) {
     (extension: string, panel: string, action?: ExtensionAction) => panelOpener.current(extension, panel, action),
     [],
   )
-  const itemProps = {
-    chat,
-    ...(failed && { failed }),
-    ...(!reduceMotion && { revealOf }),
-    contextItems: props.contextStale ? undefined : props.contextItems,
-    connected,
-    send,
-    messageActions: props.extensionUi?.chatId === chat.id ? (props.extensionUi.messageActions ?? NO_ACTIONS) : NO_ACTIONS,
-    messageDetails: props.extensionUi?.chatId === chat.id ? props.extensionUi.messageDetails : undefined,
-    detailViews: props.detailViews,
-    noteViews: props.extensionUi?.chatId === chat.id ? props.extensionUi.noteViews : undefined,
-    ...(viewOnly && space !== chat && { space, select: props.select }),
-    chatName,
-    openChat,
-    openPanel,
-  }
+  const rowChat = useRowChat(chat)
+  const liveChat = useRef<ChatView | null>(chat)
+  // oxlint-disable-next-line react/refs -- the chat as it is now, for clicks in rows that didn't redraw for it
+  liveChat.current = chat
+  const contextItems = props.contextStale ? undefined : props.contextItems
+  const ui = props.extensionUi?.chatId === chat.id ? props.extensionUi : undefined
+  const messageActions = ui?.messageActions ?? NO_ACTIONS
+  const messageDetails = ui?.messageDetails
+  const noteViews = ui?.noteViews
+  const detailViews = props.detailViews
+  const rowSpace = viewOnly && space !== chat ? space : undefined
+  const itemProps: ItemProps = useMemo(
+    () => ({
+      chat: rowChat,
+      ...(failed && { failed }),
+      ...(!reduceMotion && { revealOf }),
+      contextItems,
+      connected,
+      send,
+      messageActions,
+      messageDetails,
+      detailViews,
+      noteViews,
+      ...(rowSpace && { space: rowSpace, select }),
+      chatName,
+      openChat,
+      openPanel,
+    }),
+    [rowChat, failed, reduceMotion, revealOf, contextItems, connected, send, messageActions, messageDetails, detailViews, noteViews, rowSpace, select, chatName, openChat, openPanel],
+  )
 
-  // A row of the transcript, in the window or the latest part. Only the latest part's new rows rise in: what a page
-  // brings back in front or behind doesn't.
-  const transcriptRow = (row: (typeof rows)[number], part: 'window' | 'tail', partShift: number) => {
-    const at = row.at - partShift
-    const rowKey = rowKeyOf(row, at)
-    const position = 'item' in row ? positions.get(row.item) : undefined
-    return (
-      <TranscriptRow
-        key={rowKey}
-        row={row}
-        rowKey={rowKey}
-        part={part}
-        shift={partShift}
-        {...(position !== undefined && { position })}
-        setSize={setSize}
-        enter={part === 'tail' && enter}
-        {...itemProps}
-      />
-    )
-  }
+  // The rows of the window and of the latest part, built again only when what they show changes: not on a streamed
+  // chunk, which changes the draft alone. Only the latest part's new rows rise in: what a page brings back in front or
+  // behind doesn't.
+  const windowShift = windowPart?.shift ?? 0
+  const windowEls = useMemo(
+    () => windowRows.map((row) => transcriptRow(row, 'window', windowShift, positions, false, itemProps)),
+    [windowRows, windowShift, positions, itemProps],
+  )
+  const tailEls = useMemo(() => rows.map((row) => transcriptRow(row, 'tail', shift, positions, enter, itemProps)), [rows, shift, positions, enter, itemProps])
 
   // The waiting card sits above the message box, so Shift+Tab out of the box goes to it first.
   const backToCard = (e: KeyboardEvent) => {
@@ -940,9 +996,13 @@ export function Chat(props: ChatProps) {
                     <Dots label="Loading earlier messages" />
                   </div>
                 )}
-                {windowPart && windowPart.items.length > 0 && windowRows.map((row) => transcriptRow(row, 'window', windowPart.shift))}
+                <LiveChat.Provider value={liveChat}>
+                <FeedSize.Provider value={setSize}>
+                {windowPart && windowPart.items.length > 0 && windowEls}
                 {windowPart && <div className="shrink-0" style={{ height: gapPx }} aria-hidden="true" data-gone="gap" />}
-                {rows.map((row) => transcriptRow(row, 'tail', shift))}
+                {tailEls}
+                </FeedSize.Provider>
+                </LiveChat.Provider>
                 {chat.draft && (
                   <m.div initial={enter} animate={MOTION.rise.animate}>
                     <StreamingText name={draftKey} text={chat.draft} from={draftFrom} smooth={!reduceMotion} />
