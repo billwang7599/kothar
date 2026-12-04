@@ -18,7 +18,7 @@ folder Kothar makes for them, `~/Library/Application Support/Kothar/work`; chang
 
 ## 2. Turn on an engine
 
-**Get started** is a checklist with two steps. Under **Set up an engine**, each engine Kothar knows
+**Get started** is a checklist with two steps. Under **Pick your AI**, each engine Kothar knows
 shows where it stands. What to do depends on what the engine you use says:
 
 - **Installed · off**: click **Turn on**. The line changes to **Ready** and the step folds to a green tick.
@@ -27,13 +27,13 @@ shows where it stands. What to do depends on what the engine you use says:
 
 One engine is enough. Skills, tools and extensions can wait: **⌘⇧X** opens them any time.
 
-![The Get started checklist. Under Set up an engine, Claude Code reads Installed · off with a blue Turn on button; below it is Make your first space.](../../../assets/docs/getting-started/2-get-started-light.webp)
-![The Get started checklist. Under Set up an engine, Claude Code reads Installed · off with a blue Turn on button; below it is Make your first space.](../../../assets/docs/getting-started/2-get-started-dark.webp)
+![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-light.webp)
+![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-dark.webp)
 
 ## 3. Make a space for your project
 
 A **space** is a project with its own agent, context and history. In the checklist, click **New space…** under
-**Make your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
+**Start your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
 fills in from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
 does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
 ([spaces](/docs/spaces/)).

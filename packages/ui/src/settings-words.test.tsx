@@ -128,7 +128,7 @@ const buttonIn = (within: Element, label: string) =>
 const engineRow = (id: string) => document.getElementById(`setting-engine-${id}`)!
 const getStartedLine = (name: string) => document.querySelector(`li[aria-label="${name}"]`)!
 const unfoldEngines = () =>
-  act(() => document.querySelector<HTMLElement>('li[aria-label^="Set up an engine"] button[aria-expanded="false"]')!.click())
+  act(() => document.querySelector<HTMLElement>('li[aria-label^="Pick your AI"] button[aria-expanded="false"]')!.click())
 
 test('an engine is ready, installed but off, not installed or not signed in, by its active account', () => {
   const states = ENGINES.map((e) => readiness(e, ACCOUNTS.find((a) => a.engine === e.id)))
@@ -174,7 +174,7 @@ test('Get started says what each step is for inline, where skills and tools are,
   getStarted()
   unfoldEngines()
   const text = dialog().textContent!
-  expect(text).toContain('Install and sign in to one coding agent.')
+  expect(text).toContain('Sign in to one. You can add more later.')
   expect(text).toContain('A folder you work in, with its own agent, context and history.')
   expect(text).toContain('Add skills and tools any time with')
   expect(text).not.toContain('Built-in extensions')

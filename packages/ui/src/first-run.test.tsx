@@ -93,13 +93,13 @@ function getStarted(engines: EngineInfo[], chats: ChatInfo[], close = vi.fn(), n
 
 test("Get started's one primary button is the first unfinished step's, finished steps fold, and the count shows", () => {
   getStarted([engine({ enabled: false })], [])
-  expect(dialog()!.textContent).toContain('0 of 2 required steps done')
+  expect(dialog()!.textContent).toContain('0 of 2 done')
   expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['Turn on'])
 
   getStarted([engine({})], [])
-  expect(dialog()!.textContent).toContain('1 of 2 required steps done')
+  expect(dialog()!.textContent).toContain('1 of 2 done')
   expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['New space…'])
-  const engineStep = document.querySelector('li[aria-label="Set up an engine, done"]')!
+  const engineStep = document.querySelector('li[aria-label="Pick your AI, done"]')!
   const fold = engineStep.querySelector('button[aria-expanded]')!
   expect(fold.getAttribute('aria-expanded')).toBe('false')
   expect(engineStep.textContent).not.toContain('Check again')
