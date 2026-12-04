@@ -167,3 +167,51 @@ test('reduced motion shows everything at once', () => {
   show({ name: 'c:text:0', text: REPLY, from: 'start', enabled: false })
   expect(shown()).toBe(REPLY)
 })
+
+test('two texts streaming at once share one animation frame, not one loop each', () => {
+  function Two({ a, b }: { a: string; b: string }) {
+    return createElement('div', null, createElement(Show, { name: 'c:text:0', text: a, from: 'start' }), '|', createElement(Show, { name: 'c:thinking:0', text: b, from: 'start' }))
+  }
+  act(() => root.render(createElement(Two, { a: REPLY, b: REPLY })))
+  expect(frames.size).toBe(1)
+  step(FRAME_MS, 3)
+  expect(frames.size).toBe(1)
+  const [a, b] = shown().split('|')
+  expect(a!.length).toBeGreaterThan(0)
+  expect(a).toBe(b)
+})
+
+test('a new chunk of text neither restarts nor adds a loop, and a frame that shows nothing new redraws nothing', () => {
+  let renders = 0
+  function Counted(props: Shown) {
+    renders++
+    return useReveal(props.name, props.text, props.from)
+  }
+  const render = (text: string) => act(() => root.render(createElement(Counted, { name: 'c:text:0', text, from: 'start' })))
+  render(REPLY.slice(0, 10))
+  step(FRAME_MS, 2)
+  const loop = [...frames.keys()]
+  render(REPLY.slice(0, 20))
+  render(REPLY.slice(0, 30))
+  expect([...frames.keys()]).toEqual(loop)
+  // A frame too short to show another character leaves the element alone.
+  renders = 0
+  now += 1
+  const due = [...frames.values()]
+  frames.clear()
+  act(() => due.forEach((callback) => callback(now)))
+  expect(renders).toBe(0)
+  step(FRAME_MS, 300)
+  expect(shown()).toBe(REPLY.slice(0, 30))
+  expect(frames.size).toBe(0)
+})
+
+test('text arriving after the reveal caught up wakes the loop again', () => {
+  show({ name: 'c:text:0', text: 'Hi.', from: 'start' })
+  step(FRAME_MS, 100)
+  expect(frames.size).toBe(0)
+  show({ name: 'c:text:0', text: 'Hi. More.', from: 'start' })
+  expect(frames.size).toBe(1)
+  step(FRAME_MS, 100)
+  expect(shown()).toBe('Hi. More.')
+})

@@ -53,7 +53,6 @@ const GRANDFATHERED: Record<string, number> = {
   'sheet.ts': 2,
   'shortcuts.ts': 3,
   'sidebar.tsx': 4,
-  'smooth.ts': 2,
   'ssh-hosts.tsx': 1,
   'unread.ts': 1,
 }
