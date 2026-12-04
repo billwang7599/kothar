@@ -1,16 +1,15 @@
 // The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used,
-// the account picker and the Inbox.
+// the account menu (account-menu.tsx) and the Inbox.
 import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type WorkFolder } from '@kothar/core/shared'
-import { Hint, PanelToggle, Select } from '../controls.tsx'
+import { Hint, PanelToggle } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
 import { InboxButton } from '../inbox-badge.tsx'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
-import { accountLabel, listedAccounts } from '../accounts.ts'
+import { AccountMenu } from './account-menu.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
-const MANAGE_ACCOUNTS = '__manage'
 const WARNING_CHIP =
   'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber hover:brightness-95'
 export const EDITS_ANYWHERE_HINT =
@@ -51,7 +50,6 @@ export function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   const paths = usePathsShown()
-  const listed = accounts && listedAccounts(accounts)
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
@@ -100,22 +98,8 @@ export function ChatHeader(props: ChatHeaderProps) {
         </Hint>
       )}
       <UsageTotal usage={props.usage} />
-      {accounts && listed && !engineOff && (
-        <Select
-          variant="chip"
-          label="Account"
-          value={listed.active}
-          disabled={!canSend}
-          options={[
-            ...listed.accounts.map((a) => ({ value: a.id, label: accountLabel(a) })),
-            { value: MANAGE_ACCOUNTS, label: 'Manage accounts…' },
-          ]}
-          onChange={(accountId) =>
-            accountId === MANAGE_ACCOUNTS
-              ? openSettings('accounts')
-              : send({ type: 'account.use', engine: accounts.engine, accountId })
-          }
-        />
+      {accounts && !engineOff && (
+        <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
       )}
       <InboxButton />
       <PanelToggle
