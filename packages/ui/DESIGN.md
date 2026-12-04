@@ -10,49 +10,45 @@ below names the CSS variable and the file it lives in. If you change one, change
 
 ## Taste
 
-> **Draft.** The references are settled; the rules taken from each wait for the style research, then get final.
-
 Kothar should feel calm, quick and obvious, for someone who has never written code and for someone who lives in the
-terminal. Four references, and what each one gives us:
+terminal. These are the references we design toward. The design research of 2026-12-04 ("Design philosophy research for
+Kothar") checked them; its sources are linked where a rule leans on one.
 
-| Reference | What we take |
-|---|---|
-| **Apple** (macOS, the Human Interface Guidelines) | Simple and intuitive. One obvious thing to do per view. System Settings' rows: a name, a short line, a switch or a ›. Standard controls behave the standard way. Defaults that are right, so most people never open Settings. |
-| **Raycast and Spotlight** | Keyboard first: everything reachable without the mouse, with the keys shown where they're used. Fast, smooth motion that never waits for you. Secondary actions sit behind one ⌘K action panel, not as a row of buttons. |
-| **Hermès's website** | Calm and sure of itself. Lots of space, few elements per screen, quiet type, nothing that shouts. Motion is slow enough to feel smooth and short enough never to be in the way. |
-| **Kothar's landing page** (the specimen look, `website/DESIGN.md`) | Ink and paper, the field blue, Archivo and Plex Mono, hairlines, mono capital kickers. Every visual earns its place. |
+| Reference | What we take | How sure |
+|---|---|---|
+| **Apple** (macOS, the [HIG](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)) | One obvious thing per view; most-used controls first, the rest behind one labelled disclosure ([disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls)). macOS text styles, 13 pt body ([typography](https://developer.apple.com/design/human-interface-guidelines/typography)). Technical detail hidden until asked for ([file management](https://developer.apple.com/design/human-interface-guidelines/file-management)). Springs with no bounce ([WWDC23](https://developer.apple.com/videos/play/wwdc2023/10158/)). | Sourced |
+| **Raycast and Spotlight** | Keyboard first. Actions searchable by name in one flat list ([action panel](https://manual.raycast.com/action-panel)). The way to them stays visible, with their keys: Raycast found new users missed its hidden action button and moved to an action bar that shows shortcuts ([a fresh look and feel](https://www.raycast.com/blog/a-fresh-look-and-feel)). No open or close animation on what opens many times a day. | Sourced, except timings |
+| **Linear, Things 3** (calm, dense tools) | Navigation and chrome lighter than the content ([Linear](https://linear.app/now/behind-the-latest-design-refresh)). Bold, icons and colour used sparingly; white space makes it calm ([Things 3](https://www.macstories.net/reviews/things-3-beauty-and-delight-in-a-task-manager/)). | Sourced |
+| **Hermès's website** | Suave, stoic, calm: lots of space, few elements per screen, quiet type, slow-enough motion. | Our taste; the research found no measured values, so none are claimed |
+| **Kothar's landing page** (the specimen look, `website/DESIGN.md`) | Ink and paper, the field blue, Archivo and Plex Mono, hairlines, mono capital kickers. Every visual earns its place. | Our own style |
 
-Where they pull apart, the order is: the user's task first (Apple), then speed (Raycast), then calm (Hermès), then the
-specimen look, which decides how things look once the first three have decided what's there.
+Spacing, motion timings and the Hermès and specimen rules are **our choices**, written down as such below, not
+measurements of anyone else's app. Where references pull apart, the order is: the user's task first (Apple), then
+speed (Raycast), then calm (Hermès, Linear, Things), then the specimen look, which decides how things look once the
+others have decided what's there.
 
 ## Principles
 
-> **Draft**, like Taste above: the wording may change once the research lands.
-
-1. **One primary action per view.** It's the only filled button. Everything else is quieter or behind ⋯ / ⌘K.
-2. **Hide what's empty.** No zero counts, no empty groups, no "0 runs", no pager reading "1 of 1".
-3. **Say it once.** A name, path or explanation appears in one place in a view, never as a heading and a pill and a
+1. **One primary action shows.** It's the only filled button in the view. Secondary actions go in the view's
+   **Actions** list (⌘K): searchable by name, each with its key. The button that opens it stays visible, labelled
+   with ⌘K, so nobody has to know it's there ([PATTERNS.md](PATTERNS.md#actions)).
+2. **Most-used first, the rest one step away.** Show the controls people use most; defer rare ones. At most **two
+   levels** of disclosure, and at most **one labelled disclosure per view** ("More options", "Advanced"). The way
+   to anything hidden stays visible: a labelled row, button or ›, never a gesture or a secret key.
+3. **Hide what's empty.** No zero counts, no empty groups, no "0 runs", no pager reading "1 of 1".
+4. **Say it once.** A name, path or explanation appears in one place in a view, never as a heading and a pill and a
    breadcrumb at once.
-4. **Show the name, keep the plumbing on hover.** Paths, ids, slugs and raw prompts go into tooltips or Copy.
-5. **Explain on hover, show the state inline.** Labels, values, errors and status stay visible; the why goes in a
+5. **Plumbing hidden, never lost.** Paths, ids, slugs and raw prompts don't show by default, as Apple hides file
+   extensions. Each has a visible route: the row's `Hint`, Copy path in Actions, Reveal in Finder.
+6. **Chrome recedes, content leads.** The sidebar, tabs, headers and toolbars are quieter than what the user is
+   working on: muted text, no fills, one accent. Bold, icons and colour are rare, so they mean something.
+7. **Explain on hover, show the state inline.** Labels, values, errors and status stay visible; the why goes in a
    `Hint` or the wiki ([When to use a tooltip](#when-to-use-a-tooltip)).
-6. **Progressive disclosure.** Lists start short: folded sections, capped heights and options pages. Detail is one
-   click or one key away, never in the way.
-7. **The same thing looks the same everywhere.** The same row, fold, sort control or empty state wherever it
-   appears, core or extension, drawn by one shared component.
-8. **Keyboard first, mouse fine.** Every action has a key path, and the keys show where they're used.
-9. **Calm by default.** Colour means state (amber needs you, red failed, accent is the one primary thing), never
-   decoration. Generous space beats more rows on screen.
-
-| File | What it holds |
-|---|---|
-| `src/themes.tsx` | The palettes (`THEMES`: Default and Glass, dark and light) and the elevation shadows (`ELEVATION`) |
-| `src/styles.css` | Fonts, type sizes, radii, motion tokens, the Tailwind token map (`@theme`), base rules, Markdown, and the `label-k`, `display` and `press` utilities |
-| `src/controls.tsx` | Buttons (`BUTTON_FACE`), selects, switches, tooltips, toasts, the confirm dialog, `NAV_LABEL`, `GROUP`, and the Motion presets (`TRANSITION`, `MOTION`) |
-| `src/panel-tabs.tsx` | The side panel's tabs (`TAB_CLASS`) |
-| `src/row-states.ts` | Selectable rows: open (`ROW_SELECTED`), hovered (`ROW_HOVER`), and both for `aria-pressed` row buttons (`ROW_PRESSABLE`) |
-| `src/sidebar.tsx` | Sidebar rows |
-| `src/settings/rows.tsx` | Settings sections and rows |
+8. **The same thing looks the same everywhere.** The same row, fold, sort control, empty state or Actions list
+   wherever it appears, core or extension, drawn by one shared component.
+9. **Keyboard first, mouse fine.** Every action has a key path, and controls are the same size for both.
+10. **Calm by default.** Generous space beats more rows on screen. Motion is quick and doesn't bounce, and what
+    opens many times a day just appears ([Motion](#motion)).
 
 ## Colour
 
@@ -104,6 +100,21 @@ serves them itself. Never add a font CDN.
 | Markdown headings | Archivo 800 (h1 19 px, h2 16 px), 700 below, 104% wide | `.markdown` in styles.css |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
 
+**The scale follows macOS text styles** ([HIG typography](https://developer.apple.com/design/human-interface-guidelines/typography)):
+13 is the default and 10 the floor. Each size has one job:
+
+| Size | macOS style | Token | Use |
+|---|---|---|---|
+| 13 | Body (13/16) | `text-ui` | Everything by default: rows, controls, Settings, menus |
+| 12 | Callout (12/15) | `text-sm` | Subtitles, hints, meta lines |
+| 11 | Subheadline (11/14) | `text-xs`, `label-k` | Kickers, badges, counts |
+| 10 | Footnote (10/13), the minimum | `text-2xs` | Rare: keys inside a key cap |
+
+- Nothing goes under 10 px, and no new sizes: a view that needs more emphasis uses weight or space, not a 15 px.
+- We keep 13/1.45 rather than Apple's 13/16 line: the looser line is part of the calm (our choice).
+- **Proposed:** messages drop from 14 to 13 to match Body; 14 is a web-scale size (Geist's Label 14), not a macOS one.
+  Titles (`display`, Markdown headings) keep their sizes.
+
 Every button in the app reads in sentence case, core or extension, full size or small, so two side by side never look
 like different kinds of thing. Header actions (refresh, close, maximise) are icons from `panel-icons.tsx`, never text
 glyphs such as ↻ or ×. Text is never
@@ -129,8 +140,24 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 
 ## Motion
 
-> **Under review.** These are today's values. The style research (Raycast's speed, Hermès's calm) may change the
-> durations and add rules for opening and closing popups, list moves and the action panel.
+**Decisions (2026-12-04).** The research found Apple's advice (a spring with bounce 0 when unsure,
+[WWDC23](https://developer.apple.com/videos/play/wwdc2023/10158/)) and that Raycast has no open or close animation,
+but no measured timings for Raycast, Spotlight or Hermès. The numbers below are **our own choices**, picked to
+feel quick and calm, not copied from anyone. Motion's spring takes Apple's two numbers directly (`visualDuration`
+and `bounce`), so no conversion is needed.
+
+| What moves | Decision | Today |
+|---|---|---|
+| Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
+| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale | `MOTION.menu`: 150 ms rise of 4 px |
+| Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
+| Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with the default spring (Motion `layoutId`) | Jumps |
+| Hover | Unchanged: the wash is on at once and fades out over 150 ms, per row, never a sliding shared highlight | Same |
+| Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
+| Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
+| Nothing | Bounces, overshoots or loops for decoration | Same |
+
+Reduced motion turns every row above into an instant change. Everything not listed keeps today's values below.
 
 | Rule | Value | Where |
 |---|---|---|

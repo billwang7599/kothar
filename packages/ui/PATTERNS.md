@@ -5,7 +5,7 @@ principles behind both are in [DESIGN.md](DESIGN.md). Each pattern says what to 
 piece draws it. Extensions get the same patterns through `@kothar/extension-api`, so a core view and an extension's
 look alike.
 
-Rules marked **Proposed** change how something works today and wait for Bill's yes before any PR builds on them.
+Rules marked **Proposed** change how something works today and wait for the maintainer's yes before any PR builds on them.
 
 ## Spacing and density
 
@@ -32,24 +32,25 @@ Inbox, Artifacts, Research, Notes, Memory Tree, Marketplace and Settings are pop
 `PopupFrame` (extension-popups.tsx); the core's own popups match it. They share one layout:
 
 ```
-┌ Title ─────────────────────────────── [⤢] [×] ┐   header: the popup's name, Maximise, Close. Nothing else.
-│ [Search…        ] [+]  │ Item name    [Primary] │   list head: search, then the one "new" action as an icon
-│ Sort by Name ▾  ↓      │ quiet meta · line      │   detail head: the item's name, one primary action, ⋯
-│ ▸ Item                 │                        │
-│   Item                 │ content                │
-└────────────────────────┴────────────────────────┘
+┌ Title ──────────────────────────────────── [⤢] [×] ┐   header: the popup's name, Maximise, Close. Nothing else.
+│ [Search…        ] [+]  │ Item name                  │   list head: search, then the one "new" action as an icon
+│ Sort by Name ▾  ↓      │ quiet meta · line          │   detail head: the item's name and one line of meta,
+│ ▸ Item                 │ [Primary ↵]  [Actions ⌘K]  │   then one primary action and the Actions button
+│   Item                 │ content                    │
+└────────────────────────┴────────────────────────────┘
 ```
 
-- **Header:** the popup's name only. Refresh, view modes and filters belong to the list or to ⋯, not the header.
+- **Header:** the popup's name only. Refresh, view modes and filters belong to the list or to Actions, not the header.
 - **Left list:** search on top, then `SortControl` (extension-sort.tsx), then the rows. The "new" action is one icon
   button beside the search (`+`, named in its `Hint`), not a filled button above it. Settings that apply to the whole
-  list (Artifacts' "Load files from the internet") go in the list's ⋯ menu, not under the rows.
+  list (Artifacts' "Load files from the internet") go in the popup's Actions, not under the rows.
 - **Scope:** the list shows the current space. To see everything, pick the scope above the search (`This space ▾ /
   All spaces`), one control rather than a back arrow, a breadcrumb and a "This space" pill. In All spaces, spaces
   with nothing in them are left out.
 - **Detail head:** the item's name as the title (a short title, never the raw prompt in display type), one line of
-  quiet meta (where · when · size), one primary action, and ⋯ for the rest (Copy, Download, Evidence, Reveal in
-  Finder, Delete). Where it was saved goes in ⋯ → Copy path, not a "Saved as /Users/…" line.
+  quiet meta (where · when · size), one primary action, and the **Actions ⌘K** button for the rest (Copy, Download,
+  Evidence, Copy path, Reveal in Finder, Delete), at the top, not along the bottom edge (Apple advises against
+  controls at a window's bottom). Where it was saved is in Actions → Copy path, not a "Saved as /Users/…" line.
 - **Empty popup:** a sentence and the one action that fills it ([Empty states](#empty-states)), centred in the
   detail area, not in a popup-sized void.
 - Don't: give a popup two filled buttons, put the same name in the header and the list head, or open on an empty
@@ -100,6 +101,7 @@ One short line about it
 - A section's description says what the section is for, once. Don't repeat the page's description in the first
   section ("A space picks its profile from the shield…" appears twice on Permissions).
 - A section heading and its only row don't share a name (ENGINE TOOLS → "Engine tools").
+- Rarely changed settings on a page go under its one "More options ›" fold, last on the page.
 - Not installed, not signed in, empty: group them under one quiet fold ("5 more engines you can add ›") instead of a
   full block each with its install command.
 - Cross-references read as links ("in **Where agents edit**"), not breadcrumbs in brackets
@@ -110,7 +112,7 @@ One short line about it
 The side panel's tabs and Settings pages are made of sections.
 
 - **Header:** `SECTION_LABEL` kicker (mono capitals) or a fold row: `Chevron`, name, then at the right one value
-  (≈tokens or a count) and at most one control (a switch or ⋯).
+  (≈tokens or a count) and at most one control (a switch, or ⋯ for its Actions).
 - **Default state:** a section holding something the user edits (instructions, About you) starts open; a list that
   can grow (Learned, Pinned, tools, folders) starts folded once it has more than 8 items. Each fold remembers the
   user's own open or closed state.
@@ -118,21 +120,47 @@ The side panel's tabs and Settings pages are made of sections.
   edge.
 - **Long lists sort:** a list that can grow past one screen gets `SortControl`, with the same keys used elsewhere
   (Newest, Name, Most tokens).
-- Don't: nest a fold inside a fold inside a card. Two levels at most, and the inner one has no border box.
+- **Two levels at most**
+  ([NN/g](https://www.nngroup.com/articles/progressive-disclosure/)): a section and its rows, or a fold and its
+  contents. Never a fold inside a fold inside a card.
+- **One labelled disclosure per view** for hidden options
+  ([Apple](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls)): "More options ›" or
+  "Advanced ›", saying what it reveals. Section folds that group content (Learned, Folders) aren't this; a second
+  "Advanced" on the same page is.
+- The way to hidden things stays visible: a labelled row, › or button. Never only a hover, gesture or key.
 
-## Toolbars and actions
+## Actions
 
-- **Text, icon or ⋯:** the view's primary action is a filled text `Button`. One or two other frequent actions are
-  ghost text buttons, or icon buttons if the icon is universal (copy, close, refresh). Anything else goes in ⋯.
-- **Four or more actions in a row is too many.** Research's Beside chat, Copy, Download and Evidence become: Beside
-  chat (primary), ⋯ → Copy, Download, Evidence, Copy path.
-- **⌘K action panel.** **Proposed** (Raycast): every view with ⋯ also opens it with ⌘K, as a searchable list of the
-  same actions with their keys. ⋯ and ⌘K show the same list, so a mouse user and a keyboard user see the same
-  thing. Needs one shared component and an extension API field; no PR yet.
-- **One look per kind:** every button is `Button` (sentence case). Icon buttons are `Button size="icon"` with a
-  `Hint` naming them. Never a bordered button beside borderless ones of the same weight (Artifacts' Open beside
-  chat vs Copy, Download).
-- Don't: write a text glyph for an icon (×, ⚙, ↻); use `panel-icons.tsx`.
+One primary action shows; everything else is in the view's **Actions** list. Raycast's lesson
+([a fresh look and feel](https://www.raycast.com/blog/a-fresh-look-and-feel)): a hidden action button gets missed, so
+the way in stays visible and shows its keys.
+
+```
+[Beside chat ↵]  [Actions ⌘K]          ┌ Search actions…        ┐
+                                        │ Copy              ⌘C   │
+                                        │ Download          ⌘S   │
+                                        │ Evidence          ⌘E   │
+                                        │ Copy path         ⌥⌘C  │
+                                        │ ─────────────────────  │
+                                        │ Delete…           ⌘⌫   │
+                                        └────────────────────────┘
+```
+
+- **Primary:** one filled `Button`, with ↵ as its key where Enter is free. At most one more ghost button for an
+  action used nearly every time (Notes' New note); everything else goes in Actions.
+- **Actions button:** a ghost `Button` reading "Actions" with its key `⌘K` shown, always in the same place: the
+  right of the detail head in popups, the right of a section header in tabs.
+- **Actions list:** one shared component (**Proposed**: it doesn't exist yet; an extension API field feeds it). It
+  opens on a click or ⌘K, takes typing at once to filter by name (fuzzy, one flat list), shows each action's key, runs
+  the chosen one on ↵, and closes on Escape. Danger actions sit last, under a divider, in red.
+- **Rows:** a row's secondary actions open the same list from a ⋯ icon, shown on the selected row and on hover or
+  focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
+  user see the same list.
+- **Never four text buttons in a row.** Research's Beside chat, Copy, Download and Evidence become Beside chat
+  (primary) and Actions.
+- **One look per kind:** every button is `Button` (sentence case). Icon buttons are `Button size="icon"` with a `Hint`
+  naming them. Never a bordered button beside borderless ones of the same weight (Artifacts' Open beside chat vs
+  Copy, Download). Never a text glyph for an icon (×, ⚙, ↻); use `panel-icons.tsx`.
 
 ## Sort, filter and search
 
@@ -141,7 +169,7 @@ The side panel's tabs and Settings pages are made of sections.
 - **Sort:** `SortControl` only: a "Sort by" select plus the asc/desc arrow. Popups and side panel lists share it.
 - **Filters:** one control per axis. Marketplace's search, List/Grid/Compact, "Everything ▾" and the All /
   Extensions / Tools / Themes / Skills tabs make four; keep the kind tabs and search, and move the view mode and
-  "Everything" into ⋯.
+  "Everything" into Actions.
 - Don't: add a list's own sort menu or a second search box.
 
 ## Empty states
@@ -170,12 +198,16 @@ The side panel's tabs and Settings pages are made of sections.
 
 ## Paths, ids and raw text
 
+Apple hides file extensions by default and shows them on request
+([file management](https://developer.apple.com/design/human-interface-guidelines/file-management)); we do the same
+with paths and ids. Hidden by default, never unreachable.
+
 - **Show the name:** a file shows its name (`totals.ts`), a folder its last segment, a space its name, a research run
   its short title. The full path is in the `Hint` and in Copy path.
 - **Long paths** that must show use `PathLabel` (path-label.tsx), cut from the left of the folders so the file name
   stays.
 - **Ids** (chat ids, slugs, engine ids such as `claude-code`) never show unless the user is a developer looking for
-  them, and then only in a tooltip or a Copy.
+  them, and then only in a tooltip, Actions → Copy id, or a developer-only detail line.
 - **Raw input** (a prompt, Markdown source) is never a title. Make a short title from it, and show the full text in
   the detail.
 - **Search results** render Markdown as text (no `**` or backticks).
@@ -208,7 +240,8 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 
 Run it on every PR that changes what the user sees, and say in the PR which items you checked with screenshots.
 
-- [ ] One primary (filled) action in each view the PR touches.
+- [ ] One primary (filled) action in each view the PR touches; the rest in Actions (⌘K), whose button shows.
+- [ ] Disclosure two levels deep at most; one labelled "More options" per view at most.
 - [ ] No zero, empty or "1 of 1" values shown; empty sections hidden.
 - [ ] Each name, path or explanation appears once in the view.
 - [ ] Names wrap, not cut, at 450 px. No sideways scroll.
@@ -220,17 +253,22 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 24, 32, 48).
 - [ ] Every action reachable by keyboard; focus visible; Escape closes.
 - [ ] Light and dark, before and after shots, at 1400 and 450 px.
-- [ ] Reduced motion checked if anything animates.
+- [ ] Motion follows [the decisions](DESIGN.md#motion): spring without bounce, nothing animates on things opened
+      many times a day, reduced motion checked.
+- [ ] Text sizes only 13, 12, 11 or 10 px ([Type](DESIGN.md#type)).
 - [ ] No new `useEffect` or `useLayoutEffect` ([Effects](DESIGN.md#effects)).
 
 ## Why
 
-- **Why ⋯ before ⌘K.** A row of four text buttons was the most common clutter in the audit (2026-12-04). ⋯ fixes that
-  today with what exists; ⌘K adds the keyboard path on top, and both show one list so nobody learns two.
+- **Why an Actions button and not only ⌘K.** A row of four text buttons was the most common clutter in the audit
+  (2026-12-04). Hiding them behind a key alone fails new users, as Raycast found; a labelled button that shows ⌘K
+  teaches the key while it works for the mouse. ⋯ on rows opens the same list, so nobody learns two.
+- **Why no animation on menus and ⌘O.** They open dozens of times a day; any delay there is felt every time.
+  Raycast does the same. Popups opened less often get a short fade so they don't feel abrupt.
 - **Why a row opens and only the switch toggles.** A row that flips when its name is clicked turns things off by
   accident, and leaves no place to click to read more. macOS System Settings works this way, so it's what people
   expect.
 - **Why hide zero values.** Ten "0 runs" rows push the one space with research below the fold. A missing row says
   "nothing here" as clearly, with no reading.
-- **Why one-line hints.** Settings pages read as walls of grey text. Apple's own Settings keep the short line and put
-  the rest in a footnote or help page; the wiki is ours.
+- **Why one-line hints.** Settings pages read as walls of grey text. Most-used first, detail on request (principle 2)
+  puts the short line on the row and the rest on the options page or the wiki. The one-line limit is our choice.
