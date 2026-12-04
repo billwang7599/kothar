@@ -1,6 +1,6 @@
 ---
 title: Usage and cost
-description: What engines report their model calls used, where Kothar keeps it, and where you see it.
+description: What engines report their model calls used, how close each account is to its usage limits, and where you see both.
 ---
 
 Kothar keeps what engines report their model calls used: each turn's, and each one-shot call extensions make, such as
@@ -36,3 +36,27 @@ space's total stays right. Deleting a space deletes its usage.
 
 Extensions read usage with the `onUsage` hook and `host.usage`. See the
 [budget example](/docs/build/reference/events/#onusage).
+
+## Usage limits
+
+Claude Code and Codex also say where your account stands against its usage limits: the current session (a few hours)
+and the weekly limits. Kothar keeps the latest for each account and shows it in two places:
+
+- **Settings → Usage** lists each account of those engines with every limit and when it resets. Codex says how much is
+  used, so its limits get a bar with a percentage. Claude Code only says whether a limit is **Fine**, **Getting close**
+  or **Reached**, so its limits show that word instead.
+- **The message box** has a small ring just before the model. It's for the limit that will stop the chat's account
+  first. It fills as that limit is used, and turns amber when it's getting close and red once it's reached. Then it
+  also says when it resets, such as *Resets 3:40 pm*. Click it to open **Settings → Usage**.
+
+Engines only say this while a chat runs, and there's no way to ask them in between. So an account shows what was true
+the last time a chat ran on it, with **Updated …** beside it, and an account no chat has run on yet shows nothing.
+
+### Free limit resets
+
+Claude sometimes gives a few free **limit resets**, which start a limit over at once. You can only see and use them on
+Claude's own usage page. When a chat hits a Claude usage limit, its error offers **Use a reset** beside **Try again** and
+**Switch account**. Kothar asks first, since you only get a few, then opens that page in your browser, where you click
+**Reset for free** yourself. Settings → Usage links to the same page. Kothar never clicks anything there or reads it.
+
+The limits Kothar shows are kept in `accounts/<engine>/<account>/usage.json` in the garage, one file per account.
