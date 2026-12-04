@@ -1051,12 +1051,14 @@ export type ExtensionView =
   // header: a tab's own actions, drawn as icon buttons and ⋯ menus on the tab's title line, right-aligned (a button
   // with an icon shows only it, its label naming it for screen readers and on hover). Read only on the stack a tab's
   // render returns; elsewhere it's ignored. Use it for actions about the whole tab, such as Refresh.
+  // gap: 4, 8, 12 or 20 px between children (normal when unset): relaxed between groups inside a section, loose
+  // between sections.
   // maxHeight: at most this tall (px); past it the children scroll inside, and the top and bottom edges fade where
   // there's more to see. For a list that can grow long in a narrow panel, such as a section's rules.
   | {
       type: 'stack'
       children: ExtensionView[]
-      gap?: 'tight' | 'normal' | 'loose'
+      gap?: 'tight' | 'normal' | 'relaxed' | 'loose'
       maxHeight?: number
       header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
     }
