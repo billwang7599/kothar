@@ -179,7 +179,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | Drop `MOTION.menu` from frequent surfaces; popups use `MOTION.fade` with an exit of 0 |
 | **Reduced motion** | Already instant |
 | **Avoid** | Animating closes (people close to get on with something); a popup that scales from its trigger |
-| **Today** | Menus and tooltips rise 4 px over 150 ms (`MOTION.menu`); popups vary |
+| **Today** | ✓ Menus and tooltips (`MOTION.menu`) fade in over `--quick`, with no rise. Popups vary |
 
 #### [08] Collapse and expand
 
@@ -288,7 +288,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | One `<button>` (`SendOrStop` in composer.tsx) with both icons stacked inside, so focus stays, the slot never changes width and its accessible name always matches what a click does. After a click on Send the slot holds Send, greyed, until the pointer leaves or 1 s passes, so the Stop that follows never takes a second click meant for Send |
 | **Reduced motion** | The faces swap at once; no blink, "Stopping…" says it |
 | **Avoid** | Stop and Send side by side (two round buttons that read as one choice); a Stop that appears under a pointer that just clicked Send; a smooth endless blink |
-| **Today** | ✓ one slot, crossfade, Esc, the hold after Send. The stopping blink is still a smooth `ease-in-out` loop, against the stepped-loops rule |
+| **Today** | ✓ one slot, crossfade, Esc, the hold after Send; the stopping blink is stepped (`steps(28)` over 1.4 s) |
 
 #### [18] Jump to a message
 
@@ -412,9 +412,9 @@ small PR.
 | 4 | The open row's accent edge switches in place in the sidebar and popup lists | [04] | 2 | S |
 | 5 | Copy and save swap to a check at once; it doesn't draw | [10] | 2 | XS |
 | 6 | The Inbox count changes at once | [20] | 2 | S |
-| 7 | Stop's stopping blink is a smooth loop (costs CPU, breaks the stepped-loops rule). Its appearing at once is fixed: Send and Stop share one slot and crossfade | [17] | 2 | XS |
-| 8 | Chat images' loading placeholder uses `animate-pulse`, which does nothing here | [12] | 1 | XS: use the stepped blink |
-| 9 | Menus and tooltips still rise 4 px on open, against the decision that frequent menus just appear | [07] | 1 | XS |
+| 7 | ~~Stop's stopping blink is a smooth loop; Stop appears at once~~ Done: stepped blink; Send and Stop share one slot and crossfade | [17] | 2 | XS |
+| 8 | ~~Chat images' loading placeholder uses `animate-pulse`, which does nothing here~~ Done | [12] | 1 | XS |
+| 9 | ~~Menus and tooltips still rise 4 px on open~~ Done | [07] | 1 | XS |
 | 10 | Chevrons turn over 120 ms, off the token scale | [08] | 1 | XS |
 | 11 | Rows and icon buttons have no held (pressed) state | [03] | 1 | XS |
 | 12 | ~~Dragging a space shows a see-through row and a line instead of rows making room~~ Done for spaces; groups and a styled drag image left | [19] | 3 | M |
