@@ -4,6 +4,7 @@ import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type
 import { Hint, PanelToggle } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
 import { InboxButton } from '../inbox-badge.tsx'
+import { useNow } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
@@ -59,6 +60,8 @@ export function ChatHeader(props: ChatHeaderProps) {
   const paths = usePathsShown()
   // The usage limits are the account's, so only the chat's own engine's accounts count.
   const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
+  // Read every half minute, so a limit whose reset time passes stops showing as reached.
+  const now = new Date(useNow())
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
@@ -106,8 +109,8 @@ export function ChatHeader(props: ChatHeaderProps) {
           </button>
         </Hint>
       )}
-      <UsageTotal usage={props.usage} limits={activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits} />
-      <UsageMeter accounts={ownAccounts} open={() => openSettings('usage')} />
+      <UsageTotal usage={props.usage} limits={activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits} now={now} />
+      <UsageMeter accounts={ownAccounts} open={() => openSettings('usage')} now={now} />
       {accounts && !engineOff && (
         <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
       )}

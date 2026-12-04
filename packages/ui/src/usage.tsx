@@ -144,9 +144,10 @@ function Limits({ lines }: { lines: string[] }) {
 }
 
 /** The header's usage chip, or nothing while no usage is reported; its card also lists the account's usage limits. */
-export function UsageTotal({ usage, limits, now = new Date() }: { usage?: ReturnType<typeof usageFor>; limits?: AccountLimits; now?: Date }) {
+export function UsageTotal(props: { usage?: ReturnType<typeof usageFor>; limits?: AccountLimits; now?: Date }) {
+  const { usage, limits, now } = props
   if (!usage || tokensIn(usage.total) + usage.total.costUsd <= 0) return null
-  const lines = limitLines(limits, now)
+  const lines = now ? limitLines(limits, now) : []
   return (
     <Hint
       text={

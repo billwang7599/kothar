@@ -41,10 +41,10 @@ type Props = {
   /** The accounts of the chat's engine. */
   accounts?: EngineAccounts
   open: () => void
-  now?: Date
+  now: Date
 }
 
-export function UsageMeter({ accounts, open, now = new Date() }: Props) {
+export function UsageMeter({ accounts, open, now }: Props) {
   const window = bindingWindow(activeAccount(accounts?.accounts, accounts?.active)?.limits, now)
   if (!window) return null
   const level = levelOf(window, now)

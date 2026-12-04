@@ -64,7 +64,7 @@ describe('UsageTotal', () => {
     act(() =>
       root.render(
         <Tooltip.Provider delayDuration={0}>
-          <UsageTotal usage={usage} limits={limits} />
+          <UsageTotal usage={usage} limits={limits} now={new Date()} />
         </Tooltip.Provider>,
       ),
     )
