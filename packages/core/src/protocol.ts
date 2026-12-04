@@ -182,6 +182,7 @@ export type ProtocolDeps = {
   fileLinks: ReturnType<typeof openFileLinks>
   setEditor: (editor: unknown, command?: unknown) => void
   setAttachmentLimit: (bytes: unknown) => void
+  setShowTokens: (shown: unknown) => void
 }
 
 type Handlers = {
@@ -463,6 +464,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'gitMode.set': (message) => deps.setGitMode(message.mode),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
+    'tokens.show': (message) => deps.setShowTokens(message.shown),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
     'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts }),
     'workers.prompt.set': (message) => deps.workers.setInstructions(typeof message.text === 'string' ? message.text : undefined),

@@ -6,11 +6,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import type { ContextItem, ToolCost, WorkFolder } from '@kothar/core/shared'
+import type { ClientMessage, ContextItem, ToolCost, WorkFolder } from '@kothar/core/shared'
 import { EDIT_IN_PLACE_WARNING, PanelBody, sectionTotal } from './context-panel.tsx'
 import type { ChatView } from './state.ts'
 import { receiveToolCost, Tokens } from './settings/tool-cost.tsx'
-import { reloadTokenCounts, showTokenCounts, useTokenCountsShown } from './token-counts.ts'
+import { receiveTokenCounts, reloadTokenCounts, showTokenCounts, useTokenCountsShown } from './token-counts.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -125,3 +125,38 @@ test('the edit-in-place warning is one short line', () => {
   show()
   expect(container.querySelector('[data-path-row="folders"]')!.textContent).toContain(EDIT_IN_PLACE_WARNING)
 })
+
+test('the core keeps Show token counts: the window follows it and sends its own switch there', () => {
+  const sent: ClientMessage[] = []
+  const workFolder = (showTokens?: true): WorkFolder => ({ defaultPath: '/w', canSandbox: true, ...(showTokens && { showTokens }) })
+  localStorage.setItem('kothar.showTokens.moved', 'true')
+  receiveTokenCounts({ type: 'workFolder.updated', workFolder: workFolder(true) }, (m) => sent.push(m))
+  expect(snapshotNow()).toBe(true)
+  receiveTokenCounts({ type: 'workFolder.updated', workFolder: workFolder() }, (m) => sent.push(m))
+  expect(snapshotNow()).toBe(false)
+  showTokenCounts(true)
+  expect(sent).toEqual([{ type: 'tokens.show', shown: true }])
+})
+
+test('counts turned on in this window before the core kept the setting are given to the core once', () => {
+  const sent: ClientMessage[] = []
+  localStorage.setItem('kothar.showTokens', 'true')
+  reloadTokenCounts()
+  receiveTokenCounts({ type: 'workFolder.updated', workFolder: { defaultPath: '/w', canSandbox: true } }, (m) => sent.push(m))
+  expect(sent).toEqual([{ type: 'tokens.show', shown: true }])
+  expect(snapshotNow()).toBe(true)
+  // Later, the core's off is followed, not overruled.
+  receiveTokenCounts({ type: 'workFolder.updated', workFolder: { defaultPath: '/w', canSandbox: true } }, (m) => sent.push(m))
+  expect(sent).toHaveLength(1)
+  expect(snapshotNow()).toBe(false)
+})
+
+let shownNow = false
+function snapshotNow() {
+  function Probe() {
+    shownNow = useTokenCountsShown()
+    return null
+  }
+  act(() => root.render(<Probe />))
+  return shownNow
+}

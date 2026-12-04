@@ -367,6 +367,7 @@ function assembleCore(options: {
     setGitMode,
     setEditor,
     setAttachmentLimit,
+    setShowTokens,
   } = openAppSettings({
     garage,
     home,
@@ -382,6 +383,9 @@ function assembleCore(options: {
     models,
     followModels: () => followModels(),
     startExtensions: () => startExtensions(),
+    tokensShownChanged: () => {
+      for (const extension of extensions) refreshExtension(extension)
+    },
   })
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
   const chats = new Map<string, Chat>()
@@ -934,6 +938,7 @@ function assembleCore(options: {
         other === from ? undefined : other.onProcessesChanged!(spaceId, context),
       ),
     refresh: (extension, chatId) => refreshExtension(extension, chatId),
+    tokensShown: () => settings.showTokens === true,
     chat: (chatId) => chats.get(chatId),
     chatFor,
     shown,
@@ -1652,6 +1657,7 @@ function assembleCore(options: {
     fileLinks,
     setEditor,
     setAttachmentLimit,
+    setShowTokens,
   })
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)

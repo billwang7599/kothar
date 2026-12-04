@@ -45,6 +45,9 @@ export type Settings = PermissionSwitches &
     defaultProfile?: string
     // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
     gitMode?: GitMode
+    // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
+    // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
+    showTokens?: boolean
   }
 
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */

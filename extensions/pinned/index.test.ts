@@ -114,7 +114,7 @@ async function start(options: { garage?: string } = {}) {
     handle({ type: 'extension.panel.action', chatId, extension: 'pinned', panel: 'pinned', action } as never)
     await tick()
   }
-  return { ...kothar, garage, sessions, handle, send, tool, space, dir, file, lines, entryOf, pinMessage, marked, view, panelAction }
+  return { ...kothar, garage, messages, sessions, handle, send, tool, space, dir, file, lines, entryOf, pinMessage, marked, view, panelAction }
 }
 
 describe('messages the user pins', () => {
@@ -190,6 +190,7 @@ describe('the Pinned section (Context tab)', () => {
   it('shows the pinned messages by number, each with Unpin, and its switch leaves them out of sessions', async () => {
     const t = await start()
     const chatId = t.space()
+    t.handle({ type: 'tokens.show', shown: true })
     expect((await t.view(chatId)).children.map((c) => c.text)).toEqual([PINNED_ABOUT, expect.stringMatching(/^Nothing pinned/)])
     writeFileSync(join(t.dir(chatId), PINNED_FILE), '- Ship it today (you pinned 3)\n- The box is 10.0.0.7 (you pinned 5)\n')
     const { title, children, badges, buttons, open } = await t.view(chatId)
@@ -217,6 +218,23 @@ describe('the Pinned section (Context tab)', () => {
     expect(off.buttons![0]!.pressed).toBe(false)
     expect(JSON.parse(t.file(chatId, PINNED_STATE_FILE)!)).toEqual({ on: false })
     expect(t.send(chatId, 'hi').options.instructions).not.toContain('The box is 10.0.0.7')
+  })
+
+  it('shows no ≈tokens while Show token counts is off, and brings them back when it’s turned on', async () => {
+    const t = await start()
+    const chatId = t.space()
+    writeFileSync(join(t.dir(chatId), PINNED_FILE), '- Ship it today (you pinned 3)\n')
+    // Off by default: no ≈ badge on the row and no ≈ beside a message.
+    const hidden = await t.view(chatId)
+    expect(hidden.badges!.map((b) => b.text)).toEqual(['1 message'])
+    expect(hidden.children[1]!.children![0]!.items![0]!.detail).toBeUndefined()
+    // On: the panel draws again at once, without being asked.
+    t.handle({ type: 'tokens.show', shown: true })
+    await tick()
+    const redrawn = [...t.messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId) as { view: { badges: { text: string }[] } }
+    expect(redrawn.view.badges.map((b) => b.text)).toEqual(['1 message', expect.stringMatching(/^≈\d+$/)])
+    t.handle({ type: 'tokens.show', shown: false })
+    expect((await t.view(chatId)).badges!.map((b) => b.text)).toEqual(['1 message'])
   })
 
   it('shows a pinned message by its first line, with … when more follows', () => {

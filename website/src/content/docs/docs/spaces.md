@@ -182,7 +182,8 @@ the header to fold or unfold it. Cards from above are drawn flat. You can turn a
 from the next message.
 
 Token counts are hidden unless you turn on **Show token counts**, in **Settings → Appearance → Token counts** or the
-Context tab's **⋯** menu (one setting, kept in both places). Then every card shows roughly how many tokens it adds to
+Context tab's **⋯** menu (one setting, kept in both places). It covers extensions' counts too, such as Pinned's and
+Learned's, and takes effect at once. Then every card shows roughly how many tokens it adds to
 each message (≈, about 4 characters a token): a folder counts its instruction files that are on, and each file row
 shows its own. Nothing is counted twice: a group's header adds up its items only when two or more of them have a
 count. The top of the tab has the total every
