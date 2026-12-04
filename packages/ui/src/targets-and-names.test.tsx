@@ -142,7 +142,7 @@ test('a question says Pick one or Pick any, names answered tabs, and gives each 
   expect(card.querySelector('[role="group"][aria-describedby]')).not.toBeNull()
 })
 
-test("a row's name toggles its switch, and leaves rows with other controls alone", () => {
+test("only a row's switch toggles it: clicking its name or description does nothing", () => {
   function Rows() {
     const [on, setOn] = useState(false)
     return (
@@ -160,12 +160,15 @@ test("a row's name toggles its switch, and leaves rows with other controls alone
   const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]')!
   const [label, other] = [...container.querySelectorAll<HTMLElement>('[data-row-name]')]
   expect(label!.textContent).toContain('Show notifications')
+  // Only the switch toggles: a click on the name or its description changes nothing.
   act(() => label!.querySelector('div')!.click())
-  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
   act(() => label!.click())
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   act(() => other!.click())
   expect(toggle.getAttribute('aria-checked')).toBe('false')
+  act(() => toggle.click())
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
 })
 
 test("a pin mark sits against its message, once, and the others wait in the toolbar", () => {

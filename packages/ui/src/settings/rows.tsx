@@ -1,6 +1,6 @@
 // What every Settings page is built from: a row (label left, control right), a titled section, the collapsed Advanced
 // part each page keeps its rarely needed settings in, and plain text with its links made clickable.
-import { useState, type MouseEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Chevron, GROUP } from '../controls.tsx'
 
 type RowProps = {
@@ -15,23 +15,12 @@ type RowProps = {
   below?: ReactNode
 }
 
-/** The row's one switch, if its controls hold exactly one, so a click on its name or description toggles it as a label would. */
-function toggleSwitch(e: MouseEvent<HTMLElement>) {
-  const switches = e.currentTarget.parentElement?.querySelector(':scope > [data-row-controls]')?.querySelectorAll<HTMLButtonElement>('[role="switch"]')
-  const toggle = switches?.length === 1 ? switches[0]! : undefined
-  if (!toggle || toggle.disabled || (e.target instanceof Element && e.target.closest('a, button, input, select, textarea'))) return
-  if (window.getSelection()?.toString()) return
-  toggle.click()
-}
-
+// Only a row's switch turns its setting on or off: a click on its name or description does nothing, so reading or
+// selecting a row's text never changes it.
 export function SettingRow({ id, name, hint, description, children, below }: RowProps) {
   return (
     <div id={id} className="flex scroll-mt-12 flex-wrap items-center gap-x-16 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t">
-      <div
-        className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-anywhere [&:has(+[data-row-controls]_[role=switch]:enabled)]:cursor-pointer"
-        onClick={toggleSwitch}
-        data-row-name
-      >
+      <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-anywhere" data-row-name>
         {name}
         {description && <div className="text-sm text-muted">{description}</div>}
         {hint && <div className="text-sm text-muted" data-row-hint>{hint}</div>}
