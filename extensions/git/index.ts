@@ -28,6 +28,7 @@ import {
 import { cleanupCheckout, cleanupStrayWorktrees } from './cleanup.ts'
 import { repoFileOf, unchangedFileView, type LinkedFile } from './file-links.ts'
 import { annotationsOf, checksView, elsewhereView, fileProblemsView, problemComment, splitProblems, toneOf, type RepoChecks } from './problems.ts'
+import { mayChangeRefs, rareKeyOf, refsSignature, type RareCache, type RareReads } from './rare-reads.ts'
 import { attributeKinds, DIFF_CONTEXT, fingerprints, generatedKind, loadViewed, saveViewed, staleTicks, viewKey } from './less-noise.ts'
 import {
   anchorOf,
@@ -274,12 +275,30 @@ function withoutWhitespace(files: FileChange[], counted: FileChange[]): FileChan
   })
 }
 
-// whitespace: count changes as git diff -w does.
+// The reads that rarely change, from the cache while git's files say they haven't (rare-reads.ts), else from git.
+async function rareReads(run: Run, path: string, branch: string | undefined, cache?: RareCache): Promise<RareReads> {
+  const signature = cache && refsSignature(path, branch)
+  const key = rareKeyOf(path, branch)
+  const kept = signature ? cache.get(key) : undefined
+  if (kept && kept.signature === signature) return kept.reads
+  // Reads that don't depend on each other run together, so a big repo's tab waits for the slowest, not the sum.
+  const [upstream, hasHead, defaultBase, remotes] = await Promise.all([
+    tryGit(run, path, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']),
+    tryGit(run, path, ['rev-parse', '--verify', '--quiet', 'HEAD']),
+    defaultBranch(run, path),
+    tryGit(run, path, ['remote']),
+  ])
+  const reads = { upstream, hasHead, defaultBase, remotes }
+  if (cache && signature) cache.set(key, { signature, reads })
+  return reads
+}
+
+// whitespace: count changes as git diff -w does. rare: where the reads that rarely change are kept between reads.
 export async function repoState(
   run: Run,
   target: Target,
   pr?: (branch: string) => Promise<PrStatus | undefined>,
-  options: { whitespace?: boolean } = {},
+  options: { whitespace?: boolean; rare?: RareCache } = {},
 ) {
   const state: RepoState = { target, committed: [], uncommitted: [] }
   const { path } = target
@@ -287,13 +306,7 @@ export async function repoState(
   if (!existsSync(path)) return { ...state, error: `Folder not found: ${path}` }
   try {
     state.branch = await branchOf(run, path)
-    // Reads that don't depend on each other run together, so a big repo's tab waits for the slowest, not the sum.
-    const [upstream, hasHead, defaultBase, remotes] = await Promise.all([
-      tryGit(run, path, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']),
-      tryGit(run, path, ['rev-parse', '--verify', '--quiet', 'HEAD']),
-      defaultBranch(run, path),
-      tryGit(run, path, ['remote']),
-    ])
+    const { upstream, hasHead, defaultBase, remotes } = await rareReads(run, path, state.branch, options.rare)
     if (remotes) state.remote = true
     if (state.branch === 'HEAD' && hasHead) state.detached = hasHead.slice(0, 7)
     state.upstream = upstream
@@ -749,7 +762,12 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   type Live = { at: number; timer?: ReturnType<typeof setTimeout>; chats: Set<string>; paths: Set<string> }
   const live = new Map<string, Live>()
   // Per repo, the state last read, keyed by readKeyOf: every chat and panel showing that repo draws from one read.
-  const reads = new Map<string, { at: number; state: Promise<RepoState> }>
+  const reads = new Map<string, { at: number; state: Promise<RepoState> }>()
+  // Per repo and branch, the reads that rarely change (rare-reads.ts): kept until git's files change, Refresh, or an
+  // agent's git or gh command in the repo ends.
+  const rare: RareCache = new Map()
+  // Per chat, its running shell commands that call git or gh.
+  const gitting = new Map<string, Set<string>>()
   // Per panel, the lock and generated files the user unfolded, by diffKeyOf.
   const unfolded = new Map<string, Set<string>>()
   // Per chat, whether the pop-out lists files by commit (All / By commit); one list unless the user picked otherwise.
@@ -938,8 +956,15 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   const forgetPath = (path: string) => {
     for (const map of [prs, reads]) for (const key of map.keys()) if (key.startsWith(`${path}\n`)) map.delete(key)
   }
+  // Refresh, a removed checkout: everything kept about the chat's repos goes, the reads that rarely change too.
   const forget = (host: ExtensionHost, chatId: string) => {
-    for (const target of targetsOf(host, chatId)) forgetPath(target.path)
+    for (const target of targetsOf(host, chatId)) {
+      forgetPath(target.path)
+      forgetRare(target.path)
+    }
+  }
+  const forgetRare = (path: string) => {
+    for (const key of rare.keys()) if (key.startsWith(rareKeyOf(path, ''))) rare.delete(key)
   }
   const readKeyOf = (target: Target, whitespace: boolean) => `${target.path}\n${target.checkout?.from ?? ''}\n${whitespace}`
   // A repo's state for a panel: the one read lately if there is one, else a new read the next panel shares. Each panel
@@ -948,7 +973,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     const key = readKeyOf(target, whitespace)
     let kept = reads.get(key)
     if (!kept || now() - kept.at >= LIVE_REFRESH_MS) {
-      kept = { at: now(), state: repoState(host.run, target, prFor(host.run, target.path), { whitespace }) }
+      kept = { at: now(), state: repoState(host.run, target, prFor(host.run, target.path), { whitespace, rare }) }
       reads.set(key, kept)
     }
     return kept.state.then(({ target: _, ...state }) => ({ ...structuredClone(state), target }))
@@ -1024,6 +1049,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     for (const last of live.values()) clearTimeout(last.timer)
     live.clear()
     writing.clear()
+    gitting.clear()
   }
 
   const keyOf = (chatId: string, panel: string) => `${chatId}\n${panel}`
@@ -1608,7 +1634,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
         const at = repoFileOf(file.path, targets.map((t) => t.path))
         const target = at && targets.find((t) => t.path === at.path)
         if (!at || !target || !isRepo(target.path) || statSync(file.path).isDirectory()) return false
-        const state = await repoState(host.run, target, prFor(host.run, target.path), { whitespace: hidesWhitespace(host, chat.id) })
+        const state = await repoState(host.run, target, prFor(host.run, target.path), { whitespace: hidesWhitespace(host, chat.id), rare })
         const group = (['uncommitted', 'committed'] as const).find((g) => state[g].some((f) => f.path === at.file))
         const key = keyOf(chat.id, REVIEW)
         if (group) selected.set(key, { path: at.path, group, file: at.file })
@@ -1628,13 +1654,20 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       if (event.type === 'tool.started' && (event.kind === 'shell' || event.kind === 'edit')) {
         const ids = writing.get(chat.id) ?? new Set()
         writing.set(chat.id, ids.add(event.toolId))
+        // git or gh may move a branch, add a remote or set an upstream; the reads that rarely change are read again.
+        if (event.kind === 'shell' && mayChangeRefs(`${event.summary}\n${JSON.stringify(event.input ?? '')}`)) {
+          const git = gitting.get(chat.id) ?? new Set()
+          gitting.set(chat.id, git.add(event.toolId))
+        }
       } else if (event.type === 'tool.completed' && writing.get(chat.id)?.delete(event.toolId)) {
+        if (gitting.get(chat.id)?.delete(event.toolId)) for (const target of targetsOf(host, chat.id)) forgetRare(target.path)
         changed(host, chat)
       }
     },
     async onTurnCompleted({ chat }, { host, values }) {
       if (!chat.keepsContext) return
       writing.delete(chat.id)
+      gitting.delete(chat.id)
       const shots = before.get(chat.id)
       before.delete(chat.id)
       if (!chat.worker && shots) {
@@ -1670,12 +1703,14 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       foldedIn.delete(chat.id)
       before.delete(chat.id)
       writing.delete(chat.id)
+      gitting.delete(chat.id)
     },
     // The core removes a deleted space's checkouts; what's cached about them goes too.
     onSpaceRemoved(space) {
       checkRuns.get(space.id)?.stop()
       for (const { path } of space.checkouts) {
-        for (const key of prs.keys()) if (key.startsWith(`${path}\n`)) prs.delete(key)
+        forgetPath(path)
+        forgetRare(path)
       }
     },
     onStop() {
