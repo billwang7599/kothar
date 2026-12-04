@@ -18,7 +18,7 @@ import {
   NOTICE_KIND_KEYS,
   PIN_RULE,
   findLine,
-  pinnedBlock,
+  pinnedBlocks,
   pinnedChars,
   PINNED_MAX_CHARS,
   looksSecret,
@@ -41,7 +41,7 @@ import {
   writeState,
   type PinnedLine,
 } from './pinned.ts'
-import { createMemoryPanels, TAB_ID } from './panel.ts'
+import { createMemoryPanels } from './panel.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
@@ -405,8 +405,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     },
     storage: (context, chat) => pinnedStorage(remember(context), chat.id),
     changed: (chatId) => host && afterChange(host, chatId),
-    showLearned: (context, chat) => remember(context).showPanel(chat.id, TAB_ID),
-    showPinned: (context, chat) => remember(context).showPanel(chat.id, PINNED_PANEL_ID),
   })
 
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
@@ -415,7 +413,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
     tree: (context, chatId) => treeOf(remember(context), chatId),
     learned: (chat, context) => pinnedSection.renderLearned(chat, context),
-    pinned: (chat, context) => pinnedSection.pinnedRow(chat, context),
     learnedAction: (action, chat, context) => pinnedSection.onAction(action, chat, context),
     rolling(context, chatId, messages) {
       const host = remember(context)
@@ -581,7 +578,11 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     memory: {
       pinned({ chat }, context) {
         const parts = pinnedParts(remember(context), context.values, chat)
-        return parts && pinnedBlock(parts)
+        return parts && pinnedBlocks(parts).pinned
+      },
+      learned({ chat }, context) {
+        const parts = pinnedParts(remember(context), context.values, chat)
+        return parts && pinnedBlocks(parts).learned
       },
       view({ chat, messages, tools }, context) {
         const host = remember(context)
