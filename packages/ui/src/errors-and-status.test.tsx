@@ -223,6 +223,39 @@ describe('a folder or file dropped on the Context panel that the chat refuses', 
     act(() => alert.querySelector<HTMLButtonElement>('button[aria-label="Dismiss the error about budget.xlsx"]')!.click())
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
+
+  test('scrolls the error into view once, as it appears, and not again on a redraw', () => {
+    const sent: (ClientMessage & { requestId?: string })[] = []
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    const draw = (items: ContextItem[]) => show(<ContextPanel {...panel(items, { send: (m: ClientMessage) => sent.push(m), pickers: desktop })} />)
+    draw([])
+    drop(container.querySelector('aside')!, 'budget.xlsx')
+    const asked = sent.find((m) => m.type === 'context.add')!
+    act(() => contextReplied({ type: 'context.reply', requestId: asked.requestId!, error: 'Gone.' }))
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled.mock.contexts[0]).toBe(container.querySelector('[role="alert"]'))
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' })
+    draw([{ section: 'files', path: '/p/a.md', from: 'c1', enabled: true, text: 'a' }])
+    expect(container.querySelector('[role="alert"]')).not.toBeNull()
+    expect(scrolled).toHaveBeenCalledTimes(1)
+  })
+
+  test('a refusal that comes back once the panel shows another tab is a toast instead', () => {
+    const sent: (ClientMessage & { requestId?: string })[] = []
+    const toasts: ToastRequest[] = []
+    setToastSink((t) => toasts.push(t))
+    const draw = (readOnly: boolean) =>
+      show(<ContextPanel {...panel([], { send: (m: ClientMessage) => sent.push(m), pickers: desktop, readOnly })} />)
+    draw(false)
+    drop(container.querySelector('aside')!, 'budget.xlsx')
+    const asked = sent.find((m) => m.type === 'context.add')!
+    // Read only: Context no longer takes drops, so the answer can't show there.
+    draw(true)
+    act(() => contextReplied({ type: 'context.reply', requestId: asked.requestId!, error: 'Gone.' }))
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(toasts.map((t) => t.message)).toEqual(["Couldn't add budget.xlsx. Gone."])
+  })
 })
 
 describe('the Marketplace offline', () => {

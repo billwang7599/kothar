@@ -1343,10 +1343,10 @@ function usePanelDrop(props: ContextPanelProps, shown: string) {
   const chat = chats.find((c) => c.id === chatId)
   const canAdd = shown === 'context' && !readOnly && connected && !chat?.extension
   const [failed, setFailed] = useState<{ chatId: string; list: DropFailure[] }>()
+  // Whether the tab is still showing Context when a drop's answer comes back, for that answer's callback.
   const showing = useRef(false)
-  useEffect(() => {
-    showing.current = canAdd
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for a callback after this render
+  showing.current = canAdd
   const addAll = (dropped: ReturnType<typeof droppedPaths>) => {
     setFailed(undefined)
     for (const section of ['folders', 'files'] as const) {
@@ -1418,12 +1418,13 @@ function ContextExtensionSection({ chatId, panel, view, connected, send, hide }:
 type DropFailure = { path: string; error: string }
 const dropFailureText = ({ path, error }: DropFailure) => `Couldn't add ${folderName(path)}. ${error}`
 
+// Brings an element into view as it mounts. One function for every element, so React calls it only on mount.
+const scrollIntoViewOnMount = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' })
+
 /** A dropped folder or file the chat couldn't take, kept in view until dismissed or the next drop. */
 function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [])
   return (
-    <div ref={ref} role="alert" className="flex items-start gap-6 pr-12">
+    <div ref={scrollIntoViewOnMount} role="alert" className="flex items-start gap-6 pr-12">
       <div className="min-w-0 flex-1 wrap-anywhere">
         <ErrorText>{dropFailureText(failure)}</ErrorText>
       </div>
