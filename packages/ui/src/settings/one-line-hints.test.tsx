@@ -75,7 +75,6 @@ function settings(page: SettingsPage, sent: ClientMessage[] = []) {
               send={(m) => sent.push(m)}
               engines={ENGINES}
               accounts={ACCOUNTS}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[extension]}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               memory={{}}

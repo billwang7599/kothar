@@ -61,7 +61,6 @@ function Harness({ start, extensions }: { start: SettingsPage; extensions: Exten
             close={() => {}}
             engines={[]}
             accounts={[]}
-            contextDefaults={{ agents: true, folders: true, files: true }}
             extensions={extensions}
             modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
             workFolder={{ defaultPath: '/garage/work', canSandbox: true }}

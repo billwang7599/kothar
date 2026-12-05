@@ -53,20 +53,12 @@ export function clearAgentsDraft(path: string, text?: string) {
 }
 
 /**
- * Writes an AGENTS.md over base, the text the edit began from: the core refuses it if the file says something else
- * now, and answer gets that as current.
+ * Writes the global AGENTS.md (About you) over base, the text the edit began from: the core refuses it if the file
+ * says something else now, and answer gets that as current.
  */
-export function saveAgents(
-  send: (m: ClientMessage) => void,
-  target: { global: true } | { chatId: string },
-  path: string,
-  edit: AgentsDraft,
-  answer?: Answer,
-) {
+export function saveAgents(send: (m: ClientMessage) => void, path: string, edit: AgentsDraft, answer?: Answer) {
   const { text, base } = edit
-  const message: ClientMessage =
-    'global' in target ? { type: 'instructions.write', text, base } : { type: 'context.write', chatId: target.chatId, text, base }
-  return ask(send, message, (error, current) => {
+  return ask(send, { type: 'instructions.write', text, base }, (error, current) => {
     if (!error) clearAgentsDraft(path, text)
     answer?.(error, current)
   })

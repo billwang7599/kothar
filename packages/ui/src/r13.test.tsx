@@ -144,7 +144,6 @@ function Settings({ start, send }: { start: SettingsPage; send: (m: ClientMessag
       chats={[]}
       engines={[engine]}
       accounts={[]}
-      contextDefaults={{ agents: true, folders: true, files: true }}
       extensions={[home]}
       modelLists={{ chat: [], workers: [] }}
       workers={workers}

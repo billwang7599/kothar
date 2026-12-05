@@ -580,7 +580,7 @@ export const MAX_SETUP_INSTRUCTIONS = 20_000
 export type SpaceGroup = { id: string; name: string }
 
 /** A removed folder or file brought back by Undo: its place in the chat's list, its switch and a folder's mode. */
-export type ContextRestore = { index?: number; enabled?: boolean; mode?: FolderMode }
+export type ContextRestore = { index?: number; mode?: FolderMode }
 export const MAX_GROUP_NAME = 80
 
 /** Finished since the user last saw it; chats from before read state existed have no doneAt until their next turn. */
@@ -903,6 +903,7 @@ export type ContextItem = {
   section: ContextSection
   path: string
   from: string
+  // Always true: every item reaches every session (no per-chat switches since the Context tab went).
   enabled: boolean
   text: string
   binary?: boolean
@@ -925,10 +926,10 @@ export type ContextItem = {
   // live and read-only (Settings.linkedInstructions).
   linked?: true
   // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order) that exist,
-  // each read-only, read fresh every session and switched on or off per chat by its own path. Unset on an item built
+  // each read-only and read fresh every session. Unset on an item built
   // before these existed: then text is the folder's AGENTS.md.
   instructions?: FolderInstruction[]
-  // ≈tokens it adds to every message when on (estimateTokens, of the text the session gets): set for the Context tab.
+  // ≈tokens it adds to every message (estimateTokens, of the text the session gets).
   tokens?: number
 }
 
@@ -1350,7 +1351,6 @@ export type ClientMessage =
   // requestId: answered with context.reply.
   | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
-  | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
   // A git folder's Where agents edit for this chat and its subagents; mode absent goes back to the inherited one.
   | { type: 'context.gitMode'; chatId: string; path: string; mode?: GitMode }
@@ -1359,9 +1359,8 @@ export type ClientMessage =
   // overwriting originals that changed since the copy was made.
   | { type: 'context.copyChanges'; chatId: string; path: string }
   | { type: 'context.copyBack'; chatId: string; path: string; files: string[]; overwrite?: boolean }
-  // requestId: answered with context.reply once written. base: the text the edit began from; refused if the file differs.
-  | { type: 'context.write'; chatId: string; text: string; requestId?: string; base?: string }
-  | { type: 'context.setDefault'; section: ContextSection; enabled: boolean }
+  // The global AGENTS.md (Settings → Agents → About you). requestId: answered with context.reply once written. base: the
+  // text the edit began from; refused if the file differs.
   | { type: 'instructions.write'; text: string; requestId?: string; base?: string }
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
@@ -1472,7 +1471,6 @@ export type CoreMessage =
       engines: EngineInfo[]
       chats: ChatState[]
       accounts: EngineAccounts[]
-      contextDefaults: Record<ContextSection, boolean>
       extensions: ExtensionInfo[]
       modelLists: ModelLists
       setups: Setup[]
@@ -1550,7 +1548,6 @@ export type CoreMessage =
   // The answer to a context change that carried a requestId, to its sender only.
   // current: what the file says now, when a write was refused because it changed.
   | { type: 'context.reply'; requestId: string; error?: string; current?: string }
-  | { type: 'context.defaults'; defaults: Record<ContextSection, boolean> }
   // An extension that's new to the list (a community extension just installed) is added.
   | { type: 'extension.updated'; extension: ExtensionInfo }
   | { type: 'extension.removed'; extensionId: string }

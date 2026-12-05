@@ -78,12 +78,11 @@ function show(items: ContextItem[], send: (m: ClientMessage) => void = () => {})
 
 const rows = () => [...container.querySelectorAll('[data-instruction-file]')]
 
-test('lists AGENTS.md then CLAUDE.md under their folder, each read-only with its own switch', () => {
+test('lists AGENTS.md then CLAUDE.md under their folder, each read-only and always on', () => {
   show([folder([file('AGENTS.md'), file('CLAUDE.md')])])
   expect(rows().map((r) => r.getAttribute('data-instruction-file'))).toEqual(['AGENTS.md', 'CLAUDE.md'])
   for (const row of rows()) expect(row.textContent).toContain('Read-only')
-  expect(container.querySelector('[aria-label="Use /p/api/AGENTS.md"]')).not.toBeNull()
-  expect(container.querySelector('[aria-label="Use /p/api/CLAUDE.md"]')).not.toBeNull()
+  expect(container.querySelector('[role="switch"]')).toBeNull()
   expect(container.querySelector('textarea[aria-label*="/p/api"]')).toBeNull()
 })
 
@@ -98,15 +97,6 @@ test('a folder with none says so, naming all three', () => {
   expect(container.textContent).toContain(NO_FOLDER_INSTRUCTIONS)
 })
 
-test('switching a file off sends its own path, and an off file looks off', () => {
-  const sent: ClientMessage[] = []
-  show([folder([file('AGENTS.md'), file('CLAUDE.md', { enabled: false })])], (m) => void (m.type !== 'toolCost.get' && sent.push(m)))
-  const claude = container.querySelector<HTMLButtonElement>('[aria-label="Use /p/api/CLAUDE.md"]')!
-  expect(claude.getAttribute('aria-checked')).toBe('false')
-  act(() => claude.click())
-  expect(sent).toEqual([{ type: 'context.set', chatId: 'c1', path: '/p/api/CLAUDE.md', enabled: true }])
-})
-
 test("a file's name unfolds its text under the row, and an empty one says Empty", () => {
   show([folder([file('AGENTS.md', { text: '' }), file('CLAUDE.md')])])
   expect(rows()[0]!.textContent).toContain('Empty')
@@ -117,15 +107,10 @@ test("a file's name unfolds its text under the row, and an empty one says Empty"
   expect(rows()[1]!.querySelector('pre')!.textContent).toBe('CLAUDE.md rules')
 })
 
-test('a copy of an earlier file says which, with no switch of its own', () => {
+test('a copy of an earlier file says which', () => {
   show([folder([file('AGENTS.md'), file('CLAUDE.md', { text: '', sameAs: 'AGENTS.md' })])])
   expect(rows()[1]!.textContent).toContain('CLAUDE.md: same as AGENTS.md')
   expect(container.querySelector('[aria-label="Use /p/api/CLAUDE.md"]')).toBeNull()
-})
-
-test("a folder switched off turns its files' switches off too", () => {
-  show([folder([file('AGENTS.md')], { enabled: false })])
-  expect(container.querySelector<HTMLButtonElement>('[aria-label="Use /p/api/AGENTS.md"]')!.disabled).toBe(true)
 })
 
 test('each item and instruction file shows its ≈tokens, and the tab its total once the core counts it', () => {

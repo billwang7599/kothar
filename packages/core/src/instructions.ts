@@ -191,8 +191,8 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
 
 const CONTEXT_LABELS: Record<ContextItem['section'], string> = { agents: 'Instructions file', folders: 'Folder', files: 'File' }
 
-// Extensions' blocks among the items: 'after-agents' ones right after the last instructions file (the chat's own
-// AGENTS.md, the nearest one in its chain), before the files, or with no instructions file on, before every item;
+// Extensions' blocks among the items: 'after-agents' ones right after the last instructions file (the global AGENTS.md
+// and those linked from other apps), before the space's folders and files, or with none, before every item;
 // 'before-agents' ones before every item.
 const contextSectionsOf = (items: ContextItem[], blocks: ContextBlock[]): InstructionSection[] => {
   const on = items.filter((item) => item.enabled)

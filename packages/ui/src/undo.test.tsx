@@ -157,7 +157,6 @@ test('Esc over a typed new ACP agent asks with Cancel focused, and Esc again kee
       close={close}
       engines={[]}
       accounts={[]}
-      contextDefaults={{ agents: true, folders: true, files: true }}
       extensions={[]}
       modelLists={{ chat: [], workers: [] }}
       workFolder={{ defaultPath: '/w', canSandbox: true } as WorkFolder}

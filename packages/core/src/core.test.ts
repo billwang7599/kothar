@@ -260,7 +260,7 @@ describe('chats', () => {
     for (const [section, path] of [['folders', dir], ['files', file]] as const) {
       expect(() => t.handle({ type: 'context.add', chatId: 'main', section, path })).toThrow(MAIN.name)
     }
-    expect(() => t.handle({ type: 'context.write', chatId: 'main', text: 'MINE' })).toThrow(MAIN.name)
+    expect(() => t.handle({ type: 'context.write', chatId: 'main', text: 'MINE' } as never)).toThrow()
     expect(existsSync(join(garage, 'chats', 'main', 'AGENTS.md'))).toBe(false)
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })
     await until(() => statusOf(t.core, 'main') === 'idle')
@@ -2020,7 +2020,8 @@ describe('chat', () => {
     expect(instructions.startsWith('GLOBAL RULES')).toBe(true)
     expect(instructions).toContain('REPO RULES')
     expect(instructions.indexOf('GLOBAL RULES')).toBeLessThan(instructions.indexOf('REPO RULES'))
-    expect(instructions.indexOf('REPO RULES')).toBeLessThan(instructions.indexOf('PERSONAL RULES'))
+    // A chat's own AGENTS.md, from before spaces lost their own instructions, isn't read.
+    expect(instructions).not.toContain('PERSONAL RULES')
   })
 
   it('replays tool inputs and outputs in full and marks errors', async () => {
@@ -3236,7 +3237,7 @@ describe('history', () => {
     files.append('notes/a.txt', 'one\n')
     files.append('notes/a.txt', 'two\n')
     expect(files.read('notes/a.txt')).toBe('one\ntwo\n')
-    for (const name of ['log.jsonl', 'LOG.JSONL', 'chat.json', 'AGENTS.md', 'attachments/x', '../other', '.']) {
+    for (const name of ['log.jsonl', 'LOG.JSONL', 'chat.json', 'attachments/x', '../other', '.']) {
       expect(() => files.write(name, 'x')).toThrow(/outside Reader's files in this chat/)
     }
     expect(() => host!.chatStorage('nope')).toThrow()
@@ -3921,13 +3922,12 @@ describe('context', () => {
   const add = (t: ReturnType<typeof open>, chatId: string, section: 'folders' | 'files', path: string) =>
     t.handle({ type: 'context.add', chatId, section, path })
 
-  it("lists the global AGENTS.md, then a chat's folders, AGENTS.md and files from the top down to itself", () => {
+  it("lists the global AGENTS.md, then a chat's folders and files from the top down to itself", () => {
     const t = setup(textScript)
     const repo = folderWith('REPO RULES')
     const notes = fileWith('NOTES')
     const chat = createChat(t, { name: 'App', folders: [repo], files: [notes] })
     const global = { section: 'agents', path: join(t.garage, 'AGENTS.md'), from: GLOBAL_CONTEXT, enabled: true, text: '' }
-    const own = join(t.garage, 'chats', chat.id, 'AGENTS.md')
 
     expect(itemsOf(t, 'main')).toEqual([global])
     expect(itemsOf(t, chat.id)).toEqual([
@@ -3941,7 +3941,6 @@ describe('context', () => {
         mode: 'edit',
         instructions: [{ name: 'AGENTS.md', path: join(repo, 'AGENTS.md'), text: 'REPO RULES', enabled: true }],
       },
-      { section: 'agents', path: own, from: chat.id, enabled: true, text: '' },
       { section: 'files', path: notes, from: chat.id, enabled: true, text: 'NOTES' },
     ])
   })
@@ -3984,25 +3983,19 @@ describe('context', () => {
       expect(await instructionsOf(t, chat.id)).toBe('SHARED RULES\n\nCOPIED RULES')
     })
 
-    it('leaves out a file switched off, for the chat and the subagents below it, and reads edits fresh', async () => {
+    it('reads edits fresh, for the chat and the subagents below it', async () => {
       const first = setup(textScript)
       const repo = folderOf({ 'AGENTS.md': 'AGENTS RULES', 'CLAUDE.md': 'CLAUDE RULES' })
       const app = createChat(first, { name: 'App', folders: [repo] })
-      first.handle({ type: 'context.set', chatId: app.id, path: join(repo, 'AGENTS.md'), enabled: false })
-      expect(filesOf(first, app.id, repo)?.map((f) => f.enabled)).toEqual([false, true])
-      expect(await instructionsOf(first, app.id)).toBe('CLAUDE RULES')
+      expect(await instructionsOf(first, app.id)).toBe('AGENTS RULES\n\nCLAUDE RULES')
       writeFileSync(join(repo, 'CLAUDE.md'), 'NEW CLAUDE RULES')
-      expect(await instructionsOf(first, app.id)).toBe('NEW CLAUDE RULES')
-
+      expect(await instructionsOf(first, app.id)).toBe('AGENTS RULES\n\nNEW CLAUDE RULES')
       const { t, workerId } = reopenWithWorker(first, app.id)
-      expect(filesOf(t, workerId, repo)?.map((f) => f.enabled)).toEqual([false, true])
-      t.handle({ type: 'context.set', chatId: app.id, path: repo, enabled: false })
-      expect(await instructionsOf(t, app.id)).toBe('')
-      expect(() => t.handle({ type: 'context.set', chatId: app.id, path: join(repo, 'GEMINI.md'), enabled: false })).toThrow('no context item')
+      expect(filesOf(t, workerId, repo)?.map((f) => f.enabled)).toEqual([true, true])
     })
   })
 
-  it("injects enabled items global first, after the instructions an extension's own chat gets", async () => {
+  it("injects items global first, after the instructions an extension's own chat gets", async () => {
     const t = setup(textScript)
     const repo = folderWith('REPO RULES')
     const notes = fileWith('NOTES\n')
@@ -4010,19 +4003,15 @@ describe('context', () => {
     t.handle({ type: 'instructions.write', text: 'GLOBAL RULES' })
     const chat = createChat(t, { name: 'App', folders: [repo], files: [notes] })
     const other = createChat(t, { name: 'Other' })
-    t.handle({ type: 'context.write', chatId: chat.id, text: 'APP RULES' })
-    t.handle({ type: 'context.write', chatId: other.id, text: 'OTHER RULES' })
 
     const file = `<file path="${notes}">\nNOTES\n</file>`
-    expect(await instructionsOf(t, chat.id)).toBe(
-      ['GLOBAL RULES', 'REPO RULES', 'APP RULES', file].join('\n\n'),
-    )
+    expect(await instructionsOf(t, chat.id)).toBe(['GLOBAL RULES', 'REPO RULES', file].join('\n\n'))
     expect(await instructionsOf(t, 'main')).toBe(`${MAIN.instructions}\n\nGLOBAL RULES`)
-    expect(await instructionsOf(t, other.id)).toBe('GLOBAL RULES\n\nOTHER RULES')
+    expect(await instructionsOf(t, other.id)).toBe('GLOBAL RULES')
     expect(itemsOf(t, 'main').map((item) => item.text)).toEqual(['GLOBAL RULES'])
   })
 
-  it("runs in its space's work folder, with every enabled folder from the space down as an extra", async () => {
+  it("runs in its space's work folder, with every folder from the space down as an extra", async () => {
     const first = setup(textScript)
     const [a, b] = [folderWith(''), folderWith('')]
     const work = join(first.garage, 'work')
@@ -4034,11 +4023,7 @@ describe('context', () => {
 
     const { t, workerId } = reopenWithWorker(first, app.id)
     expect(await sessionOf(t, workerId)).toMatchObject({ cwd: join(work, app.id), extraDirs: [a, b] })
-    t.handle({ type: 'context.set', chatId: app.id, path: a, enabled: false })
-    expect(await sessionOf(t, app.id)).toMatchObject({ extraDirs: [b] })
-    const again = reopenWithWorker(t, app.id)
-    expect(await sessionOf(again.t, workerId)).toMatchObject({ extraDirs: [b] })
-    expect(await sessionOf(again.t, 'main')).toMatchObject({ cwd: join(work, 'home') })
+    expect(await sessionOf(t, 'main')).toMatchObject({ cwd: join(work, 'home') })
   })
 
   it('gives each folder that is not git a mode, Edit in place by default, kept in chat.json and taken by subagents', async () => {
@@ -4151,9 +4136,6 @@ describe('context', () => {
       expect(options.readFiles).toEqual([image])
     }
     expect(worker).not.toHaveProperty('extraDirs')
-    await until(() => statusOf(t.core, chat.id) === 'idle')
-    t.handle({ type: 'context.set', chatId: chat.id, path: image, enabled: false })
-    expect(await sessionOf(t, chat.id)).not.toHaveProperty('readFiles')
   })
 
   it('adds and removes folders and files, checking each path, and tells the chat and the chats below it', () => {
@@ -4194,80 +4176,38 @@ describe('context', () => {
     expect(existsSync(dir)).toBe(true)
   })
 
-  it('turns an item off for one chat, saves it in chat.json and tells every client', async () => {
-    const t = setup(textScript)
-    const repo = folderWith('REPO RULES')
-    t.handle({ type: 'instructions.write', text: 'GLOBAL RULES' })
-    const chat = createChat(t, { name: 'App', folders: [repo] })
-
-    t.handle({ type: 'context.set', chatId: chat.id, path: repo, enabled: false })
-    // Extensions' tabs follow, since a folder can change which a chat gets.
-    expect(t.messages.at(-1)).toMatchObject({ type: 'chat.extensions', chatId: chat.id })
-    const updated = t.messages.at(-2)
-    if (updated?.type !== 'chat.context') throw new Error('no chat.context')
-    expect(updated.chatId).toBe(chat.id)
-    expect(updated.items.find((i) => i.path === repo)?.enabled).toBe(false)
-    expect(JSON.parse(readFileSync(chatFile(t, chat.id), 'utf8')).context).toEqual({ [repo]: false })
-    expect(await instructionsOf(t, chat.id)).toBe('GLOBAL RULES')
-
-    t.handle({ type: 'context.set', chatId: 'main', path: join(t.garage, 'AGENTS.md'), enabled: false })
-    expect(await instructionsOf(t, 'main')).toBe(MAIN.instructions)
-    expect(await instructionsOf(t, chat.id)).toBe('GLOBAL RULES')
-
-    t.core.close()
-    const reopened = setup(textScript, t.garage)
-    expect(itemsOf(reopened, chat.id).find((i) => i.path === repo)?.enabled).toBe(false)
-    expect(chatOf(reopened.core, chat.id)).not.toHaveProperty('context')
-    expect(() => reopened.handle({ type: 'context.set', chatId: 'main', path: repo, enabled: false })).toThrow(
-      /no context item/,
-    )
-  })
-
-  it('starts inherited items from the defaults in settings.json and own items on, keeping other settings', () => {
+  it("leaves every item on: a chat's old switches and Settings' old defaults are dropped, and chat.json loses them", async () => {
     const garage = tempDir()
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ theme: 'dark', context: { repo: false } }))
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ theme: 'dark', context: { agents: false, folders: false } }))
+    const first = setup(textScript, garage)
+    const repo = folderWith('REPO RULES')
+    first.handle({ type: 'instructions.write', text: 'GLOBAL RULES' })
+    const chat = createChat(first, { name: 'App', folders: [repo] })
+    first.core.close()
+    // A chat.json from before, with an item switched off.
+    const saved = JSON.parse(readFileSync(chatFile(first, chat.id), 'utf8'))
+    writeFileSync(chatFile(first, chat.id), JSON.stringify({ ...saved, context: { [repo]: false, [join(garage, 'AGENTS.md')]: false } }))
+
     const t = setup(textScript, garage)
-    expect(t.core.contextDefaults()).toEqual({ agents: true, folders: true, files: true })
-    const chat = createChat(t, { name: 'App', folders: [folderWith('')] })
-
-    t.handle({ type: 'context.setDefault', section: 'agents', enabled: false })
-    t.handle({ type: 'context.setDefault', section: 'folders', enabled: false })
-    const defaults = { agents: false, folders: false, files: true }
-    expect(t.messages.at(-1)).toEqual({ type: 'context.defaults', defaults })
-    expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))).toEqual({
-      theme: 'dark',
-      engines: { fake: true },
-      gitMode: 'worktree',
-      workFolder: join(garage, 'work'),
-      context: { repo: false, agents: false, folders: false },
-    })
-    const switches = (chatId: string) => itemsOf(t, chatId).map((i) => [i.from, i.section, i.enabled])
-    expect(switches(chat.id)).toEqual([
-      [GLOBAL_CONTEXT, 'agents', false],
+    expect(itemsOf(t, chat.id).map((i) => [i.from, i.section, i.enabled])).toEqual([
+      [GLOBAL_CONTEXT, 'agents', true],
       [chat.id, 'folders', true],
-      [chat.id, 'agents', true],
     ])
-    expect(switches('main').map(([, , enabled]) => enabled)).toEqual([false])
-    t.handle({ type: 'context.set', chatId: chat.id, path: join(garage, 'AGENTS.md'), enabled: true })
-    expect(switches(chat.id)[0]).toEqual([GLOBAL_CONTEXT, 'agents', true])
-    expect(() => t.handle({ type: 'context.setDefault', section: 'nope', enabled: false } as never)).toThrow(
-      /Unknown context section/,
-    )
-
-    t.core.close()
-    expect(setup(textScript, garage).core.contextDefaults()).toEqual(defaults)
+    expect(await instructionsOf(t, chat.id)).toBe('GLOBAL RULES\n\nREPO RULES')
+    expect(JSON.parse(readFileSync(chatFile(t, chat.id), 'utf8'))).not.toHaveProperty('context')
+    t.handle({ type: 'workFolder.set', path: join(garage, 'work') })
+    expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))).not.toHaveProperty('context')
+    expect(() => t.handle({ type: 'context.set', chatId: chat.id, path: repo, enabled: false } as never)).toThrow()
   })
 
-  it("writes a chat's own AGENTS.md, creating its folder, and tells every client", () => {
+  it("never reads a chat's own AGENTS.md, and never writes one", async () => {
     const t = setup(textScript)
     const chat = createChat(t, { name: 'App' })
-    const file = join(t.garage, 'chats', chat.id, 'AGENTS.md')
-    rmSync(join(t.garage, 'chats', chat.id), { recursive: true })
-
-    t.handle({ type: 'context.write', chatId: chat.id, text: 'APP RULES\n' })
-    expect(readFileSync(file, 'utf8')).toBe('APP RULES\n')
-    expect(t.messages.at(-1)).toEqual({ type: 'context.file', path: file, text: 'APP RULES\n' })
-    expect(itemsOf(t, chat.id).find((i) => i.path === file)?.text).toBe('APP RULES\n')
+    writeFileSync(join(t.garage, 'chats', chat.id, 'AGENTS.md'), 'OLD SPACE RULES')
+    expect(itemsOf(t, chat.id).map((i) => i.path)).toEqual([join(t.garage, 'AGENTS.md')])
+    expect(await instructionsOf(t, chat.id)).not.toContain('OLD SPACE RULES')
+    expect(() => t.handle({ type: 'context.write', chatId: chat.id, text: 'x' } as never)).toThrow()
+    expect(readFileSync(join(t.garage, 'chats', chat.id, 'AGENTS.md'), 'utf8')).toBe('OLD SPACE RULES')
   })
 
   it('writes the global AGENTS.md, given to every chat with or without an extension chat', async () => {
@@ -4286,17 +4226,16 @@ describe('context', () => {
     const t = setup(textScript)
     const repo = folderWith('REPO RULES')
     const chat = createChat(t, { name: 'App', folders: [repo] })
-    t.handle({ type: 'context.write', chatId: chat.id, text: 'APP RULES' })
+    t.handle({ type: 'instructions.write', text: 'GLOBAL RULES' })
     expect(readFileSync(join(repo, 'AGENTS.md'), 'utf8')).toBe('REPO RULES')
 
     t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
-    expect(() => t.handle({ type: 'context.write', chatId: chat.id, text: 'x' })).toThrow(/archived/)
-    expect(() => t.handle({ type: 'context.set', chatId: chat.id, path: repo, enabled: false })).toThrow(/archived/)
+    expect(() => t.handle({ type: 'context.folderMode', chatId: chat.id, path: repo, mode: 'readOnly' })).toThrow(/archived/)
     expect(() => add(t, chat.id, 'files', fileWith('x'))).toThrow(/archived/)
     expect(() => t.handle({ type: 'context.remove', chatId: chat.id, section: 'folders', path: repo })).toThrow(
       /archived/,
     )
-    expect(itemsOf(t, chat.id)).toHaveLength(3)
+    expect(itemsOf(t, chat.id)).toHaveLength(2)
   })
 })
 

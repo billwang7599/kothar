@@ -1,6 +1,7 @@
-// A chat's context items: the global AGENTS.md, then each chat's folders (with their AGENTS.md, CLAUDE.md and
-// GEMINI.md), AGENTS.md and files from its space down, each switched on or off per chat (defaults in Settings).
-// The core passes in the chats' tree and how to save them.
+// A chat's context items: the global AGENTS.md (and instruction files linked from other apps), then each chat's
+// folders (with their AGENTS.md, CLAUDE.md and GEMINI.md) and files from its space down. Every item is always on: a
+// space keeps no instructions of its own (its memory keeps what the user said there), and nothing is switched off per
+// chat (docs/decisions.md). The core passes in the chats' tree and how to save them.
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
@@ -16,7 +17,6 @@ import {
   type ChatInfo,
   type ContextItem,
   type ContextRestore,
-  type ContextSection,
   type CoreMessage,
   type FolderInstruction,
 } from './shared.ts'
@@ -29,11 +29,9 @@ export type ContextDeps = {
   settings: Settings
   saveSettings: () => void
   broadcast: (message: CoreMessage) => void
-  parentOf: (chat: Chat) => Chat | undefined
   chainOf: (chat: Chat) => Chat[]
   familyOf: (chat: Chat) => Chat[]
   checkActive: (chat: Chat) => void
-  saveChat: (chat: Chat) => void
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
   /** The chat's panels and commands, sent again with its context: a setup or item can change them. */
   extensionsOf: (chat: Chat) => CoreMessage
@@ -41,7 +39,7 @@ export type ContextDeps = {
   copies: Pick<ReturnType<typeof openFolderCopies<Chat>>, 'savedCopy' | 'changesOf' | 'copyBack'>
 }
 
-/** An AGENTS.md save refused because the file changed since the edit began; current is what it says now. */
+/** A global AGENTS.md save refused because the file changed since the edit began; current is what it says now. */
 export class AgentsChanged extends Error {
   readonly current: string
   constructor(current: string) {
@@ -51,30 +49,17 @@ export class AgentsChanged extends Error {
 }
 
 export function openContext(deps: ContextDeps) {
-  const { garage, home, settings, saveSettings, broadcast, parentOf, chainOf, familyOf, checkActive, saveChat, updateChat, extensionsOf, copies } =
-    deps
+  const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
-  const contextDefaults = (): Record<ContextSection, boolean> => ({
-    agents: settings.context?.agents ?? true,
-    folders: settings.context?.folders ?? true,
-    files: settings.context?.files ?? true,
-  })
-
-  const switchOf = (chat: Chat, item: Pick<ContextItem, 'section' | 'path' | 'from'>): boolean => {
-    const pinned = chat.context[item.path]
-    if (pinned !== undefined) return pinned
-    if (item.from === chat.info.id) return true
-    const parent = parentOf(chat)
-    return chat.info.worker && parent ? switchOf(parent, item) : contextDefaults()[item.section]
-  }
+  // Every item is on: there are no per-chat switches any more.
+  const enabled = true
 
   const contextItems = (chat: Chat): ContextItem[] => {
-    const owned = chainOf(chat).flatMap(({ info, dir }) =>
+    const owned = chainOf(chat).flatMap(({ info }) =>
       info.extension
         ? []
         : [
             ...info.folders.map((path) => ({ section: 'folders' as const, path, from: info.id })),
-            { section: 'agents' as const, path: join(dir, 'AGENTS.md'), from: info.id },
             ...info.files.map((path) => ({ section: 'files' as const, path, from: info.id })),
           ],
     )
@@ -84,7 +69,6 @@ export function openContext(deps: ContextDeps) {
     return [...global, ...owned].flatMap((item): ContextItem[] => {
       if (seen.has(item.path)) return []
       seen.add(item.path)
-      const enabled = switchOf(chat, item)
       // Another app's instruction file, read live and read-only; gone from disk, agents don't get it.
       if ('linked' in item) {
         const linked = { section: 'agents' as const, path: item.path, from: GLOBAL_CONTEXT, linked: true as const, enabled }
@@ -94,31 +78,26 @@ export function openContext(deps: ContextDeps) {
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
       const text = binary ? '' : bytes.toString('utf8')
-      const folder = item.section === 'folders' ? { ...folderOf(chat, item.path), instructions: instructionsOf(chat, item) } : {}
+      const folder = item.section === 'folders' ? { ...folderOf(chat, item.path), instructions: instructionsOf(item) } : {}
       return [{ ...item, enabled, text, ...(binary && { binary }), ...folder }]
     })
   }
 
-  // A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root), each switched by its own path and on
-  // by default as its folder is. A link to, or a copy of, an earlier one is listed with sameAs and not read twice.
-  const instructionsOf = (chat: Chat, folder: Pick<ContextItem, 'path' | 'from'>): FolderInstruction[] => {
+  // A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root): the project's own, read silently into
+  // every session. A link to, or a copy of, an earlier one is listed with sameAs and not read twice.
+  const instructionsOf = (folder: Pick<ContextItem, 'path'>): FolderInstruction[] => {
     const read: { name: string; real: string; bytes: Buffer }[] = []
     return FOLDER_INSTRUCTION_FILES.flatMap((name): FolderInstruction[] => {
       const path = join(folder.path, name)
       const real = realOf(path)
       if (!real) return []
       const bytes = readBytes(path)
-      const enabled = switchOf(chat, { section: 'folders', path, from: folder.from })
       const same = read.find((r) => r.real === real || r.bytes.equals(bytes))
       if (same) return [{ name, path, text: '', enabled, sameAs: same.name }]
       read.push({ name, real, bytes })
       return [{ name, path, text: bytes.toString('utf8'), enabled }]
     })
   }
-
-  // Every path a chat can switch: its items, and each folder's instruction files.
-  const switchable = (chat: Chat) =>
-    contextItems(chat).flatMap((item) => [item.path, ...(item.instructions ?? []).map((file) => file.path)])
 
   // A folder's place: a git repo checked out (worktree), or its mode and why Kothar refuses it, if it does. A git repo
   // edited in place is a folder with mode 'edit'. A repo with no commits yet has nothing to check out, so it's a plain
@@ -179,21 +158,11 @@ export function openContext(deps: ContextDeps) {
       broadcast(extensionsOf(c))
     })
 
-  const setContext = (chat: Chat, path: unknown, enabled: boolean) => {
-    checkActive(chat)
-    if (!switchable(chat).includes(String(path))) {
-      throw new Error(`This chat has no context item "${path}"`)
-    }
-    chat.context = { ...chat.context, [String(path)]: enabled }
-    saveChat(chat)
-    broadcastContext(chat)
-  }
-
   const checkOwnsContext = (chat: Chat) => {
-    if (chat.info.extension) throw new Error(`${chat.info.name} keeps no folders, files or AGENTS.md of its own`)
+    if (chat.info.extension) throw new Error(`${chat.info.name} keeps no folders or files of its own`)
   }
 
-  // restore: a removed item coming back at its place in the list, with the switch and mode it had.
+  // restore: a removed item coming back at its place in the list, with the mode it had.
   const addContext = (chat: Chat, section: 'folders' | 'files', rawPath: unknown, restore?: ContextRestore) => {
     checkActive(chat)
     checkOwnsContext(chat)
@@ -211,17 +180,12 @@ export function openContext(deps: ContextDeps) {
       [section]: list,
       ...(ownMode && { folderModes: { ...chat.info.folderModes, [path]: mode } }),
     })
-    if (typeof restore?.enabled === 'boolean' && restore.enabled !== switchOf(chat, { section, path, from: chat.info.id })) {
-      chat.context = { ...chat.context, [path]: restore.enabled }
-      saveChat(chat)
-    }
     broadcastContext(chat)
   }
 
   const removeContext = (chat: Chat, section: 'folders' | 'files', path: unknown) => {
     checkActive(chat)
     if (!chat.info[section].includes(String(path))) throw new Error(`${path} is not one of this chat's ${section}`)
-    delete chat.context[String(path)]
     const { [String(path)]: _, ...folderModes } = chat.info.folderModes ?? {}
     const { [String(path)]: __, ...gitModes } = chat.info.gitModes ?? {}
     updateChat(chat, {
@@ -243,22 +207,12 @@ export function openContext(deps: ContextDeps) {
     broadcast({ type: 'context.file', path, text })
   }
 
-  const writeContext = (chat: Chat, text: string, base?: string) => {
-    checkActive(chat)
-    checkOwnsContext(chat)
-    writeAgentsFile(join(chat.dir, 'AGENTS.md'), text, base)
-  }
-
-  // One line at the end of an AGENTS.md (an extension's host.addInstruction, at the user's click): the chat's own, or
-  // the global one without a chat.
-  const addInstruction = (chat: Chat | undefined, rawText: unknown) => {
+  // One line at the end of the global AGENTS.md (an extension's host.addInstruction, at the user's click). A space keeps
+  // no instructions of its own, so there's no other file to add it to.
+  const addInstruction = (rawText: unknown) => {
     const text = String(rawText ?? '').replace(/\s+/g, ' ').trim()
     if (!text) throw new Error('There is nothing to add')
-    if (chat) {
-      checkActive(chat)
-      checkOwnsContext(chat)
-    }
-    const path = chat ? join(chat.dir, 'AGENTS.md') : globalAgentsFile
+    const path = globalAgentsFile
     const current = readBytes(path).toString('utf8')
     const line = text.startsWith('- ') ? text : `- ${text}`
     writeAgentsFile(path, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
@@ -280,26 +234,16 @@ export function openContext(deps: ContextDeps) {
     saveSettings()
   }
 
-  const setContextDefault = (section: ContextSection, enabled: boolean) => {
-    settings.context = { ...settings.context, [section]: enabled }
-    saveSettings()
-    broadcast({ type: 'context.defaults', defaults: contextDefaults() })
-  }
-
   return {
-    contextDefaults,
     contextItems,
     addContext,
     removeContext,
-    setContext,
     setFolderMode,
     setChatGitMode,
     copyChanges,
     copyBack,
     broadcastContext,
-    writeContext,
     addInstruction,
-    setContextDefault,
     linkInstructions,
     unlinkInstructions,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),

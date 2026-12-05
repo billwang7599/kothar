@@ -519,19 +519,19 @@ export type ExtensionHost = {
   // Opens a file in the user's editor (the one picked in Settings), at line where the editor can. Only inside chatId's
   // folders, work folder and checkouts. Rejects with a short message for the user otherwise, or when it's not there.
   openInEditor(chatId: string, path: string, line?: number): Promise<void>
-  // Adds a file to the chat's context (Context → Files), as the user adding it there does: it's pasted into the
+  // Adds a file to the chat's space (its folders and files), as the user adding it there does: it's pasted into the
   // instructions of the chat's next sessions and its workers'. A worker's goes to its space. Throws with a short message
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
   // such as Home).
   addContextFile(chatId: string, path: string): void
-  // Adds a line to the end of an AGENTS.md the user edits in the Context panel: with chatId, the chat's own (a worker's
-  // goes to its space's), without one, the global AGENTS.md. Kothar writes "- text" on a line of its own. These files
-  // are the user's: only in answer to the user's own click in one of this extension's panels, such as "Move to
-  // instructions"; never on the extension's own. Throws with a short message for the user when the chat keeps no
-  // AGENTS.md of its own (an extension's own chat, such as Home).
+  // Adds a line to the end of the user's global instructions (the global AGENTS.md, Settings → Agents → About you),
+  // which every chat gets. Kothar writes "- text" on a line of its own. The file is the user's: only in answer to the
+  // user's own click in one of this extension's panels, such as "Move to About you"; never on the extension's own.
+  // chatId is no longer used: a space keeps no instructions of its own (its memory keeps what the user said there), so
+  // the line always goes to the global ones.
   addInstruction(text: string, chatId?: string): void
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
-  // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
+  // core's own files there (chat.json, log.jsonl, parent-view.md, attachments/) are out of reach. Once the
   // chat is gone, writes and appends are dropped.
   chatStorage(chatId: string): ExtensionStorage
   // Roughly how many tokens text adds to a message, by the one estimate every count in Kothar uses (characters / 4), so

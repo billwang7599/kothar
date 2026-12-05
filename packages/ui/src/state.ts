@@ -23,7 +23,6 @@ import type {
   NoteViewInfo,
   ComposerToggleInfo,
   ContextItem,
-  ContextSection,
   CoreMessage,
   EngineAccounts,
   EngineInfo,
@@ -153,7 +152,6 @@ export type State = {
   accounts: EngineAccounts[]
   chats: ChatView[]
   selectedId: string
-  contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
   // Which model writes memory summaries (Settings → Engines → Models → Summaries); empty for the cheapest.
@@ -239,7 +237,6 @@ export const initialState: State = {
   accounts: [],
   chats: [],
   selectedId: '',
-  contextDefaults: { agents: true, folders: true, files: true },
   extensions: [],
   modelLists: NO_LISTS,
   memory: {},
@@ -721,7 +718,6 @@ function reduceAll(state: State, action: Action): State {
         engines: action.engines,
         accounts: action.accounts,
         chats: action.chats.map(toView),
-        contextDefaults: action.contextDefaults,
         extensions: action.extensions,
         modelLists: action.modelLists,
         memory: action.memory ?? {},
@@ -885,8 +881,6 @@ function reduceAll(state: State, action: Action): State {
       const { context } = state
       return { ...state, contexts, ...(context && { context: { ...context, items: withText(context.items) } }) }
     }
-    case 'context.defaults':
-      return { ...state, contextDefaults: action.defaults }
     case 'extension.updated': {
       const known = state.extensions.some((m) => m.id === action.extension.id)
       const extensions = known ? state.extensions.map((m) => (m.id === action.extension.id ? action.extension : m)) : [...state.extensions, action.extension]

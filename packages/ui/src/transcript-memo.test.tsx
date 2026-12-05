@@ -83,7 +83,6 @@ function render(chat: Partial<ChatView>, chats?: (view: ChatView) => ChatView[])
               contextOpen={false}
               contextOverlay={false}
               toggleContext={noop}
-              contextDefaults={contextDefaults}
               columnPx={720}
               notify={noop}
               workFolder={workFolder}
@@ -98,7 +97,6 @@ function render(chat: Partial<ChatView>, chats?: (view: ChatView) => ChatView[])
 const noop = () => {}
 const send = () => {}
 const openSettings = () => {}
-const contextDefaults = { agents: true, folders: true, files: true }
 const workFolder = { defaultPath: '/work', canSandbox: true }
 
 test('a streamed chunk redraws no transcript row', () => {
