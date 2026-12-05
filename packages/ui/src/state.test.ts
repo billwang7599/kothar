@@ -44,7 +44,6 @@ const chat = (id: string, entries: ChatEntry[] = [], change: Partial<ChatState> 
   queue: [],
   ...change,
 })
-const contextDefaults = { agents: true, folders: true, files: true }
 const extensionInfo = (id: string, enabled = false): ExtensionInfo => ({
   id,
   name: id,
@@ -68,7 +67,6 @@ const snapshot = (chats: ChatState[]): Action =>
     engines,
     accounts: [],
     chats,
-    contextDefaults,
     extensions,
     modelLists,
     setups: [],
@@ -642,14 +640,11 @@ describe('reduce', () => {
       { type: 'chat.context', chatId: 'a', items },
       { type: 'chat.context', chatId: 'b', items: [] },
     )
-    expect(loaded.contextDefaults).toEqual(contextDefaults)
     expect(loaded.context).toEqual({ chatId: 'a', items })
 
     const written = reduce(loaded, { type: 'context.file', path: '/g/AGENTS.md', text: 'rules' })
     expect(written.context?.items.map((i) => i.text)).toEqual(['rules', 'REPO', ''])
 
-    const defaults = { ...contextDefaults, files: false }
-    expect(reduce(written, { type: 'context.defaults', defaults }).contextDefaults).toEqual(defaults)
     expect(reduce(written, { type: 'select', chatId: 'b' }).context).toEqual({ chatId: 'b', items: [] })
   })
 

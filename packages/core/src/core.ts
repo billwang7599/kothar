@@ -94,8 +94,9 @@ export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_
 export const STOP_GRACE_MS = 60_000
 // How long gh may take to say which pull request a worker's branch is up for.
 const GH_TIMEOUT_MS = 15_000
-// A chat's own files, which extensions' chat storage can't touch.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', 'AGENTS.md', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+// A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
+// instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -485,7 +486,7 @@ function assembleCore(options: {
     // The Marketplace's catalog only while its switch is on; off, Skills and Tools list what's built in and installed.
     marketListed: (kind) => (settings.marketplace === false ? [] : marketplace.listedFor(kind)),
   })
-  const saveChat = ({ info, dir, context }: Chat) => saveChatFile(dir, info, context)
+  const saveChat = ({ info, dir }: Chat) => saveChatFile(dir, info)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
   const withRun = (chat: Chat) => {
     const run = models.runOf(choosesOf(chat))
@@ -967,7 +968,7 @@ function assembleCore(options: {
     requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
     askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
-    addInstruction: (chat, text) => addInstruction(chat, text),
+    addInstruction: (text) => addInstruction(text),
     accounts,
     skipEngine,
     run: () => runFor(),
@@ -1145,19 +1146,15 @@ function assembleCore(options: {
 
   const copies = openFolderCopies<Chat>({ now })
   const {
-    contextDefaults,
     contextItems,
     addContext,
     removeContext,
-    setContext,
     setFolderMode,
     setChatGitMode,
     copyChanges,
     copyBack,
     broadcastContext,
-    writeContext,
     addInstruction,
-    setContextDefault,
     linkInstructions,
     unlinkInstructions,
     writeInstructions,
@@ -1168,11 +1165,9 @@ function assembleCore(options: {
     settings,
     saveSettings,
     broadcast,
-    parentOf,
     chainOf,
     familyOf,
     checkActive,
-    saveChat,
     updateChat,
     extensionsOf,
     copies,
@@ -1585,15 +1580,12 @@ function assembleCore(options: {
     contextItems,
     addContext,
     removeContext,
-    setContext,
     setFolderMode,
     setChatGitMode,
     copyChanges,
     copyBack,
     reviewWorker,
-    writeContext,
     writeInstructions,
-    setContextDefault,
     setEngineEnabled,
     detectEngines,
     acpAgents,
@@ -1673,7 +1665,6 @@ function assembleCore(options: {
       startExtensions()
     },
     setEngineEnabled,
-    contextDefaults,
     extensions: (): ExtensionInfo[] => [
       ...extensions.map(extensionInfo),
       ...brokenExtensions.map(({ id, loadError }) => ({

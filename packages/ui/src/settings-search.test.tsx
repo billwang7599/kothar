@@ -51,7 +51,6 @@ const browser: ExtensionInfo = {
 const props = {
   engines: [engine],
   accounts: [{ engine: 'claude-code', accounts: [], active: 'default', apiKeys: true }],
-  contextDefaults: { agents: true, folders: true, files: true },
   extensions: [browser],
   modelLists: { chat: [{ engine: 'claude-code', model: 'opus' }], workers: [] },
   workers,

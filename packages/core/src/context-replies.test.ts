@@ -13,11 +13,10 @@ function open(fail?: string) {
     addContext: vi.fn(() => {
       if (fail) throw new Error(fail)
     }),
-    writeContext: vi.fn((_chat: unknown, _text: string, base?: string) => {
+    writeInstructions: vi.fn((_text: string, base?: string) => {
       if (fail) throw new Error(fail)
       if (base === 'STALE') throw new AgentsChanged('NOW')
     }),
-    writeInstructions: vi.fn(),
     marketplace: {},
     accounts: {},
   }
@@ -30,14 +29,11 @@ function open(fail?: string) {
 describe('context.reply', () => {
   it('answers a write and an add that carry a requestId once done', () => {
     const t = open()
-    t.send({ type: 'context.write', chatId: 'c1', text: 'RULES', requestId: 'w1' })
     t.send({ type: 'instructions.write', text: 'GLOBAL', requestId: 'w2' })
     t.send({ type: 'context.add', chatId: 'c1', section: 'folders', path: '/repo', requestId: 'a1' })
-    expect(t.deps.writeContext).toHaveBeenCalledWith({ info: { id: 'c1' } }, 'RULES', undefined)
     expect(t.deps.writeInstructions).toHaveBeenCalledWith('GLOBAL', undefined)
     expect(t.deps.addContext).toHaveBeenCalledWith({ info: { id: 'c1' } }, 'folders', '/repo', undefined)
     expect(t.replies).toEqual([
-      { type: 'context.reply', requestId: 'w1' },
       { type: 'context.reply', requestId: 'w2' },
       { type: 'context.reply', requestId: 'a1' },
     ])
@@ -46,7 +42,7 @@ describe('context.reply', () => {
   it('answers a refusal with its reason instead of throwing it as a global error', () => {
     const t = open('/nope does not exist')
     expect(() => t.send({ type: 'context.add', chatId: 'c1', section: 'files', path: '/nope', requestId: 'a2' })).not.toThrow()
-    t.send({ type: 'context.write', chatId: 'c1', text: 'X', requestId: 'w3' })
+    t.send({ type: 'instructions.write', text: 'X', requestId: 'w3' })
     expect(t.replies).toEqual([
       { type: 'context.reply', requestId: 'a2', error: '/nope does not exist' },
       { type: 'context.reply', requestId: 'w3', error: '/nope does not exist' },
@@ -56,13 +52,13 @@ describe('context.reply', () => {
   it('without a requestId, behaves as before: no reply, and an error is thrown for the global error', () => {
     const t = open('refused')
     expect(() => t.send({ type: 'context.add', chatId: 'c1', section: 'files', path: '/x' })).toThrow('refused')
-    expect(() => open().send({ type: 'context.write', chatId: 'c1', text: 'X' })).not.toThrow()
+    expect(() => open().send({ type: 'instructions.write', text: 'X' })).not.toThrow()
     expect(t.replies).toEqual([])
   })
 
   it("answers a write over a file that changed since with what it says now", () => {
     const t = open()
-    t.send({ type: 'context.write', chatId: 'c1', text: 'MINE', base: 'STALE', requestId: 'w4' })
+    t.send({ type: 'instructions.write', text: 'MINE', base: 'STALE', requestId: 'w4' })
     expect(t.replies).toEqual([{ type: 'context.reply', requestId: 'w4', error: 'Changed outside Kothar', current: 'NOW' }])
   })
 })

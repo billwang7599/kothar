@@ -209,7 +209,6 @@ export async function startServer(options: {
       engines: core.engines(),
       chats: core.chats(),
       accounts: core.accounts(),
-      contextDefaults: core.contextDefaults(),
       extensions: core.extensions(),
       modelLists: core.modelLists(),
       setups: core.setups(),

@@ -229,7 +229,6 @@ test('Unpin takes a space out of Pinned and back into the spaces list, and pinni
     engines: [],
     accounts: [],
     chats: start,
-    contextDefaults: { agents: true, folders: true, files: true },
     extensions: [],
     modelLists: { chat: [], planning: [], searching: [], workers: [] },
     setups: [],

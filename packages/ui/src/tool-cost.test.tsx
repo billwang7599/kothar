@@ -120,7 +120,6 @@ function renderPage() {
         <ToolsPage
           engines={[]}
           accounts={[]}
-          contextDefaults={{ agents: true, folders: true, files: true }}
           extensions={[]}
           modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
           workFolder={{ defaultPath: '/w', canSandbox: true }}

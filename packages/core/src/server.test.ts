@@ -847,14 +847,18 @@ it("sends a limited turn again whole, a lead's reports included, and keeps a sub
   ])
 })
 
-it("gives a subagent its parent's items plus its own while it works", async () => {
+it("gives a subagent its parent's items while it works, and never a chat's own AGENTS.md", async () => {
   const { core, garage, sessionOf, json, send } = await startHeld()
   const handle = handleOn(core)
   workersOn(core)
   handle({ type: 'chat.create', name: 'Side' })
   const subchat = core.chats().find((c) => c.id !== 'main')!
   writeFileSync(join(garage, 'AGENTS.md'), 'WORKSHOP')
-  writeFileSync(join(garage, 'chats', subchat.id, 'AGENTS.md'), 'PARENT')
+  const notes = join(garage, 'notes.md')
+  writeFileSync(notes, 'PARENT')
+  handle({ type: 'context.add', chatId: subchat.id, section: 'files', path: notes })
+  // Left from before spaces lost their own instructions: never read.
+  writeFileSync(join(garage, 'chats', subchat.id, 'AGENTS.md'), 'OLD SPACE RULES')
   const lead = send(subchat.id, 'hi').options.kotharMcp!.token
   const { chatId } = await json(lead, 'spawn_subagent', { task: 'Go' })
   writeFileSync(join(garage, 'chats', chatId, 'AGENTS.md'), 'OWN')
@@ -864,13 +868,12 @@ it("gives a subagent its parent's items plus its own while it works", async () =
     core.handle({ type: 'context.get', chatId: id }, (m) => replies.push(m))
     return replies[0]?.type === 'chat.context' ? replies[0].items : []
   }
-  expect(itemsOf(chatId).map((i) => i.from)).toEqual([GLOBAL_CONTEXT, subchat.id, chatId])
-  const instructions = sessionOf(chatId).options.instructions.split('\n\n')
-  expect(instructions.slice(-2)).toEqual(['WORKSHOP', 'PARENT'])
-
-  const parentRules = join(garage, 'chats', subchat.id, 'AGENTS.md')
-  handle({ type: 'context.set', chatId: subchat.id, path: parentRules, enabled: false })
-  expect(itemsOf(chatId).find((i) => i.path === parentRules)).toMatchObject({ enabled: false })
+  expect(itemsOf(chatId).map((i) => i.from)).toEqual([GLOBAL_CONTEXT, subchat.id])
+  const instructions = sessionOf(chatId).options.instructions
+  expect(instructions).toContain('WORKSHOP')
+  expect(instructions).toContain('PARENT')
+  expect(instructions).not.toContain('OLD SPACE RULES')
+  expect(instructions).not.toContain('OWN')
   sessionOf(chatId).end('ok')
   expect(core.chats().some((c) => c.id === chatId)).toBe(false)
 })

@@ -173,7 +173,6 @@ describe('Settings › Community extensions', () => {
         close={() => {}}
         engines={[]}
         accounts={[]}
-        contextDefaults={{ agents: true, folders: true, files: true }}
         extensions={[extension]}
         modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
         workFolder={{ defaultPath: '/garage/work', canSandbox: true }}

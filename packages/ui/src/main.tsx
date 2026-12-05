@@ -613,7 +613,6 @@ function App() {
             <SettingsDialog
               engines={state.engines}
               accounts={state.accounts}
-              contextDefaults={state.contextDefaults}
               extensions={state.extensions}
               modelLists={state.modelLists}
               memory={state.memory}
@@ -666,7 +665,6 @@ function App() {
                 panelViews={state.panelViews}
                 detailViews={state.detailViews}
                 terminalErrors={state.terminalErrors}
-                contextDefaults={state.contextDefaults}
                 modelLists={state.modelLists}
                 select={select}
               />

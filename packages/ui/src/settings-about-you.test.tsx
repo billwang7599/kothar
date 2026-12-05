@@ -41,7 +41,6 @@ function show(aboutYou: ContextItem | undefined, sent: ClientMessage[] = [], con
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[]}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}

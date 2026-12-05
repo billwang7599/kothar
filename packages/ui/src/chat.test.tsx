@@ -148,7 +148,6 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               contextItems={options.contextItems}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true, ...options.workFolder }}
@@ -980,43 +979,7 @@ test('the Context tab has no permissions summary: the message box’s shield is 
   localStorage.clear()
 })
 
-test('an instruction card starts closed with a preview, opens on a click anywhere, its switch working either way, and stays so after a remount', async () => {
-  localStorage.clear()
-  const own: ContextItem = { section: 'agents', path: '/garage/chats/c1/AGENTS.md', from: 'c1', enabled: true, text: '# Rules\n- Use pnpm.' }
-  const folder: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: 'F' }
-  const sent: ClientMessage[] = []
-  const show = () => render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [own, folder] })
-  const card = () => container.querySelector<HTMLElement>('[data-instruction-card="own"]')!
-  const toggle = () => card().querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  const box = () => card().querySelector('textarea')
-  show()
-  expect(toggle().getAttribute('aria-expanded')).toBe('false')
-  expect(box()).toBeNull()
-  // Prose, not Markdown marks, in the UI font.
-  const preview = card().querySelector('[data-preview]')!
-  expect(preview.textContent).toBe('Rules Use pnpm.')
-  expect(preview.className).toContain('line-clamp-2')
-  expect(preview.className).not.toContain('font-mono')
-  // The switch toggles without opening it.
-  act(() => card().querySelector<HTMLButtonElement>('[role="switch"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: own.path, enabled: false })
-  expect(toggle().getAttribute('aria-expanded')).toBe('false')
-  // The card's button covers it, so a click anywhere on it opens the editor, which stays mono.
-  expect(toggle().className).toContain('after:inset-0')
-  act(() => toggle().click())
-  await vi.waitFor(() => expect(box()).not.toBeNull())
-  expect(box()!.className).toContain('font-mono')
-  expect(card().querySelector('[data-preview]')).toBeNull()
-
-  act(() => root.render(<></>))
-  show()
-  expect(box()).not.toBeNull()
-  act(() => toggle().click())
-  await vi.waitFor(() => expect(box()).toBeNull())
-  localStorage.clear()
-})
-
-test('another app’s linked instruction file shows read-only under its own path, with a switch and Unlink', () => {
+test('another app’s linked instruction file shows read-only under its own path, with Unlink', () => {
   localStorage.clear()
   const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: '' }
   const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'Be brief.' }
@@ -1033,8 +996,8 @@ test('another app’s linked instruction file shows read-only under its own path
   expect(box.readOnly).toBe(true)
   // The garage's global AGENTS.md has no card: Settings edits it.
   expect(container.querySelector('textarea[aria-label="AGENTS.md of Global"]')).toBeNull()
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use ~/.claude/CLAUDE.md"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: linked.path, enabled: false })
+  // Always on: there's no switch.
+  expect(container.querySelector('[aria-label="Use ~/.claude/CLAUDE.md"]')).toBeNull()
   act(() => [...container.querySelectorAll('aside button')].find((b) => b.textContent === 'Unlink')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
   expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: linked.path })
   localStorage.clear()

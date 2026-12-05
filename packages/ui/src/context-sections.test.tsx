@@ -170,7 +170,7 @@ test('an extension’s own chat (Home) has no folders: its linked files, then it
   expect(container.querySelector('[role="region"][aria-label="Pinned"]')).not.toBeNull()
 })
 
-test('a folder is one row: its name, its instruction files’ chip, ≈tokens and a switch; a click opens the rest', async () => {
+test('a folder is one row: its name, its instruction files’ chip and ≈tokens; a click opens the rest', async () => {
   const sent: { type: string }[] = []
   const folder: ContextItem = {
     section: 'folders',
@@ -199,11 +199,10 @@ test('a folder is one row: its name, its instruction files’ chip, ≈tokens an
   expect(row.querySelector('[data-row-name]')!.textContent).toBe('api')
   expect(row.querySelector('[data-instruction-chip]')!.textContent).toBe('AGENTS.md +1')
   expect(row.querySelector('[data-tokens]')!.textContent).toBe('≈400')
-  // Closed: no box, nothing it holds, and the switch works without opening it.
+  // Closed: no box and nothing it holds; always on, so no switch.
   expect(row.className).not.toContain('border')
   expect(row.querySelector('[aria-label="Remove /p/api"]')).toBeNull()
-  act(() => row.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: '/p/api', enabled: false })
+  expect(row.querySelector('[role="switch"]')).toBeNull()
   const toggle = row.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   expect(toggle.className).toContain('after:inset-0')
   // The name and its chips share one wrapping line, so the chips move under the name rather than draw over it.

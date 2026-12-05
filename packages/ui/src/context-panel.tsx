@@ -26,7 +26,7 @@ import {
   type WorkFolder,
   type Worktree,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, PanelToggle, Select, showToast, Switch, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, PanelToggle, Select, showToast, useSettled } from './controls.tsx'
 import { ask, clearAgentsDraft, keepAgentsDraft, loadAgentsDraft, saveAgents } from './context-saves.ts'
 import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
@@ -308,7 +308,6 @@ type SaveState = { saving: boolean; saved: boolean; error?: string }
 
 /** Saves an AGENTS.md as it's typed, and asks keep mine or use theirs when the file changes under unsaved typing. */
 function useAgentsAutosave({ item, writable, send }: { item: ContextItem; writable: boolean; send: (m: ClientMessage) => void }) {
-  const global = item.from === GLOBAL_CONTEXT
   const path = item.path
   const [start] = useState(() => {
     const kept = writable ? loadAgentsDraft(path) : undefined
@@ -334,11 +333,10 @@ function useAgentsAutosave({ item, writable, send }: { item: ContextItem; writab
     } else setTheirs(item.text)
   }
   const dirty = writable && text !== base && theirs === undefined
-  const target = global ? ({ global: true } as const) : { chatId: item.from }
   const write = (value: string, over: string) => {
     sent.current.add(value)
     setSave({ saving: true, saved: false })
-    saveAgents(send, target, path, { text: value, base: over }, (error, current) => {
+    saveAgents(send, path, { text: value, base: over }, (error, current) => {
       sent.current.delete(value)
       if (current !== undefined) {
         setTheirs(current)
@@ -354,13 +352,13 @@ function useAgentsAutosave({ item, writable, send }: { item: ContextItem; writab
     return () => clearTimeout(timer)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- write is a fresh closure each render
   }, [dirty, text, base])
-  const latest = useRef({ dirty, text, base, target })
+  const latest = useRef({ dirty, text, base })
   // oxlint-disable-next-line react/refs -- the latest values, for a flush on leaving
-  latest.current = { dirty, text, base, target }
+  latest.current = { dirty, text, base }
   useEffect(() => {
     const flush = () => {
-      const { dirty, text, base, target } = latest.current
-      if (dirty && !sent.current.has(text)) saveAgents(send, target, path, { text, base })
+      const { dirty, text, base } = latest.current
+      if (dirty && !sent.current.has(text)) saveAgents(send, path, { text, base })
     }
     window.addEventListener('pagehide', flush)
     return () => {
@@ -465,13 +463,6 @@ function InstructionCard({ item, chatId, title, source, readOnly, send, worker }
         <span className="flex min-w-0 shrink items-center justify-end gap-8 self-center">
           {item.missing && <span className={`${NOT_FOUND} ml-0 truncate`}>Not found</span>}
           {item.tokens !== undefined && item.tokens > 0 && !item.missing && <Tokens tokens={item.tokens} tone="muted" className={`relative ${dim}`} />}
-          <Switch
-            size="small"
-            label={`Use ${title}`}
-            checked={item.enabled}
-            disabled={readOnly}
-            onChange={(enabled) => send({ type: 'context.set', chatId, path: item.path, enabled })}
-          />
         </span>
       </div>
       {!open && (
@@ -806,13 +797,6 @@ function PathRow({
             hint={folder ? `Its instruction files that are on. ${ESTIMATE_HINT}` : ESTIMATE_HINT}
           />
         )}
-        <Switch
-          size="small"
-          label={`Use ${item.path}`}
-          checked={item.enabled}
-          disabled={readOnly}
-          onChange={(enabled) => send({ type: 'context.set', chatId, path: item.path, enabled })}
-        />
       </div>
       {/* What stays on the row, open or not: its path when Settings shows paths, and its warnings. */}
       {paths.context && <span className={`pl-16 font-mono text-xs leading-[1.45] break-all text-faint ${dim}`}>{item.path}</span>}
@@ -851,7 +835,7 @@ function PathRow({
         <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
           {item.section === 'files' && !item.missing && <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>}
           {item.instructions && !item.missing ? (
-            <FolderInstructions item={item} chatId={chatId} readOnly={readOnly} send={send} />
+            <FolderInstructions item={item} />
           ) : item.binary || item.missing ? null : item.text.trim() ? (
             <details className="group min-w-0 flex-1">
               <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
@@ -883,35 +867,24 @@ function PathRow({
 export const NO_FOLDER_INSTRUCTIONS = 'No AGENTS.md, CLAUDE.md or GEMINI.md'
 
 /**
- * A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root), one row each: its text to unfold, and
- * its own switch. They're read-only here: the user edits them in the folder. A link to or copy of an earlier one says
- * so and has no switch, as agents get it only once.
+ * A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root), one row each: its text to unfold. They're
+ * read-only here (the user edits them in the folder) and always read. A link to or copy of an earlier one says so, as
+ * agents get it only once.
  */
-function FolderInstructions({ item, chatId, readOnly, send }: {
-  item: ContextItem
-  chatId: string
-  readOnly: boolean
-  send: (m: ClientMessage) => void
-}) {
+function FolderInstructions({ item }: { item: ContextItem }) {
   const files = item.instructions ?? []
   if (!files.length) return <span className="py-2">{NO_FOLDER_INSTRUCTIONS}</span>
   return (
     <ul className="flex min-w-0 flex-1 flex-col gap-2" aria-label={`Instruction files in ${item.path}`}>
       {files.map((file) => (
-        <FolderInstructionRow key={file.name} file={file} folderOn={item.enabled} chatId={chatId} readOnly={readOnly} send={send} />
+        <FolderInstructionRow key={file.name} file={file} />
       ))}
     </ul>
   )
 }
 
 // One instruction file: its name unfolds its text below the row, full width.
-function FolderInstructionRow({ file, folderOn, chatId, readOnly, send }: {
-  file: FolderInstruction
-  folderOn: boolean
-  chatId: string
-  readOnly: boolean
-  send: (m: ClientMessage) => void
-}) {
+function FolderInstructionRow({ file }: { file: FolderInstruction }) {
   const [open, setOpen] = useState(false)
   const text = file.text.trim()
   return (
@@ -939,15 +912,6 @@ function FolderInstructionRow({ file, folderOn, chatId, readOnly, send }: {
           <span className={PILL}>Read-only</span>
         </Hint>
         {!file.sameAs && !!file.tokens && <Tokens tokens={file.tokens} />}
-        {!file.sameAs && (
-          <Switch
-            size="small"
-            label={`Use ${file.path}`}
-            checked={file.enabled}
-            disabled={readOnly || !folderOn}
-            onChange={(enabled) => send({ type: 'context.set', chatId, path: file.path, enabled })}
-          />
-        )}
       </div>
       {open && text && <pre className={`${PREVIEW} mt-2`}>{file.text}</pre>}
     </li>

@@ -122,7 +122,6 @@ function renderSettings(
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[]}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}
@@ -330,7 +329,6 @@ function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent:
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={extensions}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}
@@ -524,7 +522,6 @@ test('Settings → Models lists each role once across engines, each model with i
               close={() => {}}
               engines={[cc, pi]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={extensions}
               modelLists={lists}
               workFolder={workFolder}
@@ -756,7 +753,6 @@ test('a community extension with settings gets a page too, with its version and 
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[community]}
               communityExtensions
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}

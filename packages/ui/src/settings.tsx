@@ -120,7 +120,8 @@ export const MOVED_PAGES = {
   // Setups are dropped for now; an old link lands on Agents.
   setups: { page: 'agents', anchor: 'section-workers' },
   prompts: { page: 'agents', anchor: 'section-prompts' },
-  context: { page: 'agents', anchor: 'section-context' },
+  // Context from above (per-chat switch defaults) is gone with the switches: its old link opens Agents.
+  context: { page: 'agents' },
 } as const satisfies Record<string, { page: (typeof PAGES)[number]['id']; anchor?: string }>
 
 type PageId = (typeof PAGES)[number]['id'] | keyof typeof MOVED_PAGES | `extension:${string}`

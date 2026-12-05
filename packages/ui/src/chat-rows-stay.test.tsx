@@ -37,7 +37,6 @@ const ENGINES = [{ id: 'fake', enabled: true, installed: true, signedIn: true }]
 const noop = () => {}
 // One object, as the app's is, so a render doesn't redraw every motion element.
 const NO_MOTION = { duration: 0 }
-const DEFAULTS = { agents: true, folders: true, files: true }
 const WORK = { defaultPath: '/work', canSandbox: true }
 
 let root: Root
@@ -95,7 +94,6 @@ function Live() {
       contextOpen={false}
       contextOverlay={false}
       toggleContext={noop}
-      contextDefaults={DEFAULTS}
       columnPx={720}
       notify={noop}
       workFolder={WORK}

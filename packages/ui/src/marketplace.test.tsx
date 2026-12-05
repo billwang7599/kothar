@@ -355,7 +355,6 @@ function settingsAt(page: 'appearance' | 'community-extensions', openMarketplace
       close={() => {}}
       engines={[]}
       accounts={[]}
-      contextDefaults={{ agents: true, folders: true, files: true }}
       extensions={[]}
       modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
       workFolder={{ defaultPath: '/garage/work', canSandbox: true }}

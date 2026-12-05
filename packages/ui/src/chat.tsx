@@ -11,7 +11,6 @@ import {
   type ThinkingLevel,
   type ClientMessage,
   type ContextItem,
-  type ContextSection,
   type MessageActionInfo,
   type EngineAccounts,
   type EngineInfo,
@@ -214,7 +213,6 @@ type ChatProps = {
   panelViews?: State['panelViews']
   detailViews?: State['detailViews']
   terminalErrors?: State['terminalErrors']
-  contextDefaults: Record<ContextSection, boolean>
   modelLists?: ModelLists
   columnPx: number
   notify: (message: string) => void
@@ -740,7 +738,7 @@ export function Chat(props: ChatProps) {
 
   useEffect(() => {
     if (connected) send({ type: 'context.get', chatId: chat.id })
-  }, [chat.id, connected, props.contextDefaults, send])
+  }, [chat.id, connected, send])
 
   const archived = chat.archived
   const canChange = connected && chat.status === 'idle' && !archived

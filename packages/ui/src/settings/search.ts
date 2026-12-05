@@ -1,7 +1,7 @@
 // Settings search: every setting with the page it's on and the anchor its row carries, matched against what's typed,
 // and revealSetting, which shows one (opening its page's Advanced if it's in there) and flashes it.
-import { CONTEXT_SECTIONS, PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo, type ToolGroup } from '@kothar/core/shared'
-import { PERMISSIONS, SECTIONS } from '../context-panel.tsx'
+import { PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo, type ToolGroup } from '@kothar/core/shared'
+import { PERMISSIONS } from '../context-panel.tsx'
 import { SSH_HOSTS_ABOUT } from '../ssh-hosts.tsx'
 import { shortcutActions } from '../shortcuts.ts'
 import { engineName, modelRolesOf } from '../state.ts'
@@ -41,7 +41,6 @@ export const ANCHORS = {
   aboutYou: 'section-about-you',
   workers: 'section-workers',
   setups: 'section-setups',
-  context: 'section-context',
   prompts: 'section-prompts',
   permissions: 'section-permissions',
   profiles: 'section-profiles',
@@ -108,15 +107,6 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own copy per subagent', text: 'branch checkout git worktree' },
   { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Subagents', label: 'Max running per chat', aliases: ['Subagent limit', 'Max subagents'], text: 'subagents limit parallel at once' },
   { page: 'agents', anchor: ANCHORS.workerModels, section: 'Subagents', label: 'Subagent models', aliases: ['Default subagent model', 'Default model for subagents'], text: 'model subagents use subagents list' },
-  { page: 'agents', anchor: ANCHORS.context, section: 'Context', label: 'Context from above', text: 'context defaults inherited', advanced: true },
-  ...CONTEXT_SECTIONS.map((section) => ({
-    page: 'agents',
-    anchor: settingAnchor('context', section),
-    section: 'Context',
-    label: `${SECTIONS[section].label} from above`,
-    text: SECTIONS[section].inherited,
-    advanced: true,
-  })),
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },
   { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start subagents', text: 'subagents prompt instructions', advanced: true },
   // Permissions

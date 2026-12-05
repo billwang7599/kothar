@@ -562,3 +562,52 @@ export function migrateLearned(storage: ExtensionStorage): boolean {
   storage.remove(LEGACY_LEARNED_STATE_FILE)
   return true
 }
+
+// A space's own instructions from before spaces lost them: the chat folder's AGENTS.md, which the Context tab edited.
+// Read once into Learned and kept beside it under SPACE_INSTRUCTIONS_KEPT, so nothing written is lost.
+export const SPACE_INSTRUCTIONS_FILE = 'AGENTS.md'
+export const SPACE_INSTRUCTIONS_KEPT = 'AGENTS.migrated.md'
+
+/** A long line as Learned lines, split between sentences (or words) so none is cut short. */
+const sentencesOf = (text: string): string[] => {
+  const out: string[] = []
+  let line = ''
+  for (const piece of text.match(/[^.!?]+(?:[.!?]+|$)\s*/g) ?? [text]) {
+    for (const word of piece.length > LINE_MAX_CHARS ? piece.split(/(?<=\s)/) : [piece]) {
+      if (line && (line + word).trim().length > LINE_MAX_CHARS) {
+        out.push(line.trim())
+        line = ''
+      }
+      line += word
+    }
+  }
+  if (line.trim()) out.push(line.trim())
+  return out
+}
+
+/**
+ * Moves a space's (or a subagent's) old AGENTS.md into its Learned, once: each line that says something (not a heading,
+ * a comment or a secret) becomes a Learned line, after the ones already there and without repeating one; then the
+ * file is kept as AGENTS.migrated.md (never deleted) and AGENTS.md goes, so it isn't read twice. An empty file is left
+ * alone. Running it again does nothing. Returns whether anything moved.
+ */
+export function migrateSpaceInstructions(storage: ExtensionStorage): boolean {
+  const text = storage.read(SPACE_INSTRUCTIONS_FILE)
+  if (text === undefined || !text.trim()) return false
+  let lines = readLines(storage)
+  const body = text.replace(/<!--[\s\S]*?-->/g, '')
+  for (const raw of body.split('\n')) {
+    const trimmed = raw.trim()
+    if (!trimmed || /^#{1,6}\s/.test(trimmed) || /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) continue
+    for (const part of sentencesOf(trimmed.replace(/^([-*+]|\d+[.)])\s+/, ''))) {
+      const line = cleanLine(part, [], 0)
+      if (line && !lines.some((l) => normalized(l.text) === normalized(line.text))) lines = [...lines, line]
+    }
+  }
+  writeLines(storage, lines)
+  let kept = SPACE_INSTRUCTIONS_KEPT
+  for (let n = 2; storage.read(kept) !== undefined && storage.read(kept) !== text; n++) kept = `AGENTS.migrated-${n}.md`
+  storage.write(kept, text)
+  storage.remove(SPACE_INSTRUCTIONS_FILE)
+  return true
+}

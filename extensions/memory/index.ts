@@ -31,6 +31,7 @@ import {
   dismiss,
   learnedBlock,
   migrateLearned,
+  migrateSpaceInstructions,
   readLines,
   readState,
   writeLines,
@@ -144,13 +145,18 @@ export type MemoryExtensionOptions = {
 
 // Chats whose Learned from before learned-items.md was moved in, by host (one per Kothar).
 const migrated = new WeakMap<ExtensionHost, Set<string>>()
-/** The chat's storage, with its old Learned moved into learned-items.md the first time it's asked for. */
+/**
+ * The chat's storage, with its old Learned moved into learned-items.md, and its old AGENTS.md into Learned, the first
+ * time it's asked for.
+ */
 export const learnedStorage = (host: ExtensionHost, chatId: string) => {
   const storage = host.chatStorage(chatId)
   let done = migrated.get(host)
   if (!done) migrated.set(host, (done = new Set()))
   if (!done.has(chatId)) {
     migrateLearned(storage)
+    // A space's own instructions from before spaces lost them (its AGENTS.md) become its Learned, once.
+    migrateSpaceInstructions(storage)
     done.add(chatId)
   }
   return storage

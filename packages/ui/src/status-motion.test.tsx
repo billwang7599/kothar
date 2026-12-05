@@ -208,7 +208,6 @@ test('Open Engines lands on Settings → Engines', () => {
           send={() => {}}
           engines={[ENGINE]}
           accounts={[]}
-          contextDefaults={{ agents: true, folders: true, files: true }}
           extensions={[]}
           modelLists={{ chat: [], workers: [] }}
           corePrompts={[]}
