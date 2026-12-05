@@ -135,7 +135,7 @@ export type HostDeps<C extends HostChat> = {
   updateChat: (chat: C, change: Partial<ChatInfo>) => void
   /** Whether the extension shapes the chat's sessions: on, and not left out by the chat's setup. */
   isOnFor: (extension: Extension, chat: C) => boolean
-  /** Adds a file to the chat's own context (Context → Files), as the user adding it there does. */
+  /** Adds a file to the chat's own context (the space's files, in its folders panel), as the user adding it there does. */
   addContextFile: (chat: C, path: string) => void
   /** Adds a line to the global AGENTS.md (host.addInstruction): a space keeps no instructions of its own. */
   addInstruction: (text: string) => void

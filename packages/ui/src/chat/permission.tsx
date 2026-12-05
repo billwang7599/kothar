@@ -25,7 +25,7 @@ const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, 
   denied: {
     edit:
       'An edit outside the folders this chat may write, so Kothar denied it without asking. Each folder’s mode in ' +
-      'the Context panel sets where agents may write.',
+      'the space’s folders panel sets where agents may write.',
   },
 }
 

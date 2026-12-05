@@ -621,7 +621,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         },
       },
     ],
-    // Learned, right after the chat's own AGENTS.md, counted in the Memory tab.
+    // Learned, right after the user's instructions (About you), counted in the Memory tab.
     contextInstructions({ chat }, context) {
       const parts = learnedParts(remember(context), context.values, chat)
       const text = parts && learnedBlock(parts)

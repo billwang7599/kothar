@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 
 /**
- * Whether ≈token counts show: in the Context tab, Settings → Tools and context, an extension's tools and the import
- * screen. Off by default; one setting, switched in Settings → Appearance or the Context tab's ⋯ menu. The core keeps it
+ * Whether ≈token counts show: in a space's folders panel, Settings → Tools and context, an extension's tools and the
+ * import screen. Off by default; one setting, switched in Settings → Appearance. The core keeps it
  * (settings.json showTokens, sent as WorkFolder.showTokens), so extensions' own counts (host.estimateTokens) follow it
  * too. This window keeps a copy, so it starts right before the core answers.
  */

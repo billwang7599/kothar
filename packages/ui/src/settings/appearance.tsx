@@ -236,7 +236,7 @@ const NAV_ROWS: Record<Side, { name: string; hint: string; more: string }> = {
   right: {
     name: 'Right sidebar',
     hint: 'How the panel tabs show: named rows, or a row of icons',
-    more: 'Panel tabs are Context, Git, Plan and the like. With one tab, none show.',
+    more: 'Panel tabs are Git, Plan, Memory Tree and the like. With one tab, none show.',
   },
 }
 
@@ -274,7 +274,7 @@ function ShownPaths() {
   )
 }
 
-/** Whether ≈token counts show, in the Context tab and in Settings → Tools and context (token-counts.ts). */
+/** Whether ≈token counts show, in a space's folders panel and in Settings → Tools and context (token-counts.ts). */
 function TokenCounts() {
   const shown = useTokenCountsShown()
   return (

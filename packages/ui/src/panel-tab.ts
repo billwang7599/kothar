@@ -56,7 +56,7 @@ export function useSideTab(side: Side) {
 
 /**
  * Asks the message box's permission chip to open its menu: the one place a chat's profile is picked. Set by a header
- * chip or the Context summary's Change…; each call bumps the count, and the chip opens when it changes.
+ * chip; each call bumps the count, and the chip opens when it changes.
  */
 let permissionMenuAsks = 0
 const permissionMenuListeners = new Set<() => void>()

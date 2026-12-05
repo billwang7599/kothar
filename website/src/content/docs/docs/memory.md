@@ -31,9 +31,7 @@ runs one call at a time. A rolling summary always takes one call per chat, since
 
 With Memory Tree off, a fresh session sees only the latest messages that fit.
 
-The **⋯ More** menu beside each chat's **Context** heading says which mode its memory uses and how many older messages
-are summarized so far, such as "Summary tree · 480 of 600 messages summarized". Pick that line to open Memory Tree's
-settings.
+The **Memory Tree** tab shows what a chat's next session gets of its memory: see below.
 
 ## See a chat's memory
 
@@ -131,8 +129,12 @@ they're out of date. Click one, and its controls open right under it (its `#numb
 
 - **Forget** removes it. The agent won't note a forgotten item again.
 - **Edit** rewrites it.
-- **Move to…** puts it in **About you** (your rules, which every chat gets) or this space's **Space instructions**.
-  It's then yours, and the agent stops managing it.
+- **Move to About you** puts it in **About you** (your rules, which every chat gets). It's then yours, and the agent
+  stops managing it.
+
+A space has no instructions of its own, so Learned is where it keeps what you told it. If a space had its own
+instructions from before (the old Context tab's **Space instructions**), Kothar moved them into its Learned once, line
+by line, and kept the old file beside it as `AGENTS.migrated.md`, so nothing you wrote is lost.
 
 **Turn off** on Learned stops it for the chat, and nothing new is noted either.
 

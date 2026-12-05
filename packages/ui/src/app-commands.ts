@@ -49,7 +49,7 @@ const SCHEMES: { id: Scheme; label: string }[] = [
   { id: 'system', label: 'System' },
 ]
 
-const WHERE = { tab: 'sidebar', popup: 'popup', dock: 'beside the chat', context: 'Context tab', header: 'chat header' } as const
+const WHERE = { tab: 'sidebar', popup: 'popup', dock: 'beside the chat', header: 'chat header' } as const
 
 /**
  * A panel's own command: a tab shows in its sidebar (which opens); a popup or dock opens as its launcher opens it. Its

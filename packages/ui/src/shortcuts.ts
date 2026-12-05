@@ -309,7 +309,7 @@ type Panels = { covered: boolean; chatOpen: boolean; toggleSidebar: () => void; 
 
 /**
  * The keys that show or hide the side panels, the same as their toggle buttons. Behind Settings or the Marketplace
- * (covered) the panels can't be seen, so the keys do nothing; the context panel also needs an open chat.
+ * (covered) the panels can't be seen, so the keys do nothing; the right sidebar also needs an open chat.
  */
 export function panelShortcuts({ covered, chatOpen, toggleSidebar, toggleContext }: Panels): ShortcutHandlers {
   if (covered) return {}
