@@ -136,8 +136,8 @@ test('right: one tab hides the tab bar, its name heading the panel; two tabs sho
 test('the launchers sit first, above Home and the Spaces heading, as named rows with their keys by default', () => {
   render()
   const rows = part('left').querySelector('[data-nav-rows="left"]')!
-  expect(names(rows.querySelectorAll('button'))).toEqual(['Artifacts', 'Notes'])
-  expect(rows.querySelector('[data-launcher-name]')!.textContent).toBe('Artifacts')
+  expect(names(rows.querySelectorAll('button'))).toEqual(['Inbox', 'Artifacts', 'Notes'])
+  expect(rows.querySelector('[data-launcher-name]')!.textContent).toBe('Inbox')
   const home = [...part('left').querySelectorAll('button')].find((b) => b.textContent === 'Home')!
   expect(before(rows, home)).toBe(true)
   expect(before(home, part('left').querySelector('h2')!)).toBe(true)
@@ -150,7 +150,7 @@ test('left Icons: the launchers become a row of icon buttons, still above Home, 
   render()
   expect(part('left').querySelector('[data-nav-rows]')).toBeNull()
   const row = part('left').querySelector('[data-launcher-rows] [role="toolbar"]')!
-  expect(names(row.querySelectorAll('button'))).toEqual(['Artifacts', 'Notes'])
+  expect(names(row.querySelectorAll('button'))).toEqual(['Inbox', 'Artifacts', 'Notes'])
   // Names live in hints, not inline.
   expect(row.textContent).toBe('')
   act(() => (row.querySelector('button[aria-label="Artifacts"]') as HTMLButtonElement).click())

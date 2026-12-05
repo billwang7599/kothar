@@ -187,12 +187,13 @@ test('launchers are labelled rows at the top, a hairline, then Home, then the sp
   openPopup(null)
   renderLaunchers()
   const rowNamed = (name: string) => container.querySelector<HTMLButtonElement>(`[data-launcher-rows] button[aria-label="${name}"]`)!
+  const inbox = rowNamed('Inbox')
   const notes = rowNamed('Notes')
   const artifacts = rowNamed('Artifacts')
-  // No tab bar (Spaces is the only tab); the launchers are rows with their names, first in the list, then one hairline,
-  // then Home (the overall space), then the Spaces heading. The Inbox isn't one: it's in the chat's top bar.
+  // No tab bar (Spaces is the only tab); the launchers are rows with their names, first in the list (the Inbox first of
+  // them), then one hairline, then Home (the overall space), then the Spaces heading.
   expect(container.querySelector('header [role="toolbar"]')).toBeNull()
-  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Notes', 'Artifacts'])
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Inbox', 'Notes', 'Artifacts'])
   const rules = container.querySelectorAll('[data-home-rule]')
   expect(rules).toHaveLength(1)
   expect(rules[0]!.getAttribute('role')).toBe('separator')
@@ -201,7 +202,7 @@ test('launchers are labelled rows at the top, a hairline, then Home, then the sp
   expect(follows(rowOf('Home'), container.querySelector('#spaces-label')!)).toBe(true)
   // Nothing sits above the launchers.
   const nav = container.querySelector('nav')!
-  expect([...nav.querySelectorAll('button, [role="separator"], h2')][0]).toBe(notes)
+  expect([...nav.querySelectorAll('button, [role="separator"], h2')][0]).toBe(inbox)
   expect(launcherIcon('Notes')).toBeNull()
   // They open popups, so they're never a selected tab.
   expect(notes.getAttribute('aria-haspopup')).toBe('dialog')
@@ -222,12 +223,14 @@ test('with Home off, the launchers lead straight into the spaces: no hairline le
   expect(container.querySelector('[role="separator"]')).toBeNull()
 })
 
-test('with every launcher hidden, Home is first and no hairline sits above it', () => {
+test('with every other launcher hidden, the Inbox stays first, then the hairline, then Home', () => {
   localStorage.clear()
   reloadSides()
   renderLaunchers({ panels: [] })
-  expect(container.querySelector('[data-launcher-rows]')).toBeNull()
-  expect(container.querySelector('[data-home-rule]')).toBeNull()
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Inbox'])
   const nav = container.querySelector('nav')!
-  expect([...nav.querySelectorAll('button, [role="separator"], h2')][0]).toBe(rowOf('Home'))
+  const [first, rule, home] = [...nav.querySelectorAll('button, [role="separator"], h2')]
+  expect(first!.getAttribute('aria-label')).toBe('Inbox')
+  expect(rule!.hasAttribute('data-home-rule')).toBe(true)
+  expect(home).toBe(rowOf('Home'))
 })
