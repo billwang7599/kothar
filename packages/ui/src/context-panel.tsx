@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
 import {
@@ -17,7 +17,6 @@ import {
   type ContextSection,
   type ToolCost,
   type ExtensionInfo,
-  type FolderInstruction,
   type FolderMode,
   type GitMode,
   type PanelTab as ExtensionTab,
@@ -44,7 +43,7 @@ import { ANCHORS } from './settings/search.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { showTokenCounts, useTokenCountsShown } from './token-counts.ts'
-import { folderName, lineOf, panelKey, terminalKey, type ChatView, type State } from './state.ts'
+import { folderName, panelKey, terminalKey, type ChatView, type State } from './state.ts'
 
 export const SECTIONS: Record<ContextSection, { label: string; inherited: string }> = {
   agents: {
@@ -711,17 +710,42 @@ export function distinctNames(paths: string[]): Map<string, string> {
 function removeItem(send: (m: ClientMessage) => void, chatId: string, item: ContextItem, index: number) {
   const section = item.section === 'folders' ? 'folders' : 'files'
   send({ type: 'context.remove', chatId, section, path: item.path })
-  const restore = { index, enabled: item.enabled, ...(item.mode && !item.gitMode && { mode: item.mode }) }
+  const restore = { index, ...(item.mode && !item.gitMode && { mode: item.mode }) }
   showToast({
     message: `Removed ${folderName(item.path)}`,
     action: { label: 'Undo', run: () => send({ type: 'context.add', chatId, section, path: item.path, restore }) },
   })
 }
 
-/** A folder's chip: the names of its instruction files that are on, such as AGENTS.md, or AGENTS.md +1. */
-export const instructionChip = (item: ContextItem) => {
-  const on = (item.instructions ?? []).filter((file) => file.enabled && !file.sameAs && file.text.trim())
-  return on.length ? `${on[0]!.name}${on.length > 1 ? ` +${on.length - 1}` : ''}` : undefined
+/** The instruction files at a folder's root that agents read with every message: those with text, each read once. */
+export const readFiles = (item: ContextItem) => (item.instructions ?? []).filter((file) => !file.sameAs && file.text.trim())
+
+/**
+ * A folder's quiet line naming the instruction files agents read from it (its AGENTS.md, CLAUDE.md, GEMINI.md): read
+ * silently with every message, as they're the project's own. Each name opens the file in the editor.
+ */
+function ReadFiles({ item, chatId, connected, send }: { item: ContextItem; chatId: string; connected: boolean; send: (m: ClientMessage) => void }) {
+  const files = readFiles(item)
+  if (!files.length) return null
+  return (
+    <p className="pl-16 text-xs leading-[1.45] text-muted" data-read-files>
+      Agents also read{' '}
+      {files.map((file, i) => (
+        <Fragment key={file.name}>
+          {i > 0 && ', '}
+          <button
+            type="button"
+            className="relative font-mono text-muted underline-offset-2 hover:text-text hover:underline disabled:hover:text-muted disabled:hover:no-underline"
+            aria-label={`Open ${file.name} from ${folderName(item.path)}`}
+            disabled={!connected}
+            onClick={() => send({ type: 'file.open', chatId, path: file.path, in: 'editor' })}
+          >
+            {file.name}
+          </button>
+        </Fragment>
+      ))}
+    </p>
+  )
 }
 
 /**
@@ -730,7 +754,7 @@ export const instructionChip = (item: ContextItem) => {
  * agents edit it, its checkout and Open in Terminal; a file's contents. Only the switch turns it on or off. Warnings
  * (not found, editing in place) stay on the row.
  */
-function PathRow({
+export function PathRow({
   item,
   chatId,
   source,
@@ -748,7 +772,6 @@ function PathRow({
   const { open, toggle } = useOpen(item.path)
   const paths = usePathsShown()
   const dim = item.enabled ? '' : 'opacity-55'
-  const chip = folder && !item.missing ? instructionChip(item) : undefined
   // A space's own items need no source; a subagent's and inherited ones say where they're from.
   const from = !(own && ownLabel === OWN_SOURCE.space) ? sourceWords(item, chatId, source, ownLabel) : undefined
   return (
@@ -771,13 +794,8 @@ function PathRow({
               {name}
             </span>
           </button>
-          {(chip || from || item.missing) && (
+          {(from || item.missing) && (
             <span className="flex max-w-full min-w-0 items-center gap-6" data-row-chips>
-              {chip && (
-                <span className={`${PILL} min-w-0 truncate font-mono`} data-instruction-chip>
-                  {chip}
-                </span>
-              )}
               {from && (
                 <Hint text={from} whenCut>
                   <span className={`${PILL} relative min-w-0 truncate`} data-source-pill>
@@ -794,11 +812,13 @@ function PathRow({
             tokens={item.tokens}
             tone="muted"
             className={`relative ${dim}`}
-            hint={folder ? `Its instruction files that are on. ${ESTIMATE_HINT}` : ESTIMATE_HINT}
+            hint={folder ? `Its instruction files. ${ESTIMATE_HINT}` : ESTIMATE_HINT}
           />
         )}
       </div>
-      {/* What stays on the row, open or not: its path when Settings shows paths, and its warnings. */}
+      {/* What stays on the row, open or not: the instruction files agents read from it, its path when Settings shows
+          paths, and its warnings. */}
+      {folder && !item.missing && <ReadFiles item={item} chatId={chatId} connected={connected} send={send} />}
       {paths.context && <span className={`pl-16 font-mono text-xs leading-[1.45] break-all text-faint ${dim}`}>{item.path}</span>}
       {folder && !item.missing && item.blocked && (
         <p className={`pt-4 pl-16 text-xs text-muted ${dim}`} data-blocked>
@@ -832,22 +852,22 @@ function PathRow({
           </div>
         )}
         {worktree && <TerminalError chatId={chatId} path={worktree.path} errors={terminalErrors} />}
-        <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
-          {item.section === 'files' && !item.missing && <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>}
-          {item.instructions && !item.missing ? (
-            <FolderInstructions item={item} />
-          ) : item.binary || item.missing ? null : item.text.trim() ? (
-            <details className="group min-w-0 flex-1">
-              <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
-                <Chevron />
-                {folder ? 'AGENTS.md' : 'Contents'}
-              </summary>
-              <pre className={PREVIEW}>{item.text}</pre>
-            </details>
-          ) : (
-            <span className="py-2">{folder ? 'No AGENTS.md' : 'Empty'}</span>
-          )}
-        </div>
+        {!folder && !item.missing && (
+          <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
+            <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
+            {item.binary ? null : item.text.trim() ? (
+              <details className="group min-w-0 flex-1">
+                <summary className="flex w-fit list-none items-center gap-4 py-2 hover:text-text">
+                  <Chevron />
+                  Contents
+                </summary>
+                <pre className={PREVIEW}>{item.text}</pre>
+              </details>
+            ) : (
+              <span className="py-2">Empty</span>
+            )}
+          </div>
+        )}
         {(folder && !item.missing) || own ? (
           <div className="flex items-center justify-end gap-4">
             {folder && !item.missing && <TerminalButton chatId={chatId} path={item.path} what={item.path} disabled={!connected} send={send} />}
@@ -860,61 +880,6 @@ function PathRow({
         ) : null}
       </CardBody>
     </div>
-  )
-}
-
-/** What a folder with no instruction files at its root says. */
-export const NO_FOLDER_INSTRUCTIONS = 'No AGENTS.md, CLAUDE.md or GEMINI.md'
-
-/**
- * A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root), one row each: its text to unfold. They're
- * read-only here (the user edits them in the folder) and always read. A link to or copy of an earlier one says so, as
- * agents get it only once.
- */
-function FolderInstructions({ item }: { item: ContextItem }) {
-  const files = item.instructions ?? []
-  if (!files.length) return <span className="py-2">{NO_FOLDER_INSTRUCTIONS}</span>
-  return (
-    <ul className="flex min-w-0 flex-1 flex-col gap-2" aria-label={`Instruction files in ${item.path}`}>
-      {files.map((file) => (
-        <FolderInstructionRow key={file.name} file={file} />
-      ))}
-    </ul>
-  )
-}
-
-// One instruction file: its name unfolds its text below the row, full width.
-function FolderInstructionRow({ file }: { file: FolderInstruction }) {
-  const [open, setOpen] = useState(false)
-  const text = file.text.trim()
-  return (
-    <li className="flex min-w-0 flex-col" data-instruction-file={file.name}>
-      <div className={`flex min-w-0 items-center gap-6 ${file.enabled || file.sameAs ? '' : 'opacity-55'}`}>
-        {file.sameAs ? (
-          <span className="flex-1 py-2">
-            <span className="font-mono">{file.name}</span>: same as {file.sameAs}
-          </span>
-        ) : (
-          <button
-            type="button"
-            className="group flex flex-1 items-center gap-4 py-2 text-left hover:text-text disabled:hover:text-inherit"
-            data-open={open || undefined}
-            aria-expanded={text ? open : undefined}
-            disabled={!text}
-            onClick={() => setOpen(!open)}
-          >
-            {text ? <Chevron /> : <span className="w-10 shrink-0" />}
-            <span className="font-mono">{file.name}</span>
-            {!text && <span>· Empty</span>}
-          </button>
-        )}
-        <Hint text="Read-only: edit it in the folder">
-          <span className={PILL}>Read-only</span>
-        </Hint>
-        {!file.sameAs && !!file.tokens && <Tokens tokens={file.tokens} />}
-      </div>
-      {open && text && <pre className={`${PREVIEW} mt-2`}>{file.text}</pre>}
-    </li>
   )
 }
 
@@ -1006,7 +971,7 @@ export const guessSection = (path: string): 'folders' | 'files' => (/\.[^/.]+$/.
  * The Context tab's one Add row, under its folders and files. In the desktop app the system pickers come first (Add
  * folder…, Add files…) and Type a path opens a box for a copied path; a browser tab can only type, so its box shows.
  */
-function AddRow({ chatId, disabled, send, pickers }: {
+export function AddRow({ chatId, disabled, send, pickers }: {
   chatId: string
   disabled: boolean
   send: (m: ClientMessage) => void
@@ -1116,7 +1081,7 @@ function AddRow({ chatId, disabled, send, pickers }: {
 }
 
 /** In the desktop app, folders and files dropped on the Context tab are added to the chat's context. */
-function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) | undefined, pickers?: Pickers) {
+export function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) | undefined, pickers?: Pickers) {
   const [over, setOver] = useState(false)
   const depth = useRef(0)
   if (!add || !pickers) return { over: false, handlers: {} }
@@ -1272,7 +1237,7 @@ function ContextMore({ chatId, lines, commands, names, disabled, send }: {
   )
 }
 
-function FolderIcon() {
+export function FolderIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
       <path d="M1.75 4.25c0-.83.67-1.5 1.5-1.5h3l1.5 1.75h5c.83 0 1.5.67 1.5 1.5v5.75c0 .83-.67 1.5-1.5 1.5h-9.5c-.83 0-1.5-.67-1.5-1.5Z" strokeLinejoin="round" />
@@ -1284,7 +1249,7 @@ function FolderIcon() {
  * Where this space's agents work: a quiet row at the end of Folders, with Show in Finder and Open in Terminal. Its path
  * is Kothar's own (a folder named by the space's id), so it shows only when Settings shows paths in the Context panel.
  */
-function WorkFolderRow({ chatId, path, disabled, send, errors }: {
+export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   chatId: string
   path: string
   disabled: boolean
@@ -1320,7 +1285,7 @@ export const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's copy of a git fol
 
 // A space's install command for its subagents' own copies (worktrees): a quiet row showing it (or None) that opens its
 // box on a click. Saved when the box loses focus.
-function SetupScriptRow({ chatId, script, disabled, send }: {
+export function SetupScriptRow({ chatId, script, disabled, send }: {
   chatId: string
   script: string
   disabled: boolean
@@ -1414,7 +1379,6 @@ export function ContextPanel(props: ContextPanelProps) {
   // A tab moved to the left sidebar (or gone) leaves this one on its first tab.
   const shown: PanelTabId = known && chat ? tab : (here[0] ?? 'context')
   const width = usePanelWidth('context')
-  const drop = usePanelDrop(props, shown)
   // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
   const choices = useIconChoices()
   const movable = useRowItems(items)
@@ -1427,9 +1391,8 @@ export function ContextPanel(props: ContextPanelProps) {
   const bar = useTabBarShown('right', tabs)
   const style = useNavStyle('right')
   return (
-    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Context" {...drop.handlers}>
+    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Context">
       <ResizeHandle panel="context" />
-      {drop.overlay}
       <SidebarTabBar
         side="right"
         bar={bar}
@@ -1441,54 +1404,9 @@ export function ContextPanel(props: ContextPanelProps) {
         hide={(id) => showIcon(id, false)}
         toggle={hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
       />
-      <PanelBody {...props} tab={shown} outsideDrop={drop} />
+      <PanelBody {...props} tab={shown} wide />
     </aside>
   )
-}
-
-/**
- * Folders and files dropped on a sidebar showing Context are added to it: `handlers` go on the drop area, and `overlay`
- * (the dashed "Drop to add" box) inside it, which must be positioned.
- */
-function usePanelDrop(props: ContextPanelProps, shown: string) {
-  const { chatId, chats, readOnly, connected, send, pickers } = props
-  const chat = chats.find((c) => c.id === chatId)
-  const canAdd = shown === 'context' && !readOnly && connected && !chat?.extension
-  const [failed, setFailed] = useState<{ chatId: string; list: DropFailure[] }>()
-  // Whether the tab is still showing Context when a drop's answer comes back, for that answer's callback.
-  const showing = useRef(false)
-  // oxlint-disable-next-line react/refs -- the latest value, for a callback after this render
-  showing.current = canAdd
-  const addAll = (dropped: ReturnType<typeof droppedPaths>) => {
-    setFailed(undefined)
-    for (const section of ['folders', 'files'] as const) {
-      for (const path of dropped[section]) {
-        ask(send, { type: 'context.add', chatId, section, path }, (error) => {
-          if (!error) return
-          const failure = { path, error }
-          if (!showing.current) return showToast({ message: dropFailureText(failure), kind: 'error' })
-          setFailed((was) => ({ chatId, list: [...(was?.chatId === chatId ? was.list : []), failure] }))
-        })
-      }
-    }
-  }
-  const drop = useDropPaths(canAdd ? addAll : undefined, pickers)
-  const failures = failed?.chatId === chatId ? failed.list : []
-  const dismiss = (path: string) => setFailed((was) => was && { ...was, list: was.list.filter((f) => f.path !== path) })
-  const overlay = (
-    <AnimatePresence>
-      {drop.over && (
-        <m.div
-          key="drop"
-          className="pointer-events-none absolute inset-8 z-10 grid place-items-center rounded-lg border-2 border-dashed border-accent bg-bg/85 px-12 text-center text-body text-muted"
-          {...MOTION.fade}
-        >
-          Drop to add folders and files
-        </m.div>
-      )}
-    </AnimatePresence>
-  )
-  return { handlers: drop.handlers, overlay, failures, dismiss }
 }
 
 /**
@@ -1527,14 +1445,14 @@ function ContextExtensionSection({ chatId, panel, view, connected, send, hide }:
   )
 }
 
-type DropFailure = { path: string; error: string }
-const dropFailureText = ({ path, error }: DropFailure) => `Couldn't add ${folderName(path)}. ${error}`
+export type DropFailure = { path: string; error: string }
+export const dropFailureText = ({ path, error }: DropFailure) => `Couldn't add ${folderName(path)}. ${error}`
 
 // Brings an element into view as it mounts. One function for every element, so React calls it only on mount.
 const scrollIntoViewOnMount = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' })
 
 /** A dropped folder or file the chat couldn't take, kept in view until dismissed or the next drop. */
-function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () => void }) {
+export function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () => void }) {
   return (
     <div ref={scrollIntoViewOnMount} role="alert" className="flex items-start gap-6 pr-12">
       <div className="min-w-0 flex-1 wrap-break-word">
@@ -1548,22 +1466,17 @@ function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss: () =>
 }
 
 /**
- * A sidebar tab's body: General's switches, Context's items, or an extension's panel, headed by the tab's name. The
- * right sidebar shows one, and so does the left when the user moved a tab there (panel-sides.ts). Folders and files
- * dropped on Context's body are added.
+ * A sidebar tab's body: Context's items or an extension's panel, headed by the tab's name. The right sidebar shows one
+ * (wide), and so does the left when the user moved a tab there (panel-sides.ts). A space's folders and files are in its
+ * folders panel, opened from the chat's top bar (chat/space-folders.tsx).
  */
-export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?: ReturnType<typeof usePanelDrop> }) {
-  const { chatId, items, chats, readOnly, connected, send, hide, pickers, tab: shown } = props
+export function PanelBody(props: ContextPanelProps & { tab: string; wide?: boolean }) {
+  const { chatId, items, chats, readOnly, connected, send, hide, tab: shown } = props
   const settled = useSettled(items !== undefined)
   const locked = readOnly || !connected
   const sourceOf = (item: ContextItem) =>
     item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : (chats.find((c) => c.id === item.from)?.name ?? item.from)
   const chat = chats.find((c) => c.id === chatId)
-  const ownSource = OWN_SOURCE[chat?.parentId ? 'subagent' : 'space']
-  // A worker follows its space's switches unless it has its own.
-  const above = chat ? lineOf(chats, chat).slice(1) : []
-  // The space's work folder, once its first message has picked one.
-  const workDir = chat && !chat.extension ? (above.at(-1) ?? chat).workDir : undefined
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx).
   const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'context' && p.placement !== 'header' && p.tab !== false) : []
@@ -1598,38 +1511,19 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
   const aboutYouTokens = aboutYou?.enabled && !aboutYou.missing ? (aboutYou.tokens ?? 0) : 0
   const every = counted && everyMessage(counted, aboutYouTokens, tokensOf(instructionCards) + tokensOf(pathItems) + aboutYouTokens)
   const subagent = !!chat?.parentId
-  const card = (item: ContextItem, listed: ContextItem[]) => {
-    const names = distinctNames(listed.map((i) => i.path))
-    return (
-      <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
-        {item.section === 'agents' ? (
-          <InstructionCard
-            item={item}
-            chatId={chatId}
-            title={instructionsTitle(item, chatId, sourceOf(item), chat?.name ?? '', subagent)}
-            source={sourceOf(item)}
-            readOnly={locked}
-            send={send}
-            worker={chat?.worker}
-          />
-        ) : (
-          <PathRow
-            item={item}
-            chatId={chatId}
-            source={sourceOf(item)}
-            ownLabel={ownSource}
-            readOnly={locked}
-            send={send}
-            worktree={item.git ? chats.find((c) => c.id === item.from)?.worktrees?.[item.path] : undefined}
-            terminalErrors={props.terminalErrors}
-            connected={connected}
-            place={listed.filter((i) => i.from === chatId).indexOf(item)}
-            name={names.get(item.path)}
-          />
-        )}
-      </m.div>
-    )
-  }
+  const card = (item: ContextItem) => (
+    <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
+      <InstructionCard
+        item={item}
+        chatId={chatId}
+        title={instructionsTitle(item, chatId, sourceOf(item), chat?.name ?? '', subagent)}
+        source={sourceOf(item)}
+        readOnly={locked}
+        send={send}
+        worker={chat?.worker}
+      />
+    </m.div>
+  )
   // Extensions' lines and actions for this chat, in the heading's ⋯ menu.
   const more = shown === 'context' && chat ? (
     <ContextMore
@@ -1653,14 +1547,10 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
       hide={hide}
     />
   ))
-  // The right sidebar takes drops on all of it (outsideDrop); the left, on the tab's body.
-  const ownDrop = usePanelDrop(props, props.outsideDrop ? '' : shown)
-  const { failures, dismiss } = props.outsideDrop ?? ownDrop
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" {...ownDrop.handlers}>
-      {ownDrop.overlay}
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 ${props.outsideDrop ? 'pl-20' : 'pl-12'}`}
+        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 ${props.wide ? 'pl-20' : 'pl-12'}`}
         role="tabpanel"
         aria-label={panelTitle}
         {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
@@ -1694,44 +1584,14 @@ export function PanelBody(props: ContextPanelProps & { tab: string; outsideDrop?
             }
           />
         )}
-        {shown === 'context' &&
-          failures.map((failure) => <DropFailed key={failure.path} failure={failure} dismiss={() => dismiss(failure.path)} />)}
         {shown === 'context' && (
           // Sections sit 20 px apart, the biggest gap in the tab, so each reads as its own (DESIGN.md, Whitespace).
           <div className="flex flex-col gap-20" data-context-sections>
             {instructionCards.length > 0 && (
               <PanelSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={counted && sectionTotal(instructionCards)}>
                 <div className="flex flex-col gap-8 pr-12">
-                  <AnimatePresence initial={false}>{instructionCards.map((item) => card(item, instructionCards))}</AnimatePresence>
+                  <AnimatePresence initial={false}>{instructionCards.map(card)}</AnimatePresence>
                 </div>
-              </PanelSection>
-            )}
-            {!chat?.extension && (
-              <PanelSection
-                id="paths"
-                title={pathItems.some((item) => item.section === 'files') ? 'Folders and files' : 'Folders'}
-                tokens={counted && sectionTotal(pathItems)}
-                missing={pathItems.filter((item) => item.missing).length}
-              >
-                <div className="flex flex-col pr-12">
-                  {(['folders', 'files'] as const).map((section) => {
-                    const listed = pathItems.filter((item) => item.section === section)
-                    return (
-                      <div key={section} className="flex flex-col" data-path-list={section}>
-                        <AnimatePresence initial={false}>{listed.map((item) => card(item, listed))}</AnimatePresence>
-                      </div>
-                    )
-                  })}
-                  {items && !pathItems.length && <p className="px-8 text-sm text-faint">{NO_PATHS}</p>}
-                  <AddRow chatId={chatId} disabled={locked} send={send} pickers={pickers} />
-                </div>
-                {/* Where this space's agents work, and what runs in each subagent's own copy first: quiet rows at the end. */}
-                {(workDir || !chat?.parentId) && (
-                  <div className="flex flex-col gap-2 pr-12">
-                    {workDir && <WorkFolderRow chatId={chatId} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />}
-                    {chat && !chat.parentId && <SetupScriptRow chatId={chatId} script={chat.setupScript ?? ''} disabled={locked} send={send} />}
-                  </div>
-                )}
               </PanelSection>
             )}
             {/* Extensions' Context sections (ExtensionPanel placement 'context'). */}

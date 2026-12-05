@@ -874,7 +874,8 @@ test('the Context tab has no How this works fold and no explanation tooltips', (
   const panel = container.querySelector('aside [role="tabpanel"]')!
   expect(panel.querySelector('details > summary')?.textContent ?? '').not.toContain('How this works')
   expect(panel.textContent).not.toContain('How this works')
-  expect(panel.querySelector('section[aria-label="Folders"]')).not.toBeNull()
+  // A space's folders are in its folders panel, from the top bar, not here.
+  expect(panel.querySelector('section[aria-label="Folders"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
   // Explanations stay out of tooltips: the sections' names say what they are. Only the icon-only ⋯ button has one.
   expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual(['More'])
@@ -922,7 +923,8 @@ test('the right panel opens on Context, with no General tab and no permissions p
   expect(container.querySelector('aside section[aria-label="This space"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="View"]')).toBeNull()
   expect(container.querySelector('aside details')).toBeNull()
-  expect(container.querySelector('aside [data-context-sections] section[aria-label="Install command"]')).not.toBeNull()
+  // The work folder and install command moved to the folders panel.
+  expect(container.querySelector('aside section[aria-label="Install command"]')).toBeNull()
   localStorage.clear()
 })
 
@@ -935,16 +937,25 @@ test('a panel saved on the old Permissions or General tab opens Context', () => 
   localStorage.clear()
 })
 
-test('file paths stay hidden at the top of a space and in the Context panel until Settings shows them', () => {
+test('file paths stay hidden at the top of a space and in its folders panel until Settings shows them', () => {
   const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: '' }
   const shows = (path: string) => [...container.querySelectorAll('span')].some((s) => s.textContent === path)
   render({}, () => {}, { contextOpen: true, contextItems: [item], folder: '/repo/app' })
   expect(shows('/repo/app')).toBe(false)
+  // The folder button names the folder; with paths shown, its whole path.
+  expect(container.querySelector('[data-space-folders-button]')!.textContent).toBe('app')
   act(() => showPaths('header', true))
   expect(container.querySelector('header')!.textContent).toContain('/repo/app')
-  expect(container.querySelector('aside')!.textContent).not.toContain('/repo/app')
+  act(() => showPaths('header', false))
+  const trigger = container.querySelector<HTMLButtonElement>('[data-space-folders-button]')!
+  act(() => {
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    trigger.click()
+  })
+  const panel = () => document.querySelector('[data-space-folders]')!
+  expect(panel().textContent).not.toContain('/repo/app')
   act(() => showPaths('context', true))
-  expect(container.querySelector('aside')!.textContent).toContain('/repo/app')
+  expect(panel().textContent).toContain('/repo/app')
   act(() => {
     showPaths('header', false)
     showPaths('context', false)

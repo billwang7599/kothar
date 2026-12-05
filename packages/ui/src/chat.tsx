@@ -944,6 +944,11 @@ export function Chat(props: ChatProps) {
           chat={chat}
           line={line}
           folder={folder}
+          chats={props.chats}
+          items={props.contextStale ? undefined : props.contextItems}
+          readOnly={archived}
+          terminalErrors={props.terminalErrors}
+          pickers={window.kothar}
           workFolder={workFolder}
           accounts={accounts}
           engineOff={engineOff}

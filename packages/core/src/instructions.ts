@@ -15,8 +15,9 @@ export const BROWSER_LAUNCH_RULES =
   'yourself (Playwright, Puppeteer, `--headless --screenshot`), always pass `--use-mock-keychain ' +
   '--password-store=basic`, so it never touches the macOS keychain.'
 export const FOLDER_RULES =
-  "The user sets how you may write in each attached folder that isn't a git repo, as its mode in the chat's " +
-  "Context panel. To write in one you can't, ask them to change its mode there:"
+  "The user sets how you may write in each attached folder that isn't a git repo, as its mode in the space's " +
+  'folders panel (the folder button at the top of the chat). To write in one you can\'t, ask them to change its mode ' +
+  'there:'
 export const CHECKOUT_RULES =
   'Each git folder in your context is checked out in your work folder on a branch of its own, from its last ' +
   "commit, so changes the user hasn't committed aren't in it. Work and commit in the checkout:"
