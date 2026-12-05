@@ -302,7 +302,7 @@ type SidebarProps = {
   newSpaceKeys?: Binding | null
   // The user's groups of spaces, top to bottom (groups.json).
   groups?: SpaceGroup[]
-  // The launchers (left-sidebar.tsx), right below Home, or first while Home is off.
+  // The launchers (left-sidebar.tsx), first, above Home (a hairline between them).
   launchers?: ReactNode
 }
 
@@ -720,8 +720,15 @@ export function ChatNav({
     <nav className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8">
       {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
       <HoverGlide />
-      <AnimatePresence>{tree.active.slice(0, split).filter(shown).map(row)}</AnimatePresence>
       {launchers}
+      {/* Home covers every space, so a hairline sets it apart from the launchers above it. Only between the two: with
+          either gone (Home off, or every launcher hidden), the list starts on what's left, with no line dangling. */}
+      <AnimatePresence initial={false}>
+        {launchers && split > 0 && (
+          <m.div key="home-rule" role="separator" data-home-rule className="mx-8 my-12 h-px shrink-0 bg-border" {...MOTION.fade} />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>{tree.active.slice(0, split).filter(shown).map(row)}</AnimatePresence>
       {pinnedRows.length > 0 && (
         <>
           <h2 id="pinned-label" className={NAV_LABEL}>

@@ -76,8 +76,8 @@ function render(panels: PanelTab[] = [MEMORY, CHANGES, ...LAUNCHERS], settings =
                 panels={panels}
                 nav={(launchers) => (
                   <nav>
-                    <button>Home</button>
                     {launchers}
+                    <button>Home</button>
                     <h2>Spaces</h2>
                   </nav>
                 )}
@@ -133,19 +133,19 @@ test('right: one tab hides the tab bar, its name heading the panel; two tabs sho
   expect(names(toolbar('right')!.querySelectorAll('button'))).toEqual(['Memory', 'Changes'])
 })
 
-test('the launchers sit right below Home, above the Spaces heading, as named rows with their keys by default', () => {
+test('the launchers sit first, above Home and the Spaces heading, as named rows with their keys by default', () => {
   render()
   const rows = part('left').querySelector('[data-nav-rows="left"]')!
   expect(names(rows.querySelectorAll('button'))).toEqual(['Artifacts', 'Notes'])
   expect(rows.querySelector('[data-launcher-name]')!.textContent).toBe('Artifacts')
   const home = [...part('left').querySelectorAll('button')].find((b) => b.textContent === 'Home')!
-  expect(before(home, rows)).toBe(true)
-  expect(before(rows, part('left').querySelector('h2')!)).toBe(true)
+  expect(before(rows, home)).toBe(true)
+  expect(before(home, part('left').querySelector('h2')!)).toBe(true)
   act(() => (rows.querySelector('button[aria-label="Notes"]') as HTMLButtonElement).click())
   expect(currentPopup()).toBe('extension:notes/notes')
 })
 
-test('left Icons: the launchers become a row of icon buttons, still below Home, still opening their popups', () => {
+test('left Icons: the launchers become a row of icon buttons, still above Home, still opening their popups', () => {
   setNavStyle('left', 'icons')
   render()
   expect(part('left').querySelector('[data-nav-rows]')).toBeNull()
