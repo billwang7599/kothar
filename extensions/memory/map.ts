@@ -139,16 +139,3 @@ export function treeOutline(messages: MemoryMessage[], summaries: Summaries, ope
   return rows
 }
 
-// How many blocks of the tree still wait for their summary (compaction), and how many there are in all.
-export function pendingCount(messages: MemoryMessage[], summaries: Summaries) {
-  const read = lineReader(messages, summaries)
-  let pending = 0
-  let total = 0
-  for (let n = 1; n <= messages.length; n *= 2) {
-    for (let id = 0; id + n <= messages.length; id += n) {
-      total++
-      if (read(id, n) === undefined) pending++
-    }
-  }
-  return { pending, total }
-}

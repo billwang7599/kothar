@@ -65,12 +65,15 @@ the larger window show no token or character counts.
 adds to the next message, before your instructions, Learned and tools. A short chat that fits says **This chat fits in full**
 instead.
 
-**8 summaries still to write** (Summary tree only) counts the blocks of the tree, at every size, that have no line yet. It's a queue, not
-an error. After each turn, once the chat has been quiet for 2 seconds, a chat of more than 20,000 characters gets its
-missing summaries written in the background: the newest chat first, up to 24 blocks (or 60,000 characters) a call, and
-each block only once both its halves have lines. If a call fails, the next one sends half as many and the chat waits
-longer between tries (from 10 seconds up to 10 minutes). A block that fails three times on its own keeps its stand-in
-as its line. Meanwhile nothing is lost: the agent gets the stand-in, and `zoom` always reads the original messages.
+**Some older messages aren't summarized yet** (Summary tree only) shows while the next session would get a stand-in for
+some older lines. It's a queue, not an error, and it has no count: the tree has a summary for every message, every pair,
+every four and so on, about twice as many as the messages, and most of them aren't what the next session reads. The
+**Not summarized yet** row says how many messages wait. After each turn, once the chat has been quiet for 2 seconds, a
+chat of more than 20,000 characters gets its missing summaries written in the background: the newest chat first, up to
+24 blocks (or 60,000 characters) a call, and each block only once both its halves have lines. If a call fails, the next
+one sends half as many and the chat waits longer between tries (from 10 seconds up to 10 minutes). A block that fails
+three times on its own keeps its stand-in as its line. Meanwhile nothing is lost: the agent gets the stand-in, and
+`zoom` always reads the original messages.
 The calls use the model picked for summaries, on your own login.
 
 Each row of the tab opens the whole memory in a larger window, at that part:

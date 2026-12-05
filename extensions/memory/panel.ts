@@ -20,7 +20,6 @@ import {
   isNode,
   keyOf,
   parseKey,
-  pendingCount,
   rollingMap,
   treeMap,
   ZOOMABLE,
@@ -94,7 +93,6 @@ export const STATS_HINT = {
   } satisfies Record<Mode, string>,
   messages: 'Numbered from #0, oldest on the left',
   total: 'Before instructions, Learned and tools',
-  waiting: 'Written in the background after each turn',
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
@@ -162,6 +160,12 @@ const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: 
 // Under the strip when the summary tree has no summaries yet, so an all-amber strip isn't read as something broken.
 export const NO_SUMMARIES_TEXT = 'No summaries yet. They’re written in the background after each turn.'
 const noSummariesLine: ExtensionView = { type: 'text', small: true, text: NO_SUMMARIES_TEXT, tone: 'muted' }
+// When the next session would get clipped stand-ins for some older lines. No count: the tree's whole to-do list (every
+// message, pair, four… about twice the messages) means nothing to the user, and the Not summarized yet row already
+// says how many messages wait.
+export const WAITING_TEXT = 'Some older messages aren’t summarized yet. That happens in the background after each turn.'
+const waitingLine = (map: MemoryMap): ExtensionView | undefined =>
+  map.parts.some((part) => part.kind === 'pending') ? { type: 'text', small: true, tone: 'muted', text: WAITING_TEXT } : undefined
 
 // The picks: a tree node's key ("id+n") or a run sent in full ("full:a-b"), or in rolling mode "summary", "left out"
 // or a message "m<id>". frame: the block the tree chart is drawn from (none: the whole chat). reading: the node whose
@@ -272,7 +276,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   }
 
   const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
-      const { mode, messages, summaries, map } = mapOf(context, chat)
+      const { mode, messages, map } = mapOf(context, chat)
       const shown = countsShown(context)
       if (!messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
@@ -285,7 +289,9 @@ export function createMemoryPanels(deps: PanelDeps) {
         popup: MAP_ID,
         action: { name: 'pick', value: pickOfPart(mode, map.parts.find((part) => part.kind === kind)!) },
       }))
-      const waiting = summaries && !map.whole ? pendingCount(messages, summaries).pending : 0
+      const noSummaries = mode === 'tree' && !map.parts.some((part) => part.kind === 'summary')
+      // Only one of the two lines: with no summaries at all, NO_SUMMARIES_TEXT already says they're coming.
+      const waiting = mode === 'tree' && !map.whole && !noSummaries ? waitingLine(map) : undefined
       // The chip and its strip as one group, then the list, then the totals, 12 apart.
       return {
         type: 'stack',
@@ -304,7 +310,7 @@ export function createMemoryPanels(deps: PanelDeps) {
                 ],
               },
               strip(map),
-              ...(map.whole ? [wholeLine] : mode === 'tree' && !map.parts.some((part) => part.kind === 'summary') ? [noSummariesLine] : []),
+              ...(map.whole ? [wholeLine] : noSummaries ? [noSummariesLine] : []),
             ],
           },
           { type: 'list', label: 'How the messages are sent', items: rows },
@@ -313,9 +319,7 @@ export function createMemoryPanels(deps: PanelDeps) {
             gap: 'tight',
             children: [
               ...totalLine(map, shown),
-              ...(waiting
-                ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting }]
-                : []),
+              ...(waiting ? [waiting] : []),
             ],
           },
         ],
@@ -503,16 +507,11 @@ export function createMemoryPanels(deps: PanelDeps) {
           legend,
           ends: [`#${chart.from}`, `#${chart.to - 1}`],
         },
-        waitingLine(messages, summaries),
+        waitingLine(map),
         { type: 'divider' },
         ...treeDetail(messages, chart, state, counts),
       ].filter((view): view is ExtensionView => !!view),
     }
-  }
-
-  const waitingLine = (messages: MemoryMessage[], summaries: Summaries): ExtensionView | undefined => {
-    const waiting = pendingCount(messages, summaries).pending
-    return waiting ? { type: 'text', small: true, tone: 'warning', text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting } : undefined
   }
 
   const overview = (map: MemoryMap, mode: Mode, counts: boolean): ExtensionView => ({
