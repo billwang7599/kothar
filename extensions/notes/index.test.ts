@@ -1167,6 +1167,8 @@ describe('how a note reads', () => {
     const { create, tool, panel, handle, views } = await start()
     const app = create('App')
     await tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays' })
+    // The popup is open (drawn once), on the note.
+    await panel(app)
     const view = await panel(app, { name: 'open', value: `${app}:deploys.md` })
     expect(editorIn(view)).toMatchObject({ width: 'medium', size: 'normal' })
 
