@@ -31,7 +31,8 @@ export function openAccounts(options: {
     const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { active: DEFAULT_ID, accounts: [] }
     const accounts: Account[] = [{ id: DEFAULT_ID, name: 'Default', kind: 'login' }, ...saved.accounts]
     const active = accounts.some((a) => a.id === saved.active) ? saved.active : DEFAULT_ID
-    const state = { engine: adapter.id, active, apiKeys: adapter.accounts.apiKeys === true, accounts }
+    const keysOnly = !adapter.accounts.login && { keysOnly: true as const }
+    const state = { engine: adapter.id, active, apiKeys: adapter.accounts.apiKeys === true, ...keysOnly, accounts }
     engines.set(adapter.id, { adapter: { ...adapter, accounts: adapter.accounts }, state })
   }
 
@@ -104,6 +105,8 @@ export function openAccounts(options: {
 
   const login = (engine: Engine, rawName: string, provider?: string, method?: string) => {
     if (!rawName.trim()) throw new Error('Give the account a name')
+    const engineName = engine.adapter.name ?? engine.state.engine
+    if (!engine.adapter.accounts.login) throw new Error(`Kothar can't sign in to ${engineName}: add an API key instead`)
     if (engine.login?.flow) throw new Error('A sign-in is already running for this engine')
     const choice = choiceOf(engine, 'login', provider, method)
     if (engine.login) cancelLogin(engine)

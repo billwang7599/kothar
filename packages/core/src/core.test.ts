@@ -3659,6 +3659,20 @@ describe('accounts', () => {
       const message = { type: 'account.addApiKey', engine: 'nokeys', name: 'Billing', key } as const
       expect(() => plain.handle(message)).toThrow(/API keys/)
     })
+
+    it('adds only API keys for an engine Kothar can sign in to only through keys (no login)', () => {
+      const fake = createFakeAdapter(textScript, 0)
+      const { login: _, ...rest } = fake.accounts!
+      const keysOnly: Adapter = { ...fake, id: 'keysonly', accounts: { ...rest, apiKeys: true } }
+      const t = open(tempDir(), [keysOnly], 'keysonly')
+      expect(t.core.accounts()[0]).toMatchObject({ apiKeys: true, keysOnly: true })
+      expect(() => t.handle({ type: 'account.login', engine: 'keysonly', name: 'Work' })).toThrow(/add an API key/)
+      expect(t.core.accounts()[0]?.accounts.map((a) => a.id)).toEqual(['default'])
+      t.handle({ type: 'account.addApiKey', engine: 'keysonly', name: 'Work', key: 'AIza-key-1234' })
+      expect(t.core.accounts()[0]?.accounts.at(-1)).toMatchObject({ kind: 'apiKey', label: 'API key ••••1234' })
+      // A plain engine with a sign-in isn't keys-only.
+      expect(open(tempDir(), [fake], 'fake').core.accounts()[0]?.keysOnly).toBeUndefined()
+    })
   })
 
   describe('providers', () => {

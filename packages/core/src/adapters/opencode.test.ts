@@ -654,7 +654,7 @@ describe('OpenCode accounts', () => {
   it('signs in through the browser: the link and any code to enter, then done once OpenCode saved it', () => {
     const fake = fakeMachine()
     const events: unknown[] = []
-    const flow = accounts.login(fake.machine, dir, (e) => events.push(e), {
+    const flow = accounts.login!(fake.machine, dir, (e) => events.push(e), {
       provider: 'openai',
       method: 'ChatGPT Pro/Plus (browser)',
     })
@@ -683,7 +683,7 @@ describe('OpenCode accounts', () => {
   it('answers GitHub Copilot’s deployment question, passes on the device code, and reports a failed sign-in', () => {
     const fake = fakeMachine()
     const events: any[] = []
-    const flow = accounts.login(fake.machine, dir, (e) => events.push(e), {
+    const flow = accounts.login!(fake.machine, dir, (e) => events.push(e), {
       provider: 'github-copilot',
       method: 'Login with GitHub Copilot',
     })

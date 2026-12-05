@@ -957,6 +957,9 @@ export const fromModelKey = (key: string) => {
 // name: the model's own label; label: with its engine added when more than one engine offers models; group: the engine.
 export type ModelChoice = { engine: string; model: string; name: string; label: string; group: string }
 
+/** The model menus' search box (Select's `search`): the composer's chip and Settings' Add model. */
+export const MODEL_SEARCH = { label: 'Search models', empty: 'No models match' }
+
 /** Every model the engines that are on offer, labelled with its engine when more than one engine offers models. */
 export function modelChoices(engines: EngineInfo[]): ModelChoice[] {
   const offering = engines.filter((e) => e.enabled && e.models?.length)

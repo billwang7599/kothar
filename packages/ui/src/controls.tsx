@@ -5,6 +5,9 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type ReactNode,
 } from 'react'
@@ -345,6 +348,10 @@ const SELECT_TRIGGERS = {
   chip: 'h-26 max-w-220 gap-6 rounded border border-transparent pr-6 pl-8 text-sm text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised disabled:text-faint data-[state=open]:border-border data-[state=open]:text-text max-[900px]:max-w-150',
 }
 
+// A searchable list's menu, never taller than the room beside the trigger: its border (2 px), search box (34), one
+// engine heading (22) and nine rows (26 each), with half of a tenth row showing so it's plain the list scrolls.
+const SEARCH_MAX_H = 'max-h-[min(304px,var(--radix-select-content-available-height))]'
+
 // group: options with one sit under its heading, in the order the groups first appear.
 export type SelectOption = { value: string; label: string; disabled?: boolean; group?: string }
 
@@ -361,10 +368,90 @@ type SelectProps = {
   className?: string
 }
 
-export function Select({ label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '' }: SelectProps) {
+/** A searchable Select shows its search box only with more options than this; a short list stays as it is. */
+export const SEARCH_AFTER = 8
+
+/** Whether an option matches what's typed: every word, anywhere in its label or group, in any case. */
+export function optionMatches(option: SelectOption, query: string) {
+  const text = `${option.label} ${option.group ?? ''}`.toLowerCase()
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
+}
+
+export function Select(props: SelectProps) {
+  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, face, footer } = props
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  // Radix focuses the checked row as the menu opens (scrolling it into view), and again, or the menu itself, when a search
+  // hides or shows it. Focus stays in the search box unless an arrow key or the pointer moved it to a row.
+  const toRows = useRef(false)
+  const searching = !!search && options.length > SEARCH_AFTER
+  const shown = searching && query.trim() ? options.filter((o) => optionMatches(o, query.trim())) : options
+  const find = (text: string) => {
+    toRows.current = false
+    setQuery(text)
+  }
+  const setOpenAndReset = (next: boolean) => {
+    setOpen(next)
+    if (next) onOpen?.()
+    toRows.current = false
+    if (!next) setQuery('')
+  }
+  const firstRow = (content: Element) => content.querySelector<HTMLElement>('[role="option"]:not([data-disabled])')
+  const inFooter = (target: EventTarget) => target instanceof Element && target.closest('[data-select-footer]') !== null
+  // Tab goes between the rows (or the search box) and the footer: Radix keeps Tab from leaving its menu, so nothing
+  // else would reach the footer by keyboard.
+  const footerTab = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!footer || e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return false
+    e.preventDefault()
+    e.stopPropagation()
+    const content = e.currentTarget
+    if (inFooter(e.target)) {
+      toRows.current = !searching
+      const row = content.querySelector<HTMLElement>('[role="option"][data-state="checked"]') ?? firstRow(content)
+      ;(searching ? input.current : row)?.focus({ preventScroll: true })
+    } else {
+      content.querySelector<HTMLElement>('[data-select-footer] [tabindex="0"], [data-select-footer] button')?.focus()
+    }
+    return true
+  }
+  // Without a search box, the menu still needs Tab to reach the footer; a search box's handlers below do that too.
+  const footerProps = footer ? { onKeyDownCapture: (e: ReactKeyboardEvent<HTMLDivElement>) => void footerTab(e) } : undefined
+  const searchProps = searching && {
+    onFocus: (e: ReactFocusEvent<HTMLDivElement>) => {
+      if (e.target !== input.current && !toRows.current && !inFooter(e.target)) input.current?.focus({ preventScroll: true })
+    },
+    onPointerMove: () => (toRows.current = true),
+    // A key typed on a row (the pointer focuses rows) searches instead of jumping to a row by its first letters.
+    onKeyDownCapture: (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (footerTab(e) || e.ctrlKey || e.metaKey || e.altKey) return
+      // The footer's own keys (arrows between its choices, Space) stay its own.
+      if (inFooter(e.target) && !(e.key.length === 1 && e.key !== ' ')) return
+      const onRow = e.target !== input.current
+      const typed = e.key.length === 1 && (e.key !== ' ' || query !== '')
+      if (onRow && (typed || e.key === 'Backspace')) {
+        e.preventDefault()
+        e.stopPropagation()
+        find(typed ? query + e.key : query.slice(0, -1))
+        input.current?.focus()
+      } else if (onRow && e.key === 'ArrowUp' && e.target === firstRow(e.currentTarget)) {
+        e.preventDefault()
+        e.stopPropagation()
+        toRows.current = false
+        input.current?.focus()
+      } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) && (onRow || e.key.startsWith('Arrow'))) {
+        toRows.current = true
+      }
+    },
+    onEscapeKeyDown: (e: KeyboardEvent) => {
+      if (!query) return
+      e.preventDefault()
+      find('')
+      input.current?.focus()
+    },
+  }
   return (
-    <SelectPrimitive.Root value={value} onValueChange={onChange} disabled={disabled} open={open} onOpenChange={setOpen}>
+    <SelectPrimitive.Root value={value} onValueChange={onChange} disabled={disabled} open={open} onOpenChange={setOpenAndReset}>
       <SelectPrimitive.Trigger asChild aria-label={label}>
         <Hint text={!open && hint}>
           <button
@@ -382,22 +469,61 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
         </Hint>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
+        {/* overflow-clip, not hidden: a hidden box can still be scrolled by code (Radix scrolls the checked row into view),
+            which would push the search box off its top. A clipped box can't scroll; only the viewport below does. */}
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
           collisionPadding={8}
-          className="z-40 max-h-(--radix-select-content-available-height) max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border bg-panel text-text shadow-floating"
+          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-clip rounded-lg border bg-panel text-text shadow-floating`}
+          {...footerProps}
+          {...searchProps}
         >
-          <SelectPrimitive.Viewport className="p-4">
-            {groupsOf(options).map(({ group, items }) =>
+          {searching && (
+            <div className="shrink-0 p-4">
+              <input
+                ref={input}
+                type="search"
+                aria-label={search.label}
+                placeholder={search.label}
+                spellCheck={false}
+                className="h-26 w-full min-w-0 text-sm"
+                value={query}
+                onChange={(e) => find(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    // Picks the first row that matches, as the command palette does.
+                    e.preventDefault()
+                    e.stopPropagation()
+                    const first = shown.find((o) => !o.disabled)
+                    if (first) {
+                      onChange(first.value)
+                      setOpenAndReset(false)
+                    }
+                  } else if (!['ArrowDown', 'ArrowUp', 'Tab', 'Escape'].includes(e.key)) {
+                    // The menu's own keys (jump to a row by its first letters, Home, End) stay out of the box.
+                    e.stopPropagation()
+                  }
+                }}
+              />
+            </div>
+          )}
+          {/* scroll-pt: a row brought into view with the arrow keys lands below the sticky group heading, not under it. */}
+          <SelectPrimitive.Viewport className={`isolate ${searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}`}>
+            {/* The highlighted row's wash, gliding as arrows or the pointer move it. */}
+            <HoverGlide follow="[data-highlighted]" className="rounded-sm bg-raised" />
+            {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
+            {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
-                items.map(selectItem)
+                items.map((o) => selectItem(o, o.label))
               ) : (
                 <SelectPrimitive.Group key={group} className="not-first:pt-4">
-                  <SelectPrimitive.Label className="flex h-22 items-center px-8 text-xs text-faint">
+                  <SelectPrimitive.Label
+                    className={`flex h-22 items-center px-8 text-xs text-faint ${search ? 'sticky top-0 z-1 bg-panel-solid' : ''}`}
+                  >
                     {group}
                   </SelectPrimitive.Label>
-                  {items.map(selectItem)}
+                  {items.map((o) => selectItem(o, o.rowLabel ?? o.label))}
                 </SelectPrimitive.Group>
               ),
             )}
@@ -418,7 +544,7 @@ function groupsOf(options: SelectOption[]) {
   return groups
 }
 
-const selectItem = (o: SelectOption) => (
+const selectItem = (o: SelectOption, text: string) => (
   <SelectPrimitive.Item
     key={o.value}
     value={o.value}

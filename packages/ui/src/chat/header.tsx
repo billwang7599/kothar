@@ -8,11 +8,11 @@ import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
 import { showPanelTab, showPermission } from '../panel-tab.ts'
-import { accountLabel, listedAccounts } from '../accounts.ts'
+import { listedAccounts } from '../accounts.ts'
+import { AccountMenu } from './account-menu.tsx'
 import { HeaderPanelButton } from './header-panels.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
-const MANAGE_ACCOUNTS = '__manage'
 const WARNING_CHIP =
   'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber hover:brightness-95'
 export const EDITS_ANYWHERE_HINT =
@@ -120,23 +120,13 @@ export function ChatHeader(props: ChatHeaderProps) {
           </button>
         </Hint>
       )}
-      <UsageTotal usage={props.usage} />
-      {accounts && listed && !engineOff && (
-        <Select
-          variant="chip"
-          label="Account"
-          value={listed.active}
-          disabled={!canSend}
-          options={[
-            ...listed.accounts.map((a) => ({ value: a.id, label: accountLabel(a) })),
-            { value: MANAGE_ACCOUNTS, label: 'Manage accounts…' },
-          ]}
-          onChange={(accountId) =>
-            accountId === MANAGE_ACCOUNTS
-              ? openSettings('accounts')
-              : send({ type: 'account.use', engine: accounts.engine, accountId })
-          }
-        />
+      {limits ? (
+        <AccountUsage usage={props.usage} accounts={ownAccounts} limits={limits} open={() => openSettings('usage')} />
+      ) : (
+        <UsageTotal usage={props.usage} />
+      )}
+      {accounts && !engineOff && (
+        <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
       )}
       {props.headerPanels?.map((panel) => (
         <HeaderPanelButton

@@ -466,7 +466,7 @@ describe('codex adapter', () => {
     it('signs in with the browser flow in the account folder, passing its link on', () => {
       const fake = fakeMachine()
       const login: any[] = []
-      codex.accounts!.login(fake.machine, '/acc', (e) => login.push(e))
+      codex.accounts!.login!(fake.machine, '/acc', (e) => login.push(e))
       expect(fake.spawned[0]).toMatchObject({ command: '/bin/sh', cwd: '/acc', env: { CODEX_HOME: '/acc' } })
       expect(fake.spawned[0]!.args[1]).toContain('codex login')
       fake.stdout('Starting local login server on http://localhost:1455.\nIf your browser did not open, navigate to this URL to authenticate:\n\nhttps://auth.openai.com/oauth/authorize?client_id=x&state=y\n')

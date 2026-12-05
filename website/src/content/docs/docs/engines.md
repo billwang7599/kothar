@@ -1,6 +1,6 @@
 ---
 title: Engines
-description: Turn on Claude Code, Codex, OpenCode, pi or any ACP agent, sign in, and manage accounts.
+description: Turn on Claude Code, Codex, OpenCode, pi, Antigravity CLI or any ACP agent, sign in, and manage accounts.
 ---
 
 An **engine** is a coding-agent CLI that Kothar drives in the background. Kothar never opens an engine's own terminal
@@ -12,6 +12,7 @@ UI. You do everything in Kothar.
 | **Codex** | Reports tokens, not cost. |
 | **OpenCode** | Runs with providers and API keys you add in Kothar. Reports tokens and cost. |
 | **pi** | Never asks before running a tool, so only the sandbox limits it. Reports tokens and cost. |
+| **Antigravity CLI** | Google's agent that replaces Gemini CLI for personal accounts. Asks before edits, commands and extension tools. Runs with the Google sign-in you made with `agy` in a terminal, or a Gemini API key you add in Kothar. Reports tokens, not cost. |
 | **Any ACP agent** | Any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), added by you. |
 
 ## Turn an engine on
@@ -34,13 +35,38 @@ Each message starts a fresh engine session. Kothar gives it what it needs: the c
 of the extensions that are on. Sessions start clean, so your engine's own plugins, hooks and personal MCP servers
 aren't loaded. Add MCP servers in Kothar instead (see [Extensions](/docs/extensions/)).
 
+### Antigravity CLI
+
+Kothar runs `agy acp` with a settings folder of its own for each session (`--gemini-dir`), made fresh and removed
+after. Nothing from `~/.gemini` loads: no settings, rules or `GEMINI.md`, MCP servers, hooks, plugins, skills or saved
+conversations. Your Google sign-in still works, because agy keeps it in the macOS keychain, not in that folder.
+Kothar's instructions go at the end of agy's system prompt.
+
+- **Install and sign in:** run `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then run `agy` in a
+  terminal once and sign in with Google. Then click **Check again** in **Settings → Engines**.
+- **API keys:** get a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), then in **Settings →
+  Engines → Accounts**, under **Antigravity CLI → Add API key**, paste it and make it active. Kothar hands it to each
+  session as `GEMINI_API_KEY` and picks agy's **Gemini API key** sign-in.
+- **Accounts:** there's no **Sign in…** for Antigravity CLI. agy keeps one Google sign-in for the whole Mac (the
+  **Default** account); switch it with `agy` in a terminal.
+- **Models and thinking levels:** the models your account offers (such as Gemini 4 Hydrogen), each with agy's
+  thinking levels: Low, Medium, High and Extra.
+- **Permissions:** Kothar runs agy in its **Default** mode, so it asks before edits and commands, never in its **Auto**
+  mode. Kothar's own tools run without asking; MCP tools from other servers ask unless **Use MCP tools without
+  asking** is on, as in **Allow within space**.
+- **What still loads:** a project's own `AGENTS.md` or `GEMINI.md`, its `.agents/` rules, MCP servers, hooks, plugins
+  and skills. agy has no switch to turn those off. Kothar's sandbox applies to them either way.
+- **Engine tools:** agy can't turn off its built-in tools one by one, so **Settings → Tools and context** doesn't list
+  them.
+- **Usage limits:** a used-up quota shows as a usage limit, the same as on the other engines.
+
 ## Accounts
 
 You can keep more than one account per engine.
 
 1. Open **Settings → Engines → Accounts**. It lists the engines that are on.
 2. Under **Add account**, pick the provider and sign-in method: **Sign in…** opens the engine's sign-in; with
-   **API key**, paste the key and click **Add**.
+   **API key**, paste the key and click **Add**. Antigravity CLI takes API keys only (**Add API key**).
 3. Pick which account is active for each engine.
 
 Saved accounts stay in Kothar's main folder. The **Account rotation** extension (off by default) switches to the next saved
@@ -64,13 +90,13 @@ tools. Your per-tool choices come back when you turn it on again.
 
 ## Add an ACP agent
 
-Any agent that speaks the Agent Client Protocol can run in Kothar, such as Gemini CLI (`gemini --experimental-acp`).
+Any agent that speaks the Agent Client Protocol can run in Kothar, such as Gemini CLI (`gemini --acp`).
 
 1. Open **Settings → Engines → Add ACP agent**.
 2. Fill in:
    - **Name**, such as `Gemini CLI`.
    - **Command**, such as `gemini`.
-   - **Arguments**, such as `--experimental-acp`.
+   - **Arguments**, such as `--acp`.
    - **Environment**, one `KEY=value` a line, such as an API key.
    - **Writable folders**: folders the agent may write besides the chat's folder while sandboxed, such as its own
      config folder (`~/.gemini`).
