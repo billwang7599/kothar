@@ -85,7 +85,7 @@ test('a space row with subagents keeps its ⋯ laid out, so the subagents chevro
   expect(more.classList).toContain('opacity-0')
   expect(more.classList).toContain('pointer-events-none')
   // Still shown for the keyboard and while its menu is open.
-  expect(more.classList).toContain('group-focus-within/row:opacity-100')
+  expect(more.classList).toContain('group-has-[:focus-visible]/row:opacity-100')
   expect(more.classList).toContain('has-data-[state=open]:opacity-100')
   // The ⋯ comes after the chevron, and nothing in the row changes its layout on hover.
   expect(fold.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -102,4 +102,18 @@ test('a row stays put on hover and shows no engine tag, and a group row’s ⋯ 
   expect(shiftingClasses(group)).toEqual([])
   // The New group button on the Spaces label too.
   expect(shiftingClasses(container.querySelector('#spaces-label')!.parentElement!)).toEqual([])
+})
+
+test('a mouse click leaves no row’s ⋯ shown: only keyboard focus, hover or an open menu reveal it', () => {
+  render()
+  const actions = [...container.querySelectorAll('[data-row-action]')]
+  // A group row, a space row and a subagent row.
+  expect(actions.length).toBeGreaterThanOrEqual(3)
+  for (const action of actions) {
+    const reveals = [...action.classList].filter((c) => c.endsWith(':opacity-100'))
+    // A click focuses the row's button (and closing the menu hands focus back to the ⋯), so any plain focus variant
+    // would keep the ⋯ up after the pointer leaves.
+    expect(reveals.filter((c) => /focus(-within)?[/:\]]/.test(c) && !c.includes('focus-visible'))).toEqual([])
+    expect(reveals).toContain('group-has-[:focus-visible]/row:opacity-100')
+  }
 })

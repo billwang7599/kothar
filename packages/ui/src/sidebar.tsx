@@ -33,9 +33,11 @@ const BUSIEST: ChatStatus[] = ['waiting', 'stopping', 'running', 'idle']
 const INDENTS = ['pl-8', 'pl-22', 'pl-36', 'pl-50']
 // A row's ⋯: shown on hover, on keyboard focus and while its menu is open. Its place is always kept (never display:
 // none), so nothing in the row moves when the pointer comes in: the workers chevron beside it stays put under the click.
+// Keyboard focus only (:focus-visible, not focus-within): a mouse click focuses the row's button, and the menu hands
+// focus back to its ⋯ on close, so focus-within kept the ⋯ up after the pointer left.
 const ROW_ACTION =
   'transition-opacity duration-120 ease-out motion-reduce:transition-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 ' +
-  'group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 ' +
+  'group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 ' +
   'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
 // A group row's right side is three fixed slots, kept on every group row whatever its state (folded or not, hovered,
 // with a dot or none), so each is one column down the list: the count (right-aligned, tabular, so 4 and 12 end at one

@@ -118,7 +118,7 @@ test('every group row keeps its count, dot and ⋯ each in one column, with or w
     expect(classes(count).some((c) => c.includes('opacity'))).toBe(false)
     // Hovered or focused, only the ⋯'s opacity changes, with a short fade, instant under reduced motion.
     expect(classes(more)).toEqual(
-      expect.arrayContaining(['opacity-0', 'group-hover/row:opacity-100', 'group-focus-within/row:opacity-100', 'shrink-0']),
+      expect.arrayContaining(['opacity-0', 'group-hover/row:opacity-100', 'group-has-[:focus-visible]/row:opacity-100', 'shrink-0']),
     )
     expect(classes(more)).toEqual(expect.arrayContaining(['transition-opacity', 'duration-120', 'motion-reduce:transition-none']))
     // Still a Tab stop with its name.
