@@ -1,5 +1,5 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
-// the Context panel beside it. The transcript items, cards and message box live in chat/.
+// the right sidebar (right-sidebar.tsx) beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'

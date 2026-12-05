@@ -6,7 +6,7 @@ import { formatTokens, type ClientMessage, type CoreMessage, type ExtensionInfo,
 import { Hint } from '../controls.tsx'
 import { useTokenCountsShown } from '../token-counts.ts'
 
-// The latest space's (asked without a chat), and each chat's asked by id, such as the Context tab's.
+// The latest space's (asked without a chat), and each chat's asked by id, such as Settings → Tools and context's picked space.
 let latest: ToolCost | undefined
 const byChat = new Map<string, ToolCost>()
 const listeners = new Set<() => void>()
@@ -39,7 +39,7 @@ export const ESTIMATE_HINT =
   'An estimate: characters ÷ 4, the same count everywhere in Kothar. A tool counts its name, description and input, as the model gets them. All of it is sent with every message.'
 
 /** A count as a quiet value at the end of a row, such as ≈840 tokens; its explanation on hover. Nothing while Show token
- * counts is off. tone: muted for a count that's a row's main value (the Context tab's groups), faint otherwise. */
+ * counts is off. tone: muted for a count that's a row's main value (Settings → Tools and context's lines), faint otherwise. */
 export function Tokens({ tokens, unit = false, hint = ESTIMATE_HINT, tone = 'faint', className = '' }: { tokens: number; unit?: boolean; hint?: string; tone?: 'faint' | 'muted'; className?: string }) {
   // Hidden unless Show token counts is on (token-counts.ts).
   if (!useTokenCountsShown()) return null

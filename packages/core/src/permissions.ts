@@ -47,7 +47,7 @@ export const verdictOf = (request: PermissionRequest, context: PermissionContext
   return verdict
 }
 
-// The switches as the Context panel names them.
+// The switches as the permission chip and Settings name them.
 const SWITCH_NAMES: Record<PermissionSwitch, string> = {
   allowAll: 'Allow all',
   editAnywhere: 'Allow edits outside the work folder, asking first',

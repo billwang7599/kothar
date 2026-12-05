@@ -93,7 +93,7 @@ export const cycleProfile = (props: Omit<ChipProps, 'disabled'>) => chooseProfil
 
 /**
  * The chip's hover hint: the profile and what it does, whose it is when the chat follows its space's, what agents may
- * do in a line (as the Context tab's summary says), the key that switches, and what it means for engines that never ask.
+ * do in a line (accessSummary), the key that switches, and what it means for engines that never ask.
  */
 export const chipHint = (profile: string, custom: readonly PermissionProfile[] = [], view?: View) => {
   const { name, about } = profileSummary(profile, custom)
@@ -143,7 +143,7 @@ export function PermissionChip(props: ChipProps) {
   const profile = permissionProfile(props)
   const { name: label } = profileSummary(profile, custom)
   const loose = profile === 'allow-all' || looserThanDefault(props)
-  // A header chip or the Context summary's Change… asks for the menu (openPermissionMenu).
+  // A header chip asks for the menu (openPermissionMenu).
   const asks = usePermissionMenuAsks()
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState(asks)

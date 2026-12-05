@@ -30,7 +30,8 @@ own space.
     `kothar/<space>` branch, so your own checkout stays untouched until you merge. Subagents can each get their own
     branch, reviewed before it's merged ([subagents](/docs/workers/)). Installs from before this setting keep this.
 
-  A space can pick differently for one folder: in its **Context** tab, the folder's **Agents edit** choice. It counts
+  A space can pick differently for one folder: in its folders panel (the folder button at the top of the chat), the
+  folder's **Agents edit** choice. It counts
   from the space's next message.
 - Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
   waits for you, grey and blinking while it stops. A space with a reply you haven't read is in bold. With reduced
@@ -54,7 +55,7 @@ own space.
 ## Sidebar navigation
 
 The left sidebar starts with **Home**, then the launchers, such as **Artifacts**, **Research** and **Notes**, each
-opening its popup, then your spaces. The right sidebar's tabs are **Context** and the panels extensions add.
+opening its popup, then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory Tree**.
 
 - **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
   with its keys) or **Icons** (a compact row of icons, names and keys on hover). The left starts as a list and the
@@ -67,7 +68,7 @@ opening its popup, then your spaces. The right sidebar's tabs are **Context** an
 - To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
   which lists every icon with a switch. **Show all** brings them all back.
 - A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
-- Spaces and Context can't be hidden.
+- Spaces can't be hidden.
 - **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
   **Settings → Appearance → Icons**.
 - **Settings → Appearance → Font**, **Font size** and **Font weight** set the text for the whole app.
@@ -146,46 +147,34 @@ messages are saved and sent when Kothar starts again.
   **Space** ticks and Tab goes on to the next one.
 - Change any of these keys in **Settings → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
-## Context
+## Folders, files and what agents read
 
-Each chat's right panel has a **Context** tab: what the agent is given, and nothing else. What agents may do is the
-shield chip's in the message box, the one place a chat's permission profile is picked. The **⋯ More** menu beside the
-tab's heading holds extensions' lines about the chat and their actions; the work folder and the install command sit at
-the end of **This space**. How steps and reports fold is set
-for every chat in **Settings → Appearance**.
+A space's **folders and files** open from the folder button at the top of the chat, next to its name. The button names
+the space's first folder (**+2** if there are more), or says **Add a folder** in an empty space. Its panel holds:
 
-The tab is one list, grouped by how far each item reaches. Every message gets the items that are on, in this order:
+1. The space's **folders**. Click a folder to see where agents edit it, its checkout, **Open in Terminal** and
+   **Remove**. Under each folder, a quiet line names the instruction files agents read from it, such as **Agents also
+   read AGENTS.md, CLAUDE.md**. Each name opens the file. Kothar reads a folder's own `AGENTS.md`, `CLAUDE.md` and
+   `GEMINI.md`, in that order, fresh for every message, so a repo set up for Claude Code or Gemini works as it is. A file
+   that's a link to, or a copy of, one above it is read once. Only the folder's top level counts. Edit them in the
+   folder.
+2. Its **files**. Text files are pasted in full; other files go by path.
+3. **Add folder…** and **Add files…** (or a typed path in a browser tab). You can also drop folders and files on the
+   button or the panel.
+4. The **work folder** and the **install command** for subagents' own copies.
 
-- **Kothar**: built in and read-only, Kothar's own instructions and the descriptions of every tool the agent can
-  call. It's folded; unfold it to see how much is instructions and how much is tools, with a link to **Settings →
-  Tools and context** for the details.
-- **You**, for every chat: **About you**, the global `AGENTS.md`, which you can edit from any chat or in
-  **Settings → Agents → About you**, and
-  any instruction files linked from another app by Import from your setup, such as `~/.claude/CLAUDE.md`.
-- **This space**:
-  1. **Space instructions**, the space's own `AGENTS.md`.
-  2. Its **folders**. Each folder's own `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` are read in, in that order, so a
-     repo set up for Claude Code or Gemini works as it is. Each shows as its own read-only row under its folder, with
-     a switch to leave it out; edit it in the folder. A file that links to, or is a copy of, one above it says **same
-     as** and is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
-  3. Its **files**. Text files are pasted in full; other files go by path.
-  4. The **work folder** and the **install command** for subagents' own copies.
+Everything here reaches every message; nothing is switched off for one chat. Changes apply from the next message.
 
-Click a group's name to fold it; it stays folded. Hover a group's name to see what it reaches. A card from elsewhere
-says where its item comes from (**This subagent** in a subagent, or **From** the space above it), even while the card
-is folded; the space's own cards need no label, as their group says **This space**. Click anywhere on
-the header to fold or unfold it. Cards from above are drawn flat. You can turn any item off for one chat. Changes apply
-from the next message.
+A space has no instructions of its own: what you tell it, it remembers through its [memory](/docs/memory/) (its
+**Learned** list keeps the rules every message gets). Your instructions for every chat are **About you**, in
+**Settings → Agents**, along with any instruction files linked from another app by Import from your setup, such as
+`~/.claude/CLAUDE.md`, each with **Unlink**. What agents may do is the shield chip's in the message box, the one place a
+chat's permission profile is picked.
 
-Token counts are hidden unless you turn on **Show token counts**, in **Settings → Appearance → Token counts** or the
-Context tab's **⋯** menu (one setting, kept in both places). It covers extensions' counts too, such as Learned's, and
-takes effect at once. Then every card shows roughly how many tokens it adds to
-each message (≈, about 4 characters a token): a folder counts its instruction files that are on, and each file row
-shows its own. Nothing is counted twice: a group's header adds up its items only when two or more of them have a
-count. The top of the tab has the total every
-message starts with, the same number as **Settings → Tools and context** for this space, less Learned, which is sent
-too but counted in the **Memory Tree** tab (the total's hover says how much). The **Kothar** row and the groups add up
-to it.
+**Settings → Tools and context** shows what every message of a space starts with: Kothar's rules, the tools, About you,
+the instruction files read from each folder, attached files and Learned. Token counts are hidden unless you turn on
+**Show token counts** in **Settings → Appearance → Token counts**; then each line shows roughly how many tokens it adds
+(≈, about 4 characters a token), and a folder in the folders panel shows what its instruction files add.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows

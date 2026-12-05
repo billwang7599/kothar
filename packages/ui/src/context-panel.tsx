@@ -79,7 +79,7 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
     label: 'Read in the space without asking',
     about:
       'Agents read and search files in the space without asking you first: its work folder, its checkouts and the ' +
-      'folders in its Context. Reads outside it ask, as do paths that lead out through .. or a symlink. Logins, keys ' +
+      'folders added to it. Reads outside it ask, as do paths that lead out through .. or a symlink. Logins, keys ' +
       'and .env files still ask. Only matters while Read anywhere without asking is off.',
   },
   autoRead: {
@@ -454,10 +454,10 @@ function ReadFiles({ item, chatId, connected, send }: { item: ContextItem; chatI
 }
 
 /**
- * A folder or file in the Context tab: one row with its name, a chip or two (its instruction files, where it's from),
- * its ≈tokens and its switch. A click anywhere on the row opens what it holds: a folder's instruction files, where
- * agents edit it, its checkout and Open in Terminal; a file's contents. Only the switch turns it on or off. Warnings
- * (not found, editing in place) stay on the row.
+ * A folder or file in a space's folders panel: one row with its name, where it's from (when not the space's own) and
+ * its ≈tokens, then the instruction files agents read from a folder. A click anywhere on the row opens what it holds:
+ * where agents edit a folder, its checkout, Open in Terminal and Remove; a file's contents. Warnings (not found,
+ * editing in place) stay on the row.
  */
 export function PathRow({
   item,
@@ -595,7 +595,7 @@ export function FolderModeRow({ item, mode, chatId, disabled, send, warn = true 
   chatId: string
   disabled: boolean
   send: (m: ClientMessage) => void
-  // Whether it says editing in place can't be undone; the Context tab's row says it already.
+  // Whether it says editing in place can't be undone; the folder's row says it already.
   warn?: boolean
 }) {
   return (
@@ -673,7 +673,7 @@ export function droppedPaths(data: DataTransfer, pathForFile: Pickers['pathForFi
 export const guessSection = (path: string): 'folders' | 'files' => (/\.[^/.]+$/.test(path.replace(/\/+$/, '')) && !path.endsWith('/') ? 'files' : 'folders')
 
 /**
- * The Context tab's one Add row, under its folders and files. In the desktop app the system pickers come first (Add
+ * The folders panel's one Add row, under its folders and files. In the desktop app the system pickers come first (Add
  * folder…, Add files…) and Type a path opens a box for a copied path; a browser tab can only type, so its box shows.
  */
 export function AddRow({ chatId, disabled, send, pickers }: {
@@ -836,7 +836,7 @@ export function FolderIcon() {
 
 /**
  * Where this space's agents work: a quiet row at the end of Folders, with Show in Finder and Open in Terminal. Its path
- * is Kothar's own (a folder named by the space's id), so it shows only when Settings shows paths in the Context panel.
+ * is Kothar's own (a folder named by the space's id), so it shows only when Settings shows paths in the folders panel.
  */
 export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   chatId: string

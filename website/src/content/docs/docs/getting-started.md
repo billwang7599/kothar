@@ -60,7 +60,7 @@ doesn't show:
   show up on the next message.
 - **Instructions**: your global instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)
   are linked for every space, after Kothar's own global `AGENTS.md`. They're read fresh each message and never
-  changed by Kothar. Each shows read-only in the Context tab, where you can switch it off for a space or **Unlink** it.
+  changed by Kothar. Each is listed in **Settings → Agents**, under About you, where you can **Unlink** it.
 - **Commands**: Claude Code's slash commands (`~/.claude/commands`), unticked until you pick them. Each becomes a skill
   of Kothar's own with the same name, so agents on every engine can use it and it shows in the message box's **/**
   menu. Because a command is one file, not a skill folder, it's a copy: later edits in Claude Code don't follow. Where a
@@ -83,8 +83,9 @@ Settings → Permissions. Click **Import selected**. The dialog then lists what 
 a server you already have), and **Done** opens the last new space. Kothar only reads the other apps' files; it never
 writes to them.
 
-The checklist closes itself, and the new space opens with **Start working in** and its name in the middle. The
-first time, the right sidebar opens on **Context** too: what the agent is given (instructions, folders, files).
+The checklist closes itself, and the new space opens with **Start working in** and its name in the middle. Its
+folder is named at the top of the chat: click it to see the space's folders and files, and the instruction files
+agents read from them.
 
 ![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
 ![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)

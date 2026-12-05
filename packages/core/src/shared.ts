@@ -231,7 +231,7 @@ export type EngineToolRow = {
   replacedBy?: string
 }
 
-// ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, the Context tab), so
+// ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, a space's folders panel), so
 // they all match. Characters / 4, rounded up: no tokenizer, since each engine's model splits text its own way and this
 // only needs to be close enough to compare (docs/decisions.md, "Token estimates").
 export const CHARS_PER_TOKEN = 4
@@ -246,8 +246,8 @@ export const formatTokens = (tokens: number) =>
 // What a chat's sessions get before its first message, with ≈tokens (tool-cost.ts): Settings → Tools and context.
 // An item without tokens isn't counted: an engine's built-in tools (the engine's own text, which Kothar can't see).
 // block: an extension's block among the context items (Extension.contextInstructions), with its title and where it's
-// counted: 'context' in the Context tab (under This space), 'own' in a panel of the extension's own, so the Context tab
-// leaves it out. from: the extension's name.
+// counted: 'context' among the instructions, 'own' in a panel of the extension's own too, so Settings → Tools and
+// context lists it by title. from: the extension's name.
 export type ToolCostItem = {
   name: string
   description?: string
@@ -255,7 +255,7 @@ export type ToolCostItem = {
   group?: string
   block?: { title: string; counted: 'context' | 'own'; from: string }
   // An instruction part's author (Instructions section only): Kothar's core rules, the user's context items, or an
-  // extension's text. Lets the Context tab sum Kothar's rules directly instead of by subtraction.
+  // extension's text. Lets Settings → Tools and context sum Kothar's rules directly instead of by subtraction.
   source?: 'core' | 'context' | 'extension'
 }
 // source: context: the instructions Kothar joins (instructions.ts), item by item; kothar: Kothar's own tools; extension:
@@ -448,7 +448,7 @@ export const switchedOn = (name: PermissionSwitch, ...layers: PermissionSwitches
   layers.find((layer) => layer[name] !== undefined)?.[name] ?? PERMISSION_DEFAULTS[name]
 
 // A permission profile: a named set of every permission switch, plus allowed SSH hosts, that a chat can be put on in
-// one pick (the composer's chip, the Context panel, Settings' default for new spaces). Picking one writes its values
+// one pick (the composer's chip, Settings' default for new spaces). Picking one writes its values
 // onto the chat as the chat's own switches; it's not a separate permission engine. The built-in ones can't be edited;
 // the user's own are kept in settings.json (permissionProfiles).
 export type PermissionProfile = { id: string; name: string; switches: Record<PermissionSwitch, boolean>; sshHosts?: SshHost[] }
@@ -1447,7 +1447,7 @@ export type ClientMessage =
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
   | { type: 'attachmentLimit.set'; bytes: number }
-  // Settings → Appearance → Show token counts, also in the Context tab's ⋯ menu.
+  // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the

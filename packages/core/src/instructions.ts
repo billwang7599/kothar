@@ -100,8 +100,8 @@ export type InstructionParts = {
 // are on (each once), other items as they are.
 export const contextTextOf = (items: ContextItem[]) => contextPartsOf(items).map((part) => part.text)
 
-// The Context tab's counts: each item's ≈tokens as a session gets it when on (a folder: its instruction files that are
-// on), and each instruction file's own. The same text and estimate as Settings → Tools and context.
+// Each item's ≈tokens as a session gets it (a folder: its instruction files), and each instruction file's own, for the
+// folders panel. The same text and estimate as Settings → Tools and context.
 export const withTokens = (items: ContextItem[]): ContextItem[] =>
   items.map((item) => {
     if (item.instructions) {
@@ -138,7 +138,7 @@ export type InstructionSection = {
   // Where the user edits this core text: a Settings page, with #anchor (kothar:settings/<this>).
   settings?: string
   // An extension's block among the context items (Extension.contextInstructions): its title and where it's counted,
-  // the Context tab ('context') or a panel of the extension's own ('own').
+  // Settings → Tools and context ('context') or a panel of the extension's own too ('own').
   block?: { title: string; counted: 'context' | 'own' }
 }
 
@@ -182,7 +182,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...memory.map((text) => from(parts.sources?.memory, 'How to read the memory', text)),
     ...(worker ? [core('When your turn ends', WORKER_END_RULES)] : []),
     ...(parentView ? [core("Parent chat's memory at launch", `Your parent chat's memory when it started you:\n\n${parentView}`)] : []),
-    // The setup's instructions come just before the context items, so the user's own AGENTS.md files read last.
+    // The setup's instructions come just before the context items, so the user's own instruction files read last.
     ...(setup?.instructions
       ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
       : []),
