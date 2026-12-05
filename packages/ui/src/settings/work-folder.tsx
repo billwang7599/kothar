@@ -29,10 +29,7 @@ const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT = `Agents and subagents do all their work here, each ${CHAT_NOUN.one} in a folder of its own.`
 const WORK_FOLDER_MORE = `They can write nowhere else unless you allow it, in Permissions or for a ${CHAT_NOUN.one}.`
 
-const GIT_MODE_SETTING_HINT = 'Whether agents edit your git folder directly, or on a separate branch you merge.'
-const GIT_MODE_SETTING_MORE =
-  'In the folder: agents edit and commit in your git folder directly, as in Claude Code. On a separate branch: they ' +
-  'work on a git worktree in the work folder, and you merge when ready. A space can pick per folder in its folders panel.'
+const GIT_MODE_SETTING_HINT = 'Agents edit your git folder itself, or a branch you merge.'
 
 const TERMINAL_ABOUT = 'What Open in Terminal opens.'
 const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, else Terminal.'
@@ -63,7 +60,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
             Change…
           </Button>
         </SettingRow>
-        <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT} more={GIT_MODE_SETTING_MORE}>
+        <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT}>
           <Select
             label="Where agents edit"
             value={workFolder.gitMode ?? 'worktree'}
