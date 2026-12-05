@@ -735,6 +735,88 @@ describe('reduce', () => {
   })
 })
 
+describe('a usage limit the chat switched around', () => {
+  const tool = (toolId: string): NewEntry[] => [
+    { type: 'tool.started', toolId, name: 'Bash', kind: 'shell', summary: toolId, input: {} },
+    { type: 'tool.completed', toolId, output: '', isError: false },
+  ]
+  const limitEnd: NewEntry = { type: 'turn.completed', error: 'Out of usage', errorKind: 'rate_limit' }
+  const moved = 'Claude Code hit its usage limit, moved to Codex · gpt-6 until 5:30 PM and continued'
+  // A turn that did two steps, hit the limit, was moved on and continued with two more.
+  const continued: NewEntry[] = [
+    { type: 'user.message', text: 'Build it' },
+    { type: 'turn.started' },
+    ...tool('t1'),
+    ...tool('t2'),
+    { type: 'limit.reached', message: 'Out of usage' },
+    limitEnd,
+    { type: 'extension.note', text: moved, replacesError: true },
+    { type: 'turn.started' },
+    ...tool('t3'),
+    ...tool('t4'),
+    { type: 'text.completed', text: 'Done' },
+    { type: 'turn.completed' },
+  ]
+  const rowsOf = (state: State) =>
+    foldSteps(items(state), false).map((row) =>
+      'steps' in row ? `${row.steps.length} steps` : row.item.kind === 'tool' ? row.item.toolId : 'text' in row.item ? row.item.text : row.item.kind,
+    )
+  const live = (entries: NewEntry[]) => run(snapshot([chat('a')]), ...entries.map((e) => entry('a', e)))
+  const reloaded = (entries: NewEntry[]) => run(snapshot([chat('a', entries.map((e) => ({ at, ...e }) as ChatEntry))]))
+
+  it('shows the note in place of the red line, between the folded steps before and after it, live and after a reload', () => {
+    const expected = ['Build it', '2 steps', moved, '2 steps', 'Done']
+    expect(rowsOf(live(continued))).toEqual(expected)
+    expect(rowsOf(reloaded(continued))).toEqual(expected)
+    expect(items(reloaded(continued)).some((i) => i.kind === 'error')).toBe(false)
+  })
+
+  it('shows the note in place of the red line when the message is sent again', () => {
+    const sentAgain: NewEntry[] = [
+      { type: 'user.message', text: 'Build it' },
+      { type: 'turn.started' },
+      { type: 'limit.reached', message: 'Out of usage' },
+      limitEnd,
+      { type: 'extension.note', text: 'Default hit its usage limit, switched to A', replacesError: true },
+      { type: 'user.message', text: 'Build it' },
+      { type: 'turn.started' },
+      { type: 'text.completed', text: 'Done' },
+      { type: 'turn.completed' },
+    ]
+    const expected = ['Build it', 'Default hit its usage limit, switched to A', 'Build it', 'Done']
+    expect(rowsOf(live(sentAgain))).toEqual(expected)
+    expect(rowsOf(reloaded(sentAgain))).toEqual(expected)
+  })
+
+  it('keeps the red line when nothing could switch and the note is a plain one', () => {
+    const stuck: NewEntry[] = [
+      { type: 'user.message', text: 'Build it' },
+      { type: 'turn.started' },
+      ...tool('t1'),
+      ...tool('t2'),
+      { type: 'limit.reached', message: 'Out of usage' },
+      limitEnd,
+      { type: 'extension.note', text: 'Every account in the rotation has hit its usage limit.' },
+    ]
+    const expected = ['Build it', '2 steps', 'Out of usage', 'Every account in the rotation has hit its usage limit.']
+    expect(rowsOf(live(stuck))).toEqual(expected)
+    expect(rowsOf(reloaded(stuck))).toEqual(expected)
+  })
+
+  it('replaces only an error of its own turn', () => {
+    const earlier: NewEntry[] = [
+      { type: 'user.message', text: 'First' },
+      { type: 'turn.started' },
+      { type: 'turn.completed', error: 'boom' },
+      { type: 'user.message', text: 'Second' },
+      { type: 'turn.started' },
+      { type: 'turn.completed' },
+      { type: 'extension.note', text: 'Switched', replacesError: true },
+    ]
+    expect(rowsOf(live(earlier))).toEqual(['First', 'boom', 'Second', 'Switched'])
+  })
+})
+
 describe('foldSteps', () => {
   const user = (text: string): Item => ({ kind: 'user', text })
   const text = (text: string): Item => ({ kind: 'text', text })
