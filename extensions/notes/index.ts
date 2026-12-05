@@ -293,7 +293,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     known.set(path, list.slice(-KNOWN_VERSIONS))
   }
   let hostOf: ExtensionHost | undefined
-  // A global note changed: every chat's popup. A space's: the space's and its subagents'.
+  // One folder holds every note: a change in it redraws every chat's popup.
   const watcher = noteWatcher((owner) => {
     const host = hostOf
     if (!host) return
@@ -402,7 +402,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     }
   }
 
-  // reach: the notes the popup works with where it is (global ones and that space's).
+  // reach: the notes the popup works with where it is (the ones for all spaces and that space's, or every note).
   const side = (chat: ChatDetail, host: ExtensionHost, reach: Note[], state: PopupState, work: Work): ExtensionView => {
     const { spaceNotes } = work
     const atAll = work.place === 'all'
@@ -444,7 +444,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       return snippetOf(bodies.get(note.key)!, parsed.text)
     }
     const filtered = searching || !!state.tag || !!parsed.tags.length || !!parsed.paths.length
-    // Pinned global notes stay on top in a space's folder too, as a shortcut; Global is a folder of its own otherwise.
+    // Pinned notes for all spaces stay on top in a space's folder too, as a shortcut; All spaces is a folder of its own
+    // otherwise.
     const inSpace = !atAll && work.place !== 'global' && work.place !== 'unshared'
     const own = chainOf(host, chat.id)[0]
     const ownId = hasSpaceNotes(own) ? own!.id : undefined
@@ -500,7 +501,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     // Typing a name no note has offers to make it, as a quick switcher does; a search with filters only finds.
     const offerNew =
       query && query === oneLine(parsed.text) && query.length <= MAX_NAME && !notes.some((note) => note.name.toLowerCase() === query.toLowerCase())
-    // Templates from global notes too, wherever the popup is.
+    // Templates from notes for all spaces too, wherever the popup is.
     const templates = templatesIn(atAll ? notesFor(host, work.as) : reach)
     const scopeFor: NoteScope = spaceNotes ? 'space' : 'global'
     const into = spaceNotes ? (work.as === chat.id ? 'this space' : work.name) : work.place === 'unshared' ? 'Not shared' : 'all spaces'
@@ -929,7 +930,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     summary: 'Your own notes, in a popup over the chat',
     docs: 'https://kothar.sh/docs/extensions/notes/',
     description:
-      'Your notes, as in Obsidian or Apple Notes: Markdown files, global or per space, in a popup over the chat (⌘⇧N) ' +
+      'Your notes, as in Obsidian or Apple Notes: Markdown files, each shared with every space, some or none, in a popup over the chat (⌘⇧N) ' +
       'with search, pins, tags, [[links]] and a live-preview editor. Agents read and write them with tools when you ' +
       'ask; nothing goes into their prompts.',
     enabledByDefault: true,
@@ -967,7 +968,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       {
         name: 'list_notes',
         description:
-          'Lists the user’s notes this chat can reach: global ones and its space’s, with each one’s description, scope, ' +
+          'Lists the user’s notes this chat can reach: the ones shared with all spaces and with its space (in Home, every ' +
+          'note), with each one’s description, scope (global: all spaces), ' +
           'file and tags. tag and folder narrow it. Use when the user mentions their notes.',
         inputSchema: {
           type: 'object',
@@ -982,7 +984,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       {
         name: 'search_notes',
         description:
-          'Searches the user’s notes (global and this space’s) for words, in names, descriptions and text, and gives ' +
+          'Searches the user’s notes this chat can reach (shared with all spaces or this space) for words, in names, descriptions and text, and gives ' +
           'the matching notes with a few matching lines each. tag:x (or #x) and path:x in the query filter, as in ' +
           'Obsidian. read_note reads one in full.',
         inputSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1 } }, required: ['query'] },
@@ -1009,8 +1011,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         name: 'write_note',
         description:
           'Saves one of the user’s notes, only when the user asks. Replaces a note of the same name; a name that would ' +
-          'share another note’s file is refused. scope "space" (the default) keeps it in this space; "global" for every ' +
-          'space. Home saves global notes only. description is one optional line about it. To add to a note or change ' +
+          'share another note’s file is refused. A new note: scope "space" (the default) shares it with this space alone; ' +
+          '"global" (or "all") with every space. Home has no space: its new notes are for every space. A note that\'s ' +
+          'there keeps the spaces it\'s shared with (the user changes those in the Notes popup). description is one ' +
+          'optional line about it. To add to a note or change ' +
           'part of it, use edit_note instead.',
         inputSchema: {
           type: 'object',
@@ -1018,7 +1022,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             name: { type: 'string', minLength: 1, maxLength: MAX_NAME },
             description: { type: 'string', maxLength: MAX_DESCRIPTION },
             body: { type: 'string' },
-            scope: { type: 'string', enum: ['space', 'global'] },
+            scope: { type: 'string', enum: ['space', 'global', 'all'] },
             folder: { type: 'string', description: 'A sub-folder for a new note, such as Daily; a note already there stays put' },
           },
           required: ['name', 'body'],
@@ -1045,7 +1049,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             old: { type: 'string', minLength: 1 },
             new: { type: 'string' },
             append: { type: 'string', minLength: 1 },
-            scope: { type: 'string', enum: ['space', 'global'] },
+            scope: { type: 'string', enum: ['space', 'global', 'all'] },
           },
           required: ['name'],
         },
@@ -1063,12 +1067,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       {
         name: 'delete_note',
         description:
-          'Deletes one of the user’s notes, by name, only when the user asks. Reaches this space’s notes (a subagent ' +
-          'deletes from its space) and global ones, which go from every space. The name must be the note’s exact name ' +
-          '(letter case aside). scope ("space" or "global") picks one when both have a note of that name.',
+          'Deletes one of the user’s notes, by name, only when the user asks. Reaches the notes shared with this space (a ' +
+          'subagent: its space’s) and with all spaces; a deleted note goes from every space it was shared with. The ' +
+          'name must be the note’s exact name (letter case aside). scope ("space", or "global" for all spaces) picks ' +
+          'one when both have a note of that name.',
         inputSchema: {
           type: 'object',
-          properties: { name: { type: 'string', minLength: 1 }, scope: { type: 'string', enum: ['space', 'global'] } },
+          properties: { name: { type: 'string', minLength: 1 }, scope: { type: 'string', enum: ['space', 'global', 'all'] } },
           required: ['name'],
         },
         offered: () => true,
@@ -1170,7 +1175,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               if (work.place === 'all' || !notes.some((n) => n.key === note.key)) {
                 const own = chainOf(host, chat.id)[0]
                 const to = placeOfNote(host, note, hasSpaceNotes(own) ? own!.id : undefined)
-                // Global notes are in reach from the chat's own space too; the list follows to Global from All only.
+                // Notes for all spaces are in reach from the chat's own space too; the list follows to All spaces from All
+                // only.
                 state.place = to
                 if (to === own?.id) delete state.place
                 state.query = ''
@@ -1404,7 +1410,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             case 'sort-notes':
               saveOrder(host, 'notes', NOTE_SORTS, action.value)
               break
-            // A [[link]] clicked in the editor: its note opens, made first if there's none, in this space (global
+            // A [[link]] clicked in the editor: its note opens, made first if there's none, in this space (all spaces
             // for Home), as Obsidian does.
             case 'link': {
               const target = oneLine(action.value)

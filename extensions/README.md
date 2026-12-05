@@ -16,7 +16,7 @@ on its page in Settings; switches and settings apply from the next message.
 | `inspector` | Inspector | What Kothar sent the engine each turn, folded under your message, and an Activity tab of what Kothar and extensions did on their own | Yes |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Yes |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what's pinned (Context → Pinned) in every session | Yes |
-| `notes` | Notes | Markdown notes, global or per space, in a popup (⌘⇧N) with search, pins, tags and `[[links]]`; agents use them only through tools | Yes |
+| `notes` | Notes | Markdown notes, each shared with every space, some or none, in a popup (⌘⇧N) with search, pins, tags and `[[links]]`; agents use them only through tools | Yes |
 | `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Yes |
 | `processes` | Processes | Dev servers, watchers and other long-running commands that keep going between messages | Yes |
 | `reconnect` | Reconnect | When a turn ends because the connection dropped or the service was down, waits and carries the turn on | Yes |
