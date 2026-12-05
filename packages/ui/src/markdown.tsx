@@ -268,13 +268,35 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   )
 }
 
-/** Rendered Markdown. Memoized: parsing is the costliest part of a transcript, and most texts never change. */
-export const Markdown = memo(function Markdown({ text, className }: { text: string; className: string }) {
-  return (
-    <div className={`markdown ${className}`}>
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={urlTransform}>
-        {mathText(imagePathText(text))}
-      </ReactMarkdown>
-    </div>
-  )
+/** How many parsed texts are kept: a few long chats' worth of rows, so a row loaded again isn't parsed again. */
+export const PARSED_KEPT = 600
+const parsed = new Map<string, ReturnType<typeof ReactMarkdown>>()
+
+/** The parsed tree of a finished text, kept (least recently used goes first): parsing is the costly part of a row. */
+function parsedText(text: string) {
+  const kept = parsed.get(text)
+  if (kept) {
+    parsed.delete(text)
+    parsed.set(text, kept)
+    return kept
+  }
+  const tree = parse(text)
+  parsed.set(text, tree)
+  if (parsed.size > PARSED_KEPT) parsed.delete(parsed.keys().next().value!)
+  return tree
+}
+
+const parse = (text: string) =>
+  ReactMarkdown({ remarkPlugins, rehypePlugins, components, urlTransform, children: mathText(imagePathText(text)) })
+
+/** How many parsed texts are kept now (tests). */
+export const parsedCount = () => parsed.size
+
+/**
+ * Rendered Markdown. Memoized: parsing is the costliest part of a transcript, and most texts never change. A finished
+ * text's parse is also kept by its text, so a row let go of and loaded again on scroll draws without parsing. A
+ * `draft` (a reply still streaming) is never kept: each of its states is seen once.
+ */
+export const Markdown = memo(function Markdown({ text, className, draft }: { text: string; className: string; draft?: boolean }) {
+  return <div className={`markdown ${className}`}>{draft ? parse(text) : parsedText(text)}</div>
 })

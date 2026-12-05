@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { startTransition, useCallback, useEffect, useRef } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
@@ -141,6 +141,9 @@ const browserFrames: Frames = {
   cancelTimeout: (handle) => clearTimeout(handle),
 }
 
+/** How long after the last streamed words the core counts as quiet, so a page of history may draw as a transition. */
+const QUIET_MS = 1000
+
 /** How long a batch waits at most when no frame comes (a hidden or throttled window). */
 export const BATCH_FALLBACK_MS = 50
 
@@ -183,8 +186,16 @@ export function useCore(dispatch: (action: Action) => void) {
     const connect = () => {
       const socket = new WebSocket(coreUrl(import.meta.env, location, token))
       socketRef.current = socket
+      let streamedAt = -Infinity
       const batch = frameBatcher<Action>((messages) => {
-        for (const message of messages) dispatch(message)
+        for (const message of messages) {
+          if (message.type === 'chat.delta') streamedAt = performance.now()
+          // A page of older messages is a lot to draw at once: as a transition, React draws it between frames, so a
+          // scroll isn't held up while it lands. Not while replies stream, though: each frame's words would interrupt
+          // it, and the page wouldn't land for seconds.
+          if (message.type === 'chat.history' && performance.now() - streamedAt > QUIET_MS) startTransition(() => dispatch(message))
+          else dispatch(message)
+        }
       })
       socket.onopen = () => {
         retryMs = MIN_RETRY_MS
