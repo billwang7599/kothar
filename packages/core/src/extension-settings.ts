@@ -360,8 +360,10 @@ export function migrateExtensionSettings(deps: {
     if (!version || from >= version) continue
     try {
       if (!extension.migrateSettings) throw new Error(`settingsVersion ${version} needs a migrateSettings`)
+      // Run on nothing saved too ({}): a garage from before a default changed may have no values for it yet.
       const global = settings.extensions?.[extension.id]
-      const migratedGlobal = global && extension.migrateSettings({ ...global }, from, {})
+      const migrated = extension.migrateSettings({ ...global }, from, {})
+      const migratedGlobal = global || Object.keys(migrated).length ? migrated : undefined
       const spaces = [...deps.chats()].flatMap((chat) => {
         const saved = chat.info.extensionValues?.[extension.id]
         return saved ? [{ chat, values: extension.migrateSettings!({ ...saved }, from, { spaceId: chat.info.id }) }] : []

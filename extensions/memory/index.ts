@@ -34,13 +34,24 @@ export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's m
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
-// Its prompts (Settings → Extensions → Memory → Prompts).
+// Its prompts (Settings → Extensions → Memory Tree → Prompts).
 export const PROMPTS = [
   { id: 'rolling', label: 'How to read the memory (Rolling summary)', text: ROLLING_INSTRUCTIONS, where: 'instructions' },
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
-  { id: 'parent-zoom', label: 'Reading the lead’s memory (workers)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'parent-zoom', label: 'Reading the memory of the chat that started it (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'learned-pin', label: 'When to note (Learned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
+  {
+    id: 'learned-notice',
+    label: 'What counts as a rule',
+    text: PIN_RULE,
+    where: 'background',
+    setting: 'learnedNotice',
+    description:
+      'Sent after each turn, with the kinds ticked above, to the model that writes memory summaries (a small one, such ' +
+      'as Claude Haiku). Your edit is used from the next turn.',
+  },
   {
     id: 'summarizer-rolling',
     label: 'The summarizer’s instructions (Rolling summary)',
@@ -58,16 +69,28 @@ export const PROMPTS = [
 ] as const satisfies Extension['prompts']
 const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) => prompt.id === id)!.text
 
-const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'tree' ? 'tree' : 'rolling')
+// The kinds of thing Notice rules looks for, as ticked in Settings.
+const noticeKinds = (values: ExtensionValues) => NOTICE_KIND_KEYS.filter((kind) => values[kind] !== false)
+// Whether the background pass notices rules at all: its switch on (off for new installs) and at least one kind ticked.
+const noticing = (values: ExtensionValues) => values.learnedNotice === true && noticeKinds(values).length > 0
 
-// Draws the chat's General tab line again (all chats without one); a host without refresh (a test's) skips it.
+// Summary tree is the default; a saved 'rolling' keeps the rolling summary.
+const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
+// How many summary calls run at once: the setting, a whole number from 1, else SUMMARIES_AT_ONCE.
+export const SUMMARIES_AT_ONCE = 3
+const summariesAtOnce = (values: ExtensionValues) => {
+  const value = values.summariesAtOnce
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.floor(value) : SUMMARIES_AT_ONCE
+}
+
+// Draws the chat's status line (Context's ⋯ More menu) again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** The chat's line in its General tab: the mode, and how many messages its summaries cover. */
+/** The chat's status line in Context's ⋯ More menu: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
   if (mode === 'rolling') {
     return {
@@ -178,6 +201,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
       system: () => (mode === 'tree' ? promptOf(host, 'summarizer-tree', COMPACTOR_INSTRUCTIONS) : promptOf(host, 'summarizer-rolling', FOLD_INSTRUCTIONS)),
       onFailure: failing,
+      limit: () => summariesAtOnce(values),
       now: () => host.now().getTime(),
       ...(options.debounceMs !== undefined && { debounceMs: options.debounceMs }),
       ...(options.retryBaseMs !== undefined && { retryBaseMs: options.retryBaseMs }),
@@ -258,28 +282,76 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       await compactors?.rolling.whenIdle()
     },
     id: 'memory',
-    name: 'Memory',
+    name: MEMORY_NAME,
+    summary: 'Chats remember everything, summarised',
+    docs: 'https://kothar.sh/docs/memory/',
     description:
       'Every chat remembers its whole conversation: older messages as short summaries an agent can zoom back into. ' +
       'Off, a fresh session sees only the latest messages that fit.',
     enabledByDefault: true,
     prompts: [...PROMPTS],
+    // 1: Notice rules starts off for new installs; a garage from before keeps it on unless it was turned off.
+    settingsVersion: 1,
+    migrateSettings(saved, from, where) {
+      if (from >= 1 || where.spaceId !== undefined || 'learnedNotice' in saved) return saved
+      return { ...saved, learnedNotice: true }
+    },
     settings: [
       {
         key: 'mode',
         label: 'Older messages',
         description:
-          'How a chat remembers what no longer fits in full. Rolling summary (the default): one summary of everything ' +
-          'older than the latest messages, rewritten as they leave; few summary calls. Summary tree: a line per ' +
-          'message and per block, finer toward the present, which agents can zoom into; more detail, many more summary ' +
+          'How a chat remembers what no longer fits in full. Summary tree (the default): a line per message and per ' +
+          'block, finer toward the present, which agents can zoom into; more detail, many more summary calls. Rolling ' +
+          'summary: one summary of everything older than the latest messages, rewritten as they leave; few summary ' +
           'calls.',
         type: 'select',
         options: [
           { value: 'rolling', label: 'Rolling summary' },
           { value: 'tree', label: 'Summary tree (zoomable)' },
+          { value: 'rolling', label: 'Rolling summary' },
         ],
-        default: 'rolling',
+        default: 'tree',
       },
+      {
+        key: 'summariesAtOnce',
+        label: 'Summaries at once',
+        description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
+        hint: 'More catches up sooner but uses your limits faster.',
+        type: 'number',
+        default: SUMMARIES_AT_ONCE,
+        min: 1,
+        max: 8,
+        integer: true,
+      },
+      {
+        key: 'learned',
+        label: 'Learned',
+        description:
+          'Rules and facts the agent notes itself, such as "always run the tests", sent to every session right after its ' +
+          'AGENTS.md, so they last after old messages are summarized. This is the default for each chat; switch one ' +
+          'chat in its Memory tab. Subagents take the setting of the chat that started them.',
+        type: 'boolean',
+        default: true,
+      },
+      {
+        key: LEARNED_OPEN_KEY,
+        label: 'Show Learned open',
+        description: 'Learned starts unfolded in a chat’s Memory tab. Folding or unfolding it in a chat is remembered for that chat.',
+        type: 'boolean',
+        default: false,
+      },
+      {
+        key: 'learnedNotice',
+        label: 'Notice rules in new messages',
+        description: 'After each turn, one small model call on your own login reads your new messages and notes the rules it finds in Learned.',
+        hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
+        type: 'boolean',
+        default: false,
+      },
+      { key: 'noticeRules', label: 'Rules and preferences', under: 'learnedNotice', type: 'boolean', default: true },
+      { key: 'noticeCorrections', label: 'Corrections', under: 'learnedNotice', type: 'boolean', default: true },
+      { key: 'noticeFacts', label: 'Facts about you and the project', under: 'learnedNotice', type: 'boolean', default: true },
     ],
     tools: [
       {
@@ -342,6 +414,38 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       if (mode === 'rolling') return statusLineOf(mode, readRolling(host.chatStorage(chat.id), messages)?.upTo ?? 0, messages.length)
       return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), messages.length)
     },
+    panels: view.panels,
+    // The card under a reply that saved to Learned: a row opens Learned at its item, Undo takes the save back.
+    noteViews: [
+      {
+        id: SAVED_VIEW,
+        render(key, chat, context) {
+          const host = remember(context)
+          return savedCard(savesOf(host.chatStorage(chat.id), key), linesOf(host, chat.id))
+        },
+        onAction(action, key, chat, context) {
+          const host = remember(context)
+          const save = savesOf(host.chatStorage(chat.id), key)[typeof action.value === 'number' ? action.value : -1]
+          if (!save) return
+          const storage = learnedStorage(host, chat.id)
+          const lines = readLines(storage)
+          if (action.name === 'open') {
+            // Learned unfolds (it starts folded) with the saved line picked, as if the user clicked it there.
+            writeState(storage, { ...readState(storage), open: true })
+            learnedSection.reveal(chat.id, lineOf(save, lines))
+            host.showPanel(chat.id, TAB_ID)
+            redraw(host, chat.id)
+          } else if (action.name === 'undo') {
+            const next = undo(save, lines)
+            if (!next) return
+            writeLines(storage, next.lines)
+            // What the user took back isn't noted again by the background pass.
+            if (next.undone) dismiss(storage, next.undone)
+            afterChange(host, chat.id)
+          }
+        },
+      },
+    ],
     settingsView: {
       render(context) {
         remember(context)
@@ -374,10 +478,11 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       rollingChecked.clear()
     },
     onSessionEnded({ chat }, context) {
-      remember(context)
+      postSaves(remember(context), chat.id)
       touch(chat.id)
     },
     onChatRemoved(chat) {
+      saves.delete(chat.id)
       compactors?.tree.forget(chat.id)
       compactors?.rolling.forget(chat.id)
       trees.delete(chat.id)

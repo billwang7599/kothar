@@ -159,6 +159,50 @@
   animation-play-state: paused;
 }
 
+/* A frame whose page hasn't loaded (html-frame.tsx, FrameWait): "Loading…" fades in only past 400 ms, and at 6 s gives
+   way to "Couldn't draw this" with Retry, so the box is never just blank. Delays only, nothing that repeats, and the
+   fades hold still under Reduce Motion. */
+.frame-loading {
+  opacity: 0;
+  animation:
+    frame-show var(--fast) var(--ease) 400ms forwards,
+    frame-hide var(--fast) var(--ease) 6s forwards;
+}
+
+.frame-failed {
+  visibility: hidden;
+  opacity: 0;
+  animation: frame-show var(--fast) var(--ease) 6s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-loading,
+  .frame-failed {
+    animation-duration: 1ms;
+  }
+}
+
+@keyframes frame-show {
+  from {
+    visibility: visible;
+    opacity: 0;
+  }
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+@keyframes frame-hide {
+  from {
+    opacity: 1;
+  }
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
 /* The composer's "Working…" text: a highlight sweeps across it while the chat is busy. */
 .shimmer {
   --shimmer: var(--text);
@@ -983,4 +1027,70 @@
 .markdown-editor .cm-tok-comment {
   color: var(--faint);
   font-style: italic;
+}
+
+/* A revealed message (search, a quoted message, Plan's Show plan) tints its row; when the row holds an extension's card,
+   which is narrower than the column, the card itself lights up instead of the row's empty width beside it. */
+[data-revealed]:has([data-note-view]) {
+  background-color: transparent;
+}
+[data-note-view] {
+  transition: box-shadow 700ms, background-color 700ms;
+}
+/* With Reduce Motion, a revealed message (a bookmark's jump, say) lights and goes at once. */
+@media (prefers-reduced-motion: reduce) {
+  [data-note-view] {
+    transition: none;
+  }
+}
+/* A card waiting on a click's answer: it dims only if that answer is slow (usually it comes within a frame or two). */
+.note-view-body {
+  transition: opacity var(--fast) ease-out;
+}
+[data-note-view][data-pending] .note-view-body {
+  opacity: 0.6;
+  transition-delay: 120ms;
+  cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-view-body {
+    transition: none;
+  }
+}
+[data-revealed] [data-note-view] {
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Memory's card under a reply that saved to Learned is as quiet as the "files changed" line beside it: no box, no
+   icon, muted text that lights on hover. A revealed one still lights up (the rule above is more specific). */
+[data-note-view='memory:remembered'] {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+[data-note-view='memory:remembered'] [data-card-icon] {
+  display: none;
+}
+[data-note-view='memory:remembered'] :is(li, button, span) {
+  color: var(--muted);
+}
+[data-note-view='memory:remembered'] :is(li, button):hover,
+[data-note-view='memory:remembered'] :is(li, button):hover span {
+  color: var(--text);
+}
+
+/* Memory's card under a reply that saved to Learned rises in, once, as a menu does (4 px over --base); with reduced
+   motion it's simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-note-view='memory:remembered'] {
+    animation: note-rise var(--base) var(--ease) both;
+  }
+}
+@keyframes note-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }

@@ -2,10 +2,11 @@
 // installed), Settings greys the setting out and says why ("Needs the Browser extension"), Kothar refuses to change it,
 // and the extension reads its default instead of the saved value (context.values), so a run that had it on carries on
 // as if it were off. The saved value comes back when the other extension does.
-// description: Settings shows its first sentence under the label and the whole of it on hover, so lead with what the
-// setting does. One with a link (https://…) shows whole. hint: the why behind it, shown on hover with the rest of the
-// description, such as what it costs.
-export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string } & (
+// description: Settings shows it under the label, so lead with what the setting does, in a sentence or two; links
+// (https://…) in it can be clicked. hint: the why behind it, shown on hover over the description, such as what it costs.
+// under: the key of a boolean setting this one belongs to. A boolean with under is drawn as a checkbox inside that
+// setting's row, shown only while it's on, such as which kinds of thing a switched-on feature looks for.
+export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string; under?: string } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
@@ -503,8 +504,8 @@ export type ExtensionHost = {
   messages(chatId: string): MemoryMessage[]
   // The message at entry in the chat's log, if a message is there (see ExtensionMessage).
   message(chatId: string, entry: number): ExtensionMessage | undefined
-  // One call to the model picked for summaries (Settings → Models), on the user's own login, in Kothar's scratch
-  // folder. Rejects when no engine that is on can make one.
+  // One call to the model picked for summaries (Settings → Engines → Models → Summaries; the cheapest by default), on
+  // the user's own login, in Kothar's scratch folder. Rejects when no engine that is on can make one.
   complete(request: CompletionRequest): Promise<string>
   // Opens one of this extension's panels for the chat, without moving the user's focus: a dock panel slides in beside
   // the chat and a tab shows in the right sidebar, if the user is looking at that chat (or at a chat below it). A popup
@@ -1222,6 +1223,33 @@ export type ExtensionView =
       theme?: boolean
       libraries?: HtmlLibrary[]
     }
+  // A file on disk shown as it is, filling the room it's given: today a PDF (.pdf), drawn by the window's own PDF
+  // viewer; any other kind says there's no preview. chat: the chat whose places the file is in (its folders, work
+  // folder and checkouts, as a file link's): Kothar serves it from there only, and says it's missing otherwise or once
+  // it's gone. label names it for screen readers. Nothing is copied: change the file and the view shows the change.
+  | { type: 'file'; chat: string; path: string; label: string }
+  // Nested ranges along one axis, as rows of cells (an icicle chart), such as a summary tree over a chat's messages:
+  // the axis runs from `from` to `to` (left to right), and each row is a list of cells, each spanning [from, to) of it,
+  // drawn as wide as its share (cut at the axis' ends). A cell shows its label (such as "#0–31") and, as far as it
+  // fits, its text, so put the whole text where a click leads. tone colours a cell as a list row's dot does; without
+  // one it's drawn plain. Clicking a cell, or Enter on it, sends the action named action with value: its key. The
+  // arrows move between cells: Left and Right along a row, Up and Down to the row above or below, to the cell under the
+  // middle of this one. selected: the picked cell's key, drawn outlined; marked: keys drawn highlighted, such as what
+  // the picked cell holds. legend: what each tone means, said in a line under the chart (hint: more on hover).
+  // ends: what to write under the two ends of the axis ("#0", "#599"). When the chart is under about 420 px wide it's
+  // drawn as a list instead: each row's label as a heading, its cells under it with their whole text.
+  | {
+      type: 'icicle'
+      label: string
+      from: number
+      to: number
+      action: string
+      rows: { label: string; cells: ExtensionIcicleCell[] }[]
+      selected?: string
+      marked?: string[]
+      legend?: { tone?: ExtensionTone; label: string; hint?: string }[]
+      ends?: [string, string]
+    }
   // A message of the panel's chat, quoted: author and time (ISO, shown short) above its text, drawn as Markdown and
   // folded with Show more when long. Clicking the author line scrolls the chat to the message at entry (loading older
   // history first if needed) and flashes it. buttons: small views beside the author line, such as an Unpin button or
@@ -1249,6 +1277,10 @@ export type ExtensionView =
       value?: string | number
       options?: { value: string | number; label: string }[]
     }
+
+// A cell of an icicle view: the part [from, to) of the axis it spans, a short label, and text shown as far as it fits.
+// hint: more on hover, only for explanations.
+export type ExtensionIcicleCell = { key: string; from: number; to: number; label: string; text?: string; tone?: ExtensionTone; hint?: string }
 
 // A comment on lines of a diff view. start and end index the diff's lines (from 0); without start, the lines it was on
 // aren't in the diff any more, and label says where it was ("a.txt, line 4").
@@ -1455,7 +1487,17 @@ export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: s
 //   'message' for text put with the user's message, such as a memory's view header; 'background' for text the
 //   extension sends a model it calls on its own (host.complete, a quiet worker's prompt), outside the chat's turn.
 // Each agent tool's description is a prompt too, without declaring it: id tool:<name>. Agents are sent the user's edit.
-export type ExtensionPrompt = { id: string; label: string; text: string; where: 'instructions' | 'message' | 'background'; description?: string }
+// setting: the key of one of the extension's settings this prompt belongs to, such as the switch that turns its
+// background call on. Settings draws the prompt right under that setting (under a boolean, only while it's on) instead of
+// with the others under Advanced → Prompts.
+export type ExtensionPrompt = {
+  id: string
+  label: string
+  text: string
+  where: 'instructions' | 'message' | 'background'
+  description?: string
+  setting?: string
+}
 
 // What a turn was sent, in order, as Kothar handed it to the engine (Extension.onTurnSent). Joining the instructions
 // sections with a blank line gives the session's instructions exactly, and the prompt sections the prompt.
@@ -1550,8 +1592,11 @@ export type Extension = {
   spaceSettings?: ExtensionSetting[]
   // The version of the extension's saved settings, 1 or more; leave it out until they first need migrating. When the
   // garage holds an older version (none saved counts as 0), migrateSettings runs once at load, before the extension is
-  // used: on the global values and on each space's, as saved (no defaults filled in). What it returns replaces them
-  // and the new version is saved. If it throws, the error shows, nothing is saved, and it runs again next launch.
+  // used: on the global values ({} when none are saved) and on each space's, as saved (no defaults filled in). What it
+  // returns replaces them and the new version is saved. If it throws, the error shows, nothing is saved, and it runs
+  // again next launch. A new install starts at settingsVersion, so it never migrates: to change a default for new
+  // installs only, change default, raise settingsVersion, and have migrateSettings write the old default where none is
+  // saved.
   settingsView?: ExtensionSettingsView
   // Its tab in the Marketplace (ExtensionMarketSection), such as MCP servers' Tools.
   marketplace?: ExtensionMarketSection

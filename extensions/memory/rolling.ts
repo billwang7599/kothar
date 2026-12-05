@@ -89,14 +89,12 @@ export function tailStart(messages: MemoryMessage[], zoomable: boolean) {
 
 const lineOf = ({ id, kind, text }: MemoryMessage) => `${id}|${clip(oneLine(`${kind}: ${text}`), LINE_MAX_CHARS)}`
 
-export function rollingView(messages: MemoryMessage[], rolling: Rolling | undefined, zoomable: boolean) {
-  if (!messages.length) return ''
+// What a session's rolling view is made of. summary: sent when it covers anything before the tail (from > 0). Messages
+// from to omitted - 1 are in no part of the view (the note says so); omitted to start - 1 go as one line each (gap);
+// start on go in full.
+export function rollingParts(messages: MemoryMessage[], rolling: Rolling | undefined, zoomable: boolean) {
   const start = tailStart(messages, zoomable)
   const from = Math.min(rolling?.upTo ?? 0, start)
-  const parts: string[] = []
-  if (rolling && from > 0) {
-    parts.push(`<summary of="0-${rolling.upTo - 1}">\n${rolling.text.replaceAll('</summary', '<\\/summary')}\n</summary>`)
-  }
   const gap: string[] = []
   let budget = GAP_MAX_CHARS
   let first = start
@@ -107,9 +105,20 @@ export function rollingView(messages: MemoryMessage[], rolling: Rolling | undefi
     gap.unshift(line)
     first = id
   }
-  if (first > from) {
+  return { summary: rolling && from > 0 ? rolling : undefined, from, omitted: first, start, gap }
+}
+
+export const rollingSummaryText = (rolling: Rolling) =>
+  `<summary of="0-${rolling.upTo - 1}">\n${rolling.text.replaceAll('</summary', '<\\/summary')}\n</summary>`
+
+export function rollingView(messages: MemoryMessage[], rolling: Rolling | undefined, zoomable: boolean) {
+  if (!messages.length) return ''
+  const { summary, from, omitted, start, gap } = rollingParts(messages, rolling, zoomable)
+  const parts: string[] = []
+  if (summary) parts.push(rollingSummaryText(summary))
+  if (omitted > from) {
     const zoom = zoomable ? '; zoom them by id' : ''
-    parts.push(`(messages ${from} to ${first - 1} are not summarized yet${zoom})`)
+    parts.push(`(messages ${from} to ${omitted - 1} are not summarized yet${zoom})`)
   }
   if (gap.length) parts.push(gap.join('\n'))
   parts.push(...messages.slice(start).map((message) => fullMessage(message, zoomable)))
@@ -143,13 +152,16 @@ export function foldOf(messages: MemoryMessage[], rolling: Rolling | undefined, 
 
 type RollingChat = { messages: MemoryMessage[]; storage: Pick<ExtensionStorage, 'read' | 'write'> }
 
-// Folds chats one call at a time, latest touched first, with backoff on failure, on the same queue as the tree.
+// Folds chats latest touched first, up to `limit` chats at once and one call per chat (each fold builds on the last),
+// with backoff on failure, on the same queue as the tree.
 export function openRollingCompactor(options: {
   chat(chatId: string): RollingChat | undefined
   complete(request: CompletionRequest): Promise<string>
   // The summarizer's instructions as the user left them (the prompt "summarizer-rolling"), else FOLD_INSTRUCTIONS.
   system?(): string
   onFailure?(reason: string): void
+  // How many chats fold at once (the setting "Summaries at once"); 1 when absent.
+  limit?(): number
   debounceMs?: number
   retryBaseMs?: number
   retryMaxMs?: number
@@ -159,6 +171,7 @@ export function openRollingCompactor(options: {
 }) {
   return openJobQueue({
     onFailure: options.onFailure,
+    limit: options.limit,
     debounceMs: options.debounceMs ?? COMPACT_DEBOUNCE_MS,
     retryBaseMs: options.retryBaseMs ?? RETRY_BASE_MS,
     retryMaxMs: options.retryMaxMs ?? RETRY_MAX_MS,

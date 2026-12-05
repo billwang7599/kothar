@@ -2,14 +2,17 @@
 // declares (Extension.modelRoles).
 import {
   levelsOf,
+  summaryPick,
   THINKING_LABELS,
   type ClientMessage,
   type EngineInfo,
   type ExtensionInfo,
+  type MemorySettings,
   type ModelLists,
   type ModelRow,
   type ThinkingLevel,
 } from '@kothar/core/shared'
+import type { ReactNode } from 'react'
 import { Button, GROUP, Select } from '../controls.tsx'
 import { engineName, engineProblem, MODEL_SEARCH, modelChoices, modelKey, fromModelKey, modelRolesOf } from '../state.ts'
 import { SettingRow } from './rows.tsx'
@@ -26,9 +29,11 @@ type ModelListsProps = {
   roles?: string[]
   /** Each list's anchor, when another page also shows it. */
   anchorOf?: (role: string) => string
+  /** Rows after the lists, in the same card, such as the Summaries model. */
+  after?: ReactNode
 }
 
-export function ModelListsSection({ engines, lists, extensions, connected, send, roles, anchorOf = (role) => settingAnchor('models', role) }: ModelListsProps) {
+export function ModelListsSection({ engines, lists, extensions, connected, send, roles, anchorOf = (role) => settingAnchor('models', role), after }: ModelListsProps) {
   const choices = modelChoices(engines)
   const quiet = engines.filter((e) => e.enabled && !e.models?.length)
   const engineOf = (id: string) => engines.find((e) => e.id === id)
@@ -137,7 +142,64 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
             </SettingRow>
           )
         })}
+        {after}
       </div>
     </section>
+  )
+}
+
+const CHEAPEST = 'cheapest'
+const SUMMARIES_HINT =
+  'Writes the short summaries that let agents remember long chats, in the background on your own login. A few calls ' +
+  'per long chat: the cheapest model costs least, often a tenth of a chat model or less.'
+
+type SummaryModelProps = {
+  engines: EngineInfo[]
+  memory?: MemorySettings
+  connected: boolean
+  send: (m: ClientMessage) => void
+}
+
+/** Settings → Engines → Models → Summaries: the one model that writes memory summaries, the cheapest unless picked. */
+export function SummaryModelRow({ engines, memory = {}, connected, send }: SummaryModelProps) {
+  const pick = summaryPick(engines, memory)
+  // Only engines that can make one-shot calls can write summaries.
+  const choices = modelChoices(engines).filter((c) => engines.some((e) => e.id === c.engine && e.completes))
+  // Named from any engine, on or off, so a pick that can't run still reads by its model's name.
+  const nameOf = (engine?: string, model?: string) =>
+    engines.find((e) => e.id === engine)?.models?.find((m) => m.id === model)?.label ?? model
+  const cheapest = nameOf(pick.cheapest.engine, pick.cheapest.model)
+  const saved = memory.engine !== undefined && memory.model !== undefined ? modelKey({ engine: memory.engine, model: memory.model }) : undefined
+  const savedName = memory.engine !== undefined ? `${nameOf(memory.engine, memory.model) ?? 'Its usual model'} · ${engineName(engines.find((e) => e.id === memory.engine)) || memory.engine}` : undefined
+  const options = [
+    { value: CHEAPEST, label: cheapest ? `Cheapest available (${cheapest})` : 'Cheapest available' },
+    ...choices.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group })),
+    // A saved pick that can't run stays on show, so the menu says what was picked.
+    ...(saved && !choices.some((c) => modelKey(c) === saved) ? [{ value: saved, label: `${savedName} (can't run)`, disabled: true }] : []),
+  ]
+  const choose = (value: string) => send({ type: 'memory.set', ...(value !== CHEAPEST && fromModelKey(value)) })
+  return (
+    <SettingRow
+      id={settingAnchor('models', 'summaries')}
+      name="Summaries"
+      description="Writes memory summaries"
+      below={
+        pick.unavailable && (
+          <p role="status" className="pl-8 text-sm text-amber">
+            {savedName} can&apos;t run now, so {cheapest ? `summaries use ${cheapest}` : 'no summaries are written until an engine that can is on'}.
+          </p>
+        )
+      }
+    >
+      <Select
+        label="Model for summaries"
+        value={saved ?? CHEAPEST}
+        hint={SUMMARIES_HINT}
+        disabled={!connected}
+        options={options}
+        search={MODEL_SEARCH}
+        onChange={choose}
+      />
+    </SettingRow>
   )
 }

@@ -3,8 +3,8 @@ title: Memory
 description: How every chat remembers its whole conversation, and how to make it forget.
 ---
 
-Every chat has its own memory. Memory belongs to the chat, not to a folder, and it comes from the built-in **Memory**
-extension, which is on by default.
+Every chat has its own memory. Memory belongs to the chat, not to a folder, and it comes from the built-in
+**Memory Tree** extension, which is on by default.
 
 ## How it works
 
@@ -12,16 +12,18 @@ Each message starts a fresh engine session. Kothar seeds it with a bounded view 
 full, and older ones as short summaries. A short chat goes in whole.
 
 Summaries are written in the background by a cheap model, through your own engine login, so no extra API key is
-needed.
+needed. By default it's the cheapest model an engine you have on offers (such as Haiku); pick another in **Settings →
+Engines → Models → Summaries**. If your pick can't run (its engine is off or the model is gone), the cheapest runs
+instead and Settings says so.
 
-**Settings → Extensions → Memory → Older messages** picks how older messages are kept:
+**Settings → Extensions → Memory Tree → Older messages** picks how older messages are kept:
 
 | Mode | What it does |
 |---|---|
-| **Rolling summary** (default) | One summary of everything older than the latest messages, rewritten as messages leave the view. Few summary calls. |
-| **Summary tree (zoomable)** | A line per message and per block, finer toward the present. Agents can zoom back into any line to read the original messages. More detail, many more summary calls. |
+| **Summary tree (zoomable)** (default) | A line per message and per block, finer toward the present. Agents can zoom back into any line to read the original messages. More detail, many more summary calls. |
+| **Rolling summary** | One summary of everything older than the latest messages, rewritten as messages leave the view. Few summary calls. |
 
-With Memory off, a fresh session sees only the latest messages that fit.
+If you picked a mode yourself before, Kothar keeps it.
 
 Each chat's **General** tab, in the right sidebar, says which mode its memory uses and how many older messages are
 summarized so far, such as "Rolling summary · 32 older messages summarized". Click **Memory** there to open its

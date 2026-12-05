@@ -624,6 +624,8 @@ export type PromptInfo = {
   where: 'instructions' | 'message' | 'background' | 'tool'
   tool?: string
   description?: string
+  // The setting it's drawn under in Settings (ExtensionPrompt.setting).
+  setting?: string
   default: string
   text: string
   edited?: true
@@ -729,6 +731,39 @@ export function settingProblem(setting: ExtensionSetting, value: unknown) {
 }
 
 export type MemorySettings = { engine?: string; model?: string }
+
+// Each engine's cheap model, newest first: Claude's Haikus, then Codex's Lunas. Summaries run on the first one an
+// engine that's on offers, unless the user picks another (Settings → Engines → Models → Summaries).
+export const SUMMARY_MODELS = ['claude-haiku-5-5', 'claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna']
+
+export type SummaryPick = {
+  // What summaries run on now; both absent when no engine that's on can write them.
+  engine?: string
+  model?: string
+  // The cheapest model an engine that's on offers, what runs when nothing is picked.
+  cheapest: { engine?: string; model?: string }
+  // The saved pick can't run (its engine is off or can't make one-shot calls, or the model is gone), so the cheapest
+  // runs instead.
+  unavailable?: true
+}
+
+/** The engine and model that write memory summaries: the saved pick while it can run, else the cheapest available. */
+export function summaryPick(engines: readonly EngineInfo[], saved: MemorySettings = {}): SummaryPick {
+  const writes = (e?: EngineInfo): e is EngineInfo => e?.enabled === true && e.completes === true
+  const cheapOf = (e: EngineInfo) =>
+    SUMMARY_MODELS.map((id) => e.models?.find((m) => m.id === id || m.id.endsWith(`/${id}`))?.id).find(Boolean)
+  const first = engines.find((e) => writes(e) && cheapOf(e))
+  const cheapest = first ? { engine: first.id, model: cheapOf(first) } : {}
+  if (saved.engine === undefined) return { ...cheapest, cheapest }
+  const engine = engines.find((e) => e.id === saved.engine)
+  // An engine whose models aren't listed yet (still detecting) keeps the saved model.
+  const offers = (model: string) => !engine?.models || engine.models.some((m) => m.id === model)
+  if (writes(engine) && (saved.model === undefined || offers(saved.model))) {
+    const model = saved.model ?? cheapOf(engine)
+    return { engine: engine.id, ...(model && { model }), cheapest }
+  }
+  return { ...cheapest, cheapest, unavailable: true }
+}
 
 export const CONTEXT_SECTIONS = ['agents', 'folders', 'files'] as const
 

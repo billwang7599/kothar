@@ -216,3 +216,23 @@ test('a list row with a hint still takes the full width, the hint on the row its
   expect(hinted!.parentElement!.className).not.toContain('w-fit')
   expect(plain!.hasAttribute('data-hint')).toBe(false)
 })
+
+test('a frame whose page has not loaded says so, with Retry, instead of sitting blank; once it loads the notice goes', () => {
+  show({ type: 'html', label: 'Memory strip', html: '<p>Hi</p>', height: 58, theme: true })
+  const first = host.querySelector('iframe')!
+  // Before the page is in: a quiet Loading… that turns into Couldn't draw this with Retry (timed by CSS).
+  expect(host.querySelector('[data-frame-wait] .frame-loading')!.textContent).toBe('Loading…')
+  expect(host.querySelector('[data-frame-failed]')!.textContent).toContain('Couldn’t draw this.')
+  // Retry makes a fresh frame for the page, and the notice stays until that one loads.
+  const retry = host.querySelector<HTMLButtonElement>('button[aria-label="Retry Memory strip"]')!
+  act(() => retry.click())
+  const second = host.querySelector('iframe')!
+  expect(second).not.toBe(first)
+  expect(host.querySelector('[data-frame-wait]')).not.toBeNull()
+  act(() => void second.dispatchEvent(new Event('load')))
+  expect(host.querySelector('[data-frame-wait]')).toBeNull()
+  // A new version of the page keeps the old one showing while it loads: no notice.
+  show({ type: 'html', label: 'Memory strip', html: '<p>Hi again</p>', height: 58, theme: true })
+  expect(host.querySelector('iframe')).toBe(second)
+  expect(host.querySelector('[data-frame-wait]')).toBeNull()
+})

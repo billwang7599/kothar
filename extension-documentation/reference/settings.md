@@ -54,6 +54,30 @@ Any setting can also take `requires: '<extension id>'`: while that extension is 
 "Needs the … extension" and the extension reads its default. See
 [Depending on other extensions](dependencies.md#a-settings-requires).
 
+Any setting can take a `hint`: the reason behind it, shown on hover over its description, such as what it costs. Keep
+the description to what the setting does and put the why in the hint.
+
+A `boolean` can take `under: '<key of another boolean>'`. It's then drawn as a checkbox inside that setting's row, and
+only while that switch is on, instead of as a row of its own. Use it for the options of a feature you switch on, such as
+which kinds of thing it looks for. A prompt can sit in a setting's row too: give it `setting: '<key>'` (see
+[Prompts](#prompts)).
+
+```ts
+settings: [
+  {
+    key: 'notice',
+    label: 'Notice rules in new messages',
+    description: 'After each turn, one small model call on your own login reads your new messages.',
+    hint: 'Off for new installs because it spends your usage after every turn.',
+    type: 'boolean',
+    default: false,
+  },
+  { key: 'noticeRules', label: 'Rules and preferences', under: 'notice', type: 'boolean', default: true },
+  { key: 'noticeFacts', label: 'Facts about you and the project', under: 'notice', type: 'boolean', default: true },
+],
+prompts: [{ id: 'notice', label: 'What counts as a rule', text: 'Pin standing rules.', where: 'background', setting: 'notice' }],
+```
+
 How values behave:
 
 - A saved value that's no longer valid, such as an option you removed, reads as the default.
@@ -149,6 +173,7 @@ const extension: Extension = {
 | `text` | The default |
 | `where` | `instructions` for text in the session's instructions, `message` for text put with the user's message or sent to carry a turn on (such as Reconnect's), `background` for text sent to a model the extension calls on its own, outside the chat's turn (a summarizer's instructions with `host.complete`, a quiet subagent's prompt) |
 | `description` | Optional: more about it, under its label |
+| `setting` | Optional: the key of a setting it belongs to. Settings draws the prompt in that setting's row (under a `boolean`, only while it's on) instead of under **Prompts** |
 
 - `host.prompt(id)` returns the user's edit, or `text` when there's none. Call it each time you build the text, so an
   edit counts from the next session.
@@ -242,8 +267,17 @@ export default {
 
 - It runs **once, when Kothar starts**, before the extension is used, if the saved version is older than
   `settingsVersion`.
-- It's called with the **saved values as stored**, with no defaults filled in: once for the global values (if any were
-  saved), and once per space that has saved `spaceSettings`, with `spaceId` set.
+- It's called with the **saved values as stored**, with no defaults filled in: once for the global values (`{}` if none
+  were saved), and once per space that has saved `spaceSettings`, with `spaceId` set.
+- A **new install** starts at each built-in extension's `settingsVersion`, so it never migrates. That lets you change a
+  default for new installs only: change `default`, raise `settingsVersion`, and have `migrateSettings` write the old
+  default where none is saved, as Memory does for Notice rules:
+
+  ```ts
+  settingsVersion: 1,
+  migrateSettings: (saved, from, { spaceId }) =>
+    from >= 1 || spaceId !== undefined || 'learnedNotice' in saved ? saved : { ...saved, learnedNotice: true },
+  ```
 - What it returns replaces the saved values, and the new version is saved.
 - If it throws, nothing is saved, the error shows on the extension's page in Settings, and it runs again at the next
   start.

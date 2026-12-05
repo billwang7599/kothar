@@ -294,7 +294,7 @@ Don't notify for every step: a note in the chat is for the record, a notificatio
 ## Model calls
 
 `complete({ system, prompt, schema?, timeoutMs })` makes one call to the model picked for summaries in **Settings →
-Engines → Models**, on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
+Engines → Models → Summaries** (the cheapest available unless the user picks one), on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
 that shape where the engine supports it. It rejects when no engine that's on can make the call.
 
 ```ts

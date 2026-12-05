@@ -7,6 +7,7 @@ import type {
   EngineInfo,
   EngineToolsSettings,
   ExtensionInfo,
+  MemorySettings,
   ModelLists,
   RestartState,
   Setup,
@@ -23,6 +24,8 @@ export type PageProps = {
   contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
+  // Which model writes memory summaries; absent until the core's snapshot arrives.
+  memory?: MemorySettings
   setups?: Setup[]
   setupSave?: { count: number; id?: string; error?: string }
   // Settings → Workers; absent until the core's snapshot arrives.
