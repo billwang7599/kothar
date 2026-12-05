@@ -4,12 +4,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ClientMessage, EngineInfo, ExtensionInfo, StatusLineInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
-import { SettingsLinkContext } from './extension-view.tsx'
+import type { ClientMessage, EngineInfo, ExtensionInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
-import type { ChatView } from './state.ts'
 import { toolLabel } from './tool-labels.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -43,72 +40,7 @@ const render = (node: ReactNode) =>
     ),
   )
 
-const space: ChatView = {
-  id: 's1',
-  name: 'Weather app',
-  folders: [],
-  files: [],
-  engine: 'fake',
-  archived: false,
-  createdAt: '2026-01-01T00:00:00.000Z',
-  status: 'idle',
-  items: [],
-  draft: '',
-  queue: [],
-}
-const memory: ExtensionInfo = { id: 'memory', name: 'Memory', description: 'Remembers.', enabled: true, settings: [], values: {} }
 const workFolder: WorkFolder = { defaultPath: '/w', canSandbox: true }
-
-function general(statusLines: StatusLineInfo[] | undefined, open?: (page: string, anchor?: string) => void) {
-  localStorage.setItem('kothar.panelTab', 'general')
-  const panel = (
-    <ContextPanel
-      chatId="s1"
-      items={[]}
-      chats={[space]}
-      workFolder={workFolder}
-      readOnly={false}
-      connected
-      send={() => {}}
-      extensions={[memory]}
-      extensionUi={{ chatId: 's1', panels: [], commands: [], ...(statusLines && { statusLines }) }}
-    />
-  )
-  render(open ? <SettingsLinkContext.Provider value={open}>{panel}</SettingsLinkContext.Provider> : panel)
-}
-
-// Extensions' lines sit in the Context heading's ⋯ More menu, opened as a keyboard user would.
-const openMore = () => {
-  const more = container.querySelector<HTMLButtonElement>('[data-panel-heading] button[aria-label="More"]')
-  if (more && more.getAttribute('aria-expanded') !== 'true') act(() => void more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-}
-const lines = () => {
-  openMore()
-  return document.querySelector('[aria-label="What extensions do here"]')
-}
-
-test('the General tab shows each extension’s line after its name', () => {
-  const opened: string[] = []
-  general([{ extension: 'memory', text: 'Rolling summary · 32 older messages summarized' }], (page) => opened.push(page))
-  expect(lines()?.textContent).toBe('MemoryRolling summary · 32 older messages summarized')
-  const item = lines()!.querySelector<HTMLElement>('[role="menuitem"]')!
-  expect(item.getAttribute('aria-label')).toBe('Memory: Rolling summary · 32 older messages summarized. Open Memory in Settings')
-  act(() => item.click())
-  expect(opened).toEqual(['extension:memory'])
-})
-
-test('the line’s name is plain text where Settings can’t open, and an unknown extension is named by its id', () => {
-  general([{ extension: 'other', text: 'On', tone: 'success' }])
-  expect(lines()?.querySelector('[role="menuitem"]')!.hasAttribute('data-disabled')).toBe(true)
-  expect(lines()?.textContent).toBe('otherOn')
-  expect(lines()?.querySelector('.text-green')?.textContent).toBe('On')
-})
-
-test('without extensions’ lines or actions, the Context heading’s More menu still holds Show token counts', () => {
-  general(undefined)
-  expect(container.querySelector('button[aria-label="More"]')).not.toBeNull()
-  expect(lines()).toBeNull()
-})
 
 test('a read_skill row is labelled with the skill’s name', () => {
   expect(toolLabel('mcp__kothar__read_skill', { name: 'release-notes' })).toEqual({ label: 'Read skill release-notes' })

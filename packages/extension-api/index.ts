@@ -963,12 +963,13 @@ export type ExtensionContextInstruction = {
   // Its name, as the Inspector and Settings → Tools and context label it ("House rules").
   title: string
   text: string
-  // Where it goes among the chat's context items. 'after-agents' (the default): right after the chat's own AGENTS.md
-  // (the last instructions file that's on), before its files, so the user's own instructions come first and the agent
-  // reads the block next to them. 'before-agents': before the first context item.
+  // Where it goes among the chat's context items. 'after-agents' (the default): right after the user's instructions
+  // (About you and files linked from other apps), before the space's folders and files, so the user's own instructions
+  // come first and the agent reads the block next to them. 'before-agents': before the first context item.
   place?: 'before-agents' | 'after-agents'
-  // Where the user sees what it adds to every message. 'context' (the default): the Context tab counts it, under This
-  // space. 'own': a panel of the extension's own counts it; the Context tab's total leaves it out and says it's sent.
+  // Where the user sees what it adds to every message. 'context' (the default): Settings → Tools and context counts it
+  // among the instructions. 'own': a panel of the extension's own counts it too, and Settings lists it by its title
+  // under In every message.
   counted?: 'context' | 'own'
 }
 
@@ -1479,11 +1480,10 @@ export type PanelIcon =
   | 'collapse'
   | 'expand'
 
-// A tab beside General and Context in the right sidebar, a popup over the chat, a dock beside it, or a section of
-// the Context tab.
+// A tab in the right sidebar, a popup over the chat, a dock beside it, or a button in the chat's header.
 export type ExtensionPanel = {
   id: string
-  // The heading of a popup or dock that has no tab or launcher, or of a Context section, such as 'Branches'. A tab, a
+  // The heading of a popup or dock that has no tab or launcher, such as 'Branches'. A tab, a
   // dock shown as a tab and a launcher are always called by the extension's name (Extension.name), so the sidebar
   // and Settings → Extensions never disagree; there a title is ignored. Without one, the extension's name.
   title?: string
@@ -1501,15 +1501,11 @@ export type ExtensionPanel = {
   // status). Anything long, such as a diff, a report, a document or a log, gets one line in the tab (an
   // ExtensionListItem with a short detail) that opens it in a popup panel (ExtensionListItem.popup).
   //
-  // 'context': a section of the Context tab, in its This chat group (after You and This space), for something every
-  // session of the chat gets, such as pinned rules. No icon, tab, launcher or keys of its own; it draws and takes
-  // actions as a tab does, whenever the Context tab shows. host.showPanel shows the Context tab.
-  //
   // 'header': an icon-only button in the chat's header (icon, with the title as its name on hover) that opens the
   // panel in a small popover under it, for a short list about the chat, such as its bookmarks. It draws each time it
   // opens; a list item's message (ExtensionListItem.message) jumps there and closes it. No tab, launcher or keys of its
   // own, and host.showPanel and closePanel leave it alone.
-  placement?: 'tab' | 'popup' | 'dock' | 'context' | 'header'
+  placement?: 'tab' | 'popup' | 'dock' | 'header'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
   // off; pick ones that are free.
@@ -1616,7 +1612,7 @@ export type ExtensionMarketSection = {
   add?: { label: string; item: string; hint?: string }
 }
 
-// An action listed under Advanced at the end of the chat's Context tab, and in the command palette.
+// An action for the open chat, in the command palette (⌘K).
 export type ExtensionCommand = {
   id: string
   label: string
@@ -1625,9 +1621,8 @@ export type ExtensionCommand = {
   run(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
-// One short line about what the extension does for a chat, shown under Advanced in the chat's Context tab after the
-// extension's name,
-// which opens its page in Settings: such as "Rolling summary · 32 older messages summarised". hint shows on hover.
+// One short line about what the extension does for a chat, such as "Rolling summary · 32 older messages summarised".
+// hint shows on hover. Not shown anywhere since the Context tab went: kept so extensions that return one still load.
 export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: string }
 
 // Text an extension sends to agents that the user can read and change: in Settings, on the extension's page (Prompts),
@@ -1777,7 +1772,7 @@ export type Extension = {
   // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
   fileOpener?: ExtensionFileOpener
   commands?: ExtensionCommand[]
-  // Its line under Advanced in the chat's Context tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
+  // Its line about the chat (ExtensionStatusLine), or nothing for none; not shown at the moment. Asked whenever the chat's commands
   // are, so call host.refresh(chatId) when it changes. Keep it quick and synchronous.
   statusLine?(chat: ChatDetail, context: ExtensionContext): ExtensionStatusLine | undefined
   messageActions?: ExtensionMessageAction[]

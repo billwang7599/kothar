@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { PanelTab } from '@kothar/core/shared'
-import { ContextPanel, type ContextPanelProps } from './context-panel.tsx'
+import { RightSidebar, type SidebarProps } from './right-sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { gapsFor, HAIRLINE, layout, nearestGap, SLOT, type RowIcon } from './panel-drag.ts'
 import { reloadSides } from './panel-sides.ts'
@@ -29,6 +29,7 @@ const space: ChatView = {
   queue: [],
 }
 const PANELS: PanelTab[] = [
+  { extension: 'memory', id: 'memory', title: 'Memory', icon: 'book' },
   { extension: 'git', id: 'changes', title: 'Changes', icon: 'diff' },
   { extension: 'plan', id: 'plan', title: 'Plan', icon: 'checklist' },
   { extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true },
@@ -38,7 +39,7 @@ const CHANGES = 'extension:git/changes'
 const PLAN = 'extension:plan/plan'
 const NOTES = 'extension:notes/notes'
 const ARTIFACTS = 'extension:artifacts/library'
-const props: ContextPanelProps = {
+const props: SidebarProps = {
   chatId: 'space',
   items: [],
   chats: [space],
@@ -77,7 +78,7 @@ function render() {
               <LeftSidebar panels={PANELS} nav={(l) => <><nav>the spaces list</nav>{l}</>} footer={null} body={props} />
             </div>
             <div data-testid="right">
-              <ContextPanel {...props} />
+              <RightSidebar {...props} />
             </div>
           </Tooltip.Provider>
         </MotionConfig>
@@ -126,13 +127,13 @@ describe('the row', () => {
     // bar).
     expect(side('left').querySelector('[role="toolbar"]')).toBeNull()
     expect(launcherRows()).toEqual(['Notes', 'Artifacts'])
-    expect(row('right')).toEqual(['Context', 'Changes', 'Plan'])
+    expect(row('right')).toEqual(['Memory', 'Changes', 'Plan'])
     expect(hairline('right')).toBeNull()
     act(() => root.unmount())
     root = createRoot(host)
     launchersRight()
     render()
-    expect(halves('right')).toEqual([['Context', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
+    expect(halves('right')).toEqual([['Memory', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
     expect(launcherRows()).toEqual([])
   })
 
@@ -148,7 +149,7 @@ describe('the row', () => {
     launchersRight()
     render()
     const tablist = toolbar('right').querySelector('[role="tablist"]')!
-    expect([...tablist.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Context', 'Changes', 'Plan'])
+    expect([...tablist.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Memory', 'Changes', 'Plan'])
     for (const name of ['Notes', 'Artifacts']) {
       expect(icon('right', name).getAttribute('role')).toBeNull()
       expect(icon('right', name).closest('[role="tablist"]')).toBeNull()
@@ -192,14 +193,14 @@ describe('the keyboard', () => {
     render()
     for (const s of ['left', 'right'] as const) {
       const stops = buttons(s).filter((b) => b.tabIndex === 0)
-      expect(stops.map((b) => b.getAttribute('aria-label'))).toEqual([s === 'left' ? 'Spaces' : 'Context'])
+      expect(stops.map((b) => b.getAttribute('aria-label'))).toEqual([s === 'left' ? 'Spaces' : 'Memory'])
     }
   })
 
   test('←/→ move focus along the row, across the hairline and round the ends; Home and End jump to the ends', () => {
     launchersRight()
     render()
-    act(() => icon('right', 'Context').focus())
+    act(() => icon('right', 'Memory').focus())
     press('ArrowRight')
     expect(document.activeElement).toBe(icon('right', 'Changes'))
     press('ArrowRight')
@@ -207,11 +208,11 @@ describe('the keyboard', () => {
     expect(document.activeElement).toBe(icon('right', 'Notes'))
     press('ArrowRight')
     press('ArrowRight')
-    expect(document.activeElement).toBe(icon('right', 'Context'))
+    expect(document.activeElement).toBe(icon('right', 'Memory'))
     press('ArrowLeft')
     expect(document.activeElement).toBe(icon('right', 'Artifacts'))
     press('Home')
-    expect(document.activeElement).toBe(icon('right', 'Context'))
+    expect(document.activeElement).toBe(icon('right', 'Memory'))
     press('End')
     expect(document.activeElement).toBe(icon('right', 'Artifacts'))
     // The Tab stop follows focus while it's in the row.
@@ -221,14 +222,14 @@ describe('the keyboard', () => {
   test('⌥←/⌥→ move the focused icon within its kind, keep focus on it, save the order and say so', () => {
     launchersRight()
     render()
-    act(() => icon('right', 'Context').focus())
+    act(() => icon('right', 'Memory').focus())
     press('ArrowRight', { altKey: true })
-    expect(row('right')).toEqual(['Changes', 'Context', 'Plan', 'Notes', 'Artifacts'])
-    expect(document.activeElement).toBe(icon('right', 'Context'))
-    expect(status('right')).toBe('Context moved, 2 of 3')
+    expect(row('right')).toEqual(['Changes', 'Memory', 'Plan', 'Notes', 'Artifacts'])
+    expect(document.activeElement).toBe(icon('right', 'Memory'))
+    expect(status('right')).toBe('Memory moved, 2 of 3')
     act(() => icon('right', 'Artifacts').focus())
     press('ArrowLeft', { altKey: true })
-    expect(row('right')).toEqual(['Changes', 'Context', 'Plan', 'Artifacts', 'Notes'])
+    expect(row('right')).toEqual(['Changes', 'Memory', 'Plan', 'Artifacts', 'Notes'])
     expect(document.activeElement).toBe(icon('right', 'Artifacts'))
     expect(status('right')).toBe('Artifacts moved, 1 of 2')
   })
@@ -238,11 +239,11 @@ describe('the keyboard', () => {
     render()
     act(() => icon('right', 'Notes').focus())
     press('ArrowLeft', { altKey: true })
-    expect(row('right')).toEqual(['Context', 'Changes', 'Plan', 'Notes', 'Artifacts'])
+    expect(row('right')).toEqual(['Memory', 'Changes', 'Plan', 'Notes', 'Artifacts'])
     expect(status('right')).toBe('Notes is already first')
     act(() => icon('right', 'Plan').focus())
     press('ArrowRight', { altKey: true })
-    expect(row('right')).toEqual(['Context', 'Changes', 'Plan', 'Notes', 'Artifacts'])
+    expect(row('right')).toEqual(['Memory', 'Changes', 'Plan', 'Notes', 'Artifacts'])
     expect(status('right')).toBe('Plan is already last')
     expect(localStorage.getItem('kothar.panelSides')).toBe(LAUNCHERS_RIGHT)
   })
@@ -252,7 +253,7 @@ describe('the keyboard', () => {
     render()
     act(() => icon('right', 'Plan').focus())
     press('ArrowRight', { altKey: true })
-    expect(halves('right')).toEqual([['Context', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
+    expect(halves('right')).toEqual([['Memory', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
     act(() => root.unmount())
     root = createRoot(host)
     changesLeft()
@@ -265,10 +266,10 @@ describe('the keyboard', () => {
 
   test('arrows with other modifiers are left alone', () => {
     render()
-    act(() => icon('right', 'Context').focus())
+    act(() => icon('right', 'Memory').focus())
     press('ArrowRight', { altKey: true, shiftKey: true })
     press('ArrowRight', { metaKey: true })
-    expect(document.activeElement).toBe(icon('right', 'Context'))
+    expect(document.activeElement).toBe(icon('right', 'Memory'))
     expect(saved()).toBeNull()
   })
 })

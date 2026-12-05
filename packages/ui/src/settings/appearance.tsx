@@ -267,8 +267,8 @@ function ShownPaths() {
       <SettingRow id={settingAnchor('paths', 'header')} name="At the top of a space">
         <Switch label="Show paths at the top of a space" checked={paths.header} onChange={(on) => showPaths('header', on)} />
       </SettingRow>
-      <SettingRow id={settingAnchor('paths', 'context')} name="In the Context panel">
-        <Switch label="Show paths in the Context panel" checked={paths.context} onChange={(on) => showPaths('context', on)} />
+      <SettingRow id={settingAnchor('paths', 'context')} name="In a space’s folders panel">
+        <Switch label="Show paths in a space’s folders panel" checked={paths.context} onChange={(on) => showPaths('context', on)} />
       </SettingRow>
     </Section>
   )

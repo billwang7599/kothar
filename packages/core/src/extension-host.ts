@@ -451,7 +451,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           chatId: chat.info.id,
           extension: extension.id,
           panel: found.id,
-          placement: found.placement === 'dock' || found.placement === 'context' ? found.placement : 'tab',
+          placement: found.placement === 'dock' ? 'dock' : 'tab',
         })
       },
       closePanel(chatId, panel) {

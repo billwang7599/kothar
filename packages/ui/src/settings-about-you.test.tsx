@@ -28,7 +28,7 @@ afterEach(() => {
 const workFolder: WorkFolder = { defaultPath: '/garage/work', canSandbox: true }
 const global: ContextItem = { section: 'agents', path: '/garage/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'I use pnpm.', tokens: 3 }
 
-function show(aboutYou: ContextItem | undefined, sent: ClientMessage[] = [], connected = true) {
+function show(aboutYou: ContextItem | undefined, sent: ClientMessage[] = [], connected = true, linked: ContextItem[] = []) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -46,6 +46,7 @@ function show(aboutYou: ContextItem | undefined, sent: ClientMessage[] = [], con
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
               aboutYou={aboutYou}
+              linked={linked}
               connected={connected}
               send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
@@ -95,4 +96,17 @@ test('search finds it as About you, Global AGENTS.md or Profile', () => {
   for (const query of ['About you', 'global agents', 'profile']) {
     expect(searchSettings(index, query, (id) => id).some((r) => r.anchor === 'section-about-you')).toBe(true)
   }
+})
+
+test('files linked from other apps are listed under About you, each with Unlink; none, no list', () => {
+  show(global)
+  expect(document.querySelector('section[aria-label="Also from your other apps"]')).toBeNull()
+  const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'Be brief.' }
+  const gone: ContextItem = { ...linked, path: '/Users/me/.gemini/GEMINI.md', text: '', missing: true }
+  const sent = show(global, [], true, [linked, gone])
+  const list = document.querySelector('section[aria-label="Also from your other apps"]')!
+  const rows = [...list.querySelectorAll('[data-linked-file]')]
+  expect(rows.map((r) => r.textContent)).toEqual(['~/.claude/CLAUDE.mdUnlink', '~/.gemini/GEMINI.mdNot foundUnlink'])
+  act(() => rows[0]!.querySelector('button')!.click())
+  expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: '/Users/me/.claude/CLAUDE.md' })
 })

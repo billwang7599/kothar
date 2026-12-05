@@ -161,10 +161,9 @@ test('first run takes the default work folder without a dialog; the dialog opens
   expect(main).not.toContain('open={firstRun || changingWorkFolder}')
 })
 
-test('the first space made opens the right sidebar on Context, once, and only where it docks beside the chat', () => {
-  expect(mainSource).toContain("const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'")
-  expect(mainSource).toMatch(/!made\.parentId && !made\.extension && contextDocks && localStorage\.getItem\(CONTEXT_SHOWN_KEY\) !== 'true'/)
-  expect(mainSource).toContain("showPanelTab('context')")
+test('a new space doesn’t open a Context tab: there is none', () => {
+  expect(mainSource).not.toContain('CONTEXT_SHOWN_KEY')
+  expect(mainSource).not.toContain("showPanelTab('context')")
 })
 
 test('main.tsx sends every New space entry to the one dialog', () => {

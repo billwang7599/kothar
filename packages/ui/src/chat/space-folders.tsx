@@ -1,7 +1,7 @@
 // A space's folders and files, where agents edit each, its work folder and its install command: a small panel opened
 // from the folder button in the chat's top bar. It replaced the Context tab's Folders section. Folders and files dropped
 // on the button or the panel are added to the space. Core messages are the Context tab's (context.add and the rest).
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Popover } from 'radix-ui'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
@@ -27,6 +27,20 @@ import { usePathsShown } from '../paths.ts'
 import { folderName, lineOf, type ChatView, type State } from '../state.ts'
 
 export const FOLDERS_TITLE = 'Folders and files'
+
+// Asks the open chat's folders panel to open (an empty space's Add a folder in a browser tab, where a path is typed):
+// each call bumps the count, and the panel opens when it changes.
+let openAsks = 0
+const openListeners = new Set<() => void>()
+export function openFoldersPanel() {
+  openAsks++
+  for (const listener of openListeners) listener()
+}
+const subscribeOpen = (listener: () => void) => {
+  openListeners.add(listener)
+  return () => openListeners.delete(listener)
+}
+const openAsked = () => openAsks
 /** The button's words for a space with no folder yet. */
 export const NO_FOLDER_LABEL = 'Add a folder'
 
@@ -50,6 +64,12 @@ type Props = {
 export function SpaceFolders(props: Props) {
   const { chat, chats, items, readOnly, connected, send, pickers } = props
   const [open, setOpen] = useState(false)
+  const asked = useSyncExternalStore(subscribeOpen, openAsked, openAsked)
+  const [seen, setSeen] = useState(asked)
+  if (asked !== seen) {
+    setSeen(asked)
+    setOpen(true)
+  }
   const paths = usePathsShown()
   const line = lineOf(chats, chat)
   // Before the items arrive, the chats' own lists: the space's first, down to this chat.

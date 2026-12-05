@@ -8,7 +8,8 @@ import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared
 import { ChatHeader } from './chat/header.tsx'
 import { FoldersBody } from './chat/space-folders.tsx'
 import { setToastSink, type ToastRequest } from './controls.tsx'
-import { accessSummary, ContextPanel } from './context-panel.tsx'
+import { accessSummary } from './context-panel.tsx'
+import { RightSidebar } from './right-sidebar.tsx'
 import { setSideOpener } from './panel-tab.ts'
 import { PermissionChip } from './chat/permission-chip.tsx'
 import type { ChatView } from './state.ts'
@@ -76,7 +77,7 @@ function panel(chats: ChatView[], chatId: string, options: { tab?: string; items
   render(
     <>
     <PermissionChip chat={chat} above={[]} workFolder={options.workFolder ?? sandboxed} disabled={false} send={(m) => sent.push(m)} />
-    <ContextPanel
+    <RightSidebar
       chatId={chatId}
       items={options.items ?? []}
       chats={chats}

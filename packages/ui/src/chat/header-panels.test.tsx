@@ -127,5 +127,5 @@ test("offline, it opens without asking for the view, and shows it's loading", ()
 
 test('a header panel has no tab, sidebar icon or launcher', () => {
   expect(panelIcon(panel)).toBeUndefined()
-  expect(sideItems([panel], true).map((i) => i.id)).toEqual(['context'])
+  expect(sideItems([panel], true).map((i) => i.id)).toEqual([])
 })
