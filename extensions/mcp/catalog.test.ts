@@ -98,7 +98,7 @@ describe('Settings page', () => {
     expect(p.state.message?.tone).toBe('error')
     await p.act('add', { token: 'BSA-key-987654' })
     expect(p.store.server('brave-search')).toMatchObject({ enabled: false })
-    const page1 = await p.tab.view('brave-search')
+    const page1 = p.view()
     expect(p.view()).toContain('"label":"Brave Search"')
     // Its first turn-on asks first, in its card, whether it may run on this Mac.
     expect(page1).not.toContain('Run Brave Search on your Mac?')

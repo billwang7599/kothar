@@ -577,7 +577,6 @@ function pickers(server: ServerConfig, deps: PageDeps, hasApps: boolean): Extens
         }
       }),
     })
-    if (!chosen.length) views.push({ type: 'text', small: true, tone: 'warning', text: 'No space gets it yet. Add one above.' })
   }
   return views
 }
