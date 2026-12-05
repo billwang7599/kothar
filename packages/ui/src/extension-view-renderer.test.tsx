@@ -173,3 +173,21 @@ test('a split marks which pane a narrow window shows, and Back returns to the li
   act(() => button('A note').click())
   expect(host.querySelector('[data-split]')!.getAttribute('data-pane')).toBe('main')
 })
+
+test("a stack's gap is 4, 8, 12 or 20 px, normal when unset or unknown", () => {
+  const gaps = ['tight', 'normal', 'relaxed', 'loose', undefined, 'roomy'] as const
+  show({
+    view: {
+      type: 'stack',
+      children: gaps.map((gap) => ({ type: 'stack', gap: gap as 'tight', children: [{ type: 'text', text: String(gap) }] })),
+    },
+  })
+  const classOf = (text: string) => [...host.querySelectorAll('div')].find((d) => d.textContent === text && d.className.includes('flex-col'))!.className
+  expect(classOf('tight')).toContain('gap-4')
+  expect(classOf('normal')).toContain('gap-8')
+  expect(classOf('relaxed')).toContain('gap-12')
+  expect(classOf('loose')).toContain('gap-20')
+  expect(classOf('loose')).not.toContain('gap-18')
+  expect(classOf('undefined')).toContain('gap-8')
+  expect(classOf('roomy')).toContain('gap-8')
+})

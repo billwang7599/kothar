@@ -594,6 +594,9 @@ export function Chat(props: ChatProps) {
           contextOpen={props.contextOpen}
           toggleContext={props.toggleContext}
           usage={usage}
+          headerPanels={headerPanels}
+          panelViews={props.panelViews}
+          connected={connected}
         />
         <div
           // Chrome's scroll anchoring would otherwise drag the view along with output added near the bottom. The

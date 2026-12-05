@@ -7,7 +7,7 @@
 import type { Extension, ExtensionComposerToggle } from '@kothar/extension-api'
 import type { ChatInfo, ComposerToggleInfo } from './shared.ts'
 
-const ICONS: readonly NonNullable<ExtensionComposerToggle['icon']>[] = ['search', 'globe', 'book', 'sparkle', 'bolt']
+const ICONS: readonly NonNullable<ExtensionComposerToggle['icon']>[] = ['search', 'globe', 'book', 'sparkle', 'bolt', 'checklist']
 
 /** The extension's toggle by id, or a throw. */
 export function toggleOf(extension: Extension, id: unknown): ExtensionComposerToggle {

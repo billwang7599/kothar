@@ -6,9 +6,12 @@ import { usePathsShown } from '../paths.ts'
 import { InboxCountBadge } from '../inbox-badge.tsx'
 import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
-import { type ChatView } from '../state.ts'
-import { showPanelTab, showPermission } from '../panel-tab.ts'
-import { accountLabel, listedAccounts } from '../accounts.ts'
+import { type ChatView, type State } from '../state.ts'
+import { openPermissionMenu } from '../panel-tab.ts'
+import { AccountMenu } from './account-menu.tsx'
+import { HeaderPanelButton } from './header-panels.tsx'
+import { SpaceFolders } from './space-folders.tsx'
+import type { Pickers } from '../context-panel.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
 const MANAGE_ACCOUNTS = '__manage'
@@ -46,6 +49,10 @@ type ChatHeaderProps = {
   toggleContext: () => void
   // What its engines reported (usage.tsx usageFor): a space's with its workers'.
   usage?: ReturnType<typeof usageFor>
+  // Extensions' header buttons for this chat (placement 'header'), with what their popovers draw.
+  headerPanels?: PanelTab[]
+  panelViews?: State['panelViews']
+  connected?: boolean
 }
 
 export function ChatHeader(props: ChatHeaderProps) {
@@ -133,6 +140,17 @@ export function ChatHeader(props: ChatHeaderProps) {
           }
         />
       )}
+      {props.headerPanels?.map((panel) => (
+        <HeaderPanelButton
+          key={`${panel.extension}:${panel.id}`}
+          chatId={chat.id}
+          panel={panel}
+          panelViews={props.panelViews}
+          connected={!!props.connected}
+          send={send}
+        />
+      ))}
+      <InboxButton />
       <PanelToggle
         side="right"
         label="Right sidebar"

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEscCancels } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -40,7 +40,10 @@ const DOTS: Record<ExtensionTone, string> = {
 const BADGE = 'min-w-0 max-w-full truncate rounded-full bg-raised px-8 py-2 text-xs font-normal'
 // How near the end a followed log counts as at the end, in pixels.
 const FOLLOW_PX = 16
-const GAPS = { tight: 'gap-4', normal: 'gap-8', loose: 'gap-18' }
+// A stack's gap, on DESIGN.md's grid: 4 and 8 inside a group, 12 between groups in a section, 20 between sections.
+const GAPS: Record<string, string> = { tight: 'gap-4', normal: 'gap-8', relaxed: 'gap-12', loose: 'gap-20' }
+// A stack's gap class; an unknown value (an extension built for another version) reads as normal.
+const gapOf = (gap: string | undefined) => GAPS[gap ?? 'normal'] ?? GAPS.normal
 const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'justify-end' }
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
@@ -122,7 +125,59 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
       />
     </label>
   )
-  return <Hinted hint={node.hint}>{row}</Hinted>
+  return <Hinted hint={fresh(node.hint, label)}>{row}</Hinted>
+}
+
+// A button drawn as an on/off switch (a button view's or a list row's, with switch): the one thing that toggles. Its
+// clicks stay its own, so a row or header it sits in never opens or folds from it.
+function ActionSwitch({
+  label,
+  on,
+  hint,
+  disabled,
+  ask,
+  toggle,
+}: {
+  label: string
+  on: boolean
+  hint?: string
+  disabled?: boolean
+  ask?: Parameters<typeof confirm>[0]
+  toggle: () => void
+}) {
+  const control = (
+    <span className="inline-flex shrink-0 items-center" data-action-switch onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Switch
+        label={label}
+        checked={on}
+        disabled={disabled}
+        onChange={async () => {
+          if (ask && !(await confirm(ask))) return
+          toggle()
+        }}
+      />
+    </span>
+  )
+  // It sits beside the row's or section's name, which is its label, so only a hint of its own shows on hover.
+  const own = fresh(hint, label)
+  return own ? <Hint text={own}>{control}</Hint> : control
+}
+
+// A stack with maxHeight: it scrolls inside past that height, fading at the top and bottom where there's more.
+function ScrollStack({ node, act }: { node: Extract<ExtensionView, { type: 'stack' }>; act: Act }) {
+  const [fade] = useEdgeFade<HTMLDivElement>('y')
+  return (
+    <div
+      ref={fade}
+      className={`edge-fade-y flex min-w-0 flex-col overflow-y-auto overscroll-contain ${gapOf(node.gap)}`}
+      style={{ maxHeight: node.maxHeight }}
+      data-max-height={node.maxHeight}
+    >
+      {node.children.map((child, i) => (
+        <Node key={i} node={child} act={act} />
+      ))}
+    </div>
+  )
 }
 
 function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker' }> }) {
@@ -329,7 +384,12 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
     </button>
   )
   return (
-    <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
+    <section
+      ref={goTo}
+      className={`flex min-w-0 scroll-mt-8 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`}
+      aria-label={node.title}
+      data-section
+    >
       <div className="flex min-w-0 items-center gap-4">
         <Hint text={node.hint ?? node.title} whenCut={!node.hint} align="start">
           {title}
@@ -366,6 +426,10 @@ export const NEEDS_DESKTOP = 'Needs the desktop app'
 function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
   const extension = useContext(ExtensionIdContext)
   const pick = node.pick && pickerFor(node.pick.kind)
+  if (node.switch)
+    return (
+      <ActionSwitch label={node.label} on={node.pressed === true} hint={node.hint} disabled={node.disabled} ask={node.confirm} toggle={() => act(node.action)} />
+    )
   // A disabled button gets no pointer events, so a span takes the hover.
   if (node.pick && !pick) {
     return (
@@ -981,8 +1045,9 @@ const fills = (node: ExtensionView): boolean =>
 function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
   switch (node.type) {
     case 'stack':
+      if (node.maxHeight) return <ScrollStack node={node} act={act} />
       return (
-        <div className={`flex min-w-0 flex-col ${GAPS[node.gap ?? 'normal']} ${fills(node) ? 'flex-1' : ''}`}>
+        <div className={`flex min-w-0 flex-col ${gapOf(node.gap)} ${fills(node) ? 'flex-1' : ''}`}>
           {node.children.map((child, i) => (
             <Node key={i} node={child} act={act} />
           ))}

@@ -262,8 +262,7 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
  * For a block that scrolls sideways: marks it data-fade-start or data-fade-end while there's more to see on that side
  * (styles.css fades that edge), and says whether it overflows at all. Give the returned ref to the scrolling element.
  */
-export function useEdgeFade<T extends HTMLElement>() {
-  const [element, setElement] = useState<T | null>(null)
+export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
   const [overflows, setOverflows] = useState(false)
   const measure = useCallback(() => {
     if (!element) return

@@ -129,10 +129,11 @@ A view is one of these, nested with `stack`, `row` and `card`:
 
 | `type` | Fields | What it draws |
 |---|---|---|
-| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'loose'` | Children one under another. |
+| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'relaxed' \| 'loose'`, `maxHeight?`, `header?` | Children one under another, 4, 8, 12 or 20 px apart (`normal` when unset): `relaxed` between groups inside a section, `loose` between sections. With `maxHeight` (px), it's at most that tall: past it the children scroll inside, and the top and bottom edges fade where there's more to see. Use it for a list that can grow long in a narrow panel, such as a section's rules. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. |
 | `row` | `children`, `justify?: 'start' \| 'between' \| 'end'` | Children side by side. |
 | `card` | `title`, `children`, `badges?`, `open?` | A titled card that folds. `open` says how it starts. |
 | `heading` | `text`, `hint?` | A section heading. |
+| `section` | `title`, `children`, `hint?`, `badges?`, `buttons?`, `open?`, `fold?`, `key?`, `goTo?`, `action?`, `popup?` | A flat part of a narrow panel, with a thin line above it: its title (with `hint` on hover) and `badges`, `buttons` at the end of its title line, then its children. It folds; `open` says how it starts, and a redraw that changes `open` folds or unfolds it, such as for a **Collapse all** button. With `fold`, the user folding or unfolding it sends that action with `value: { key, open }` (`key` defaults to the title), so you can keep `open` in step and know whether any is open. `goTo` scrolls the section's title to the top of the area it scrolls in, once per new value, such as a file picked from a list above a long run of diffs; send the same value again to leave it where the user scrolled. With `action`, the whole section is one button instead, a summary card: clicking anywhere on it (or Enter or Space once it has focus) sends the action, then opens the extension's popup panel `popup` if given, as a list row's `popup` does. It doesn't fold, its title wraps rather than being cut, and a › at the end of the title line says it opens something. Its children are drawn inside the button, so keep them to `text`, `badge` and `elapsed`; their own hints are dropped (put what they'd say in the section's `hint`), and `buttons` is ignored. The Git extension's Changes tab draws a card a checkout this way. |
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
@@ -471,6 +472,33 @@ label.
 - A `switch` needs a `boolean` setting and a `picker` a `select` one. Naming anything else shows an error in place of
   the panel.
 
+### On/off switches
+
+A `button` view, or a list row's `button`, with `switch: true` is drawn as the on/off switch Settings uses. Use it to
+turn something on or off for the extension's own reasons (a per-chat choice, one server), where a `switch` view's
+space setting doesn't fit.
+
+- `pressed` is on (absent counts as off), `label` names it for screen readers, and `hint` is its tooltip.
+- A click (or Space) sends `action`, after `confirm` if given. Draw the panel again with the new `pressed`.
+- Only the switch toggles. Put it at the end of a row or in a section's `buttons`, and let a click on the row itself do
+  something else, such as opening the thing's options or folding the section. The switch's clicks never reach the row.
+- `icon`, `variant`, `pick` and `popup` are ignored.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const on = true
+export const learned: ExtensionView = {
+  type: 'section',
+  title: 'Learned',
+  buttons: [
+    { type: 'button', label: 'Learned', switch: true, pressed: on, hint: 'Send Learned to this chat', action: { name: 'learned-switch', value: !on } },
+  ],
+  // Past 240 px, the rules scroll inside the section.
+  children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'Always run the tests' }] }],
+}
+```
+
 ### List rows
 
 Each item in a `list` has:
@@ -518,6 +546,31 @@ const steps: ExtensionView = {
   label: 'Steps',
   items: [{ key: '1', label: 'Move the settings page into its own file, and keep its tests passing', wrap: true }],
 }
+```
+
+## A header button
+
+`placement: 'header'` puts a panel behind one icon-only button in the chat's header, beside the Inbox. A click opens
+the panel in a small popover under the button (about 380 px wide), and Esc or a click outside closes it. Use it for a
+short list about the open chat that the user reaches for now and then, such as the built-in Bookmarks.
+
+- Give it an `icon`: the button is only the icon, and its `title` is its name for screen readers and on hover.
+- It has no tab, launcher or keys of its own (`shortcut` and `launcher` are ignored), and no command in ⌘K.
+- It asks for the view each time it opens, and redraws on `host.refresh` while open, as a tab does.
+- A row that jumps to a message (its action calls [`host.openChat(chatId, { entry })`](host.md), or a `message` view
+  is clicked) closes the popover, so the message shows.
+- [`host.showPanel`](host.md) and `host.closePanel` leave it alone: only the user opens it.
+
+```ts
+panels: [
+  {
+    id: 'list',
+    title: 'Bookmarks',
+    icon: 'bookmark',
+    placement: 'header',
+    render: () => ({ type: 'list', label: 'Bookmarks', items: [] }),
+  },
+],
 ```
 
 ## Opening file links
@@ -910,7 +963,7 @@ const terse: Extension = {
 |---|---|
 | `id` | Unique within the extension. Another extension may use the same id. |
 | `label` | Short; shown in the picker and on it while picked. |
-| `icon?` | One of `search`, `globe`, `book`, `sparkle` or `bolt`. A fixed set keeps every mode in the same style and lets no extension inject markup into the composer. Without one, the label shows alone. |
+| `icon?` | One of `search`, `globe`, `book`, `sparkle`, `bolt` or `checklist`. A fixed set keeps every mode in the same style and lets no extension inject markup into the composer. Without one, the label shows alone. |
 | `hint?` | One line under the label in the menu, saying what the mode does. |
 | `activeHint?` | Shown on hover over the picker while the mode is picked. Defaults to `hint`, then `label`. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |

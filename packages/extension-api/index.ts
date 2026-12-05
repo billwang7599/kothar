@@ -278,7 +278,8 @@ export type ExtensionComposerToggle = {
   id: string
   // Short, such as "Deep research"; shown in the picker.
   label: string
-  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt'
+  // checklist: the same icon as a panel's 'checklist' (Plan first wears its tab's).
+  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt' | 'checklist'
   // Explanations on hover, while it's off and while it's on; both default to label.
   hint?: string
   activeHint?: string
@@ -598,8 +599,9 @@ export type ExtensionQuestion = {
 // kind: 'model' (a model call outside the chat's turn), 'permission' (a request answered, and which rule answered it),
 // 'turn' (how an extension changed a turn: read only, another model list, a toggle that was on, a rewritten message),
 // 'worker' (a chat started or sent a message by an extension, such as a quiet worker), 'tool' (an extension called
-// another's tool), 'retry' (a turn carried on or run again), 'account' (an account switch), 'browser', 'other'.
-export type ActivityKind = 'model' | 'permission' | 'turn' | 'worker' | 'tool' | 'retry' | 'account' | 'browser' | 'other'
+// another's tool), 'retry' (a turn carried on or run again), 'account' (an account switch), 'other' (anything else,
+// such as an extension launching its browser: give it a label).
+export type ActivityKind = 'model' | 'permission' | 'turn' | 'worker' | 'tool' | 'retry' | 'account' | 'other'
 export type ActivityEvent = {
   id: string
   at: string
@@ -608,6 +610,9 @@ export type ActivityEvent = {
   // The chat's turn running then (SentTurn.turn), if any.
   turn?: string
   kind: ActivityKind
+  // A short name for what it is, shown in place of the kind's own and filtered by, such as "Browser" (up to 40
+  // characters).
+  label?: string
   // Who did it: Kothar itself (no extension), or an extension by id and name.
   by: { extension?: string; name: string }
   title: string
@@ -622,7 +627,7 @@ export type ActivityEvent = {
   rule?: string
 }
 export type ActivityInput = { kind: ActivityKind; title: string; chatId?: string } & Partial<
-  Pick<ActivityEvent, 'detail' | 'model' | 'sections' | 'result' | 'error'>
+  Pick<ActivityEvent, 'label' | 'detail' | 'model' | 'sections' | 'result' | 'error'>
 >
 
 // How a note shows (host.note). card: title in bold, then text, with a badge (such as a kind) and a quieter detail
@@ -847,6 +852,23 @@ export type ExtensionMemory = {
 
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }
 
+// A block of text an extension keeps in front of every session of a chat, among the chat's context items
+// (Extension.contextInstructions), such as a short list of house rules.
+export type ExtensionContextInstruction = {
+  // Its name, as the Inspector and Settings → Tools and context label it ("House rules").
+  title: string
+  text: string
+  // Where it goes among the chat's context items. 'after-agents' (the default): right after the user's instructions
+  // (About you and files linked from other apps), before the space's folders and files, so the user's own instructions
+  // come first and the agent reads the block next to them. 'before-agents': before the first context item.
+  place?: 'before-agents' | 'after-agents'
+  // Where the user sees what it adds to every message. 'context' (the default): Settings → Tools and context counts it
+  // among the instructions. 'own': a panel of the extension's own counts it too, and Settings lists it by its title
+  // under In every message.
+  counted?: 'context' | 'own'
+}
+
+
 // A session about to start. tools: it has the Kothar MCP server, so the extension's tools are offered to it.
 export type ExtensionInstructionsFor = { chat: ChatDetail; tools: boolean }
 
@@ -927,7 +949,20 @@ export type ExtensionMenuItem =
   | { type: 'divider' }
 
 export type ExtensionView =
-  | { type: 'stack'; children: ExtensionView[]; gap?: 'tight' | 'normal' | 'loose' }
+  // header: a tab's own actions, drawn as icon buttons and ⋯ menus on the tab's title line, right-aligned (a button
+  // with an icon shows only it, its label naming it for screen readers and on hover). Read only on the stack a tab's
+  // render returns; elsewhere it's ignored. Use it for actions about the whole tab, such as Refresh.
+  // gap: 4, 8, 12 or 20 px between children (normal when unset): relaxed between groups inside a section, loose
+  // between sections.
+  // maxHeight: at most this tall (px); past it the children scroll inside, and the top and bottom edges fade where
+  // there's more to see. For a list that can grow long in a narrow panel, such as a section's rules.
+  | {
+      type: 'stack'
+      children: ExtensionView[]
+      gap?: 'tight' | 'normal' | 'relaxed' | 'loose'
+      maxHeight?: number
+      header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
+    }
   | { type: 'row'; children: ExtensionView[]; justify?: 'start' | 'between' | 'end' }
   | { type: 'heading'; text: string; hint?: string }
   // copy: a button beside it that copies the text, such as a path. reveal: a Show in Finder button for the path the text
@@ -1221,6 +1256,7 @@ export type PanelIcon =
   | 'terminal'
   | 'plug'
   | 'pin'
+  | 'bookmark'
   | 'note'
   | 'globe'
   | 'sparkle'
@@ -1249,7 +1285,12 @@ export type ExtensionPanel = {
   // A tab is a menu, not a reading pane: it's narrow, beside the chat. Keep it to short things (switches, short lists,
   // status). Anything long, such as a diff, a report, a document or a log, gets one line in the tab (an
   // ExtensionListItem with a short detail) that opens it in a popup panel (ExtensionListItem.popup).
-  placement?: 'tab' | 'popup' | 'dock'
+  //
+  // 'header': an icon-only button in the chat's header (icon, with the title as its name on hover) that opens the
+  // panel in a small popover under it, for a short list about the chat, such as its bookmarks. It draws each time it
+  // opens; a list item's message (ExtensionListItem.message) jumps there and closes it. No tab, launcher or keys of its
+  // own, and host.showPanel and closePanel leave it alone.
+  placement?: 'tab' | 'popup' | 'dock' | 'header'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
   // off; pick ones that are free.
@@ -1413,7 +1454,14 @@ export type Extension = {
   id: string
   name: string
   description: string
+  // One short plain line (about 50 characters) for its row in Settings → Extensions, such as "Agree on a plan before
+  // the agent builds". Without it, the row shows the description's first part (up to its first full stop, colon or
+  // semicolon). The whole description is on its Settings page.
+  summary?: string
   enabledByDefault: boolean
+  // A page that explains it, such as its wiki page or README: an https:// address. Its Settings page shows a Docs ↗
+  // link to it beside its kind, opened in the browser. Anything but an http(s) address is ignored.
+  docs?: string
   // Part of Kothar rather than an add-on, such as Home: always on, with no switch, and not listed among the
   // extensions. Its page (settings, prompts) shows under Options instead. A saved "off" is ignored. Built-in
   // extensions only: a community extension's is ignored, as those always start off.
@@ -1468,6 +1516,10 @@ export type Extension = {
   // Text for every session's instructions, after where the chat may write and before its memory. Return nothing to add
   // none. Extensions are joined in load order.
   instructions?(session: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
+  // Blocks kept in front of every session of the chat among its context items (ExtensionContextInstruction), such as
+  // rules pinned in the chat, each placed and counted as it says. Return nothing, or no blocks, to add none.
+  // Extensions' blocks go in load order, each extension's in the order it returns them. Keep it quick and synchronous.
+  contextInstructions?(session: ExtensionInstructionsFor, context: ExtensionContext): ExtensionContextInstruction[] | undefined
   setup?: ExtensionSetup
   panels?: ExtensionPanel[]
   // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
