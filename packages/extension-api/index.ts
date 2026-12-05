@@ -1175,9 +1175,13 @@ export type ExtensionView =
   // the frame for screen readers. height in pixels; without it the frame takes the room it's given (a popup's main
   // column). errors: each runtime error the page hits (an uncaught error or a rejected promise, with its stack where
   // there is one) is sent as the action named errors with value: the error's text, at most 2000 characters and 20 per
-  // page load. The page could send any text this way, so treat it as the page's, not Kothar's. theme: the page draws in
-  // Kothar's light or dark scheme (prefers-color-scheme inside matches it, and there's no white sheet behind it), for
-  // pages made to follow it; without it a page draws on white, as in a browser. libraries: libraries Kothar ships and
+  // page load. The page could send any text this way, so treat it as the page's, not Kothar's. theme: the page draws as
+  // part of Kothar: in its light or dark scheme (prefers-color-scheme inside matches it, and there's no white sheet
+  // behind it), with the theme's tokens as --k-* CSS variables (colours, fonts, sizes, radii, shadows, motion, spacing)
+  // that follow the user's theme and font live, Kothar's fonts, base styles that make plain HTML look native, and
+  // ready-made pieces (k-button variants, k-switch, k-card, k-row, k-badge, k-empty, k-label, k-icon; a React page
+  // imports them from 'kothar'). All of it loses to the page's own CSS. Without it a page draws on white, as in a
+  // browser. libraries: libraries Kothar ships and
   // serves itself, offline, loaded before the page's own scripts (and allowed by the policy, which stays closed to the
   // network otherwise): see HtmlLibrary. send: the page gets kothar.send(text), its one way to ask for a message in the
   // chat; the text (at most 2000 characters) shows under the frame with Send and Dismiss, and only the user's Send
@@ -1239,10 +1243,12 @@ export type ExtensionDiffAnnotation = {
 
 // Libraries an html view's page can load from Kothar, offline:
 // - react: React 19 and ReactDOM. The page puts its component in <script type="text/jsx"> (JSX and TypeScript work;
-//   only react and react-dom can be imported) and its default export is drawn into #root.
+//   only react, react-dom, Kothar's add-ons and 'kothar', the page kit's components for a themed page, can be
+//   imported) and its default export is drawn into #root.
 // - mermaid: every element with class "mermaid" is drawn as a Mermaid diagram, in the frame's scheme, with Mermaid's
 //   strict security.
-// - tailwind: Tailwind CSS's browser build styles the page's utility classes.
+// - tailwind: Tailwind CSS's browser build styles the page's utility classes. On a themed page Kothar's tokens are its
+//   theme too (bg-panel, text-muted, rounded-kothar, shadow-raised…).
 export type HtmlLibrary = 'react' | 'mermaid' | 'tailwind'
 
 // Kothar's own icons, drawn by Kothar in its own style (16px line icons that take the text's colour). Any of them

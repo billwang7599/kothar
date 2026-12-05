@@ -151,7 +151,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
 | `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
-| `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
+| `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?`, `theme?`, `libraries?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. `theme` gives it Kothar's look. See below. |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
@@ -459,6 +459,106 @@ const picker = `<button onclick="kothar.send('Use the blue theme')">Blue</button
 
 // In the note view's (or panel's) onAction: if (action.name === 'pick') context.host.send(chat.id, String(action.value))
 const themes: ExtensionView = { type: 'html', html: picker, label: 'Theme picker', height: 120, send: 'pick' }
+```
+
+#### Make a custom page look native
+
+Most of the time you don't need a page: Kothar's own views (rows, buttons, switches, tabs, icons) already look right,
+and you only say what goes where. When you do want a page of your own, `theme: true` makes it look like the rest of
+Kothar for free, so you can spend your time on what it does:
+
+- **Kothar's look, live.** The page gets the user's theme as CSS variables: colours (`--k-bg`, `--k-panel`,
+  `--k-raised`, `--k-hover`, `--k-border`, `--k-text`, `--k-muted`, `--k-faint`, `--k-accent`, `--k-on-accent`,
+  `--k-green`, `--k-amber`, `--k-red`), fonts (`--k-font`, `--k-mono`), sizes (`--k-text-xs`, `--k-text-sm`,
+  `--k-text-ui`, `--k-text-body`), radii (`--k-radius-sm`, `--k-radius`, `--k-radius-lg`, `--k-radius-xl`), shadows
+  (`--k-shadow-sunken`, `--k-shadow-raised`, `--k-shadow-floating`, `--k-shadow-overlay`), motion (`--k-ease`,
+  `--k-fast`, `--k-base`), control height (`--k-control`), spacing (`--k-space-1` to `--k-space-6`: 4, 8, 12, 16, 20
+  and 24 px) and weights (`--k-weight-regular`, `-medium`, `-semibold`, `-bold`, `-heavy`, which follow the user's
+  font weight). They change with the
+  user's theme, scheme and font while the page stays open; it isn't reloaded.
+- **Plain HTML already looks native.** Text, headings, links, buttons, fields, checkboxes, tables, code, rules,
+  scrollbars and focus rings are drawn in Kothar's style, in its fonts, which load offline.
+- **Ready-made pieces.** A few classes match Kothar's own components:
+
+| Class | What it draws |
+|---|---|
+| `k-primary`, `k-ghost`, `k-danger` | Button variants (a plain `<button>` is Kothar's default button) |
+| `k-small`, `k-icon-button` | A small button, a square one for an icon alone (give it an `aria-label`) |
+| `k-button` | A link (`<a>`) drawn as a button |
+| `k-switch` | On an `<input type="checkbox" role="switch">`: Kothar's switch |
+| `k-card` | A group of rows or any content, as a Settings group |
+| `k-row`, `k-row-text`, `k-row-title`, `k-row-subtitle` | A row: a title with a muted subtitle, and anything at its end |
+| `k-badge`, with `k-accent`, `k-green`, `k-amber` or `k-red` | A short word beside a name, in mono capitals |
+| `k-empty` | An empty state: an icon, a `<strong>` title and a `<p>` under it |
+| `k-label` | A section label, Kothar's mono kicker |
+| `k-icon` with `data-icon="<name>"` | Any of [Kothar's icons](#icons), in the text's colour |
+
+- **React pages** (`libraries: ['react']`) can import the same pieces: `import { Badge, Button, Card, Empty, Icon,
+  Label, Row, Switch } from 'kothar'`. `Button` takes `variant` (`default`, `primary`, `ghost`, `danger`), `size`
+  (`normal`, `small`, `icon`), `icon` and `label`; `Row` takes `title`, `subtitle` and `icon`, with its children at its
+  end; `Switch` takes `checked`, `onChange(checked)` and `label`; `Badge` takes `tone`; `Empty` takes `icon` and
+  `title`; `Icon` takes `name`, `size` and `label`. Every one passes `className` and other props through.
+- **Tailwind pages** (`libraries: ['tailwind']`) get the tokens as Tailwind's theme, beside its own palette:
+  `bg-panel`, `text-muted`, `border-border`, `bg-accent`, `text-on-accent`, `font-sans`, `font-mono`, `text-ui`,
+  `rounded-kothar`, `shadow-raised` and so on. A plain `<button>` still looks like Kothar's; utilities win over it.
+- **Your CSS always wins.** Kothar's styles sit in a cascade layer of their own and add no specificity, so any rule of
+  yours beats them, however simple. Tune a piece with your own class or `style`, or set a variable (such as
+  `--k-accent`) on `:root` or on one element. What you can't do is restyle Kothar outside your page.
+
+Without `theme`, a page draws on white, like a page in a browser, and gets none of this. Leave it off for a page with a
+design of its own that shouldn't follow the theme, such as a mockup of another app.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const page = `<span class="k-label">Deploys</span>
+<div class="k-card">
+  <div class="k-row">
+    <span class="k-icon" data-icon="globe"></span>
+    <div class="k-row-text">
+      <span class="k-row-title">Production</span>
+      <span class="k-row-subtitle">Deployed 12 minutes ago</span>
+    </div>
+    <span class="k-badge k-green">Live</span>
+  </div>
+  <div class="k-row">
+    <div class="k-row-text">
+      <span class="k-row-title">Deploy on every merge</span>
+      <span class="k-row-subtitle">Runs after the checks pass</span>
+    </div>
+    <input type="checkbox" role="switch" class="k-switch" aria-label="Deploy on every merge" checked>
+  </div>
+</div>
+<p><button class="k-primary" onclick="kothar.send('Deploy main now')">Deploy now</button> <button class="k-ghost">Logs</button></p>
+<style>.k-card { max-width: 480px }</style>`
+
+const deploys: ExtensionView = { type: 'html', html: page, label: 'Deploys', theme: true, send: 'deploy' }
+```
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const component = `<div id="root"></div>
+<script type="text/jsx">
+import { useState } from 'react'
+import { Button, Card, Row, Switch } from 'kothar'
+
+export default function Settings() {
+  const [on, setOn] = useState(true)
+  return (
+    <Card>
+      <Row title="Deploy on every merge" subtitle="Runs after the checks pass">
+        <Switch checked={on} onChange={setOn} label="Deploy on every merge" />
+      </Row>
+      <Row title="Production" icon="globe">
+        <Button size="small" icon="bolt">Redeploy</Button>
+      </Row>
+    </Card>
+  )
+}
+</script>`
+
+const settings: ExtensionView = { type: 'html', html: component, label: 'Deploy settings', theme: true, libraries: ['react'] }
 ```
 
 ### Switches and pickers
