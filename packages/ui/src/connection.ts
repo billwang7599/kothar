@@ -144,6 +144,15 @@ const browserFrames: Frames = {
 /** How long after the last streamed words the core counts as quiet, so a page of history may draw as a transition. */
 const QUIET_MS = 1000
 
+/** When the core last streamed words, to any chat. */
+let streamedAt = -Infinity
+/**
+ * Whether replies are streaming now (words came within QUIET_MS). A page of older messages then goes in at once, not
+ * as a transition that every frame's words would interrupt, and the transcript draws its rows a few a frame instead
+ * (chat.tsx, HELD_ROWS); while quiet, the transition draws it between frames.
+ */
+export const streamingNow = () => performance.now() - streamedAt <= QUIET_MS
+
 /** How long a batch waits at most when no frame comes (a hidden or throttled window). */
 export const BATCH_FALLBACK_MS = 50
 
@@ -186,14 +195,13 @@ export function useCore(dispatch: (action: Action) => void) {
     const connect = () => {
       const socket = new WebSocket(coreUrl(import.meta.env, location, token))
       socketRef.current = socket
-      let streamedAt = -Infinity
       const batch = frameBatcher<Action>((messages) => {
         for (const message of messages) {
           if (message.type === 'chat.delta') streamedAt = performance.now()
           // A page of older messages is a lot to draw at once: as a transition, React draws it between frames, so a
           // scroll isn't held up while it lands. Not while replies stream, though: each frame's words would interrupt
           // it, and the page wouldn't land for seconds.
-          if (message.type === 'chat.history' && performance.now() - streamedAt > QUIET_MS) startTransition(() => dispatch(message))
+          if (message.type === 'chat.history' && !streamingNow()) startTransition(() => dispatch(message))
           else dispatch(message)
         }
       })
