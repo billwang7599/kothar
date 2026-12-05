@@ -288,16 +288,16 @@ describe('setups', () => {
     t.handle({ type: 'chat.send', chatId: space, text: 'Go' })
     await until(() => t.sessions.length > 0)
     const lead = t.sessions.at(-1)!
-    expect(lead.instructions).toContain('They work together: when a task needs more than one, combine them on your own')
-    expect(lead.instructions).toContain('- Workers (spawn_worker, review_worker, stop_chat): hand a whole task')
+    expect(lead.instructions).toContain('Use them when they help with what the user asked')
+    expect(lead.instructions).toContain('- Subagents (spawn_subagent, review_worker, stop_chat): hand a whole task')
     expect(lead.instructions).toContain('- Test extension (test_tool)')
-    const { chatId } = await t.call(lead, 'spawn_worker', { task: 'Use the test tool' })
+    const { chatId } = await t.call(lead, 'spawn_subagent', { task: 'Use the test tool' })
     await until(() => t.sessions.length > 1)
     const worker = t.sessions.at(-1)!
     expect(await t.toolsOf(worker)).toContain('test_tool')
-    expect(await t.toolsOf(worker)).not.toContain('spawn_worker')
+    expect(await t.toolsOf(worker)).not.toContain('spawn_subagent')
     expect(worker.instructions).toContain('- Test extension (test_tool)')
-    expect(worker.instructions).not.toContain('- Workers (')
+    expect(worker.instructions).not.toContain('- Subagents (')
     await until(() => !t.core.chats().some((c) => c.id === chatId))
     await until(() => t.chat(space).status === 'idle')
 
@@ -305,7 +305,7 @@ describe('setups', () => {
     t.handle({ type: 'corePrompt.set', id: 'combine', text: 'Mix and match these.' })
     expect(t.core.corePrompts()).toMatchObject([{ id: 'combine', text: 'Mix and match these.', edited: true }])
     t.handle({ type: 'chat.send', chatId: space, text: 'Again' })
-    await until(() => t.sessions.at(-1)!.instructions.includes('Mix and match these.\n\n- Workers'))
+    await until(() => t.sessions.at(-1)!.instructions.includes('Mix and match these.\n\n- Subagents'))
     await until(() => t.chat(space).status === 'idle')
   })
 

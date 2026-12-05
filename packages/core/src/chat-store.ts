@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
 import { type AcpAgent, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
-import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
+import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {

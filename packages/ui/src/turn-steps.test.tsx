@@ -56,7 +56,7 @@ const STEPS: Item[] = [
   tool('t3', 'Grep', 'roundCents'),
   tool('t4', 'Edit', 'src/invoices/totals.ts'),
   tool('t5', 'mcp__github__get_pull_request', '{"number":412}', 'error'),
-  tool('t6', 'mcp__kothar__spawn_worker', '{"task":"Write tests for rounding"}', 'done', { input: { task: 'Write tests for rounding' } }),
+  tool('t6', 'mcp__kothar__spawn_subagent', '{"task":"Write tests for rounding"}', 'done', { input: { task: 'Write tests for rounding' } }),
   tool('t7', 'Bash', 'npm test', 'stopped'),
 ]
 const REPLY: Item = { kind: 'text', text: 'Fixed the rounding in totals.ts.' }
@@ -152,11 +152,11 @@ test('unfolded steps are quiet one-line rows with human names, and no MCP id in 
     expect(row.textContent).not.toMatch(/mcp__/)
   }
   expect(steps.map((r) => r.textContent)).toEqual(
-    expect.arrayContaining([expect.stringContaining('Get pull request'), expect.stringContaining('Started worker')]),
+    expect.arrayContaining([expect.stringContaining('Get pull request'), expect.stringContaining('Started subagent')]),
   )
-  const worker = steps.find((r) => r.textContent!.includes('Started worker'))!
+  const worker = steps.find((r) => r.textContent!.includes('Started subagent'))!
   act(() => worker.click())
-  expect(container.querySelector('[data-testid="tool-real-name"]')?.textContent).toBe('mcp__kothar__spawn_worker')
+  expect(container.querySelector('[data-testid="tool-real-name"]')?.textContent).toBe('mcp__kothar__spawn_subagent')
 })
 
 test('a row marks only states that are not done', () => {

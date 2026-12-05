@@ -610,16 +610,16 @@ it('lets every user chat spawn subagents while agents may start them, up to the 
   const handle = handleOn(core)
   handle({ type: 'workers.set', start: false })
   const workshop = send('main', 'hi').options.kotharMcp!.token
-  expect((await (await post(workshop, 'spawn_worker', { task: 'x' })).json()).error.message).toBe(
-    'Tool spawn_worker not found',
+  expect((await (await post(workshop, 'spawn_subagent', { task: 'x' })).json()).error.message).toBe(
+    'Tool spawn_subagent not found',
   )
   handle({ type: 'chat.create', name: 'Side' })
   const subchat = core.chats().find((c) => c.id !== 'main')!
   const offered = send(subchat.id, 'hi').options
   expect(offered.instructions).not.toContain(WORKER_INSTRUCTIONS)
-  // Only forget, which every chat gets: no spawn_worker.
-  expect((await (await post(offered.kotharMcp!.token, 'spawn_worker', { task: 'x' })).json()).error.message).toBe(
-    'Tool spawn_worker not found',
+  // Only forget, which every chat gets: no spawn_subagent.
+  expect((await (await post(offered.kotharMcp!.token, 'spawn_subagent', { task: 'x' })).json()).error.message).toBe(
+    'Tool spawn_subagent not found',
   )
 
   workersOn(core, 1)
@@ -627,7 +627,7 @@ it('lets every user chat spawn subagents while agents may start them, up to the 
   const leading = send(subchat.id, 'again').options
   expect(leading.instructions).toContain(WORKER_INSTRUCTIONS)
   const lead = leading.kotharMcp!.token
-  const { chatId } = await json(lead, 'spawn_worker', { task: 'Read the tests' })
+  const { chatId } = await json(lead, 'spawn_subagent', { task: 'Read the tests' })
   expect(sessions.at(-1)?.options.instructions).not.toContain(WORKER_INSTRUCTIONS)
   expect(chatIn(core, chatId)).toMatchObject({
     name: 'Read the tests',
@@ -640,12 +640,12 @@ it('lets every user chat spawn subagents while agents may start them, up to the 
   expect(sessions.at(-1)).toMatchObject({ prompt: 'Read the tests', options: { cwd } })
   expect(JSON.parse(readFileSync(join(garage, 'chats', chatId, 'chat.json'), 'utf8')).parentId).toBe(subchat.id)
 
-  expect(await tool(lead, 'spawn_worker', { task: 'More' })).toEqual({
+  expect(await tool(lead, 'spawn_subagent', { task: 'More' })).toEqual({
     isError: true,
     text: expect.stringContaining('This chat already has 1 subagents running (yours and any its extensions started); the limit is 1.'),
   })
   sessions.at(-1)!.end('Done')
-  expect((await json(lead, 'spawn_worker', { task: 'More' })).chatId).not.toBe(chatId)
+  expect((await json(lead, 'spawn_subagent', { task: 'More' })).chatId).not.toBe(chatId)
   expect((await json(workshop, 'list_chats')).map((c: { id: string }) => c.id)).toEqual([subchat.id])
 })
 
@@ -683,22 +683,22 @@ it("starts a subagent on the Subagents list, else the Chat list, or its role's l
   const token = send('main', 'Plan it').options.kotharMcp!.token
 
   // The Workers list is empty, so a worker runs what Chat does, whatever its parent picked.
-  const helper = (await json(token, 'spawn_worker', { task: 'Go' })).chatId
+  const helper = (await json(token, 'spawn_subagent', { task: 'Go' })).chatId
   expect(chatIn(core, helper)).toMatchObject({ role: 'workers' })
   expect(chatIn(core, helper)).not.toHaveProperty('model')
   expect(sessionOf(helper).options).toMatchObject({ model: large, thinking: 'high' })
 
-  const planner = (await json(token, 'spawn_worker', { task: 'Plan', role: 'planning' })).chatId
+  const planner = (await json(token, 'spawn_subagent', { task: 'Plan', role: 'planning' })).chatId
   expect(sessionOf(planner).options).toMatchObject({ model: small, thinking: 'low' })
   expect(JSON.parse(readFileSync(join(garage, 'chats', planner, 'chat.json'), 'utf8')).role).toBe('planning')
 
   handle({ type: 'models.setList', role: 'workers', models: [row(small, 'high')] })
-  const next = (await json(token, 'spawn_worker', { task: 'Again' })).chatId
+  const next = (await json(token, 'spawn_subagent', { task: 'Again' })).chatId
   expect(chatIn(core, next)).not.toHaveProperty('thinking')
   expect(sessionOf(next).options).toMatchObject({ model: small, thinking: 'high' })
 
   // The tool takes no engine: one an agent names anyway is dropped, and the core picks from the list as always.
-  const named = (await json(token, 'spawn_worker', { task: 'On held', engine: 'held' })).chatId
+  const named = (await json(token, 'spawn_subagent', { task: 'On held', engine: 'held' })).chatId
   expect(chatIn(core, named)).not.toHaveProperty('model')
   expect(chatIn(core, named)).toMatchObject({ run: { engine: 'held', model: small, thinking: 'high' } })
   // What runs is worked out each time, never saved with the chat.
@@ -710,7 +710,7 @@ it("wakes the parent with a subagent's final reply, queued while the parent is b
   workersOn(core, -1)
   const parent = send('main', 'Plan it')
   const token = parent.options.kotharMcp!.token
-  const { chatId } = await json(token, 'spawn_worker', { task: 'Search the docs' })
+  const { chatId } = await json(token, 'spawn_subagent', { task: 'Search the docs' })
   expect(existsSync(join(garage, 'chats', chatId))).toBe(true)
 
   sessionOf(chatId).end('Found it')
@@ -734,7 +734,7 @@ it("wakes the parent with a subagent's final reply, queued while the parent is b
   ])
   const lead = sessionOf('main')
 
-  const stopped = (await json(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Look again' })).chatId
+  const stopped = (await json(lead.options.kotharMcp!.token, 'spawn_subagent', { task: 'Look again' })).chatId
   lead.end('Thanks')
   sessionOf(stopped).end(undefined, 'Interrupted')
   const failed = `Report from subagent "Look again" (${stopped}):\n\n(No reply)\n\n(The turn ended early: Interrupted)`
@@ -756,7 +756,7 @@ it("lets a lead stop its running subagent as the Stop button does, and nothing o
   send(otherId, 'busy elsewhere')
   const lead = send(leadId, 'Plan it')
   const token = lead.options.kotharMcp!.token
-  const { chatId } = await json(token, 'spawn_worker', { task: 'Dig in' })
+  const { chatId } = await json(token, 'spawn_subagent', { task: 'Dig in' })
 
   const refused = (id: string) => ({ isError: true, text: `No chat "${id}" this chat can reach` })
   for (const id of [otherId, 'main', leadId]) expect(await tool(token, 'stop_chat', { chatId: id })).toEqual(refused(id))
@@ -788,7 +788,7 @@ it('steers a message from send_message into a running turn whose engine can stee
   const { core, json, send, sessionOf } = await startHeld({ steering: true })
   workersOn(core, -1)
   const token = send('main', 'Plan it').options.kotharMcp!.token
-  const { chatId } = await json(token, 'spawn_worker', { task: 'Dig in' })
+  const { chatId } = await json(token, 'spawn_subagent', { task: 'Dig in' })
   expect(await json(token, 'send_message', { chatId, text: 'use y instead' })).toEqual({ delivered: 'steered' })
   expect(sessionOf(chatId).steered).toEqual(['use y instead'])
   expect(chatIn(core, chatId).queue).toMatchObject([{ text: 'use y instead', steering: true }])
@@ -816,7 +816,7 @@ it("sends a limited turn again whole, a lead's reports included, and keeps a sub
   const { core, sessionOf, sessionsOf, json, send } = await startHeld({ extensions: [mainExtension, retrier] })
   workersOn(core, -1)
   const lead = send('main', 'Plan it')
-  const { chatId } = await json(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Search' })
+  const { chatId } = await json(lead.options.kotharMcp!.token, 'spawn_subagent', { task: 'Search' })
   const limit = (chat: string) => {
     sessionOf(chat).emit({ type: 'limit.reached', message: 'Out of usage' })
     sessionOf(chat).end(undefined, 'Out of usage')
@@ -862,7 +862,7 @@ it("gives a subagent its parent's items while it works, and never a chat's own A
   // Left from before spaces lost their own instructions: never read.
   writeFileSync(join(garage, 'chats', subchat.id, 'AGENTS.md'), 'OLD SPACE RULES')
   const lead = send(subchat.id, 'hi').options.kotharMcp!.token
-  const { chatId } = await json(lead, 'spawn_worker', { task: 'Go' })
+  const { chatId } = await json(lead, 'spawn_subagent', { task: 'Go' })
   writeFileSync(join(garage, 'chats', chatId, 'AGENTS.md'), 'OWN')
 
   const itemsOf = (id: string) => {
@@ -913,7 +913,7 @@ const childExtension: Extension = {
   ],
 }
 
-it("lets an extension start a child chat as spawn_worker does, with agents kept from starting workers: frozen view, report, removal", async () => {
+it("lets an extension start a child chat as spawn_subagent does, with agents kept from starting subagents: frozen view, report, removal", async () => {
   const { core, garage, json, tool, post, send, sessionOf } = await startHeld({ extensions: [mainExtension, childExtension] })
   handleOn(core)({ type: 'workers.set', start: false })
   const parent = send('main', 'Plan the release')
@@ -976,10 +976,10 @@ it("tells an extension's tool who called it and what that caller may reach, by t
   const [alpha, beta] = ['Alpha', 'Beta'].map((name) => core.chats().find((c) => c.name === name)!.id) as [string, string]
   const lead = send(alpha, 'Go')
   const leadToken = lead.options.kotharMcp!.token
-  const worker = (await json(leadToken, 'spawn_worker', { task: 'Help' })).chatId
+  const worker = (await json(leadToken, 'spawn_subagent', { task: 'Help' })).chatId
   const home = send('main', 'Hi')
   const homeToken = home.options.kotharMcp!.token
-  const homeWorker = (await json(homeToken, 'spawn_worker', { task: 'Look' })).chatId
+  const homeWorker = (await json(homeToken, 'spawn_subagent', { task: 'Look' })).chatId
 
   const listed = async (token: string) => ((await json(token, 'list_chats')) as { id: string }[]).map((c) => c.id).sort()
   const leadPeek = await json(leadToken, 'peek', { chatId: beta })
@@ -1001,7 +1001,7 @@ it("gives a subagent its parent's latest messages frozen at launch when no memor
   const { core, garage, json, post, send, sessionOf } = await startHeld()
   workersOn(core, -1)
   const parent = send('main', 'Plan the release')
-  const { chatId } = await json(parent.options.kotharMcp!.token, 'spawn_worker', { task: 'Check the changelog' })
+  const { chatId } = await json(parent.options.kotharMcp!.token, 'spawn_subagent', { task: 'Check the changelog' })
   const frozen = '<message id="0" kind="user">\nPlan the release\n</message>'
   const first = sessionOf(chatId)
   expect(first.options.instructions).toContain(`Your parent chat's memory when it started you`)
@@ -1168,7 +1168,7 @@ it("lets a lead review a subagent's changes with review_worker, but merges only 
   send(spaceId, 'Fix it')
   await until(() => !!sessionOf(spaceId))
   const token = sessionOf(spaceId).options.kotharMcp!.token
-  const { chatId } = await json(token, 'spawn_worker', { task: 'Fix the bug' })
+  const { chatId } = await json(token, 'spawn_subagent', { task: 'Fix the bug' })
   await until(() => !!sessionOf(chatId))
   const worker = sessionOf(chatId)
   expect(worker.options.cwd).toContain(join('workers', chatId))
@@ -1270,7 +1270,7 @@ it("lets Allow all approve a lead's review_worker merge without a card to answer
   send(spaceId, 'Fix it')
   await waitUntil(() => !!sessionOf(spaceId))
   const token = sessionOf(spaceId).options.kotharMcp!.token
-  const { chatId } = await json(token, 'spawn_worker', { task: 'Fix the bug' })
+  const { chatId } = await json(token, 'spawn_subagent', { task: 'Fix the bug' })
   await waitUntil(() => !!sessionOf(chatId))
   writeFileSync(join(sessionOf(chatId).options.cwd, 'fix.txt'), 'fixed\n')
   sessionOf(chatId).end('Fixed')

@@ -54,7 +54,7 @@ packages/
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed
     src/adapters/        one file per engine (claude-code, codex, opencode, pi, acp-agent, fake) and helpers
-    src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, spawn_worker, ...)
+    src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, spawn_subagent, ...)
   ui/              React app (Tailwind, Radix, Motion) over a WebSocket (@kothar/ui)
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
   cli/             the kothar command, a WebSocket client of a running core (@kothar/cli)
@@ -77,7 +77,7 @@ changes need a restart; on/off and settings apply from the next message.
 | Session | One run of an engine. Every message starts a fresh one; nothing resumes. |
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
 | Space | A top-level chat with its own folders, files and `AGENTS.md`. Its agent is the **lead**. |
-| Worker | A child chat for one task (`spawn_worker`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
+| Subagent | A child chat for one task (`spawn_subagent`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
 | Home | The main chat (id `main`), always on, written as an extension (`extensions/home`, `alwaysOn`). |
 | Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |

@@ -335,14 +335,15 @@ describe('Kothar MCP server', () => {
   describe('workers', () => {
     const on = (limit = 4) => start({ enabled: true, limit })
 
-    it('offers spawn_worker to every chat but a worker, only while the extension is on', async () => {
+    it('offers spawn_subagent to every chat but a subagent, only while the extension is on', async () => {
       const off = await start()
-      expect(await off.names('main')).not.toContain('spawn_worker')
+      expect(await off.names('main')).not.toContain('spawn_subagent')
       expect(await off.names('bbbb0001')).toEqual(['forget'])
 
       const { names, chats } = await on()
-      expect(await names('main')).toContain('spawn_worker')
-      const tools = ['forget', 'list_chats', 'read_chat', 'review_worker', 'send_message', 'spawn_worker', 'stop_chat']
+      expect(await names('main')).toContain('spawn_subagent')
+      // spawn_worker: spawn_subagent's old name, still answered.
+      const tools = ['forget', 'list_chats', 'read_chat', 'review_worker', 'send_message', 'spawn_subagent', 'spawn_worker', 'stop_chat']
       expect(await names('aaaa0001')).toEqual(tools)
       expect(await names('bbbb0001')).toEqual(tools)
       chats.push(chat('eeee0001', { parentId: 'bbbb0001', worker: true }))
@@ -360,19 +361,34 @@ describe('Kothar MCP server', () => {
       const { calls, tool, grant, workers } = await on()
       const token = grant('aaaa0001')
       workers.enabled = false
-      expect((await tool(token, 'spawn_worker', { task: 'Go' })).isError).toBe(true)
+      expect((await tool(token, 'spawn_subagent', { task: 'Go' })).isError).toBe(true)
       expect(calls).toEqual([])
     })
 
-    it("spawns a worker named after its task on its role's models, never an engine it names, and starts it", async () => {
+    it('still answers to the old name spawn_worker, the same tool, left out of the tools the chat is shown', async () => {
+      const { calls, json, rpc, grant, mcp } = await on()
+      expect(await json(grant('aaaa0001'), 'spawn_worker', { task: 'Read the tests' })).toEqual({ chatId: 'dddd0001' })
+      expect(calls).toEqual([
+        ['createChat', { parentId: 'aaaa0001', name: 'Read the tests', worker: true }],
+        ['send', 'dddd0001', 'Read the tests'],
+      ])
+      const listed = (await rpc(grant('aaaa0001'), 'tools/list')).body.result.tools
+      expect(listed.find((t: { name: string }) => t.name === 'spawn_worker').description).toBe(
+        'The old name of spawn_subagent, which works the same. Use spawn_subagent.',
+      )
+      expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).toContain('spawn_subagent')
+      expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).not.toContain('spawn_worker')
+    })
+
+    it("spawns a subagent named after its task on its role's models, never an engine it names, and starts it", async () => {
       const { calls, json, tool, grant } = await on()
-      expect(await json(grant('aaaa0001'), 'spawn_worker', { task: 'Read the tests' })).toEqual({
+      expect(await json(grant('aaaa0001'), 'spawn_subagent', { task: 'Read the tests' })).toEqual({
         chatId: 'dddd0001',
       })
       const search = { task: 'Search', engine: 'pi', role: 'searching' }
-      expect(await json(grant('main'), 'spawn_worker', search)).toEqual({ chatId: 'dddd0001' })
+      expect(await json(grant('main'), 'spawn_subagent', search)).toEqual({ chatId: 'dddd0001' })
       const long = `Lint   every file\nin ${'x'.repeat(WORKER_NAME_MAX_CHARS)}`
-      expect(await json(grant('bbbb0001'), 'spawn_worker', { task: long })).toEqual({ chatId: 'dddd0001' })
+      expect(await json(grant('bbbb0001'), 'spawn_subagent', { task: long })).toEqual({ chatId: 'dddd0001' })
       const name = `${`Lint every file in ${'x'.repeat(WORKER_NAME_MAX_CHARS)}`.slice(0, WORKER_NAME_MAX_CHARS)}…`
       const worker = { worker: true }
       expect(calls).toEqual([
@@ -383,30 +399,30 @@ describe('Kothar MCP server', () => {
         ['createChat', { parentId: 'bbbb0001', name, ...worker }],
         ['send', 'dddd0001', long],
       ])
-      expect((await tool(grant('main'), 'spawn_worker', { task: 'Go', role: 'chat' })).isError).toBe(true)
+      expect((await tool(grant('main'), 'spawn_subagent', { task: 'Go', role: 'chat' })).isError).toBe(true)
       expect(calls).toHaveLength(6)
     })
 
     it("offers the roles extensions on for the chat declare, and no role when none do", async () => {
       const { calls, rpc, tool, grant, roles, mcp } = await on()
       const spawnSchema = async (chatId: string) =>
-        (await rpc(grant(chatId), 'tools/list')).body.result.tools.find((t: { name: string }) => t.name === 'spawn_worker').inputSchema
+        (await rpc(grant(chatId), 'tools/list')).body.result.tools.find((t: { name: string }) => t.name === 'spawn_subagent').inputSchema
       const offered = await spawnSchema('aaaa0001')
       expect(offered.properties.role.enum).toEqual(['planning', 'searching'])
       expect(offered.properties.role.description).toContain('searching: Searching (Research subagents.)')
-      expect(mcp.toolsFor('aaaa0001').find((t) => t.name === 'spawn_worker')?.schema).toMatchObject({
+      expect(mcp.toolsFor('aaaa0001').find((t) => t.name === 'spawn_subagent')?.schema).toMatchObject({
         properties: { role: { enum: ['planning', 'searching'] } },
       })
       roles.splice(0)
       expect((await spawnSchema('aaaa0001')).properties.role).toBeUndefined()
       // With none, a role it names anyway is dropped, as an engine it names is: the worker runs on Workers' models.
-      expect((await tool(grant('aaaa0001'), 'spawn_worker', { task: 'Go', role: 'planning' })).isError).toBe(false)
+      expect((await tool(grant('aaaa0001'), 'spawn_subagent', { task: 'Go', role: 'planning' })).isError).toBe(false)
       expect(calls[0]).toEqual(['createChat', { parentId: 'aaaa0001', name: 'Go', worker: true }])
     })
 
     it("passes no setup on at the spawn: a subagent uses its space's", async () => {
       const { calls, json, grant } = await on()
-      expect(await json(grant('aaaa0001'), 'spawn_worker', { task: 'Review', setup: 'Reviewer' })).toEqual({
+      expect(await json(grant('aaaa0001'), 'spawn_subagent', { task: 'Review', setup: 'Reviewer' })).toEqual({
         chatId: 'dddd0001',
       })
       expect(calls[0]).toEqual(['createChat', { parentId: 'aaaa0001', name: 'Review', worker: true }])
@@ -423,19 +439,19 @@ describe('Kothar MCP server', () => {
         chat('s4', under('idle')),
         chat('s5', under('running', 'bbbb0001')),
       )
-      expect(await tool(grant('aaaa0001'), 'spawn_worker', { task: 'One more' })).toEqual({
+      expect(await tool(grant('aaaa0001'), 'spawn_subagent', { task: 'One more' })).toEqual({
         isError: true,
         text: expect.stringContaining(`This chat already has ${limit} subagents running (yours and any its extensions started); the limit is ${limit}.`),
       })
       expect(calls).toEqual([])
       chats.find((c) => c.id === 's3')!.status = 'idle'
-      expect(await tool(grant('aaaa0001'), 'spawn_worker', { task: 'One more' })).toMatchObject({ isError: false })
+      expect(await tool(grant('aaaa0001'), 'spawn_subagent', { task: 'One more' })).toMatchObject({ isError: false })
     })
 
     it('never limits when the limit is -1', async () => {
       const { chats, tool, grant } = await on(-1)
       for (let i = 0; i < 20; i++) chats.push(chat(`s${i}`, { parentId: 'main', worker: true, status: 'running' }))
-      expect(await tool(grant('main'), 'spawn_worker', { task: 'Go' })).toMatchObject({ isError: false })
+      expect(await tool(grant('main'), 'spawn_subagent', { task: 'Go' })).toMatchObject({ isError: false })
     })
 
     it('shows a subagent only to its own parent', async () => {

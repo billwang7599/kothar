@@ -226,7 +226,7 @@ describe('Summary tree mode, saved by the user', () => {
     const t = await start({ mode: 'tree' })
     const chatId = t.space()
     const lead = t.send(chatId, 'Plan the release')
-    await t.tool(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Check the changelog' })
+    await t.tool(lead.options.kotharMcp!.token, 'spawn_subagent', { task: 'Check the changelog' })
     const first = t.sessions.at(-1)!
     expect(first.options.instructions).toContain(
       `Your parent chat's memory when it started you:\n\n<message id="0" kind="user">\nPlan the release\n</message>`,
@@ -280,7 +280,7 @@ describe('Memory extension off', () => {
     t.handle({ type: 'extension.setEnabled', extensionId: 'memory', enabled: false })
     const chatId = t.space()
     const lead = t.send(chatId, 'Plan the release')
-    await t.tool(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Check the changelog' })
+    await t.tool(lead.options.kotharMcp!.token, 'spawn_subagent', { task: 'Check the changelog' })
     const first = t.sessions.at(-1)!
     expect(first.options.instructions).toContain(
       `Your parent chat's memory when it started you:\n\n<message id="0" kind="user">\nPlan the release\n</message>`,

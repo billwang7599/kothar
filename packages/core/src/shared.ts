@@ -557,7 +557,7 @@ export type Setup = {
   model?: string
   thinking?: ThinkingLevel
   extensionsOff?: string[]
-  // false: chats on this setup can't start workers themselves (no spawn_worker); absent: they follow Settings → Workers.
+  // false: chats on this setup can't start workers themselves (no spawn_subagent); absent: they follow Settings → Workers.
   workers?: false
   instructions?: string
 }
@@ -699,7 +699,7 @@ export type PromptInfo = {
   updatedDefault?: true
 }
 
-// Settings → Workers: whether agents may start workers (spawn_worker), how many one chat runs at once (-1: no limit;
+// Settings → Workers: whether agents may start workers (spawn_subagent), how many one chat runs at once (-1: no limit;
 // extensions' workers count too), and the instructions chats that may start them get.
 // ownCheckouts: whether a new worker gets worktrees of its own, unless its spawn says otherwise (default on).
 export type WorkersSettings = { start: boolean; limit: number; ownCheckouts: boolean; instructions: PromptInfo }

@@ -6,11 +6,11 @@ import { MAX_PROMPT_CHARS, type PromptEdit } from './prompts.ts'
 import type { CoreMessage, PromptInfo } from './shared.ts'
 
 export const COMBINE_TEXT =
-  'What you can use, from Kothar and from the extensions the user turned on, is listed below. They work together: ' +
-  'when a task needs more than one, combine them on your own, without being asked. For example, hand a deep research ' +
-  'run to a worker so you keep talking with the user while it runs, have a worker save what it finds as a note or an ' +
-  'artifact, or check a page in the browser before you write about it. A worker gets the same tools you have, apart ' +
-  'from starting workers of its own.'
+  'What you can use, from Kothar and from the extensions the user turned on, is listed below. Use them when they help ' +
+  'with what the user asked, and do simple work yourself. They can work together: a subagent can run a long task while ' +
+  'you keep talking with the user, a finding can be kept as a note or an artifact, and the browser can check a page. ' +
+  'Save notes or artifacts, or start subagents, only when the task calls for it or the user asks. A subagent gets the ' +
+  'same tools you have, apart from starting subagents of its own.'
 
 export const CORE_PROMPTS: readonly (Omit<PromptInfo, 'text' | 'default' | 'edited' | 'updatedDefault'> & { text: string })[] = [
   {

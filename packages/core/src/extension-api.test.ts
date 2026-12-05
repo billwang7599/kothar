@@ -445,8 +445,8 @@ describe('a wait as the turn ends', () => {
   })
 })
 
-describe('start a worker', () => {
-  it('starts one with a task exactly as spawn_worker does: named after it, sent it, and it reports and wakes its parent', async () => {
+describe('start a subagent', () => {
+  it('starts one with a task exactly as spawn_subagent does: named after it, sent it, and it reports and wakes its parent', async () => {
     const t = withHost()
     const space = t.create()
     const worker = t.host().createChat({ parentId: space, task: 'Count the files in the repo' })
@@ -463,7 +463,7 @@ describe('start a worker', () => {
     const t = withHost()
     const space = t.create()
     expect(() => t.host().createChat({ name: 'Odd', task: 'Go' })).toThrow('Only a subagent (with parentId) takes a task')
-    expect(() => t.host().createChat({ parentId: space, task: '  ' })).toThrow('A worker’s task is text')
+    expect(() => t.host().createChat({ parentId: space, task: '  ' })).toThrow('A subagent’s task is text')
   })
 
   it('counts its subagents against Settings → Subagents, queuing the rest until a slot frees', async () => {
