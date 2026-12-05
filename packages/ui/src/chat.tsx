@@ -17,7 +17,6 @@ import {
   type EngineInfo,
   type ModelLists,
   type PanelTab,
-  type Setup,
   type WorkFolder,
 } from '@kothar/core/shared'
 import { RightSidebar } from './right-sidebar.tsx'
@@ -220,7 +219,6 @@ type ChatProps = {
   detailViews?: State['detailViews']
   terminalErrors?: State['terminalErrors']
   modelLists?: ModelLists
-  setups?: Setup[]
   columnPx: number
   notify: (message: string) => void
   workFolder: WorkFolder

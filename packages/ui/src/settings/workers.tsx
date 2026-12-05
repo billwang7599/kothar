@@ -3,8 +3,7 @@
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
 import { type ClientMessage, type ContextItem, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
 import { ABOUT_YOU, AboutYouEditor } from '../context-panel.tsx'
-import { Button, CHAT_NOUN, Hint, Switch } from '../controls.tsx'
-import { SetupsPage } from '../setups-page.tsx'
+import { Button, Hint, Switch } from '../controls.tsx'
 import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
@@ -79,10 +78,6 @@ function WorkersSection({ workers, connected, send }: Props) {
   )
 }
 
-const SETUPS_HINT =
-  `A setup is a saved model, thinking level, extensions and instructions for a kind of job. Pick one for a ${CHAT_NOUN.one} ` +
-  'in its General tab; a lead can also start a worker with one by name. What a setup leaves out follows Settings.'
-
 export const CORE_PROMPTS_INTRO = 'Kothar’s own prompts, sent with every message of the chats they apply to.'
 const CORE_PROMPTS_MORE = 'Your edit is sent instead of the default; the Inspector shows where each is sent.'
 
@@ -154,7 +149,7 @@ function LinkedFiles({ files, disabled, send }: { files: ContextItem[]; disabled
 }
 
 export function AgentsPage(props: PageProps) {
-  const { workers, setups = [], setupSave, engines, extensions, corePrompts = [], connected, send } = props
+  const { workers, extensions, corePrompts = [], connected, send } = props
   return (
     <>
       <Section id={ANCHORS.aboutYou} title="About you" hint={ABOUT_YOU_HINT} more={ABOUT_YOU_MORE} plain>
@@ -163,9 +158,6 @@ export function AgentsPage(props: PageProps) {
       </Section>
       <WorkersSection workers={workers} connected={connected} send={send} />
       <WorkerModels {...props} />
-      <Section id={ANCHORS.setups} title="Setups" hint={SETUPS_HINT} plain>
-        <SetupsPage setups={setups} engines={engines} extensions={extensions} connected={connected} send={send} saved={setupSave} />
-      </Section>
       <Advanced page="agents">
         <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} more={CORE_PROMPTS_MORE} plain>
           {workers && (

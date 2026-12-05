@@ -811,7 +811,9 @@ const extension: Extension = {
 
 The Marketplace sorts what can be added into Extensions, Tools, Themes and Skills. Kothar installs extensions and
 themes itself. Tools and Skills come from extensions: `marketplace` fills one of those tabs. MCP servers fills Tools
-from its catalog, and Skills fills Skills from your library and a small catalog of its own. The tab lists rows, and the picked row's pane is a
+from its catalog, and Skills fills Skills from your library and a small catalog of its own. These tabs open even while
+the Marketplace's switch is off; then `items` gets no Marketplace listings (`listed` is empty), so list what's built in
+and what the user has. The tab lists rows, and the picked row's pane is a
 [view](#views) the extension draws, so it can add the row however it needs to. That could be a form for a key, a
 sign-in, or a file to read first.
 
@@ -826,6 +828,8 @@ export default {
     empty: 'Nothing to add yet.',
     items: (listed) => [
       { id: 'weather', name: 'Weather', description: 'Forecasts', installed: added.has('weather') },
+      // Added, but it can't run: the row says why, and Uninstall still removes it.
+      { id: 'tides', name: 'Tides', installed: true, error: 'Its config has no address. Add one, or uninstall it.' },
       ...listed.map((entry) => ({ id: entry.id, name: entry.name, author: entry.author, installed: added.has(entry.id) })),
     ],
     render: (item) =>
@@ -844,17 +848,26 @@ export default {
 
 - `kind` is `'tool'` or `'skill'`: the tab it fills.
 - `items(listed, context)` returns the rows (`ExtensionMarketItem`): `id`, `name`, and optionally `description`,
-  `author`, `installed`, `off` (installed but switched off: the composer's `/` picker leaves such a skill out) and
-  a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
+  `author`, `installed`, `off` (installed but switched off: the composer's `/` picker leaves such a skill out),
+  `error` (installed but unusable, and why, such as a skill whose `SKILL.md` doesn't parse: the row shows it in red in
+  place of its description, the pane shows it above your view, and `/` leaves it out), `removable: false` (installed,
+  but not yours to remove, such as a skill read from a folder the user linked: the pane shows no **Uninstall**, so
+  offer what you can do instead in your view) and a `badge`. It's synchronous, so keep it quick. `listed` is what the Marketplace's own
   catalog lists of this kind (`ExtensionMarketListing`: `id`, `name`, `author`, `description`, `repo`, and a skill's
   `path` in the repo or a tool's `server`), so a catalog entry can be offered without a release of its own.
 - `render(item, context)` draws the picked row's pane, below the name, its state and Uninstall, which Kothar draws. It
   may be async, for something read over the network first.
 - `onAction(action, item, context)` gets the pane's actions. Kothar draws the pane and the rows again afterwards, and
   whenever you call `host.refresh()` without a chat.
-- `uninstall(item, context)` backs the Marketplace's own **Uninstall** button, shown on installed rows. Kothar asks the
-  user first. Leave it out if the pane has its own way to remove the row.
+- `uninstall(item, context)` backs the Marketplace's own **Uninstall** button, shown on installed rows that aren't
+  `removable: false`. Kothar asks the user first. Leave it out if the pane has its own way to remove the row.
 - `empty` is what the tab says when `items` returns nothing, such as where else to add some.
+- `add` (`{ label, item, hint? }`) puts a primary button, such as **+ Add skill**, at the top of the tab's list, for
+  adding something that isn't a row: writing one, or importing from a folder or a link. Pressing it shows
+  `render(item)` in the pane, and the pane's actions reach `onAction` with that `item`, as a row's do. Pick an `item`
+  no row can have (Skills uses `+add`); while a row has it, the button doesn't show. When an action there leaves a new
+  row `installed`, the Marketplace picks that row, so the user sees what they added. `hint` is the button's tooltip.
+- The tab lists installed rows first, under **Installed**, then the rest under **Available**.
 - While the extension is off, its tab says so and offers to turn it on. Kothar asks for the rows each time the
   Marketplace opens.
 

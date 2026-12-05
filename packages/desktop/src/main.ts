@@ -23,6 +23,7 @@ const VIBRANCY = 'sidebar'
 // The menu's keys until the UI sends the user's own (the defaults in packages/ui/src/shortcuts.ts).
 const MENU_DEFAULTS: Record<string, string | null> = {
   search: 'CmdOrCtrl+O',
+  commandPalette: 'CmdOrCtrl+P',
   newSpace: 'CmdOrCtrl+N',
   newSpaceFromFolder: 'CmdOrCtrl+Shift+O',
   settings: 'CmdOrCtrl+,',
@@ -224,8 +225,10 @@ async function start() {
   // The menu shows the user's own keys: the UI sends them on start and whenever they change (Settings → Shortcuts).
   // A click runs the same action as the keys; a key press the page already handled never reaches the menu.
   let accelerators: Record<string, string | null> = MENU_DEFAULTS
+  // Wording the UI sends for items that follow its state (⌘⇧X: Marketplace… or Skills and tools…).
+  let labels: Record<string, string> = {}
   const item = (action: string, label: string) => ({
-    label,
+    label: labels[action] ?? label,
     accelerator: accelerators[action] ?? undefined,
     click: () => window.webContents.send('shortcut', action),
   })
@@ -287,6 +290,8 @@ async function start() {
         {
           label: 'View',
           submenu: [
+            item('commandPalette', 'Command palette…'),
+            { type: 'separator' },
             item('toggleSidebar', 'Left sidebar'),
             item('toggleContextPanel', 'Right sidebar'),
             { type: 'separator' },
@@ -319,8 +324,9 @@ async function start() {
     )
   }
   buildMenu()
-  ipcMain.on('set-menu-shortcuts', (_event, next: Record<string, string | null>) => {
+  ipcMain.on('set-menu-shortcuts', (_event, next: Record<string, string | null>, nextLabels?: Record<string, string>) => {
     accelerators = { ...MENU_DEFAULTS, ...next }
+    labels = Object.fromEntries(Object.entries(nextLabels ?? {}).filter(([, label]) => typeof label === 'string'))
     buildMenu()
   })
 

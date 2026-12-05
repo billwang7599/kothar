@@ -221,8 +221,12 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
       id: `extension:${extension.id}`,
       sub: !extension.alwaysOn,
       title: extension.name,
-      body: ({ connected, send }: PageProps) => <ExtensionPage extension={extension} connected={connected} send={send} />,
+      body: ({ connected, send, openMarketplace }: PageProps) => (
+        <ExtensionPage extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} />
+      ),
     }))
+
+const TAB_NAMES = { tool: 'Tools', skill: 'Skills' } as const
 
 // Learn more: the extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
 export function DocsLink({ extension }: { extension: ExtensionInfo }) {
@@ -240,7 +244,7 @@ export function DocsLink({ extension }: { extension: ExtensionInfo }) {
   )
 }
 
-function ExtensionPage({ extension, connected, send }: SetupProps) {
+function ExtensionPage({ extension, connected, send, openMarketplace }: SetupProps & { openMarketplace?: PageProps['openMarketplace'] }) {
   const { enabled, community, alwaysOn } = extension
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community
@@ -286,6 +290,16 @@ function ExtensionPage({ extension, connected, send }: SetupProps) {
         />}
       </SettingRow>
       {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} />} />}
+      {enabled && extension.market && openMarketplace && (
+        <SettingRow
+          name={`Your ${TAB_NAMES[extension.market.kind].toLowerCase()}`}
+          description={`See, add and remove them in the ${TAB_NAMES[extension.market.kind]} tab, whether or not the Marketplace is on.`}
+        >
+          <Button size="small" data-open-market-tab onClick={() => openMarketplace(extension.market!.kind)}>
+            Open {TAB_NAMES[extension.market.kind]}
+          </Button>
+        </SettingRow>
+      )}
       {enabled && extension.setup && <ExtensionSetupRow extension={extension} connected={connected} send={send} />}
       {enabled && extension.settings.filter((setting) => !belongsUnder(extension, setting)).map((setting) => {
         const save = (key: string) => (value: string | number | boolean) =>

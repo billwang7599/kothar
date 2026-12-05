@@ -134,8 +134,3 @@ List `sendMessages` in the manifest's `uses`.
 - Kothar doesn't wait for async hooks, except `onPermissionRequested`, a tool's `run`, and a panel's `render` and
   `onAction`.
 - Extensions are called in load order: built-in extensions first, then community extensions.
-- A chat's setup (Settings → Agents → Setups) can leave an extension that's on out of that chat's sessions. For those chats
-  Kothar doesn't call its `mcpServers`, `instructions`, `memory`, `transformMessage`, `transformOutput` or
-  `onPermissionRequested`, the Kothar MCP server doesn't offer its `tools`, and the chat doesn't show its `panels` or
-  `commands`. An extension's own chat always keeps it. Hooks that only report what happened
-  (`onTurnStarted`, `onStatusChanged`, `onEvent` and the rest) still run for every chat.

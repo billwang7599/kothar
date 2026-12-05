@@ -80,3 +80,27 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 // A new SKILL.md. Values are quoted so a colon or # in them stays text.
 export const skillText = (name: string, description: string, body: string) =>
   `---\nname: ${skillId(name)}\ndescription: ${JSON.stringify(oneLine(description))}\n---\n\n${body.replace(/^\n+/, '').replace(/\s*$/, '\n')}`
+
+/**
+ * A SKILL.md with a new description and instructions, its other front matter (name, licence, allowed-tools, metadata)
+ * kept as it was. The description is written quoted, on one line, where the old one was (after name if it had none).
+ */
+export function editedSkillText(text: string, description: string, body: string) {
+  const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
+  if (!match) throw new Error('its SKILL.md has no front matter')
+  const lines = match[1]!.split(/\r?\n/)
+  const kept: string[] = []
+  let at = -1
+  for (let i = 0; i < lines.length; i++) {
+    if (/^description:/i.test(lines[i]!)) {
+      at = kept.length
+      while (i + 1 < lines.length && (/^\s+\S/.test(lines[i + 1]!) || lines[i + 1]!.trim() === '')) i++
+      continue
+    }
+    kept.push(lines[i]!)
+  }
+  const line = `description: ${JSON.stringify(oneLine(description))}`
+  if (at < 0) at = kept.findIndex((l) => /^name:/i.test(l)) + 1
+  kept.splice(at, 0, line)
+  return `---\n${kept.join('\n')}\n---\n\n${body.replace(/^\n+/, '').replace(/\s*$/, '\n')}`
+}

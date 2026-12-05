@@ -145,14 +145,14 @@ test('a danger confirm starts on Cancel, so Enter never confirms', async () => {
   await answer('Cancel')
 })
 
-test('Esc over a typed new setup asks with Cancel focused, and Esc again keeps the setup', async () => {
+test('Esc over a typed new ACP agent asks with Cancel focused, and Esc again keeps the form', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   const close = vi.fn()
   render(
     <SettingsDialog
       open
-      page="agents#section-setups"
+      page="engines"
       openPage={() => {}}
       close={close}
       engines={[]}
@@ -167,15 +167,15 @@ test('Esc over a typed new setup asks with Cancel focused, and Esc again keeps t
   )
   const esc = (target: Element) =>
     act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })))
-  const name = () => document.querySelector<HTMLInputElement>('form[aria-label="New setup"] input')
-  act(() => button('New setup')!.click())
+  const name = () => document.querySelector<HTMLInputElement>('form[aria-label="Add ACP agent"] input')
+  act(() => button('Add ACP agent')!.click())
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name()!, 'Reviewer')
     name()!.dispatchEvent(new Event('input', { bubbles: true }))
   })
   esc(name()!)
   await act(async () => {})
-  expect(dialog()!.textContent).toContain('Discard this setup?')
+  expect(dialog()!.textContent).toContain('Discard this ACP agent?')
   expect(document.activeElement?.textContent).toBe('Cancel')
   esc(document.activeElement!)
   await act(async () => {})

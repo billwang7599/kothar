@@ -3,11 +3,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ExtensionHost, ExtensionRun } from '@kothar/extension-api'
+import type { ExtensionContext, ExtensionHost, ExtensionRun } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUNDLED } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { detectAuth } from './detect.ts'
+import { ADD_OWN, marketSection } from './market.ts'
 import { nameOfPackage, parsePaste, placeholder, serverFromDraft, words } from './paste.ts'
 import { openRuntimes, runtimeOf, type Runtimes } from './runtime.ts'
 import { pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
@@ -202,28 +203,39 @@ describe('the Settings page', () => {
     const clients = openClients({ store, home: tmpdir(), now: () => Date.now(), record: () => {}, idleMs: () => 60_000, ...(runtimes && { beforeLocalStart: (s) => runtimes.ensure(s) }) })
     cleanups.push(() => clients.stopAll())
     const host = { now: () => now, refresh: () => {}, chats: () => [] } as unknown as ExtensionHost
-    const state: PageState = { query: '' }
+    const state: PageState = {}
     const deps: PageDeps = { store, clients, catalog: () => BUNDLED, host, ...(runtimes && { runtimes }), ...extra }
     const view = () => JSON.stringify(renderPage(state, deps))
     const act = (name: string, value?: unknown) => pageAction({ name, ...(value !== undefined && { value: value as never }) }, state, deps)
-    return { store, clients, state, view, act }
+    // The Tools tab's Add your own server pane, where a paste is read and added.
+    const tools = marketSection(() => deps)
+    const context = { host, values: {} } as ExtensionContext
+    const own = {
+      view: async () => JSON.stringify(await tools.render(ADD_OWN, context)),
+      act: (name: string, value?: unknown) => tools.onAction!({ name, ...(value !== undefined && { value: value as never }) }, ADD_OWN, context),
+    }
+    return { store, clients, state, view, act, own }
   }
 
-  it('reads a paste into a preview, edits its details, and adds it off, connected', async () => {
+  it('reads a paste into a preview in the Tools tab, edits its details, and adds it off, connected', async () => {
     const p = page()
-    expect(p.view()).toContain('"label":"Check"')
-    await p.act('pastePreview', { text: 'nonsense here' })
-    expect(p.view()).toContain(`doesn't know how to run`)
-    await p.act('pastePreview', { text: `"${process.execPath}" "${FAKE}"` })
-    expect(p.view()).toContain('"label":"fake","detail":"runs node"')
-    expect(p.view()).toContain('Edit details')
-    await p.act('pasteDetails', { name: 'My fake', env: 'FAKE_TOKEN=tok-1234567\nMODE=dev' })
-    expect(p.view()).toContain('1 key kept secret')
-    await p.act('pasteAdd')
+    expect(p.view()).not.toContain('"label":"Check"')
+    expect(await p.own.view()).toContain('"label":"Check"')
+    await p.own.act('pastePreview', { text: 'nonsense here' })
+    expect(await p.own.view()).toContain(`doesn't know how to run`)
+    await p.own.act('pastePreview', { text: `"${process.execPath}" "${FAKE}"` })
+    expect(await p.own.view()).toContain('"label":"fake","detail":"runs node"')
+    expect(await p.own.view()).toContain('Edit details')
+    await p.own.act('pasteDetails', { name: 'My fake', env: 'FAKE_TOKEN=tok-1234567\nMODE=dev' })
+    expect(await p.own.view()).toContain('1 key kept secret')
+    await p.own.act('pasteAdd')
     const server = p.store.servers()[0]!
     expect(server).toMatchObject({ name: 'My fake', enabled: false, env: { MODE: 'dev' }, secretEnv: ['FAKE_TOKEN'] })
     expect(p.store.secrets(server.id).env).toEqual({ FAKE_TOKEN: 'tok-1234567' })
-    expect(p.state.paste).toBeUndefined()
+    // The box starts over, with the new server's card under it; Settings lists it.
+    expect(await p.own.view()).not.toContain('Edit details')
+    expect(await p.own.view()).not.toContain('tok-1234567')
+    expect(p.view()).toContain('"label":"My fake"')
     expect(p.view()).not.toContain('tok-1234567')
     await p.act('test', server.id)
     expect(p.state.message).toMatchObject({ tone: 'success', text: expect.stringContaining('5 tools') })
@@ -231,11 +243,12 @@ describe('the Settings page', () => {
 
   it('adds several servers from one snippet, and marks one already added', async () => {
     const p = page({ detect: async () => ({ kind: 'oauth' }) })
-    await p.act('pastePreview', { text: JSON.stringify({ mcpServers: { a: { url: 'https://a.dev/mcp' }, b: { url: 'https://b.dev/mcp' } } }) })
-    await p.act('pasteAdd')
+    await p.own.act('pastePreview', { text: JSON.stringify({ mcpServers: { a: { url: 'https://a.dev/mcp' }, b: { url: 'https://b.dev/mcp' } } }) })
+    expect(await p.own.view()).toContain('Add 2 servers')
+    await p.own.act('pasteAdd')
     expect(p.store.servers().map((s) => [s.id, s.auth])).toEqual([['a', 'oauth'], ['b', 'oauth']])
-    await p.act('pastePreview', { text: 'https://a.dev/mcp' })
-    expect(p.view()).toContain('Same as a')
+    await p.own.act('pastePreview', { text: 'https://a.dev/mcp' })
+    expect(await p.own.view()).toContain('Same as a')
   })
 
   it('gives an own remote server Sign in when it wants one, a token field when it wants a token', async () => {

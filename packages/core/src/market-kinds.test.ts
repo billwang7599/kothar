@@ -160,3 +160,47 @@ it('while the extension is off its tab keeps only its kind, and its pane answers
   await settle()
   expect(t.replies.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('no Marketplace tab running') })
 })
+
+it("a tab's Add button reaches the UI while the extension runs, unless its item is a row's id, and its pane draws by that item", async () => {
+  const { extension } = toolsExtension()
+  extension.marketplace!.add = { label: 'Add tool', item: '+add', hint: 'Write one' }
+  const t = start(fakeGitHub([], {}).fetch, [extension])
+  const info = () => t.core.extensions().find((e) => e.id === 'tools-test')!
+  expect(info().market?.add).toEqual({ label: 'Add tool', item: '+add', hint: 'Write one' })
+  t.handle({ type: 'extension.market.view', extensionId: 'tools-test', item: '+add' })
+  await settle()
+  expect(t.replies.at(-1)).toMatchObject({ type: 'extension.marketView', item: '+add', view: { label: 'Add +add' } })
+
+  extension.marketplace!.add = { label: 'Clashes', item: 'alpha' }
+  expect(info().market?.add).toBeUndefined()
+  extension.marketplace!.add = { label: 'Add tool', item: '+add' }
+  t.handle({ type: 'extension.setEnabled', extensionId: 'tools-test', enabled: false })
+  await settle()
+  expect(info().market?.add).toBeUndefined()
+})
+
+it("with the Marketplace's switch off, a tab still lists and adds its own rows, just none of the catalog's", async () => {
+  const { extension, have, seen } = toolsExtension()
+  const t = start(fakeGitHub([tool], {}).fetch, [extension])
+  t.handle({ type: 'marketplace.list' })
+  await settle()
+  expect(marketOf(t.messages, 'tools-test')?.items?.map((i) => i.id)).toEqual(['alpha', 'linear-plus'])
+
+  // Off: the tab lists again at once, with no catalog entries.
+  t.handle({ type: 'marketplace.setEnabled', enabled: false })
+  expect(seen.at(-1)).toEqual([])
+  expect(marketOf(t.messages, 'tools-test')?.items?.map((i) => i.id)).toEqual(['alpha'])
+  // Its panes and actions still work: the user adds one of their own.
+  t.handle({ type: 'extension.market.view', extensionId: 'tools-test', item: 'alpha' })
+  t.handle({ type: 'extension.market.action', extensionId: 'tools-test', item: 'alpha', action: { name: 'add' } })
+  await settle()
+  expect(have.has('alpha')).toBe(true)
+  expect(marketOf(t.messages, 'tools-test')?.items).toEqual([{ id: 'alpha', name: 'Alpha', installed: true }])
+  t.handle({ type: 'extension.market.uninstall', extensionId: 'tools-test', item: 'alpha' })
+  await settle()
+  expect(have.has('alpha')).toBe(false)
+
+  // On again: the catalog's entries are back.
+  t.handle({ type: 'marketplace.setEnabled', enabled: true })
+  expect(marketOf(t.messages, 'tools-test')?.items?.map((i) => i.id)).toEqual(['alpha', 'linear-plus'])
+})

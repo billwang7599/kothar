@@ -176,7 +176,9 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     try {
       const items = section.items(deps.marketListed?.(section.kind) ?? [], contextOf(extension))
       if (!Array.isArray(items)) throw new Error('A Marketplace section lists its items synchronously')
-      return { ...about, items }
+      const add = section.add
+      const adds = add && typeof add.label === 'string' && typeof add.item === 'string' && !items.some((i) => i.id === add.item)
+      return { ...about, items, ...(adds && { add: { label: add.label, item: add.item, ...(typeof add.hint === 'string' && { hint: add.hint }) } }) }
     } catch (error) {
       return { ...about, error: messageOf(error) }
     }

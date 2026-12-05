@@ -7,10 +7,10 @@ import type { ExtensionStorage, ExtensionView } from '@kothar/extension-api'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import { createSkillsExtension, MAX_INDEXED, skillIndex, sourceBadge } from './index.ts'
+import { ADD_ITEM, createSkillsExtension, MAX_INDEXED, skillIndex, sourceBadge } from './index.ts'
 import { createLibrary, type Skill } from './library.ts'
 import { frontMatter, parseSkill, skillId, skillText } from './skill-md.ts'
-import { engineSources, importAny, importEngine, importGitHub, parseGitHub, type Fetch } from './sources.ts'
+import { engineSources, importAny, importGitHub, parseGitHub, type Fetch } from './sources.ts'
 import { readZip } from './zip.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -288,7 +288,7 @@ it('imports from a GitHub folder, off, through the zipball', async () => {
   await expect(importAny(library, fetch, '/', 'https://example.com/x.zip')).rejects.toThrow('Only GitHub links')
 })
 
-it("copies the skills of engines' own folders, following a linked skill folder", () => {
+it("links an engine's skills folder, following a linked skill folder and leaving hidden ones out", () => {
   const home = temp()
   const elsewhere = temp()
   write(join(elsewhere, 'linked', 'SKILL.md'), skillMd('linked'))
@@ -299,15 +299,18 @@ it("copies the skills of engines' own folders, following a linked skill folder",
   const sources = engineSources(home, { PI_CODING_AGENT_DIR: join(home, 'pi-dir') })
   expect(sources.map((s) => s.dir.replace(home, '~'))).toEqual(['~/.claude/skills', '~/.codex/skills', '~/.agents/skills', '~/pi-dir/skills'])
   const library = libraryIn()
-  expect(library.newIn(sources[0]!.dir)).toEqual(['linked', 'mine'])
-  expect(library.newIn(sources[1]!.dir)).toEqual([])
-  expect(importEngine(library, sources[0]!).imported).toEqual(['linked', 'mine'])
-  expect(importEngine(library, sources[3]!).imported).toEqual(['pi-skill'])
-  expect(library.newIn(sources[0]!.dir)).toEqual([])
-  // A copy, not a link: the original can go.
-  rmSync(join(elsewhere, 'linked'), { recursive: true })
-  expect(library.get('linked')!.on).toBe(true)
-  expect(() => importEngine(library, sources[2]!)).toThrow("isn't a folder")
+  library.link(sources[0]!.dir)
+  library.link(sources[1]!.dir)
+  library.link(sources[3]!.dir)
+  expect(library.list().map((s) => [s.id, s.linked?.replace(home, '~')])).toEqual([
+    ['linked', '~/.claude/skills'],
+    ['mine', '~/.claude/skills'],
+    ['pi-skill', '~/pi-dir/skills'],
+  ])
+  // Nothing is copied into the library.
+  expect(existsSync(library.root)).toBe(false)
+  expect(() => library.link(sources[2]!.dir)).toThrow("isn't a folder")
+  expect(() => library.link(sources[0]!.dir)).toThrow('already linked')
 })
 
 // The index
@@ -394,7 +397,16 @@ async function start(home: string, fetch: Fetch = failingFetch) {
     if (last?.type !== 'extension.updated' || !last.extension.settingsView?.view) throw new Error('no settings view')
     return last.extension.settingsView.view
   }
-  return { garage, create, session, tool, settings }
+  // A Skills tab pane's view after an action in it: Add skill's by default, else an installed skill's.
+  const market = async (action: { name: string; value?: unknown }, item = ADD_ITEM): Promise<ExtensionView> => {
+    const replies: CoreMessage[] = []
+    core.handle({ type: 'extension.market.action', extensionId: 'skills', item, action } as ClientMessage, (m) => replies.push(m))
+    for (let i = 0; i < 400 && !replies.length; i++) await new Promise((r) => setTimeout(r, 5))
+    const reply = replies[0]
+    if (reply?.type !== 'extension.marketView' || !reply.view) throw new Error(`no pane: ${JSON.stringify(reply)}`)
+    return reply.view
+  }
+  return { garage, create, session, tool, settings, market }
 }
 
 async function fetch2(url: string, token: string, params: object) {
@@ -418,7 +430,7 @@ const textsOf = (view: ExtensionView): string[] => {
   return out
 }
 
-it('imports from the Settings page, lists the index in instructions, and serves skills through the tools', async () => {
+it('imports from the Skills tab, counts on the Settings page, lists the index in instructions, and serves skills through the tools', async () => {
   const home = temp()
   write(join(home, '.claude', 'skills', 'deploy', 'SKILL.md'), skillMd('deploy', 'Ship the app to staging'))
   write(join(home, '.claude', 'skills', 'deploy', 'steps.md'), 'Run make ship')
@@ -426,19 +438,14 @@ it('imports from the Settings page, lists the index in instructions, and serves 
   write(join(from, 'SKILL.md'), skillMd('notes-style', 'House style for notes'))
   const kothar = await start(home)
 
-  const empty = await kothar.settings()
-  expect(textsOf(empty)).toContain('No skills yet. Import some below, or ask an agent to make one.')
-  const claude = empty.type === 'stack' && JSON.stringify(empty).includes('"key":"claude"')
-  expect(claude).toBe(true)
-  expect(JSON.stringify(empty)).toContain('"label":"Copy 1"')
+  expect(textsOf(await kothar.settings())).toEqual(['No skills yet. Add one in the Skills tab, link a folder of them there, or ask an agent to make one.'])
 
-  expect(textsOf(await kothar.settings({ name: 'engine', value: 'claude' }))).toContain('Imported 1 from Claude Code: deploy.')
-  const afterTyped = await kothar.settings({ name: 'import', value: { from: '~/mine/notes-style' } })
+  await kothar.market({ name: 'link', value: '~/.claude/skills' })
+  const afterTyped = await kothar.market({ name: 'import', value: { from: '~/mine/notes-style' } })
   expect(textsOf(afterTyped)).toContain(`Imported 1 from Folder ${from}: notes-style.`)
-  expect(textsOf(await kothar.settings({ name: 'import', value: from }))).toContain(
-    'Already in Kothar: notes-style',
-  )
-  expect(textsOf(await kothar.settings({ name: 'import', value: '/no/such/place' }))).toContain('/no/such/place doesn\'t exist')
+  expect(textsOf(await kothar.market({ name: 'import', value: from }))).toContain('Already in Kothar: notes-style')
+  expect(textsOf(await kothar.market({ name: 'import', value: '/no/such/place' }))).toContain("/no/such/place doesn't exist")
+  expect(textsOf(await kothar.settings())).toContain('2 skills, 2 on, 1 from 1 linked folder')
 
   const chat = kothar.create('Work')
   const { instructions } = kothar.session(chat)
@@ -453,7 +460,7 @@ it('imports from the Settings page, lists the index in instructions, and serves 
   expect((await kothar.tool(chat, 'read_skill_file', { name: 'deploy', file: '../notes-style/SKILL.md' })).isError).toBe(true)
 
   // Off: gone from the index and the tools.
-  await kothar.settings({ name: 'off', value: 'deploy' })
+  await kothar.market({ name: 'off', value: 'deploy' }, 'deploy')
   expect(kothar.session(chat).instructions).not.toContain('- deploy:')
   const off = await kothar.tool(chat, 'read_skill', { name: 'deploy' })
   expect(off).toEqual({ isError: true, text: expect.stringContaining('No skill named deploy is on. Skills that are: notes-style') })
@@ -462,9 +469,8 @@ it('imports from the Settings page, lists the index in instructions, and serves 
   expect(made.text).toContain('Saved skill tidy-imports')
   expect(kothar.session(chat).instructions).toContain('- tidy-imports: Sort imports')
 
-  const deleted = await kothar.settings({ name: 'delete', value: 'notes-style' })
-  expect(textsOf(deleted)).not.toContain('notes-style')
-  expect(textsOf(deleted)).toEqual(expect.arrayContaining(['deploy', 'tidy-imports', 'Turn on']))
+  await kothar.market({ name: 'delete', value: 'notes-style' }, 'notes-style')
+  expect(textsOf(await kothar.settings())).toContain('2 skills, 1 on, 1 from 1 linked folder')
 })
 
 it('adds nothing to instructions with no skills on', async () => {

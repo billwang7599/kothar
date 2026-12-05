@@ -236,21 +236,21 @@ describe('Esc in Settings (D-01, A-08)', () => {
     expect(close).toHaveBeenCalled()
   })
 
-  test('in an empty new setup closes the form, not Settings; with typing it asks first', async () => {
-    const close = renderSettings('agents#section-setups')
-    act(() => buttonNamed('New setup')!.click())
-    const form = () => dialog()!.querySelector<HTMLFormElement>('form[aria-label="New setup"]')
+  test('in an empty new ACP agent closes the form, not Settings; with typing it asks first', async () => {
+    const close = renderSettings('engines')
+    act(() => buttonNamed('Add ACP agent')!.click())
+    const form = () => dialog()!.querySelector<HTMLFormElement>('form[aria-label="Add ACP agent"]')
     esc(form()!.querySelector('input')!)
     await act(async () => {})
     expect(form()).toBeNull()
     expect(close).not.toHaveBeenCalled()
 
-    act(() => buttonNamed('New setup')!.click())
+    act(() => buttonNamed('Add ACP agent')!.click())
     type(form()!.querySelector('input')!, 'Reviewer')
     esc(form()!.querySelector('input')!)
     await act(async () => {})
     const ask = document.querySelector('[role="alertdialog"]')!
-    expect(ask.textContent).toContain('Discard this setup?')
+    expect(ask.textContent).toContain('Discard this ACP agent?')
     act(() => [...ask.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click())
     await act(async () => {})
     expect(form()!.querySelector('input')!.value).toBe('Reviewer')
@@ -258,10 +258,10 @@ describe('Esc in Settings (D-01, A-08)', () => {
   })
 
   test('closing Settings over a form with typing asks first', async () => {
-    const close = renderSettings('agents#section-setups')
-    act(() => buttonNamed('New setup')!.click())
-    type(dialog()!.querySelector<HTMLInputElement>('form[aria-label="New setup"] input')!, 'Reviewer')
-    act(() => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close settings"], button[aria-label="Close Settings"], button[aria-label="Close"]')!.click())
+    const close = renderSettings('engines')
+    act(() => buttonNamed('Add ACP agent')!.click())
+    type(dialog()!.querySelector<HTMLInputElement>('form[aria-label="Add ACP agent"] input')!, 'Reviewer')
+    act(() => dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close Settings"]')!.click())
     await act(async () => {})
     const ask = document.querySelector('[role="alertdialog"]')!
     expect(ask.textContent).toContain('Settings closes and what you typed is lost.')

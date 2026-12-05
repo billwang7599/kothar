@@ -43,7 +43,7 @@ const PAGES = [
   {
     id: 'agents',
     title: 'Agents',
-    intro: 'Workers and the models they use, saved setups, and what agents are told.',
+    intro: 'Subagents and the models they use, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
   },
   {
@@ -117,7 +117,8 @@ export const MOVED_PAGES = {
   accounts: { page: 'engines', anchor: 'section-accounts' },
   models: { page: 'engines', anchor: 'section-models' },
   workers: { page: 'agents', anchor: 'section-workers' },
-  setups: { page: 'agents', anchor: 'section-setups' },
+  // Setups are dropped for now; an old link lands on Agents.
+  setups: { page: 'agents', anchor: 'section-workers' },
   prompts: { page: 'agents', anchor: 'section-prompts' },
   // Context from above (per-chat switch defaults) is gone with the switches: its old link opens Agents.
   context: { page: 'agents' },
