@@ -7,7 +7,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ContextItem, ToolCost, WorkFolder } from '@kothar/core/shared'
-import { EDIT_IN_PLACE_WARNING, PanelBody, sectionTotal } from './context-panel.tsx'
+import { EDIT_IN_PLACE_WARNING } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import type { ChatView } from './state.ts'
 import { receiveToolCost, Tokens } from './settings/tool-cost.tsx'
 import { receiveTokenCounts, reloadTokenCounts, showTokenCounts, useTokenCountsShown } from './token-counts.ts'
@@ -43,8 +44,6 @@ const chat: ChatView = {
   queue: [],
   workDir: '/garage/work/8bf93e84',
 }
-const workFolder: WorkFolder = { defaultPath: '/garage/work', canSandbox: true }
-const own: ContextItem = { section: 'agents', path: '/garage/chats/c1/AGENTS.md', from: 'c1', enabled: true, text: 'Check the slides first.', tokens: 66 }
 const folder: ContextItem = {
   section: 'folders',
   path: '/p/csc343 concurrency',
@@ -62,13 +61,13 @@ const cost: ToolCost = {
   declared: {},
 }
 
-function show(items: ContextItem[] = [own, folder]) {
+function show(items: ContextItem[] = [folder]) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
-            <PanelBody chatId="c1" items={items} chats={[chat]} workFolder={workFolder} readOnly={false} connected send={() => {}} tab="context" />
+            <FoldersBody chat={chat} items={items} chats={[chat]} readOnly={false} connected send={() => {}} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -78,33 +77,22 @@ function show(items: ContextItem[] = [own, folder]) {
 }
 const counts = () => [...container.querySelectorAll('[data-tokens]')].map((el) => el.textContent)
 
-test('off by default: no ≈count anywhere in the Context tab, and no empty slot kept for one', () => {
+test('off by default: no ≈count anywhere in the folders panel, and no empty slot kept for one', () => {
   show()
   expect(counts()).toEqual([])
   expect(container.textContent).not.toContain('≈')
   expect(container.querySelector('.w-44')).toBeNull()
-  // The rest still shows: the sections and what every message starts with.
-  expect(container.querySelector('[data-context-section="every-message"]')!.textContent).toContain('Kothar’s rules')
+  // The rest still shows, the files agents read included.
+  expect(container.querySelector('[data-read-files]')!.textContent).toBe('Agents also read AGENTS.md')
 })
 
-test('on, each thing is counted once: a section with one counted item adds no total of its own', () => {
+test('on, a folder shows what its instruction files add, once', () => {
   showTokenCounts(true)
   show()
-  // The tab's total, the card's own, the folder's own; no "Your instructions ≈66" or "Folders ≈2.2k" above them.
-  const header = (id: string) => container.querySelector(`[data-context-section="${id}"] > div`)!
-  expect(header('instructions').querySelector('[data-tokens]')).toBeNull()
-  expect(header('paths').querySelector('[data-tokens]')).toBeNull()
-  expect(counts().slice(0, 3)).toEqual(['≈10k', '≈66', '≈2.2k'])
+  expect(counts()).toEqual(['≈2.2k'])
 })
 
-test('the section rule: a total only with two or more counted items', () => {
-  const item = (path: string, tokens: number, enabled = true): ContextItem => ({ section: 'files', path, from: 'c1', enabled, text: '', tokens })
-  expect(sectionTotal([item('/a', 10)])).toBeUndefined()
-  expect(sectionTotal([item('/a', 10), item('/b', 20, false)])).toBeUndefined()
-  expect(sectionTotal([item('/a', 10), item('/b', 20)])).toBe(30)
-})
-
-test('the Context tab’s ⋯ menu and Settings switch one setting, kept for the next window', () => {
+test('Settings switches Show token counts, kept for the next window', () => {
   let seen: boolean | undefined
   function Probe() {
     seen = useTokenCountsShown()
@@ -122,7 +110,15 @@ test('the Context tab’s ⋯ menu and Settings switch one setting, kept for the
 
 test('the edit-in-place warning is one short line', () => {
   expect(EDIT_IN_PLACE_WARNING.split(' ').length).toBeLessThanOrEqual(10)
-  show()
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider>
+          <FoldersBody chat={chat} items={[folder]} chats={[chat]} readOnly={false} connected send={() => {}} />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
   expect(container.querySelector('[data-path-row="folders"]')!.textContent).toContain(EDIT_IN_PLACE_WARNING)
 })
 

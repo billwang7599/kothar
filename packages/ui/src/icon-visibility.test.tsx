@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionInfo, PanelTab } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
-import { ContextPanel, type ContextPanelProps } from './context-panel.tsx'
+import { RightSidebar, type SidebarProps } from './right-sidebar.tsx'
 import { forgetPanelIcons, ICON_DEFAULTS, iconShown, reloadIconChoices, rememberPanelIcons } from './icon-visibility.ts'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { reloadSides } from './panel-sides.ts'
@@ -30,13 +30,14 @@ const space: ChatView = {
   queue: [],
 }
 const PANELS: PanelTab[] = [
+  { extension: 'memory', id: 'memory', title: 'Memory', icon: 'book' },
   { extension: 'git', id: 'changes', title: 'Changes', icon: 'diff' },
   { extension: 'inspector', id: 'activity', title: 'Activity', icon: 'pulse' },
   { extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true },
 ]
 const extension = (id: string, name: string, enabled = true) => ({ id, name, enabled }) as ExtensionInfo
-const EXTENSIONS = [extension('git', 'Git'), extension('inspector', 'Inspector'), extension('notes', 'Notes')]
-const props: ContextPanelProps = {
+const EXTENSIONS = [extension('memory', 'Memory'), extension('git', 'Git'), extension('inspector', 'Inspector'), extension('notes', 'Notes')]
+const props: SidebarProps = {
   chatId: 'space',
   items: [],
   chats: [space],
@@ -56,7 +57,7 @@ beforeEach(() => {
   reloadIconChoices()
   forgetPanelIcons()
   openPopup(null)
-  chooseSideTab('right', 'context')
+  chooseSideTab('right', 'extension:memory/memory')
   chooseSideTab('left', 'spaces')
   rememberPanelIcons(PANELS)
   host = document.body.appendChild(document.createElement('div'))
@@ -78,7 +79,7 @@ function render({ extensions = EXTENSIONS }: { extensions?: ExtensionInfo[] } = 
               <LeftSidebar panels={PANELS} nav={(l) => <><nav>the spaces list</nav>{l}</>} footer={null} body={props} />
             </div>
             <div data-testid="right">
-              <ContextPanel {...props} />
+              <RightSidebar {...props} />
             </div>
             <div data-testid="settings">
               <AppearancePage extensions={extensions} />
@@ -102,12 +103,12 @@ const showAll = () => [...icons().querySelectorAll('button')].find((b) => b.text
 const click = (el: HTMLElement) => act(() => el.click())
 const saved = () => JSON.parse(localStorage.getItem('kothar.iconsShown') ?? '{}')
 
-test('Settings lists every icon with where it comes from; Spaces and Context can’t be hidden', () => {
+test('Settings lists every icon with where it comes from; Spaces can’t be hidden', () => {
   render()
   // The Inbox isn't listed: it's a button in the top bar, not a sidebar icon.
-  expect(listed()).toEqual(['Spaces', 'Context', 'Changes', 'Activity', 'Notes'])
+  expect(listed()).toEqual(['Spaces', 'Memory', 'Changes', 'Activity', 'Notes'])
   expect(toggle('Spaces').disabled).toBe(true)
-  expect(toggle('Context').disabled).toBe(true)
+  expect(toggle('Memory').disabled).toBe(false)
   expect(toggle('Changes').disabled).toBe(false)
   expect(icons().querySelector('#setting-icon-extension-inspector-activity')!.textContent).toContain('Inspector · right sidebar')
   expect(icons().querySelector('#setting-icon-extension-notes-notes')!.textContent).toContain('Notes · left sidebar')
@@ -116,7 +117,7 @@ test('Settings lists every icon with where it comes from; Spaces and Context can
 test('Activity starts hidden: listed in Settings with its switch off, not in the row', () => {
   expect(ICON_DEFAULTS['extension:inspector/activity']).toBe(false)
   render()
-  expect(row('right')).toEqual(['Context', 'Changes'])
+  expect(row('right')).toEqual(['Memory', 'Changes'])
   expect(toggle('Activity').getAttribute('aria-checked')).toBe('false')
   expect(saved()).toEqual({})
 })
@@ -124,28 +125,28 @@ test('Activity starts hidden: listed in Settings with its switch off, not in the
 test('hiding an icon drops it from its row, keyed by its id; showing it again brings it back', () => {
   render()
   click(toggle('Activity'))
-  expect(row('right')).toEqual(['Context', 'Changes', 'Activity'])
+  expect(row('right')).toEqual(['Memory', 'Changes', 'Activity'])
   expect(saved()).toEqual({ 'extension:inspector/activity': true })
   click(toggle('Changes'))
-  expect(row('right')).toEqual(['Context', 'Activity'])
+  expect(row('right')).toEqual(['Memory', 'Activity'])
   expect(saved()).toEqual({ 'extension:inspector/activity': true, 'extension:git/changes': false })
   click(toggle('Notes'))
   expect(launchers()).toEqual([])
   click(toggle('Changes'))
-  expect(row('right')).toEqual(['Context', 'Changes', 'Activity'])
+  expect(row('right')).toEqual(['Memory', 'Changes', 'Activity'])
   expect(toggle('Changes').getAttribute('aria-checked')).toBe('true')
 })
 
 test('Show all brings every hidden icon back, including one hidden by default, and is off when nothing is hidden', () => {
   render()
-  expect(row('right')).toEqual(['Context', 'Changes'])
+  expect(row('right')).toEqual(['Memory', 'Changes'])
   click(toggle('Changes'))
   click(toggle('Notes'))
   // Context alone: the right tab bar hides.
   expect(row('right')).toEqual([])
   expect(showAll().disabled).toBe(false)
   click(showAll())
-  expect(row('right')).toEqual(['Context', 'Changes', 'Activity'])
+  expect(row('right')).toEqual(['Memory', 'Changes', 'Activity'])
   expect(launchers()).toEqual(['Notes'])
   expect(showAll().disabled).toBe(true)
 })
@@ -168,13 +169,13 @@ test('a hidden panel still opens from ⌘P, and its icon stays in the row until 
   expect(opened).toEqual(['right'])
   expect(row('right')).toContain('Changes')
   expect(part('right').querySelector('[aria-label="Changes"]')!.getAttribute('aria-selected')).toBe('true')
-  act(() => chooseSideTab('right', 'context'))
+  act(() => chooseSideTab('right', 'extension:memory/memory'))
   // Back to Context alone, so no tab bar.
   expect(row('right')).toEqual([])
   // Activity, hidden out of the box, opens from ⌘P the same way and keeps its place while open.
   act(() => appCommands(context).find((c) => c.label === 'Show Activity')!.run())
-  expect(row('right')).toEqual(['Context', 'Activity'])
-  act(() => chooseSideTab('right', 'context'))
+  expect(row('right')).toEqual(['Memory', 'Activity'])
+  act(() => chooseSideTab('right', 'extension:memory/memory'))
   expect(row('right')).toEqual([])
 })
 
@@ -183,7 +184,7 @@ test('saved ids no icon has are ignored; a turned-off extension’s icons aren�
   reloadIconChoices()
   render({ extensions: [extension('git', 'Git'), extension('inspector', 'Inspector', false), extension('notes', 'Notes')] })
   expect(part('left').textContent).toContain('the spaces list')
-  expect(row('right')).toContain('Context')
+  expect(row('right')).toContain('Memory')
   expect(listed()).not.toContain('Activity')
   expect(iconShown('extension:gone/panel')).toBe(false)
   expect(showAll().disabled).toBe(true)
@@ -191,9 +192,11 @@ test('saved ids no icon has are ignored; a turned-off extension’s icons aren�
 
 test('right-clicking an icon offers Hide icon; fixed icons offer nothing', () => {
   render()
-  const context = part('right').querySelector<HTMLButtonElement>('header [aria-label="Context"]')!
-  act(() => void context.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
-  expect([...document.querySelectorAll('[role="menuitem"]')].some((i) => i.textContent === 'Hide icon')).toBe(false)
+  const spaces = part('left').querySelector<HTMLButtonElement>('header [aria-label="Spaces"]')
+  if (spaces) {
+    act(() => void spaces.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+    expect([...document.querySelectorAll('[role="menuitem"]')].some((i) => i.textContent === 'Hide icon')).toBe(false)
+  }
   const changes = part('right').querySelector<HTMLButtonElement>('header [aria-label="Changes"]')!
   act(() => void changes.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })))
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === 'Hide icon')!

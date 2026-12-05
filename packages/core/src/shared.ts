@@ -85,6 +85,7 @@ export const PANEL_ICONS = [
   'star',
   'gauge',
   'tree',
+  'brain',
   'refresh',
   'check',
   'collapse',
@@ -231,7 +232,7 @@ export type EngineToolRow = {
   replacedBy?: string
 }
 
-// ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, the Context tab), so
+// ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, a space's folders panel), so
 // they all match. Characters / 4, rounded up: no tokenizer, since each engine's model splits text its own way and this
 // only needs to be close enough to compare (docs/decisions.md, "Token estimates").
 export const CHARS_PER_TOKEN = 4
@@ -246,8 +247,8 @@ export const formatTokens = (tokens: number) =>
 // What a chat's sessions get before its first message, with ≈tokens (tool-cost.ts): Settings → Tools and context.
 // An item without tokens isn't counted: an engine's built-in tools (the engine's own text, which Kothar can't see).
 // block: an extension's block among the context items (Extension.contextInstructions), with its title and where it's
-// counted: 'context' in the Context tab (under This space), 'own' in a panel of the extension's own, so the Context tab
-// leaves it out. from: the extension's name.
+// counted: 'context' among the instructions, 'own' in a panel of the extension's own too, so Settings → Tools and
+// context lists it by title. from: the extension's name.
 export type ToolCostItem = {
   name: string
   description?: string
@@ -255,7 +256,7 @@ export type ToolCostItem = {
   group?: string
   block?: { title: string; counted: 'context' | 'own'; from: string }
   // An instruction part's author (Instructions section only): Kothar's core rules, the user's context items, or an
-  // extension's text. Lets the Context tab sum Kothar's rules directly instead of by subtraction.
+  // extension's text. Lets Settings → Tools and context sum Kothar's rules directly instead of by subtraction.
   source?: 'core' | 'context' | 'extension'
 }
 // source: context: the instructions Kothar joins (instructions.ts), item by item; kothar: Kothar's own tools; extension:
@@ -448,7 +449,7 @@ export const switchedOn = (name: PermissionSwitch, ...layers: PermissionSwitches
   layers.find((layer) => layer[name] !== undefined)?.[name] ?? PERMISSION_DEFAULTS[name]
 
 // A permission profile: a named set of every permission switch, plus allowed SSH hosts, that a chat can be put on in
-// one pick (the composer's chip, the Context panel, Settings' default for new spaces). Picking one writes its values
+// one pick (the composer's chip, Settings' default for new spaces). Picking one writes its values
 // onto the chat as the chat's own switches; it's not a separate permission engine. The built-in ones can't be edited;
 // the user's own are kept in settings.json (permissionProfiles).
 export type PermissionProfile = { id: string; name: string; switches: Record<PermissionSwitch, boolean>; sshHosts?: SshHost[] }
@@ -580,7 +581,7 @@ export const MAX_SETUP_INSTRUCTIONS = 20_000
 export type SpaceGroup = { id: string; name: string }
 
 /** A removed folder or file brought back by Undo: its place in the chat's list, its switch and a folder's mode. */
-export type ContextRestore = { index?: number; enabled?: boolean; mode?: FolderMode }
+export type ContextRestore = { index?: number; mode?: FolderMode }
 export const MAX_GROUP_NAME = 80
 
 /** Finished since the user last saw it; chats from before read state existed have no doneAt until their next turn. */
@@ -903,6 +904,7 @@ export type ContextItem = {
   section: ContextSection
   path: string
   from: string
+  // Always true: every item reaches every session (no per-chat switches since the Context tab went).
   enabled: boolean
   text: string
   binary?: boolean
@@ -925,10 +927,10 @@ export type ContextItem = {
   // live and read-only (Settings.linkedInstructions).
   linked?: true
   // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order) that exist,
-  // each read-only, read fresh every session and switched on or off per chat by its own path. Unset on an item built
+  // each read-only and read fresh every session. Unset on an item built
   // before these existed: then text is the folder's AGENTS.md.
   instructions?: FolderInstruction[]
-  // ≈tokens it adds to every message when on (estimateTokens, of the text the session gets): set for the Context tab.
+  // ≈tokens it adds to every message (estimateTokens, of the text the session gets).
   tokens?: number
 }
 
@@ -1172,7 +1174,7 @@ export type PanelTab = {
   title: string
   // One of PANEL_ICONS; without it the tab shows the title's first letter.
   icon?: PanelIcon
-  placement?: 'tab' | 'popup' | 'dock' | 'context' | 'header'
+  placement?: 'tab' | 'popup' | 'dock' | 'header'
   shortcut?: string
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
@@ -1350,7 +1352,6 @@ export type ClientMessage =
   // requestId: answered with context.reply.
   | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
-  | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
   // A git folder's Where agents edit for this chat and its subagents; mode absent goes back to the inherited one.
   | { type: 'context.gitMode'; chatId: string; path: string; mode?: GitMode }
@@ -1359,9 +1360,8 @@ export type ClientMessage =
   // overwriting originals that changed since the copy was made.
   | { type: 'context.copyChanges'; chatId: string; path: string }
   | { type: 'context.copyBack'; chatId: string; path: string; files: string[]; overwrite?: boolean }
-  // requestId: answered with context.reply once written. base: the text the edit began from; refused if the file differs.
-  | { type: 'context.write'; chatId: string; text: string; requestId?: string; base?: string }
-  | { type: 'context.setDefault'; section: ContextSection; enabled: boolean }
+  // The global AGENTS.md (Settings → Agents → About you). requestId: answered with context.reply once written. base: the
+  // text the edit began from; refused if the file differs.
   | { type: 'instructions.write'; text: string; requestId?: string; base?: string }
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
@@ -1448,7 +1448,7 @@ export type ClientMessage =
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
   | { type: 'attachmentLimit.set'; bytes: number }
-  // Settings → Appearance → Show token counts, also in the Context tab's ⋯ menu.
+  // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
@@ -1472,12 +1472,14 @@ export type CoreMessage =
       engines: EngineInfo[]
       chats: ChatState[]
       accounts: EngineAccounts[]
-      contextDefaults: Record<ContextSection, boolean>
       extensions: ExtensionInfo[]
       modelLists: ModelLists
       setups: Setup[]
       // Absent from an older core.
       groups?: SpaceGroup[]
+      // The global AGENTS.md, edited in Settings → Agents → About you (kept current by context.file). Absent from an
+      // older core.
+      instructions?: { path: string; text: string }
       memory: MemorySettings
       workers: WorkersSettings
       // Absent from an older core.
@@ -1550,7 +1552,6 @@ export type CoreMessage =
   // The answer to a context change that carried a requestId, to its sender only.
   // current: what the file says now, when a write was refused because it changed.
   | { type: 'context.reply'; requestId: string; error?: string; current?: string }
-  | { type: 'context.defaults'; defaults: Record<ContextSection, boolean> }
   // An extension that's new to the list (a community extension just installed) is added.
   | { type: 'extension.updated'; extension: ExtensionInfo }
   | { type: 'extension.removed'; extensionId: string }
@@ -1583,7 +1584,7 @@ export type CoreMessage =
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }
   // An extension asks the UI to open one of its panels for the chat (host.showPanel), without taking focus.
-  | { type: 'extension.panel.show'; chatId: string; extension: string; panel: string; placement: 'dock' | 'tab' | 'context' }
+  | { type: 'extension.panel.show'; chatId: string; extension: string; panel: string; placement: 'dock' | 'tab' }
   // An extension closes its popup or dock for the chat, if the user has it open there (host.closePanel).
   | { type: 'extension.panel.close'; chatId: string; extension: string; panel: string; placement: 'popup' | 'dock' }
   // An extension opens a chat for the user, after a click in its panel (host.openChat): entry, a log entry to scroll to;

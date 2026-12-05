@@ -187,7 +187,7 @@ describe('never sent to agents', () => {
       tools: undefined,
       mcpServers: undefined,
     })
-    expect((panels as Extension['panels'])?.some((p) => p.placement === 'context')).not.toBe(true)
+    expect((panels as Extension['panels'])?.some((p) => (p.placement as string) === 'context')).not.toBe(true)
   })
 
   it('a subagent gets nothing of its lead’s bookmarks or old pins, and no agent has an unpin tool', async () => {

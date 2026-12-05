@@ -1,5 +1,5 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
-// the Context panel beside it. The transcript items, cards and message box live in chat/.
+// the right sidebar (right-sidebar.tsx) beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
@@ -11,7 +11,6 @@ import {
   type ThinkingLevel,
   type ClientMessage,
   type ContextItem,
-  type ContextSection,
   type MessageActionInfo,
   type EngineAccounts,
   type EngineInfo,
@@ -19,7 +18,8 @@ import {
   type PanelTab,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
+import { RightSidebar } from './right-sidebar.tsx'
+import { openFoldersPanel } from './chat/space-folders.tsx'
 import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './panel-tab.ts'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
@@ -214,7 +214,6 @@ type ChatProps = {
   panelViews?: State['panelViews']
   detailViews?: State['detailViews']
   terminalErrors?: State['terminalErrors']
-  contextDefaults: Record<ContextSection, boolean>
   modelLists?: ModelLists
   columnPx: number
   notify: (message: string) => void
@@ -740,7 +739,7 @@ export function Chat(props: ChatProps) {
 
   useEffect(() => {
     if (connected) send({ type: 'context.get', chatId: chat.id })
-  }, [chat.id, connected, props.contextDefaults, send])
+  }, [chat.id, connected, send])
 
   const archived = chat.archived
   const canChange = connected && chat.status === 'idle' && !archived
@@ -842,8 +841,7 @@ export function Chat(props: ChatProps) {
     const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
     if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
     if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
-    // A Context section shows with the Context tab.
-    const tab = placement === 'context' ? 'context' : extensionTabId(extension, panel)
+    const tab = extensionTabId(extension, panel)
     // The tab shows in whichever sidebar the user keeps it, which opens.
     if (choosePanelTab(tab) === 'left') {
       if (!props.sidebarOpen) props.toggleSidebar()
@@ -908,16 +906,14 @@ export function Chat(props: ChatProps) {
   }
 
   const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0
-  // The desktop app's folder picker, else the Context tab, where a path can be typed.
+  // The desktop app's folder picker, else the space's folders panel, where a path can be typed.
   const addFolder = async () => {
     if (window.kothar) {
       const picked = await window.kothar.pickFolder('Add a folder')
       if (picked && connected) send({ type: 'context.add', chatId: chat.id, section: 'folders', path: picked })
       return
     }
-    if (choosePanelTab('context') === 'left') {
-      if (!props.sidebarOpen) props.toggleSidebar()
-    } else if (!props.contextOpen) props.toggleContext()
+    openFoldersPanel()
   }
 
   return (
@@ -946,6 +942,11 @@ export function Chat(props: ChatProps) {
           chat={chat}
           line={line}
           folder={folder}
+          chats={props.chats}
+          items={props.contextStale ? undefined : props.contextItems}
+          readOnly={archived}
+          terminalErrors={props.terminalErrors}
+          pickers={window.kothar}
           workFolder={workFolder}
           accounts={accounts}
           engineOff={engineOff}
@@ -1177,7 +1178,7 @@ export function Chat(props: ChatProps) {
       <AnimatePresence initial={false}>
         {props.contextOpen && (
           <SidePanel key="context" side="right" overlay={props.contextOverlay}>
-            <ContextPanel
+            <RightSidebar
               chatId={chat.id}
               items={props.contextItems}
               itemsStale={props.contextStale}

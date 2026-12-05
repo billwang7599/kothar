@@ -13,14 +13,12 @@ import type { openFileLinks } from './file-links.ts'
 import type { openModels } from './models.ts'
 import { searchChats } from './search.ts'
 import {
-  CONTEXT_SECTIONS,
   isUnread,
   MAX_SETUP_SCRIPT,
   type ChatInfo,
   type ClientMessage,
   type ContextItem,
   type ContextRestore,
-  type ContextSection,
   type CopyChange,
   type CoreMessage,
   type MarketKind,
@@ -91,16 +89,13 @@ export type ProtocolDeps = {
   contextItems: (chat: Chat) => ContextItem[]
   addContext: (chat: Chat, section: 'folders' | 'files', path: unknown, restore?: ContextRestore) => void
   removeContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
-  setContext: (chat: Chat, path: unknown, enabled: boolean) => void
   setFolderMode: (chat: Chat, path: unknown, mode: unknown) => void
   setChatGitMode: (chat: Chat, path: unknown, mode: unknown) => void
   copyChanges: (chat: Chat, path: unknown) => Promise<CopyChange[]>
   copyBack: (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => Promise<number>
   // A worker's changes, waiting on its space: Merge, Squash, Discard or Keep (worker-checkouts.ts).
   reviewWorker: (space: Chat, workerId: string, action: ReviewAction) => Promise<string>
-  writeContext: (chat: Chat, text: string, base?: string) => void
   writeInstructions: (text: string, base?: string) => void
-  setContextDefault: (section: ContextSection, enabled: boolean) => void
 
   // Settings
   setEngineEnabled: (engine: string, enabled: boolean) => void
@@ -354,7 +349,6 @@ export function openProtocol(deps: ProtocolDeps) {
     'context.add': (message, reply) =>
       answered(message.requestId, reply, () => deps.addContext(chatFor(message.chatId), addable(message.section), message.path, message.restore)),
     'context.remove': (message) => deps.removeContext(chatFor(message.chatId), addable(message.section), message.path),
-    'context.set': (message) => deps.setContext(chatFor(message.chatId), message.path, message.enabled === true),
     'context.folderMode': (message) => deps.setFolderMode(chatFor(message.chatId), message.path, message.mode),
     'context.gitMode': (message) => deps.setChatGitMode(chatFor(message.chatId), message.path, message.mode),
     'context.copyChanges': (message, reply) => {
@@ -377,22 +371,11 @@ export function openProtocol(deps: ProtocolDeps) {
         },
       )
     },
-    'context.write': (message, reply) =>
-      answered(message.requestId, reply, () => {
-        if (typeof message.text !== 'string') throw new Error('Context text is missing')
-        deps.writeContext(chatFor(message.chatId), message.text, optionalString(message.base))
-      }),
     'instructions.write': (message, reply) =>
       answered(message.requestId, reply, () => {
         if (typeof message.text !== 'string') throw new Error('Instructions text is missing')
         deps.writeInstructions(message.text, optionalString(message.base))
       }),
-    'context.setDefault': (message) => {
-      if (!CONTEXT_SECTIONS.includes(message.section)) {
-        throw new Error(`Unknown context section "${message.section}"`)
-      }
-      return deps.setContextDefault(message.section, message.enabled === true)
-    },
 
     // Extensions in a chat
     'extension.panel.get': (message) => deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true),

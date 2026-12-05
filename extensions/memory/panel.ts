@@ -200,7 +200,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   const tab: ExtensionPanel = {
     id: TAB_ID,
     title: MEMORY_NAME,
-    icon: 'tree',
+    icon: 'brain',
     render: (chat, context) => memoryTab(chat, context),
     onAction(action, chat, context) {
       if (action.name === 'pick') pick(chat, context, action)
@@ -612,7 +612,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   const map: ExtensionPanel = {
     id: MAP_ID,
     title: MEMORY_NAME,
-    icon: 'tree',
+    icon: 'brain',
     placement: 'popup',
     render(chat, context) {
       const view = mapOf(context, chat)

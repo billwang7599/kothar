@@ -63,9 +63,9 @@ test('typing filters by fuzzy match: label start, then a word of it, then other 
 
 test('the list is built from what the chat has: its panels, its extensions’ commands, and no chat things without one', () => {
   const all = labels(appCommands(context()))
-  expect(all).toEqual(expect.arrayContaining(['Show Git', 'Show Memory Tree', 'Open Notes', 'Fetch from remote', 'Show Context', 'Engines settings', 'Light theme']))
+  expect(all).toEqual(expect.arrayContaining(['Show Git', 'Show Memory Tree', 'Open Notes', 'Fetch from remote', 'Show folders and files', 'Engines settings', 'Light theme']))
   const none = labels(appCommands(context({ chatId: undefined, panels: [], newSpace: undefined })))
-  expect(none).not.toContain('Show Context')
+  expect(none).not.toContain('Show folders and files')
   expect(none).not.toContain('Show or hide the right sidebar')
   expect(none).not.toContain('New space')
   expect(none).not.toContain('Fetch from remote')

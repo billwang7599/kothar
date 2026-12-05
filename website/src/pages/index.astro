@@ -52,7 +52,7 @@ const specs: SpecItem[] = [
     n: '03',
     label: 'Spaces and memory',
     title: 'A space for each project, and every chat remembers its whole conversation.',
-    body: 'Replies and tool calls stream in live. Each space keeps its own AGENTS.md and folders in the Context panel, and a chat’s memory carries across restarts: weeks in, the agent can open any older part of it.',
+    body: 'Replies and tool calls stream in live. Each space keeps its own folders, remembers what you tell it, and a chat’s memory carries across restarts: weeks in, the agent can open any older part of it.',
     link: { href: '/docs/spaces/', label: 'Spaces' },
     img: memory,
     alt: 'The user asks “Refunds are a cent off sometimes. Round them like receipts.” The agent’s steps show Opened memory 0+2, then an edit to src/refunds/total.ts, and it replies that it used the rule settled for receipts at the start of the chat: round each line half-even, then sum.',
@@ -80,7 +80,7 @@ const specs: SpecItem[] = [
     link: { href: '/docs/permissions/', label: 'Permissions' },
     img: permissions,
     alt: 'A space’s Permissions: Allow edits outside the work folder, asking first, Off; Run commands without asking, On; Run network commands without asking, Off; Read anywhere without asking, On',
-    where: 'Context panel · permissions',
+    where: 'Message box · permissions',
     narrow: true,
   },
   {

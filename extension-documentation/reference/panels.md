@@ -2,7 +2,7 @@
 
 ## Panels
 
-`panels` adds tabs to the right sidebar, beside **Context**, or popups over the chat. Each sidebar has its tabs, which show a panel in the sidebar, and its launchers, which open a popup or a dock. The left sidebar's launchers sit right below **Home**; its tab bar (**Spaces** first, and fixed) shows only when a tab has been moved there, since a bar with one tab has nothing to pick. The right sidebar's tab bar hides the same way when **Context** is its only tab. Each sidebar shows them as a list or a row of icons, as the user picks in **Settings → Appearance → Sidebar navigation**. The Inbox isn't a launcher: it's a button in the chat's top bar. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
+`panels` adds tabs to the right sidebar, or popups over the chat. Each sidebar has its tabs, which show a panel in the sidebar, and its launchers, which open a popup or a dock. The left sidebar's launchers sit right below **Home**; its tab bar (**Spaces** first, and fixed) shows only when a tab has been moved there, since a bar with one tab has nothing to pick. The right sidebar's tab bar hides the same way when it has one tab. Each sidebar shows them as a list or a row of icons, as the user picks in **Settings → Appearance → Sidebar navigation**. The Inbox isn't a launcher: it's a button in the chat's top bar. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
 in the window. It returns its UI as data, a **view**, and Kothar draws it with its own controls. So a panel looks like
 the rest of Kothar in every theme, and runs no code in the window.
 
@@ -55,12 +55,12 @@ A `ExtensionPanel` has:
 |---|---|
 | `id` | The panel's id, unique within the extension. |
 | `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
-| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'bookmark'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'`, `'gauge'`, `'tree'`, `'refresh'`, `'check'`, `'collapse'` or `'expand'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
+| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'bookmark'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'`, `'gauge'`, `'tree'`, `'brain'`, `'refresh'`, `'check'`, `'collapse'` or `'expand'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
 | `onOpen(chat, context)` | Optional, popups and docks. The user opened the panel from its launcher or its keys: start where a fresh look starts, such as the list, rather than the item open last. Called before it draws; a throw shows as an error and the panel still draws. It isn't called when your extension opens the panel ([`host.showPanel`](host.md)), nor for a button's, a row's or a note's popup, whose action came first and picked what it shows. See [Opening fresh](#opening-fresh). |
-| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'context'`: a section of the **Context** tab, right after `AGENTS.md`, for something every session of the chat gets, such as house rules (see [A Context section](#a-context-section)). Or `'header'`: an icon-only button in the chat's header that opens the panel in a small popover under it (see [A header button](#a-header-button)). Whichever, it draws for the chat that's open, as a tab does. |
+| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'header'`: an icon-only button in the chat's header that opens the panel in a small popover under it (see [A header button](#a-header-button)). Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
 | `launcher` | Optional. `true` gives a popup or a tab-less dock a launcher in the left sidebar, right below **Home** (a named row, or an icon if the user picked **Icons**), that opens it. (A tab already has one.) In the Icons style the user can drag it along the row or onto the right sidebar's. |
@@ -152,7 +152,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
-| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
+| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?`, `width?`, `size?` | A Markdown editor with live preview. See below. |
 | `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
 | `file` | `chat`, `path`, `label` | A file on disk shown as it is, filling the room it's given: today a PDF, in the window's own PDF viewer. See [Files](#files). |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
@@ -459,6 +459,11 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   `{ name: links, value: target }`, where the target is the part before any `|` or `#`. With `tags`, clicking a tag
   sends `{ name: tags, value: tag }`, without the `#`. On the line being edited, ⌘-click (Ctrl-click elsewhere)
   follows them, so a plain click still places the cursor.
+- **Width and size:** `width` sets how wide the text runs, as Obsidian's readable line length: `'narrow'` and
+  `'medium'` keep it to a centred column of about 560 and 720 px, and `'full'` (or leaving it out) uses the whole
+  width. `size` sets the text's size: `'small'`, `'normal'` or `'large'`, about 14, 15 and 17 px, scaled with the app's
+  text size; headings grow with it. Without `size`, the editor uses the app's body size. Notes offers both as its
+  Text width and Text size settings.
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -623,48 +628,6 @@ const steps: ExtensionView = {
 }
 ```
 
-## A Context section
-
-`placement: 'context'` puts a panel inside the **Context** tab instead of beside it: a section in its **This
-chat** group, after **You** and **This space**. Use it for something that goes into every session of the chat, the way
-`AGENTS.md` does, such as a short list of house rules, so the user sees and changes it where they see the rest of
-what agents get. (The built-in Memory Tree's **Learned** has its own tab instead.)
-
-It has no icon, tab, launcher or keys of its own (`icon`, `shortcut` and `launcher` are ignored); it draws whenever
-the Context tab shows, and redraws as a tab does. Return a `section` view, so it gets a heading and can fold. Putting
-text into the sessions is a separate job: the panel only shows it ([`contextInstructions`](agents.md#context-instructions)). [`host.showPanel(chatId, id)`](host.md) shows the Context tab.
-
-The Context tab's items open in place, so a row you click there should too: put its controls right under the clicked
-row, not after the whole list, where they land out of sight. Cut the list in two at that row (one `list` up to and
-including it, the controls, then a `list` of the rest), as Learned does for a picked rule.
-
-```ts
-import type { Extension } from '@kothar/extension-api'
-
-const rules: Extension = {
-  id: 'house-rules',
-  name: 'House rules',
-  description: 'A short list of rules every session gets.',
-  enabledByDefault: true,
-  instructions: () => 'House rules: run the tests before you push.',
-  panels: [
-    {
-      id: 'rules',
-      title: 'House rules',
-      placement: 'context',
-      render: () => ({
-        type: 'section',
-        title: 'House rules',
-        open: true,
-        children: [{ type: 'list', label: 'House rules', items: [{ key: 'tests', label: 'Run the tests before you push' }] }],
-      }),
-    },
-  ],
-}
-
-export default rules
-```
-
 ## A header button
 
 `placement: 'header'` puts a panel behind one icon-only button in the chat's header, beside the Inbox. A click opens
@@ -812,7 +775,7 @@ export default {
 
 ## Commands
 
-`commands` adds actions under **Advanced** at the end of a chat's **Context** tab, and to the command palette. A command is a button with a label. It runs your code and shows
+`commands` adds actions for the open chat to the command palette (⌘K). A command is an entry with a label. It runs your code and shows
 nothing of its own.
 
 ```ts
@@ -842,18 +805,18 @@ export default summarize
 | Field | What it is |
 |---|---|
 | `id` | Unique within the extension. |
-| `label` | The button's text. |
+| `label` | Its name in the command palette. |
 | `hint` | Optional. Shown on hover. |
 | `shown(chat, context)` | Optional. Whether this chat gets the command. Asked again on [`host.refresh`](host.md#refresh). |
-| `run(chat, context)` | Runs when the user clicks it. A throw or rejection shows as an error. |
+| `run(chat, context)` | Runs when the user picks it. A throw or rejection shows as an error. |
 
 List `commands` in the manifest's `uses`. This example also calls `host.send`, so it lists `sendMessages` too.
 
 ## Status line
 
-`statusLine` puts one short line about what your extension does for a chat under **Advanced** in the chat's **Context** tab. The line
-starts with your extension's name, which opens its page in Settings. Memory uses it to say which mode a chat's memory
-is in and how many older messages are summarized.
+`statusLine` returns one short line about what your extension does for a chat. Memory uses it to say which mode a
+chat's memory is in and how many older messages are summarized. Kothar doesn't show it anywhere at the moment: it was
+shown in the chat's Context tab, which is gone. Returning one still works.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

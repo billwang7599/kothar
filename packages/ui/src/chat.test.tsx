@@ -7,6 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
 import { PERMISSIONS } from './context-panel.tsx'
+import { NO_TABS } from './right-sidebar.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
@@ -17,7 +18,6 @@ import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
 import {
-  GLOBAL_CONTEXT,
   PERMISSION_SWITCHES,
   type ChatEntry,
   type ClientMessage,
@@ -148,7 +148,6 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               contextItems={options.contextItems}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true, ...options.workFolder }}
@@ -856,31 +855,7 @@ test('the down button points at a question waiting below', async () => {
   expect(asking.className).toContain('text-amber')
 })
 
-test('the global AGENTS.md (About you) has no card in any chat’s Context, Home too: Settings is where it’s edited', () => {
-  const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'OLD' }
-  for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }] as const) {
-    localStorage.clear()
-    render(chat, () => {}, { contextOpen: true, contextItems: [global] })
-    const panel = container.querySelector('aside [role="tabpanel"]')!
-    expect(panel.querySelector('textarea[aria-label^="AGENTS.md"]')).toBeNull()
-    expect(panel.querySelector('[data-instruction-card]')).toBeNull()
-    expect(panel.textContent).not.toContain('OLD')
-  }
-  localStorage.clear()
-})
 
-test('the Context tab has no How this works fold and no explanation tooltips', () => {
-  localStorage.clear()
-  render({}, () => {}, { contextOpen: true })
-  const panel = container.querySelector('aside [role="tabpanel"]')!
-  expect(panel.querySelector('details > summary')?.textContent ?? '').not.toContain('How this works')
-  expect(panel.textContent).not.toContain('How this works')
-  expect(panel.querySelector('section[aria-label="Folders"]')).not.toBeNull()
-  expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
-  // Explanations stay out of tooltips: the sections' names say what they are. Only the icon-only ⋯ button has one.
-  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual(['More'])
-  localStorage.clear()
-})
 
 test('a subagent is view only: no composer, just a Stop button while it runs', () => {
   const sent: ClientMessage[] = []
@@ -909,43 +884,38 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
-test('the right panel opens on Context, with no General tab and no permissions picker; its old bits sit at its end', () => {
-  localStorage.clear()
-  const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
-  render({}, () => {}, { contextOpen: true })
-  // One tab is nothing to pick from, so the bar is hidden and Context heads the panel.
-  expect(tabs()).toEqual([])
-  expect(container.querySelector('aside [role="toolbar"]')).toBeNull()
-  expect(container.querySelector('aside h2')!.textContent).toBe('Context')
-  expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
-  // No group headers by reach (You, This space): sections, the space's own instructions first.
-  expect(container.querySelector('aside section[aria-label="You"]')).toBeNull()
-  expect(container.querySelector('aside section[aria-label="This space"]')).toBeNull()
-  expect(container.querySelector('aside section[aria-label="View"]')).toBeNull()
-  expect(container.querySelector('aside details')).toBeNull()
-  expect(container.querySelector('aside [data-context-sections] section[aria-label="Install command"]')).not.toBeNull()
-  localStorage.clear()
-})
 
-test('a panel saved on the old Permissions or General tab opens Context', () => {
-  for (const old of ['permissions', 'general']) {
+test('the right sidebar has no Context tab: with no extension panel it says so, and an old saved Context tab is ignored', () => {
+  for (const old of ['context', 'permissions', 'general']) {
     localStorage.setItem('kothar.panelTab', old)
     render({}, () => {}, { contextOpen: true })
-    expect(container.querySelector('aside h2')!.textContent).toBe('Context')
+    const aside = container.querySelector('aside[aria-label="Right sidebar"]')!
+    expect(aside.textContent).toContain(NO_TABS)
+    expect(aside.querySelector('[data-instruction-card]')).toBeNull()
+    expect(container.querySelector('aside[aria-label="Context"]')).toBeNull()
   }
   localStorage.clear()
 })
 
-test('file paths stay hidden at the top of a space and in the Context panel until Settings shows them', () => {
+test('file paths stay hidden at the top of a space and in its folders panel until Settings shows them', () => {
   const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: '' }
   const shows = (path: string) => [...container.querySelectorAll('span')].some((s) => s.textContent === path)
   render({}, () => {}, { contextOpen: true, contextItems: [item], folder: '/repo/app' })
   expect(shows('/repo/app')).toBe(false)
+  // The folder button names the folder; with paths shown, its whole path.
+  expect(container.querySelector('[data-space-folders-button]')!.textContent).toBe('app')
   act(() => showPaths('header', true))
   expect(container.querySelector('header')!.textContent).toContain('/repo/app')
-  expect(container.querySelector('aside')!.textContent).not.toContain('/repo/app')
+  act(() => showPaths('header', false))
+  const trigger = container.querySelector<HTMLButtonElement>('[data-space-folders-button]')!
+  act(() => {
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    trigger.click()
+  })
+  const panel = () => document.querySelector('[data-space-folders]')!
+  expect(panel().textContent).not.toContain('/repo/app')
   act(() => showPaths('context', true))
-  expect(container.querySelector('aside')!.textContent).toContain('/repo/app')
+  expect(panel().textContent).toContain('/repo/app')
   act(() => {
     showPaths('header', false)
     showPaths('context', false)
@@ -980,65 +950,6 @@ test('the Context tab has no permissions summary: the message box’s shield is 
   localStorage.clear()
 })
 
-test('an instruction card starts closed with a preview, opens on a click anywhere, its switch working either way, and stays so after a remount', async () => {
-  localStorage.clear()
-  const own: ContextItem = { section: 'agents', path: '/garage/chats/c1/AGENTS.md', from: 'c1', enabled: true, text: '# Rules\n- Use pnpm.' }
-  const folder: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: 'F' }
-  const sent: ClientMessage[] = []
-  const show = () => render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [own, folder] })
-  const card = () => container.querySelector<HTMLElement>('[data-instruction-card="own"]')!
-  const toggle = () => card().querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  const box = () => card().querySelector('textarea')
-  show()
-  expect(toggle().getAttribute('aria-expanded')).toBe('false')
-  expect(box()).toBeNull()
-  // Prose, not Markdown marks, in the UI font.
-  const preview = card().querySelector('[data-preview]')!
-  expect(preview.textContent).toBe('Rules Use pnpm.')
-  expect(preview.className).toContain('line-clamp-2')
-  expect(preview.className).not.toContain('font-mono')
-  // The switch toggles without opening it.
-  act(() => card().querySelector<HTMLButtonElement>('[role="switch"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: own.path, enabled: false })
-  expect(toggle().getAttribute('aria-expanded')).toBe('false')
-  // The card's button covers it, so a click anywhere on it opens the editor, which stays mono.
-  expect(toggle().className).toContain('after:inset-0')
-  act(() => toggle().click())
-  await vi.waitFor(() => expect(box()).not.toBeNull())
-  expect(box()!.className).toContain('font-mono')
-  expect(card().querySelector('[data-preview]')).toBeNull()
-
-  act(() => root.render(<></>))
-  show()
-  expect(box()).not.toBeNull()
-  act(() => toggle().click())
-  await vi.waitFor(() => expect(box()).toBeNull())
-  localStorage.clear()
-})
-
-test('another app’s linked instruction file shows read-only under its own path, with a switch and Unlink', () => {
-  localStorage.clear()
-  const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: '' }
-  const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'Be brief.' }
-  const sent: ClientMessage[] = []
-  render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [global, linked] })
-  // A quieter card titled by its path, in mono, with no raised fill.
-  const card = container.querySelector<HTMLElement>('[data-instruction-card="linked"]')!
-  expect(card.className).not.toContain('shadow-raised')
-  expect(card.querySelector('button[aria-expanded] span')!.className).toContain('font-mono')
-  expect(card.querySelector('[data-preview]')!.textContent).toBe('Be brief.')
-  act(() => card.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
-  const box = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="~/.claude/CLAUDE.md"]')!
-  expect(box.value).toBe('Be brief.')
-  expect(box.readOnly).toBe(true)
-  // The garage's global AGENTS.md has no card: Settings edits it.
-  expect(container.querySelector('textarea[aria-label="AGENTS.md of Global"]')).toBeNull()
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use ~/.claude/CLAUDE.md"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: linked.path, enabled: false })
-  act(() => [...container.querySelectorAll('aside button')].find((b) => b.textContent === 'Unlink')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-  expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: linked.path })
-  localStorage.clear()
-})
 
 const SPACE = viewOf({ id: 'p1', name: 'Space' })
 const pendingTool = (outcome: 'pending' | 'allowed') =>
@@ -1753,7 +1664,7 @@ describe('one right-hand column at a time', () => {
   const panels = [{ extension: 'artifacts', id: 'artifacts', title: 'Artifacts', placement: 'dock' as const }]
   const extensionUi = { chatId: 'c1', panels, commands: [] }
   const dock = () => container.querySelector('[data-dock]') as HTMLElement | null
-  const sidebar = () => container.querySelector('aside[aria-label="Context"]') as HTMLElement | null
+  const sidebar = () => container.querySelector('aside[aria-label="Right sidebar"]') as HTMLElement | null
   // What main.tsx passes as contextOpen, with the user's own open/closed choice for the right sidebar.
   const show = (sidebarOpen: boolean, chat: Partial<ChatView> = {}) => {
     const d = currentDock(chat.id ?? 'c1')

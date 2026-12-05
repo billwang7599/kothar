@@ -120,7 +120,6 @@ function renderPage() {
         <ToolsPage
           engines={[]}
           accounts={[]}
-          contextDefaults={{ agents: true, folders: true, files: true }}
           extensions={[]}
           modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
           workFolder={{ defaultPath: '/w', canSandbox: true }}
@@ -155,5 +154,5 @@ test('the filter keeps the sources with a matching tool, opened', () => {
   })
   expect(summaries()).toEqual(['Notes1 tool≈300 tokens'])
   expect(container.querySelector('details')!.open).toBe(true)
-  expect(rows()).toEqual(['read_noteReads one≈120'])
+  expect([...container.querySelectorAll('#section-tools-sources li')].map((li) => li.textContent)).toEqual(['read_noteReads one≈120'])
 })

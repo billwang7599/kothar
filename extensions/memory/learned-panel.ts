@@ -1,5 +1,5 @@
 // Learned, in the Memory tab (panel.ts): what the agent noted itself (learn tool, Notice rules) as text; clicking one
-// unfolds Forget, Edit and Move to… under it.
+// unfolds Forget, Edit and Move to About you under it.
 import type { ChatDetail, ExtensionAction, ExtensionContext, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import {
   agentLines,
@@ -80,7 +80,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
   }
   const small = (text: string, tone: 'muted' | 'warning' = 'muted'): ExtensionView => ({ type: 'text', small: true, tone, text })
 
-  // Learned: what the agent noted itself, as text; the picked one's Forget, Edit and Move to… go right under it.
+  // Learned: what the agent noted itself, as text; the picked one’s Forget, Edit and Move to About you go right under it.
   const renderLearned = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const count = counter(context)
     // Show token counts on: the host gives an estimate for any text, and undefined for all while it's off.
@@ -148,19 +148,9 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
                   hint: 'The agent won’t note it again',
                 },
                 { type: 'button', label: 'Edit', action: { name: 'learned-edit' } },
-                {
-                  type: 'menu',
-                  label: 'Move to…',
-                  items: [
-                    { label: 'Move to About you', action: { name: 'learned-move', value: 'global' }, hint: 'Every chat gets it, in your rules' },
-                    {
-                      label: 'Move to this space',
-                      action: { name: 'learned-move', value: 'chat' },
-                      disabled: !chat.keepsContext,
-                      ...(chat.keepsContext ? { hint: 'Into Space instructions' } : { hint: `${chat.name} keeps no instructions of its own` }),
-                    },
-                  ],
-                },
+                // A space keeps no instructions of its own (Learned is where it remembers), so the only place to move a line is
+                // About you, which every chat gets.
+                { type: 'button', label: 'Move to About you', action: { name: 'learned-move', value: 'global' } },
                 ...(pickedSource !== undefined
                   ? [{ type: 'button' as const, label: `#${pickedSource}`, variant: 'ghost' as const, action: { name: 'learned-go', value: pickedSource }, hint: 'Go to the message it came from' }]
                   : []),
@@ -270,7 +260,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         break
       case 'learned-move':
         if (!picked || isUserPin(picked)) break
-        host.addInstruction(picked.text, action.value === 'chat' ? chat.id : undefined)
+        host.addInstruction(picked.text)
         // It's the user's now: out of Learned, and not noted again.
         dismiss(storage, picked.text)
         save(lines.filter((_, i) => i !== state.picked))

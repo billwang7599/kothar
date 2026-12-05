@@ -977,17 +977,17 @@ function Split({ node, act }: { node: SplitNode; act: Act }) {
   useKeptScroll(main, useContext(ExtensionIdContext), node.main, pane !== 'side')
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split data-pane={pane}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-20 @min-[560px]:flex-row" data-split data-pane={pane}>
         <div
           data-split-side
-          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-12 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
+          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-16 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
           onClickCapture={(e) => {
             if ((e.target as Element).closest?.('button[data-row]')) setList({ open: node.open, shown: false })
           }}
         >
           <Node node={node.side} act={act} />
         </div>
-        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
+        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
           {pane === 'main' && (
             <Button
               type="button"
@@ -1460,6 +1460,8 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
       onChange={(text) => act({ name: node.change, value: text })}
       onLink={node.links ? (target) => act({ name: node.links!, value: target }) : undefined}
       onTag={node.tags ? (tag) => act({ name: node.tags!, value: tag }) : undefined}
+      width={node.width}
+      size={node.size}
     />
   )
 }

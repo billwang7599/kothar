@@ -26,7 +26,6 @@ describe('context items gone from disk', () => {
   const chat = {
     info: { id: 'c1', name: 'App', folders: [here, join(projects, 'gone'), fileNotFolder], files: [notes, join(projects, 'gone.md')] },
     dir: join(garage, 'chats', 'c1'),
-    context: {},
   } as unknown as Chat
   const context = openContext({
     garage,

@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import type { ChatView } from './state.ts'
 
@@ -55,19 +55,15 @@ afterEach(() => {
 function render(items: ContextItem[], readOnly = false) {
   // Rows start closed; open them, as a click would, so what they hold shows.
   localStorage.setItem('kothar.contextOpen', JSON.stringify(items.map((i) => i.path)))
-  const tab = 'context'
-  const chatId = 'space'
-  localStorage.setItem('kothar.panelTab', tab)
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
-            <ContextPanel
-              chatId={chatId}
+            <FoldersBody
+              chat={space}
               items={items}
               chats={[space, sub]}
-              workFolder={{ defaultPath: '/w', canSandbox: true }}
               readOnly={readOnly}
               connected
               send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}

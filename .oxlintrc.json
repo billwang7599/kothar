@@ -53,6 +53,7 @@
         "packages/ui/src/marketplace.tsx",
         "packages/ui/src/panel-tabs.tsx",
         "packages/ui/src/recent-chats.test.tsx",
+        "packages/ui/src/right-sidebar.tsx",
         "packages/ui/src/search.tsx",
         "packages/ui/src/settings.tsx",
         "packages/ui/src/settings/extension-tabs.tsx",

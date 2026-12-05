@@ -29,7 +29,7 @@ The built-in extensions today:
 | Browser | Yes | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a blue tab group per space, its tabs opened in the background. Until the extension is connected, an agent's browser calls fail and say so. When a page needs you (a sign-in, a CAPTCHA, a payment), or the agent wants to show you something, its tab comes to the front and the agent carries on when you click Done. See [Browser: your own Chrome](#browser-your-own-chrome). |
 | Git | Yes | A Changes tab for spaces with git folders: one card per checkout with how much changed and its pull request, which opens a large view of its files and diffs, kept current while agents work. |
 | Usage limits | No | At a usage limit, switch to the next saved account, then to the next model in the chat's list on another engine, and carry on. |
-| Notes | Yes | Your own Markdown notes, as in Obsidian, global or per space, in a popup over the chat (⌘⇧N). Agents reach them with tools when you ask. |
+| Notes | Yes | Your own Markdown notes, as in Obsidian, each shared with every space, some or none, in a popup over the chat (⌘⇧N). Agents reach them with tools when you ask. |
 | Artifacts | Yes | What agents make for you, such as pages, small apps, diagrams, documents and code files, kept per space with every version, shown sandboxed beside the chat, and all in a library popup (⌘⇧A). |
 | Plan | Yes | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |
 | Reconnect | Yes | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
@@ -61,40 +61,44 @@ a copy button and **Show in Finder**, and how much disk each mode's summaries ta
 
 ### Notes
 
-Notes are yours, as in Obsidian: Markdown files you write and keep, global or per space. They open in a popup over the
+Notes are yours, as in Obsidian: Markdown files you write and keep, each shared with every space, some or none. They open in a popup over the
 chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → Shortcuts**) or **Notes** in the sidebar. Esc
 closes it.
 
-- **The popup** lists the notes on the left, this space's and global ones, with a search box that searches names,
+- **The popup** lists the notes on the left, the ones shared with this space and with all spaces, with a search box that searches names,
   descriptions and text. The open note is on the right in a live-preview editor: the Markdown is drawn as it reads, and
   its marks show only on the line you're editing. It saves as you type. Opening the popup from its icon or keys starts
   with an empty search, with the note you edited last beside the list. **Sort by** beside the search box orders the
   list by **Last edited**, **Created** or **Title**, and the arrow beside it flips the direction (hover it for the
   direction's name, such as **Newest first** or **A to Z**). At **All** it orders the folders by **Last activity**,
-  **Name**, **Notes** or **Created**, with Global and this space always on top. While you search, the best matches
+  **Name**, **Notes** or **Created**, with All spaces and this space always on top. While you search, the best matches
   lead, so it hides. Your choice is kept for every chat.
 - **Links:** `[[Another note]]` links to a note by name (`[[Name|shown text]]` shows other text). Click it to open
-  that note, or to make it if there's none yet; on the line you're editing, ⌘-click. A note in this space wins over a
-  global one of the same name. Under the editor, **Linked from** lists the notes that link to the open one.
+  that note, or to make it if there's none yet; on the line you're editing, ⌘-click. A note for this space alone wins over
+  one for all spaces of the same name. Under the editor, **Linked from** lists the notes that link to the open one.
 - **Tags:** `#tag` anywhere in a note's text (not in code) tags it. The tags show as a row above the list, the six most
   used with **+N more** for the rest: click one, or a tag in the editor, to list only the notes that have it, and click
   it again to show them all.
-- **New note** makes an `Untitled` note in this space (**New global** for every space) and asks for its name.
+- **New note** makes an `Untitled` note in this space (**New note for all spaces**, in **⋯**, for every space).
+  The button beside a note's name says where it shows (**All spaces**, **This space**, **Shared with 3 spaces**,
+  **Not shared**) and opens a switch per space, plus **All spaces**, to share it; **Done** closes the list.
   **Rename…** changes its name and its one-line description. **Delete** deletes it at once and offers **Undo**, naming
   any notes that still link to it, until you do something else or close the popup.
-- **Add to context** puts the open note in this space's **Context → Files**, so the space's agents get it in full
+- **Add to context** adds the open note to this space's files (its folders panel, from the folder button at the top of the chat), so the space's agents get it in full
   from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
-- **Global notes** are in `<main folder>/extensions/notes/<name>.md`. **A space's notes** are in
-  `<main folder>/chats/<space id>/notes/<name>.md`, so they go when the space is deleted. Home keeps no notes of its
-  own: it sees global ones.
+- **Every note** is in `<main folder>/extensions/notes/<name>.md`, with a `spaces:` line in its front matter: none (or
+  `spaces: all`) for every space, `spaces: [<space id>, …]` for some, `spaces: []` for none. Deleting a space keeps
+  its notes; ones shared only with it are left **Not shared**. Home sees every note. Space notes from before sharing
+  (in `<main folder>/chats/<space id>/notes/`) move into the one folder by themselves, shared with their space; the
+  old folder stays as `notes (before sharing)`.
 - **Agents** get nothing from your notes in their prompts unless you add one to context. When you ask ("put that in my notes", "what did I write
   about X"), they use `search_notes`, `list_notes`, `read_note`, `write_note` and `delete_note`. A note's file is named
   from its name, so names that differ only in punctuation (`C++ tests`, `C tests`) would share one: the second is
   refused rather than overwriting the first, and the popup refuses a rename to a name already taken. `delete_note`
-  deletes only a note with exactly the name given (letter case aside), and when this space and global notes both have
-  that name, the agent must say which.
+  deletes only a note with exactly the name given (letter case aside), and when a note for all spaces and one for this space both have
+  that name (one for all spaces, one for this space), the agent must say which.
 
-Notes are plain files: you can also open either folder as an Obsidian vault, edit them in any editor, or add a `.md`
+Notes are plain files: you can also open the folder as an Obsidian vault, edit them in any editor, or add a `.md`
 file. A file with no name in its `---` front matter is named after the file, or after its first heading when the file
 name is a slug such as `supplier-call.md`. An open popup shows such changes within a couple
 of seconds.
@@ -325,7 +329,7 @@ disconnects the extension until you paste the new one.
 this). Its own tab comes to the front in your Chrome, and the chat shows **Show tab** and **Done** (with a notification
 if you're away from Kothar). Sign in there yourself, as you always would; agents never ask for passwords or codes.
 Click **Done** and the agent carries on, signed in. One chat at a time per space asks you; the next waits its turn.
-**Show browser**, under **Advanced** in a chat's Context tab, brings the space's group forward at any time.
+**Show browser**, in the command palette (⌘K), brings the space's group forward at any time.
 
 **What agents get.** Seven tools of Kothar's own, about 2,900 characters (roughly 800 tokens) in each session that
 has the browser: `browser_open` (a URL, or back, forward, reload), `browser_snapshot` (the page as short lines with

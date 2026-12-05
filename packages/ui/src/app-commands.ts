@@ -5,6 +5,7 @@ import type { ClientMessage, CommandInfo, ExtensionInfo, PanelTab } from '@kotha
 import type { PaletteCommand } from './command-palette.tsx'
 import { openFromLauncher } from './extension-popups.tsx'
 import { extensionTabId, showPanelTab } from './panel-tab.ts'
+import { openFoldersPanel } from './chat/space-folders.tsx'
 import { marketplaceName } from './shortcuts.ts'
 
 type Scheme = 'system' | 'light' | 'dark'
@@ -48,7 +49,7 @@ const SCHEMES: { id: Scheme; label: string }[] = [
   { id: 'system', label: 'System' },
 ]
 
-const WHERE = { tab: 'sidebar', popup: 'popup', dock: 'beside the chat', context: 'Context tab', header: 'chat header' } as const
+const WHERE = { tab: 'sidebar', popup: 'popup', dock: 'beside the chat', header: 'chat header' } as const
 
 /**
  * A panel's own command: a tab shows in its sidebar (which opens); a popup or dock opens as its launcher opens it. Its
@@ -103,11 +104,11 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
       run: () => c.setScheme(id),
     })),
   ]
-  // The right sidebar's fixed tabs, then each panel of the open chat's extensions, as they register them.
+  // The space's folders panel (from its top bar), then each panel of the open chat's extensions, as they register them.
   const panels: PaletteCommand[] = chatOpen
     ? [
-        { id: 'panel:context', label: 'Show Context', group: 'Panels', words: 'panel agents.md folders files', run: () => showPanelTab('context') },
-        ...c.panels.filter((panel) => panel.placement !== 'context' && panel.placement !== 'header').map((panel) => panelCommand(panel, nameOf(panel.extension))),
+        { id: 'panel:folders', label: 'Show folders and files', group: 'Panels', words: 'panel folders files work folder install command', run: openFoldersPanel },
+        ...c.panels.filter((panel) => panel.placement !== 'header').map((panel) => panelCommand(panel, nameOf(panel.extension))),
       ]
     : []
   const extensionCommands: PaletteCommand[] =

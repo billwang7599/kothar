@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { type Side, sideOf } from './panel-sides.ts'
 
 /**
- * Which tab each sidebar shows. The right: general, context, or an extension's panel as
- * `extension:<extension>/<panel>`; the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in
+ * Which tab each sidebar shows. The right: an extension's panel as `extension:<extension>/<panel>`, or none saved yet
+ * (its first tab); the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in
  * localStorage, and shared so a note in the chat can open its extension's panel.
  */
 const KEYS: Record<Side, string> = { right: 'kothar.panelTab', left: 'kothar.leftPanelTab' }
@@ -13,8 +13,6 @@ export const extensionTabId = (extension: string, panel: string) => `extension:$
 
 /** Shows a tab in the sidebar it sits in, and returns which one that is (so the caller can open that sidebar). */
 export function choosePanelTab(id: string): Side {
-  // General is gone; links to it open Context, wherever it sits.
-  if (id === 'general') id = 'context'
   const side = sideOf(id)
   chooseSideTab(side, id)
   return side
@@ -49,16 +47,16 @@ export function useSideTab(side: Side) {
     () => {
       const saved = localStorage.getItem(KEYS[side])
       if (side === 'left') return saved ?? 'spaces'
-      // Permissions and General were tabs of their own; Context took what was left of them.
-      if (saved === 'permissions' || saved === 'general') return 'context'
-      return saved ?? 'context'
+      // Permissions, General and Context were Kothar's own tabs, all gone: the sidebar shows its first tab instead.
+      if (saved === 'permissions' || saved === 'general' || saved === 'context') return ''
+      return saved ?? ''
     },
   )
 }
 
 /**
  * Asks the message box's permission chip to open its menu: the one place a chat's profile is picked. Set by a header
- * chip or the Context summary's Change…; each call bumps the count, and the chip opens when it changes.
+ * chip; each call bumps the count, and the chip opens when it changes.
  */
 let permissionMenuAsks = 0
 const permissionMenuListeners = new Set<() => void>()

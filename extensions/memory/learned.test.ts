@@ -13,6 +13,8 @@ import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
   migrateLearned,
+  migrateSpaceInstructions,
+  SPACE_INSTRUCTIONS_KEPT,
   LEARNED_FILE,
   LEARNED_MAX_CHARS,
   LEARNED_STATE_FILE,
@@ -269,22 +271,22 @@ describe('the card under a reply that saved to Learned', () => {
 })
 
 describe('injection', () => {
-  it('goes right after the chat’s own AGENTS.md, before its files', async () => {
+  it('goes right after your global instructions, before the space’s files', async () => {
     const t = await start()
     const chatId = t.space()
-    writeFileSync(join(t.dir(chatId), 'AGENTS.md'), 'SPACE RULES')
+    writeFileSync(join(t.garage, 'AGENTS.md'), 'YOUR RULES')
     const file = join(t.garage, 'notes.md')
     writeFileSync(file, 'FILE TEXT')
     t.handle({ type: 'context.add', chatId, section: 'files', path: file })
     t.writeLearned(chatId, '- Always run the tests (from 0)\n')
     const instructions = t.send(chatId, 'hi').options.instructions
-    const agents = instructions.indexOf('SPACE RULES')
+    const agents = instructions.indexOf('YOUR RULES')
     const pinned = instructions.indexOf('- Always run the tests')
     expect(agents).toBeGreaterThan(-1)
     expect(pinned).toBeGreaterThan(agents)
     expect(instructions.indexOf('FILE TEXT')).toBeGreaterThan(pinned)
     // Nothing between AGENTS.md and Learned.
-    expect(instructions.slice(agents + 'SPACE RULES'.length, pinned).trim()).toMatch(/^Learned in this chat/)
+    expect(instructions.slice(agents + 'YOUR RULES'.length, pinned).trim()).toMatch(/^Learned in this chat/)
   })
 
   it('a worker gets its lead’s Learned, then its own', async () => {
@@ -505,20 +507,89 @@ describe('the background pass', () => {
   })
 })
 
-describe('Move to…', () => {
-  it('moves a Learned item into Space instructions or About you, out of Learned', async () => {
+describe('Move to About you', () => {
+  it('moves a Learned item into About you, out of Learned', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Always stack PRs (from 0)\n- Use tabs (from 0)\n')
+    await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'learned-move', value: 'global' })
+    expect(readFileSync(join(t.garage, 'AGENTS.md'), 'utf8')).toBe('- Use tabs\n')
+    expect(t.lines(chatId)).toEqual([{ text: 'Always stack PRs', from: [0] }])
+    // A space keeps no instructions of its own: no file of its own is written.
+    expect(existsSync(join(t.dir(chatId), 'AGENTS.md'))).toBe(false)
+  })
+})
+
+describe("a space's old instructions", () => {
+  it('become its Learned at its next message, and the file is kept renamed, not deleted', async () => {
     const t = await start()
     const chatId = t.space()
     mkdirSync(t.dir(chatId), { recursive: true })
-    writeFileSync(join(t.dir(chatId), 'AGENTS.md'), 'Mine')
-    t.writeLearned(chatId, '- Always stack PRs (from 0)\n- Use tabs (from 0)\n')
-    await t.panelAction(chatId, { name: 'learned-pick', value: 0 })
-    await t.panelAction(chatId, { name: 'learned-move', value: 'chat' })
-    expect(readFileSync(join(t.dir(chatId), 'AGENTS.md'), 'utf8')).toBe('Mine\n- Always stack PRs\n')
-    await t.panelAction(chatId, { name: 'learned-pick', value: 0 })
-    await t.panelAction(chatId, { name: 'learned-move', value: 'global' })
-    expect(readFileSync(join(t.garage, 'AGENTS.md'), 'utf8')).toBe('- Use tabs\n')
-    expect(t.lines(chatId)).toEqual([])
+    const old = '# Website\n\n- Always run the tests before a commit.\n- Use British spelling.\n<!-- a note to self -->\n'
+    writeFileSync(join(t.dir(chatId), 'AGENTS.md'), old)
+    const instructions = t.send(chatId, 'hi').options.instructions
+    expect(instructions).toContain('- Always run the tests before a commit.')
+    expect(instructions).toContain('- Use British spelling.')
+    expect(t.lines(chatId)).toEqual([
+      { text: 'Always run the tests before a commit.', from: [] },
+      { text: 'Use British spelling.', from: [] },
+    ])
+    expect(existsSync(join(t.dir(chatId), 'AGENTS.md'))).toBe(false)
+    expect(readFileSync(join(t.dir(chatId), SPACE_INSTRUCTIONS_KEPT), 'utf8')).toBe(old)
+  })
+})
+
+describe('moving a space’s AGENTS.md into Learned', () => {
+  const memoryStorage = (files: Record<string, string>) => ({
+    read: (name: string) => files[name],
+    write: (name: string, text: string) => void (files[name] = text),
+    append: (name: string, text: string) => void (files[name] = (files[name] ?? '') + text),
+    remove: (name: string) => void delete files[name],
+    list: () => Object.keys(files),
+  })
+
+  it('adds each line after what Learned has, without repeating one, and keeps the file renamed', () => {
+    const files: Record<string, string> = {
+      [LEARNED_FILE]: '- Reply in English (from 1)\n',
+      'AGENTS.md': '## Rules\n\n* Reply in English\n1. Never push to main\n---\n',
+    }
+    expect(migrateSpaceInstructions(memoryStorage(files) as never)).toBe(true)
+    expect(parseLines(files[LEARNED_FILE])).toEqual([
+      { text: 'Reply in English', from: [1] },
+      { text: 'Never push to main', from: [] },
+    ])
+    expect(files['AGENTS.md']).toBeUndefined()
+    expect(files[SPACE_INSTRUCTIONS_KEPT]).toBe('## Rules\n\n* Reply in English\n1. Never push to main\n---\n')
+  })
+
+  it('leaves an empty file alone', () => {
+    for (const text of ['', '  \n\n']) {
+      const files: Record<string, string> = { 'AGENTS.md': text }
+      expect(migrateSpaceInstructions(memoryStorage(files) as never)).toBe(false)
+      expect(files).toEqual({ 'AGENTS.md': text })
+    }
+  })
+
+  it('does nothing when run again', () => {
+    const files: Record<string, string> = { 'AGENTS.md': 'Always stack PRs.\n' }
+    const storage = memoryStorage(files)
+    expect(migrateSpaceInstructions(storage as never)).toBe(true)
+    const after = { ...files }
+    expect(migrateSpaceInstructions(storage as never)).toBe(false)
+    expect(files).toEqual(after)
+  })
+
+  it('splits a long paragraph between sentences instead of cutting it short, and drops a secret', () => {
+    const sentence = 'This sentence is here to make the paragraph much longer than one Learned line can hold. '
+    const files: Record<string, string> = { 'AGENTS.md': `${sentence.repeat(6)}\nThe key is ${SECRET}\n` }
+    expect(migrateSpaceInstructions(memoryStorage(files) as never)).toBe(true)
+    const lines = parseLines(files[LEARNED_FILE])
+    expect(lines.every((l) => l.text.length <= 300 && !l.text.endsWith('…'))).toBe(true)
+    // Sentences repeat here, so only the first line of each kind is kept.
+    expect(lines.map((l) => l.text).join(' ')).toContain(sentence.trim())
+    expect(lines.some((l) => l.text.includes(SECRET))).toBe(false)
+    expect(files[SPACE_INSTRUCTIONS_KEPT]).toContain(SECRET)
   })
 })
 
@@ -664,7 +735,7 @@ describe('Learned (Memory tab)', () => {
     expect(await labels(b)).toEqual(['Alpha', 'Zed'])
     await t.panelAction(b, { name: 'learned-sort', value: { by: 'size', direction: 'asc' } })
     expect(await labels(b)).toEqual(['Alpha', 'Zed'])
-    // A picked rule's Forget, Edit and Move to… still open right under it, in the sorted list.
+    // A picked rule's Forget, Edit and Move to About you still open right under it, in the sorted list.
     await t.panelAction(a, { name: 'learned-pick', value: 2 })
     const picked = rulesOf((await t.view(a)) as unknown as Sorted)
     expect(picked.map((c) => c.type)).toEqual(['list', 'row', 'list'])
@@ -695,7 +766,7 @@ describe('Learned (Memory tab)', () => {
     expect(await sort()).toMatchObject({ value: 'tokens', direction: 'desc' })
   })
 
-  it('opens a picked Learned item’s Forget, Edit and Move to… right under it', async () => {
+  it('opens a picked Learned item’s Forget, Edit and Move to About you right under it', async () => {
     const t = await start()
     const chatId = t.space()
     t.writeLearned(chatId, '- Use tabs (from 1)\n- Always stack PRs (from 2)\n')
@@ -707,9 +778,7 @@ describe('Learned (Memory tab)', () => {
     expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
     expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
     // Its message opens from here, by its number.
-    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to…', '#2'])
-    const menu = picked.children[1]!.children![2] as unknown as { items: { label: string }[] }
-    expect(menu.items.map((i) => i.label)).toEqual(['Move to About you', 'Move to this space'])
+    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to About you', '#2'])
     expect(picked.children[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
   })
 
@@ -724,7 +793,7 @@ describe('Learned (Memory tab)', () => {
 
   it('Memory has no Context section and no message actions: marking a message is Bookmarks’', async () => {
     const t = await start()
-    expect((t.memory.panels ?? []).filter((p) => p.placement === 'context')).toEqual([])
+    expect((t.memory.panels ?? []).filter((p) => (p.placement as string) === 'context')).toEqual([])
     expect(t.memory.messageActions ?? []).toEqual([])
     expect((t.memory.tools ?? []).map((tool) => tool.name)).toEqual(['learn', 'forget_learned', 'zoom', 'date'])
     const chatId = t.space()

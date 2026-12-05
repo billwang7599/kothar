@@ -208,7 +208,6 @@ function render(chat: ChatView, send: (m: ClientMessage) => void, extras: { exte
               contextOpen={false}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}

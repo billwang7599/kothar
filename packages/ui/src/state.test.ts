@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ChatEntry, ChatState, ContextItem, CoreMessage, ExtensionInfo, ThinkingLevel } from '@kothar/core/shared'
+import { GLOBAL_CONTEXT, type ChatEntry, type ChatState, type ContextItem, type CoreMessage, type ExtensionInfo, type ThinkingLevel } from '@kothar/core/shared'
 import type { Account, EngineAccounts } from '@kothar/core/shared'
 import {
   chatTree,
@@ -44,7 +44,6 @@ const chat = (id: string, entries: ChatEntry[] = [], change: Partial<ChatState> 
   queue: [],
   ...change,
 })
-const contextDefaults = { agents: true, folders: true, files: true }
 const extensionInfo = (id: string, enabled = false): ExtensionInfo => ({
   id,
   name: id,
@@ -68,7 +67,6 @@ const snapshot = (chats: ChatState[]): Action =>
     engines,
     accounts: [],
     chats,
-    contextDefaults,
     extensions,
     modelLists,
     setups: [],
@@ -642,15 +640,20 @@ describe('reduce', () => {
       { type: 'chat.context', chatId: 'a', items },
       { type: 'chat.context', chatId: 'b', items: [] },
     )
-    expect(loaded.contextDefaults).toEqual(contextDefaults)
     expect(loaded.context).toEqual({ chatId: 'a', items })
 
     const written = reduce(loaded, { type: 'context.file', path: '/g/AGENTS.md', text: 'rules' })
     expect(written.context?.items.map((i) => i.text)).toEqual(['rules', 'REPO', ''])
 
-    const defaults = { ...contextDefaults, files: false }
-    expect(reduce(written, { type: 'context.defaults', defaults }).contextDefaults).toEqual(defaults)
     expect(reduce(written, { type: 'select', chatId: 'b' }).context).toEqual({ chatId: 'b', items: [] })
+  })
+
+  it('About you comes with the snapshot, with no chat open, and follows its file', () => {
+    expect(run(snapshot([])).aboutYou).toBeUndefined()
+    const loaded = run({ ...snapshot([]), instructions: { path: '/g/AGENTS.md', text: 'Be brief.' } } as Action)
+    expect(loaded.aboutYou).toEqual({ section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'Be brief.', tokens: 3 })
+    expect(reduce(loaded, { type: 'context.file', path: '/g/AGENTS.md', text: 'Be very brief.' }).aboutYou?.text).toBe('Be very brief.')
+    expect(reduce(loaded, { type: 'context.file', path: '/other/AGENTS.md', text: 'x' }).aboutYou?.text).toBe('Be brief.')
   })
 
   describe('switching chats', () => {

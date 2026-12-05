@@ -1,22 +1,8 @@
-import { Button, Hint } from './controls.tsx'
+import { Button, CountBadge, Hint } from './controls.tsx'
 import { inboxLabel, toggleInbox, useWaiting } from './inbox.ts'
 import { PanelIcon } from './panel-icons.tsx'
 import { Keys } from './shortcuts-page.tsx'
 import { useBindings } from './shortcuts.ts'
-
-/** A count on an icon button: the Inbox's cards waiting. */
-export function InboxCountBadge({ waiting }: { waiting: number }) {
-  if (!waiting) return null
-  return (
-    <span
-      aria-hidden="true"
-      data-inbox-count
-      className="pointer-events-none absolute -top-2 -right-4 min-w-14 rounded-full bg-amber px-3 text-center text-[10px] leading-[14px] font-semibold text-bg tabular-nums"
-    >
-      {waiting > 99 ? '99+' : waiting}
-    </span>
-  )
-}
 
 /**
  * The Inbox's button, in the top bar of every chat (and of the window with no chat open), just before the right
@@ -38,14 +24,14 @@ export function InboxButton() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative z-20 grid place-items-center"
+          className="grid place-items-center"
           aria-label={inboxLabel(waiting)}
           aria-haspopup="dialog"
           onClick={toggleInbox}
         >
           <PanelIcon icon="inbox" title="Inbox" />
         </Button>
-        <InboxCountBadge waiting={waiting} />
+        <CountBadge count={waiting} data-inbox-count />
       </span>
     </Hint>
   )

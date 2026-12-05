@@ -1,5 +1,5 @@
 // How agents may write in a chat's attached folders: each that isn't a git repo has a mode the user picks in the
-// Context panel, and each git folder is edited in place or checked out (checkouts.ts), as its Where agents edit says. Plain functions of plain data, so the sandbox,
+// space's folders panel, and each git folder is edited in place or checked out (checkouts.ts), as its Where agents edit says. Plain functions of plain data, so the sandbox,
 // the permission answers and the instructions all read the same folders the same way.
 import { homedir } from 'node:os'
 import { realPath } from './machine.ts'
@@ -18,7 +18,7 @@ import {
 } from './shared.ts'
 import { within } from './util.ts'
 
-export const MODE_SETTING = "its mode in the chat's Context panel"
+export const MODE_SETTING = "its mode in the space's folders panel (the folder button at the top of the chat)"
 
 /**
  * A folder of a turn as its session sees it: a mode, or a git folder's checkout. where: the checkout's or copy's path.

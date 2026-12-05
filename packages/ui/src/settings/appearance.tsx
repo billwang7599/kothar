@@ -236,7 +236,7 @@ const NAV_ROWS: Record<Side, { name: string; hint: string; more: string }> = {
   right: {
     name: 'Right sidebar',
     hint: 'How the panel tabs show: named rows, or a row of icons',
-    more: 'Panel tabs are Context, Git, Plan and the like. With one tab, none show.',
+    more: 'Panel tabs are Git, Plan, Memory Tree and the like. With one tab, none show.',
   },
 }
 
@@ -267,14 +267,14 @@ function ShownPaths() {
       <SettingRow id={settingAnchor('paths', 'header')} name="At the top of a space">
         <Switch label="Show paths at the top of a space" checked={paths.header} onChange={(on) => showPaths('header', on)} />
       </SettingRow>
-      <SettingRow id={settingAnchor('paths', 'context')} name="In the Context panel">
-        <Switch label="Show paths in the Context panel" checked={paths.context} onChange={(on) => showPaths('context', on)} />
+      <SettingRow id={settingAnchor('paths', 'context')} name="In a space’s folders panel">
+        <Switch label="Show paths in a space’s folders panel" checked={paths.context} onChange={(on) => showPaths('context', on)} />
       </SettingRow>
     </Section>
   )
 }
 
-/** Whether ≈token counts show, in the Context tab and in Settings → Tools and context (token-counts.ts). */
+/** Whether ≈token counts show, in a space's folders panel and in Settings → Tools and context (token-counts.ts). */
 function TokenCounts() {
   const shown = useTokenCountsShown()
   return (

@@ -22,8 +22,8 @@ export const ICON_DEFAULTS: Record<string, boolean> = {
   [extensionTabId('inspector', 'activity')]: false,
 }
 
-/** Icons that are the only way into their view, so they always show: Spaces (the chat list) and General. */
-export const ALWAYS_SHOWN = new Set<string>([FIXED.left, FIXED.right])
+/** Icons that are the only way into their view, so they always show: Spaces (the chat list). */
+export const ALWAYS_SHOWN = new Set<string>([FIXED.left])
 
 type Choices = Record<string, boolean>
 const KEY = 'kothar.iconsShown'
@@ -103,14 +103,13 @@ export type KnownIcon = { id: string; label: string; icon?: string; extension?: 
 
 const CORE_ICONS: KnownIcon[] = [
   { id: FIXED.left, label: 'Spaces', icon: 'chat', kind: 'tab', home: 'left' },
-  { id: FIXED.right, label: 'Context', icon: 'book', kind: 'tab', home: 'right' },
 ]
 
 /** The icon a panel puts in a row, if any: a tab (unless it asks for none) or a launcher. */
 export function panelIcon(p: PanelTab): KnownIcon | undefined {
   const id = extensionTabId(p.extension, p.id)
   const base = { id, label: p.title, ...(p.icon && { icon: p.icon }), extension: p.extension }
-  if (p.placement === 'context' || p.placement === 'header') return undefined
+  if (p.placement === 'header') return undefined
   if (p.placement !== 'popup' && p.tab !== false) return { ...base, kind: 'tab', home: 'right' }
   if (p.launcher) return { ...base, kind: 'launcher', home: 'left' }
   return undefined
