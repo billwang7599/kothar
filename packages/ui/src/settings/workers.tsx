@@ -53,7 +53,7 @@ function WorkersSection({ workers, connected, send }: Props) {
         id={settingAnchor('workers', 'worktree')}
         name="Own copy per subagent"
         hint="Each subagent gets its own branch and copy of each git folder, so subagents never clash."
-        more="Its changes wait in its report to be merged or discarded. Off: subagents share the space’s checkout. Only for git folders agents edit on a separate branch (Settings → General → Where agents edit): in a folder edited in place, subagents share the folder."
+        more="Its changes wait in its report to be merged or discarded. Its copy starts from the last commit, so edits you haven’t committed aren’t in it. Off: subagents work where the agent does, in the folder or the space’s branch."
       >
         <Switch
           label="Own copy per subagent"

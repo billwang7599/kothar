@@ -139,8 +139,8 @@ export const GIT_MODE_UI: Record<GitMode, { label: string; about: string }> = {
   folder: {
     label: 'In the folder',
     about:
-      'Agents edit and commit in this folder itself, on the branch it has checked out, as Claude Code does. ' +
-      'Subagents share it, so there’s nothing of theirs to review or merge: their changes are in the folder.',
+      'Agents edit and commit in this folder itself, as Claude Code does. Each subagent works in a copy of its own, ' +
+      'made from the last commit (so edits you haven’t committed aren’t in it), and you review its changes.',
   },
   worktree: {
     label: 'On a separate branch',

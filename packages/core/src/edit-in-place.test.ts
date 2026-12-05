@@ -78,11 +78,13 @@ function start(garageSettings: { gitMode?: 'folder' | 'worktree' } = { gitMode: 
     await until(() => chat(chatId)!.status === 'idle' && sessions.length > before)
     return sessions.at(-1)!
   }
-  const work = async (spaceId: string) => {
+  const work = async (spaceId: string, checkout: 'own' | 'shared' = 'own') => {
     const before = sessions.length
-    const { id } = host!.createChat({ parentId: spaceId, task: WORKER_TASK, checkout: 'own' })
+    const { id } = host!.createChat({ parentId: spaceId, task: WORKER_TASK, checkout })
     await until(() => !chat(id))
     await until(() => chat(spaceId)!.status === 'idle' && chat(spaceId)!.entries.some((e) => e.type === 'worker.report' && e.chatId === id))
+    // Its branches settle once it's gone: waiting for review, or removed when it changed nothing.
+    await until(() => chat(spaceId)!.workerBranches?.[id]?.state !== 'working')
     return { id, session: sessions[before]! }
   }
   const itemOf = (chatId: string, path: string) => {
@@ -90,7 +92,18 @@ function start(garageSettings: { gitMode?: 'folder' | 'worktree' } = { gitMode: 
     const reply = replies.findLast((m) => m.type === 'chat.context')
     return reply?.type === 'chat.context' ? reply.items.find((i) => i.path === path) : undefined
   }
-  return { core, garage, messages, handle, chat, space, send, work, itemOf, sessions, host: () => host! }
+  // Review of a worker's changes: the note it leaves in the space, or the error it replies with.
+  const review = async (spaceId: string, workerId: string, action: 'merge' | 'squash' | 'discard') => {
+    const notes = chat(spaceId)!.entries.length
+    const errors = replies.length
+    handle({ type: 'worker.review', chatId: spaceId, workerId, action })
+    await until(() => chat(spaceId)!.entries.length > notes || replies.slice(errors).some((r) => r.type === 'error'))
+    const error = replies.slice(errors).find((r) => r.type === 'error')
+    if (error?.type === 'error') return { error: error.message }
+    const note = chat(spaceId)!.entries.at(-1)
+    return { note: note?.type === 'extension.note' ? note.text : undefined }
+  }
+  return { core, garage, messages, handle, chat, space, send, work, review, itemOf, sessions, host: () => host! }
 }
 const WORKER_TASK = 'Fix the bug'
 
@@ -166,17 +179,91 @@ describe('Where agents edit: In the folder', () => {
     expect(sandbox?.readOnly).toEqual(expect.arrayContaining([join(common, 'hooks'), join(common, 'config')]))
   })
 
-  it("has a subagent share the folder: no worktree, branch or review of its own", async () => {
+  it('gives a subagent a copy of its own from the last commit, so its work comes back for review', async () => {
+    const t = start({ gitMode: 'folder' }, { file: 'fix.txt', text: 'fixed\n' })
+    const repo = gitRepo()
+    writeFileSync(join(repo, 'README.md'), 'not committed\n')
+    const spaceId = t.space([repo])
+    const { id, session } = await t.work(spaceId)
+    const copy = join(t.garage, 'work', spaceId, 'workers', id, basename(repo))
+    expect(session.cwd).toBe(copy)
+    expect(session.instructions).toContain(WORKER_CHECKOUT_RULES)
+    expect(session.instructions).not.toContain(IN_PLACE_RULES)
+    // Its copy starts from the last commit: the user's uncommitted edit isn't in it, and its edit isn't in the folder.
+    expect(readFileSync(join(copy, 'README.md'), 'utf8')).toBe('committed\n')
+    expect(existsSync(join(repo, 'fix.txt'))).toBe(false)
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('not committed\n')
+    const entry = t.chat(spaceId)?.workerBranches?.[id]
+    expect(entry).toMatchObject({ state: 'review', repos: [{ folder: repo, path: copy, into: 'main', inPlace: true }] })
+    expect(branchesOf(repo)).toContain(entry!.repos[0]!.branch)
+    // The lead still works in the folder itself, and nothing is checked out for the space.
+    expect((await t.send(spaceId)).cwd).toBe(repo)
+    expect(t.chat(spaceId)?.worktrees).toBeUndefined()
+  })
+
+  it('still lets a subagent share the folder when it has no copy of its own', async () => {
     const t = start({ gitMode: 'folder' }, { file: 'fix.txt', text: 'fixed\n' })
     const repo = gitRepo()
     const spaceId = t.space([repo])
-    const { session } = await t.work(spaceId)
+    const { session } = await t.work(spaceId, 'shared')
     expect(session.cwd).toBe(repo)
     expect(session.instructions).not.toContain(WORKER_CHECKOUT_RULES)
     expect(readFileSync(join(repo, 'fix.txt'), 'utf8')).toBe('fixed\n')
     expect(t.chat(spaceId)?.workerBranches).toBeUndefined()
     expect(branchesOf(repo)).toEqual(['main'])
-    expect(existsSync(join(t.garage, 'work', spaceId, 'workers'))).toBe(false)
+  })
+
+  it("merges a subagent's copy into the branch the folder has checked out now, keeping the user's own edits", async () => {
+    const t = start({ gitMode: 'folder' }, { file: 'fix.txt', text: 'fixed\n' })
+    const repo = gitRepo()
+    const spaceId = t.space([repo])
+    const { id } = await t.work(spaceId)
+    const branch = t.chat(spaceId)!.workerBranches![id]!.repos[0]!.branch
+    // The user moved on: another branch, a commit of their own and an edit not committed, none of them in its files.
+    git(repo, 'checkout', '-q', '-b', 'feature')
+    writeFileSync(join(repo, 'mine.txt'), 'mine\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', 'mine')
+    writeFileSync(join(repo, 'README.md'), 'not committed\n')
+
+    const { note } = await t.review(spaceId, id, 'squash')
+    expect(note).toMatch(/into feature \(app\)/)
+    expect(git(repo, 'log', '-1', '--format=%s', 'feature')).toBe(WORKER_TASK)
+    expect(readFileSync(join(repo, 'fix.txt'), 'utf8')).toBe('fixed\n')
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('not committed\n')
+    expect(git(repo, 'log', '-1', '--format=%s', 'main')).toBe('first')
+    expect(branchesOf(repo)).not.toContain(branch)
+    expect(t.chat(spaceId)?.workerBranches).toBeUndefined()
+  })
+
+  it("refuses a merge that would touch the user's uncommitted edits, or conflicts, and keeps the subagent's branch", async () => {
+    const t = start({ gitMode: 'folder' }, { file: 'README.md', text: 'theirs\n' })
+    const repo = gitRepo()
+    const spaceId = t.space([repo])
+    const { id } = await t.work(spaceId)
+    const branch = t.chat(spaceId)!.workerBranches![id]!.repos[0]!.branch
+
+    // An edit of the user's to the file it changed: nothing starts.
+    writeFileSync(join(repo, 'README.md'), 'mine, not committed\n')
+    expect((await t.review(spaceId, id, 'merge')).error).toMatch(/uncommitted edits to README\.md.*nothing was merged/)
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('mine, not committed\n')
+    expect(git(repo, 'log', '-1', '--format=%s', 'main')).toBe('first')
+
+    // Staged work of the user's: nothing starts either.
+    git(repo, 'add', 'README.md')
+    expect((await t.review(spaceId, id, 'merge')).error).toMatch(/staged changes/)
+    git(repo, 'reset', '-q')
+
+    // Committed, it conflicts: the merge is undone, the user's other edit stays, and the branch waits.
+    git(repo, 'commit', '-qam', 'mine')
+    writeFileSync(join(repo, 'notes.txt'), 'untouched\n')
+    const { note } = await t.review(spaceId, id, 'merge')
+    expect(note).toMatch(/app conflicts, so it was left as it was/)
+    expect(git(repo, 'status', '--porcelain')).toBe('?? notes.txt')
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('mine, not committed\n')
+    expect(branchesOf(repo)).toContain(branch)
+    expect(git(repo, 'show', `${branch}:README.md`)).toBe('theirs')
+    expect(t.chat(spaceId)?.workerBranches?.[id]).toMatchObject({ state: 'review' })
   })
 
   it('lets a space pick worktrees for one folder, and go back to the setting', async () => {

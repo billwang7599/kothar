@@ -36,11 +36,15 @@ default.
 
 ## A worktree for each subagent
 
-In a space whose git folders agents edit **On a separate branch** (Settings → General → Where agents edit), each
-subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`), made from the space's checkout.
-Subagents running side by side never edit the same files. In a folder edited **In the folder** (the default on a new
-install), subagents share the folder, as Claude Code's do: there's no branch of theirs to review, and the **Git**
-tab shows what's changed in the folder.
+In a space with git folders, each subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`).
+Subagents running side by side never edit the same files.
+
+- In a folder edited **In the folder** (Settings → General → Where agents edit, the default), the lead works in your
+  folder and each subagent's copy is made from its last commit, so edits you haven't committed aren't in it. Merge
+  and Squash put its work onto whatever branch your folder has checked out then. If you have uncommitted edits to a
+  file it changed, or staged changes, nothing is merged until you commit or stash them; a conflict undoes the merge.
+  Either way its branch waits.
+- On a folder set to **On a separate branch**, its copy is made from the space's checkout and merges back into it.
 
 - A space's **Install command** (at the end of its folders panel, from the folder button at the top of the chat) runs in each new copy first, such as `npm ci`. If it
   fails, the subagent stops and its lead is told.
