@@ -447,12 +447,41 @@ const withThinking = (entries: Shown[], text: string): Shown[] => {
     : [...entries, { type: 'thinking.shown', text }]
 }
 
+/** Whether two plain values (items, built from log entries) hold the same. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  return ka.length === kb.length && ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+}
+
+/**
+ * Items built again with the old ones kept where they hold the same, matched from the end (`end`, a part that changed
+ * at its front) or the start. A page loaded or let go of then redraws only rows that really changed (a turn it joined
+ * up again), not every loaded row (a row is the same while its items are, chat/transcript-items.tsx sameRow).
+ */
+export function keepItems(next: Item[], before: readonly Item[], from: 'end' | 'start'): Item[] {
+  const n = Math.min(next.length, before.length)
+  let kept = 0
+  const out = next.slice()
+  for (let i = 0; i < n; i++) {
+    const at = from === 'end' ? next.length - 1 - i : i
+    const old = before[from === 'end' ? before.length - 1 - i : i]!
+    if (sameValue(out[at], old)) {
+      out[at] = old
+      kept++
+    }
+  }
+  return kept ? out : next
+}
+
 // An older page goes in front, and the items are built again from all the entries: a turn the page cut in two
 // joins up again.
 function withOlder(chat: ChatView, page: Extract<CoreMessage, { type: 'chat.history' }>): ChatView {
   if (page.before !== chat.from || page.from >= page.before) return chat
   const entries = [...page.entries, ...(chat.entries ?? [])]
-  const items = itemsOf(entries, page.from)
+  const items = keepItems(itemsOf(entries, page.from), chat.items, 'end')
   return { ...chat, entries, items, from: page.from, shift: (chat.shift ?? 0) + items.length - chat.items.length }
 }
 
@@ -485,14 +514,14 @@ function indexOf(entries: readonly Shown[], from: number, at: number) {
 /** The part with its entries before log entry `at` gone: its items built again, the items left keeping their place. */
 function withoutFront<T extends { from?: number; entries?: Shown[]; items: Item[]; shift?: number }>(part: T, at: number): T {
   const entries = (part.entries ?? []).slice(indexOf(part.entries ?? [], part.from ?? 0, at))
-  const items = itemsOf(entries, at)
+  const items = keepItems(itemsOf(entries, at), part.items, 'end')
   return { ...part, entries, items, from: at, shift: (part.shift ?? 0) - (part.items.length - items.length) }
 }
 
 /** The part with its entries from log entry `at` on gone. */
 function withoutBack(part: Slice, at: number): Slice {
   const entries = part.entries.slice(0, indexOf(part.entries, part.from, at))
-  return { ...part, entries, items: itemsOf(entries, part.from) }
+  return { ...part, entries, items: keepItems(itemsOf(entries, part.from), part.items, 'start') }
 }
 
 /**
@@ -508,7 +537,7 @@ export function withPage(chat: ChatView, page: Page): ChatView {
     if (!window) return withOlder(chat, page)
     if (page.before !== window.from || page.from >= page.before) return chat
     const entries = [...page.entries, ...window.entries]
-    const items = itemsOf(entries, page.from)
+    const items = keepItems(itemsOf(entries, page.from), window.items, 'end')
     return { ...chat, window: { from: page.from, entries, items, shift: window.shift + items.length - window.items.length } }
   }
   // Already in the latest part, or more than it needs.
@@ -521,10 +550,10 @@ export function withPage(chat: ChatView, page: Page): ChatView {
   if (page.before >= tailFrom) {
     // It reaches the latest part: one part again.
     const all = [...entries, ...(chat.entries ?? [])]
-    const items = itemsOf(all, from)
+    const items = keepItems(itemsOf(all, from), chat.items, 'end')
     return { ...chat, window: undefined, entries: all, items, from, shift: (chat.shift ?? 0) + items.length - chat.items.length }
   }
-  const items = itemsOf(entries, from)
+  const items = behind ? keepItems(itemsOf(entries, from), window.items, 'start') : itemsOf(entries, from)
   return { ...chat, window: { from, entries, items, shift: behind ? window.shift : 0 } }
 }
 
