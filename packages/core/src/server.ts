@@ -207,6 +207,7 @@ export async function startServer(options: {
     send(socket, {
       type: 'snapshot',
       engines: core.engines(),
+      instructions: core.instructions(),
       chats: core.chats(),
       accounts: core.accounts(),
       extensions: core.extensions(),

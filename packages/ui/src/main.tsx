@@ -616,7 +616,7 @@ function App() {
               extensions={state.extensions}
               modelLists={state.modelLists}
               memory={state.memory}
-              aboutYou={aboutYouOf(state.context?.items) ?? Object.values(state.contexts).map(aboutYouOf).find(Boolean)}
+              aboutYou={state.aboutYou ?? aboutYouOf(state.context?.items) ?? Object.values(state.contexts).map(aboutYouOf).find(Boolean)}
               workers={state.workers}
               engineTools={state.engineTools}
               corePrompts={state.corePrompts}

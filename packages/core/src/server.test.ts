@@ -153,6 +153,8 @@ it('sends a snapshot, then broadcasts to every client', async () => {
     memory: {},
     extensions: [],
     workers: { start: true, limit: 4, instructions: { id: 'instructions', text: WORKER_INSTRUCTIONS, default: WORKER_INSTRUCTIONS } },
+    // The global AGENTS.md, for Settings → Agents → About you with no chat open.
+    instructions: { path: expect.stringMatching(/\/AGENTS\.md$/), text: '' },
   })
 
   expect(a.messages[0]).not.toHaveProperty('projects')

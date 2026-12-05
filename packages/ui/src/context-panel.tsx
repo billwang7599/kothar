@@ -493,13 +493,12 @@ function InstructionCard({ item, chatId, title, source, readOnly, send, worker }
   )
 }
 
-/** What Settings → Agents says when it hasn't the global AGENTS.md yet: a chat's Context brings it. */
-export const ABOUT_YOU_WAITING = 'Open a chat to edit it here.'
+/** What Settings → Agents says before it has the global AGENTS.md: Kothar's snapshot brings it once connected. */
+export const ABOUT_YOU_WAITING = 'Waiting for Kothar to connect.'
 
 /**
- * Settings → Agents → About you: the global AGENTS.md, the one place it's edited (the Context tab only counts it), saved
- * as it's typed with the same Keep mine / Use theirs when it changes underneath. item: the global AGENTS.md, from a
- * chat's Context; none yet says how to get it.
+ * Settings → Agents → About you: the global AGENTS.md, the one place it's edited, saved as it's typed with Keep mine /
+ * Use theirs when it changes underneath. Every agent gets it. item: the global AGENTS.md, from Kothar's snapshot.
  */
 export function AboutYouEditor({ item, disabled, send }: { item?: ContextItem; disabled: boolean; send: (m: ClientMessage) => void }) {
   if (!item) return <p className="py-8 text-sm text-faint">{ABOUT_YOU_WAITING}</p>

@@ -1159,6 +1159,7 @@ function assembleCore(options: {
     unlinkInstructions,
     writeInstructions,
     appendInstructions,
+    globalInstructions,
   } = openContext({
     garage,
     home,
@@ -1665,6 +1666,7 @@ function assembleCore(options: {
       startExtensions()
     },
     setEngineEnabled,
+    instructions: globalInstructions,
     extensions: (): ExtensionInfo[] => [
       ...extensions.map(extensionInfo),
       ...brokenExtensions.map(({ id, loadError }) => ({
