@@ -74,6 +74,7 @@ test('Delete on a message asks first, says files stay, then deletes it by its lo
   press(del)
   await act(async () => {})
   expect(dialog()!.textContent).toContain('Delete this message?')
+  expect(dialog()!.textContent).toContain('The agent forgets this message')
   expect(dialog()!.textContent).toContain('Files the agent changed stay as they are.')
   await answer(false)
   expect(sent).toEqual([])
@@ -93,7 +94,7 @@ test("a reply's Delete says its tool calls go too", async () => {
   press(menuItems().find((i) => i.textContent === 'Delete')!)
   await act(async () => {})
   expect(dialog()!.textContent).toContain('Delete this reply?')
-  expect(dialog()!.textContent).toContain('Its tool calls go with it')
+  expect(dialog()!.textContent).toContain('The agent forgets this reply and its tool calls')
 })
 
 test('Delete is greyed out for the turn that runs, not for earlier messages', () => {
@@ -176,6 +177,7 @@ test('Undo asks first, says files stay, then asks the core for the message back'
   press(menuItems().find((i) => i.textContent === 'Undo')!)
   await act(async () => {})
   expect(dialog()!.textContent).toContain('Undo this message?')
+  expect(dialog()!.textContent).toContain('The agent forgets this message and its reply')
   expect(dialog()!.textContent).toContain('Files the agent changed stay as they are.')
   await answer(true)
   expect(sent).toEqual([{ type: 'chat.undoMessage', chatId: 'c1', entry: 6 }])

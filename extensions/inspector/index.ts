@@ -125,7 +125,7 @@ export function usageView(usage: readonly Usage[]): ExtensionView[] {
         u[field] ? [{ type: 'badge' as const, text: `${tokenCount(u[field])} ${label}`, tone: 'faint' as const, hint }] : [],
       ),
       ...(u.costUsd
-        ? [{ type: 'badge' as const, text: dollars(u.costUsd), tone: 'normal' as const, hint: 'What the engine says the turn cost, at API prices' }]
+        ? [{ type: 'badge' as const, text: dollars(u.costUsd), tone: 'normal' as const, hint: 'At API prices, as the engine says' }]
         : []),
     ],
   }))
@@ -249,12 +249,12 @@ export function turnView(
     children: [
       options.titled === false
         ? { type: 'text', text: 'Everything Kothar handed the engine for this turn, in order', small: true, tone: 'muted' }
-        : { type: 'heading', text: 'What was sent', hint: 'Everything Kothar handed the engine for this turn, in order' },
+        : { type: 'heading', text: 'What was sent' },
       {
         type: 'row',
         justify: 'end',
         children: [
-          { type: 'badge', text: `${short(tokensOf(total))} tokens in all`, hint: 'What Kothar sent, estimated; the engine adds its own on top' },
+          { type: 'badge', text: `${short(tokensOf(total))} tokens in all`, hint: 'Estimated; the engine adds its own' },
           { type: 'copy', text: turnText(turn, text), label: 'Copy all', hint: 'Copy every section as text' },
         ],
       },
@@ -269,7 +269,7 @@ export function turnView(
       { type: 'text', text: [localTime(turn.at).short, ...about].join(' · '), small: true, tone: 'muted', hint: localTime(turn.at).full },
       ...(turn.usage?.length
         ? [
-            { type: 'heading' as const, text: 'Used', hint: 'What the engine reported this turn’s model calls used' },
+            { type: 'heading' as const, text: 'Used' },
             ...usageView(turn.usage),
           ]
         : []),

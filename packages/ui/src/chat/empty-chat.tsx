@@ -30,7 +30,7 @@ export function EmptyChat({ name, home, engine, folder, canAttach, connected, ad
         </>
       ) : (
         <>
-          <strong className="text-body font-semibold wrap-anywhere text-text">Start working in {name}</strong>
+          <strong className="text-body font-semibold wrap-break-word text-text">Start working in {name}</strong>
           <span>
             Each message starts {engine} in{' '}
             {folder ? (

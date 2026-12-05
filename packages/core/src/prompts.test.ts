@@ -80,7 +80,7 @@ describe('sections of what is sent', () => {
       ['core', 'What you can use', undefined],
       ['extension', 'Instructions', 'one'],
       ['extension', 'Instructions', 'two'],
-      ['core', 'Workers: when to start workers', undefined],
+      ['core', 'Subagents: when to start subagents', undefined],
       ['extension', 'How to read the memory', 'memory'],
       ['core', "Parent chat's memory at launch", undefined],
       ['context', 'Setup "Review"', undefined],
@@ -89,7 +89,7 @@ describe('sections of what is sent', () => {
   })
 
   it('split the prompt into the memory, reports and your message, joining to the prompt', () => {
-    const report = { text: 'Done', report: { chatId: 'w', name: 'Worker' } }
+    const report = { text: 'Done', report: { chatId: 'w', name: 'Subagent' } }
     for (const [view, message, reports] of [
       ['', 'hi', []],
       ['VIEW', 'hi', []],

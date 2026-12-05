@@ -524,7 +524,7 @@ export const ROLES_MATCH_EXTENSION_API: Same<CoreModelRole, ApiCoreModelRole> = 
 
 export const ROLE_NAMES: Record<CoreModelRole, string> = {
   chat: 'Chat',
-  workers: 'Workers',
+  workers: 'Subagents',
 }
 
 // A role's id is lowercase letters, digits and dashes, starting with a letter.

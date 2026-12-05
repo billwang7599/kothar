@@ -49,7 +49,7 @@ function Display() {
         name="Worker reports unfolded"
         hint={`Folded, a report shows one line until opened. Each ${CHAT_NOUN.one} can override this in its General tab.`}
       >
-        <Switch label="Show worker reports unfolded" checked={reports} onChange={showReportsByDefault} />
+        <Switch label="Show subagent reports unfolded" checked={reports} onChange={showReportsByDefault} />
       </SettingRow>
       <FontRows />
       <ChatWidthRow />

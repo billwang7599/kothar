@@ -92,12 +92,24 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 | Easing | `--ease`: `cubic-bezier(0.16, 1, 0.3, 1)`; Motion's `EASE_OUT` is the same curve | styles.css, controls.tsx |
 | Press | `--fast` 150 ms | styles.css |
 | Hover, colour, Motion's default | `--base` 220 ms; `TRANSITION` 0.22 s | styles.css, controls.tsx |
-| Menus and tooltips | 150 ms rise of 4 px | `MOTION.menu` |
+| Menus and tooltips | 80 ms fade, no rise (they open dozens of times a day) | `MOTION.menu` |
+| A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
+| Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
+| Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
 - **Buttons** (`press` utility): on hover a main button lifts 1 px with a hard 1 px line under it, like a key; on
   press it drops back and shrinks to 98%.
-- **Reduced motion:** `MotionConfig reducedMotion="user"` in `main.tsx` stops Motion's animations; `press` drops its
-  lift and scale; shimmer and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
+- **Known gaps:** see the [audit](INTERACTIONS.md#audit-and-backlog).
+- **Tooltip to tooltip:** once a tooltip shows, the next trigger's opens at once (the Provider's skip delay) and its
+  box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
+  never blinks. A closing tooltip leaves a ghost (a copy hidden from screen readers) for 120 ms to bridge the gap
+  between triggers; a click or key closes with no ghost. Only the first tooltip waits for the open delay.
+- **Hover washes trail:** a button, link, menu item, tab or anything with a `hover:` class lights at once under the
+  pointer and fades out over 150 ms (zero-specificity base rules, so an element's own `transition-*` utility wins).
+  This is the fallback; lists move to the shared gliding highlight as they're touched (see above).
+- **Reduced motion:** `MotionConfig reducedMotion="user"` in `main.tsx` stops Motion's animations and the tooltip
+  glide and ghost (tooltips swap at once); hover washes switch with no fade; `press` drops its lift and scale; shimmer
+  and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
 - Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars.
 
@@ -129,12 +141,17 @@ outside the frame. A component here that changes look changes its `k-*` class in
 ## Width
 
 The app is checked at window widths **1400, 900, 650 and 450 px**, in dark and light. Nothing may scroll sideways:
-mono capitals are wider than Archivo, so anything new in `label-k` or `BUTTON_FACE` needs checking at 450 px.
+mono capitals are wider than Archivo, so anything new in `label-k` needs checking at 450 px.
 
 ## When to use a tooltip
 
 A tooltip is for what can't be said on screen. Every tooltip is a `Hint` (controls.tsx), never a native `title=`, so
 all of them look and time the same and switch as the pointer moves from one control to the next.
+
+A tooltip is **short and late**. It says a few words (about 8 at most: a name, a shortcut, a reason), never a
+paragraph, and never repeats what's already on screen. The first one waits 600 ms (`HINT_DELAY_MS`), so moving the
+pointer across the screen shows nothing; once one shows, its neighbours open at once and glide. A card or row that
+opens something gets no tooltip: what it is and what it does are on it, and the details are where it opens.
 
 Give a control a tooltip only for one of these:
 
@@ -150,6 +167,8 @@ Give a control a tooltip only for one of these:
 Never give one to:
 
 - a control whose tooltip repeats its visible label or `aria-label` (Close, Cancel, Save, Skip, List, Grid)
+- a card or clickable row: its title and status are on it, and the rest is in what it opens
+- anything that needs more than a short sentence: put it inline, in what the control opens, or in the wiki
 - plain text, headings, static labels, rows and values that aren't controls
 - anything that explains what's already said next to it
 

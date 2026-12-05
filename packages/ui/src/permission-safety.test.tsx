@@ -76,7 +76,7 @@ test('Settings asks before Allow all turns on, starting on Cancel, and Cancel le
   const sent: ClientMessage[] = []
   settings(workFolder, sent)
   act(() => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Allow all"]')!.click())
-  expect(confirmDialog()!.textContent).toContain('Allow everything for every space and worker?')
+  expect(confirmDialog()!.textContent).toContain('Allow everything for every space and subagent?')
   expect(document.activeElement?.textContent).toBe('Cancel')
   act(() => buttonIn(confirmDialog()!, 'Cancel').click())
   await settle()

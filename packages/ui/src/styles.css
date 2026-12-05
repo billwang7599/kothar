@@ -36,6 +36,9 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --fast: 150ms;
   --base: 220ms;
+  /* Hover washes: on at once, off over 150 ms (base rules below). */
+  --hover-in: 0ms;
+  --hover-out: 150ms;
 
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
@@ -255,6 +258,26 @@
     cursor: help;
   }
 
+  /* Hover washes trail off instead of blinking: a row or button lights at once under the pointer and fades out over
+     --hover-out as the pointer moves on, so sweeping down a list leaves a short tail rather than a flicker. :where()
+     keeps this at zero specificity, so a transition utility on the element (press, transition-transform) wins. */
+  :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']) {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--hover-out);
+    transition-timing-function: var(--ease);
+  }
+  :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']):where(
+      :hover,
+      [data-highlighted]
+    ) {
+    transition-duration: var(--hover-in);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']) {
+      transition-duration: 0ms;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -336,31 +359,56 @@
     margin-bottom: 0;
   }
 
-  /* :where keeps this below `.markdown > :last-child`, which a class inside :is would outrank. */
-  .markdown :where(p, ul, ol, .code-block, blockquote, table) {
-    margin: 0 0 10px;
+  /* Rendered Markdown is the same in a message, an artifact, a note or a report (DESIGN.md, Documents and Markdown in
+     panes). A long word or address wraps rather than pushing the pane sideways; ordinary words still break only between
+     words. */
+  .markdown {
+    overflow-wrap: break-word;
   }
 
+  /* :where keeps this below `.markdown > :last-child`, which a class inside :is would outrank. */
+  .markdown :where(p, ul, ol, .code-block, blockquote, table) {
+    margin: 0 0 12px;
+  }
+
+  /* Headings are a document's structure, one or two steps above its text: never display type, never wider, never
+     heavier than 700, whatever the agent wrote. */
   .markdown :is(h1, h2, h3, h4, h5, h6) {
-    margin: 20px 0 6px;
     line-height: 1.25;
-    font-weight: var(--weight-bold);
-    font-stretch: 104%;
+    font-stretch: 100%;
+    letter-spacing: -0.005em;
     text-wrap: balance;
   }
 
   .markdown h1 {
-    font-size: 19px;
-    font-weight: var(--weight-heavy);
+    margin: 24px 0 8px;
+    font-size: var(--text-title);
+    font-weight: var(--weight-bold);
   }
 
   .markdown h2 {
-    font-size: 16px;
-    font-weight: var(--weight-heavy);
+    margin: 20px 0 8px;
+    font-size: var(--text-lead);
+    font-weight: var(--weight-bold);
   }
 
-  .markdown :is(h3, h4, h5, h6) {
-    font-size: var(--text-body);
+  .markdown h3 {
+    margin: 16px 0 4px;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+  }
+
+  .markdown :is(h4, h5, h6) {
+    margin: 12px 0 4px;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    color: var(--muted);
+  }
+
+  /* In a pane or popup (extension-dock.tsx, extension-popups.tsx), a document's lines stop at a reading width. The
+     chat's own column is the user's setting, so messages aren't capped. */
+  .pane-content .markdown {
+    max-width: 68ch;
   }
 
   .markdown :is(ul, ol) {
@@ -433,7 +481,7 @@
   }
 
   .markdown li + li {
-    margin-top: 2px;
+    margin-top: 4px;
   }
 
   .markdown a {
@@ -475,12 +523,19 @@
     z-index: 1;
   }
 
+  /* While text in the block is selected (or being dragged over), its corner buttons fade out and let clicks through,
+    so they never cover what's being selected. Keyboard focus still shows the one focused. */
+  .markdown .code-block[data-selecting] > button:not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+
   .markdown pre {
     white-space: pre;
     word-break: normal;
     overflow-x: auto;
-    padding: 10px 12px;
-    font-size: 12.5px;
+    padding: 8px 12px;
+    font-size: var(--text-sm);
   }
 
   .markdown pre[data-wrap] {
@@ -546,7 +601,7 @@
   }
 
   .markdown .katex-display {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     padding: 2px 0;
     overflow-x: auto;
     overflow-y: hidden;
@@ -589,7 +644,7 @@
   }
 
   .markdown hr {
-    margin: 0.5em 0;
+    margin: 20px 0;
     border: none;
     border-top: 1px solid var(--border);
   }
@@ -694,17 +749,20 @@
 .markdown-editor .cm-placeholder {
   color: var(--faint);
 }
+/* The same heading sizes and weights as rendered Markdown (.markdown), so a note reads the same while it's edited. */
 .markdown-editor .cm-md-h {
   font-weight: var(--weight-semibold);
-  line-height: 1.3;
+  line-height: 1.25;
 }
 .markdown-editor .cm-md-h1 {
-  font-size: 1.6em;
-  padding-top: 0.4em;
+  font-size: var(--text-title);
+  font-weight: var(--weight-bold);
+  padding-top: 8px;
 }
 .markdown-editor .cm-md-h2 {
-  font-size: 1.35em;
-  padding-top: 0.3em;
+  font-size: var(--text-lead);
+  font-weight: var(--weight-bold);
+  padding-top: 4px;
 }
 .markdown-editor .cm-md-h3 {
   font-size: 1.15em;

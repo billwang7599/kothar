@@ -377,7 +377,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           label: 'Import folder…',
           action: { name: 'import' },
           pick: { kind: 'folder' as const, title: `Import a folder of Markdown notes into ${into}` },
-          hint: `Copies a folder of .md files (an Obsidian vault, a Bear export) into ${into}, sub-folders and pictures too`,
+          hint: 'An Obsidian vault or a Bear export',
         },
         { label: 'Import from path…', action: { name: 'importing' } },
         { label: 'Show folder', action: { name: 'folder', value: spaceNotes ? 'space' : 'global' } },
@@ -508,7 +508,15 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
 
   const main = (host: ExtensionHost, chat: ChatDetail, note: Note | undefined, state: PopupState, notes: Note[]): ExtensionView => {
     if (!note) {
-      return { type: 'empty', text: notes.length ? 'Pick a note, or make a new one' : 'No notes yet' }
+      // The popup's one empty state: what's here, and New note for a folder with none.
+      const here = work.place === 'all' ? notes : notes.filter(work.shows)
+      if (here.length) return { type: 'empty', title: 'Pick a note', text: 'Or make a new one with New note.' }
+      return {
+        type: 'empty',
+        title: work.place === 'global' ? 'No notes for all spaces yet' : 'No notes here yet',
+        text: 'Write one, or import a folder of Markdown notes from Actions.',
+        action: { type: 'button', label: 'New note', action: { name: 'new', value: work.spaceNotes ? 'space' : 'global' } },
+      }
     }
     const context = inContext(host, chat, note)
     const spaceNotes = hasSpaceNotes(chainOf(host, chat.id)[0])
@@ -1062,7 +1070,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               await host.reveal(dir)
               return
             }
-            // The note joins the space's context files, as the user adding it in Context does; a worker's space too.
+            // The note joins the space's context files, as the user adding it in Context does; a subagent's space too.
             case 'context':
               host.addContextFile(chat.id, noteOf(action.value).path)
               return

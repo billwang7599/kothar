@@ -158,7 +158,7 @@ const webSwitch = (space: string): ExtensionView => ({
   type: 'stack',
   gap: 'tight',
   children: [
-    { type: 'switch', setting: 'web', hint: WEB_HINT },
+    { type: 'switch', setting: 'web', hint: 'Scripts, styles and images from https sites' },
     { type: 'text', text: `Lets ${space}’s artifacts load scripts, styles, fonts and images from https sites, which see each request.`, small: true, tone: 'muted' },
   ],
 })
@@ -246,12 +246,17 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       type: 'stack',
       gap: 'normal',
       children: [
+        // The same path as the library's: All opens every space's artifacts in the library popup.
         {
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'heading', text: 'This space', hint: 'Every space’s artifacts are in the Artifacts library, in the sidebar' },
-            ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, hint: 'Back to the open artifact' } as ExtensionView] : []),
+            {
+              type: 'breadcrumb',
+              label: 'Artifact folders',
+              items: [{ label: 'All', action: { name: 'all-spaces' }, hint: 'Every space’s artifacts, as folders (⌘⇧A)' }, { label: space.name }],
+            },
+            ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, } as ExtensionView] : []),
           ],
         },
         { type: 'search', key: space.id, value: state.query, placeholder: 'Search this space', action: 'search' },
@@ -295,7 +300,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               {
                 label: 'Open in browser',
                 action: { name: 'browser' },
-                hint: 'Opens this version’s file in your browser, outside Kothar’s sandbox: there it can reach the web',
+                hint: 'There it can reach the web',
               },
             ]
           : []),
@@ -315,34 +320,39 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       ],
     }
 
-    const header: ExtensionView = {
-      type: 'row',
-      justify: 'between',
-      children: [
-        {
-          type: 'row',
-          children: [
-            ...(back ? [back] : []),
-            { type: 'heading', text: artifact.title, ...(artifact.description && { hint: artifact.description }) },
-            { type: 'badge', text: badgeOf(artifact), tone: 'muted' },
-          ],
-        },
-        {
-          type: 'row',
-          children: [
-            { type: 'button', label: '‹', variant: 'ghost', disabled: index === 0, action: { name: 'version', value: shown.n - 1 }, hint: 'Earlier version' },
-            { type: 'text', text: `v${shown.n} of ${newest.n}`, mono: true, small: true, tone: 'muted', hint: versionHint(shown) },
+    // The title, whole (it wraps, never cut), and the pager only when there's more than one version. Its kind isn't
+    // repeated here: the list's row says it (DESIGN.md, worked example).
+    const pager: ExtensionView[] =
+      artifact.versions.length > 1
+        ? [
             {
-              type: 'button',
-              label: '›',
-              variant: 'ghost',
-              disabled: shown === newest,
-              action: { name: 'version', value: artifact.versions[index + 1]?.n ?? newest.n },
-              hint: 'Later version',
+              type: 'row',
+              children: [
+                { type: 'button', label: '‹', variant: 'ghost', disabled: index === 0, action: { name: 'version', value: shown.n - 1 }, hint: 'Earlier version' },
+                { type: 'text', text: `v${shown.n} of ${newest.n}`, small: true, tone: 'muted', hint: versionHint(shown) },
+                {
+                  type: 'button',
+                  label: '›',
+                  variant: 'ghost',
+                  disabled: shown === newest,
+                  action: { name: 'version', value: artifact.versions[index + 1]?.n ?? newest.n },
+                  hint: 'Later version',
+                },
+              ],
             },
-            more,
-          ],
+          ]
+        : []
+    const header: ExtensionView = {
+      type: 'stack',
+      gap: 'tight',
+      children: [
+        ...(back ? [{ type: 'row', children: [back] } as ExtensionView] : []),
+        {
+          type: 'row',
+          justify: 'between',
+          children: [{ type: 'heading', text: artifact.title }, ...pager],
         },
+        ...(artifact.description ? [{ type: 'text', text: artifact.description, small: true, tone: 'muted' } as ExtensionView] : []),
       ],
     }
 
@@ -428,7 +438,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                           label: 'Fix',
                           variant: 'primary',
                           action: { name: 'fix', value: shown.n },
-                          hint: 'Sends the error to the agent that made this version, to fix it',
+                          hint: 'Sends the error to its agent',
                         } as ExtensionView,
                       ]),
                   { type: 'button', label: 'Dismiss', variant: 'ghost', action: { name: 'dismiss', value: shown.n } },
@@ -472,7 +482,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               name: 'change',
               label: 'Ask for a change',
               placeholder: PLACEHOLDER[artifact.type] ?? 'Make the chart a bar chart',
-              hint: `Sends your words to ${host.chat(askTo(host, chat, artifact, shown))?.name ?? 'its chat'}, naming this artifact and version`,
+              hint: `Goes to ${host.chat(askTo(host, chat, artifact, shown))?.name ?? 'its chat'}`,
             },
           ],
           submit: { label: 'Ask', action: 'ask' },
@@ -536,12 +546,10 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     const side: ExtensionView = {
       type: 'stack',
       gap: 'normal',
+      // The library's side list, as every library popup's: path, search, list; the space's internet switch last.
       children: [
-        { type: 'row', justify: 'between', children: [{ type: 'heading', text: scope, hint: 'Which spaces’ artifacts show: ⋯ picks' }, filter] },
-        ...web,
-        ...(none
-          ? []
-          : [
+        crumbs,
+        ...[
               {
                 type: 'search',
                 key: library.space ?? 'all',

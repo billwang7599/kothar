@@ -56,7 +56,7 @@ export default extension
 
 - Engines run the tools on Kothar's MCP server without asking the user, so yours runs as soon as an agent calls it. If it changes
   something the user should approve, ask with [`host.requestPermission`](host.md#asking-the-users-leave-requestpermission) first.
-- `caller` can be any chat: a space's chat, a worker or another extension's chat. Before acting on another chat, check
+- `caller` can be any chat: a space's chat, a subagent or another extension's chat. Before acting on another chat, check
   [`host.reaches(caller.id, …)`](host.md).
 - A tool that waits for the user, such as for a button, can hold the chat with [`host.wait`](host.md).
 - Another extension can call your tool with [`host.callTool`](host.md#calling-another-extensions-tool), and you can
@@ -225,7 +225,7 @@ export default {
 ```
 
 - `view(request, context)` returns the history as text. Kothar puts it before the new message, as "This is the
-  conversation so far". It's also called for a worker's frozen view of its parent at launch, with the parent's chat and
+  conversation so far". It's also called for a subagent's frozen view of its parent at launch, with the parent's chat and
   messages.
 - `request` has the `chat`, its `messages` oldest first, and `tools`: whether the session has Kothar's MCP server, so
   that tools you offer, such as one to read older messages in full, reach it.

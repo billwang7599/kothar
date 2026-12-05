@@ -85,7 +85,7 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 ## Design rules
 
-1. **Small core.** Machines, sessions, chats (workers included) and an event stream. Everything else is an extension.
+1. **Small core.** Machines, sessions, chats (subagents included) and an event stream. Everything else is an extension.
 2. **Built-in extensions use only the public API.** If it lacks something, add a small generic API change in its own
    PR first, never a private hook.
 3. **Extensions never import the core at runtime.** `@kothar/core` may only be a test `devDependency`.
@@ -103,12 +103,12 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
-- **Extensions combine through the agent, not code.** Shared building blocks (chats, workers, memory, permissions) go
+- **Extensions combine through the agent, not code.** Shared building blocks (chats, subagents, memory, permissions) go
   in the core. Otherwise give each extension clear tools and let the agent combine them. Use code dependencies
   (`optionalDependencies`, `requires`, `provides`/`host.use`, `host.callTool` with a fallback) only when one extension
   changes another, and never import another extension's files.
 - **Ask about capabilities, not owners or ids.** Never check `chat.extension` to decide what a chat can do (that's how
-  Home lost the Deep research chip, #376). Use `chat.keepsContext`, `chat.worker`/`chat.parentId` or the space's
+  Home lost the Research chip, #376). Use `chat.keepsContext`, `chat.worker`/`chat.parentId` or the space's
   folders, and name shared APIs for what they do (`search`), so a community extension can provide them.
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
@@ -117,7 +117,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Workers get their own worktrees** (`worker-checkouts.ts`) on `kothar-worker/<space>/<id>-<task>`, because shared
   checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
-- **A restart picks up where Kothar stopped.** A cut-off worker stays idle and its lead is told; queues (`queue.json`)
+- **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.
 - **Deleting a message leaves an `entry.removed` marker** (`message-edits.ts`), so log indexes, which extensions keep
@@ -202,13 +202,13 @@ Themes and community extensions live outside this repo: start from
 
 ## Old names
 
-Extensions were "mods" and workers were "subagents". These places still read the old names in saved data; don't
+Extensions were "mods", and subagents were "workers" and before that "subagents". These places still read the old names in saved data; don't
 remove them, and don't use the old names in new code.
 
 - `chat-store.ts` `renameEntry`: old log entries `subagent.report` and `mod.note`.
 - `catalog-check.ts`: catalog entries with `kind: 'mod'`.
-- `memory.ts`, `message-edits.ts`, `ui/src/state.ts`: worker reports starting `[subagent "…"]`.
-- `workers.ts` `moveWorkersSettings`, `setups.ts`: settings and setups saved while workers were an extension.
+- `memory.ts`, `message-edits.ts`, `ui/src/state.ts`: subagent reports starting `[subagent "…"]`.
+- `workers.ts` `moveWorkersSettings`, `setups.ts`: settings and setups saved while subagents were an extension.
 
 ## Releasing
 

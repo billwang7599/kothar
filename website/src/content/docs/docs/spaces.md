@@ -61,14 +61,14 @@ opening its popup, then your spaces. The right sidebar's tabs are the panels ext
 
 ## Inbox
 
-The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:
+The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every subagent:
 permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
 
 - Open it with the Inbox icon under Spaces in the sidebar, or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). Its
   badge, and its name for screen readers, say how many cards wait.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
-- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › worker**), how long
+- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long
   it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
   answers both.
 - **Open** goes to the card in its chat.
@@ -166,6 +166,7 @@ Its role prompt is editable in **Settings → Agents → Advanced → Prompts**,
 - Replies render math with KaTeX, bundled so nothing loads from the web.
 - A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
   more to see. A code block with a line too long to fit has **Wrap lines** next to **Copy code**.
+  These buttons show when you point at the block or Tab to them, and fade away while you select its text.
 
 ## Narrow windows
 

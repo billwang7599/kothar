@@ -117,7 +117,7 @@ describe('what the hooks send with no edits is unchanged', () => {
     expect(skillIndex(skills, promptText('skills', 'index'))).toBe(golden['skills:index'])
   })
 
-  it('Memory: each mode, with and without tools, and a worker', () => {
+  it('Memory: each mode, with and without tools, and a subagent', () => {
     const memory = byId('memory')
     const { host } = hostFor(memory)
     const send = (mode: string, tools: boolean, worker = false) =>
@@ -142,7 +142,7 @@ describe('what the hooks send with no edits is unchanged', () => {
     expect(plan.turnOptions!(chat() as never, ctx)).toMatchObject({ readOnly: true, reason: golden['plan:read-only-reason'] })
   })
 
-  it('Deep Research: the chip and a worker’s prompt', () => {
+  it('Deep Research: the chip and a subagent’s prompt', () => {
     expect(CHIP_TEXT).toBe(golden['research:chip'])
     const run = { question: 'Q?', subQuestions: ['S1', 'S2'], plan: { sources: ['docs'] }, limits: { sources: 9 } } as never
     expect(workerPrompt(run, 1)).toBe(golden['research:worker'])

@@ -85,7 +85,7 @@ function Breakdown({ total, own, workers }: NonNullable<ReturnType<typeof usageF
       {workers && (
         <>
           <Row label="This chat" usage={own} />
-          <Row label="Workers" usage={workers} />
+          <Row label="Subagents" usage={workers} />
         </>
       )}
       {parts

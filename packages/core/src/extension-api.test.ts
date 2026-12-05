@@ -395,7 +395,7 @@ describe('a wait as the turn ends', () => {
     expect(t.chat(id).waits ?? []).toEqual([])
   })
 
-  it('keeps a worker from reporting until it ends', async () => {
+  it('keeps a subagent from reporting until it ends', async () => {
     let holding = true
     const t = withHost({
       onTurnCompleted({ chat }, { host }) {
@@ -462,11 +462,11 @@ describe('start a worker', () => {
   it('refuses a task without a parent, or one that isn’t text', () => {
     const t = withHost()
     const space = t.create()
-    expect(() => t.host().createChat({ name: 'Odd', task: 'Go' })).toThrow('Only a worker (with parentId) takes a task')
-    expect(() => t.host().createChat({ parentId: space, task: '  ' })).toThrow('A worker’s task is text')
+    expect(() => t.host().createChat({ name: 'Odd', task: 'Go' })).toThrow('Only a subagent (with parentId) takes a task')
+    expect(() => t.host().createChat({ parentId: space, task: '  ' })).toThrow('A subagent’s task is text')
   })
 
-  it('counts its workers against Settings → Workers, queuing the rest until a slot frees', async () => {
+  it('counts its subagents against Settings → Subagents, queuing the rest until a slot frees', async () => {
     const t = withHost()
     t.handle({ type: 'workers.set', limit: 1 })
     const space = t.create()
@@ -479,7 +479,7 @@ describe('start a worker', () => {
 })
 
 describe('the host', () => {
-  it('says whether a chat keeps context: spaces and their workers do, an extension’s own chat and its workers don’t', () => {
+  it('says whether a chat keeps context: spaces and their subagents do, an extension’s own chat and its subagents don’t', () => {
     const t = withHost({ chats: [{ id: 'own', name: 'Own', instructions: '' }] })
     const space = t.create()
     const worker = t.host().createChat({ name: 'Helper', parentId: space, quiet: true })
@@ -1035,7 +1035,7 @@ describe('space settings', () => {
   }
   const panels: Extension['panels'] = [{ id: 'p', title: 'P', render: () => controls }]
 
-  it('keeps values per space, a worker reads its space’s, and they’re checked as Settings checks', () => {
+  it('keeps values per space, a subagent reads its space’s, and they’re checked as Settings checks', () => {
     const t = withHost({ spaceSettings })
     const a = t.create('A')
     const b = t.create('B')

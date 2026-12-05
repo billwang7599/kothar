@@ -21,7 +21,7 @@ as a guide.
 
 ## Where you see it
 
-- **The chat header** shows a quiet total. For a space, it includes its workers. Hover it for the breakdown.
+- **The chat header** shows a quiet total. For a space, it includes its subagents. Hover it for the breakdown.
 - **What was sent** (from the Inspector extension), folded under each of your messages, has a row with what that turn
   used.
 - **The Activity tab** lists model calls made outside a turn.
@@ -29,7 +29,7 @@ as a guide.
 ## Where it's kept
 
 Each chat keeps its usage in its own `usage.jsonl`, apart from its log. Forgetting or deleting messages doesn't remove
-what they cost, and memory never sees these numbers. When a worker is removed, its usage moves to its lead, so the
+what they cost, and memory never sees these numbers. When a subagent is removed, its usage moves to the chat that started it, so the
 space's total stays right. Deleting a space deletes its usage.
 
 ## Build on it

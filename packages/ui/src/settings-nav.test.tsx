@@ -45,7 +45,7 @@ const workers: WorkersSettings = {
   start: true,
   ownCheckouts: true,
   limit: 4,
-  instructions: { id: 'instructions', label: 'When to start workers', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
+  instructions: { id: 'instructions', label: 'When to start subagents', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
 }
 const browser: ExtensionInfo = {
   id: 'browser',
@@ -231,11 +231,11 @@ test('the shortcut labels say which sidebar and which item', () => {
 
 test.each([
   ['dark mode', 'section-theme'],
-  ['default worker model', 'section-worker-models'],
+  ['default subagent model', 'section-worker-models'],
   ['allow commands', 'setting-permission-autoRunCommands'],
   ['work folder', 'setting-work-folder'],
   ['show thinking', 'setting-steps'],
-  ['worker limit', 'setting-workers-limit'],
+  ['subagent limit', 'setting-workers-limit'],
   ['browser settings', 'setting-extension-page-browser'],
   ['usage limit', 'setting-account-rotation'],
   ['keyboard', 'section-shortcuts'],
@@ -245,11 +245,11 @@ test.each([
   expect(searchSettings(index, query)[0]?.anchor).toBe(anchor)
 })
 
-test('worker models show in Agents', () => {
+test('subagent models show in Agents', () => {
   render('agents')
   const section = document.getElementById('section-worker-models')!
   expect(section).not.toBeNull()
-  expect(section.querySelector('ol[aria-label="Workers models"]')?.textContent).toContain('Opus')
+  expect(section.querySelector('ol[aria-label="Subagents models"]')?.textContent).toContain('Opus')
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 

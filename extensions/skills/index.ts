@@ -197,14 +197,14 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       open,
       badges: [
         skill.on
-          ? { text: 'Agents see it', tone: 'success' as const, hint: 'Agents see its name and description, and read it when a task fits' }
+          ? { text: 'Agents see it', tone: 'success' as const }
           : { text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" },
         { text: sourceBadge(skill.source), tone: 'muted' as const, hint: skill.source },
       ],
       children: [
         { type: 'text', text: skill.description },
         ...(skill.title !== skill.id
-          ? [{ type: 'text' as const, text: `/${skill.id}`, mono: true, small: true, tone: 'faint' as const, hint: 'What agents call it, and what to type after / to use it' }]
+          ? [{ type: 'text' as const, text: `Type /${skill.id} to use it`, small: true, tone: 'faint' as const }]
           : []),
         { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
         folderRow(skill.dir, home),
@@ -217,7 +217,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               label: skill.on ? 'Turn off' : 'Turn on',
               variant: skill.on ? 'normal' : 'primary',
               action: { name: skill.on ? 'off' : 'on', value: skill.id },
-              hint: skill.on ? 'Agents stop seeing it; its files stay' : 'Agents see its name and description, and read it when a task fits',
+              hint: skill.on ? 'Its files stay' : 'Agents read it when a task fits',
             },
             {
               type: 'button',

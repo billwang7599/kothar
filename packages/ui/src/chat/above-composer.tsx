@@ -77,7 +77,7 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
                     <Hint text={q.text} whenCut>
                       <span className="flex min-w-0 flex-1 items-center gap-6">
                         {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
-                        {q.report && <span className="shrink-0 text-faint">Worker {q.report.name} reported:</span>}
+                        {q.report && <span className="shrink-0 text-faint">Subagent {q.report.name} reported:</span>}
                         {q.text && <span className="truncate">{q.text}</span>}
                         {q.attachments && (
                           <span className="flex min-w-0 shrink-0 items-center gap-4 text-faint last:shrink">
@@ -120,7 +120,7 @@ export function WorkerRequests({ requests, connected, send }: { requests: Worker
   return (
     <ul
       className="mx-auto mb-8 flex max-h-[50vh] max-w-column flex-col gap-8 overflow-y-auto"
-      aria-label="Worker requests"
+      aria-label="Subagent requests"
     >
       {requests.map((r) => (
         <li key={`${r.chat.id}-${r.kind === 'permission' ? r.permission.requestId : r.question.requestId}`}>
@@ -162,7 +162,7 @@ export function Waits({ chat, waits, connected, send }: { chat: ChatView; waits:
             <span className="min-w-0 flex-1 basis-240 text-body">
               {of.id !== chat.id && (
                 <>
-                  Worker <strong>{of.name}</strong>:{' '}
+                  Subagent <strong>{of.name}</strong>:{' '}
                 </>
               )}
               {wait.text}
@@ -198,17 +198,17 @@ export function WorkerBar({ chat, parentName, busy, connected, stop }: WorkerBar
   return (
     <div
       className="mx-auto flex max-w-column items-center gap-12 rounded-lg border border-dashed px-14 py-10 text-muted"
-      aria-label="Worker"
+      aria-label="Subagent"
     >
       <span className="min-w-0 flex-1 truncate">
-        Worker of {parentName ?? 'another chat'} · view only
+        Subagent of {parentName ?? 'another chat'} · view only
       </span>
       {busy && (
         <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
           <Button
             variant="danger"
             size="small"
-            className={chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}
+            className={chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}
             disabled={!connected}
             onClick={stop}
           >

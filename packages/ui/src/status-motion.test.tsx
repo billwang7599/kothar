@@ -147,14 +147,16 @@ test('the user can close the Archived fold again while the archived space stays 
   expect(fold.open).toBe(false)
 })
 
-test('Stopping…, the image placeholder and the streaming caret rest under reduced motion', () => {
+test('Stopping…, the image placeholder and the streaming caret rest under reduced motion, and loop in steps', () => {
   const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
   for (const file of ['./chat/composer.tsx', './chat/above-composer.tsx']) {
-    expect(read(file)).toContain("'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]'")
+    // Stepped at 20 frames a second (28 over 1.4 s), never a smooth curve repainted every frame.
+    expect(read(file)).toContain("'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]'")
     expect(read(file)).not.toMatch(/['\s]enabled:animate-\[blink/)
   }
-  expect(read('./chat-image.tsx')).toContain('motion-safe:animate-pulse')
-  expect(read('./chat-image.tsx')).not.toMatch(/\sanimate-pulse/)
+  // The stepped blink: Tailwind's animate-pulse is cleared in styles.css, so it did nothing.
+  expect(read('./chat-image.tsx')).toContain('motion-safe:animate-blink')
+  expect(read('./chat-image.tsx')).not.toMatch(/\sanimate-blink|animate-pulse/)
   const caret = read('./styles.css').match(/content: '▍';[\s\S]*?\n {2}\}/)![0]
   expect(caret).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*animation: blink/)
 })

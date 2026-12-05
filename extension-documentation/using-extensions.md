@@ -102,7 +102,7 @@ component, an SVG, a Mermaid diagram, a Markdown document or a code file. Ask fo
 up the settings page") and the agent makes it with a tool instead of pasting it into its reply.
 
 - **Beside the chat:** when an agent makes or updates an artifact, it opens in a panel beside the chat, and a card in
-  the chat opens it again. It shows only this space's artifacts (a worker's are its space's); **← This space** goes to
+  the chat opens it again. It shows only this space's artifacts (a subagent's are its space's); **← This space** goes to
   their list, searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
   Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
@@ -118,8 +118,8 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   **Details**. **Fix** sends the error to the agent that made that version; **Dismiss** hides it.
 - **Sandboxed:** an artifact's scripts run, but in a frame of its own. It can't reach Kothar, your token or your
   files, and it can't load anything from the internet. **Load files from the internet** lets this space's artifacts
-  load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from a CDN. It's under the
-  library's heading while the library shows this space, and under this space's list beside the chat. Artifacts still
+  load scripts, styles, fonts, images and media from `https:` sites, such as a chart library from a CDN. It's at the
+  bottom of the library's list while the library shows this space, and of this space's list beside the chat. Artifacts still
   can't fetch data or open WebSockets, but each site they load from sees the request, and a page's script could put
   data in the addresses it loads.
 - **Open in browser** opens the file in your default browser, outside Kothar's sandbox, where it can reach the web as any
@@ -130,9 +130,9 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
 - **Agents** make one only when you ask for it ("make an artifact", "make me a page I can open"), and change one only
   when you ask them to. Otherwise they answer in the chat, and code for a coding task goes in files. **Make artifacts** in
   Settings → Extensions → Artifacts switches this to **When useful**, where agents make one whenever you'd want something
-  to look at, run or keep. Extensions that save into Artifacts for you, such as Deep Research's reports, aren't affected.
+  to look at, run or keep. Extensions that save into Artifacts for you, such as Research's reports, aren't affected.
   Agents use `create_artifact`, `update_artifact`, `list_artifacts` and `read_artifact`, which see only their own
-  space's; a worker shares its space's artifacts.
+  space's; a subagent shares its space's artifacts.
 
 ### Inspector
 
@@ -157,24 +157,24 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   the same way. Kothar core's own text is shown but can't be edited, since it carries the safety rules (such as where
   agents may write). An extension's text it doesn't name as a prompt shows **(not editable)**. Every built-in
   extension names all of its hidden text as prompts, including what it sends models outside your turn (Memory's
-  summarizer, Deep Research's planner, workers and writer), so its page lists all of it.
+  summarizer, Research's planner, subagents and writer), so its page lists all of it.
 - **Where it's kept:** in each chat's folder, so it goes when the chat is deleted. Each chat keeps its latest 30 turns
   (Settings → Extensions → Inspector → Turns to keep), and text that repeats from turn to turn, such as the instructions, is stored
   once.
 - **Activity:** the **Activity** tab lists what Kothar and its extensions did on their own, outside the agent's tool
   calls, newest first, each labelled with who did it and when:
-  - **Model calls** outside your turn, such as Memory's summaries and Deep Research's planner, reviewer and writer: the
+  - **Model calls** outside your turn, such as Memory's summaries and Research's planner, reviewer and writer: the
     model, what it was sent and its reply (folded; open a card to read it).
   - **Permission answers**, allowed or denied, and **which rule decided**: a switch (such as Read anywhere without
     asking), a folder mode, the sandbox, a read-only turn, an extension's policy, or you.
   - **How extensions changed a turn**: made it read only (with the reason the agent is told), ran it on another model
     list, a composer mode that was on, or rewrote your message (before and after).
-  - **Workers and tools**: chats an extension started (such as Deep Research's quiet workers), messages it sent them,
+  - **Subagents and tools**: chats an extension started (such as Research's quiet subagents), messages it sent them,
     and tools it called.
   - **Carrying on**: Reconnect and Account rotation carrying a turn on (with what was sent), account switches, and
     Browser launches and hand-offs.
 
-  **This chat**, **Whole space** (with its workers, labelled with where each happened) and **Not tied to a chat** (model
+  **This chat**, **Whole space** (with its subagents, labelled with where each happened) and **Not tied to a chat** (model
   calls and account switches no chat asked for) pick what's listed; the kind buttons filter it. It's kept the same way
   as what was sent: in the chat's folder, for the same number of turns, each long text stored once. The tab draws only
   while it's open.
@@ -183,20 +183,20 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
 - **Off:** nothing is recorded while the Inspector is off, and Kothar doesn't build the record at all, so turns sent
   then can't be looked at later. Turn it back on to record from the next message.
 
-### Deep Research
+### Research
 
-Deep Research answers a question from many web sources and writes a report with numbered citations.
+Research answers a question from many web sources and writes a report with numbered citations.
 
-- **Starting one:** turn on the **Deep research** chip beside Attach in a chat's composer. It's off in each chat until you
+- **Starting one:** turn on the **Research** chip beside Attach in a chat's composer. It's off in each chat until you
   turn it on, and stays on until you turn it off: each message you send then goes to research (a plain "thanks" is just
   answered). Or open **Research** (left sidebar, or **⌘⇧D**), click **New research** and type a question, or ask the
   agent to research something in depth; agents have a `deep_research` tool.
 - **The plan:** first it drafts 3 to 8 sub-questions and the kinds of sources to check, and waits: **Start**, **Edit**
   (change the sub-questions in its card in the chat) or **Cancel**. Nothing is searched until you start. Turn off **Ask
-  before starting research** in **Settings → Extensions → Deep Research** to skip this.
-- **The research:** each sub-question goes to a worker, listed under the space while it runs, on your **Searching**
-  models (Settings → Engines → Models, a list Deep Research adds) unless you pick another list. Planning models are used only
-  while Plan is on, since that list is Plan's. Workers use web search and fetch first, and a browser only
+  before starting research** in **Settings → Extensions → Research** to skip this.
+- **The research:** each sub-question goes to a subagent, listed under the space while it runs, on your **Searching**
+  models (Settings → Engines → Models, a list Research adds) unless you pick another list. Planning models are used only
+  while Plan is on, since that list is Plan's. Subagents use web search and fetch first, and a browser only
   when a page needs one. Each returns findings: a claim, the exact quote that supports it, and the page. Kothar then
   fetches each page itself and keeps a finding only if the quote is on it. A review step then looks for gaps and
   contradictions and runs one or two more rounds (Standard and Thorough).
@@ -218,8 +218,8 @@ Deep Research answers a question from many web sources and writes a report with 
   report** opens it beside the chat; **⋯** shows the evidence (every finding, kept or dropped, with its quote) or
   deletes it. A failed or stopped one has **Run again**, which researches the same question at the same depth with a
   card of its own (its row in Research has it too); when the error names a place in Settings, a link opens it.
-- **Limits:** depth sets how far it goes: Quick (about 3 sub-questions, up to 4 workers and 12 sources), Standard (4 to 6,
-  10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Workers per research** and **Sources per
+- **Limits:** depth sets how far it goes: Quick (about 3 sub-questions, up to 4 subagents and 12 sources), Standard (4 to 6,
+  10 and 30, one follow-up round) and Thorough (6 to 8, 20 and 60, two). **Subagents per research** and **Sources per
   research** in its settings lower those limits for every depth (left empty, each depth keeps its own; a number above a
   depth's limit changes nothing for it). Reaching a cap ends the research with a partial report.
 - **Files:** each run's plan, findings and sources are in `<main folder>/extensions/deep-research/runs/<space id>/`, so
@@ -231,7 +231,7 @@ Deep Research answers a question from many web sources and writes a report with 
 Engines retry short drops on their own. When a drop lasts longer, the turn ends with an error, and Reconnect takes over:
 
 - The chat shows **waiting**, with a bar above the composer that says when it checks again and when it gives up, such
-  as "Offline. Checking again in 40 s (gives up at 6:30 PM)". A worker's bar shows in its space too, and the worker
+  as "Offline. Checking again in 40 s (gives up at 6:30 PM)". A subagent's bar shows in its space too, and the subagent
   doesn't report to its lead yet.
 - Kothar checks whether the engine's API answers after 5 seconds, then twice as long each time, up to every 5 minutes.
   Once it answers, the chat continues the turn where it stopped, with its memory.

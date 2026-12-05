@@ -105,7 +105,7 @@ export function cleanUrl(raw: string): string | undefined {
 }
 
 /**
- * A research worker's findings, from its reply: the JSON inside <findings>…</findings> (or a ```json block, or the whole
+ * A research subagent's findings, from its reply: the JSON inside <findings>…</findings> (or a ```json block, or the whole
  * reply). Anything that isn't a finding with a claim, a quote and a web URL is left out.
  */
 export function parseFindings(reply: string): { claim: string; quote: string; url: string; title: string }[] {
@@ -187,7 +187,7 @@ export function plainSynthesis(subQuestions: readonly string[], findings: readon
     summary: sections.map((s) => s.points[0]!),
     sections,
     disagreements: [],
-    confidence: { level: 'low', why: 'This report lists the findings as the workers found them, without a review across sources.' },
+    confidence: { level: 'low', why: 'This report lists the findings as the subagents found them, without a review across sources.' },
     openQuestions: subQuestions.filter((_, sub) => !verified.some((f) => f.sub === sub)),
   }
 }

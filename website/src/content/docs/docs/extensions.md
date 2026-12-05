@@ -90,9 +90,9 @@ their official installers otherwise. For Docker, the row links to its download.
 
 ### Import from apps you already use
 
-If Claude Desktop, Claude Code or Cursor already has MCP servers set up, the first row of **Tools** offers them once,
-such as "Import 4 servers from Claude Desktop, Cursor?". The same offer shows above the paste box in Settings. Open it
-to see each server, with what it runs and where it came from. All are ticked except ones you've already added
+If Claude Desktop, Claude Code or Cursor already has MCP servers set up, **Add your own server** says so in one line,
+such as "4 to import from Claude Desktop, Cursor", and its pane opens on the import list. It shows
+each server, with what it runs and where it came from. All are ticked except ones you've already added
 (marked **Already added**). Click **Import**. Imported servers go through the same checks as pasted ones, so they get
 **Sign in** or **Needs Node.js** too.
 

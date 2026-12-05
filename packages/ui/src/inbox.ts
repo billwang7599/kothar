@@ -100,8 +100,8 @@ export const inboxLabel = (count: number) => (count ? `Inbox, ${count} waiting` 
 export const inboxAnnouncement = (before: number, after: number) =>
   after > before ? `${after} ${after === 1 ? 'card needs' : 'cards need'} you in the Inbox` : undefined
 
-/** "space › worker" for a card from a chat below its space, else the space's name. */
-/** Who the card is from under its space's own heading: a worker's name, or nothing when it's the space's lead. */
+/** "space › subagent" for a card from a chat below its space, else the space's name. */
+/** Who the card is from under its space's own heading: a subagent's name, or nothing when it's the space's lead. */
 export const fromInSpace = (entry: InboxEntry) => (entry.chat.id === entry.space.id ? undefined : entry.chat.name)
 
 export const whereFrom = (entry: InboxEntry) =>
@@ -117,7 +117,7 @@ export function waitedFor(since: number, now: number): string {
 }
 
 /**
- * Where Open goes: the chat that shows the card. A worker's permission requests and waits show in its space; its
+ * Where Open goes: the chat that shows the card. A subagent's permission requests and waits show in its space; its
  * questions only in its own view.
  */
 export const openTarget = (entry: InboxEntry) => (entry.kind !== 'question' && entry.chat.worker ? entry.space : entry.chat)

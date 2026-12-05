@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -10,26 +11,33 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type Ref,
 } from 'react'
-import { AnimatePresence, m, useIsPresent, type Transition } from 'motion/react'
+import { AnimatePresence, m, useIsPresent, useReducedMotionConfig, type Transition } from 'motion/react'
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { useSheet } from './sheet.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { EASE_OUT } from './motion-tokens.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
 const TOAST_GRACE_MS = 2_000
 export const COPIED_MS = 1_500
-// The website's ease-out (--ease in styles.css): fast to arrive, slow to settle.
-const EASE_OUT = [0.16, 1, 0.3, 1] as const
+export { EASE_OUT, SPRING } from './motion-tokens.ts'
 
 export const TRANSITION: Transition = { duration: 0.22, ease: EASE_OUT }
+const STILL: Transition = { duration: 0 }
+/** The app's default transition: none with reduced motion on. One object per mode, so it never changes identity. */
+export const motionTransition = (reduced: boolean | null): Transition => (reduced ? STILL : TRANSITION)
 
 export const MOTION = {
   fade: { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } },
   pop: { initial: { opacity: 0, scale: 0.97 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.97 } },
   rise: { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 } },
-  menu: { initial: { opacity: 0, y: -4 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.15, ease: EASE_OUT } },
+  // Menus and tooltips open dozens of times a day, so they just appear: at most a --quick (80 ms) fade, never a rise
+  // (INTERACTIONS.md [07]).
+  menu: { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.08, ease: EASE_OUT } },
   // Overflow is hidden only while animating, so focus rings aren't clipped once open.
   collapse: {
     initial: { height: 0, opacity: 0, overflow: 'hidden' },
@@ -105,6 +113,144 @@ export function isCut(el: Element | null) {
   )
 }
 
+// Moving from one tooltip to the next glides one box into the other instead of blinking. A closing tooltip leaves a
+// copy of itself (a "ghost": a plain node, not a tooltip, hidden from screen readers) for GLIDE_GRACE_MS while the
+// pointer crosses the gap to the next trigger, which Radix opens at once inside the Provider's skip-delay window. The
+// next tooltip starts at the old box's place and size and glides to its own over GLIDE_MS, its text fading in over the second half, and
+// the ghost goes the moment it shows. With no next one the ghost fades. A click or key closes at once, and reduced
+// motion swaps them with no glide and no ghost (DESIGN.md, Motion). The ghost is a copy, not the closing tooltip kept
+// mounted: a mounted Radix tooltip closes itself again when the next one opens, which restarts the skip delay.
+export const GLIDE_MS = 150
+const GLIDE_GRACE_MS = 120
+const GLIDE_FADE_MS = 100
+const GLIDE_EASE = `cubic-bezier(${EASE_OUT.join(', ')})`
+
+const bubbles = {
+  /** Tooltips open now. */
+  open: 0,
+  /** Where the last tooltip to open showed, so the next one can start there. */
+  last: null as DOMRect | null,
+  ghost: null as HTMLElement | null,
+  pressedAt: -Infinity,
+}
+const dropGhost = () => {
+  bubbles.ghost?.remove()
+  bubbles.ghost = null
+}
+if (typeof document !== 'undefined') {
+  const press = () => {
+    bubbles.pressedAt = performance.now()
+    dropGhost()
+  }
+  document.addEventListener('pointerdown', press, true)
+  document.addEventListener('keydown', press, true)
+}
+
+function leaveGhost(el: HTMLElement, rect: DOMRect) {
+  dropGhost()
+  bubbles.last = rect
+  const ghost = el.cloneNode(true) as HTMLElement
+  for (const node of [ghost, ...ghost.querySelectorAll('[id], [role]')]) {
+    node.removeAttribute('id')
+    node.removeAttribute('role')
+  }
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.dataset.hintGhost = ''
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    margin: '0',
+    transform: 'none',
+    opacity: '1',
+    visibility: 'visible',
+  })
+  document.body.append(ghost)
+  bubbles.ghost = ghost
+  ghost.animate?.([{ opacity: 1 }, { opacity: 0 }], { delay: GLIDE_GRACE_MS, duration: GLIDE_FADE_MS, fill: 'forwards' })
+  setTimeout(() => bubbles.ghost === ghost && dropGhost(), GLIDE_GRACE_MS + GLIDE_FADE_MS)
+}
+
+// Tooltip.Content's asChild hands its ref, style and data attributes to this box.
+type HintBubbleProps = { children: ReactNode; ref?: Ref<HTMLDivElement>; style?: CSSProperties }
+
+function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const skin = useRef<HTMLDivElement>(null)
+  const words = useRef<HTMLDivElement>(null)
+  const setBox = useCallback(
+    (el: HTMLDivElement | null) => {
+      box.current = el
+      if (typeof ref === 'function') ref(el)
+      else if (ref) ref.current = el
+    },
+    [ref],
+  )
+  const reduce = useReducedMotionConfig() ?? false
+  const reduceNow = useRef(reduce)
+  reduceNow.current = reduce
+  // Decided once, on the first render: whether another tooltip is on screen (open, or its ghost) to glide from.
+  const [from] = useState(() => (bubbles.ghost || bubbles.open > 0 ? bubbles.last : null))
+  const gliding = from !== null && !reduce
+
+  useLayoutEffect(() => {
+    bubbles.open++
+    dropGhost()
+    let shown: DOMRect | null = null
+    // Radix places the box after this effect (a microtask) and before the frame paints, so measure in that frame.
+    const frame = requestAnimationFrame(() => {
+      const el = box.current
+      if (!el) return
+      shown = el.getBoundingClientRect()
+      bubbles.last = shown
+      if (!gliding || !from || typeof el.animate !== 'function') return
+      const timing = { duration: GLIDE_MS, easing: GLIDE_EASE }
+      el.animate(
+        [{ transform: `translate(${from.left - shown.left}px, ${from.top - shown.top}px)` }, { transform: 'translate(0, 0)' }],
+        timing,
+      )
+      skin.current?.animate(
+        [
+          { width: `${from.width}px`, height: `${from.height}px` },
+          { width: `${shown.width}px`, height: `${shown.height}px` },
+        ],
+        timing,
+      )
+      // The text waits until the box is halfway to its size, so a longer text never spills past a smaller box.
+      words.current?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], timing)
+    })
+    const el = box.current
+    return () => {
+      cancelAnimationFrame(frame)
+      bubbles.open--
+      const quick = reduceNow.current || performance.now() - bubbles.pressedAt < 100
+      // Measured now if it closes before its first frame.
+      const rect = shown ?? (el?.isConnected ? el.getBoundingClientRect() : null)
+      if (el && rect && !quick) leaveGhost(el, rect)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tooltip
+  }, [])
+
+  return (
+    <m.div
+      {...radix}
+      ref={setBox}
+      data-glide={gliding ? '' : undefined}
+      className="pointer-events-none relative z-50 max-w-280 px-8 py-4 text-sm leading-[1.4] text-text"
+      initial={gliding || (from && reduce) ? false : MOTION.menu.initial}
+      animate={MOTION.menu.animate}
+      transition={MOTION.menu.transition}
+    >
+      {/* The box's face, drawn apart from its text so it can take the old box's size without the text reflowing. */}
+      <div ref={skin} className="absolute top-0 left-0 size-full rounded border bg-panel shadow-floating" />
+      <div ref={words} className="relative">
+        {children}
+      </div>
+    </m.div>
+  )
+}
+
 // Inside another Radix trigger, nest the Hint in it: wrapped around one, the tooltip's data-state would win.
 // Not hoverable: a hoverable tooltip's grace area makes neighbouring triggers ignore the pointer, so the old one stays.
 export function Hint({ text, side, align, open, onOpenChange, whenCut, children, onFocus, ...props }: HintProps) {
@@ -131,14 +277,7 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
       </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content asChild side={side} align={align} sideOffset={6} collisionPadding={8}>
-          <m.div
-            className="pointer-events-none z-50 max-w-280 rounded border bg-panel px-8 py-4 text-sm leading-[1.4] text-text shadow-floating"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {text}
-          </m.div>
+          <HintBubble>{text}</HintBubble>
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
@@ -322,8 +461,9 @@ const BUTTON_VARIANTS = {
   danger: `enabled:text-red enabled:hover:border-red enabled:hover:bg-red/10 ${PRESSABLE}`,
   ghost: 'border-transparent text-muted enabled:hover:bg-raised enabled:hover:text-text enabled:active:bg-hover',
 }
-// Full-size buttons wear the website's button face: mono capitals, and a key-like press (the press utility).
-const BUTTON_FACE = 'press font-mono text-[11.5px] font-semibold tracking-[0.05em] uppercase'
+// Full-size buttons keep a key-like press (the press utility), in the same sentence-case text as every other button, so
+// a core button and an extension's read the same side by side.
+const BUTTON_FACE = 'press font-medium'
 const BUTTON_SIZES = {
   normal: 'h-control px-12',
   small: 'h-24 px-8 text-sm',
@@ -530,6 +670,8 @@ export function Select(props: SelectProps) {
           )}
           {/* scroll-pt: a row brought into view with the arrow keys lands below the sticky group heading, not under it. */}
           <SelectPrimitive.Viewport className={`isolate ${searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}`}>
+            {/* The highlighted row's wash, gliding as arrows or the pointer move it. */}
+            <HoverGlide follow="[data-highlighted]" className="rounded-sm bg-raised" />
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
@@ -567,7 +709,8 @@ const selectItem = (o: SelectOption, text: string) => (
     key={o.value}
     value={o.value}
     disabled={o.disabled}
-    className="flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised"
+    {...GLIDE_ROW}
+    className={`flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${o.style ? '[contain-intrinsic-size:auto_26px] [content-visibility:auto]' : ''}`}
   >
     <span className="w-12 shrink-0 text-accent">
       <SelectPrimitive.ItemIndicator>✓</SelectPrimitive.ItemIndicator>
@@ -623,7 +766,7 @@ export function Chevron() {
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
-      <span className="min-w-0 wrap-anywhere">{children}</span>
+      <span className="min-w-0 wrap-break-word">{children}</span>
     </div>
   )
 }

@@ -67,7 +67,7 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
     label: 'Allow all',
     about:
       'On: no sandbox, and every request is approved without asking, logins and keys included, and so are merging or ' +
-      'discarding a worker’s changes and an agent’s forget. Only folders set to Read only stay read only. The other ' +
+      'discarding a subagent’s changes and an agent’s forget. Only folders set to Read only stay read only. The other ' +
       'switches are kept for when you turn it off. From the chat’s next message.',
     amberWhileOn: true,
   },
@@ -125,7 +125,7 @@ export const ALLOW_ALL_ON = 'No sandbox, and every request is approved without a
 export async function setAllowAll(enabled: boolean, scope: string, apply: (enabled: boolean) => void) {
   const body =
     'Agents run without the sandbox, and every request is approved without asking: logins and keys, merging or ' +
-    'discarding a worker’s changes, and forget. Only folders set to Read only stay read only.'
+    'discarding a subagent’s changes, and forget. Only folders set to Read only stay read only.'
   if (enabled && !(await confirm({ text: `Allow everything ${scope}?`, body, ok: 'Allow all', danger: true }))) return
   apply(enabled)
 }
@@ -188,6 +188,8 @@ type ItemProps = {
   item: ContextItem
   chatId: string
   source: string
+  /** What the chat's own items are labelled: This space, or This subagent. */
+  ownLabel: string
   readOnly: boolean
   send: (m: ClientMessage) => void
 }
@@ -490,6 +492,7 @@ function PathCard({
   item,
   chatId,
   source,
+  ownLabel,
   readOnly,
   send,
   worktree,
@@ -1127,7 +1130,7 @@ function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   )
 }
 
-export const SETUP_SCRIPT_ABOUT = 'Runs in each new worker worktree before its first message, such as npm ci.'
+export const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's copy of a git folder before its first message, such as npm ci."
 
 // A space's setup script for its workers' own worktrees, saved when the field loses focus.
 function SetupScriptRow({ chatId, script, disabled, send }: {

@@ -398,8 +398,8 @@ describe('reading git', () => {
   })
 })
 
-describe("workers' own checkouts", () => {
-  it('lists them after the space’s, labelled, and shows a worker only its own', () => {
+describe("subagents' own checkouts", () => {
+  it('lists them after the space’s, labelled, and shows a subagent only its own', () => {
     const [mine, theirs, space] = [repo(), repo(), repo()]
     const detail: SpaceDetail = {
       id: 's1',
@@ -418,6 +418,8 @@ describe("workers' own checkouts", () => {
       [mine, 'repo · worker A'],
       [theirs, 'repo · worker B (to review)'],
     ])
+    // A title that is the whole name needs no hint.
+    expect(targetsOf(host, 's1')[2]!.about).toBeUndefined()
     expect(targetsOf(host, 'w1')).toEqual([
       { folder: '/repo', path: mine, checkout: { folder: '/repo', path: mine, branch: 'kothar-worker/app/w1-a', from: 'kothar/app' }, label: 'repo · worker A' },
     ])

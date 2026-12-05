@@ -2,8 +2,8 @@
 
 An extension can work with another one: turn a feature on while the other extension is there, grey out a setting while
 it isn't, or refuse to run without it. Extensions are named by `id`, such as `browser` for the built-in Browser.
-Workers aren't an extension: they're part of Kothar, so any extension can start one with
-[`host.createChat`](host.md#start-a-worker) and needs no dependency for it.
+Subagents aren't an extension: they're part of Kothar, so any extension can start one with
+[`host.createChat`](host.md#start-a-subagent) and needs no dependency for it.
 
 | You want | Use |
 |---|---|

@@ -39,7 +39,7 @@ const LABELS: Record<string, Labeler> = {
   stop_chat: (a, name) => labeled(`Stopped ${name(String(a.chatId ?? ''))}`),
   review_worker: (a, name) => {
     const verb = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept' }[String(a.action)]
-    return labeled(`${verb ?? 'Reviewed'} worker ${name(String(a.workerId ?? ''))}`)
+    return labeled(`${verb ?? 'Reviewed'} subagent ${name(String(a.workerId ?? ''))}`)
   },
   create_chat: (a) => labeled('Created space', text(a.name)),
   // Memory

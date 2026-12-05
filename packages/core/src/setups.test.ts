@@ -297,7 +297,7 @@ describe('setups', () => {
     expect(await t.toolsOf(worker)).toContain('test_tool')
     expect(await t.toolsOf(worker)).not.toContain('spawn_worker')
     expect(worker.instructions).toContain('- Test extension (test_tool)')
-    expect(worker.instructions).not.toContain('- Workers (')
+    expect(worker.instructions).not.toContain('- Subagents (')
     await until(() => !t.core.chats().some((c) => c.id === chatId))
     await until(() => t.chat(space).status === 'idle')
 
@@ -305,7 +305,7 @@ describe('setups', () => {
     t.handle({ type: 'corePrompt.set', id: 'combine', text: 'Mix and match these.' })
     expect(t.core.corePrompts()).toMatchObject([{ id: 'combine', text: 'Mix and match these.', edited: true }])
     t.handle({ type: 'chat.send', chatId: space, text: 'Again' })
-    await until(() => t.sessions.at(-1)!.instructions.includes('Mix and match these.\n\n- Workers'))
+    await until(() => t.sessions.at(-1)!.instructions.includes('Mix and match these.\n\n- Subagents'))
     await until(() => t.chat(space).status === 'idle')
   })
 

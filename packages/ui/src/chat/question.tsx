@@ -154,7 +154,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
         <div id={questionId} className="text-body leading-[1.5]">
           {fromWorker && (
             <>
-              Worker <strong>{chat.name}</strong>:{' '}
+              Subagent <strong>{chat.name}</strong>:{' '}
             </>
           )}
           {question.question}
