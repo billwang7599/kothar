@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { until } from '@kothar/core/test-wait'
 import { parseNote } from './index.ts'
-import { startNotes } from './test-popup.ts'
+import { buttonsIn, editorIn, rowsOf, startNotes } from './test-popup.ts'
 
 // One folder holds every note; a note's spaces line says where it shows.
 
@@ -74,4 +74,52 @@ it('leaves a deleted space’s notes unshared, and takes it out of the notes it 
   handle({ type: 'chat.delete', chatId })
   await until(() => readFileSync(join(notesDir, 'mine.md'), 'utf8').includes('spaces: []'))
   expect(readFileSync(both, 'utf8')).toContain(`spaces: [${other}]`)
+})
+
+it('shares a note from its Shared with list, in place of its text, and keeps an unshared one in Not shared', async () => {
+  const { chatId, create, act, panel, notesDir } = await startNotes()
+  const other = create('Other')
+  await panel({ opened: true })
+  let view = await act('create', { name: 'Plan', scope: 'space' })
+  // A new note in a space is that space's alone; the button beside its name says so.
+  expect(buttonsIn(view).map((b) => b.label)).toContain('This space')
+  view = await act('sharing', 'global:plan.md')
+  expect(editorIn(view)).toBeUndefined()
+  const switches = () => rowsOf(view, 'Shared with').map((r) => `${r.label}: ${r.button?.pressed ? 'on' : 'off'}`)
+  expect(switches()).toEqual(['All spaces: off', 'Shop: on', 'Other: off'])
+  // Home isn't in the list: it sees every note.
+  expect(switches().join()).not.toContain('Home')
+  view = await act('share', other)
+  expect(switches()).toEqual(['All spaces: off', 'Shop: on', 'Other: on'])
+  expect(readFileSync(join(notesDir, 'plan.md'), 'utf8')).toContain(`spaces: [${chatId}, ${other}]`)
+  // All spaces on: every switch is on; one off then leaves every other space.
+  view = await act('share', 'all')
+  expect(switches()).toEqual(['All spaces: on', 'Shop: on', 'Other: on'])
+  view = await act('share', other)
+  expect(switches()).toEqual(['All spaces: off', 'Shop: on', 'Other: off'])
+  // Off with the last space: shared with none, and the list stays open.
+  view = await act('share', chatId)
+  expect(switches()).toEqual(['All spaces: off', 'Shop: off', 'Other: off'])
+  expect(readFileSync(join(notesDir, 'plan.md'), 'utf8')).toContain('spaces: []')
+  // Done: the note goes where it is now, Not shared, which shows at All as a folder of its own.
+  view = await act('shared')
+  expect(editorIn(view)).toMatchObject({ label: 'Plan' })
+  expect(buttonsIn(view).map((b) => b.label)).toContain('Not shared')
+  view = await act('place', 'all')
+  expect(rowsOf(view, 'Folders').map((f) => f.label)).toEqual(['All spaces', 'Shop', 'Other', 'Not shared'])
+  view = await act('place', 'unshared')
+  expect(rowsOf(view, 'Not shared').map((r) => r.label)).toEqual(['Plan'])
+  // A new note made there is shared with no space.
+  await act('create', { name: 'Loose', scope: 'global' })
+  expect(readFileSync(join(notesDir, 'loose.md'), 'utf8')).toContain('spaces: []')
+})
+
+it('says on each row where a note is shared beyond its folder', async () => {
+  const { chatId, create, global, panel } = await startNotes()
+  const other = create('Other')
+  global('both.md', `---\nname: Both\nspaces: [${chatId}, ${other}]\n---\n\nx\n`)
+  global('mine.md', `---\nname: Mine\nspaces: [${chatId}]\n---\n\nx\n`)
+  const view = await panel({ opened: true })
+  const details = rowsOf(view, 'This space').map((r) => `${r.label}: ${r.detail?.split(' · ')[0]}`)
+  expect(details.sort()).toEqual(['Both: Shared with 2 spaces', expect.stringMatching(/^Mine: (just now|\d+m)$/)])
 })

@@ -287,7 +287,8 @@ it('makes, writes, renames and deletes notes from the popup', async () => {
   // Home has no space: it sees every note, and says where each one shows.
   const home = JSON.stringify(await panel('main'))
   expect(home).not.toContain('This space')
-  expect(home).toContain('"text":"Releases","hint":"Shipping\\nApp')
+  expect(home).toContain('"text":"Releases","hint":"Shipping')
+  expect(home).toContain('"label":"App","variant":"ghost","action":{"name":"sharing"')
 })
 
 it('lists notes by search, and opens one in the editor', async () => {
@@ -696,11 +697,12 @@ it('pins notes on top, sorts by edited, made or title, and moves a note between 
   expect(readFileSync(join(garage, 'extensions', 'notes', 'note-10.md'), 'utf8')).toContain('pinned: true')
 
   await panel(app, { name: 'open', value: `global:alpha.md` })
-  const moved = JSON.stringify(await panel(app, { name: 'move', value: `global:alpha.md` }))
-  // The same file; only the spaces it shows in changed.
+  await panel(app, { name: 'sharing', value: `global:alpha.md` })
+  await panel(app, { name: 'share', value: 'all' })
+  const moved = JSON.stringify(await panel(app, { name: 'shared' }))
+  // The same file; only the spaces it shows in changed, and the list follows it to All spaces.
   expect(readFileSync(join(garage, 'extensions', 'notes', 'alpha.md'), 'utf8')).not.toContain('spaces:')
-  expect(moved).toContain('Moved to global notes')
-  expect(moved).toContain('"label":"Move to this space"')
+  expect(moved).toContain('"label":"All spaces","variant":"ghost","action":{"name":"sharing"')
 })
 
 it('keeps a version changed outside Kothar while the user typed as a note of its own', async () => {
@@ -910,7 +912,8 @@ it('saves a pasted picture beside the note, never over another or outside attach
   expect(existsSync(join(dir, 'x.png'))).toBe(false)
   // Shared with every space, the note keeps its pictures: they're in the same folder.
   await panel(app, { name: 'write', value: 'one\n\n![](attachments/pasted-1.png)\n' })
-  await panel(app, { name: 'move', value: `global:plan.md` })
+  await panel(app, { name: 'sharing', value: `global:plan.md` })
+  await panel(app, { name: 'share', value: 'all' })
   expect(existsSync(join(garage, 'extensions', 'notes', 'attachments', 'pasted-1.png'))).toBe(true)
   expect(readFileSync(join(dir, 'plan.md'), 'utf8')).not.toContain('spaces:')
 })
@@ -963,7 +966,7 @@ it('keeps the popup quiet: New note and Today and Actions for the rest, a note h
   const menus = sideViews.filter((v) => v.type === 'actions')
   expect(menus).toHaveLength(1)
   const labels = menus[0]!.type === 'actions' ? menus[0]!.items.map((i) => ('label' in i ? i.label : '—')) : []
-  expect(labels).toEqual(['New global note', '—', 'Import folder…', 'Import from path…', 'Show folder'])
+  expect(labels).toEqual(['New note for all spaces', '—', 'Import folder…', 'Import from path…', 'Show folder'])
   // The order is the sort control's, beside the search box, as in every library popup.
   const sort = sideViews.find((v) => v.type === 'sort')
   expect(sort?.type === 'sort' && [sort.value, sort.direction, sort.options.map((o) => o.label)]).toEqual(['edited', 'desc', ['Last edited', 'Created', 'Title']])
@@ -972,13 +975,14 @@ it('keeps the popup quiet: New note and Today and Actions for the rest, a note h
   // No badges or always-on metadata: where it's kept, when edited and how long show on hovering the name.
   expect(open.some((v) => v.type === 'badge')).toBe(false)
   const name = open.find((v) => v.type === 'heading' && v.text === 'Deploys')
-  expect(name?.type === 'heading' && name.hint).toMatch(/^How we ship\nThis space\nEdited .* · 4 words$/)
+  expect(name?.type === 'heading' && name.hint).toMatch(/^How we ship\nEdited .* · 4 words$/)
+  // Where it shows is a button beside the name, which opens the list of spaces to share it with.
+  expect(open.find((v) => v.type === 'button' && v.label === 'This space')).toMatchObject({ action: { name: 'sharing', value: 'global:deploys.md' } })
   const noteMenu = open.find((v) => v.type === 'menu' && v.label === 'More for Deploys')
   expect(noteMenu?.type === 'menu' && noteMenu.items.map((i) => ('label' in i ? i.label : '—'))).toEqual([
     'Add to context',
     'Pin',
     'Rename…',
-    'Move to global',
     'Show in Finder',
     '—',
     'Delete',
@@ -1035,7 +1039,7 @@ describe('note folders', () => {
     const view = await panel(app, { name: 'place', value: 'all' })
     expect(crumbs(view)).toEqual(['All'])
     const folders = list(view, 'Folders')
-    expect(folders.map((f) => `${f.label}: ${f.detail?.split(' · ')[0]}`)).toEqual(['Global: 1 note', 'App: 1 note', 'Docs: 2 notes'])
+    expect(folders.map((f) => `${f.label}: ${f.detail?.split(' · ')[0]}`)).toEqual(['All spaces: 1 note', 'App: 1 note', 'Docs: 2 notes'])
     expect(folders[1]).toMatchObject({ badges: [{ text: 'This space' }] })
     expect(folders[2]).toMatchObject({ key: expect.any(String) })
   })
@@ -1047,9 +1051,9 @@ describe('note folders', () => {
     expect(sort()).toEqual(['activity', 'desc'])
     view = await panel(app, { name: 'sort-folders', value: { by: 'count', direction: 'asc' } })
     expect(sort()).toEqual(['count', 'asc'])
-    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['Global', 'App', 'Docs'])
+    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['All spaces', 'App', 'Docs'])
     view = await panel(app, { name: 'sort-folders', value: { by: 'name', direction: 'desc' } })
-    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['Global', 'App', 'Docs'])
+    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['All spaces', 'App', 'Docs'])
     view = await panel(app, { name: 'search', value: 'words' })
     expect(sort()).toBeUndefined()
   })
@@ -1077,7 +1081,7 @@ describe('note folders', () => {
     expect(list(view, 'This space')).toEqual([])
     await panel(app, { name: 'place', value: 'all' })
     view = await panel(app, { name: 'search', value: 'words' })
-    expect(list(view, 'Every folder').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`).sort()).toEqual(['Style: Global', 'Tone: Docs'])
+    expect(list(view, 'Every folder').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`).sort()).toEqual(['Style: All spaces', 'Tone: Docs'])
     // Opening one goes to its folder.
     const tone = list(view, 'Every folder').find((i) => i.label === 'Tone')!
     view = await panel(app, { name: 'open', value: tone.key })
@@ -1152,7 +1156,7 @@ describe('note folders', () => {
     const last = views(app).at(-1)
     const view = last?.type === 'extension.panel' ? last.view! : (undefined as never)
     expect(crumbs(view)).toEqual(['All', 'App'])
-    expect(list(view, 'Pinned').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`)).toEqual(['Style: Global'])
+    expect(list(view, 'Pinned').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`)).toEqual(['Style: All spaces'])
     expect(list(view, 'This space').map((i) => i.label)).toEqual(['Deploys'])
   })
 })
