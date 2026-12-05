@@ -31,6 +31,7 @@ import {
   type Note,
   type NoteScope,
   type NoteSort,
+  type NoteSpaces,
   migrateSpaceNotes,
   notesFor,
   noteToDelete,
@@ -85,7 +86,7 @@ const MAX_TITLE = 60
 // How many tags show above the list before the rest fold behind "+N more".
 const MAX_TAGS = 6
 // Actions that work on the open note: once the user takes one, the note is no longer one the popup opened by itself.
-const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', 'link-mention', 'rename', 'cancel', 'renamed', 'pin', 'move', 'context', 'reveal']
+const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', 'link-mention', 'rename', 'cancel', 'renamed', 'pin', 'sharing', 'share', 'shared', 'context', 'reveal']
 // Actions the editor sends by itself, such as a save as it closes, which aren't the user moving on.
 const EDITOR_SENT = ['write', 'keep', 'picture']
 // Actions that only change what the list shows, which leave the Undo line and the notice in place.
@@ -188,9 +189,12 @@ type PopupState = {
   allRows?: boolean
   // How many times the popup was opened from its launcher or keys, so each opening's search box starts empty.
   opens?: number
-  // Which folder the list shows: 'all' (Global and every space, as folders), 'global', or a space's id. Unset: the
+  // Which folder the list shows: 'all' (every folder), 'global' (notes for all spaces), 'unshared' (notes shared with
+  // no space), or a space's id. Unset: the
   // chat's own space (All in Home). Each opening from the launcher or keys starts there again.
   place?: string
+  // The open note's "Shared with" list shows in place of its text, by the note's key.
+  sharing?: string
   // Opened again from the launcher or keys, back on the chat's own folder: the open note is checked against it on the
   // next look (followPlace).
   moved?: boolean
@@ -205,8 +209,16 @@ type Work = { place: string; as: string; spaceNotes: boolean; name: string; show
 const lineWidthOf = (values: ExtensionValues) => (values.lineWidth === 'narrow' || values.lineWidth === 'full' ? values.lineWidth : 'medium')
 const textSizeOf = (values: ExtensionValues) => (values.textSize === 'small' || values.textSize === 'large' ? values.textSize : 'normal')
 
-const placeOfNote = (note: Note, own: string | undefined) =>
-  note.spaces === 'all' ? 'global' : own && note.spaces.includes(own) ? own : (note.spaces[0] ?? 'global')
+// The folder a note opens in: All spaces, the chat's own space when it's shared there, else the first space it's shared
+// with, or Not shared.
+const placeOfNote = (host: ExtensionHost, note: Note, own: string | undefined) => {
+  if (note.spaces === 'all') return 'global'
+  if (own && note.spaces.includes(own)) return own
+  return note.spaces.find((id) => hasSpaceNotes(host.chat(id)) && !host.chat(id)!.archived) ?? 'unshared'
+}
+
+// Shared with no space that's still there: in the Not shared folder.
+const unshared = (host: ExtensionHost, note: Note) => note.spaces !== 'all' && !note.spaces.some((id) => hasSpaceNotes(host.chat(id)))
 
 // Where a note shows, as the popup says it: All spaces, This space (the chat's own), the one space's name, Shared with
 // N spaces, or Not shared (no space it's shared with is still there).
@@ -328,19 +340,22 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const own = chainOf(host, chat.id)[0]
     const ownNotes = hasSpaceNotes(own)
     // A space that went, or never kept notes, is left for the default.
-    if (state.place && !['all', 'global'].includes(state.place) && !hasSpaceNotes(host.chat(state.place))) delete state.place
+    if (state.place && !['all', 'global', 'unshared'].includes(state.place) && !hasSpaceNotes(host.chat(state.place))) delete state.place
     const place = state.place ?? (ownNotes ? own!.id : 'all')
     if (place === 'all') return { place, as: chat.id, spaceNotes: ownNotes, name: 'All', shows: () => true }
-    if (place === 'global') return { place, as: chat.id, spaceNotes: false, name: 'Global', shows: (note) => note.scope === 'global' }
+    if (place === 'global') return { place, as: chat.id, spaceNotes: false, name: 'All spaces', shows: (note) => note.scope === 'global' }
+    if (place === 'unshared') return { place, as: chat.id, spaceNotes: false, name: 'Not shared', shows: (note) => unshared(host, note) }
     const name = place === own?.id ? own.name : (host.chat(place)?.name ?? 'Space')
     return { place, as: place === own?.id ? chat.id : place, spaceNotes: true, name, shows: (note) => note.scope === 'space' && showsIn(note, place) }
   }
 
   // Every note, for a search at All and to open any of them.
   const everyNote = (host: ExtensionHost): Note[] => allNotes(host)
+  // The notes the popup works with where it is: the ones the chat there reaches, or every note in Not shared.
+  const notesOf = (host: ExtensionHost, work: Work): Note[] => (work.place === 'unshared' ? allNotes(host) : notesFor(host, work.as))
 
-  // All, with nothing searched: Global, then each space as a folder (this one first, then the one edited last), with
-  // how many notes it holds and when one last changed.
+  // All, with nothing searched: All spaces, then each space as a folder (this one first, then the one edited last), with
+  // how many notes it holds and when one last changed, then Not shared when any note is.
   const foldersOf = (host: ExtensionHost, chat: ChatDetail): ExtensionListItem[] => {
     const own = chainOf(host, chat.id)[0]
     const every = allNotes(host)
@@ -348,20 +363,21 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       const at = notes.reduce((last, note) => Math.max(last, note.edited ?? 0), 0)
       return { id, name, count: notes.length, at }
     }
-    // Global leads, then this space, whatever the order.
+    // All spaces leads, then this space, whatever the order.
     const spaces = sortRows(
       spacesOf(host).map((space) => folder(space.id, space.name, every.filter((note) => note.scope === 'space' && showsIn(note, space.id)))),
       folderOrder(host),
       { activity: (f) => f.at || undefined, name: (f) => f.name, count: (f) => f.count, created: (f) => host.chat(f.id)?.createdAt },
       (f) => f.id === own?.id,
     )
-    return [folder('global', 'Global', every.filter((note) => note.scope === 'global')), ...spaces].map(({ id, name, count, at }) => ({
+    const none = every.filter((note) => unshared(host, note))
+    return [folder('global', 'All spaces', every.filter((note) => note.scope === 'global')), ...spaces, ...(none.length ? [folder('unshared', 'Not shared', none)] : [])].map(({ id, name, count, at }) => ({
       key: id,
       label: name,
       detail: [`${count.toLocaleString('en-US')} ${count === 1 ? 'note' : 'notes'}`, at && shortTime(at, now())].filter(Boolean).join(' · '),
       ...(id === own?.id && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
       action: { name: 'place', value: id },
-      hint: id === 'global' ? 'Kept in Kothar’s own folder, for every space' : `Open ${name}’s notes`,
+      hint: id === 'global' ? 'Notes every space sees' : id === 'unshared' ? 'Notes no space sees; Home sees every note' : `Open ${name}’s notes`,
     }))
   }
 
@@ -429,18 +445,25 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     }
     const filtered = searching || !!state.tag || !!parsed.tags.length || !!parsed.paths.length
     // Pinned global notes stay on top in a space's folder too, as a shortcut; Global is a folder of its own otherwise.
-    const inSpace = !atAll && work.place !== 'global'
+    const inSpace = !atAll && work.place !== 'global' && work.place !== 'unshared'
+    const own = chainOf(host, chat.id)[0]
+    const ownId = hasSpaceNotes(own) ? own!.id : undefined
     const pinnedGlobal = filtered || !inSpace ? [] : ordered(reach.filter((note) => note.pinned && note.scope === 'global'), order)
     const pinned = filtered ? [] : [...pinnedGlobal, ...shown.filter((note) => note.pinned)]
-    // Where a note found at All is, before its time.
-    const whereOf = (note: Note) => (note.spaces === 'all' ? 'Global' : (host.chat(note.spaces[0] ?? '')?.name ?? 'Space'))
+    // Where a note shows, before its time: on every row at All; in a space's folder only for one shared beyond it.
+    const whereOf = (note: Note) => {
+      if (atAll) return sharedLabel(host, note, ownId)
+      if (!inSpace || note.spaces === 'all' || (note.spaces.length === 1 && note.spaces[0] === work.place)) return undefined
+      return sharedLabel(host, note, ownId)
+    }
     // An empty folder draws an empty list: the one empty state, with New note, is in the main pane.
     const section = (title: string, hint: string | undefined): ExtensionView[] => {
       const listed = shown.filter((note) => !pinned.includes(note))
       const drawn = state.allRows ? listed : listed.slice(0, MAX_LISTED)
       const rowOf = (note: Note) => {
         const item = row(note, state.open, sort, snippet(note), parsed.text)
-        return atAll ? { ...item, detail: [whereOf(note), item.detail].filter(Boolean).join(' · ') } : item
+        const where = whereOf(note)
+        return where ? { ...item, detail: [where, item.detail].filter(Boolean).join(' · ') } : item
       }
       return [
         ...(hint ? [{ type: 'heading' as const, text: title, hint }] : []),
@@ -462,7 +485,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       items: atAll
         ? [{ label: 'All' }]
         : [
-            { label: 'All', action: up, hint: 'Global notes and every space’s' },
+            { label: 'All', action: up, hint: 'Every folder' },
             { label: work.name },
           ],
       ...(!atAll && { up }),
@@ -472,7 +495,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         ? [{ type: 'list', label: 'Folders', items: foldersOf(host, chat) }]
         : atAll
           ? section('Every folder', undefined)
-          : section(work.place === 'global' ? 'Global' : work.as === chat.id ? 'This space' : work.name, undefined)
+          : section(inSpace && work.as === chat.id ? 'This space' : work.name, undefined)
     const query = oneLine(state.query)
     // Typing a name no note has offers to make it, as a quick switcher does; a search with filters only finds.
     const offerNew =
@@ -480,13 +503,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     // Templates from global notes too, wherever the popup is.
     const templates = templatesIn(atAll ? notesFor(host, work.as) : reach)
     const scopeFor: NoteScope = spaceNotes ? 'space' : 'global'
-    const into = spaceNotes ? (work.as === chat.id ? 'this space' : work.name) : 'global notes'
+    const into = spaceNotes ? (work.as === chat.id ? 'this space' : work.name) : work.place === 'unshared' ? 'Not shared' : 'all spaces'
     // The list's rarer actions, in its Actions list (⌘K) until asked for.
     const more: ExtensionView = {
       type: 'actions',
       label: 'Note actions',
       items: [
-        ...(spaceNotes ? [{ label: 'New global note', action: { name: 'new', value: 'global' }, hint: 'A note for every space' }, { type: 'divider' as const }] : []),
+        ...(spaceNotes ? [{ label: 'New note for all spaces', action: { name: 'new', value: 'global' } }, { type: 'divider' as const }] : []),
         ...templates.slice(0, MAX_TEMPLATES).map((t) => ({
           label: `New from “${t.name}”`,
           action: { name: 'template', value: t.key },
@@ -500,7 +523,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           hint: 'An Obsidian vault or a Bear export',
         },
         { label: 'Import from path…', action: { name: 'importing' } },
-        { label: 'Show folder', action: { name: 'folder', value: spaceNotes ? 'space' : 'global' } },
+        { label: 'Show folder', action: { name: 'folder' } },
       ],
     }
     return {
@@ -520,7 +543,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                   label: 'New note',
                   variant: offerNew ? 'normal' : 'primary',
                   action: { name: 'new', value: scopeFor },
-                  hint: spaceNotes ? `In ${into}` : 'In global notes, for every space',
+                  hint: spaceNotes ? `In ${into}` : work.place === 'unshared' ? 'Shared with no space' : 'For every space',
                 },
                 { type: 'button', label: 'Today', variant: 'ghost', action: { name: 'today' }, hint: `Today’s note, in ${DAILY_DIR}/ in ${into}` },
               ],
@@ -597,13 +620,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           : []),
         ...(pinned.length
           ? [
-              { type: 'heading' as const, text: 'Pinned', hint: inSpace ? 'Pinned notes stay on top, global ones too' : 'Pinned notes stay on top' },
+              { type: 'heading' as const, text: 'Pinned', hint: inSpace ? 'Pinned notes stay on top, ones for all spaces too' : 'Pinned notes stay on top' },
               {
                 type: 'list' as const,
                 label: 'Pinned',
                 items: pinned.map((note) => {
                   const item = row(note, state.open, sort)
-                  return pinnedGlobal.includes(note) ? { ...item, detail: ['Global', item.detail].filter(Boolean).join(' · ') } : item
+                  return pinnedGlobal.includes(note) ? { ...item, detail: ['All spaces', item.detail].filter(Boolean).join(' · ') } : item
                 }),
               },
             ]
@@ -643,6 +666,45 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     return space!.files.map(real).includes(real(note.path))
   }
 
+  // The open note's spaces, each with a switch, in place of its text: All spaces (new ones too), then every space, this
+  // one marked. Home isn't one: it sees every note. It stays open across switches until Done.
+  const sharingList = (host: ExtensionHost, note: Note, ownId: string | undefined): ExtensionView => {
+    const all = note.spaces === 'all'
+    return {
+      type: 'stack',
+      gap: 'normal',
+      children: [
+        {
+          type: 'row',
+          justify: 'between',
+          children: [
+            { type: 'heading', text: 'Shared with' },
+            { type: 'button', label: 'Done', variant: 'primary', action: { name: 'shared' } },
+          ],
+        },
+        { type: 'text', text: 'Agents in these spaces can read it. Home sees every note.', tone: 'muted', small: true },
+        {
+          type: 'list',
+          label: 'Shared with',
+          items: [
+            {
+              key: 'all',
+              label: 'All spaces',
+              description: 'New spaces too',
+              button: { label: 'All spaces', switch: true, pressed: all, action: { name: 'share', value: 'all' } },
+            },
+            ...spacesOf(host).map((space) => ({
+              key: space.id,
+              label: space.name,
+              ...(space.id === ownId && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
+              button: { label: space.name, switch: true, pressed: all || (note.spaces as string[]).includes(space.id), action: { name: 'share', value: space.id } },
+            })),
+          ],
+        },
+      ],
+    }
+  }
+
   const main = (host: ExtensionHost, chat: ChatDetail, note: Note | undefined, state: PopupState, notes: Note[], work: Work, values: ExtensionValues): ExtensionView => {
     if (!note) {
       // The popup's one empty state: what's here, and New note for a folder with none.
@@ -650,16 +712,15 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       if (here.length) return { type: 'empty', title: 'Pick a note', text: 'Or make a new one with New note.' }
       return {
         type: 'empty',
-        title: work.place === 'global' ? 'No global notes yet' : 'No notes here yet',
+        title: work.place === 'global' ? 'No notes for all spaces yet' : 'No notes here yet',
         text: 'Write one, or import a folder of Markdown notes from Actions.',
         action: { type: 'button', label: 'New note', action: { name: 'new', value: work.spaceNotes ? 'space' : 'global' } },
       }
     }
     const context = inContext(host, chat, note)
-    // Whether there's a space here to move a global note into, and what to call it.
-    const space = chainOf(host, work.as)[0]
-    const spaceNotes = hasSpaceNotes(space)
-    const spaceName = work.as === chat.id ? 'this space' : space!.name
+    const own = chainOf(host, chat.id)[0]
+    const ownId = hasSpaceNotes(own) ? own!.id : undefined
+    const shared = sharedLabel(host, note, ownId)
     const body = bodyOf(note)
     know(note.path, body)
     const words = wordCount(body)
@@ -669,7 +730,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     // hovering the name.
     const about = [
       note.description,
-      [sharedLabel(host, note, chainOf(host, chat.id)[0]?.id), note.folder, note.pinned && 'Pinned'].filter(Boolean).join(' · '),
+      [note.folder, note.pinned && 'Pinned'].filter(Boolean).join(' · '),
       meta,
     ]
       .filter(Boolean)
@@ -678,39 +739,38 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       type: 'row',
       justify: 'between',
       children: [
-        { type: 'heading', text: note.name, hint: about },
+        { type: 'heading', text: note.name, ...(about && { hint: about }) },
         {
-          type: 'menu',
-          label: `More for ${note.name}`,
-          items: [
-            ...(context === undefined
-              ? []
-              : [
-                  {
-                    label: context ? 'In context' : 'Add to context',
-                    disabled: context,
-                    action: { name: 'context', value: note.key },
-                    hint: 'Its agents get it in full',
-                  },
-                ]),
-            { label: note.pinned ? 'Unpin' : 'Pin', action: { name: 'pin', value: note.key } },
-            { label: 'Rename…', action: { name: 'rename' } },
-            ...(spaceNotes
-              ? [
-                  {
-                    label: note.scope === 'global' ? `Move to ${spaceName}` : 'Move to global',
-                    action: { name: 'move', value: note.key },
-                    hint: note.scope === 'global' ? `Only ${spaceName} sees it then` : 'Every space sees it then',
-                  },
-                ]
-              : []),
-            { label: 'Show in Finder', action: { name: 'reveal', value: note.key }, hint: note.path },
-            { type: 'divider' as const },
-            { label: 'Delete', action: { name: 'delete', value: note.key }, danger: true },
+          type: 'row',
+          children: [
+            // Where the note shows; it opens the list of spaces to share it with.
+            { type: 'button', label: shared, variant: 'ghost', action: { name: 'sharing', value: note.key } },
+            {
+              type: 'menu',
+              label: `More for ${note.name}`,
+              items: [
+                ...(context === undefined
+                  ? []
+                  : [
+                      {
+                        label: context ? 'In context' : 'Add to context',
+                        disabled: context,
+                        action: { name: 'context', value: note.key },
+                        hint: 'Its agents get it in full',
+                      },
+                    ]),
+                { label: note.pinned ? 'Unpin' : 'Pin', action: { name: 'pin', value: note.key } },
+                { label: 'Rename…', action: { name: 'rename' } },
+                { label: 'Show in Finder', action: { name: 'reveal', value: note.key }, hint: note.path },
+                { type: 'divider' as const },
+                { label: 'Delete', action: { name: 'delete', value: note.key }, danger: true },
+              ],
+            },
           ],
         },
       ],
     }
+    if (state.sharing === note.key) return { type: 'stack', gap: 'normal', children: [header, sharingList(host, note, ownId)] }
     const rename: ExtensionView[] = state.renaming
       ? [
           ...(state.renaming.error ? [{ type: 'text' as const, text: state.renaming.error, tone: 'error' as const }] : []),
@@ -836,6 +896,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     delete state.renaming
     delete state.auto
     delete state.quiet
+    delete state.sharing
   }
 
   // After the list moves to another folder: a note open from the folder before, which isn't in this one's list (or no
@@ -844,9 +905,9 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
   const followPlace = (host: ExtensionHost, chat: ChatDetail, state: PopupState) => {
     const work = workOf(host, chat, state)
     if (work.place === 'all') return
-    const notes = notesFor(host, work.as)
-    // A folder's list: its own notes, plus pinned global ones on top in a space's folder.
-    const listed = (note: Note) => work.shows(note) || (work.place !== 'global' && note.scope === 'global' && !!note.pinned)
+    const notes = notesOf(host, work)
+    // A folder's list: its own notes, plus pinned ones for all spaces on top in a space's folder.
+    const listed = (note: Note) => work.shows(note) || (!['global', 'unshared'].includes(work.place) && note.scope === 'global' && !!note.pinned)
     const open = notes.find((note) => note.key === state.open)
     if (open && listed(open)) return
     const recent = sortNotes(notes.filter(work.shows), 'edited')[0]
@@ -1031,7 +1092,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           watchFor(host)
           const state = stateOf(chat.id)
           const work = workOf(host, chat, state)
-          const notes = notesFor(host, work.as)
+          const notes = notesOf(host, work)
           if (state.moved) {
             delete state.moved
             if (!state.fresh) followPlace(host, chat, state)
@@ -1045,7 +1106,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               state.quiet = true
             }
           }
-          const open = notes.find((note) => note.key === state.open)
+          // A note being shared stays open while its switches take it out of this folder's reach.
+          const open = notes.find((note) => note.key === state.open) ?? (state.sharing === state.open ? everyNote(host).find((note) => note.key === state.open) : undefined)
           // A note deleted elsewhere closes.
           if (state.open && !open) {
             delete state.open
@@ -1072,6 +1134,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           delete state.importing
           delete state.allTags
           delete state.allRows
+          delete state.sharing
           if (state.place) state.moved = true
           delete state.place
           if (state.open) state.quiet = true
@@ -1082,7 +1145,9 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           // as: the chat whose notes the popup works with where it is, so a note made, saved or moved in another space's
           // folder goes to that space.
           const { as, spaceNotes } = work
-          const notes = notesFor(host, as)
+          const notes = notesOf(host, work)
+          // A note made in Not shared is shared with no space.
+          const fresh: { spaces?: NoteSpaces } = work.place === 'unshared' ? { spaces: [] } : {}
           const noteOf = (key: unknown) => {
             const note = notes.find((n) => n.key === key)
             if (!note) throw new Error('That note is gone')
@@ -1104,7 +1169,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               if (!note) throw new Error('That note is gone')
               if (work.place === 'all' || !notes.some((n) => n.key === note.key)) {
                 const own = chainOf(host, chat.id)[0]
-                const to = placeOfNote(note, hasSpaceNotes(own) ? own!.id : undefined)
+                const to = placeOfNote(host, note, hasSpaceNotes(own) ? own!.id : undefined)
                 // Global notes are in reach from the chat's own space too; the list follows to Global from All only.
                 state.place = to
                 if (to === own?.id) delete state.place
@@ -1118,7 +1183,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             // A folder picked at All, or All itself from the path.
             case 'place': {
               const to = String(action.value ?? 'all')
-              if (to !== 'all' && to !== 'global' && !hasSpaceNotes(host.chat(to))) throw new Error('That space is gone')
+              if (!['all', 'global', 'unshared'].includes(to) && !hasSpaceNotes(host.chat(to))) throw new Error('That space is gone')
               state.place = to
               state.query = ''
               delete state.tag
@@ -1140,7 +1205,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 return
               }
               if (query !== oneLine(parsed.text)) return
-              const made = saveNote(host, as, { name: query, body: '', scope: spaceNotes ? 'space' : 'global' }, undefined, 'refuse', true)
+              const made = saveNote(host, as, { name: query, body: '', scope: spaceNotes ? 'space' : 'global', ...fresh }, undefined, 'refuse', true)
               openNote(state, made.key)
               state.query = ''
               break
@@ -1149,14 +1214,14 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             case 'today': {
               const scope: NoteScope = spaceNotes ? 'space' : 'global'
               const day = dayName(now())
-              const found = notes.find((n) => n.scope === scope && n.folder === DAILY_DIR && n.name === day)
+              const found = notes.find((n) => (fresh.spaces ? work.shows(n) : n.scope === scope) && n.folder === DAILY_DIR && n.name === day)
               if (found) {
                 openNote(state, found.key)
                 return
               }
               const template = templatesIn(notes).find((t) => t.name.toLowerCase() === DAILY_TEMPLATE)
               const body = template ? fillTemplate(safeBody(template), day, now()) : `# ${day}\n\n`
-              const made = saveNote(host, as, { name: day, body, scope, folder: DAILY_DIR }, undefined, 'refuse', true)
+              const made = saveNote(host, as, { name: day, body, scope, folder: DAILY_DIR, ...fresh }, undefined, 'refuse', true)
               openNote(state, made.key)
               state.query = ''
               break
@@ -1166,7 +1231,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               const template = noteOf(action.value)
               const scope: NoteScope = spaceNotes ? 'space' : 'global'
               const name = freeName(notes, scope, `${template.name} ${dayName(now())}`.slice(0, MAX_NAME))
-              const made = saveNote(host, as, { name, body: fillTemplate(safeBody(template), name, now()), scope }, undefined, 'refuse', true)
+              const made = saveNote(host, as, { name, body: fillTemplate(safeBody(template), name, now()), scope, ...fresh }, undefined, 'refuse', true)
               openNote(state, made.key)
               state.query = ''
               delete state.tag
@@ -1177,7 +1242,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               const asked = (action.value ?? {}) as { name?: unknown; scope?: unknown }
               const scope: NoteScope = (action.name === 'new' ? action.value : asked.scope) === 'global' || !spaceNotes ? 'global' : 'space'
               const name = action.name === 'create' ? oneLine(asked.name) : freeName(notes, scope, UNTITLED)
-              const made = saveNote(host, as, { name, body: '', scope }, undefined, 'refuse', true)
+              const made = saveNote(host, as, { name, body: '', scope, ...fresh }, undefined, 'refuse', true)
               openNote(state, made.key)
               // An Untitled note takes its name from its first line.
               if (action.name === 'new') state.auto = made.key
@@ -1271,15 +1336,40 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               saveNote(host, as, { name: note.name, description: note.description, body: bodyOf(note), scope: note.scope, pinned: !note.pinned }, note, 'refuse', true)
               break
             }
-            case 'move': {
-              const note = noteOf(action.value)
-              const scope: NoteScope = note.scope === 'global' ? 'space' : 'global'
-              try {
-                // One folder holds every note: only the spaces it shows in change, file and pictures stay.
-                setSpaces(note, scope === 'global' ? 'all' : [chainOf(host, as)[0]!.id])
-                state.notice = { text: `Moved to ${scope === 'global' ? 'global notes' : as === chat.id ? 'this space' : work.name}`, tone: 'muted' }
-              } catch (error) {
-                state.notice = { text: errorText(error), tone: 'error' }
+            case 'sharing':
+              noteOf(action.value)
+              state.sharing = String(action.value)
+              return
+            // A switch in the open note's Shared with list. All spaces off leaves the space the popup is in (none in
+            // Home); a space switched off while All spaces is on leaves every other space.
+            case 'share': {
+              const note = everyNote(host).find((n) => n.key === state.sharing)
+              if (!note) throw new Error('That note is gone')
+              const own = chainOf(host, chat.id)[0]
+              const here = spaceNotes ? chainOf(host, as)[0]!.id : hasSpaceNotes(own) ? own!.id : undefined
+              const spaces = spacesOf(host).map((space) => space.id)
+              let next: NoteSpaces
+              if (action.value === 'all') next = note.spaces === 'all' ? (here ? [here] : []) : 'all'
+              else {
+                const id = String(action.value)
+                if (!spaces.includes(id)) throw new Error('That space is gone')
+                const now = note.spaces === 'all' ? spaces : note.spaces
+                next = now.includes(id) ? now.filter((x) => x !== id) : [...now, id]
+              }
+              setSpaces(note, next)
+              break
+            }
+            // Done: the list closes; a note no longer in this folder takes the list to where it is now.
+            case 'shared': {
+              delete state.sharing
+              const note = everyNote(host).find((n) => n.key === state.open)
+              if (note && work.place !== 'all' && !work.shows(note) && !notesOf(host, work).some((n) => n.key === note.key && n.pinned)) {
+                const own = chainOf(host, chat.id)[0]
+                const to = placeOfNote(host, note, hasSpaceNotes(own) ? own!.id : undefined)
+                state.place = to
+                if (to === own?.id) delete state.place
+                state.query = ''
+                delete state.tag
               }
               break
             }
@@ -1324,7 +1414,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 openNote(state, found.key)
                 return
               }
-              const made = saveNote(host, as, { name: target, body: '' }, undefined, 'refuse', true)
+              const made = saveNote(host, as, { name: target, body: '', ...fresh }, undefined, 'refuse', true)
               openNote(state, made.key)
               break
             }
@@ -1395,12 +1485,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               if (!path) return
               try {
                 const result = importFolder(path, globalDir(host))
-                // Imported into a space: the notes show there alone, as a new note made there would.
-                if (spaceNotes) {
-                  const spaceId = chainOf(host, as)[0]!.id
+                // Imported into a space: the notes show there alone, as a new note made there would; into Not shared,
+                // nowhere.
+                const stamp = spaceNotes ? [chainOf(host, as)[0]!.id] : fresh.spaces
+                if (stamp) {
                   for (const file of result.written) {
                     try {
-                      setSpaces({ path: file, file } as Note, [spaceId])
+                      setSpaces({ path: file, file } as Note, stamp)
                     } catch {
                       // Gone meanwhile.
                     }
