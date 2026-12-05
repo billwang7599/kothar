@@ -1,15 +1,18 @@
-// The message box: typing (with its draft kept), attachments, model and thinking pickers, Send, and Stop while a turn runs.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
-import { Button, Hint, Select } from '../controls.tsx'
+// The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { DropdownMenu } from 'radix-ui'
+import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
+import { Button, Hint } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
-import { MODEL_SEARCH, modelKey, type ChatView, type modelMenu } from '../state.ts'
+import { type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
+import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { withQuote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
@@ -17,15 +20,9 @@ import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } fr
 
 const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
-/**
- * Stop's hint while the turn runs: where interrupt-and-send went once the ⋯ beside Stop was dropped, and, with something
- * queued and the box empty, that Enter sends what's queued now.
- */
-export const stopHint = (mac?: boolean, queuedNow = false) =>
-  `Stops the turn. ${formatBinding('Mod+Enter', mac)} in the message box stops it and sends what you typed.` +
-  (queuedNow ? ` Enter in the empty box stops it and sends what's queued.` : '')
-const MODEL_HINT = 'Model'
-const THINKING_HINT = 'Thinking level'
+/** Stop's hint while the turn runs, and, with something queued and the box empty, that Enter sends what's queued now. */
+export const stopHint = (queuedNow = false) =>
+  `Stops the turn · Esc` + (queuedNow ? ` · Enter sends what's queued` : '')
 
 const WAITING_ON: Record<ChatStatus, string> = {
   idle: 'Message',
@@ -43,7 +40,7 @@ export type ComposerWords = {
 /**
  * What Enter and Send do in each state, said the same way by the placeholder and Send's hint. A steering engine takes
  * a message into a running or waiting turn; while stopping, or on one that can't steer, it's queued. The box never
- * grows a button or a line of text for this: Send stays Send, and its hint explains.
+ * grows a button or a line of text for this: Send's short hint says it, and that Esc stops the turn.
  */
 export function composerWords(
   { status, steers, questionWaits }: { status: ChatStatus; steers: boolean; questionWaits: boolean },
@@ -52,19 +49,18 @@ export function composerWords(
   if (status === 'idle') return { placeholder: WAITING_ON.idle, hint: SEND_HINT }
   const waitingOn = questionWaits ? 'Waiting for your answer…' : WAITING_ON[status]
   if (status === 'stopping') return { placeholder: `${waitingOn} Enter queues it for the next turn`, hint: 'Queues it for the next turn' }
+  const esc = 'Esc'
   if (!steers) {
     return {
       placeholder: `${waitingOn} Enter queues it for after this turn`,
-      hint: `Sends it when this turn ends. ${formatBinding('Mod+Enter', mac)} interrupts and sends it now instead.`,
+      hint: `Sends it after this turn · ${formatBinding('Mod+Enter', mac)} sends now · ${esc} stops`,
     }
   }
   const cardWaits = questionWaits || status === 'waiting'
-  const steer = cardWaits
-    ? `Steers it into the turn, which is paused until you answer the ${questionWaits ? 'question' : 'card'} above.`
-    : 'Steers it into the running turn at its next step.'
+  const steer = cardWaits ? `Steers it in once you answer the ${questionWaits ? 'question' : 'card'}` : 'Steers it in'
   return {
     placeholder: `${waitingOn} Enter steers it in at the next step`,
-    hint: `${steer} ${formatBinding('Alt+Enter', mac)} queues it for after the turn instead.`,
+    hint: `${steer} · ${formatBinding('Alt+Enter', mac)} queues · ${esc} stops`,
   }
 }
 
@@ -114,43 +110,45 @@ export function Composer(props: ComposerProps) {
   }
   useEffect(() => flushDrafts, [])
   const box = useRef<HTMLTextAreaElement>(null)
-  // Where the caret goes once a quote put in has rendered.
-  const caret = useRef<number | undefined>(undefined)
   const touched = useRef(false)
-  useLayoutEffect(() => {
+  /** Puts in a quote or a skill: the text renders at once (flushSync), then the caret goes after what went in. */
+  const put = (next: { value: string; caret: number }) => {
+    flushSync(() => setText(next.value))
     const node = box.current
-    if (caret.current === undefined || !node) return
+    if (!node) return
     node.focus()
-    node.setSelectionRange(caret.current, caret.current)
-    caret.current = undefined
-  }, [text])
+    node.setSelectionRange(next.caret, next.caret)
+  }
   // After a chat switch, the cursor goes in here (composer-focus.ts).
   useEffect(() => takeComposerFocus(chat.id, () => box.current, () => touched.current), [chat.id])
-  useLayoutEffect(() => {
-    const ref = props.quoteRef
-    if (!ref) return
-    ref.current = (quote: string) => {
-      const node = box.current
-      if (!node) return
-      const value = node.value
-      // The caret stays put when the box loses focus, so a quote goes where it was left; a box never focused has its
-      // caret at the start, so the quote goes after what's typed.
-      const used = touched.current
-      const start = used ? node.selectionStart : value.length
-      const end = used ? node.selectionEnd : value.length
-      const next = withQuote(value, start, end, quote)
-      caret.current = next.caret
-      setText(next.value)
-    }
-    return () => {
-      ref.current = null
-    }
-  })
+  // oxlint-disable-next-line react/refs -- the latest put, for Quote's click after this render
+  const latestPut = useRef(put)
+  // oxlint-disable-next-line react/refs -- see above
+  latestPut.current = put
+  // The box, and how the chat's Quote puts text in it, handed over once as the box mounts.
+  const { quoteRef } = props
+  const attachBox = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      box.current = node
+      if (!node || !quoteRef) return
+      quoteRef.current = (quote: string) => {
+        const value = node.value
+        // The caret stays put when the box loses focus, so a quote goes where it was left; a box never focused has
+        // its caret at the start, so the quote goes after what's typed.
+        const used = touched.current
+        const start = used ? node.selectionStart : value.length
+        const end = used ? node.selectionEnd : value.length
+        latestPut.current(withQuote(value, start, end, quote))
+      }
+      return () => {
+        quoteRef.current = null
+        box.current = null
+      }
+    },
+    [quoteRef],
+  )
   const fileInput = useRef<HTMLInputElement>(null)
-  const slash = useSlashPicker(text, (next) => {
-    caret.current = next.caret
-    setText(next.value)
-  })
+  const slash = useSlashPicker(text, put)
   const archived = chat.archived
   const busy = chat.status !== 'idle'
   const working = busy && !archived && !text
@@ -158,6 +156,9 @@ export function Composer(props: ComposerProps) {
   const hasContent = text.trim() !== '' || pending.length > 0
   const words = composerWords({ status: chat.status, steers, questionWaits })
   const placeholder = words.placeholder
+  const canStop = busy && !archived && connected
+  // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
+  const sendShown = !busy || archived || hasContent
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
   const submit = (steer = false) => {
     if (!props.submit(text, steer)) return
@@ -190,7 +191,7 @@ export function Composer(props: ComposerProps) {
           )}
           {slash.open && <SlashPicker {...slash.picker} />}
           <textarea
-            ref={box}
+            ref={attachBox}
             aria-label="Message"
             {...slash.boxProps}
             onFocus={() => {
@@ -236,6 +237,14 @@ export function Composer(props: ComposerProps) {
                 cycleProfile({ chat, ...props.permissions, send: props.send })
                 return
               }
+              // Esc stops the turn, since Stop gives its place to Send while something is typed. Not while stopping (a
+              // second Stop force-stops, which takes a click) or when a menu, dialog or sheet should take the key.
+              if (e.key === 'Escape' && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                if (!canStop || chat.status === 'stopping' || document.querySelector(ESC_TAKERS)) return
+                e.preventDefault()
+                stop()
+                return
+              }
               if (e.key !== 'Enter' || e.shiftKey) return
               e.preventDefault()
               const emptyWithQueue = !hasContent && chat.queue.length > 0
@@ -245,67 +254,43 @@ export function Composer(props: ComposerProps) {
           />
         </div>
         {/*
-          The toolbar narrows in steps, by the composer's width (its @container), never by drawing one thing over another:
-          1. The mode picker shows only its icon (mode-picker.tsx).
-          2. The model name is cut short with an ellipsis; the thinking level, Send and Attach keep their size.
-          3. When the right-hand group would get narrower than its floor, it wraps onto a line of its own.
-          The left group is never squeezed beside the right one, so its chips can't spill under it; alone on a line, its
-          chips wrap.
+          One calm row: Attach on the left; the model chip, permissions, mode, Stop and Send on the right. Only the model
+          chip has words, and they're never cut short. Below 380 px of composer (its @container), Attach and the mode
+          move into one ⋯ menu instead of squeezing; should the row still not fit, the right group wraps onto a line of
+          its own, whole.
         */}
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-6" data-composer-toolbar>
-          <span className="flex min-w-0 flex-wrap items-center gap-6">
-            <Hint text="Attach files">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="grid shrink-0 place-items-center"
-                aria-label="Attach files"
-                disabled={!canAttach}
-                onClick={() => fileInput.current?.click()}
-              >
-                <PaperclipIcon />
-              </Button>
-            </Hint>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                void attach([...(e.target.files ?? [])])
-                e.target.value = ''
-              }}
-            />
-          </span>
-          <span
-            className={`ml-auto flex min-w-0 grow items-center justify-end gap-6 ${busy ? 'basis-280' : 'basis-200'}`}
-          >
-            {menu.value && (
-              <Select
-                variant="chip"
-                className="shrink"
-                label="Model"
-                hint={MODEL_HINT}
-                value={menu.value}
-                disabled={!canChange}
-                options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, group: c.group }))}
-                search={MODEL_SEARCH}
-                onChange={(key) => setModel(key, menu.thinking)}
-              />
-            )}
-            {menu.levels.length > 0 && (
-              <Select
-                variant="chip"
-                className="shrink-0"
-                label="Thinking"
-                hint={THINKING_HINT}
-                value={menu.thinking ?? ''}
-                placeholder="Thinking"
-                disabled={!canChange}
-                options={menu.levels.map((l) => ({ value: l, label: THINKING_LABELS[l] }))}
-                onChange={(thinking) => setModel(menu.value, thinking as ThinkingLevel)}
-              />
-            )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" data-composer-toolbar>
+          <Hint text="Attach files">
+            <Button
+              variant="ghost"
+              size="none"
+              className="grid size-26 shrink-0 place-items-center @max-[380px]:hidden"
+              aria-label="Attach files"
+              disabled={!canAttach}
+              onClick={() => fileInput.current?.click()}
+            >
+              <PaperclipIcon />
+            </Button>
+          </Hint>
+          <ComposerMore
+            canAttach={canAttach}
+            attach={() => fileInput.current?.click()}
+            modes={props.send ? props.toggles : undefined}
+            modesDisabled={!connected || archived}
+            setMode={(mode, on) => props.send?.({ type: 'extension.toggle', chatId: chat.id, extension: mode.extension, toggle: mode.id, on })}
+          />
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+          <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
+            <ModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
               <PermissionChip
                 chat={chat}
@@ -317,38 +302,182 @@ export function Composer(props: ComposerProps) {
               />
             )}
             {props.toggles && props.send && (
-              <ModePicker modes={props.toggles} chatId={chat.id} disabled={!connected || archived} send={props.send} />
+              <ModePicker
+                modes={props.toggles}
+                chatId={chat.id}
+                disabled={!connected || archived}
+                send={props.send}
+                className="@max-[380px]:hidden"
+              />
             )}
-            {/* While a turn runs, Stop joins Send; typing never adds, removes or relabels a button (Send's hint says what it does). */}
-            {busy && (
-              <Hint text={chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(undefined, !hasContent && chat.queue.length > 0)}>
-                <Button
-                  variant="danger"
-                  className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
-                  disabled={!connected}
-                  onClick={stop}
-                >
-                  {chat.status === 'stopping' ? 'Stopping…' : 'Stop'}
-                </Button>
-              </Hint>
-            )}
-            {/* Send does what Enter does: sends when idle, steers or queues while a turn runs. */}
-            <Hint text={words.hint}>
-              <span className="flex shrink-0">
-                <Button
-                  variant="primary"
-                  className="disabled:pointer-events-none"
-                  disabled={!(busy ? canQueue : canSend) || !hasContent}
-                  onClick={() => submit(busy && steers)}
-                >
-                  Send
-                </Button>
-              </span>
-            </Hint>
+            <SendOrStop
+              stopping={busy && !sendShown}
+              status={chat.status}
+              hint={sendShown ? words.hint : chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(chat.queue.length > 0)}
+              canSend={(busy ? canQueue : canSend) && hasContent}
+              canStop={canStop}
+              send={() => submit(busy && steers)}
+              stop={stop}
+            />
           </span>
         </div>
       </div>
     </div>
+  )
+}
+
+/** What Esc in the box leaves alone: an open menu, list, dialog or sheet closes on it instead. */
+const ESC_TAKERS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-sheet]'
+
+type SendOrStopProps = {
+  /** Stop, rather than Send, has the slot. */
+  stopping: boolean
+  status: ChatStatus
+  hint: string
+  canSend: boolean
+  canStop: boolean
+  send: () => void
+  stop: () => void
+}
+
+/**
+ * Send and Stop share one round slot, never both at once: Stop while a turn runs and the box is empty, Send once
+ * something is typed or attached (it steers or queues, as Enter does; Esc still stops). One button, so focus stays and
+ * the slot never changes width; the two faces crossfade with a small scale. A click on Send keeps Send in the slot,
+ * greyed, until the pointer leaves or a moment passes, so the Stop that follows never lands under a second click.
+ */
+function SendOrStop({ stopping, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
+  const [held, setHeld] = useState(false)
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const release = () => {
+    clearTimeout(holdTimer.current)
+    setHeld(false)
+  }
+  const isStop = stopping && !held
+  const label = isStop ? (status === 'stopping' ? 'Stopping…' : 'Stop') : 'Send'
+  const face = 'absolute inset-0 grid place-items-center transition-[opacity,scale] duration-(--base) ease-(--ease) motion-reduce:transition-none'
+  const on = 'scale-100 opacity-100'
+  const off = 'scale-60 opacity-0'
+  return (
+    <Hint text={held ? undefined : hint}>
+      <span className="flex shrink-0" onPointerLeave={held ? release : undefined}>
+        <button
+          type="button"
+          data-send-or-stop={isStop ? 'stop' : 'send'}
+          {...(isStop ? { 'data-stop': '' } : { 'data-send': '' })}
+          className={`relative grid size-26 place-items-center rounded-full transition-[background-color,color] duration-(--base) motion-reduce:transition-none disabled:pointer-events-none ${
+            isStop
+              ? `bg-transparent text-red enabled:hover:bg-red/10 disabled:text-faint ${status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}`
+              : 'bg-accent text-on-accent enabled:hover:bg-accent-hover disabled:bg-raised disabled:text-faint'
+          }`}
+          disabled={held || !(isStop ? canStop : canSend)}
+          onClick={() => {
+            if (isStop) return stop()
+            send()
+            setHeld(true)
+            clearTimeout(holdTimer.current)
+            holdTimer.current = setTimeout(release, 1000)
+          }}
+        >
+          <span className={`${face} ${isStop ? off : on}`} aria-hidden="true">
+            <ArrowUpIcon />
+          </span>
+          <span className={`${face} ${isStop ? on : off}`} aria-hidden="true">
+            <StopIcon />
+          </span>
+          <span className="sr-only">{label}</span>
+        </button>
+      </span>
+    </Hint>
+  )
+}
+
+const ICON = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'aria-hidden': true } as const
+
+function ArrowUpIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M8 13V3.5M3.8 7.5L8 3.3l4.2 4.2" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function StopIcon() {
+  return (
+    <svg {...ICON}>
+      <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+const MORE_ITEM =
+  'flex min-h-26 cursor-default items-center gap-8 rounded-sm py-4 pr-12 pl-8 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
+
+type MoreProps = {
+  canAttach: boolean
+  attach: () => void
+  modes?: readonly ComposerToggleInfo[]
+  modesDisabled: boolean
+  setMode: (mode: ComposerToggleInfo, on: boolean) => void
+}
+
+/**
+ * The ⋯ a narrow composer shows (below 380 px) in place of Attach and the mode picker: one menu with both, so the row
+ * keeps its few buttons whole instead of squeezing them. A picked mode tints it, as it tints the mode picker.
+ */
+function ComposerMore({ canAttach, attach, modes = [], modesDisabled, setMode }: MoreProps) {
+  const picked = modes.find((m) => m.on)
+  return (
+    <DropdownMenu.Root modal={false}>
+      <Hint text={picked ? `More: ${picked.label} is on` : 'Attach files and modes'}>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label="More"
+            data-composer-more
+            className={`hidden size-26 shrink-0 place-items-center rounded transition-[background-color,color] @max-[380px]:grid ${
+              picked ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-raised hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+            }`}
+          >
+            <svg {...ICON}>
+              <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          </button>
+        </DropdownMenu.Trigger>
+      </Hint>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          side="top"
+          sideOffset={4}
+          collisionPadding={8}
+          className="z-40 flex max-w-[min(320px,calc(100vw-16px))] min-w-180 flex-col rounded-lg border bg-panel p-4 text-text shadow-floating outline-none"
+        >
+          <DropdownMenu.Item className={MORE_ITEM} disabled={!canAttach} onSelect={attach}>
+            <span className="w-12 shrink-0" />
+            Attach files…
+          </DropdownMenu.Item>
+          {modes.length > 0 && (
+            <>
+              <DropdownMenu.Separator className="my-4 h-px bg-border" />
+              <DropdownMenu.Label className="flex h-22 items-center px-8 text-xs text-faint">For your next message</DropdownMenu.Label>
+              {modes.map((mode) => (
+                <DropdownMenu.Item
+                  key={`${mode.extension}\n${mode.id}`}
+                  className={MORE_ITEM}
+                  disabled={modesDisabled}
+                  data-mode={`${mode.extension}\n${mode.id}`}
+                  onSelect={() => setMode(mode, !mode.on)}
+                >
+                  <span className="w-12 shrink-0 text-accent">{mode.on ? '✓' : ''}</span>
+                  {mode.label}
+                </DropdownMenu.Item>
+              ))}
+            </>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }
 
@@ -419,7 +548,7 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
         .filter((p) => p.lost)
         .map((p) => (
           <div key={p.id} className="flex min-w-0 items-center gap-8" role="status">
-            <p className="min-w-0 flex-1 text-sm text-red wrap-anywhere">{lostText(p.name)}</p>
+            <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{lostText(p.name)}</p>
             <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
               Remove
             </Button>

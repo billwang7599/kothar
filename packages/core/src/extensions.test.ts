@@ -73,7 +73,7 @@ it('finds no extensions in a missing folder', async () => {
 describe('panelTabOf', () => {
   it("passes on a panel's placement, keys and launcher, and nothing of the wrong kind", () => {
     const render = () => ({ type: 'empty' as const, text: '' })
-    expect(panelTabOf('notes', { id: 'n', title: 'Notes', placement: 'popup', shortcut: ' Mod+Shift+N ', launcher: true, render })).toEqual({
+    expect(panelTabOf('notes', { id: 'n', title: 'Notes', placement: 'popup', shortcut: ' Mod+Shift+N ', launcher: true, render }, 'Notes')).toEqual({
       extension: 'notes',
       id: 'n',
       title: 'Notes',
@@ -82,21 +82,42 @@ describe('panelTabOf', () => {
       launcher: true,
     })
     const odd = { id: 'g', title: 'Git', placement: 'window', shortcut: 4, launcher: 'yes', render } as unknown as ExtensionPanel
-    expect(panelTabOf('git', odd)).toEqual({ extension: 'git', id: 'g', title: 'Git' })
+    expect(panelTabOf('git', odd, 'Git')).toEqual({ extension: 'git', id: 'g', title: 'Git' })
   })
 
   it("passes on an icon Kothar draws and drops one it doesn't, so the tab falls back to a letter", () => {
     const render = () => ({ type: 'empty' as const, text: '' })
-    expect(panelTabOf('git', { id: 'g', title: 'Changes', icon: 'diff', render })).toEqual({ extension: 'git', id: 'g', title: 'Changes', icon: 'diff' })
+    expect(panelTabOf('git', { id: 'g', title: 'Git', icon: 'diff', render }, 'Git')).toEqual({ extension: 'git', id: 'g', title: 'Git', icon: 'diff' })
     const unknown = { id: 'g', title: 'Changes', icon: 'rocket', render } as unknown as ExtensionPanel
-    expect(panelTabOf('git', unknown)).toEqual({ extension: 'git', id: 'g', title: 'Changes' })
+    expect(panelTabOf('git', unknown, 'Git')).toEqual({ extension: 'git', id: 'g', title: 'Git' })
     const notText = { id: 'g', title: 'Changes', icon: { svg: '<svg/>' }, render } as unknown as ExtensionPanel
-    expect(panelTabOf('git', notText)).toEqual({ extension: 'git', id: 'g', title: 'Changes' })
+    expect(panelTabOf('git', notText, 'Git')).toEqual({ extension: 'git', id: 'g', title: 'Git' })
   })
 
   it('keeps a Context section as one, with no keys or launcher', () => {
-    const tab = panelTabOf('memory', { id: 'pinned', title: 'Pinned', placement: 'context', shortcut: 'Mod+Shift+P', launcher: true, render: () => ({ type: 'text', text: '' }) })
+    const tab = panelTabOf('memory', { id: 'pinned', title: 'Pinned', placement: 'context', shortcut: 'Mod+Shift+P', launcher: true, render: () => ({ type: 'text', text: '' }) }, 'Memory Tree')
     expect(tab).toEqual({ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' })
+  })
+
+  it('keeps a header button as one, with its icon and title, and no keys or launcher', () => {
+    const render = () => ({ type: 'text' as const, text: '' })
+    const tab = panelTabOf('bookmarks', { id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header', shortcut: 'Mod+Shift+B', launcher: true, render }, 'Bookmarks')
+    expect(tab).toEqual({ extension: 'bookmarks', id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header' })
+  })
+
+  it("calls a tab, a dock shown as a tab and a launcher by the extension's name, whatever the panel's title says", () => {
+    const render = () => ({ type: 'empty' as const, text: '' })
+    const name = (panel: Omit<ExtensionPanel, 'id' | 'render'>) => panelTabOf('git', { id: 'p', render, ...panel }, 'Git').title
+    expect(name({ title: 'Changes' })).toBe('Git')
+    expect(name({ title: 'Changes', placement: 'tab' })).toBe('Git')
+    expect(name({ title: 'Report', placement: 'dock' })).toBe('Git')
+    expect(name({ title: 'Library', placement: 'popup', launcher: true })).toBe('Git')
+    expect(name({})).toBe('Git')
+    // A popup or dock the sidebars don't list keeps its own heading, and falls back to the name without one.
+    expect(name({ title: 'Branches', placement: 'popup' })).toBe('Branches')
+    expect(name({ title: 'Report', placement: 'dock', tab: false })).toBe('Report')
+    expect(name({ title: '  ', placement: 'popup' })).toBe('Git')
+    expect(name({ placement: 'popup' })).toBe('Git')
   })
 
   it('gives every stock panel an icon', async () => {
@@ -108,7 +129,7 @@ describe('panelTabOf', () => {
       const extension: { panels?: ExtensionPanel[] } | undefined = (await import(new URL(`${id}/index.ts`, root).href)).default
       // A Context section (placement 'context') draws inside the Context tab, with no icon of its own.
       for (const panel of (extension?.panels ?? []).filter((p) => p.placement !== 'context')) {
-        expect(panelTabOf(id, panel).icon, `${id}/${panel.id}`).toBeDefined()
+        expect(panelTabOf(id, panel, id).icon, `${id}/${panel.id}`).toBeDefined()
         checked++
       }
     }

@@ -80,7 +80,6 @@ function settings(extensions: ExtensionInfo[], sent: ClientMessage[] = [], extra
       close={() => {}}
       engines={[]}
       accounts={[]}
-      contextDefaults={{ agents: true, folders: true, files: true }}
       extensions={extensions}
       modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
       workFolder={{ defaultPath: '/garage/work', canSandbox: true }}
@@ -278,7 +277,6 @@ test("an extension's own settings page lists what it uses", () => {
       close={() => {}}
       engines={[]}
       accounts={[]}
-      contextDefaults={{ agents: true, folders: true, files: true }}
       extensions={[withSettings]}
       modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
       workFolder={{ defaultPath: '/garage/work', canSandbox: true }}

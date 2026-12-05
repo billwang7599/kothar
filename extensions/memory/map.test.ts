@@ -1,7 +1,7 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { isNode, keyOf, parseKey, pendingCount, rollingMap, treeMap, treeOutline } from './map.ts'
-import { createMemoryPanels, MAP_ID, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, RECENT_LABEL, STATS_HINT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -166,6 +166,72 @@ describe('the panels', () => {
   }
   const json = (view: unknown) => JSON.stringify(view)
 
+  it('the stats around the rows explain themselves on hover: the mode, the message count, Next session, summaries still to write', async () => {
+    // Messages 0 and 1 have no summary yet (setup skips them), so some are still to write.
+    const { tab, chat: c, context } = setup('tree', chat(200))
+    const text = json(await tab.render(c, context))
+    const hinted = (pattern: RegExp, hint: string) => {
+      const found = [...text.matchAll(/\{"type":"(?:text|badge)"[^{}]*\}/g)].map((m) => JSON.parse(m[0]) as { text: string; hint?: string })
+      const view = found.find((v) => pattern.test(v.text))
+      expect(view, String(pattern)).toBeDefined()
+      expect(view!.hint).toBe(hint)
+    }
+    hinted(/^Summary tree$/, STATS_HINT.mode.tree)
+    hinted(/^200 messages$/, STATS_HINT.messages)
+    hinted(/^Next session: ~/, STATS_HINT.total)
+    hinted(/summar(y|ies) still to write$/, STATS_HINT.waiting)
+
+    const rolling = setup('rolling', chat(200))
+    expect(json(await rolling.tab.render(rolling.chat, rolling.context))).toContain(JSON.stringify(STATS_HINT.mode.rolling))
+    // A few words each, as every tooltip.
+    for (const hint of [STATS_HINT.mode.tree, STATS_HINT.mode.rolling, STATS_HINT.messages, STATS_HINT.total, STATS_HINT.waiting]) {
+      expect(hint.split(/\s+/).length).toBeLessThanOrEqual(8)
+    }
+  })
+
+  // The tab's two groups, each a stack: its heading over its line, then its rows.
+  type Stack = Extract<ExtensionView, { type: 'stack' }>
+  const groupsOf = (view: ExtensionView) => (view as Stack).children.filter((v): v is Stack => v.type === 'stack')
+  const titleOf = (group: Stack) => ((group.children[0] as Stack).children[0] as { text: string }).text
+
+  it('the tab is two groups: In every message, with how many of the latest go in full, then In the full history', async () => {
+    const { tab, chat: c, context } = setup('tree', chat(200))
+    const view = await tab.render(c, context)
+    const [every, history] = groupsOf(view)
+    expect([every!, history!].map(titleOf)).toEqual([GROUP_EVERY.text, GROUP_HISTORY.text])
+    // How many of the latest go in full is a row of its own (label, count), with the older ones in its tooltip.
+    const recent = every!.children.find((v) => v.type === 'row' && json(v).includes(RECENT_LABEL)) as Extract<ExtensionView, { type: 'row' }>
+    const [label, count] = recent.children as { text: string; hint?: string }[]
+    expect(label!.text).toBe(RECENT_LABEL)
+    expect(count!.text).toMatch(/^[\d,]+ in full$/)
+    expect(count!.hint).toMatch(/^The latest [\d,]+ messages of this chat go to the next session word for word; the [\d,]+ older ones go as summaries or one line each\.$/)
+    expect(label!.hint).toBe(count!.hint)
+    // The strip and the parts list are under In the full history.
+    expect(json(history)).toContain('How the messages are sent')
+    expect(json(every)).not.toContain('How the messages are sent')
+  })
+
+  it('spaces the tab more between groups than inside one', async () => {
+    const { tab, chat: c, context } = setup('tree', chat(200))
+    const view = (await tab.render(c, context)) as Stack
+    // The groups are 20 apart with a divider between, their rows 12 apart, and a heading 4 above its line.
+    expect(view.gap).toBe('loose')
+    expect(view.children.map((v) => v.type)).toEqual(['stack', 'divider', 'stack'])
+    for (const group of groupsOf(view)) {
+      expect(group.gap).toBe('relaxed')
+      expect((group.children[0] as Stack).gap).toBe('tight')
+    }
+    // In the full history: the chip and its strip are one group (8 apart), then the list, then the totals.
+    const log = groupsOf(view)[1]!.children[1] as Stack
+    expect(log.gap).toBe('relaxed')
+    expect(log.children.map((v) => v.type)).toEqual(['stack', 'list', 'stack'])
+    expect((log.children[0] as Stack).children.map((v) => v.type)).toEqual(['row', 'html'])
+    // The strip is padded inside its frame, so the bar and its #0 and last labels don't touch the frame's edge.
+    const strip = (log.children[0] as Stack).children[1] as { html: string; height: number }
+    expect(strip.html).toContain('body{padding:8px}')
+    expect(strip.height).toBe(58)
+  })
+
   it('has a tab and a popup map', () => {
     const { tab, map } = setup('tree', chat(10))
     expect(tab.id).toBe(TAB_ID)
@@ -175,9 +241,11 @@ describe('the panels', () => {
 
   it('says an empty chat has nothing, and a short one fits in full', async () => {
     const empty = setup('rolling', [])
-    expect(((await empty.tab.render(empty.chat, empty.context)) as ExtensionView).type).toBe('empty')
+    const history = groupsOf(await empty.tab.render(empty.chat, empty.context)).at(-1)!
+    expect(history.children.at(-1)!.type).toBe('empty')
     const short = setup('rolling', chat(3, 100))
     expect(json(await short.tab.render(short.chat, short.context))).toContain('fits in full')
+    expect(json(await short.tab.render(short.chat, short.context))).toContain('All 3 in full')
     expect(json(await short.map.render(short.chat, short.context))).toContain('fits in full')
   })
 

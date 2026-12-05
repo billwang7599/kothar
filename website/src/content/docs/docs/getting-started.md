@@ -13,12 +13,16 @@ as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for
 [Download the latest DMG](https://kothar.sh/download), open it and drag **Kothar** into **Applications**. Then open
 Kothar from Applications.
 
-You'll see a window with **Home** at the top of the left sidebar, and **Get started** over it. Agents work in a
-folder Kothar makes for them, `~/Library/Application Support/Kothar/work`; change it any time in **Settings → General**.
+The first time, Kothar opens to its setup screen: a few seconds of drifting dots while it looks for the agents on your
+Mac, then three quick choices: **Pick your AI**, **Pick your tools** (tap a tile to switch a built-in extension off or on)
+and **Where do you want to start?** (**Import from your setup**, **New space**, or **Just chat in Home**). Every step can
+be skipped, and **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
+**Settings → Engines**. Agents work in a folder Kothar makes for them, `~/Library/Application Support/Kothar/work`;
+change it any time in **Settings → General**.
 
 ## 2. Turn on an engine
 
-**Get started** is a checklist with two steps. Under **Set up an engine**, each engine Kothar knows
+Under **Pick your AI** (on the setup screen or in **Get started**), each engine Kothar knows is a card that
 shows where it stands. What to do depends on what the engine you use says:
 
 - **Installed · off**: click **Turn on**. The line changes to **Ready** and the step folds to a green tick.
@@ -27,13 +31,13 @@ shows where it stands. What to do depends on what the engine you use says:
 
 One engine is enough. Skills, tools and extensions can wait: **⌘⇧X** opens them any time.
 
-![The Get started checklist. Under Set up an engine, Claude Code reads Installed · off with a blue Turn on button; below it is Make your first space.](../../../assets/docs/getting-started/2-get-started-light.webp)
-![The Get started checklist. Under Set up an engine, Claude Code reads Installed · off with a blue Turn on button; below it is Make your first space.](../../../assets/docs/getting-started/2-get-started-dark.webp)
+![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-light.webp)
+![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-dark.webp)
 
 ## 3. Make a space for your project
 
 A **space** is a project with its own agent, context and history. In the checklist, click **New space…** under
-**Make your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
+**Start your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
 fills in from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
 does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
 ([spaces](/docs/spaces/)).
@@ -68,8 +72,8 @@ doesn't show:
   writes out what it knows under fixed headings: **About me**, **Rules**, **Permissions** and **Projects**. Paste its
   answer into the box and click **Read answer**. Kothar reads it on this Mac by those headings, with no model call, so
   nothing leaves the machine. What it found comes back ticked: **About you** and **Rules** lines are added to the end
-  of your global `AGENTS.md` under "Imported from …" (the line under them says how many ≈tokens that adds to every
-  message), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
+  of your global `AGENTS.md` under "Imported from …" (the line under them says they go in every message, and how
+  many ≈tokens that adds when **Show token counts** is on), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
   never grants anything, and Kothar starts on **Always ask**. Lines that look like an API key, token or password are
   dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
   and edit it there. Get started's **Bring what it knows…** opens the dialog at this step.
@@ -87,8 +91,9 @@ first time, the right sidebar opens on **Context** too: what the agent is given 
 
 ## 4. Pick the engine and model
 
-The message box at the bottom shows the model, then the thinking level. Click the model to see every model of every
-engine that's on, grouped under each engine's name. Picking a model picks its engine too. The default is fine for a
+The message box at the bottom shows the model's name, with the thinking level beside it only when you've changed it
+from the model's default. Click the model to see every model of every engine that's on, grouped under each engine's
+name, and the thinking level in a row under them. Picking a model picks its engine too. The default is fine for a
 first message. A long list scrolls, and with more than eight models a search box sits on top: type part of a model's or
 an engine's name, use the arrow keys or press Enter for the first match, and Escape clears the search, then closes the
 menu. Settings → Engines → Models' Add model menu works the same way.

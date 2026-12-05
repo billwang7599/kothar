@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { showTokenCounts } from './token-counts.ts'
 import type { ClientMessage, ExtensionInfo, ToolCost } from '@kothar/core/shared'
 import { ExtensionTools, receiveToolCost, useToolCost } from './settings/tool-cost.tsx'
 import { ToolsPage } from './settings/tools-page.tsx'
@@ -12,10 +13,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let root: Root
 let container: HTMLElement
 beforeEach(() => {
+  // These check the counts, which show only with Show token counts on.
+  showTokenCounts(true)
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
 afterEach(() => {
+  showTokenCounts(false)
   act(() => root.unmount())
   container.remove()
 })
@@ -116,7 +120,6 @@ function renderPage() {
         <ToolsPage
           engines={[]}
           accounts={[]}
-          contextDefaults={{ agents: true, folders: true, files: true }}
           extensions={[]}
           modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
           workFolder={{ defaultPath: '/w', canSandbox: true }}
@@ -151,5 +154,5 @@ test('the filter keeps the sources with a matching tool, opened', () => {
   })
   expect(summaries()).toEqual(['Notes1 tool≈300 tokens'])
   expect(container.querySelector('details')!.open).toBe(true)
-  expect(rows()).toEqual(['read_noteReads one≈120'])
+  expect([...container.querySelectorAll('#section-tools-sources li')].map((li) => li.textContent)).toEqual(['read_noteReads one≈120'])
 })

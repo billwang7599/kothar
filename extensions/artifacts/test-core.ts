@@ -107,7 +107,8 @@ export const nodeOf = <T extends ExtensionView['type']>(view: ExtensionView, typ
   nodes(view).find((n): n is Extract<ExtensionView, { type: T }> => n.type === type)
 
 
-export const menus = (view: ExtensionView) => nodes(view).flatMap((n) => (n.type === 'menu' ? [n] : []))
+// ⋯ menus and Actions lists alike: both hold menu entries.
+export const menus = (view: ExtensionView) => nodes(view).flatMap((n) => (n.type === 'menu' || n.type === 'actions' ? [n] : []))
 export const menuLabels = (view: ExtensionView) => menus(view).map((m) => m.items.flatMap((i) => ('label' in i ? [i.label] : [])))
 export const listed = (view: ExtensionView) => nodeOf(view, 'list')!.items.map((i) => i.label)
 export const buttons = (view: ExtensionView) => nodes(view).flatMap((n) => (n.type === 'button' ? [n] : []))

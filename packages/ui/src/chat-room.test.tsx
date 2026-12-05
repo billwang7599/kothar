@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Chat, PIN_TOP_PX, roomBelow } from './chat.tsx'
 import type { ClientMessage } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
+import { stubResizeObserver } from './test-layout.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -23,19 +24,21 @@ const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')
 const tops = new WeakMap<Element, number>()
 const isSent = (el: HTMLElement) => el.dataset.itemKind === 'user' && !!el.textContent?.includes('Next')
 const isLast = (el: HTMLElement) => !!el.parentElement?.getAttribute('role') && el === el.parentElement.lastElementChild
+/** How much the reply grew past END, in the tests that stream more of it. */
+let grown = 0
 const layout = {
-  scrollHeight: { configurable: true, get: () => CONTENT_PX + roomPx() },
+  scrollHeight: { configurable: true, get: () => CONTENT_PX + grown + roomPx() },
   clientHeight: { configurable: true, get: () => VIEW_PX },
   offsetTop: {
     configurable: true,
     get(this: HTMLElement) {
-      return isSent(this) ? SENT_TOP : isLast(this) ? END - 50 : 0
+      return isSent(this) ? SENT_TOP : isLast(this) ? END + grown - 50 : 0
     },
   },
   offsetHeight: {
     configurable: true,
     get(this: HTMLElement) {
-      return isLast(this) ? 50 : 0
+      return isLast(this) ? 50 : this.getAttribute('role') === 'feed' ? END + grown : 0
     },
   },
   scrollTop: {
@@ -44,31 +47,41 @@ const layout = {
       return tops.get(this) ?? 0
     },
     set(this: HTMLElement, top: number) {
+      // Setting scrollTop ends a smooth scroll still on its way, as in Chromium.
+      smooth = null
       tops.set(this, Math.max(0, Math.min(top, this.scrollHeight - VIEW_PX)))
     },
   },
 }
 
-let resizeCallbacks: (() => void)[]
+/** A smooth scrollTo still on its way (only with smoothly on): where it goes. */
+let smooth: { el: HTMLElement; top: number } | null = null
+let smoothly = false
+/** The smooth scroll arrives, if nothing ended it. */
+function smoothEnds() {
+  const going = smooth
+  if (!going) return
+  act(() => {
+    going.el.scrollTop = going.top
+    going.el.dispatchEvent(new Event('scroll'))
+  })
+}
+
+let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
-  resizeCallbacks = []
   Object.defineProperties(HTMLElement.prototype, layout)
+  smooth = null
+  smoothly = false
+  grown = 0
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
-    if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
+    if (typeof options !== 'object' || options.top === undefined) return
+    if (smoothly && options.behavior === 'smooth') smooth = { el: this, top: options.top }
+    else this.scrollTop = options.top
   }) as HTMLElement['scrollTo']
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: (entries: ResizeObserverEntry[]) => void) {
-        resizeCallbacks.push(() => callback([]))
-      }
-      observe() {}
-      disconnect() {}
-    },
-  )
+  layoutChanged = stubResizeObserver()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -80,7 +93,7 @@ afterEach(() => {
   for (const key of [...Object.keys(layout), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
 })
 
-function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () => {}) {
+async function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () => {}) {
   const view: ChatView = {
     id: 'c1',
     name: 'demo',
@@ -112,7 +125,6 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               contextOpen={false}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}
@@ -123,9 +135,10 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
     ),
   )
   list().style.paddingBottom = `${PAD_PX}px`
+  await layoutChanged()
 }
 
-function type(text: string) {
+async function type(text: string) {
   const area = container.querySelector('textarea')!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, text)
@@ -134,6 +147,7 @@ function type(text: string) {
   act(() => {
     area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   })
+  await layoutChanged()
 }
 
 const USER: Item = { kind: 'user', text: 'Hi' }
@@ -142,38 +156,89 @@ const SENT: Item = { kind: 'user', text: 'Next' }
 const ROOM_PX = roomBelow(VIEW_PX, END + PAD_PX - SENT_TOP)
 
 /** Sends "Next" while idle, so it's held at the top with room under its short reply. */
-function sendWhileIdle() {
-  render({ items: [USER, REPLY] })
-  type('Next')
-  render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+async function sendWhileIdle() {
+  await render({ items: [USER, REPLY] })
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
   expect(roomPx()).toBe(ROOM_PX)
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
 }
 
-test('a message queued while the reply runs takes the room away, so the view ends at the transcript', () => {
-  sendWhileIdle()
-  type('And the totals')
+test('a message queued while the reply runs takes the room away, so the view ends at the transcript', async () => {
+  await sendWhileIdle()
+  await type('And the totals')
   expect(roomPx()).toBe(0)
   expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
-  render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
-  act(() => resizeCallbacks.forEach((callback) => callback()))
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
+  await layoutChanged()
   expect(roomPx()).toBe(0)
   expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
-  render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, { kind: 'user', text: 'And the totals' }] })
   expect(roomPx()).toBe(0)
   expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
 })
 
-test('the room stays under a short reply while its message is held, through the turn ending', () => {
-  sendWhileIdle()
-  render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
-  act(() => resizeCallbacks.forEach((callback) => callback()))
+test('the room stays under a short reply while its message is held, through the turn ending', async () => {
+  await sendWhileIdle()
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  await layoutChanged()
   expect(roomPx()).toBe(ROOM_PX)
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
 })
 
-test('the room goes once the held message leaves the transcript', () => {
-  sendWhileIdle()
-  render({ status: 'idle', items: [USER, REPLY] })
+test('the room goes once the held message leaves the transcript', async () => {
+  await sendWhileIdle()
+  await render({ status: 'idle', items: [USER, REPLY] })
   expect(roomPx()).toBe(0)
+})
+
+/**
+ * The user scrolls by px (negative is up): a wheel event when it's a wheel, then the scroll it makes. Like Chromium's,
+ * a user's scroll doesn't end a smooth scroll on its way; only setting scrollTop does.
+ */
+function scrollBy(px: number, wheel: boolean) {
+  act(() => {
+    if (wheel) list().dispatchEvent(new WheelEvent('wheel', { deltaY: px, bubbles: true }))
+    tops.set(list(), Math.max(0, list().scrollTop + px))
+    list().dispatchEvent(new Event('scroll'))
+  })
+}
+
+test('a scroll up with no wheel or key (a dragged scrollbar) lets go of the held message, and the view stays there', async () => {
+  await sendWhileIdle()
+  // The scroll to the message arrived.
+  act(() => list().dispatchEvent(new Event('scroll')))
+  scrollBy(-300, false)
+  const top = SENT_TOP - PIN_TOP_PX - 300
+  expect(list().scrollTop).toBe(top)
+  for (const text of ['Short and', 'Short and growing', 'Short and growing more']) {
+    grown += 40
+    await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text }] })
+    await layoutChanged()
+    expect(list().scrollTop).toBe(top)
+  }
+})
+
+test('a small step up while sending still scrolls to the message stops that scroll, and nothing pulls the view down', async () => {
+  smoothly = true
+  await render({ items: [USER, REPLY] })
+  const from = list().scrollTop
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  // On its way: a frame of it went down a little, then the user's trackpad steps up.
+  expect(smooth).toEqual({ el: list(), top: SENT_TOP - PIN_TOP_PX })
+  act(() => {
+    tops.set(list(), from + 40)
+    list().dispatchEvent(new Event('scroll'))
+  })
+  scrollBy(-8, true)
+  smoothEnds()
+  const top = from + 32
+  expect(list().scrollTop).toBe(top)
+  for (const text of ['Short and', 'Short and growing']) {
+    grown += 40
+    await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text }] })
+    await layoutChanged()
+    expect(list().scrollTop).toBe(top)
+  }
 })

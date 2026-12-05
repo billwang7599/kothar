@@ -95,6 +95,8 @@ export function createSecondOpinion(): Extension {
   return {
     id: 'second-opinion',
     name: 'Second opinion',
+    summary: 'A second AI checks the work',
+    docs: 'https://kothar.sh/docs/extensions/#second-opinion',
     description:
       'A reviewer on a different engine checks a finished change or answer and reports back, like any subagent. Ask the ' +
       'agent for a second opinion, or use Get a second opinion in the command palette. Pick its models in Settings → ' +
@@ -132,7 +134,7 @@ export function createSecondOpinion(): Extension {
       {
         id: COMMAND,
         label: 'Get a second opinion',
-        hint: 'A reviewer on another engine checks the last reply and reports back',
+        hint: 'Another engine checks the last reply',
         shown: (chat) => userChat(chat),
         run(chat, { host }) {
           if (!hasReply(host, chat)) throw new Error('There’s no reply in this chat to review yet.')

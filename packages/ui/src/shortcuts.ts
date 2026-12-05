@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * Keyboard shortcuts: one registry of actions, each with a default binding the user can remap in Settings → Shortcuts.
@@ -46,6 +46,8 @@ const JUMPS: ShortcutAction[] = Array.from({ length: 9 }, (_, i) => ({
 const actions: ShortcutAction[] = [
   { id: 'search', label: 'Search', defaultKeys: 'Mod+O', menu: true },
   { id: 'commandPalette', label: 'Command palette', defaultKeys: 'Mod+P', menu: true },
+  // Opens the Actions list of the popup or dock focus is in (actions-list.tsx); nowhere else.
+  { id: 'actions', label: 'Actions in a popup or dock', defaultKeys: 'Mod+K' },
   { id: 'previousSpace', label: 'Previous space', defaultKeys: 'Mod+ArrowUp' },
   { id: 'nextSpace', label: 'Next space', defaultKeys: 'Mod+ArrowDown' },
   // The real Control key on every platform: ⌘Tab is the Mac's app switcher. In the menu, so it still arrives if the
@@ -348,9 +350,8 @@ export const runShortcut = (id: string) => runners.forEach((run) => run(id))
  */
 export function useShortcuts(handlers: ShortcutHandlers) {
   const latest = useRef(handlers)
-  useLayoutEffect(() => {
-    latest.current = handlers
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  latest.current = handlers
   useEffect(() => {
     // The page and the desktop menu can both see one key press; whichever is second is dropped.
     let last = { id: '', at: 0, from: '' }

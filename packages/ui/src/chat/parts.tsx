@@ -1,8 +1,9 @@
 // Small pieces the transcript and its cards share: the working dots, a foldable row, and their text styles.
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Chevron, MOTION } from '../controls.tsx'
 import { StepsOpen } from '../steps.ts'
+import { useFold } from './folds.ts'
 
 export const ASSISTANT = 'min-w-0 text-body leading-[1.6] wrap-break-word'
 
@@ -27,14 +28,15 @@ export function Dots({ label, className = '' }: { label: string; className?: str
 /** True inside a turn's list of steps, whose rows draw as quiet one-line rows instead of cards. */
 export const InSteps = createContext(false)
 
-type RowProps = { summary: ReactNode; quiet?: boolean; closed?: ReactNode; children: ReactNode }
+// fold: the key the user's open or closed choice is kept under (folds.ts), so it outlasts the row leaving the page.
+type RowProps = { summary: ReactNode; quiet?: boolean; closed?: ReactNode; fold?: string; children: ReactNode }
 
 /** A row that unfolds its children; closed shows under the summary only while it's folded. */
-export function Row({ summary, quiet, closed, children }: RowProps) {
+export function Row({ summary, quiet, closed, fold, children }: RowProps) {
   // Follows the chat's steps setting until the user opens or closes this row.
   const opens = useContext(StepsOpen)
   const plain = useContext(InSteps) || quiet
-  const [chosen, setOpen] = useState<boolean>()
+  const [chosen, setOpen] = useFold(fold)
   const open = chosen ?? opens
   return (
     <div className={`rounded border ${plain ? 'border-transparent text-muted' : 'bg-panel shadow-raised'}`} data-quiet={plain || undefined}>

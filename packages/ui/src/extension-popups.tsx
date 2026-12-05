@@ -3,9 +3,10 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { wantComposerFocus } from './composer-focus.ts'
-import { Button, escapeClaimed, Hint, MOTION } from './controls.tsx'
+import { Button, escapeClaimed, Hint, MOTION, returnFocus } from './controls.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { revealLater } from './search.tsx'
+import { ActionsScope } from './actions-list.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, usePopup } from './panel-tab.ts'
 import { clampPopup, type PopupSize, POPUP_DEFAULT_WIDTH, POPUP_MIN, POPUP_MARGIN, POPUP_STEP, POPUP_TOP, resetPopupSize, setPopupSize, usePopupSize } from './popup-size.ts'
@@ -151,27 +152,30 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
     if (active !== root && active !== document.body && active !== null) return
     root.querySelector<HTMLElement>('[data-autofocus]')?.focus()
   }, [view, tabId])
+  // ⌘K and the Actions' own keys work while focus is anywhere in the popup: its keys reach the scope through the portal.
   return (
-    <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
-      {panel && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" {...whileStale(shown?.stale)}>
-          <ExtensionViewer
-            extension={panel.extension}
-            view={view}
-            error={shown?.error}
-            name={panel.title}
-            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
-            act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
-            set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
-            reveal={(path) => send({ type: 'reveal', path })}
-            showMessage={(entry) => {
-              revealLater({ chatId, entry })
-              openPopup(null)
-            }}
-          />
-        </div>
-      )}
-    </PopupFrame>
+    <ActionsScope>
+      <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
+        {panel && (
+          <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
+            <ExtensionViewer
+              extension={panel.extension}
+              view={view}
+              error={shown?.error}
+              name={panel.title}
+              retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
+              act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
+              set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
+              reveal={(path) => send({ type: 'reveal', path })}
+              showMessage={(entry) => {
+                revealLater({ chatId, entry })
+                openPopup(null)
+              }}
+            />
+          </div>
+        )}
+      </PopupFrame>
+    </ActionsScope>
   )
 }
 
@@ -230,7 +234,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 e.preventDefault()
                 if (focusTaken?.()) return
                 const back = opener.current
-                if (back?.isConnected && back !== document.body) back.focus()
+                if (back?.isConnected && back !== document.body) returnFocus(back)
                 else if (chatId) wantComposerFocus(chatId)
               }}
               onEscapeKeyDown={(e) => {
@@ -242,7 +246,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
               <m.div
                 ref={content}
                 tabIndex={-1}
-                className={`fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay outline-none ${
+                className={`@container fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay outline-none ${
                   size.max
                     ? 'inset-8'
                     : // In a narrow window it fills nearly all of it, whatever size it was left at.
@@ -260,7 +264,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 data-maximised={size.max || undefined}
                 {...MOTION.pop}
               >
-                <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16" onDoubleClick={(e) => e.target === e.currentTarget && maximise(!size.max)}>
+                <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12" onDoubleClick={(e) => e.target === e.currentTarget && maximise(!size.max)}>
                   {/* Not a heading: what's inside (a Settings page, a note) has its own. It names the dialog all the same. */}
                   <Dialog.Title asChild>
                     <div className="min-w-0 flex-1 truncate font-semibold" data-popup-title>

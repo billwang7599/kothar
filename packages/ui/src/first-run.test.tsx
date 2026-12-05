@@ -93,13 +93,13 @@ function getStarted(engines: EngineInfo[], chats: ChatInfo[], close = vi.fn(), n
 
 test("Get started's one primary button is the first unfinished step's, finished steps fold, and the count shows", () => {
   getStarted([engine({ enabled: false })], [])
-  expect(dialog()!.textContent).toContain('0 of 2 required steps done')
+  expect(dialog()!.textContent).toContain('0 of 2 done')
   expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['Turn on'])
 
   getStarted([engine({})], [])
-  expect(dialog()!.textContent).toContain('1 of 2 required steps done')
+  expect(dialog()!.textContent).toContain('1 of 2 done')
   expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['New space…'])
-  const engineStep = document.querySelector('li[aria-label="Set up an engine, done"]')!
+  const engineStep = document.querySelector('li[aria-label="Pick your AI, done"]')!
   const fold = engineStep.querySelector('button[aria-expanded]')!
   expect(fold.getAttribute('aria-expanded')).toBe('false')
   expect(engineStep.textContent).not.toContain('Check again')
@@ -113,13 +113,15 @@ test('with no engine to turn on or sign in to, Check again is the primary', () =
   expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['Check again'])
 })
 
-test('Get started closes itself when the last step gets done, not when it opens already done', () => {
+test('Get started says You’re set up when the last step gets done, then closes itself; not when it opens already done', async () => {
   const opener = document.body.appendChild(document.createElement('button'))
   opener.focus()
   const t = getStarted([engine({})], [])
   expect(t.close).not.toHaveBeenCalled()
   getStarted([engine({})], [madeSpace], t.close)
-  expect(t.close).toHaveBeenCalledWith(true)
+  expect(dialog()!.querySelector('[data-set-up]')!.textContent).toContain('You’re set up')
+  expect(t.close).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(t.close).toHaveBeenCalledWith(true), { timeout: 3000 })
 
   act(() => root.render(<></>))
   const already = getStarted([engine({})], [madeSpace])
@@ -148,7 +150,7 @@ test('Get started that closes itself leaves focus for the message box instead of
   }
   render(<Harness chats={[]} />)
   render(<Harness chats={[madeSpace]} />)
-  await vi.waitFor(() => expect(dialog()).toBeNull())
+  await vi.waitFor(() => expect(dialog()).toBeNull(), { timeout: 3000 })
   expect(document.activeElement).not.toBe(opener)
 })
 
@@ -182,7 +184,7 @@ test("the sidebar's New space, Get started's New space… and Home's New space�
     return (
       <>
         <ChatNav chats={[]} selectedId="" connected send={() => {}} select={() => {}} askName={setRequest} />
-        <EmptyChat name="Home" home canAttach={false} connected />
+        <EmptyChat chatId="c1" name="Home" home canAttach={false} connected />
         <NameDialog request={request} connected send={() => {}} close={() => setRequest(null)} />
       </>
     )
@@ -293,14 +295,14 @@ test('a taken name shows a note under the field, and the space is still made', (
 
 test('"Add a folder…" shows only in an empty space with no folder', () => {
   const addFolder = vi.fn()
-  render(<EmptyChat name="storefront" home={false} canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat chatId="c1" name="storefront" home={false} canAttach={false} connected addFolder={addFolder} />)
   act(() => button('Add a folder…')!.click())
   expect(addFolder).toHaveBeenCalled()
-  render(<EmptyChat name="storefront" home={false} folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat chatId="c1" name="storefront" home={false} folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="storefront" home={false} canAttach={false} connected />)
+  render(<EmptyChat chatId="c1" name="storefront" home={false} canAttach={false} connected />)
   expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat name="Home" home canAttach={false} connected addFolder={addFolder} />)
+  render(<EmptyChat chatId="c1" name="Home" home canAttach={false} connected addFolder={addFolder} />)
   expect(button('Add a folder…')).toBeUndefined()
 })
 
@@ -308,4 +310,16 @@ test('chat.tsx offers "Add a folder…" only to a top-level space with no folder
   const chat = chatSource
   expect(chat).toContain('const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0')
   expect(chat).toContain('addFolder={canAddFolder ? () => void addFolder() : undefined}')
+})
+
+test('an empty chat offers three starters; one puts its prompt in that chat’s box, unsent', async () => {
+  const { draftOf } = await import('./drafts.ts')
+  render(<EmptyChat chatId="c9" name="storefront" home={false} folder="/code/storefront" canAttach={false} connected />)
+  const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
+  expect(chips.map((b) => b.textContent)).toEqual(['Tour this folder', 'Suggest fixes', 'Write tests'])
+  act(() => chips[0]!.click())
+  expect(draftOf('c9')).toContain('quick tour of this folder')
+  // A space with no folder has nothing to tour, so no starters.
+  render(<EmptyChat chatId="c9" name="storefront" home={false} canAttach={false} connected />)
+  expect(buttons().filter((b) => b.hasAttribute('data-starter'))).toHaveLength(0)
 })

@@ -5,7 +5,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared'
-import { AGENTS_SAVE_MS, ContextPanel } from './context-panel.tsx'
+import { AboutYouEditor, AGENTS_SAVE_MS } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { ConfirmDialog } from './controls.tsx'
 import { contextReplied } from './context-saves.ts'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
@@ -56,28 +57,17 @@ const space: ChatView = {
   folders: [],
   files: [],
 } as unknown as ChatView
-const OWN = '/garage/chats/space/AGENTS.md'
-const agents = (text: string): ContextItem => ({ section: 'agents', path: OWN, from: 'space', enabled: true, text })
+// The global AGENTS.md, edited in Settings → Agents → About you.
+const OWN = '/garage/AGENTS.md'
+const agents = (text: string): ContextItem => ({ section: 'agents', path: OWN, from: 'global', enabled: true, text })
+const renderAbout = (item: ContextItem) =>
+  act(() => root.render(wrap(<AboutYouEditor item={item} disabled={false} send={(m) => sent.push(m)} />)))
 
 function renderPanel(items: ContextItem[] = []) {
-  act(() =>
-    root.render(
-      wrap(
-        <ContextPanel
-          chatId="space"
-          items={items}
-          chats={[space]}
-          workFolder={{ defaultPath: '/w', canSandbox: true }}
-          readOnly={false}
-          connected
-          send={(m) => sent.push(m)}
-        />,
-      ),
-    ),
-  )
+  act(() => root.render(wrap(<FoldersBody chat={space} items={items} chats={[space]} readOnly={false} connected send={(m) => sent.push(m)} />)))
 }
 
-const box = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Space"]')!
+const box = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="About you"]')!
 function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
   act(() => {
     const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -85,19 +75,19 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
-const writes = () => sent.filter((m) => m.type === 'context.write')
+const writes = () => sent.filter((m) => m.type === 'instructions.write')
 const status = () => box().parentElement!.querySelector('[role="status"]')?.textContent ?? ''
 const reply = (error?: string) => act(() => contextReplied({ type: 'context.reply', requestId: writes().at(-1)!.requestId!, ...(error && { error }) }))
 const buttonNamed = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name)
 
-describe('AGENTS.md saves itself (C-01)', () => {
+describe('About you saves itself (C-01)', () => {
   test('after a pause in typing, with Saving… and Saved inline', () => {
     vi.useFakeTimers()
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'NEW RULES')
     expect(writes()).toEqual([])
     act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
-    expect(writes()).toEqual([{ type: 'context.write', chatId: 'space', text: 'NEW RULES', base: 'OLD', requestId: expect.any(String) }])
+    expect(writes()).toEqual([{ type: 'instructions.write', text: 'NEW RULES', base: 'OLD', requestId: expect.any(String) }])
     expect(status()).toBe('Saving…')
     reply()
     expect(status()).toBe('Saved')
@@ -105,27 +95,27 @@ describe('AGENTS.md saves itself (C-01)', () => {
   })
 
   test('at once when the editor goes away (another chat opened), without waiting for the pause', () => {
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'TYPED THEN SWITCHED')
     act(() => root.render(wrap(<div />)))
-    expect(writes()).toEqual([{ type: 'context.write', chatId: 'space', text: 'TYPED THEN SWITCHED', base: 'OLD', requestId: expect.any(String) }])
+    expect(writes()).toEqual([{ type: 'instructions.write', text: 'TYPED THEN SWITCHED', base: 'OLD', requestId: expect.any(String) }])
   })
 
   test('at once as the page unloads', () => {
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'TYPED THEN CLOSED')
     act(() => void window.dispatchEvent(new Event('pagehide')))
     expect(writes().at(-1)?.text).toBe('TYPED THEN CLOSED')
   })
 
   test('an edit the core never confirmed comes back after a reload and saves again', () => {
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'NOT YET SAVED')
     act(() => root.unmount())
     root = createRoot(container)
     sent = []
     vi.useFakeTimers()
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     expect(box().value).toBe('NOT YET SAVED')
     act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
     expect(writes().at(-1)?.text).toBe('NOT YET SAVED')
@@ -133,19 +123,19 @@ describe('AGENTS.md saves itself (C-01)', () => {
 
   test("a save's own echo isn't taken for an outside change", () => {
     vi.useFakeTimers()
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'A')
     act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
     type(box(), 'AB')
-    renderPanel([agents('A')])
+    renderAbout(agents('A'))
     expect(buttonNamed('Keep mine')).toBeUndefined()
     expect(box().value).toBe('AB')
   })
 
   test('a change made outside under unsaved typing asks: Use theirs takes the file, Keep mine writes over it', () => {
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'MINE')
-    renderPanel([agents('THEIRS')])
+    renderAbout(agents('THEIRS'))
     expect(status()).toContain('Changed outside Kothar')
     expect(box().value).toBe('MINE')
     act(() => buttonNamed('Use theirs')!.click())
@@ -153,7 +143,7 @@ describe('AGENTS.md saves itself (C-01)', () => {
     expect(buttonNamed('Keep mine')).toBeUndefined()
 
     type(box(), 'MINE AGAIN')
-    renderPanel([agents('THEIRS 2')])
+    renderAbout(agents('THEIRS 2'))
     act(() => buttonNamed('Keep mine')!.click())
     expect(writes().at(-1)?.text).toBe('MINE AGAIN')
     expect(box().value).toBe('MINE AGAIN')
@@ -161,7 +151,7 @@ describe('AGENTS.md saves itself (C-01)', () => {
 
   test('a save the core refuses because the file changed outside asks, and Keep mine writes over what it says now', () => {
     vi.useFakeTimers()
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'MINE')
     act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
     act(() => contextReplied({ type: 'context.reply', requestId: writes().at(-1)!.requestId!, error: 'Changed outside Kothar', current: 'EDITED ELSEWHERE' }))
@@ -173,7 +163,7 @@ describe('AGENTS.md saves itself (C-01)', () => {
 
   test('a refused save says why inline and keeps the text', () => {
     vi.useFakeTimers()
-    renderPanel([agents('OLD')])
+    renderAbout(agents('OLD'))
     type(box(), 'RULES')
     act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
     reply('Disk full')
@@ -184,7 +174,7 @@ describe('AGENTS.md saves itself (C-01)', () => {
 })
 
 describe('a typed path (C-03)', () => {
-  const field = () => container.querySelector<HTMLInputElement>('input[aria-label="Add a folder by path"]')!
+  const field = () => container.querySelector<HTMLInputElement>('input[aria-label="Add a folder or file by path"]')!
   const adds = () => sent.filter((m) => m.type === 'context.add')
 
   test('stays in the field with the reason under it when the core refuses it, then clears once taken', async () => {
@@ -219,7 +209,6 @@ describe('Esc in Settings (D-01, A-08)', () => {
             close={close}
             engines={[]}
             accounts={[]}
-            contextDefaults={{ agents: true, folders: true, files: true }}
             extensions={[]}
             modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
             workFolder={{ defaultPath: '/w', canSandbox: true } as WorkFolder}

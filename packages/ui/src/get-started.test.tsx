@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { readiness } from './engine-state.tsx'
-import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
+import { dismissGetStarted, getStartedDismissed, GetStartedDialog, homePicked, setUpDone } from './get-started.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -48,7 +48,7 @@ type Render = {
 
 function show({ engines, chats = [], accounts = [betaAccounts] }: Render) {
   const sent: ClientMessage[] = []
-  const actions = { close: vi.fn(), openSettings: vi.fn(), newSpace: vi.fn() }
+  const actions = { close: vi.fn(), openSettings: vi.fn(), newSpace: vi.fn(), openChat: vi.fn() }
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -80,7 +80,7 @@ const unfold = (title: string) => click(step(title).querySelector<HTMLElement>('
 
 test('shows each engine as not installed, not signed in, turned off or ready, with what to do next', () => {
   const t = show({ engines: [missing, signedOut, off, ready] })
-  unfold('Set up an engine')
+  unfold('Pick your AI')
   expect(line('Alpha').textContent).toContain('Not installed')
   expect(line('Alpha').querySelector('code')?.textContent).toBe('npm install -g alpha')
   expect(line('Alpha').querySelector('button[aria-label="Copy the command that installs Alpha"]')).not.toBeNull()
@@ -104,13 +104,16 @@ test("an engine without accounts or an install command shows what detection said
 
 test('step 1 turns green only with an engine that is ready, and step 2 with a space', () => {
   show({ engines: [missing, signedOut, off], chats: [home] })
-  expect(step('Set up an engine').getAttribute('aria-label')).toBe('Set up an engine')
-  expect(step('Make your first space').getAttribute('aria-label')).toBe('Make your first space')
+  expect(step('Pick your AI').getAttribute('aria-label')).toBe('Pick your AI')
+  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space')
   expect(button('Close')).toBeDefined()
 
+  // Opened already done (done while open says You're set up instead: first-run.test.tsx).
+  act(() => root.unmount())
+  root = createRoot(container)
   show({ engines: [missing, ready], chats: [home, space] })
-  expect(step('Set up an engine').getAttribute('aria-label')).toBe('Set up an engine, done')
-  expect(step('Make your first space').getAttribute('aria-label')).toBe('Make your first space, done')
+  expect(step('Pick your AI').getAttribute('aria-label')).toBe('Pick your AI, done')
+  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space, done')
   expect(button('Done')).toBeDefined()
 })
 
@@ -127,7 +130,7 @@ test('opens the New space flow and Add ACP agent', () => {
   const t = show({ engines: [ready] })
   click(button('New space…'))
   expect(t.newSpace).toHaveBeenCalled()
-  unfold('Set up an engine')
+  unfold('Pick your AI')
   click(button('Add another agent…'))
   expect(t.openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
   click(button('Close'))
@@ -163,4 +166,49 @@ test('one screen with only the two steps a first task needs: no extensions, Mark
   expect(d.querySelector('[data-key-hints]')).toBeNull()
   // Skills and tools come up in one line, with ⌘⇧X's live keys.
   expect(d.textContent).toMatch(/Add skills and tools any time with .+X\./)
+})
+
+test('engines show as cards, a ready one marked, each with its one next step', () => {
+  show({ engines: [missing, signedOut, off, ready] })
+  unfold('Pick your AI')
+  expect(line('Delta').dataset.ready).toBe('true')
+  expect(line('Alpha').dataset.ready).toBeUndefined()
+  expect(line('Alpha').textContent).toContain('npm install -g alpha')
+  expect(button('Sign in…', line('Beta'))).toBeTruthy()
+  expect(button('Turn on', line('Gamma'))).toBeTruthy()
+})
+
+test('coming back to the window detects the engines again while none is ready, without a click', () => {
+  const { sent } = show({ engines: [missing] })
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(sent.filter((m) => m.type === 'engines.detect')).toHaveLength(1)
+  // Still checking: a second focus doesn't ask again.
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(sent.filter((m) => m.type === 'engines.detect')).toHaveLength(1)
+})
+
+test('with an engine ready, coming back to the window asks nothing', () => {
+  const { sent } = show({ engines: [ready] })
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(sent.filter((m) => m.type === 'engines.detect')).toHaveLength(0)
+})
+
+test('Just chat in Home opens Home and counts as the second step, so no folder is needed', () => {
+  const { openChat } = show({ engines: [ready], chats: [home] })
+  expect(step('Start your first space').getAttribute('aria-label')).toBe('Start your first space')
+  // New space… stays first: the Home way is the quiet one.
+  const buttons = [...step('Start your first space').querySelectorAll('button')].map((b) => b.textContent)
+  expect(buttons.indexOf('New space…')).toBeLessThan(buttons.indexOf('Just chat in Home'))
+  click(button('Just chat in Home'))
+  expect(openChat).toHaveBeenCalledWith('main')
+  expect(homePicked()).toBe(true)
+  // That was the last step: You're set up.
+  expect(document.querySelector('[data-set-up]')!.textContent).toContain('You’re set up')
+  expect(setUpDone([ready], [], [home])).toBe(true)
+})
+
+test('without Home, there is no Just chat in Home, and Home alone doesn’t finish setup', () => {
+  show({ engines: [ready], chats: [] })
+  expect(button('Just chat in Home')).toBeUndefined()
+  expect(setUpDone([ready], [], [home])).toBe(false)
 })

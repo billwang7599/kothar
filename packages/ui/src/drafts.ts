@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+
 /** Unsent composer text per chat id, kept across chat switches and reloads. */
 const KEY = 'kothar.drafts'
 /** How long typing pauses before the draft is written, so a keystroke never waits on localStorage. */
@@ -72,4 +74,25 @@ export function pruneDrafts(chatIds: Iterable<string>) {
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', flushDrafts)
   window.addEventListener('beforeunload', flushDrafts)
+}
+
+// Drafts offered from outside the box, such as a starter prompt: each bumps its chat's count, which the composer's key
+// includes, so the box mounts again and reads the new draft (no effect needed).
+const offers = new Map<string, number>()
+const offerListeners = new Set<() => void>()
+const subscribeOffers = (listener: () => void) => {
+  offerListeners.add(listener)
+  return () => offerListeners.delete(listener)
+}
+
+/** Puts `text` in the chat's message box, unsent, replacing what was there. */
+export function offerDraft(chatId: string, text: string) {
+  saveDraft(chatId, text)
+  offers.set(chatId, (offers.get(chatId) ?? 0) + 1)
+  offerListeners.forEach((listener) => listener())
+}
+
+/** How many drafts were offered to the chat: part of its composer's key. */
+export function useDraftOffers(chatId: string) {
+  return useSyncExternalStore(subscribeOffers, () => offers.get(chatId) ?? 0)
 }

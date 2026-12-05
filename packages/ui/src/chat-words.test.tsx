@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
 import { EmptyChat } from './chat/empty-chat.tsx'
-import { AGENTS_EMPTY, blockedText, ContextPanel } from './context-panel.tsx'
+import { AGENTS_EMPTY, blockedText } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { ALLOW_ALL_HINT, EDITS_ANYWHERE_ALL_HINT, EDITS_ANYWHERE_HINT, NOT_SANDBOXED_HINT } from './chat/header.tsx'
 import { REMOVE_HOST } from './chat/permission.tsx'
 import { showPaths } from './paths.ts'
@@ -74,7 +75,6 @@ function showChat(chat: ChatView, folder?: string) {
       contextOpen={false}
       contextOverlay={false}
       toggleContext={() => {}}
-      contextDefaults={{ agents: true, folders: true, files: true }}
       columnPx={720}
       notify={() => {}}
       workFolder={{ defaultPath: '/work', canSandbox: true }}
@@ -95,7 +95,7 @@ test("an empty space names it in the body font, wraps its folder, and says one s
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.`)
+  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.Tour this folderSuggest fixesWrite tests`)
   // Then a quiet row of key hints, the palette first (key-hints.test.tsx).
   expect(empty().querySelector('[data-key-hints]')!.textContent).toContain('Commands')
   expect(empty().querySelector('strong')!.querySelector('.font-mono')).toBeNull()
@@ -122,11 +122,11 @@ test('an empty Home says what Home is for, with New space… as its one action',
   show(
     <>
       <Shortcuts />
-      <EmptyChat name="Home" home canAttach connected />
+      <EmptyChat chatId="c1" name="Home" home canAttach connected />
     </>,
   )
-  expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…')
-  const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]'))
+  expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…Plan my weekExplain somethingDraft a message')
+  const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]') && !b.hasAttribute('data-starter'))
   expect(buttons).toHaveLength(1)
   act(() => buttons[0]!.click())
   expect(newSpace).toHaveBeenCalledOnce()
@@ -139,25 +139,16 @@ test("Home's empty chat is the one a Home chat shows", () => {
 })
 
 test("New space… waits while Kothar isn't connected", () => {
-  show(<EmptyChat name="Home" home canAttach connected={false} />)
+  show(<EmptyChat chatId="c1" name="Home" home canAttach connected={false} />)
   expect(empty().querySelector('button')!.disabled).toBe(true)
 })
 
 const space: ChatView = view({ folders: ['/docs'] })
 const docs: ContextItem = { section: 'folders', path: '/docs', from: 'space', enabled: true, text: '', mode: 'edit' }
 
-function showPanel(items: ContextItem[], tab: 'context' | 'general' = 'context') {
-  localStorage.setItem('kothar.panelTab', tab)
+function showPanel(items: ContextItem[]) {
   show(
-    <ContextPanel
-      chatId="space"
-      items={items}
-      chats={[space]}
-      workFolder={{ defaultPath: '/w', canSandbox: true }}
-      readOnly={false}
-      connected
-      send={(_: ClientMessage) => {}}
-    />,
+    <FoldersBody chat={space} items={items} chats={[space]} readOnly={false} connected send={(_: ClientMessage) => {}} />,
   )
 }
 
@@ -177,13 +168,13 @@ test("a folder holding Kothar's main folder points to a folder inside it instead
   )
 })
 
-test('each tab folds its notes under a chevron; General has no permissions or setup folds any more', () => {
-  showPanel([docs], 'general')
+test('any fold keeps its chevron; Context has no permissions, setup or Advanced folds any more', () => {
+  showPanel([docs])
   const folds = [...host.querySelectorAll('details')].filter((d) => d.querySelector(':scope > summary'))
   const titles = folds.map((d) => d.querySelector(':scope > summary')!.textContent)
   expect(titles).not.toContain('How setups work')
   expect(titles).not.toContain('About permissions')
-  expect(folds.length).toBeGreaterThan(0)
+  expect(titles).not.toContain('Advanced')
   for (const fold of folds) {
     const summary = fold.querySelector(':scope > summary')!
     expect(summary.className).toContain('list-none')
@@ -193,17 +184,8 @@ test('each tab folds its notes under a chevron; General has no permissions or se
   }
 })
 
-test('an empty AGENTS.md says who gets what is written there', () => {
-  expect(AGENTS_EMPTY.own).toBe('Empty. Instructions here go to every agent in this space.')
+test('an empty About you says who gets what is written there', () => {
   expect(AGENTS_EMPTY.global).toBe('Empty. Instructions here go to every agent, in every space.')
-  showPanel([
-    { section: 'agents', path: '/garage/AGENTS.md', from: 'global', enabled: true, text: '' },
-    { section: 'agents', path: '/garage/chats/space/AGENTS.md', from: 'space', enabled: true, text: '' },
-  ])
-  const placeholders = [...host.querySelectorAll('textarea')].map((t) => t.placeholder)
-  expect(placeholders).toContain(AGENTS_EMPTY.global)
-  expect(placeholders).toContain(AGENTS_EMPTY.own)
-  expect(placeholders.join(' ')).not.toContain('engine')
 })
 
 test('hints that send you to permissions name the message box’s shield or Settings → Permissions, never the General tab', () => {
@@ -212,7 +194,7 @@ test('hints that send you to permissions name the message box’s shield or Sett
     expect(hint).not.toMatch(/Permissions tab|General tab/)
     expect(hint).toMatch(/shield in (the chat’s|its) message box|Settings → Permissions/)
   }
-  showPanel([docs], 'general')
+  showPanel([docs])
   expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()
 })
 

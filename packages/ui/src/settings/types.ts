@@ -2,11 +2,12 @@
 import type { ReactNode } from 'react'
 import type {
   ClientMessage,
-  ContextSection,
+  ContextItem,
   EngineAccounts,
   EngineInfo,
   EngineToolsSettings,
   ExtensionInfo,
+  MemorySettings,
   ModelLists,
   RestartState,
   Setup,
@@ -20,9 +21,10 @@ import type { ChatView } from '../state.ts'
 export type PageProps = {
   engines: EngineInfo[]
   accounts: EngineAccounts[]
-  contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
+  // Which model writes memory summaries; absent until the core's snapshot arrives.
+  memory?: MemorySettings
   setups?: Setup[]
   setupSave?: { count: number; id?: string; error?: string }
   // Settings → Workers; absent until the core's snapshot arrives.
@@ -51,6 +53,8 @@ export type PageProps = {
   chats?: ChatView[]
   // Opens the Marketplace window over Settings, on one kind's tab if given (such as Skills), else All.
   openMarketplace?: (kind?: 'tool' | 'skill') => void
+  // The global AGENTS.md (About you and your rules), from a chat's Context; absent until one has been opened.
+  aboutYou?: ContextItem
   /** Another Settings page, as in a kothar:settings/<page>#<anchor> link. */
   openPage?: (page: string) => void
 }
@@ -62,6 +66,6 @@ export type Page = {
   title: string
   intro?: string
   body: (props: PageProps) => ReactNode
-  /** Reached from the Extensions page's Options…, not the nav. */
+  /** Reached by clicking its row on the Extensions page, not the nav. */
   sub?: boolean
 }

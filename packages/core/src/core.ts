@@ -39,6 +39,7 @@ import {
   type MemoryMessage,
   type ExtensionInfo,
   type Setup,
+  changesSummary,
 } from './shared.ts'
 import { followModels as followChatModels, nameModels, openModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
@@ -91,8 +92,11 @@ import { openImportSetup } from './import-setup.ts'
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
-// A chat's own files, which extensions' chat storage can't touch.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', 'AGENTS.md', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+// How long gh may take to say which pull request a worker's branch is up for.
+const GH_TIMEOUT_MS = 15_000
+// A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
+// instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -246,7 +250,7 @@ function assembleCore(options: {
   const isEnabled = (engine: string) => settings.engines[engine] === true
   const engineInfo = (id: string): EngineInfo => {
     const status = detected.get(id) ?? { installed: false, signedIn: false }
-    const { name, steering, install } = adapterFor(id) ?? {}
+    const { name, steering, install, complete, limits, limitResets } = adapterFor(id) ?? {}
     const acp = acpAgents.agentOf(id)
     return {
       id,
@@ -256,6 +260,9 @@ function assembleCore(options: {
       ...(steering && { steering }),
       ...(acp && { acp }),
       ...(install && { install }),
+      ...(complete && { completes: true }),
+      ...(limits && { limits: true as const }),
+      ...(limitResets && { limitResets }),
     }
   }
   const engineInfos = () => adapters.map((adapter) => engineInfo(adapter.id))
@@ -294,7 +301,19 @@ function assembleCore(options: {
     followModels()
   }
   const listeners: ((message: CoreMessage) => void)[] = []
-  const broadcast = (message: CoreMessage) => listeners.forEach((listener) => listener(message))
+  // A chat's extensions (its panels, commands, status lines…) are built again after many changes that leave them as
+  // they were, such as each new entry; windows hear them only when they changed. A chat removed, or added again (Home
+  // back on), starts over. A window that connects later asks for them (context.get).
+  const sentExtensions = new Map<string, string>()
+  const broadcast = (message: CoreMessage) => {
+    if (message.type === 'chat.extensions') {
+      const json = JSON.stringify(message)
+      if (sentExtensions.get(message.chatId) === json) return
+      sentExtensions.set(message.chatId, json)
+    } else if (message.type === 'chat.removed') sentExtensions.delete(message.chatId)
+    else if (message.type === 'chat.added') sentExtensions.delete(message.chat.id)
+    listeners.forEach((listener) => listener(message))
+  }
   // Every window hears what's installed now, and the themes it can show.
   const marketChanged = (kind: MarketKind) => {
     if (kind === 'theme') broadcast({ type: 'themes.updated', themes: marketplace.themes() })
@@ -351,6 +370,7 @@ function assembleCore(options: {
     setGitMode,
     setEditor,
     setAttachmentLimit,
+    setShowTokens,
   } = openAppSettings({
     garage,
     home,
@@ -366,6 +386,9 @@ function assembleCore(options: {
     models,
     followModels: () => followModels(),
     startExtensions: () => startExtensions(),
+    tokensShownChanged: () => {
+      for (const extension of extensions) refreshExtension(extension)
+    },
   })
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
   const chats = new Map<string, Chat>()
@@ -463,7 +486,7 @@ function assembleCore(options: {
     // The Marketplace's catalog only while its switch is on; off, Skills and Tools list what's built in and installed.
     marketListed: (kind) => (settings.marketplace === false ? [] : marketplace.listedFor(kind)),
   })
-  const saveChat = ({ info, dir, context }: Chat) => saveChatFile(dir, info, context)
+  const saveChat = ({ info, dir }: Chat) => saveChatFile(dir, info)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
   const withRun = (chat: Chat) => {
     const run = models.runOf(choosesOf(chat))
@@ -658,7 +681,10 @@ function assembleCore(options: {
     const space = chainOf(chat)[0]!
     const { id, name, workDir, folders, worktrees = {}, workerBranches = {} } = space.info
     const workerCheckouts = Object.entries(workerBranches).flatMap(([worker, entry]) =>
-      entry.repos.map(({ folder, path, branch, into }) => ({ folder, path, branch, from: into, worker, name: entry.name, state: entry.state })),
+      entry.repos.map(({ folder, path, branch, into }) => {
+        const countFrom = entry.changes?.find((c) => c.folder === folder)?.from
+        return { folder, path, branch, from: into, worker, name: entry.name, state: entry.state, ...(countFrom && { countFrom }) }
+      }),
     )
     return {
       id,
@@ -892,6 +918,7 @@ function assembleCore(options: {
     engineToolsFor: (chat, engine) => engineTools.sessionFor(engine, providedFor(chat)),
     toolsListed: (engine, names) => engineTools.record(engine, names),
     usage: (chat, usage, engine, turn) => recordUsage(chat, usage, { engine, source: 'turn', turn }),
+    limits: (engine, account, windows) => accounts.recordLimits(engine, account, windows, now().toISOString()),
     modesTaken: (chat) => {
       if (shown(chat)) broadcast(extensionsOf(chat))
     },
@@ -915,6 +942,7 @@ function assembleCore(options: {
         other === from ? undefined : other.onProcessesChanged!(spaceId, context),
       ),
     refresh: (extension, chatId) => refreshExtension(extension, chatId),
+    tokensShown: () => settings.showTokens === true,
     chat: (chatId) => chats.get(chatId),
     chatFor,
     shown,
@@ -940,7 +968,7 @@ function assembleCore(options: {
     requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
     askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
-    addInstruction: (chat, text) => addInstruction(chat, text),
+    addInstruction: (text) => addInstruction(text),
     accounts,
     skipEngine,
     run: () => runFor(),
@@ -1118,34 +1146,29 @@ function assembleCore(options: {
 
   const copies = openFolderCopies<Chat>({ now })
   const {
-    contextDefaults,
     contextItems,
     addContext,
     removeContext,
-    setContext,
     setFolderMode,
     setChatGitMode,
     copyChanges,
     copyBack,
     broadcastContext,
-    writeContext,
     addInstruction,
-    setContextDefault,
     linkInstructions,
     unlinkInstructions,
     writeInstructions,
     appendInstructions,
+    globalInstructions,
   } = openContext({
     garage,
     home,
     settings,
     saveSettings,
     broadcast,
-    parentOf,
     chainOf,
     familyOf,
     checkActive,
-    saveChat,
     updateChat,
     extensionsOf,
     copies,
@@ -1173,6 +1196,14 @@ function assembleCore(options: {
     now,
     saveBranches: (space, workerBranches) => {
       if (chats.get(space.info.id) === space) updateChat(space, { workerBranches })
+    },
+    // A worker that sent its work for review: its pull request, when gh is there and signed in. Offline, or without
+    // gh, its own work is counted from git alone.
+    pullRequestOf: async (path, branch) => {
+      const { code, stdout } = await machine.run('gh', ['pr', 'view', branch, '--json', 'number,title,baseRefName'], { cwd: path, timeoutMs: GH_TIMEOUT_MS })
+      if (code !== 0) return undefined
+      const { number, title, baseRefName } = JSON.parse(stdout) as { number: number; title: string; baseRefName: string }
+      return { base: baseRefName, title, number }
     },
   })
   const ownsCheckouts = (chat: Chat) => !!chat.info.worker && chat.info.checkout === 'own'
@@ -1219,12 +1250,15 @@ function assembleCore(options: {
     await removeSpaceWorkDir(chat)
   }
 
-  // A worker with its own checkouts reports: what it changed there, as lines for its lead. Undefined at once for a
-  // worker with none made (no git folders, or sharing the space's), so its report goes out as it always did.
+  // A worker with its own checkouts reports: what it changed there, as lines for its lead and in plain words for the
+  // user. Undefined at once for a worker with none made (no git folders, or sharing the space's), so its report goes
+  // out as it always did.
   const workerChanges = (chat: Chat) => {
     const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
     if (!space?.info.workerBranches?.[chat.info.id]) return undefined
-    return workerCheckouts.summarize(space, chat.info.id).then((entry) => (entry && hasChanges(entry.changes) ? changesText(entry) : undefined))
+    return workerCheckouts
+      .summarize(space, chat.info.id)
+      .then((entry) => (entry && hasChanges(entry.changes) ? { changes: changesText(entry), summary: changesSummary(entry.changes) } : undefined))
   }
 
   // Review of a worker's changes once it's gone: Merge or Squash into the space's branches, Discard, or Keep. The note
@@ -1240,6 +1274,7 @@ function assembleCore(options: {
       let result: MergeResult | undefined
       if (action === 'merge' || action === 'squash') result = await workerCheckouts.merge(space, workerId, action)
       else if (action === 'discard') await workerCheckouts.discard(space, workerId)
+      else if (action === 'done') await workerCheckouts.done(space, workerId)
       else workerCheckouts.keep(space, workerId)
       const text = reviewText(entry.name, action, into, result)
       append(space, { at: now().toISOString(), type: 'extension.note', text })
@@ -1249,14 +1284,14 @@ function assembleCore(options: {
     }
   }
 
-  // The lead's review_worker: Keep at once, anything else once the user says so on a card only they, or Allow all
-  // (turn.ts), can answer.
+  // The lead's review_worker: Keep and Done at once (Done refuses while anything would be lost), anything else once the
+  // user says so on a card only they, or Allow all (turn.ts), can answer.
   const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
     const space = chainOf(caller)[0]!
     const entry = space.info.workerBranches?.[workerId]
     if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
     if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
-    if (action !== 'keep') {
+    if (action !== 'keep' && action !== 'done') {
       const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
       const { uncommitted } = totalsOf(entry.changes)
       const lines = changesText(entry)
@@ -1280,13 +1315,22 @@ function assembleCore(options: {
 
   // Workers whose branches were still `working` when Kothar last stopped (loadAll has run) are gone now, or will be:
   // their changes wait for review.
+  // Those waiting already are counted again, one at a time in the background, since a count saved before only a
+  // worker's own work was counted may hold everything under it (and show Merge where Done belongs).
+  const recount: [Chat, string][] = []
   for (const space of [...chats.values()]) {
     for (const [id, entry] of Object.entries(space.info.workerBranches ?? {})) {
       if (entry.state === 'working' && !chats.has(id)) {
         workerCheckouts.settle(space, id).catch((error) => console.error(`Kothar couldn't settle subagent ${id}'s branches:`, error))
-      }
+      } else if (entry.state !== 'working') recount.push([space, id])
     }
   }
+  void (async () => {
+    for (const [space, id] of recount) {
+      if (chats.get(space.info.id) !== space || reviewing.has(id)) continue
+      await workerCheckouts.summarize(space, id).catch(() => undefined)
+    }
+  })()
 
   // Where a command an extension starts for a chat runs, and its sandbox: the chat's own, over the space's work folder
   // and the checkouts it has now. Nothing is checked out for it.
@@ -1537,15 +1581,12 @@ function assembleCore(options: {
     contextItems,
     addContext,
     removeContext,
-    setContext,
     setFolderMode,
     setChatGitMode,
     copyChanges,
     copyBack,
     reviewWorker,
-    writeContext,
     writeInstructions,
-    setContextDefault,
     setEngineEnabled,
     detectEngines,
     acpAgents,
@@ -1612,6 +1653,7 @@ function assembleCore(options: {
     fileLinks,
     setEditor,
     setAttachmentLimit,
+    setShowTokens,
   })
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)
@@ -1624,7 +1666,7 @@ function assembleCore(options: {
       startExtensions()
     },
     setEngineEnabled,
-    contextDefaults,
+    instructions: globalInstructions,
     extensions: (): ExtensionInfo[] => [
       ...extensions.map(extensionInfo),
       ...brokenExtensions.map(({ id, loadError }) => ({

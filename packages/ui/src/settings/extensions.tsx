@@ -8,26 +8,24 @@ import type { ExtensionSetting } from '@kothar/extension-api'
 import { Button, ErrorText, GROUP, Hint, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, SettingRow } from './rows.tsx'
+import { Advanced, linked, NavRow, SettingRow } from './rows.tsx'
 import { rememberExtensionTab } from './extension-tabs.tsx'
 import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
+import { DIALOG_PAD } from './pad.ts'
 
-/** Opens an extension's sub-page; the "‹ Extensions" link there comes back to it. */
-export function OptionsButton({ extension, openPage }: { extension: ExtensionInfo; openPage: (page: string) => void }) {
-  return (
-    <Button
-      size="small"
-      id={optionsId(extension.id)}
-      aria-label={`${extension.name} options`}
-      onClick={() => openPage(`extension:${extension.id}`)}
-    >
-      Options…
-    </Button>
-  )
+/**
+ * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
+ * to its first full stop, colon or semicolon. The whole description is on its page.
+ */
+export const summaryOf = (extension: Pick<ExtensionInfo, 'description' | 'summary'>) => {
+  if (extension.summary?.trim()) return extension.summary.trim()
+  const text = extension.description.trim()
+  return text.match(/^(.+?)[.:;](?=\s|$)/s)?.[1] ?? text
 }
 
+/** The id of the button on an extension's row that opens its page; "‹ Extensions" brings focus back to it. */
 export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
 
 export function BuiltInSection({ extensions: all, connected, send, openPage }: PageProps) {
@@ -50,21 +48,22 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
     <section id="section-built-in-extensions" aria-label="Built-in extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
       <div className={GROUP}>
       {extensions.map((m) => (
-        <SettingRow
+        <NavRow
           key={m.id}
           id={settingAnchor('extension', m.id)}
+          openId={optionsId(m.id)}
           name={m.name}
-          description={
+          summary={summaryOf(m)}
+          status={
             <>
-              {m.description.trim()}
               {m.enabled && m.setup?.status === 'missing' && <span className="block text-amber">{setupTitle(m)}</span>}
-              {m.enabled && m.needs && <NeedsLine text={m.needs} open={hasPage(m) && openPage ? () => openPage(`extension:${m.id}`) : undefined} />}
+              {m.enabled && m.needs && <NeedsLine text={m.needs} />}
               {m.blocked && <BlockedLine text={m.blocked} />}
             </>
           }
+          open={() => openPage?.(`extension:${m.id}`)}
           below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}
         >
-          {hasPage(m) && openPage && <OptionsButton extension={m} openPage={openPage} />}
           <Switch
             label={m.name}
             checked={m.enabled}
@@ -74,7 +73,7 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
               if (enabled && m.setup) setSetupFor(m.id)
             }}
           />
-        </SettingRow>
+        </NavRow>
       ))}
       </div>
       {extension?.setup && <ExtensionSetupDialog open={open} extension={extension} connected={connected} send={send} close={close} />}
@@ -136,7 +135,7 @@ function ExtensionSetupDialog({ open, extension, connected, send, close }: Setup
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-4">
@@ -207,11 +206,13 @@ function ExtensionSettingsView({ extension, connected, send }: SetupProps) {
   )
 }
 
-// An extension with something to set (settings, a setup, a settings view or prompts) gets a page, as in Obsidian, reached
-// from its row's Options… whether it's on or off; a community one's while community extensions are on. An always-on
-// one's page is in the nav, as part of Kothar, with no switch; one with only prompts has none (see promptsOnly).
-export const hasPage = (extension: ExtensionInfo) =>
-  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length) && !promptsOnly(extension)
+// Every extension in the list gets a page, reached by clicking its row whether it's on or off, so every row does the
+// same thing: its whole description, its docs, its settings if it has any, and its tools. A community one's while
+// community extensions are on. An always-on one (part of Kothar, not in the list) gets one only with something to set,
+// in the nav, with no switch; one with only prompts has none (see promptsOnly).
+export const hasSettings = (extension: ExtensionInfo) =>
+  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)
+export const hasPage = (extension: ExtensionInfo) => (extension.alwaysOn ? hasSettings(extension) : true) && !promptsOnly(extension)
 
 export const extensionPages = (extensions: ExtensionInfo[], communityExtensions: boolean): Page[] =>
   extensions
@@ -226,6 +227,22 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
     }))
 
 const TAB_NAMES = { tool: 'Tools', skill: 'Skills' } as const
+
+// Learn more: the extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
+export function DocsLink({ extension }: { extension: ExtensionInfo }) {
+  return (
+    <a
+      className="text-accent underline-offset-2 hover:underline"
+      href={extension.docs}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Learn more about ${extension.name}, opens in your browser`}
+      data-testid="extension-docs"
+    >
+      Learn more ↗
+    </a>
+  )
+}
 
 function ExtensionPage({ extension, connected, send, openMarketplace }: SetupProps & { openMarketplace?: PageProps['openMarketplace'] }) {
   const { enabled, community, alwaysOn } = extension
@@ -252,6 +269,12 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
                 : alwaysOn
                   ? 'Part of Kothar'
                   : 'Built-in extension'}
+              {extension.docs && (
+                <>
+                  {' · '}
+                  <DocsLink extension={extension} />
+                </>
+              )}
             </span>
             {enabled && extension.needs && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
@@ -304,7 +327,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
         )
       })}
       {extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />}
-      {!enabled && !shownOff && (
+      {!enabled && !shownOff && hasSettings(extension) && (
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
@@ -491,6 +514,8 @@ type ExtensionSettingProps = {
   blocked?: string
   // A longer why, under the description, as other Settings rows give it.
   hint?: string
+  // More of the why, under ⓘ after the hint, with the rest of a long description.
+  more?: string
   save: (value: string | number | boolean) => void
   // Drawn inside the row, under it, such as a switch's checkboxes and prompt.
   below?: ReactNode
@@ -498,25 +523,16 @@ type ExtensionSettingProps = {
 
 const HAS_LINK = /https:\/\//
 
-// Why an extension, or one of its settings, can't be used now, such as "Needs the Browser extension".
-// What an extension that's on still needs before it works (ExtensionInfo.needs). In the list, a link to its page, where
-// its settings say how to set it up.
-function NeedsLine({ text, open }: { text: string; open?: () => void }) {
+// What an extension that's on still needs before it works (ExtensionInfo.needs). Its page's settings say how to set it up.
+function NeedsLine({ text }: { text: string }) {
   return (
     <span className="block text-amber" data-testid="extension-needs">
       {text}
-      {open && (
-        <>
-          {' · '}
-          <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={open}>
-            How to set it up
-          </button>
-        </>
-      )}
     </span>
   )
 }
 
+// Why an extension, or one of its settings, can't be used now, such as "Needs the Browser extension".
 function BlockedLine({ text }: { text: string }) {
   return (
     <span className="block text-faint" data-testid="extension-blocked">
@@ -531,33 +547,36 @@ const shown = (setting: ExtensionSetting, value: ExtensionSettingProps['value'])
 
 // One extension setting. Its description's first sentence shows in the row and the whole of it on hover; one with a
 // link shows whole, so the link can be clicked.
-export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hint, save, below: belowRow }: ExtensionSettingProps) {
+/** An extension setting's description, as one short line and the rest: a long one keeps its first sentence inline. */
+export function firstSentence(text?: string): [string | undefined, string | undefined] {
+  if (!text || text.length <= HINT_SHORT) return [text, undefined]
+  const m = /^(.+?[.!?])\s+([A-Z"“‘(][\s\S]*)$/.exec(text)
+  return m ? [m[1], m[2]] : [text, undefined]
+}
+const HINT_SHORT = 90
+
+export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hint, more: moreRow, save, below: belowRow }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
   if (value !== was) {
     setWas(value)
     setDraft(shown(setting, value))
   }
-  const text = setting.description?.trim()
-  const withLink = !!text && HAS_LINK.test(text)
-  const shownText = withLink ? linked(text) : text
+  const [text, rest] = firstSentence(setting.description?.trim())
+  const show = (t: string) => (HAS_LINK.test(t) ? linked(t) : t)
+  const shownText = text && show(text)
+  // The rest of a long description, then the extension's own hint, under ⓘ.
+  const more = [rest, setting.hint, moreRow].filter(Boolean).join(' ')
   const row = (control: ReactNode, below?: ReactNode) => (
     <SettingRow
       id={id}
       name={setting.label}
       hint={hint}
+      more={more ? show(more) : undefined}
       description={
         (text || blocked) && (
           <>
-            {text && setting.hint ? (
-              <Hint text={setting.hint}>
-                <span className="w-fit" tabIndex={0}>
-                  {shownText}
-                </span>
-              </Hint>
-            ) : (
-              shownText
-            )}
+            {shownText}
             {blocked && <BlockedLine text={blocked} />}
           </>
         )

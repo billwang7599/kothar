@@ -67,8 +67,10 @@ const button = (label: string) => [...container.querySelectorAll('button')].find
 test("shows a subagent's changes under its report and sends Merge, Squash and Keep for its space", () => {
   const sent: ClientMessage[] = []
   render(chatOf({ w1: branch() }), (m) => sent.push(m))
-  expect(bar()!.getAttribute('aria-label')).toBe('Changes of subagent Fix the bug')
-  expect(bar()!.textContent).toContain('3 files changed +12 −4 · 2 commits · 1 uncommitted')
+  expect(bar()!.getAttribute('aria-label')).toBe('Fix the bug’s changes, waiting for your review')
+  expect(bar()!.textContent).toContain('Waiting for your review: Changed 3 files (+12 −4) in its own copy, 1 not committed yet.')
+  // No commits, branches or paths: what the user reads is plain.
+  expect(bar()!.textContent).not.toMatch(/commits?\b|kothar-worker|\/repo/)
   act(() => button('Squash')!.click())
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'squash' }])
   // Busy until the core answers: no second click.
@@ -80,14 +82,70 @@ test('asks before Discard, saying what goes, and a kept branch offers no Keep', 
   const sent: ClientMessage[] = []
   render(chatOf({ w1: branch({ state: 'kept' }) }), (m) => sent.push(m))
   expect(button('Keep')).toBeUndefined()
-  expect(bar()!.textContent).toContain('kept')
+  expect(bar()!.textContent).toContain('Kept for later: ')
   act(() => button('Discard…')!.click())
   expect(sent).toEqual([])
-  expect(bar()!.textContent).toContain('Discard 3 files, 1 uncommitted?')
+  expect(bar()!.textContent).toContain('Discard 3 files, 1 not committed?')
   act(() => button('Cancel')!.click())
   act(() => button('Discard…')!.click())
   act(() => button('Discard')!.click())
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'discard' }])
+})
+
+test('says where work sent for review went, in plain words', () => {
+  render(
+    chatOf({
+      w1: branch({
+        changes: [{ folder: '/repo', files: 4, added: 25, removed: 22, uncommitted: 0, commits: 2, head: 'ux/run-checks-top', title: 'Git tab: Run checks at the top', under: 70, unpushed: 0 }],
+      }),
+    }),
+    () => {},
+  )
+  expect(bar()!.textContent).toContain(
+    'Waiting for your review: Changed 4 files (+25 −22). Sent for review as “Git tab: Run checks at the top”, on top of 70 earlier changes still waiting.',
+  )
+  expect(bar()!.textContent).not.toMatch(/ux\/run-checks-top|commit/)
+  // It goes in through that review: Done, not Merge or Squash.
+  expect(button('Merge')).toBeUndefined()
+  expect(button('Squash')).toBeUndefined()
+  expect(button('Done, remove its copy')!.disabled).toBe(false)
+})
+
+test('Done waits while its copy holds work found nowhere else, and Done is what it sends', () => {
+  const sent: ClientMessage[] = []
+  const change = { folder: '/repo', files: 1, added: 1, removed: 0, commits: 1, head: 'ux/mine' }
+  render(chatOf({ w1: branch({ changes: [{ ...change, uncommitted: 0, unpushed: 1 }] }) }), (m) => sent.push(m))
+  expect(button('Done, remove its copy')!.disabled).toBe(true)
+  expect(bar()!.textContent).toContain('Some of it isn’t sent yet.')
+  render(chatOf({ w1: branch({ changes: [{ ...change, uncommitted: 0, unpushed: 0 }] }) }), (m) => sent.push(m))
+  act(() => button('Done, remove its copy')!.click())
+  expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'done' }])
+})
+
+test("a branch holding others' work offers no Merge or Squash", () => {
+  render(chatOf({ w1: branch({ changes: [{ folder: '/repo', files: 1, added: 1, removed: 0, uncommitted: 0, commits: 1, under: 66 }] }) }), () => {})
+  expect(bar()!.textContent).toContain('on top of 66 earlier changes that aren’t its own, so it can’t be merged here.')
+  expect(button('Merge')).toBeUndefined()
+  expect(button('Squash')).toBeUndefined()
+  expect(button('Keep')).toBeDefined()
+  expect(button('Discard…')).toBeDefined()
+})
+
+test("once its copy is gone, the report keeps what it changed, as it said it", () => {
+  const summary = ['Changed 2 files (+11 −12). Sent for review as “Quiet cards”.']
+  act(() =>
+    root.render(
+      <MotionConfig reducedMotion="always">
+        <LazyMotion features={domAnimation}>
+          <Tooltip.Provider>
+            <ItemView item={{ ...report, summary }} chat={chatOf()} connected send={() => {}} />
+          </Tooltip.Provider>
+        </LazyMotion>
+      </MotionConfig>,
+    ),
+  )
+  expect(bar()).toBeNull()
+  expect(container.querySelector('[data-worker-summary]')!.textContent).toBe(summary[0])
 })
 
 test('shows nothing once the changes are merged or discarded, or while the subagent still runs', () => {

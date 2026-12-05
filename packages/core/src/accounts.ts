@@ -1,8 +1,29 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Account, AccountChoice, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
+import type { Account, AccountChoice, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
+export const LIMITS_FILE = 'usage.json'
+
+const WINDOW_KINDS = new Set<UsageWindow['kind']>(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'spend'])
+
+// A saved usage.json, kept to what it should hold: anything else (a hand edit gone wrong) reads as nothing.
+const readLimits = (file: string): AccountLimits | undefined => {
+  try {
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof saved?.at !== 'string' || !Array.isArray(saved.windows)) return undefined
+    const windows = saved.windows.filter((w: any) => WINDOW_KINDS.has(w?.kind))
+    return windows.length ? { windows, at: saved.at } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The windows an engine just reported, each in place of the one of its kind; the others stay as they were. */
+export function mergeWindows(old: readonly UsageWindow[], fresh: readonly UsageWindow[]): UsageWindow[] {
+  const kinds = new Set(fresh.map((w) => w.kind))
+  return [...old.filter((w) => !kinds.has(w.kind)), ...fresh]
+}
 const MAX_NAME_CHARS = 60
 
 type Engine = {
@@ -29,7 +50,11 @@ export function openAccounts(options: {
     if (!adapter.accounts) continue
     const file = savedFile(adapter.id)
     const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { active: DEFAULT_ID, accounts: [] }
-    const accounts: Account[] = [{ id: DEFAULT_ID, name: 'Default', kind: 'login' }, ...saved.accounts]
+    const listed: Account[] = [{ id: DEFAULT_ID, name: 'Default', kind: 'login' }, ...saved.accounts]
+    const accounts = listed.map((account) => {
+      const limits = readLimits(join(dirOf(adapter.id, account.id), LIMITS_FILE))
+      return limits ? { ...account, limits } : account
+    })
     const active = accounts.some((a) => a.id === saved.active) ? saved.active : DEFAULT_ID
     const keysOnly = !adapter.accounts.login && { keysOnly: true as const }
     const state = { engine: adapter.id, active, apiKeys: adapter.accounts.apiKeys === true, ...keysOnly, accounts }
@@ -212,8 +237,25 @@ export function openAccounts(options: {
       })
   }
 
+  // The engine said where an account's limits stand (usage.updated): kept in the account's folder, and sent on.
+  const recordLimits = (engineId: string, id: string | undefined, windows: readonly UsageWindow[], at: string) => {
+    const engine = engines.get(engineId)
+    const account = engine?.state.accounts.find((a) => a.id === (id ?? engine.state.active))
+    if (!engine || !account || !windows.length) return
+    const limits: AccountLimits = { windows: mergeWindows(account.limits?.windows ?? [], windows), at }
+    const dir = dirOf(engineId, account.id)
+    try {
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      writeFileSync(join(dir, LIMITS_FILE), JSON.stringify(limits, null, 2) + '\n')
+    } catch (error) {
+      console.error('Kothar could not save usage limits:', error)
+    }
+    update(engine, { accounts: engine.state.accounts.map((a) => (a.id === account.id ? { ...a, limits } : a)) })
+  }
+
   return {
     list: () => [...engines.values()].map((engine) => engine.state),
+    recordLimits,
     activeOf: (engine: string) => engines.get(engine)?.state.active,
     sessionFor(engine: string): { accountDir?: string; apiKey?: string } {
       const state = engines.get(engine)?.state

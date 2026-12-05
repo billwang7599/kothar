@@ -48,7 +48,16 @@ export type PanelDeps = {
   messages(context: ExtensionContext, chatId: string): MemoryMessage[]
   tree(context: ExtensionContext, chatId: string): Summaries
   rolling(context: ExtensionContext, chatId: string, messages: MemoryMessage[]): Rolling | undefined
+  // Learned (learned-panel.ts): what the agent noted itself, drawn at the top of the tab, and its learned-* actions.
+  learned?(chat: ChatDetail, context: ExtensionContext): ExtensionView
+  learnedAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
 }
+
+// The tab's two groups: what every session gets, and the log the agent can zoom into.
+export const GROUP_EVERY = { text: 'In every message', about: 'Rules, pins and the latest messages, in full.' }
+// The row under Learned saying how many of the latest messages go in full; it belongs to the chat's history.
+export const RECENT_LABEL = 'Latest messages'
+export const GROUP_HISTORY = { text: 'In the full history', about: 'The whole log. Agents zoom into it when they need more.' }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
 
@@ -68,13 +77,25 @@ const PART_TONE: Record<PartKind, ExtensionTone> = {
 }
 // Said on hover of a part's row: what it means for the agent.
 const PART_HINT: Record<PartKind, string> = {
-  full: 'The latest messages, sent word for word.',
-  summary: 'Sent as summaries the model wrote. Agents can zoom back into the messages.',
-  pending: 'Their summaries aren’t written yet, so the agent gets a clipped stand-in until they are.',
-  lines: 'Each message as one short line.',
-  'left out': 'Newer than the summary and too far back for the lines: the agent sees only that they exist, and can zoom them by id.',
+  full: 'Sent word for word',
+  summary: 'Summaries agents can zoom back into',
+  pending: 'A clipped stand-in until summaries are written',
+  lines: 'Each message as one short line',
+  'left out': 'Agents see only that they exist',
 }
+// Said on screen when the left-out messages are opened.
+const LEFT_OUT_TEXT = 'Newer than the summary and too far back for the lines: the agent sees only that they exist, and can zoom them by id.'
 const ORDER: PartKind[] = ['summary', 'pending', 'lines', 'left out', 'full']
+// Said on hover of the stats around the rows: a few words each, what the number means.
+export const STATS_HINT = {
+  mode: {
+    tree: 'One-line summaries agents can zoom into',
+    rolling: 'One summary, rewritten as messages leave',
+  } satisfies Record<Mode, string>,
+  messages: 'Numbered from #0, oldest on the left',
+  total: 'Before instructions, Learned and tools',
+  waiting: 'Written in the background after each turn',
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 export const formatChars = (chars: number) =>
@@ -97,13 +118,14 @@ export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }) {
 :root{--full:#2563d9;--summary:#3f7a4a;--pending:#9a6400;--lines:#5e626c;--out:#cfcdc4;--muted:#4a4f5c}
 @media (prefers-color-scheme:dark){:root{--full:#8a9dc4;--summary:#73b07f;--pending:#d9a24a;--lines:#85847e;--out:#2c2f38;--muted:#a9a8a2}}
 html,body{margin:0;background:transparent;overflow:hidden}
+body{padding:8px}
 body{font:11px ui-monospace,"IBM Plex Mono",monospace;color:var(--muted)}
 .bar{display:flex;height:14px;gap:1px;position:relative}
 .bar i{display:block;min-width:2px;height:100%}
 .full{background:var(--full)}.summary{background:var(--summary)}.pending{background:var(--pending)}
 .lines{background:var(--lines)}.left-out{background:repeating-linear-gradient(135deg,var(--out) 0 3px,transparent 3px 6px);outline:1px solid var(--out);outline-offset:-1px}
 .track{position:relative;height:4px;margin-top:2px}.track b{position:absolute;top:0;height:3px;min-width:3px;background:var(--muted)}
-.ends{display:flex;justify-content:space-between;margin-top:2px}
+.ends{display:flex;justify-content:space-between;margin-top:6px}
 </style><div class="bar">${bars}</div><div class="track">${marker}</div><div class="ends"><span>#0</span><span>#${map.messages - 1}</span></div>`
 }
 
@@ -111,7 +133,7 @@ const strip = (map: MemoryMap, mark?: { from: number; to: number }): ExtensionVi
   type: 'html',
   html: stripHtml(map, mark),
   label: `How the ${plural(map.messages, 'message')} of this chat reach the next session`,
-  height: 36,
+  height: 58,
   theme: true,
 })
 
@@ -130,6 +152,7 @@ const totalLine = (map: MemoryMap): ExtensionView => ({
   small: true,
   tone: 'muted',
   text: `Next session: ~${formatChars(approxTokens(map.sent))} tokens of memory (${formatChars(map.sent)} of ${formatChars(map.chars)} chars)`,
+  hint: STATS_HINT.total,
 })
 
 const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: nothing is summarized.', tone: 'muted' }
@@ -181,10 +204,68 @@ export function createMemoryPanels(deps: PanelDeps) {
     render: (chat, context) => memoryTab(chat, context),
     onAction(action, chat, context) {
       if (action.name === 'pick') pick(chat, context, action)
+      else deps.learnedAction?.(action, chat, context)
     },
   }
 
+  // The tab, in two groups. In every message: Learned and how many of the latest messages go in full.
+  // In the full history: how the whole log reaches the next session, with the map.
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
+    const learned = deps.learned?.(chat, context)
+    const { map } = mapOf(context, chat)
+    const recent = recentLine(map)
+    // Spacing, by DESIGN.md's rule of more space between groups than inside one: a heading sits 4 above its line, the
+    // rows of a group are 12 apart, and the divider has 20 on either side.
+    return {
+      type: 'stack',
+      gap: 'loose',
+      children: [
+        group(GROUP_EVERY, [...(learned ? [learned] : []), ...(recent ? [recent] : [])]),
+        { type: 'divider' },
+        group(GROUP_HISTORY, [logView(chat, context)]),
+      ],
+    }
+  }
+  const group = (title: { text: string; about: string }, rows: ExtensionView[]): ExtensionView => ({
+    type: 'stack',
+    gap: 'relaxed',
+    children: [
+      {
+        type: 'stack',
+        gap: 'tight',
+        children: [
+          { type: 'heading', text: title.text },
+          { type: 'text', text: title.about, small: true, tone: 'muted' },
+        ],
+      },
+      ...rows,
+    ],
+  })
+
+  // How much of the log every message carries, as a row of its own so it doesn't read as part of Learned above it:
+  // "Latest messages · 41 in full", with the older ones (summaries or one line each) in its tooltip.
+  const recentLine = (map: MemoryMap): ExtensionView | undefined => {
+    if (!map.messages) return undefined
+    const totals = totalsOf(map)
+    const full = totals.find((t) => t.kind === 'full')?.count ?? 0
+    const shorter = totals.filter((t) => t.kind !== 'full' && t.kind !== 'left out').reduce((sum, t) => sum + t.count, 0)
+    const count = map.whole ? `All ${map.messages.toLocaleString('en-US')} in full` : `${full.toLocaleString('en-US')} in full`
+    const hint = map.whole
+      ? `Every message of this chat goes to the next session word for word: all ${plural(map.messages, 'message')} fit.`
+      : `${full === 1 ? 'The latest message' : `The latest ${plural(full, 'message')}`} of this chat ${full === 1 ? 'goes' : 'go'} to the ` +
+        'next session word for word' +
+        (shorter ? `; ${shorter === 1 ? 'the older one goes' : `the ${plural(shorter, 'older one')} go`} as summaries or one line each.` : '.')
+    return {
+      type: 'row',
+      justify: 'between',
+      children: [
+        { type: 'text', text: RECENT_LABEL, hint },
+        { type: 'text', small: true, tone: 'muted', text: count, hint },
+      ],
+    }
+  }
+
+  const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
       const { mode, messages, summaries, map } = mapOf(context, chat)
       if (!messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
@@ -198,25 +279,38 @@ export function createMemoryPanels(deps: PanelDeps) {
         action: { name: 'pick', value: pickOfPart(mode, map.parts.find((part) => part.kind === kind)!) },
       }))
       const waiting = summaries && !map.whole ? pendingCount(messages, summaries).pending : 0
+      // The chip and its strip as one group, then the list, then the totals, 12 apart.
       return {
         type: 'stack',
-        gap: 'normal',
+        gap: 'relaxed',
         children: [
           {
-            type: 'row',
-            justify: 'between',
+            type: 'stack',
+            gap: 'normal',
             children: [
-              { type: 'badge', text: MODE_LABEL[mode] },
-              { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message') },
+              {
+                type: 'row',
+                justify: 'between',
+                children: [
+                  { type: 'badge', text: MODE_LABEL[mode], hint: STATS_HINT.mode[mode] },
+                  { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message'), hint: STATS_HINT.messages },
+                ],
+              },
+              strip(map),
+              ...(map.whole ? [wholeLine] : []),
             ],
           },
-          strip(map),
-          ...(map.whole ? [wholeLine] : []),
           { type: 'list', label: 'How the messages are sent', items: rows },
-          totalLine(map),
-          ...(waiting
-            ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write` }]
-            : []),
+          {
+            type: 'stack',
+            gap: 'tight',
+            children: [
+              totalLine(map),
+              ...(waiting
+                ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting }]
+                : []),
+            ],
+          },
         ],
       }
   }
@@ -345,9 +439,9 @@ export function createMemoryPanels(deps: PanelDeps) {
             ? [{ type: 'button' as const, label: reading ? 'Hide messages' : 'Zoom into messages', action: { name: 'read', value: reading ? null : picked! } }]
             : []),
           ...(n >= 4 && (state.frame?.id !== id || state.frame?.n !== n)
-            ? [{ type: 'button' as const, label: 'Chart this block', variant: 'ghost' as const, action: { name: 'frame', value: picked! }, hint: 'Draw the chart from this block down, to see its smaller parts.' }]
+            ? [{ type: 'button' as const, label: 'Chart this block', variant: 'ghost' as const, action: { name: 'frame', value: picked! }, hint: 'Chart from here down' }]
             : []),
-          { type: 'text', mono: true, tone: 'muted', small: true, text: `zoom(${id}, ${n})`, hint: 'The call an agent makes to open this block.' },
+          { type: 'text', tone: 'muted', small: true, text: `Agents open it with zoom(${id}, ${n})` },
         ],
       },
       ...(n === 1 ? [{ type: 'divider' as const }, ...messageView(messages[id]!)] : []),
@@ -376,11 +470,11 @@ export function createMemoryPanels(deps: PanelDeps) {
             {
               type: 'heading',
               text: state.frame ? `Summary tree · ${rangeText(chart.from, chart.to)}` : 'Summary tree',
-              hint: 'Every block of messages has a one-line summary, and each two merge into the one above. The next session gets the lines in the bottom row; agents can zoom into the rest.',
             },
             { type: 'text', small: true, tone: 'muted', text: `${plural(count, 'message')} · next session ~${formatChars(approxTokens(map.sent))} tokens` },
           ],
         },
+        { type: 'text', small: true, tone: 'muted', text: 'Each two summaries merge into the one above. The next session gets the bottom row.' },
         {
           type: 'row',
           children: [
@@ -409,7 +503,7 @@ export function createMemoryPanels(deps: PanelDeps) {
 
   const waitingLine = (messages: MemoryMessage[], summaries: Summaries): ExtensionView | undefined => {
     const waiting = pendingCount(messages, summaries).pending
-    return waiting ? { type: 'text', small: true, tone: 'warning', text: `${plural(waiting, 'summary', 'summaries')} still to write` } : undefined
+    return waiting ? { type: 'text', small: true, tone: 'warning', text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting } : undefined
   }
 
   const overview = (map: MemoryMap, mode: Mode): ExtensionView => ({
@@ -458,7 +552,8 @@ export function createMemoryPanels(deps: PanelDeps) {
       type: 'stack',
       gap: 'tight',
       children: [
-        { type: 'heading', text: 'Rolling summary', hint: 'In the order the next session reads them: the summary, then one line per message, then the latest in full.' },
+        { type: 'heading', text: 'Rolling summary' },
+        { type: 'text', text: 'In the order the next session reads them.', small: true, tone: 'muted' },
         { type: 'list', label: 'Rolling summary', items },
       ],
     }
@@ -490,7 +585,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         children: [
           strip(map, { from, to: omitted }),
           { type: 'heading', text: `Messages ${rangeText(from, omitted)}` },
-          { type: 'text', text: PART_HINT['left out'] },
+          { type: 'text', text: LEFT_OUT_TEXT },
           { type: 'text', small: true, tone: 'muted', text: 'The next fold of the summary takes them in.' },
         ],
       }

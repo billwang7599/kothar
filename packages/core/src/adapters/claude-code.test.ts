@@ -465,11 +465,25 @@ describe('claudeCode adapter', () => {
         resetsAt: '2030-03-17T17:46:40.000Z',
       }
       const ended = { type: 'turn.completed', error: "You've hit your 5-hour limit · resets 3pm", errorKind: 'rate_limit' }
-      expect(events.slice(1)).toEqual([limit, ended])
+      expect(events.slice(1).filter((e) => e.type !== 'usage.updated')).toEqual([limit, ended])
 
       session.prompt('again')
       fake.stdout(rateLimit({ status: 'rejected' }))
       expect(events.at(-1)).toEqual({ type: 'limit.reached', message: "The account's usage limit is reached" })
+    })
+
+    it('reports every rate-limit window it hears of as usage, with its status and reset, and no percentage', () => {
+      const { fake, events, session } = startSession()
+      session.prompt('hi')
+      fake.stdout(fixture('rate-limits'))
+      const usage = events.filter((e) => e.type === 'usage.updated')
+      expect(usage).toEqual([
+        { type: 'usage.updated', windows: [{ kind: 'short', status: 'ok', resetsAt: '2026-11-10T10:00:00.000Z' }] },
+        { type: 'usage.updated', windows: [{ kind: 'weekly', status: 'warning', resetsAt: '2026-11-14T23:46:40.000Z' }] },
+        { type: 'usage.updated', windows: [{ kind: 'short', status: 'reached', resetsAt: '2026-11-10T10:00:00.000Z' }] },
+      ])
+      // The limit itself is still reported once, as before.
+      expect(events.filter((e) => e.type === 'limit.reached')).toHaveLength(1)
     })
 
     it('reads a limit from the error result alone, with the reset older versions add after a bar', () => {

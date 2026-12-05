@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEscCancels } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -18,6 +18,7 @@ import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
+import { ActionsView } from './actions-list.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -45,7 +46,10 @@ const DOTS: Record<ExtensionTone, string> = {
 const BADGE = 'min-w-0 max-w-full truncate rounded-full bg-raised px-8 py-2 text-xs font-normal'
 // How near the end a followed log counts as at the end, in pixels.
 const FOLLOW_PX = 16
-const GAPS = { tight: 'gap-4', normal: 'gap-8', loose: 'gap-18' }
+// A stack's gap, on DESIGN.md's grid: 4 and 8 inside a group, 12 between groups in a section, 20 between sections.
+const GAPS: Record<string, string> = { tight: 'gap-4', normal: 'gap-8', relaxed: 'gap-12', loose: 'gap-20' }
+// A stack's gap class; an unknown value (an extension built for another version) reads as normal.
+const gapOf = (gap: string | undefined) => GAPS[gap ?? 'normal'] ?? GAPS.normal
 const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'justify-end' }
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
@@ -118,7 +122,7 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
   const label = node.label ?? node.setting
   const row = (
     <label className="flex min-w-0 items-center justify-between gap-12">
-      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <span className="min-w-0 wrap-break-word">{label}</span>
       <Switch
         label={label}
         checked={node.value === true}
@@ -127,7 +131,59 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
       />
     </label>
   )
-  return <Hinted hint={node.hint}>{row}</Hinted>
+  return <Hinted hint={fresh(node.hint, label)}>{row}</Hinted>
+}
+
+// A button drawn as an on/off switch (a button view's or a list row's, with switch): the one thing that toggles. Its
+// clicks stay its own, so a row or header it sits in never opens or folds from it.
+function ActionSwitch({
+  label,
+  on,
+  hint,
+  disabled,
+  ask,
+  toggle,
+}: {
+  label: string
+  on: boolean
+  hint?: string
+  disabled?: boolean
+  ask?: Parameters<typeof confirm>[0]
+  toggle: () => void
+}) {
+  const control = (
+    <span className="inline-flex shrink-0 items-center" data-action-switch onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Switch
+        label={label}
+        checked={on}
+        disabled={disabled}
+        onChange={async () => {
+          if (ask && !(await confirm(ask))) return
+          toggle()
+        }}
+      />
+    </span>
+  )
+  // It sits beside the row's or section's name, which is its label, so only a hint of its own shows on hover.
+  const own = fresh(hint, label)
+  return own ? <Hint text={own}>{control}</Hint> : control
+}
+
+// A stack with maxHeight: it scrolls inside past that height, fading at the top and bottom where there's more.
+function ScrollStack({ node, act }: { node: Extract<ExtensionView, { type: 'stack' }>; act: Act }) {
+  const [fade] = useEdgeFade<HTMLDivElement>('y')
+  return (
+    <div
+      ref={fade}
+      className={`edge-fade-y flex min-w-0 flex-col overflow-y-auto overscroll-contain ${gapOf(node.gap)}`}
+      style={{ maxHeight: node.maxHeight }}
+      data-max-height={node.maxHeight}
+    >
+      {node.children.map((child, i) => (
+        <Node key={i} node={child} act={act} />
+      ))}
+    </div>
+  )
 }
 
 function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker' }> }) {
@@ -137,7 +193,7 @@ function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker'
   const picked = options.find((o) => String(o.value) === String(node.value))
   return (
     <div className="flex min-w-0 items-center justify-between gap-12">
-      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <span className="min-w-0 wrap-break-word">{label}</span>
       <Select
         label={label}
         hint={node.hint}
@@ -153,6 +209,12 @@ function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker'
     </div>
   )
 }
+
+// A hint that says only what's already on screen (a button's own label, a badge's own text) is no hint: hovering it
+// would repeat the label. Icon-only controls keep their name, as they show no label.
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const fresh = (hint: string | undefined, ...shown: (string | undefined)[]) =>
+  hint && !shown.some((text) => text !== undefined && same(hint, text)) ? hint : undefined
 
 function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   return hint ? (
@@ -199,7 +261,7 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
 
 function Badges({ badges }: { badges?: ExtensionListItem['badges'] }) {
   return badges?.map((badge, i) => (
-    <Hinted key={i} hint={badge.hint}>
+    <Hinted key={i} hint={fresh(badge.hint, badge.text)}>
       <span className={`${BADGE} ${TONES[badge.tone ?? 'muted']}`}>
         {badge.text}
       </span>
@@ -302,7 +364,7 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
           onClick={() => setOpen(!open)}
         >
           <Chevron />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{node.title}</span>
+          <span className="min-w-0 wrap-break-word">{node.title}</span>
         </button>
         <Badges badges={node.badges} />
       </div>
@@ -317,28 +379,142 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
   )
 }
 
-// A flat part of a narrow panel: a header row that folds, its badges under it, then its children, with a line above.
+// A flat part of a narrow panel: a header row that folds (its title wrapping, never cut), with its badges (such as a count and its ≈tokens) on the
+// same line while they fit and under the title when they don't, then its children, with a line above.
 function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
+  if (node.action) return <SectionCard node={node} action={node.action} act={act} />
+  return <FoldingSection node={node} act={act} />
+}
+
+// What a summary card draws inside its button: text, badges and times, without hints of their own (the card has one).
+const unhinted = (child: ExtensionView): ExtensionView =>
+  child.type === 'text' || child.type === 'badge' || child.type === 'elapsed' ? { ...child, hint: undefined } : child
+
+// A section that's one button: clicked anywhere, it sends its action and opens its popup. Its title wraps rather than
+// being cut, and a › at the end of the title line says it opens something.
+function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { type: 'section' }>; action: ExtensionAction; act: Act }) {
+  const extension = useContext(ExtensionIdContext)
+  const button = (
+    <button
+      type="button"
+      data-section-card
+      aria-haspopup={node.popup ? 'dialog' : undefined}
+      className="flex w-full min-w-0 flex-col gap-4 rounded px-6 py-4 text-left hover:bg-raised/50"
+      onClick={() => {
+        act(action)
+        if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+      }}
+    >
+      <span className="flex min-w-0 items-start gap-6">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
+          <SectionTitle title={node.title} hint={node.hint} />
+          {node.badges?.length ? (
+            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
+              <Badges badges={node.badges.map((b) => ({ ...b, hint: undefined }))} />
+            </span>
+          ) : null}
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-faint" data-opens>
+          ›
+        </span>
+      </span>
+      {node.children.length ? (
+        <span className="flex min-w-0 flex-col gap-2">
+          {node.children.map((child, i) => (
+            <Node key={i} node={unhinted(child)} act={act} />
+          ))}
+        </span>
+      ) : null}
+    </button>
+  )
+  return (
+    <section className="flex min-w-0 flex-col border-t pt-4" aria-label={node.title} data-section>
+      {button}
+    </section>
+  )
+}
+
+// A card's title. Its hint, when it has one, is on the title alone (such as a whole name the title shortens), never
+// over the whole card, and never one that repeats the title.
+function SectionTitle({ title, hint }: { title: string; hint?: string }) {
+  const text = (
+    <span className="min-w-0 font-semibold wrap-break-word" data-section-title>
+      {title}
+    </span>
+  )
+  const own = fresh(hint, title)
+  return own ? (
+    <Hint text={own} align="start">
+      {text}
+    </Hint>
+  ) : (
+    text
+  )
+}
+
+// A section's goTo: a ref that scrolls its header into view once per new value. A ref callback runs when the node
+// mounts and again whenever it's a new function, which here is when goTo changes, so no effect is needed.
+function useGoTo(goTo: string | undefined) {
+  const done = useRef<string | undefined>(undefined)
+  return useMemo(
+    () => (element: HTMLElement | null) => {
+      if (!element || goTo === undefined || done.current === goTo) return
+      done.current = goTo
+      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+      element.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+    },
+    [goTo],
+  )
+}
+
+function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
+  const goTo = useGoTo(node.goTo)
   const [open, setOpen] = useState(node.open ?? true)
+  // A redraw that changes open (a Collapse all) sets it, as the user's own folds do; one that doesn't leaves theirs.
+  const [given, setGiven] = useState(node.open)
+  if (given !== node.open) {
+    setGiven(node.open)
+    setOpen(node.open ?? true)
+  }
   const title = (
     <button
-      className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold"
+      className="group flex min-h-24 max-w-full min-w-0 items-baseline gap-6 text-left font-semibold"
       aria-expanded={open}
       data-open={open || undefined}
-      onClick={() => setOpen(!open)}
+      onClick={() => {
+        setOpen(!open)
+        if (node.fold) act({ name: node.fold, value: { key: node.key ?? node.title, open: !open } })
+      }}
     >
       <Chevron />
-      <span className="min-w-0 truncate">
+      {/* Wraps rather than being cut: a name is never shown in part. */}
+      <span className="min-w-0 wrap-break-word" data-section-title>
         {node.title}
       </span>
     </button>
   )
   return (
-    <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
+    <section
+      ref={goTo}
+      className={`flex min-w-0 scroll-mt-8 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`}
+      aria-label={node.title}
+      data-section
+    >
       <div className="flex min-w-0 items-center gap-4">
-        <Hint text={node.hint ?? node.title} whenCut={!node.hint} align="start">
-          {title}
-        </Hint>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
+          {fresh(node.hint, node.title) ? (
+            <Hint text={node.hint} align="start">
+              {title}
+            </Hint>
+          ) : (
+            title
+          )}
+          {node.badges?.length ? (
+            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
+              <Badges badges={node.badges} />
+            </span>
+          ) : null}
+        </span>
         {node.buttons?.length ? (
           <span className="flex shrink-0 items-center gap-2" data-section-buttons>
             {node.buttons.map((child, i) => (
@@ -347,11 +523,6 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
           </span>
         ) : null}
       </div>
-      {node.badges?.length ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-4 pl-18" data-badges>
-          <Badges badges={node.badges} />
-        </div>
-      ) : null}
       {open && (
         <div className={`flex min-w-0 flex-col gap-6 pt-4 ${fills(node) ? 'min-h-0 flex-1' : ''}`}>
           {node.children.map((child, i) => (
@@ -371,6 +542,10 @@ export const NEEDS_DESKTOP = 'Needs the desktop app'
 function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
   const extension = useContext(ExtensionIdContext)
   const pick = node.pick && pickerFor(node.pick.kind)
+  if (node.switch)
+    return (
+      <ActionSwitch label={node.label} on={node.pressed === true} hint={node.hint} disabled={node.disabled} ask={node.confirm} toggle={() => act(node.action)} />
+    )
   // A disabled button gets no pointer events, so a span takes the hover.
   if (node.pick && !pick) {
     return (
@@ -391,8 +566,9 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       <Button
         variant="ghost"
         size="icon"
-        className="grid shrink-0 place-items-center"
+        className={`grid shrink-0 place-items-center ${node.pressed === undefined ? '' : TOGGLE}`}
         aria-label={node.label}
+        aria-pressed={node.pressed}
         disabled={node.disabled}
         data-icon-button={node.icon}
         onClick={async () => {
@@ -426,7 +602,8 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       {node.label}
     </Button>
   )
-  return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+  const own = fresh(node.hint, node.label)
+  return own ? <Hint text={own}>{button}</Hint> : button
 }
 
 // The arrows move along a list's rows; up from the first goes back to a search box above it.
@@ -489,7 +666,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   <PathLabel path={item.label} className="max-w-full" />
                 ) : (
                   <span
-                    className={`min-w-0 max-w-full ${item.wrap ? '[overflow-wrap:anywhere]' : 'truncate'} ${item.mono ? 'font-mono text-xs' : ''}`}
+                    className={`min-w-0 max-w-full ${item.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'}`}
                     data-row-label
                   >
                     <Marked text={item.label} marks={item.marks} />
@@ -512,7 +689,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 </span>
               )}
               {item.description && (
-                <span className="line-clamp-2 min-w-0 text-sm text-muted [overflow-wrap:anywhere]" data-description>
+                <span className="line-clamp-2 min-w-0 text-sm text-muted wrap-break-word" data-description>
                   {item.description}
                 </span>
               )}
@@ -541,7 +718,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           >
             <div className="flex min-w-0 flex-1 flex-col">
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
-              <RowHint hint={item.hint}>
+              <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
                 {item.action ? (
                   <button
                     data-row
@@ -556,7 +733,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     {body}
                   </button>
                 ) : (
-                  <div className={item.hint ? `${row} cursor-help` : row}>{body}</div>
+                  <div className={fresh(item.hint, item.label, item.description, item.detail) ? `${row} cursor-help` : row}>{body}</div>
                 )}
               </RowHint>
             </div>
@@ -573,13 +750,30 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
   )
 }
 
+// An icon toggle (a button with pressed): a faint outline while off, the accent colour on a tinted ground while on.
+const TOGGLE = 'text-faint not-aria-pressed:opacity-45 hover:opacity-100 focus-visible:opacity-100 aria-pressed:bg-accent/15 aria-pressed:text-accent hover:aria-pressed:text-accent'
+
 function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['button']>; act: Act }) {
-  const control = (
-    <Button size="small" variant="ghost" className="shrink-0" onClick={() => act(button.action)}>
+  if (button.switch) return <ActionSwitch label={button.label} on={button.pressed === true} hint={button.hint} toggle={() => act(button.action)} />
+  const control = button.icon ? (
+    <Button
+      size="icon"
+      variant="ghost"
+      className={`grid shrink-0 place-items-center ${button.pressed === undefined ? '' : TOGGLE}`}
+      aria-label={button.label}
+      aria-pressed={button.pressed}
+      data-icon-button={button.icon}
+      onClick={() => act(button.action)}
+    >
+      <PanelIcon icon={button.icon} title={button.label} />
+    </Button>
+  ) : (
+    <Button size="small" variant="ghost" className="shrink-0" aria-pressed={button.pressed} onClick={() => act(button.action)}>
       {button.label}
     </Button>
   )
-  return button.hint ? <Hint text={button.hint}>{control}</Hint> : control
+  const hint = button.icon ? (button.hint ?? button.label) : fresh(button.hint, button.label)
+  return hint ? <Hint text={hint}>{control}</Hint> : control
 }
 
 type FormNode = Extract<ExtensionView, { type: 'form' }>
@@ -673,9 +867,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         const invalid = error ? 'border-red focus:border-red' : ''
         return (
           <label key={field.name} className="flex min-w-0 flex-col gap-4">
-            <Hinted hint={field.hint}>
-              <span className="text-sm text-muted">{field.label}</span>
-            </Hinted>
+            <span className="text-sm text-muted">{field.label}</span>
             {(field.rows ?? 1) > 1 ? (
               <textarea
                 className={`min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent ${mono} ${invalid}`}
@@ -684,6 +876,12 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
               />
             ) : (
               <input className={`min-w-0 text-sm ${mono} ${invalid}`} {...shared} />
+            )}
+            {/* A field's hint is what to type and what happens to it: on screen under the field, not on hover. */}
+            {field.hint && (
+              <span className="text-xs text-faint wrap-break-word" data-field-hint>
+                {field.hint}
+              </span>
             )}
             {error && (
               <span id={errorId} role="alert" className="text-sm text-red" data-field-error>
@@ -694,7 +892,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         )
       })}
       {node.error && (
-        <p role="alert" className="text-sm text-red [overflow-wrap:anywhere]" data-form-error>
+        <p role="alert" className="text-sm text-red wrap-break-word" data-form-error>
           {node.error}
         </p>
       )}
@@ -721,9 +919,8 @@ function Search({ node, act }: { node: SearchNode; act: Act }) {
   const text = typed.start === start ? typed.text : (node.value ?? '')
   const sent = useRef(text)
   const latest = useRef(act)
-  useLayoutEffect(() => {
-    latest.current = act
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  latest.current = act
   useEffect(() => {
     if (text === sent.current) return
     const timer = setTimeout(() => {
@@ -780,17 +977,17 @@ function Split({ node, act }: { node: SplitNode; act: Act }) {
   useKeptScroll(main, useContext(ExtensionIdContext), node.main, pane !== 'side')
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split data-pane={pane}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-20 @min-[560px]:flex-row" data-split data-pane={pane}>
         <div
           data-split-side
-          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-12 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
+          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-16 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
           onClickCapture={(e) => {
             if ((e.target as Element).closest?.('button[data-row]')) setList({ open: node.open, shown: false })
           }}
         >
           <Node node={node.side} act={act} />
         </div>
-        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
+        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
           {pane === 'main' && (
             <Button
               type="button"
@@ -938,7 +1135,7 @@ function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }
               'type' in item ? (
                 <DropdownMenu.Separator key={`divider:${i}`} className="my-4 border-t border-border" />
               ) : (
-                <Hinted key={`${i}:${item.label}`} hint={item.hint}>
+                <Hinted key={`${i}:${item.label}`} hint={fresh(item.hint, item.label)}>
                   <DropdownMenu.Item
                     disabled={item.disabled}
                     onSelect={() => void run(item)}
@@ -983,7 +1180,8 @@ function CopyText({ node }: { node: Extract<ExtensionView, { type: 'copy' }> }) 
       {result ?? node.label}
     </Button>
   )
-  return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+  const own = fresh(node.hint, node.label)
+  return own ? <Hint text={own}>{button}</Hint> : button
 }
 
 // Saves text as a file through the browser's own download.
@@ -1019,8 +1217,9 @@ function FileView({ node }: { node: Extract<ExtensionView, { type: 'file' }> }) 
 function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
   switch (node.type) {
     case 'stack':
+      if (node.maxHeight) return <ScrollStack node={node} act={act} />
       return (
-        <div className={`flex min-w-0 flex-col ${GAPS[node.gap ?? 'normal']} ${fills(node) ? 'flex-1' : ''}`}>
+        <div className={`flex min-w-0 flex-col ${gapOf(node.gap)} ${fills(node) ? 'flex-1' : ''}`}>
           {node.children.map((child, i) => (
             <Node key={i} node={child} act={act} />
           ))}
@@ -1045,7 +1244,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       const text = (
         <Hinted hint={node.hint}>
           <span
-            className={`min-w-0 wrap-anywhere ${TONES[node.tone ?? 'normal']} ${node.mono ? 'font-mono text-xs' : ''} ${node.small ? 'text-sm' : ''}`}
+            className={`min-w-0 ${TONES[node.tone ?? 'normal']} ${node.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'} ${node.small ? 'text-sm' : ''}`}
           >
             {node.text}
           </span>
@@ -1151,6 +1350,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       return <QuotedMessage node={node} act={act} />
     case 'menu':
       return <ViewMenu node={node} act={act} />
+    case 'actions':
+      return <ActionsView node={node} act={act} />
     case 'copy':
       return <CopyText node={node} />
     case 'download': {
@@ -1159,7 +1360,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           {node.label}
         </Button>
       )
-      return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+      const own = fresh(node.hint, node.label)
+      return own ? <Hint text={own}>{button}</Hint> : button
     }
     default:
       return null
@@ -1258,6 +1460,8 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
       onChange={(text) => act({ name: node.change, value: text })}
       onLink={node.links ? (target) => act({ name: node.links!, value: target }) : undefined}
       onTag={node.tags ? (tag) => act({ name: node.tags!, value: tag }) : undefined}
+      width={node.width}
+      size={node.size}
     />
   )
 }

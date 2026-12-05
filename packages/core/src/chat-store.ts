@@ -4,13 +4,12 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {
-    context?: Partial<Record<ContextSection, boolean>>
     // Other apps' global instruction files (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md) linked by
     // Import from your setup: given to every chat after the global AGENTS.md, read live, never written (context.ts).
     linkedInstructions?: string[]
@@ -45,13 +44,18 @@ export type Settings = PermissionSwitches &
     defaultProfile?: string
     // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
     gitMode?: GitMode
+    // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
+    // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
+    showTokens?: boolean
   }
 
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */
 export function openSettings(garage: string) {
   const file = join(garage, 'settings.json')
   const existed = existsSync(file)
-  const settings: Settings = { engines: {}, ...readJson(file) }
+  // context: Settings' "Context from above" defaults, gone with the per-chat switches; dropped with the next save.
+  const { context: _defaults, ...saved } = readJson(file)
+  const settings: Settings = { engines: {}, ...saved }
   const save = () => writeFileSync(file, JSON.stringify(settings, null, 2) + '\n')
   // A garage from before Where agents edit keeps worktrees, so nobody's setup changes under them. Written with the
   // next save; until then the core reads an absent one the same way.
@@ -79,10 +83,9 @@ export function seedNewInstall(garage: string, profile: string, extensions: read
   writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, ...extensionVersions }, null, 2) + '\n')
 }
 
-/** Writes a chat's chat.json: its info, and its context switches if any are set. */
-export const saveChatFile = (dir: string, info: ChatInfo, context: Record<string, boolean>) => {
-  const file = { ...info, ...(Object.keys(context).length ? { context } : {}) }
-  writeFileSync(join(dir, 'chat.json'), JSON.stringify(file, null, 2) + '\n')
+/** Writes a chat's chat.json: its info. */
+export const saveChatFile = (dir: string, info: ChatInfo) => {
+  writeFileSync(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
 }
 
 /** Adds one entry to a chat's log.jsonl. */
@@ -114,7 +117,9 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'chat.json')
   const raw = readJson(file)
-  const { context = {}, title, parentId, extension, ...saved } = raw
+  // context: the per-chat on/off switches of the Context tab, gone with it; everything is on, and chat.json is written
+  // again without them (docs/decisions.md).
+  const { context, title, parentId, extension, ...saved } = raw
   const info: ChatInfo = {
     ...fallback,
     ...(title !== undefined && { name: title }),
@@ -129,8 +134,8 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
     .split('\n')
     .filter(Boolean)
     .map((line) => renameEntry(JSON.parse(line)))
-  const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId)
-  return { info, context: context as Record<string, boolean>, entries, resave }
+  const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
+  return { info, entries, resave }
 }
 
 /**

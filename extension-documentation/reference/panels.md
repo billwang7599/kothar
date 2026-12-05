@@ -55,12 +55,12 @@ A `ExtensionPanel` has:
 |---|---|
 | `id` | The panel's id, unique within the extension. |
 | `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
-| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'`, `'gauge'`, `'tree'` or `'refresh'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
+| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'bookmark'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'`, `'gauge'`, `'tree'`, `'refresh'`, `'check'`, `'collapse'` or `'expand'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
 | `onOpen(chat, context)` | Optional, popups and docks. The user opened the panel from its launcher or its keys: start where a fresh look starts, such as the list, rather than the item open last. Called before it draws; a throw shows as an error and the panel still draws. It isn't called when your extension opens the panel ([`host.showPanel`](host.md)), nor for a button's, a row's or a note's popup, whose action came first and picked what it shows. See [Opening fresh](#opening-fresh). |
-| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'context'`: a section of the **Context** tab, right after `AGENTS.md`, for something every session of the chat gets, such as pinned rules (see [A Context section](#a-context-section)). Whichever, it draws for the chat that's open, as a tab does. |
+| `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Or `'context'`: a section of the **Context** tab, right after `AGENTS.md`, for something every session of the chat gets, such as house rules (see [A Context section](#a-context-section)). Or `'header'`: an icon-only button in the chat's header that opens the panel in a small popover under it (see [A header button](#a-header-button)). Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
 | `launcher` | Optional. `true` gives a popup or a tab-less dock a launcher in the left sidebar, right below **Home** (a named row, or an icon if the user picked **Icons**), that opens it. (A tab already has one.) In the Icons style the user can drag it along the row or onto the right sidebar's. |
@@ -129,14 +129,15 @@ A view is one of these, nested with `stack`, `row` and `card`:
 
 | `type` | Fields | What it draws |
 |---|---|---|
-| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'loose'`, `header?` | Children one under another. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. |
+| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'relaxed' \| 'loose'`, `maxHeight?`, `header?` | Children one under another, 4, 8, 12 or 20 px apart (`normal` when unset): `relaxed` between groups inside a section, `loose` between sections. With `maxHeight` (px), it's at most that tall: past it the children scroll inside, and the top and bottom edges fade where there's more to see. Use it for a list that can grow long in a narrow panel, such as a section's rules. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. |
 | `row` | `children`, `justify?: 'start' \| 'between' \| 'end'` | Children side by side. |
 | `card` | `title`, `children`, `badges?`, `open?` | A titled card that folds. `open` says how it starts. |
 | `heading` | `text`, `hint?` | A section heading. |
+| `section` | `title`, `children`, `hint?`, `badges?`, `buttons?`, `open?`, `fold?`, `key?`, `goTo?`, `action?`, `popup?` | A flat part of a narrow panel, with a thin line above it: its title (with `hint` on hover) and `badges`, `buttons` at the end of its title line, then its children. It folds; `open` says how it starts, and a redraw that changes `open` folds or unfolds it, such as for a **Collapse all** button. With `fold`, the user folding or unfolding it sends that action with `value: { key, open }` (`key` defaults to the title), so you can keep `open` in step and know whether any is open. `goTo` scrolls the section's title to the top of the area it scrolls in, once per new value, such as a file picked from a list above a long run of diffs; send the same value again to leave it where the user scrolled. With `action`, the whole section is one button instead, a summary card: clicking anywhere on it (or Enter or Space once it has focus) sends the action, then opens the extension's popup panel `popup` if given, as a list row's `popup` does. It doesn't fold, its title wraps rather than being cut, and a › at the end of the title line says it opens something. Its children are drawn inside the button, so keep them to `text`, `badge` and `elapsed`; their own hints are dropped (put what they'd say in the section's `hint`), and `buttons` is ignored. The Git extension's Changes tab draws a card a checkout this way. |
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
-| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?`, `icon?` | A button. With `icon` (one of the panel icon names above, such as `'refresh'`), it's drawn as that icon alone, a small square ghost button; `label` is its name for screen readers and its tooltip when there's no `hint`. A `pick` button ignores `icon`. With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
+| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?`, `icon?`, `pressed?`, `switch?` | A button. With `switch: true`, it's drawn as the standard on/off switch (see [On/off switches](#onoff-switches)). With `icon` (one of the panel icon names above, such as `'refresh'`), it's drawn as that icon alone, a small square ghost button; `label` is its name for screen readers and its tooltip when there's no `hint`. A `pick` button ignores `icon`. With `pressed` (`true` or `false`) it's a toggle, such as a file's Read tick: screen readers hear whether it's on, and an icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does (**Mark as read** / **Mark as unread**). With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?`, `lineNumbers?`, `fill?`, `goTo?` | Code or output. See below. With `goTo: { key, line }`, it scrolls that line (from 1) to the middle and marks it, moving past `maxLines` if it has to; each new `key` does it once. |
@@ -151,12 +152,13 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
-| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
+| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?`, `width?`, `size?` | A Markdown editor with live preview. See below. |
 | `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
 | `file` | `chat`, `path`, `label` | A file on disk shown as it is, filling the room it's given: today a PDF, in the window's own PDF viewer. See [Files](#files). |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
+| `actions` | `items`, `label?` | The view's **Actions** button, reading Actions ⌘K: it opens a list of `items` (menu entries: `label`, `action`, `hint?`, `disabled?`, `checked?`, `danger?`, `confirm?`, `pick?`, `keys?`, or `{ type: 'divider' }`). Typing filters the list by name, each row shows its `keys`, ↵ runs the highlighted entry and Esc closes it. ⌘K opens it while focus is in its popup or dock (the first one there). Put everything but the view's one main action here; danger entries go last, under a divider. An entry's `keys`, such as `'Mod+Shift+C'`, run it while focus is in the popup or dock; they need Mod, Ctrl or Alt, and keys an app shortcut has or that edit text (⌘C, ⌘V, ⌘Z, ⌘A, ⌘⌫…) are left off. `label` names the list for screen readers, such as `'Actions for Plan.md'`. |
 
 `hint` is a tooltip. Give one only where it earns it: a button of symbols or an icon (its name), a disabled button
 whose reason isn't on screen, or a consequence that isn't obvious and doesn't fit the label. Don't repeat the label or
@@ -227,7 +229,7 @@ import type { ExtensionView } from '@kothar/extension-api'
 const noNotes: ExtensionView = {
   type: 'empty',
   title: 'No notes here yet',
-  text: 'Write one, or import a folder of Markdown notes from ⋯.',
+  text: 'Write one, or import a folder of Markdown notes from Actions.',
   action: { type: 'button', label: 'New note', action: { name: 'new' } },
 }
 ```
@@ -457,6 +459,11 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   `{ name: links, value: target }`, where the target is the part before any `|` or `#`. With `tags`, clicking a tag
   sends `{ name: tags, value: tag }`, without the `#`. On the line being edited, ⌘-click (Ctrl-click elsewhere)
   follows them, so a plain click still places the cursor.
+- **Width and size:** `width` sets how wide the text runs, as Obsidian's readable line length: `'narrow'` and
+  `'medium'` keep it to a centred column of about 560 and 720 px, and `'full'` (or leaving it out) uses the whole
+  width. `size` sets the text's size: `'small'`, `'normal'` or `'large'`, about 14, 15 and 17 px, scaled with the app's
+  text size; headings grow with it. Without `size`, the editor uses the app's body size. Notes offers both as its
+  Text width and Text size settings.
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -544,6 +551,33 @@ label.
 - A `switch` needs a `boolean` setting and a `picker` a `select` one. Naming anything else shows an error in place of
   the panel.
 
+### On/off switches
+
+A `button` view, or a list row's `button`, with `switch: true` is drawn as the on/off switch Settings uses. Use it to
+turn something on or off for the extension's own reasons (a per-chat choice, one server), where a `switch` view's
+space setting doesn't fit.
+
+- `pressed` is on (absent counts as off), `label` names it for screen readers, and `hint` is its tooltip.
+- A click (or Space) sends `action`, after `confirm` if given. Draw the panel again with the new `pressed`.
+- Only the switch toggles. Put it at the end of a row or in a section's `buttons`, and let a click on the row itself do
+  something else, such as opening the thing's options or folding the section. The switch's clicks never reach the row.
+- `icon`, `variant`, `pick` and `popup` are ignored.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const on = true
+export const learned: ExtensionView = {
+  type: 'section',
+  title: 'Learned',
+  buttons: [
+    { type: 'button', label: 'Learned', switch: true, pressed: on, hint: 'Send Learned to this chat', action: { name: 'learned-switch', value: !on } },
+  ],
+  // Past 240 px, the rules scroll inside the section.
+  children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'Always run the tests' }] }],
+}
+```
+
 ### List rows
 
 Each item in a `list` has:
@@ -559,6 +593,7 @@ Each item in a `list` has:
 | `badges` | `{ text, tone?, hint? }[]` |
 | `dot` | A status dot before the label, in a tone. |
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
+| `button` | `{ label, action, hint?, icon?, pressed?, switch? }`: a small button at the end of the row, apart from its action. `icon`, `pressed` and `switch` work as on a `button` view: an icon alone, a toggle that's faint when off and accent when on, or the standard on/off switch. |
 | `selected` | Show the row as the open one: raised, with an accent edge on its left. Hovered rows only get a lighter wash. |
 | `action` | Clicking the row sends this action. |
 | `hint` | Shown on hover. When the row's label, detail or description is cut short, its tooltip starts with them, whole, with or without a hint. |
@@ -597,17 +632,16 @@ const steps: ExtensionView = {
 
 `placement: 'context'` puts a panel inside the **Context** tab instead of beside it: a section in its **This
 chat** group, after **You** and **This space**. Use it for something that goes into every session of the chat, the way
-`AGENTS.md` does, so the user sees and changes it where they see the rest of what agents get. The built-in Memory Tree
-draws **Pinned** and **Learned** this way.
+`AGENTS.md` does, such as a short list of house rules, so the user sees and changes it where they see the rest of
+what agents get. (The built-in Memory Tree's **Learned** has its own tab instead.)
 
 It has no icon, tab, launcher or keys of its own (`icon`, `shortcut` and `launcher` are ignored); it draws whenever
 the Context tab shows, and redraws as a tab does. Return a `section` view, so it gets a heading and can fold. Putting
-text into the sessions is a separate job: the panel only shows it ([`instructions`](agents.md), or a memory's
-`pinned`). [`host.showPanel(chatId, id)`](host.md) shows the Context tab.
+text into the sessions is a separate job: the panel only shows it ([`contextInstructions`](agents.md#context-instructions)). [`host.showPanel(chatId, id)`](host.md) shows the Context tab.
 
 The Context tab's items open in place, so a row you click there should too: put its controls right under the clicked
 row, not after the whole list, where they land out of sight. Cut the list in two at that row (one `list` up to and
-including it, the controls, then a `list` of the rest); Pinned does this for a picked rule.
+including it, the controls, then a `list` of the rest), as Learned does for a picked rule.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'
@@ -634,6 +668,31 @@ const rules: Extension = {
 }
 
 export default rules
+```
+
+## A header button
+
+`placement: 'header'` puts a panel behind one icon-only button in the chat's header, beside the Inbox. A click opens
+the panel in a small popover under the button (about 380 px wide), and Esc or a click outside closes it. Use it for a
+short list about the open chat that the user reaches for now and then, such as the built-in Bookmarks.
+
+- Give it an `icon`: the button is only the icon, and its `title` is its name for screen readers and on hover.
+- It has no tab, launcher or keys of its own (`shortcut` and `launcher` are ignored), and no command in ⌘K.
+- It asks for the view each time it opens, and redraws on `host.refresh` while open, as a tab does.
+- A row that jumps to a message (its action calls [`host.openChat(chatId, { entry })`](host.md), or a `message` view
+  is clicked) closes the popover, so the message shows.
+- [`host.showPanel`](host.md) and `host.closePanel` leave it alone: only the user opens it.
+
+```ts
+panels: [
+  {
+    id: 'list',
+    title: 'Bookmarks',
+    icon: 'bookmark',
+    placement: 'header',
+    render: () => ({ type: 'list', label: 'Bookmarks', items: [] }),
+  },
+],
 ```
 
 ## Opening file links

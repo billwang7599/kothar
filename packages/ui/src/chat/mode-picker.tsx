@@ -2,8 +2,8 @@
 // (Extension.composerToggles), such as Deep research and Plan first. It lists whatever the core sends, so a new
 // extension's mode shows up without a change here. One mode at a time, for the next message only: the core turns any
 // other off when one is picked, and back to none once a message takes it; the picker follows what the core says.
-// Picking the picked mode again, or No mode, clears it. In a narrow composer (its @container) the trigger shows only
-// the icon, with its name kept for screen readers and in the hover hint.
+// Picking the picked mode again, or No mode, clears it. The trigger is only an icon, with no box: the mode's own icon in
+// the accent colour while one is on, else quiet sliders. Its name is kept for screen readers and in the hover hint.
 import { DropdownMenu } from 'radix-ui'
 import type { ClientMessage, ComposerToggleInfo } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
@@ -29,8 +29,6 @@ function ModeIcon({ icon }: { icon: Icon | 'none' }) {
   )
 }
 
-// Below this composer width, the trigger drops its visible label (kept for screen readers).
-export const COLLAPSED_LABEL = 'truncate @max-[600px]:sr-only'
 const NONE = 'Mode'
 const NONE_HINT = 'Mode for your next message'
 
@@ -42,11 +40,13 @@ type Props = {
   chatId: string
   disabled: boolean
   send: (m: ClientMessage) => void
+  /** Extra classes on the trigger, such as hiding it in a narrow box, where the composer's ⋯ menu lists the modes. */
+  className?: string
 }
 
 const keyOf = (m: ComposerToggleInfo) => `${m.extension}\n${m.id}`
 
-export function ModePicker({ modes, chatId, disabled, send }: Props) {
+export function ModePicker({ modes, chatId, disabled, send, className = '' }: Props) {
   if (!modes.length) return null
   // The core keeps at most one on; should two ever arrive on, the first wins here.
   const picked = modes.find((m) => m.on)
@@ -64,17 +64,14 @@ export function ModePicker({ modes, chatId, disabled, send }: Props) {
             type="button"
             aria-label={picked ? `Mode: ${picked.label}` : NONE_HINT}
             data-mode-picker={picked ? keyOf(picked) : ''}
-            className={`flex h-26 max-w-180 min-w-0 shrink-0 items-center gap-6 rounded border pr-6 pl-8 text-sm whitespace-nowrap transition-[background-color,border-color,color,box-shadow] @max-[600px]:pr-4 @max-[600px]:pl-5 disabled:cursor-default disabled:opacity-50 data-[state=open]:border-border max-[900px]:max-w-150 ${
+            className={`grid size-26 shrink-0 place-items-center rounded transition-[background-color,color] disabled:cursor-default disabled:opacity-50 ${
               picked
-                ? 'border-accent/40 bg-accent/10 text-accent'
-                : 'border-transparent text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised data-[state=open]:text-text'
-            }`}
+                ? 'bg-accent/10 text-accent'
+                : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+            } ${className}`}
           >
             <ModeIcon icon={picked?.icon ?? 'none'} />
-            <span className={COLLAPSED_LABEL}>{label}</span>
-            <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true" className="shrink-0 text-faint @max-[600px]:hidden">
-              <path d="M1 1l4 4 4-4" strokeWidth="1.5" />
-            </svg>
+            <span className="sr-only">{label}</span>
           </button>
         </DropdownMenu.Trigger>
       </Hint>

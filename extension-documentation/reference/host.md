@@ -304,7 +304,7 @@ Don't notify for every step: a note in the chat is for the record, a notificatio
 ## Model calls
 
 `complete({ system, prompt, schema?, timeoutMs })` makes one call to the model picked for summaries in **Settings →
-Engines → Models**, on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
+Engines → Models → Summaries** (the cheapest available unless the user picks one), on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
 that shape where the engine supports it. It rejects when no engine that's on can make the call.
 
 ```ts
@@ -331,9 +331,10 @@ own `usage.jsonl` without one) and reaches [`onUsage`](events.md#onusage) under 
 
 ## Activity
 
-`activity({ kind, title, chatId?, detail?, sections?, result?, error? })` lists something your extension did on its own
+`activity({ kind, title, label?, chatId?, detail?, sections?, result?, error? })` lists something your extension did on its own
 in the chat's **Activity** (the Inspector), labelled with your extension's name: it opened a tab, handed one to the
-user, checked a source. `kind` is one of the [`ActivityKind`s](events.md#onactivity), usually `browser` or `other`.
+user, checked a source. `kind` is one of the [`ActivityKind`s](events.md#onactivity), usually `other`, with a short `label` (up to 40
+characters, such as `Browser`) that the Activity shows in place of the kind and filters by.
 Kothar already lists your model calls, the messages you send (`send`, `continue`, `retry`), the chats you start, account
 switches and `callTool` calls, so don't repeat those. Any extension may call it.
 
@@ -341,7 +342,7 @@ switches and `callTool` calls, so don't repeat those. Any extension may call it.
 import type { ExtensionHost } from '@kothar/extension-api'
 
 function handedOver(host: ExtensionHost, chatId: string) {
-  host.activity({ kind: 'browser', chatId, title: 'Asked you to take over in Chrome', detail: 'Why: Sign in to GitHub' })
+  host.activity({ kind: 'other', label: 'Browser', chatId, title: 'Asked you to take over in Chrome', detail: 'Why: Sign in to GitHub' })
 }
 
 export { handedOver }
@@ -425,15 +426,25 @@ The folder stays when the extension is turned off or uninstalled.
 estimate every count in Kothar uses (characters / 4, rounded up), and the count as Kothar writes it (`≈840`, `≈1.2k`).
 Use it to show what something you add to sessions costs, so your numbers match Settings → Tools and context.
 
+It returns `undefined` while the user has **Show token counts** off (Settings → Appearance; off by default): show no
+count then. When the user switches it, Kothar draws your open panels again, so counts appear or go at once. It's for
+showing a count only; don't decide what a session gets by it.
+
 ```ts
 import type { Extension } from '@kothar/extension-api'
 
 export default {
-  instructions: (_session, { host }) => {
-    const text = 'Answer briefly.'
-    // Leave it out rather than add a long block to every message.
-    return host.estimateTokens(text).tokens < 500 ? text : undefined
-  },
+  panels: [
+    {
+      id: 'rules',
+      title: 'Rules',
+      render: (_chat, { host }) => {
+        const text = 'Answer briefly.'
+        const count = host.estimateTokens(text)
+        return { type: 'section', title: 'Rules', badges: count ? [{ text: count.label, tone: 'muted' }] : [], children: [] }
+      },
+    },
+  ],
 } satisfies Partial<Extension>
 ```
 

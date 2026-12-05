@@ -513,3 +513,14 @@ test('a drawn formula is cached by its source', () => {
   expect(mathHtml(tex, false)).toBe(first)
   expect(mathHtml(tex, true)).not.toBe(first)
 })
+
+test('width and size mark the editor for its readable column and text size, and change as the props do', () => {
+  const { render } = mount()
+  const box = () => host.querySelector('.markdown-editor') as HTMLElement
+  expect(box().dataset.width).toBeUndefined()
+  expect(box().dataset.size).toBeUndefined()
+  render({ width: 'medium', size: 'normal' })
+  expect(box().dataset).toMatchObject({ width: 'medium', size: 'normal' })
+  render({ width: 'narrow', size: 'large' })
+  expect(box().dataset).toMatchObject({ width: 'narrow', size: 'large' })
+})

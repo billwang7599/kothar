@@ -179,10 +179,16 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
   expect(tab('Changes')).toBeDefined()
 })
 
-test("extensions' commands are listed under Context's Advanced and run on click", () => {
+// Extensions' commands sit in the Context heading's ⋯ More menu.
+const openMore = () =>
+  act(() => void host.querySelector<HTMLButtonElement>('button[aria-label="More"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+const menuItem = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === name)!
+
+test("extensions' commands are listed in the Context heading's More menu and run on pick", () => {
   localStorage.setItem('kothar.panelTab', 'general')
   render()
-  act(() => button('Refresh').click())
+  openMore()
+  act(() => menuItem('Refresh').click())
   expect(sent).toContainEqual({ type: 'extension.command', chatId: 'space', extension: 'git', command: 'refresh' })
 })
 
@@ -198,17 +204,18 @@ test("commands are grouped under the name of the extension that added them, with
       { extension: 'unknown', id: 'go', label: 'Go' },
     ],
   }, [extension('git', 'Git'), extension('browser', 'Browser')])
-  const groups = [...host.querySelectorAll('section')]
-    .filter((s) => s.querySelector('button') && ['Browser', 'Git', 'unknown'].includes(s.getAttribute('aria-label') ?? ''))
-    .map((s) => [s.querySelector('h3')?.textContent, [...s.querySelectorAll('button')].map((b) => b.textContent)])
+  openMore()
+  const groups = [...document.querySelectorAll('[role="menu"] [role="group"]')]
+    .filter((g) => ['Browser', 'Git', 'unknown'].includes(g.getAttribute('aria-label') ?? ''))
+    .map((g) => [g.firstElementChild?.textContent, [...g.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)])
   // In the order the core lists them; an extension not in the list is headed by its id.
   expect(groups).toEqual([
     ['Browser', ['Show browser', 'Clear tabs']],
     ['Git', ['Refresh']],
     ['unknown', ['Go']],
   ])
-  expect([...host.querySelectorAll('h3')].map((h) => h.textContent)).not.toContain('Commands')
-  act(() => button('Clear tabs').click())
+  expect(document.querySelector('[role="menu"]')!.textContent).not.toContain('Commands')
+  act(() => menuItem('Clear tabs').click())
   expect(sent).toContainEqual({ type: 'extension.command', chatId: 'space', extension: 'browser', command: 'clear' })
 })
 
@@ -317,7 +324,7 @@ test('followed output shows its last lines and stays at the end as it grows, unl
   expect(scrolls).toEqual([1000, 100, 800, 1000])
 })
 
-test("a Context section (placement 'context') draws in the Context tab's This chat group, with no tab of its own", () => {
+test("a Context section (placement 'context') draws in the Context tab, with no tab of its own", () => {
   localStorage.setItem('kothar.panelTab', 'context')
   const ui: State['extensionUi'] = { chatId: 'space', panels: [{ extension: 'memory', id: 'pinned', title: 'Pinned', placement: 'context' }], commands: [] }
   const pinned: ExtensionView = {
@@ -331,10 +338,8 @@ test("a Context section (placement 'context') draws in the Context tab's This ch
   expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'pinned' })
   const region = host.querySelector('[role="region"][aria-label="Pinned"]')!
   expect(region.textContent).toContain('Always run the tests')
-  // In This chat, the last group, after You and This space.
-  expect(region.closest('section[data-context-group]')!.getAttribute('data-context-group')).toBe('chat')
-  const groups = [...host.querySelectorAll('section[data-context-group]')].map((e) => e.getAttribute('data-context-group'))
-  expect(groups).toEqual(['you', 'space', 'chat'])
+  // A section of its own.
+  expect(region.parentElement!.hasAttribute('data-context-sections')).toBe(true)
   sent = []
   const row = [...region.querySelectorAll<HTMLElement>('button, [role="option"], [role="button"]')].find((b) => b.textContent?.includes('Always run the tests'))!
   act(() => row.click())

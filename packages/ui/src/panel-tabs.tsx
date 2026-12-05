@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { ContextMenu, DropdownMenu } from 'radix-ui'
-import { Button, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
+import { Button, CountBadge, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
 import { ALWAYS_SHOWN } from './icon-visibility.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { HAIRLINE, layout, nearestGap, press, registerRow, takeSwallowedClick, useDrag, type Drag, type RowIcon } from './panel-drag.ts'
 import type { Kind, Side } from './panel-sides.ts'
@@ -38,6 +39,8 @@ export type TabEntry = {
 
 // The open tab is lit and underlined in the accent, on the header's bottom edge, as the website's nav marks its page.
 const TAB_CLASS = 'relative grid size-26 shrink-0 place-items-center rounded'
+// The underline: 2 px, 6 px in from the tab's sides, its bottom 7 px below the tab (the header's edge).
+const UNDERLINE = (tab: { x: number; y: number; w: number; h: number }) => ({ x: tab.x + 6, y: tab.y + tab.h + 5, w: tab.w - 12, h: 2 })
 // Matches the row's gap-2.
 const GAP_PX = 2
 
@@ -138,9 +141,8 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
 
   // What a drag needs to know about this row, kept current every render.
   const live = useRef({ inRow, movable, icons, split })
-  useLayoutEffect(() => {
-    live.current = { inRow, movable, icons, split }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  live.current = { inRow, movable, icons, split }
   useEffect(() => {
     if (!move || !row.current) return
     const el = row.current
@@ -234,7 +236,8 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
         tabIndex={t.id === stop ? 0 : -1}
         data-roving={t.id}
         data-movable={canDrag ? '' : undefined}
-        className={`${TAB_CLASS} text-muted transition-[background-color,color] select-none after:absolute after:inset-x-6 after:-bottom-7 after:h-2 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity hover:bg-raised hover:text-text aria-selected:text-text aria-selected:after:opacity-100 ${canDrag ? 'cursor-grab touch-none' : ''} ${lifted ? 'opacity-0' : ''}`}
+        {...GLIDE_ROW}
+        className={`${TAB_CLASS} text-muted transition-[background-color,color] select-none hover:bg-raised hover:text-text aria-selected:text-text ${canDrag ? 'cursor-grab touch-none' : ''} ${lifted ? 'opacity-0' : ''}`}
         onClick={() => {
           if (takeSwallowedClick()) return
           if (t.open) t.open()
@@ -260,15 +263,7 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
         }
       >
         <PanelIcon icon={t.icon} title={t.label} />
-        {!!t.badge && (
-          <span
-            aria-hidden="true"
-            data-badge
-            className="absolute -top-2 -right-4 min-w-14 rounded-full bg-amber px-3 text-center text-[10px] leading-[14px] font-semibold text-bg tabular-nums"
-          >
-            {t.badge > 99 ? '99+' : t.badge}
-          </span>
-        )}
+        <CountBadge count={t.badge ?? 0} on="panel" data-badge />
       </button>
     )
     const name = t.keys ? (
@@ -321,7 +316,9 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setCurrent(null)
       }}
     >
-      <div role="tablist" aria-label={side === 'left' ? 'Left sidebar' : 'Panel'} className="flex min-w-0 items-center gap-2 self-stretch">
+      <div role="tablist" aria-label={side === 'left' ? 'Left sidebar' : 'Panel'} className="relative flex min-w-0 items-center gap-2 self-stretch">
+        {/* The open tab's underline, on the header's bottom edge: one line that slides to the tab you open. */}
+        <HoverGlide follow='[aria-selected="true"]' shape={UNDERLINE} spring="base" className="rounded-full bg-accent" />
         {inRowAll.filter((t) => !t.open).map(icon)}
       </div>
       {split && (

@@ -4,8 +4,8 @@
 // with the chat), capped at the last turns and with each distinct text stored once.
 import { createHash } from 'node:crypto'
 import type {
-  ActivityEvent,
   ChatDetail,
+  ChatEntry,
   Extension,
   ExtensionHost,
   ExtensionMessage,
@@ -53,9 +53,11 @@ export function parseTurns(text: string | undefined): StoredTurn[] {
   }
 }
 
-// One chat's record: its turns, oldest first, and the texts they point at.
-export function sentStore(storage: ExtensionStorage) {
-  const read = () => parseTurns(storage.read(SENT_FILE))
+// One chat's record: its turns, oldest first, and the texts they point at. kept: where the turns stay parsed between
+// calls (the extension keeps one per chat), so the file is read once and then only written; without it, every read
+// parses the file.
+export function sentStore(storage: ExtensionStorage, cache: { turns?: StoredTurn[] } = {}) {
+  const read = () => (cache.turns ??= parseTurns(storage.read(SENT_FILE)))
   const text = (hash: string) => storage.read(`${TEXT_DIR}/${hash}.txt`) ?? ''
   const keep = (section: SentSection, at?: string): StoredSection => {
     const { text: body, ...rest } = section
@@ -67,9 +69,10 @@ export function sentStore(storage: ExtensionStorage) {
   }
   // Keeps the newest `limit` turns, and drops texts no kept turn points at.
   const write = (turns: StoredTurn[], limit: number) => {
-    const kept = turns.slice(-Math.max(1, limit))
-    storage.write(SENT_FILE, JSON.stringify({ turns: kept }) + '\n')
-    const used = new Set(kept.flatMap((turn) => turn.sections.map((section) => `${section.hash}.txt`)))
+    const left = turns.slice(-Math.max(1, limit))
+    storage.write(SENT_FILE, JSON.stringify({ turns: left }) + '\n')
+    cache.turns = left
+    const used = new Set(left.flatMap((turn) => turn.sections.map((section) => `${section.hash}.txt`)))
     for (const file of storage.list(TEXT_DIR)) if (!used.has(file.name)) storage.remove(`${TEXT_DIR}/${file.name}`)
   }
   const add = (sent: SentTurn, limit: number) => {
@@ -126,7 +129,7 @@ export function usageView(usage: readonly Usage[]): ExtensionView[] {
         u[field] ? [{ type: 'badge' as const, text: `${tokenCount(u[field])} ${label}`, tone: 'faint' as const, hint }] : [],
       ),
       ...(u.costUsd
-        ? [{ type: 'badge' as const, text: dollars(u.costUsd), tone: 'normal' as const, hint: 'What the engine says the turn cost, at API prices' }]
+        ? [{ type: 'badge' as const, text: dollars(u.costUsd), tone: 'normal' as const, hint: 'At API prices, as the engine says' }]
         : []),
     ],
   }))
@@ -250,12 +253,12 @@ export function turnView(
     children: [
       options.titled === false
         ? { type: 'text', text: 'Everything Kothar handed the engine for this turn, in order', small: true, tone: 'muted' }
-        : { type: 'heading', text: 'What was sent', hint: 'Everything Kothar handed the engine for this turn, in order' },
+        : { type: 'heading', text: 'What was sent' },
       {
         type: 'row',
         justify: 'end',
         children: [
-          { type: 'badge', text: `${short(tokensOf(total))} tokens in all`, hint: 'What Kothar sent, estimated; the engine adds its own on top' },
+          { type: 'badge', text: `${short(tokensOf(total))} tokens in all`, hint: 'Estimated; the engine adds its own' },
           { type: 'copy', text: turnText(turn, text), label: 'Copy all', hint: 'Copy every section as text' },
         ],
       },
@@ -270,7 +273,7 @@ export function turnView(
       { type: 'text', text: [localTime(turn.at).short, ...about].join(' · '), small: true, tone: 'muted', hint: localTime(turn.at).full },
       ...(turn.usage?.length
         ? [
-            { type: 'heading' as const, text: 'Used', hint: 'What the engine reported this turn’s model calls used' },
+            { type: 'heading' as const, text: 'Used' },
             ...usageView(turn.usage),
           ]
         : []),
@@ -288,7 +291,29 @@ export function turnView(
 }
 
 export function createInspectorExtension(): Extension {
-  const storeOf = (host: ExtensionHost, chatId: string) => sentStore(host.chatStorage(chatId))
+  // Per chat, its turns as parsed (sentStore's kept), and the turn each of its user messages went out in, with the log's
+  // newest entry when that was worked out. Both are asked for on every redraw of the chat's extensions (entries, below),
+  // which comes with each new entry of a long chat; the file is read once and the matching redone only after a new user
+  // message or a change to the turns.
+  const parsed = new Map<string, { turns?: StoredTurn[] }>()
+  const matched = new Map<string, { last: ChatEntry | undefined; byEntry: Map<number, StoredTurn> }>()
+  const storeOf = (host: ExtensionHost, chatId: string) => {
+    let kept = parsed.get(chatId)
+    if (!kept) parsed.set(chatId, (kept = {}))
+    return sentStore(host.chatStorage(chatId), kept)
+  }
+  const isUserMessage = (entry: ChatEntry | undefined) => entry?.type === 'user.message' && !entry.text.startsWith('[subagent "')
+  // Whether a user message was logged after `last`, reading only the newest entries until it's found. A log that
+  // changed under it (last not among them) counts as yes.
+  const userMessageSince = (host: ExtensionHost, chatId: string, last: ChatEntry | undefined) => {
+    for (let n = 8; ; n *= 4) {
+      const tail = host.read(chatId, { last: n })
+      const at = last === undefined ? -1 : tail.lastIndexOf(last)
+      if (at >= 0) return tail.slice(at + 1).some(isUserMessage)
+      if (last === undefined && tail.length < n) return tail.some(isUserMessage)
+      if (tail.length < n || n >= 4096) return true
+    }
+  }
   // The user's messages in a chat's log, the latest ones only: a turn's message is never far before it.
   const userMessages = (host: ExtensionHost, chatId: string, kept: number): UserMessage[] => {
     const messages: UserMessage[] = []
@@ -303,12 +328,20 @@ export function createInspectorExtension(): Extension {
   const turnsOf = (host: ExtensionHost, chatId: string) => {
     const store = storeOf(host, chatId)
     const turns = store.read()
-    return { store, turns, byEntry: turns.length ? turnsByEntry(turns, userMessages(host, chatId, turns.length), store.text) : new Map<number, StoredTurn>() }
+    const known = matched.get(chatId)
+    if (known && !userMessageSince(host, chatId, known.last)) {
+      known.last = host.read(chatId, { last: 1 })[0]
+      return { store, turns, byEntry: known.byEntry }
+    }
+    const last = host.read(chatId, { last: 1 })[0]
+    const byEntry = turns.length ? turnsByEntry(turns, userMessages(host, chatId, turns.length), store.text) : new Map<number, StoredTurn>()
+    matched.set(chatId, { last, byEntry })
+    return { store, turns, byEntry }
   }
   const keepOf = (values: Record<string, unknown>) => (typeof values.keep === 'number' ? values.keep : DEFAULT_KEEP)
   // Activity: each chat's tab filters (its scope and kind); the chats whose Activity tab drew since the last event, so
   // only those draw again (a closed tab doesn't draw, so it drops out); events added per store since its compaction.
-  const filters = new Map<string, { scope: Scope; kind: ActivityEvent['kind'] | 'all' }>()
+  const filters = new Map<string, { scope: Scope; kind: string }>()
   const watching = new Set<string>()
   const added = new Map<string, number>()
   let redraw: ReturnType<typeof setTimeout> | undefined
@@ -368,10 +401,12 @@ export function createInspectorExtension(): Extension {
   return {
     id: 'inspector',
     name: 'Inspector',
+    summary: 'See exactly what each turn sends the AI',
+    docs: 'https://kothar.sh/docs/extensions/inspector/',
     description:
       'Shows what Kothar actually sends the engine each turn, folded under your message: Kothar’s own rules, each ' +
       'extension’s prompts and tools, the chat’s context and memory, and how the turn ran, each labelled. Kept in the ' +
-      'chat’s folder, so it goes with the chat. Its Activity tab lists what Kothar and extensions did on their own: model ' +
+      'chat’s folder, so it goes with the chat. Its Inspector tab lists what Kothar and extensions did on their own: model ' +
       'calls, permission answers and the rule behind each, subagents, retries and more.',
     enabledByDefault: true,
     settings: [
@@ -404,11 +439,15 @@ export function createInspectorExtension(): Extension {
     onUsage({ usage, chat }, { host }) {
       if (!chat || usage.source !== 'turn' || !usage.turn || gone(host, chat.id)) return
       const { at: _at, engine: _engine, source: _source, chatId: _chatId, turn, extension: _extension, ...used } = usage
-      if (storeOf(host, chat.id).addUsage(turn, used)) host.refresh(chat.id)
+      if (storeOf(host, chat.id).addUsage(turn, used)) {
+        matched.delete(chat.id)
+        host.refresh(chat.id)
+      }
     },
     onTurnSent(sent, { host, values }) {
       if (gone(host, sent.chat.id)) return
       storeOf(host, sent.chat.id).add(sent, keepOf(values))
+      matched.delete(sent.chat.id)
       host.refresh(sent.chat.id)
     },
     // A folded row under each of the user's messages the Inspector has a turn for; drawn only when unfolded.
@@ -435,7 +474,7 @@ export function createInspectorExtension(): Extension {
     panels: [
       {
         id: 'activity',
-        title: 'Activity',
+        title: 'Inspector',
         icon: 'pulse',
         render(chat: ChatDetail, { host }) {
           watching.add(chat.id)
@@ -448,17 +487,20 @@ export function createInspectorExtension(): Extension {
             filters.set(chat.id, { scope: action.value, kind: 'all' })
           }
           if (action.name === 'kind' && typeof action.value === 'string') {
-            filters.set(chat.id, { ...current, kind: action.value as ActivityEvent['kind'] | 'all' })
+            filters.set(chat.id, { ...current, kind: action.value })
           }
         },
       },
     ],
     onMessagesRemoved({ chat, since }, { host }) {
       storeOf(host, chat.id).forgetSince(since)
+      matched.delete(chat.id)
       host.refresh(chat.id)
     },
     onChatRemoved(chat) {
       filters.delete(chat.id)
+      parsed.delete(chat.id)
+      matched.delete(chat.id)
       watching.delete(chat.id)
       added.delete(chat.id)
     },

@@ -4,6 +4,7 @@ import { m } from 'motion/react'
 import { Tabs } from 'radix-ui'
 import { Button, confirm, MOTION, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { setUpDone } from './get-started.tsx'
 import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
@@ -14,9 +15,12 @@ import { BuiltInSection, extensionPages, optionsId } from './settings/extensions
 import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
+import { USAGE_PAGE_INTRO, UsagePage } from './settings/usage.tsx'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
+import { PAGE_PAD } from './settings/pad.ts'
+import { More } from './settings/rows.tsx'
 
 const PAGES = [
   {
@@ -29,6 +33,12 @@ const PAGES = [
     title: 'Engines',
     intro: 'The engines Kothar runs, the accounts they run as, and the models each kind of work uses.',
     body: (props: PageProps) => <EnginesPage {...props} />,
+  },
+  {
+    id: 'usage',
+    title: 'Usage',
+    intro: USAGE_PAGE_INTRO,
+    body: ({ engines, accounts }: PageProps) => <UsagePage engines={engines} accounts={accounts} />,
   },
   {
     id: 'agents',
@@ -67,7 +77,7 @@ const PAGES = [
   {
     id: 'extensions',
     title: 'Extensions',
-    intro: 'Turn extensions on or off. Options… opens one’s settings, whether it’s on or off.',
+    intro: 'Turn extensions on or off. Click one to see what it does and change its settings.',
     body: (props: PageProps) => (
       <ExtensionTabs
         builtIn={<BuiltInSection {...props} />}
@@ -75,8 +85,9 @@ const PAGES = [
         community={
           <>
             <section id="section-community-hub" aria-label="Community extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
-              <p className="pb-12 text-sm text-muted" data-section-hint>
-                {COMMUNITY_HINT}
+              <p className="pb-12 text-sm text-muted">
+                <span data-section-hint>{COMMUNITY_HINT}</span>
+                <More text={COMMUNITY_MORE} />
               </p>
               <CommunitySection {...props} />
             </section>
@@ -93,8 +104,8 @@ const PAGES = [
 /** Each page in Settings' list, by id and title, for the command palette (⌘P). */
 export const SETTINGS_PAGES: readonly { id: string; title: string }[] = PAGES.map(({ id, title }) => ({ id, title }))
 
-const COMMUNITY_HINT =
-  'Extensions installed from the Marketplace or a folder. Each stays off until you turn it on, and changes apply when Kothar restarts.'
+const COMMUNITY_HINT = 'Extensions installed from the Marketplace or a folder. Each starts off.'
+const COMMUNITY_MORE = 'Turning one on or off applies when Kothar restarts.'
 
 /**
  * Pages that became sections of another, so links to them (the app's own, kothar:settings/<page> links the core and
@@ -109,7 +120,8 @@ export const MOVED_PAGES = {
   // Setups are dropped for now; an old link lands on Agents.
   setups: { page: 'agents', anchor: 'section-workers' },
   prompts: { page: 'agents', anchor: 'section-prompts' },
-  context: { page: 'agents', anchor: 'section-context' },
+  // Context from above (per-chat switch defaults) is gone with the switches: its old link opens Agents.
+  context: { page: 'agents' },
 } as const satisfies Record<string, { page: (typeof PAGES)[number]['id']; anchor?: string }>
 
 type PageId = (typeof PAGES)[number]['id'] | keyof typeof MOVED_PAGES | `extension:${string}`
@@ -230,12 +242,14 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                     ) : (
                       <Tabs.List
                         aria-label="Settings"
-                        className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
+                        className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
                       >
+                        <HoverGlide className="bg-raised" />
                         {nav.map((p) => (
                           <Tabs.Trigger key={p.id} value={p.id} asChild>
                             <button
-                              className={`flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:bg-raised hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none ${p.id === 'extensions' ? 'mt-12' : ''}`}
+                              {...GLIDE_ROW}
+                              className={`flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none ${p.id === 'extensions' ? 'mt-12' : ''}`}
                               onPointerDown={(e) => {
                                 e.currentTarget.dataset.pointer = ''
                               }}
@@ -256,7 +270,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                       <Tabs.Content key={tab.id} value={tab.id} asChild>
                         <m.div
                           key={p.id}
-                          className="min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pr-18 pb-32 pl-32 [--scroll-top:48px] focus-visible:-outline-offset-2 max-[600px]:pr-2 max-[600px]:pl-16"
+                          className={`min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pb-32 [--scroll-top:48px] focus-visible:-outline-offset-2 ${PAGE_PAD}`}
                           initial={MOTION.fade.initial}
                           animate={MOTION.fade.animate}
                         >

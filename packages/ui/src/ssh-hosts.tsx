@@ -1,6 +1,6 @@
 // Allowed SSH hosts: the servers ssh, scp, sftp and rsync may reach without asking, each with the one key it may use.
 // The allowed SSH hosts editor, on each profile in Settings → Permissions.
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { SshHost } from '@kothar/core/shared'
 import { Button, showToast } from './controls.tsx'
 
@@ -38,9 +38,8 @@ export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], abou
   const [host, setHost] = useState('')
   const [key, setKey] = useState('')
   const latest = useRef({ hosts, onChange })
-  useEffect(() => {
-    latest.current = { hosts, onChange }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  latest.current = { hosts, onChange }
   const remove = (i: number) => {
     const entry = hosts[i]!
     onChange(hosts.filter((_, j) => j !== i))

@@ -17,21 +17,27 @@ import { AnimatePresence, m, useIsPresent, useReducedMotionConfig, type Transiti
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { useSheet } from './sheet.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { EASE_OUT } from './motion-tokens.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
 const TOAST_GRACE_MS = 2_000
 export const COPIED_MS = 1_500
-// The website's ease-out (--ease in styles.css): fast to arrive, slow to settle.
-const EASE_OUT = [0.16, 1, 0.3, 1] as const
+export { EASE_OUT, SPRING } from './motion-tokens.ts'
 
 export const TRANSITION: Transition = { duration: 0.22, ease: EASE_OUT }
+const STILL: Transition = { duration: 0 }
+/** The app's default transition: none with reduced motion on. One object per mode, so it never changes identity. */
+export const motionTransition = (reduced: boolean | null): Transition => (reduced ? STILL : TRANSITION)
 
 export const MOTION = {
   fade: { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } },
   pop: { initial: { opacity: 0, scale: 0.97 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.97 } },
   rise: { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 } },
-  menu: { initial: { opacity: 0, y: -4 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.15, ease: EASE_OUT } },
+  // Menus and tooltips open dozens of times a day, so they just appear: at most a --quick (80 ms) fade, never a rise
+  // (INTERACTIONS.md [07]).
+  menu: { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.08, ease: EASE_OUT } },
   // Overflow is hidden only while animating, so focus rings aren't clipped once open.
   collapse: {
     initial: { height: 0, opacity: 0, overflow: 'hidden' },
@@ -83,6 +89,44 @@ let typing = false
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', () => (typing = true), true)
   document.addEventListener('pointerdown', () => (typing = false), true)
+}
+
+/**
+ * Puts focus back on `el` once a popup or dialog closes. Browsers ring an element focused from code whenever focus was
+ * in a text field before, so after a click the Inbox button came back wearing a heavy ring. After a click the focus
+ * comes back quiet (no ring) until a key is pressed on it; after a key it rings as usual (styles.css, data-quiet-focus).
+ */
+export function returnFocus(el: HTMLElement | null | undefined) {
+  if (!el) return
+  if (!typing) {
+    el.dataset.quietFocus = ''
+    const clear = () => {
+      delete el.dataset.quietFocus
+      el.removeEventListener('blur', clear)
+      el.removeEventListener('keydown', clear)
+    }
+    el.addEventListener('blur', clear)
+    el.addEventListener('keydown', clear)
+  }
+  el.focus()
+}
+
+/**
+ * A count on an icon button's top-right corner, such as the Inbox's cards waiting or a tab's. It's the button's last
+ * child or its sibling inside a `relative` box, and is drawn above the button and its focus ring, never under them. Its
+ * ring is the colour of the surface behind the button (`on`), so it reads as cut out of the corner.
+ */
+export function CountBadge({ count, on = 'bg', ...rest }: { count: number; on?: 'bg' | 'panel' } & ComponentProps<'span'>) {
+  if (!count) return null
+  return (
+    <span
+      aria-hidden="true"
+      {...rest}
+      className={`pointer-events-none absolute -top-4 -right-4 z-10 min-w-14 rounded-full bg-amber px-3 text-center text-[10px] leading-[14px] font-semibold text-bg tabular-nums ring-2 ${on === 'panel' ? 'ring-panel' : 'ring-bg'}`}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  )
 }
 
 type HintProps = Omit<ComponentProps<typeof Tooltip.Trigger>, 'asChild'> & {
@@ -397,34 +441,44 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
 /**
  * For a block that scrolls sideways: marks it data-fade-start or data-fade-end while there's more to see on that side
  * (styles.css fades that edge), and says whether it overflows at all. Give the returned ref to the scrolling element.
+ *
+ * The ref callback sets everything up once, when the block mounts. Its own scrolling and resizing measure at once (a
+ * ResizeObserver reports after layout, so reading sizes there is free). Content can widen without the box resizing,
+ * as a streamed line does, so changes inside it measure too, but at most once a frame: while a reply streams, a
+ * block's text changes on every chunk, and reading its width each time would make the browser lay the page out again
+ * each time.
  */
-export function useEdgeFade<T extends HTMLElement>() {
-  const [element, setElement] = useState<T | null>(null)
+export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
   const [overflows, setOverflows] = useState(false)
-  const measure = useCallback(() => {
+  // axis 'y': a block that scrolls up and down (with the edge-fade-y class), fading at its top and bottom.
+  const ref = useCallback((element: T | null) => {
     if (!element) return
-    const hidden = element.scrollWidth - element.clientWidth
-    element.toggleAttribute('data-fade-start', hidden > 1 && element.scrollLeft > 1)
-    element.toggleAttribute('data-fade-end', hidden > 1 && hidden - element.scrollLeft > 1)
-    setOverflows(hidden > 1)
-  }, [element])
-  useEffect(() => {
-    if (!element) return
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      const hidden = axis === 'x' ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight
+      const scrolled = axis === 'x' ? element.scrollLeft : element.scrollTop
+      element.toggleAttribute('data-fade-start', hidden > 1 && scrolled > 1)
+      element.toggleAttribute('data-fade-end', hidden > 1 && hidden - scrolled > 1)
+      setOverflows(hidden > 1)
+    }
+    const later = () => {
+      frame ||= requestAnimationFrame(measure)
+    }
     element.addEventListener('scroll', measure, { passive: true })
-    window.addEventListener('resize', measure)
-    // A ResizeObserver reports once as it starts; content can widen without the box resizing (a streamed line).
+    // A ResizeObserver reports once as it starts, and whenever the box changes size, window resizes included.
     const resized = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
     resized?.observe(element)
-    const changed = new MutationObserver(measure)
+    const changed = new MutationObserver(later)
     changed.observe(element, { childList: true, subtree: true, characterData: true })
     return () => {
       element.removeEventListener('scroll', measure)
-      window.removeEventListener('resize', measure)
       resized?.disconnect()
       changed.disconnect()
+      cancelAnimationFrame(frame)
     }
-  }, [element, measure])
-  return [setElement, overflows] as const
+  }, [axis])
+  return [ref, overflows] as const
 }
 
 export const GROUP = 'flex flex-col rounded-lg border bg-panel px-14 shadow-raised'
@@ -464,14 +518,21 @@ export function Button({ variant = 'default', size = 'normal', className = '', .
 
 const SELECT_TRIGGERS = {
   field: `h-control gap-8 rounded border bg-bg px-8 enabled:hover:bg-raised ${PRESSABLE}`,
+  // A borderless chip that never clips its text: a soft fill on hover and while open (the composer's model chip).
+  quiet: 'h-26 shrink-0 gap-6 rounded px-8 text-sm text-muted enabled:hover:bg-raised enabled:hover:text-text disabled:text-faint data-[state=open]:bg-raised data-[state=open]:text-text',
   chip: 'h-26 max-w-220 gap-6 rounded border border-transparent pr-6 pl-8 text-sm text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised disabled:text-faint data-[state=open]:border-border data-[state=open]:text-text max-[900px]:max-w-150',
 }
 
-// A searchable list's menu: about ten rows and its search box, never taller than the room beside the trigger.
-const SEARCH_MAX_H = 'max-h-[min(360px,var(--radix-select-content-available-height))]'
+// A searchable list's menu, never taller than the room beside the trigger: its border (2 px), search box (34), one
+// engine heading (22) and nine rows (26 each), with half of a tenth row showing so it's plain the list scrolls.
+const SEARCH_MAX_H = 'max-h-[min(304px,var(--radix-select-content-available-height))]'
 
 // group: options with one sit under its heading, in the order the groups first appear.
-export type SelectOption = { value: string; label: string; disabled?: boolean; group?: string }
+// rowLabel: what its row says under that heading, where the heading names the rest (a model's name without its
+// engine). label is still what the trigger shows once it's picked, and what a search matches.
+// style: how its row's text looks, such as a font menu showing each font in itself. Such rows are drawn only once
+// scrolled to (content-visibility), so a long list loads only the fonts in view.
+export type SelectOption = { value: string; label: string; rowLabel?: string; disabled?: boolean; group?: string; style?: CSSProperties }
 
 type SelectProps = {
   label: string
@@ -489,6 +550,18 @@ type SelectProps = {
    * options a search box tops it. `label` names the box; `empty` is what shows when nothing matches.
    */
   search?: { label: string; empty: string }
+  /** Called as the menu opens, such as to fetch rows only once someone looks (the installed fonts). */
+  onOpen?: () => void
+  /**
+   * What the trigger shows in place of the picked option's label, never cut short (the composer's model chip: the model's
+   * name, and its thinking level when not the default).
+   */
+  face?: ReactNode
+  /**
+   * Controls under the rows, outside their scroll, so they stay in view (the model menu's thinking level). Tab moves
+   * between the rows (or search box) and the footer; inside it, its own keys work.
+   */
+  footer?: ReactNode
 }
 
 /** A searchable Select shows its search box only with more options than this; a short list stays as it is. */
@@ -500,7 +573,8 @@ export function optionMatches(option: SelectOption, query: string) {
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
-export function Select({ label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search }: SelectProps) {
+export function Select(props: SelectProps) {
+  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, face, footer } = props
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -515,18 +589,40 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
   }
   const setOpenAndReset = (next: boolean) => {
     setOpen(next)
+    if (next) onOpen?.()
     toRows.current = false
     if (!next) setQuery('')
   }
   const firstRow = (content: Element) => content.querySelector<HTMLElement>('[role="option"]:not([data-disabled])')
+  const inFooter = (target: EventTarget) => target instanceof Element && target.closest('[data-select-footer]') !== null
+  // Tab goes between the rows (or the search box) and the footer: Radix keeps Tab from leaving its menu, so nothing
+  // else would reach the footer by keyboard.
+  const footerTab = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!footer || e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return false
+    e.preventDefault()
+    e.stopPropagation()
+    const content = e.currentTarget
+    if (inFooter(e.target)) {
+      toRows.current = !searching
+      const row = content.querySelector<HTMLElement>('[role="option"][data-state="checked"]') ?? firstRow(content)
+      ;(searching ? input.current : row)?.focus({ preventScroll: true })
+    } else {
+      content.querySelector<HTMLElement>('[data-select-footer] [tabindex="0"], [data-select-footer] button')?.focus()
+    }
+    return true
+  }
+  // Without a search box, the menu still needs Tab to reach the footer; a search box's handlers below do that too.
+  const footerProps = footer ? { onKeyDownCapture: (e: ReactKeyboardEvent<HTMLDivElement>) => void footerTab(e) } : undefined
   const searchProps = searching && {
     onFocus: (e: ReactFocusEvent<HTMLDivElement>) => {
-      if (e.target !== input.current && !toRows.current) input.current?.focus({ preventScroll: true })
+      if (e.target !== input.current && !toRows.current && !inFooter(e.target)) input.current?.focus({ preventScroll: true })
     },
     onPointerMove: () => (toRows.current = true),
     // A key typed on a row (the pointer focuses rows) searches instead of jumping to a row by its first letters.
     onKeyDownCapture: (e: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (footerTab(e) || e.ctrlKey || e.metaKey || e.altKey) return
+      // The footer's own keys (arrows between its choices, Space) stay its own.
+      if (inFooter(e.target) && !(e.key.length === 1 && e.key !== ' ')) return
       const onRow = e.target !== input.current
       const typed = e.key.length === 1 && (e.key !== ' ' || query !== '')
       if (onRow && (typed || e.key === 'Backspace')) {
@@ -557,12 +653,17 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
           <button
             className={`flex min-w-0 items-center whitespace-nowrap transition-[background-color,border-color,color,box-shadow] data-placeholder:text-muted ${SELECT_TRIGGERS[variant]} ${className}`}
           >
-            <span className="min-w-0 truncate">
-              {/* A search can hide the checked row, which would take its text off the trigger, so it's given here. */}
-              <SelectPrimitive.Value placeholder={placeholder}>
-                {search ? options.find((o) => o.value === value)?.label : undefined}
-              </SelectPrimitive.Value>
-            </span>
+            {face !== undefined ? (
+              <SelectPrimitive.Value placeholder={placeholder}>{face}</SelectPrimitive.Value>
+            ) : (
+              <span className="min-w-0 truncate">
+                {/* A search can hide the checked row, which would take its text off the trigger, so it's given here; so is
+                    the full label when the row shows a shorter one. */}
+                <SelectPrimitive.Value placeholder={placeholder}>
+                  {search || options.some((o) => o.rowLabel) ? options.find((o) => o.value === value)?.label : undefined}
+                </SelectPrimitive.Value>
+              </span>
+            )}
             <SelectPrimitive.Icon className="shrink-0 text-faint">
               <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true">
                 <path d="M1 1l4 4 4-4" strokeWidth="1.5" />
@@ -572,11 +673,14 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
         </Hint>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
+        {/* overflow-clip, not hidden: a hidden box can still be scrolled by code (Radix scrolls the checked row into view),
+            which would push the search box off its top. A clipped box can't scroll; only the viewport below does. */}
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
           collisionPadding={8}
-          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border bg-panel text-text shadow-floating`}
+          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-clip rounded-lg border bg-panel text-text shadow-floating`}
+          {...footerProps}
           {...searchProps}
         >
           {searching && (
@@ -608,23 +712,31 @@ export function Select({ label, value, options, onChange, placeholder, hint, dis
               />
             </div>
           )}
-          <SelectPrimitive.Viewport className={searching ? 'px-4 pb-4' : 'p-4'}>
+          {/* scroll-pt: a row brought into view with the arrow keys lands below the sticky group heading, not under it. */}
+          <SelectPrimitive.Viewport className={`isolate ${searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}`}>
+            {/* The highlighted row's wash, gliding as arrows or the pointer move it. */}
+            <HoverGlide follow="[data-highlighted]" className="rounded-sm bg-raised" />
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
-                items.map(selectItem)
+                items.map((o) => selectItem(o, o.label))
               ) : (
                 <SelectPrimitive.Group key={group} className="not-first:pt-4">
                   <SelectPrimitive.Label
-                    className={`flex h-22 items-center px-8 text-xs text-faint ${search ? 'sticky top-0 z-1 bg-panel' : ''}`}
+                    className={`flex h-22 items-center px-8 text-xs text-faint ${search ? 'sticky top-0 z-1 bg-panel-solid' : ''}`}
                   >
                     {group}
                   </SelectPrimitive.Label>
-                  {items.map(selectItem)}
+                  {items.map((o) => selectItem(o, o.rowLabel ?? o.label))}
                 </SelectPrimitive.Group>
               ),
             )}
           </SelectPrimitive.Viewport>
+          {footer && (
+            <div data-select-footer className="shrink-0 border-t p-4">
+              {footer}
+            </div>
+          )}
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     </SelectPrimitive.Root>
@@ -641,17 +753,24 @@ function groupsOf(options: SelectOption[]) {
   return groups
 }
 
-const selectItem = (o: SelectOption) => (
+const selectItem = (o: SelectOption, text: string) => (
   <SelectPrimitive.Item
     key={o.value}
     value={o.value}
     disabled={o.disabled}
-    className="flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised"
+    {...GLIDE_ROW}
+    className={`flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${o.style ? '[contain-intrinsic-size:auto_26px] [content-visibility:auto]' : ''}`}
   >
     <span className="w-12 shrink-0 text-accent">
       <SelectPrimitive.ItemIndicator>✓</SelectPrimitive.ItemIndicator>
     </span>
-    <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+    {o.style ? (
+      <span style={o.style}>
+        <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
+      </span>
+    ) : (
+      <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
+    )}
   </SelectPrimitive.Item>
 )
 
@@ -696,7 +815,7 @@ export function Chevron() {
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
-      <span className="min-w-0 wrap-anywhere">{children}</span>
+      <span className="min-w-0 wrap-break-word">{children}</span>
     </div>
   )
 }
@@ -827,7 +946,7 @@ export function useReturnFocus() {
     },
     restore: (e: Event) => {
       e.preventDefault()
-      opener.current?.focus()
+      returnFocus(opener.current)
     },
   }
 }

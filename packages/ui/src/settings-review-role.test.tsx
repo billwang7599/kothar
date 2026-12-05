@@ -61,7 +61,6 @@ const render = (on: boolean) =>
               close={() => {}}
               engines={engines}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[secondOpinion(on)]}
               modelLists={lists}
               workFolder={{ defaultPath: '/garage/work', canSandbox: true }}

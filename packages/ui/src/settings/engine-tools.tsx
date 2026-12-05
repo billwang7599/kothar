@@ -10,17 +10,19 @@
 import { useState, type ReactNode } from 'react'
 import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings, ToolGroup } from '@kothar/core/shared'
 import { Button, GROUP, Hint, showToast, Switch } from '../controls.tsx'
-import { SettingRow } from './rows.tsx'
+import { More, SettingRow } from './rows.tsx'
 import { engineToolAnchor, TOOL_GROUP_LABELS } from './search.ts'
 
-const GROUPS: Record<ToolGroup, { label: string; hint: string }> = {
+const GROUPS: Record<ToolGroup, { label: string; hint: string; more?: string }> = {
   core: {
     label: TOOL_GROUP_LABELS.core,
-    hint: 'What the engine works with: commands, edits, reads, searches. On by default: its model was trained on these exact tools, and Kothar sees and asks about every call.',
+    hint: 'What the engine works with: commands, edits, reads, searches. On by default.',
+    more: 'Its model was trained on these exact tools, and Kothar sees and asks about every call.',
   },
   replaced: {
     label: TOOL_GROUP_LABELS.replaced,
-    hint: 'Kothar or an extension replaces these with a version of its own, which you can see, open and stop. Off while that version is on.',
+    hint: 'Off while Kothar or an extension offers a version of its own.',
+    more: 'Kothar’s or the extension’s version is one you can see, open and stop.',
   },
   outside: {
     label: TOOL_GROUP_LABELS.outside,
@@ -56,7 +58,8 @@ export function EngineToolsMaster({ settings, connected, send }: Omit<Props, 'en
     <div className={`${GROUP} mb-16`}>
       <SettingRow
         name="Engine tools"
-        hint="Each engine's own built-in tools. Off, every engine runs with none of them, leaving the agent only Kothar's tools. Your choices per tool are kept."
+        hint="Each engine's own built-in tools. Your choices per tool are kept."
+        more="Off, every engine runs with none of them, leaving the agent only Kothar's tools."
         description={!settings.enabled && <span className="text-amber">{ENGINE_TOOLS_OFF}</span>}
       >
         <Switch
@@ -301,7 +304,7 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
               <Summary tools={engine.tools} live={live} offNote={offNote} />
             </span>
             <span onClick={keepFold} className="flex">
-              <Hint text="Turns every tool of this engine off for now, keeping your choice for each.">
+              <Hint text="Off for now; each pick is kept">
                 <span className="flex">
                   <Switch
                     label={`All ${engine.name} tools`}
@@ -471,6 +474,7 @@ function ToolGroupFold({
     >
       <p className="pb-4 pl-18 text-xs text-muted" data-group-hint>
         {info.hint}
+        {info.more && <More text={info.more} />}
       </p>
       <ul className="flex flex-col pb-4 pl-18">
         {tools.map((tool) => (

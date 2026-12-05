@@ -1,0 +1,33 @@
+---
+title: Bookmarks
+description: Places in a chat to jump back to. Agents never see them.
+---
+
+**Bookmarks** is a built-in extension, on by default: places in a chat you want to find again.
+
+## Bookmark a message
+
+- Hover any message, yours, the agent's or a subagent's report, and click the bookmark beside **Copy**. It stays
+  filled on a bookmarked message. Click it again to remove the bookmark.
+- A reply that's still being written gets its bookmark once it's done.
+- Deleting a message removes its bookmark.
+
+## Jump back to one
+
+Click the bookmark in the chat's header, beside the Inbox, to see the chat's bookmarks in the order they're in the
+chat. Each shows the message's first words, who sent it and when. Click one to jump there: the message scrolls into
+view and lights up for a moment, even when it's far back and wasn't loaded yet. The filled bookmark at the end of a row
+removes it.
+
+Each chat, and each subagent's chat, has its own bookmarks.
+
+## Agents and bookmarks
+
+Bookmarks are only for you. Nothing about them goes into an agent's prompt, instructions or context, and agents have
+no tools for them.
+
+## Where they're kept
+
+Each chat keeps its bookmarks in `bookmarks.json` in its folder, a plain list of where each message is in the chat's
+log and when you bookmarked it. Messages you pinned before Bookmarks became bookmarks the first time a chat opened;
+the old `pinned.md` and `pins.json` files are left as they were.

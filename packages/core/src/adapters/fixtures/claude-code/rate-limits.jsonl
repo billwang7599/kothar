@@ -1,0 +1,4 @@
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1794304800,"rateLimitType":"five_hour","isUsingOverage":false},"uuid":"a1","session_id":"s"}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1794700000,"rateLimitType":"seven_day","isUsingOverage":false},"uuid":"a2","session_id":"s"}
+{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1794304800,"rateLimitType":"five_hour","isUsingOverage":false},"uuid":"a3","session_id":"s"}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"overage"},"uuid":"a4","session_id":"s"}

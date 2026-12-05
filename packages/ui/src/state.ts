@@ -1,7 +1,7 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
-import { bySpaceOrder, CORE_MODEL_ROLES, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
+import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
   RestartState,
   Answers,
@@ -23,10 +23,10 @@ import type {
   NoteViewInfo,
   ComposerToggleInfo,
   ContextItem,
-  ContextSection,
   CoreMessage,
   EngineAccounts,
   EngineInfo,
+  MemorySettings,
   ModelLists,
   Run,
   Setup,
@@ -70,7 +70,7 @@ export type Permission = {
 export type Item =
   | { kind: 'user'; text: string; attachments?: Attachment[]; midTurn?: true; entry?: number }
   // from: an extension's report of its own background work (such as a research run), not a worker's.
-  | { kind: 'report'; chatId: string; name: string; text: string; error?: string; from?: string; entry?: number }
+  | { kind: 'report'; chatId: string; name: string; text: string; error?: string; from?: string; summary?: string[]; entry?: number }
   | { kind: 'text'; text: string; entry?: number }
   | { kind: 'thinking'; text: string }
   | {
@@ -130,6 +130,9 @@ export type ChatView = ChatInfo & {
   entries?: Shown[]
   from?: number
   shift?: number
+  // A part of a long chat loaded apart from the latest part, while the view is far back in it (chat.tsx keeps only
+  // what's near the view): it ends before `from`, the entries between it and the latest part aren't loaded.
+  window?: Slice
   draft: string
   queue: QueuedMessage[]
   waits?: ChatWait[]
@@ -149,9 +152,10 @@ export type State = {
   accounts: EngineAccounts[]
   chats: ChatView[]
   selectedId: string
-  contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
+  // Which model writes memory summaries (Settings → Engines → Models → Summaries); empty for the cheapest.
+  memory: MemorySettings
   setups: Setup[]
   // The sidebar's groups of spaces, top to bottom.
   groups: SpaceGroup[]
@@ -189,6 +193,8 @@ export type State = {
   extensionUi?: ExtensionUi
   // Every chat's context and extension UI as the core last sent them, so switching back to a chat draws it at once.
   contexts: Record<string, ContextItem[]>
+  // The global AGENTS.md (About you), from the snapshot and kept current by context.file, for Settings → Agents.
+  aboutYou?: ContextItem
   extensionUis: Record<string, ExtensionUi>
   // The views of the panels chats have opened (panelKey). Stale: borrowed from the last chat until this chat's arrives.
   panelViews: Record<string, PanelView>
@@ -220,6 +226,8 @@ export type Action =
   | CoreMessage
   | { type: 'connection'; connected: boolean; rejected?: boolean }
   | { type: 'select'; chatId: string }
+  // The view lets go of log entries `from` up to `to` (state.ts unloaded).
+  | { type: 'chat.unload'; chatId: string; from: number; to: number }
   | { type: 'toast'; toast: ToastRequest }
   | { type: 'toast.dismiss'; id: number }
 
@@ -231,9 +239,9 @@ export const initialState: State = {
   accounts: [],
   chats: [],
   selectedId: '',
-  contextDefaults: { agents: true, folders: true, files: true },
   extensions: [],
   modelLists: NO_LISTS,
+  memory: {},
   setups: [],
   groups: [],
   workFolder: { defaultPath: '', canSandbox: true },
@@ -287,8 +295,11 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       ]
     }
     case 'worker.report': {
-      const { chatId, name, text, error, from } = entry
-      return [...items, { kind: 'report', chatId, name, text, ...(error && { error }), ...(from !== undefined && { from }), ...at }]
+      const { chatId, name, text, error, from, summary } = entry
+      return [
+        ...items,
+        { kind: 'report', chatId, name, text, ...(error && { error }), ...(from !== undefined && { from }), ...(summary?.length && { summary }), ...at },
+      ]
     }
     case 'text.completed':
       return [...items, { kind: 'text', text: entry.text, ...at }]
@@ -370,8 +381,9 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     }
     case 'turn.completed':
     case 'session.ended': {
+      // Only what was still going changes: the rest keep their objects, so their rows don't redraw at every turn's end.
       const settled = items.filter((i) => i.kind !== 'thinking').map((i): Item =>
-        i.kind === 'tool'
+        i.kind === 'tool' && (i.state === 'running' || i.state === 'waiting' || i.permission?.outcome === 'pending')
           ? {
               ...i,
               ...((i.state === 'running' || i.state === 'waiting') && { state: 'stopped' }),
@@ -442,6 +454,119 @@ function withOlder(chat: ChatView, page: Extract<CoreMessage, { type: 'chat.hist
   const entries = [...page.entries, ...(chat.entries ?? [])]
   const items = itemsOf(entries, page.from)
   return { ...chat, entries, items, from: page.from, shift: (chat.shift ?? 0) + items.length - chat.items.length }
+}
+
+/**
+ * A loaded part of a chat's log: its entries from `from`, their items, and how many items pages loaded in front have
+ * added (or unloading has taken away) since, as for the latest part.
+ */
+export type Slice = { from: number; entries: Shown[]; items: Item[]; shift: number }
+type Page = Extract<CoreMessage, { type: 'chat.history' }>
+
+/** Where a loaded part ends in the log. */
+export const endOf = (part: { from?: number; entries?: readonly Shown[] }) => (part.from ?? 0) + logged(part.entries ?? [])
+
+/** Entries the latest part keeps once it's trimmed (a chat in the background, or one the view is far back in). */
+export const TAIL_KEEP = 100
+
+/** Whether an entry starts a turn, where a loaded part may start or end (as the core's pages do). */
+const startsTurn = (e: Shown) => e.type === 'user.message' || (e.type === 'worker.report' && e.quiet !== true)
+
+/** Where log entry `at` is in a part's entries, which hold streamed thinking too (none for a log entry past its end). */
+function indexOf(entries: readonly Shown[], from: number, at: number) {
+  let n = from
+  for (let i = 0; i < entries.length; i++) {
+    if (n >= at && entries[i]!.type !== 'thinking.shown') return i
+    if (entries[i]!.type !== 'thinking.shown') n++
+  }
+  return entries.length
+}
+
+/** The part with its entries before log entry `at` gone: its items built again, the items left keeping their place. */
+function withoutFront<T extends { from?: number; entries?: Shown[]; items: Item[]; shift?: number }>(part: T, at: number): T {
+  const entries = (part.entries ?? []).slice(indexOf(part.entries ?? [], part.from ?? 0, at))
+  const items = itemsOf(entries, at)
+  return { ...part, entries, items, from: at, shift: (part.shift ?? 0) - (part.items.length - items.length) }
+}
+
+/** The part with its entries from log entry `at` on gone. */
+function withoutBack(part: Slice, at: number): Slice {
+  const entries = part.entries.slice(0, indexOf(part.entries, part.from, at))
+  return { ...part, entries, items: itemsOf(entries, part.from) }
+}
+
+/**
+ * A page the view asked for while it holds a window: one before the window goes in front of it; one after it (asked
+ * by `after`) goes behind it, and once it reaches the latest part the two join. A page asked by `after` that's
+ * nowhere near what's loaded (a jump to a message far back) becomes the window in place of the one before. Without a
+ * window, a page before the latest part goes in front of it, as before (withOlder).
+ */
+export function withPage(chat: ChatView, page: Page): ChatView {
+  const tailFrom = chat.from ?? 0
+  const window = chat.window
+  if (page.after === undefined) {
+    if (!window) return withOlder(chat, page)
+    if (page.before !== window.from || page.from >= page.before) return chat
+    const entries = [...page.entries, ...window.entries]
+    const items = itemsOf(entries, page.from)
+    return { ...chat, window: { from: page.from, entries, items, shift: window.shift + items.length - window.items.length } }
+  }
+  // Already in the latest part, or more than it needs.
+  if (page.from >= tailFrom) return chat
+  const behind = window && page.after === endOf(window)
+  const kept = behind ? window.entries : []
+  const from = behind ? window.from : page.from
+  const start = behind ? endOf(window) : page.from
+  const entries = [...kept, ...page.entries.slice(start - page.from, Math.max(0, tailFrom - page.from))]
+  if (page.before >= tailFrom) {
+    // It reaches the latest part: one part again.
+    const all = [...entries, ...(chat.entries ?? [])]
+    const items = itemsOf(all, from)
+    return { ...chat, window: undefined, entries: all, items, from, shift: (chat.shift ?? 0) + items.length - chat.items.length }
+  }
+  const items = itemsOf(entries, from)
+  return { ...chat, window: { from, entries, items, shift: behind ? window.shift : 0 } }
+}
+
+/**
+ * The chat without log entries `from` up to `to` loaded, as the view lets go of what's far from it. Only whole ends
+ * of a part go: the front of the window or of the latest part, the back of the window, or, with no window, the middle
+ * of the latest part, whose front then becomes the window. The latest part always keeps its end.
+ */
+export function unloaded(chat: ChatView, from: number, to: number): ChatView {
+  const tailFrom = chat.from ?? 0
+  const window = chat.window
+  if (to <= from) return chat
+  if (window && from <= window.from && to > window.from && to <= endOf(window)) {
+    return to === endOf(window) ? { ...chat, window: undefined } : { ...chat, window: withoutFront(window, to) }
+  }
+  if (window && from > window.from && from < endOf(window) && to >= endOf(window)) return { ...chat, window: withoutBack(window, from) }
+  const end = endOf(chat)
+  if (to > end || to <= tailFrom) return chat
+  if (from <= tailFrom) return withoutFront(chat, to)
+  if (window) return chat
+  const front = withoutBack({ from: tailFrom, entries: chat.entries ?? [], items: chat.items, shift: chat.shift ?? 0 }, from)
+  return { ...withoutFront(chat, to), window: front }
+}
+
+/** Where the latest part may start, keeping at least `keep` entries and starting a turn, or undefined to keep it all. */
+function tailStart(chat: ChatView, keep: number) {
+  const entries = chat.entries ?? []
+  if (logged(entries) <= keep * 2) return undefined
+  let at = endOf(chat) - keep
+  let i = indexOf(entries, chat.from ?? 0, at)
+  while (i > 0 && !startsTurn(entries[i]!)) {
+    i--
+    if (entries[i]!.type !== 'thinking.shown') at--
+  }
+  return i > 0 && at > (chat.from ?? 0) ? at : undefined
+}
+
+/** The chat with only its latest part, trimmed to about a page: a chat in the background, or that a view let go of. */
+export function trimmed(chat: ChatView, keep = TAIL_KEEP): ChatView {
+  const at = tailStart(chat, keep)
+  const kept = chat.window ? { ...chat, window: undefined } : chat
+  return at === undefined ? kept : withoutFront(kept, at)
 }
 
 // step: one of several steps of a turn shown unfolded, drawn as a quiet one-line row.
@@ -586,6 +711,16 @@ function forget(state: State): State {
   }
 }
 
+/** The global AGENTS.md as Settings → Agents → About you edits it: always on, counted as every count is. */
+const aboutYouItem = (path: string, text: string): ContextItem => ({
+  section: 'agents',
+  path,
+  from: GLOBAL_CONTEXT,
+  enabled: true,
+  text,
+  tokens: estimateTokens(text.trim()),
+})
+
 function reduceAll(state: State, action: Action): State {
   switch (action.type) {
     case 'snapshot':
@@ -595,9 +730,9 @@ function reduceAll(state: State, action: Action): State {
         engines: action.engines,
         accounts: action.accounts,
         chats: action.chats.map(toView),
-        contextDefaults: action.contextDefaults,
         extensions: action.extensions,
         modelLists: action.modelLists,
+        memory: action.memory ?? {},
         setups: action.setups ?? [],
         groups: action.groups ?? [],
         workers: action.workers,
@@ -609,6 +744,7 @@ function reduceAll(state: State, action: Action): State {
         communityExtensions: action.communityExtensions,
         marketplace: action.marketplace ?? true,
         restart: action.restart,
+        ...(action.instructions && { aboutYou: aboutYouItem(action.instructions.path, action.instructions.text) }),
       })
     case 'engine.updated':
       return { ...state, engines: state.engines.map((e) => (e.id === action.engine.id ? action.engine : e)) }
@@ -632,13 +768,14 @@ function reduceAll(state: State, action: Action): State {
     case 'chat.updated':
       // The core sends the chat's whole info, and JSON drops a cleared field (pinned, model, thinking, run…), so the
       // update replaces the info outright; only what the UI keeps of its own carries over.
-      return updateChat(state, action.chat.id, ({ status, items, entries, from, shift, draft, queue, waits, usage, workersUsage }) => ({
+      return updateChat(state, action.chat.id, ({ status, items, entries, from, shift, window, draft, queue, waits, usage, workersUsage }) => ({
         ...action.chat,
         status,
         items,
         entries,
         from,
         shift,
+        window,
         draft,
         queue,
         waits,
@@ -654,18 +791,27 @@ function reduceAll(state: State, action: Action): State {
       return keepSelection({ ...state, chats, selectedId: parentId ?? state.selectedId })
     }
     case 'chat.entry':
-      return updateChat(state, action.chatId, (c) => ({
-        ...c,
-        items: applyEntry(c.items, action.entry, c.entries && (c.from ?? 0) + logged(c.entries)),
-        ...(c.entries && { entries: [...c.entries, action.entry] }),
-        draft: endsText(action.entry) ? '' : c.draft,
-      }))
+      return updateChat(state, action.chatId, (c) => {
+        const next: ChatView = {
+          ...c,
+          items: applyEntry(c.items, action.entry, c.entries && (c.from ?? 0) + logged(c.entries)),
+          ...(c.entries && { entries: [...c.entries, action.entry] }),
+          draft: endsText(action.entry) ? '' : c.draft,
+        }
+        // Nobody reads the latest part's front while the chat isn't shown, or while its view is far back (in the
+        // window): it stays about a page long however much the chat runs.
+        const away = c.id !== state.selectedId || !!c.window
+        return away && endsText(action.entry) && tailStart(next, TAIL_KEEP) !== undefined ? { ...trimmed(next), window: c.window } : next
+      })
     case 'chat.history':
-      return updateChat(state, action.chatId, (c) => withOlder(c, action))
+      return updateChat(state, action.chatId, (c) => withPage(c, action))
+    case 'chat.unload':
+      return updateChat(state, action.chatId, (c) => unloaded(c, action.from, action.to))
     // Messages were deleted: the latest page again, built anew, in place of every page loaded so far.
     case 'chat.log':
       return updateChat(state, action.chatId, (c) => ({
         ...c,
+        window: undefined,
         entries: action.entries,
         items: itemsOf(action.entries, action.from),
         from: action.from,
@@ -745,11 +891,14 @@ function reduceAll(state: State, action: Action): State {
     case 'context.file': {
       const withText = (items: ContextItem[]) => items.map((i) => (i.path === action.path ? { ...i, text: action.text } : i))
       const contexts = Object.fromEntries(Object.entries(state.contexts).map(([id, items]) => [id, withText(items)]))
-      const { context } = state
-      return { ...state, contexts, ...(context && { context: { ...context, items: withText(context.items) } }) }
+      const { context, aboutYou } = state
+      return {
+        ...state,
+        contexts,
+        ...(context && { context: { ...context, items: withText(context.items) } }),
+        ...(aboutYou?.path === action.path && { aboutYou: aboutYouItem(action.path, action.text) }),
+      }
     }
-    case 'context.defaults':
-      return { ...state, contextDefaults: action.defaults }
     case 'extension.updated': {
       const known = state.extensions.some((m) => m.id === action.extension.id)
       const extensions = known ? state.extensions.map((m) => (m.id === action.extension.id ? action.extension : m)) : [...state.extensions, action.extension]
@@ -775,7 +924,7 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, setupSave: { ...answer, count: (state.setupSave?.count ?? 0) + 1 } }
     }
     case 'memory.updated':
-      return state
+      return { ...state, memory: action.memory }
     case 'workers.updated':
       return { ...state, workers: action.workers }
     case 'engineTools.updated':
@@ -845,7 +994,9 @@ function reduceAll(state: State, action: Action): State {
     case 'connection':
       return { ...state, connected: action.connected, rejected: action.rejected ?? false }
     case 'select':
-      return { ...state, selectedId: action.chatId }
+      // The chat left goes back to its latest page: its view opens at the bottom again, and it holds little meanwhile.
+      if (action.chatId === state.selectedId) return state
+      return { ...updateChat(state, state.selectedId, (c) => trimmed(c)), selectedId: action.chatId }
     case 'toast.dismiss':
       return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) }
   }
@@ -1018,7 +1169,7 @@ export function modelMenu(chat: ChatView, engines: EngineInfo[]) {
   // A pick of the chat's own that can't run stays on show, so the user sees why nothing runs.
   if (!run && chat.model && !choices.some((c) => c.engine === chat.engine && c.model === chat.model)) {
     const label = `${chat.model} (not available)`
-    choices.push({ engine: chat.engine, model: chat.model, name: chat.model, label, group: engineName(engine) || chat.engine })
+    choices.push({ engine: chat.engine, model: chat.model, name: label, label, group: engineName(engine) || chat.engine })
   }
   const runnable = run !== undefined || (engine?.enabled === true && !engine.models?.length)
   const shown = run ?? (chat.model ? { engine: chat.engine, model: chat.model } : undefined)
@@ -1029,6 +1180,8 @@ export function modelMenu(chat: ChatView, engines: EngineInfo[]) {
     choices,
     thinking: run?.thinking,
     levels: run ? levelsOf(engine, run.model) : [],
+    /** The level the running model takes when none is picked; the composer names the level only when it differs. */
+    defaultThinking: run ? defaultLevel(engine, run.model) : undefined,
   }
 }
 

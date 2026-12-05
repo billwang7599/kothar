@@ -71,6 +71,21 @@ export type Usage = {
   model?: string
 }
 
+// One usage-limit window of the account a session runs on, as the engine reports it:
+// - kind: short (a few hours, such as 5-hour), weekly, weeklyOpus and weeklySonnet (weekly caps on one model family),
+//   or spend (a cap on paid extra usage).
+// - usedFraction: how much of the window is used, 0 to 1, when the engine says (Codex does; Claude Code doesn't).
+// - status: ok, warning (close to the limit) or reached, when the engine says.
+// - resetsAt (ISO): when the window starts over.
+// - label: the engine's own name for it, when the kind alone doesn't say.
+export type UsageWindow = {
+  kind: 'short' | 'weekly' | 'weeklyOpus' | 'weeklySonnet' | 'spend'
+  usedFraction?: number
+  status?: 'ok' | 'warning' | 'reached'
+  resetsAt?: string
+  label?: string
+}
+
 export type EngineEvent =
   | { type: 'turn.started' }
   | { type: 'text.delta'; text: string }
@@ -106,6 +121,9 @@ export type EngineEvent =
   | { type: 'question.asked'; requestId: string; toolId?: string; questions: Question[] }
   // The account ran into a usage or rate limit; resetsAt (ISO) is when it lifts, if the engine says.
   | { type: 'limit.reached'; message: string; resetsAt?: string }
+  // Where the account's usage limits stand: the windows the engine just reported on, each replacing the one of its kind
+  // seen before. Not kept in the chat's log; the core keeps the latest per account.
+  | { type: 'usage.updated'; windows: UsageWindow[] }
   // A message the core passed to Session.steer entered the running turn here, or is handed back unsent.
   | { type: 'steer.landed'; id: string }
   | { type: 'steer.returned'; id: string }
@@ -155,7 +173,9 @@ export type Checkout = { folder: string; path: string; branch: string; from?: st
 // A worker's own checkout of a git folder (Settings → Workers → Own worktree per worker): its worktree and branch, and
 // the space's branch it merges into as `from`. worker: the worker's id (gone once it reported), with its name and
 // whether it still runs ('working') or its changes wait for review ('review', or 'kept' by the user).
-export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; state: 'working' | 'review' | 'kept' }
+// countFrom: the commit its own work is counted from, once Kothar has counted it (the worker may have moved its worktree
+// onto a branch above others still waiting for review, which aren't its work); count from `from` without it.
+export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; state: 'working' | 'review' | 'kept'; countFrom?: string }
 
 // The space a chat belongs to: its work folder (absent until its first message picks one), its folders (git: has a
 // .git) and its checkouts, then its workers' own checkouts. Kothar makes and removes those; an extension's cleanup
@@ -182,7 +202,8 @@ export type ChatEntry = { at: string } & (
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
-  | { type: 'worker.report'; text: string; chatId: string; name: string; error?: string; quiet?: true; from?: string; changes?: string[] }
+  // summary: the same in plain words, as the user reads it (its own work only, and where it went).
+  | { type: 'worker.report'; text: string; chatId: string; name: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
@@ -208,8 +229,8 @@ export type ChatEntry = { at: string } & (
   | (Extract<EngineEvent, { type: 'tool.completed' }> & { frame?: ToolFrameRef })
   | Exclude<
       EngineEvent,
-      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log.
-      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' | 'tool.completed' }
+      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log; an account's limits in its usage.json.
+      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'usage.updated' | 'permission.requested' | 'tool.completed' }
     >
 )
 
@@ -498,25 +519,26 @@ export type ExtensionHost = {
   // Opens a file in the user's editor (the one picked in Settings), at line where the editor can. Only inside chatId's
   // folders, work folder and checkouts. Rejects with a short message for the user otherwise, or when it's not there.
   openInEditor(chatId: string, path: string, line?: number): Promise<void>
-  // Adds a file to the chat's context (Context → Files), as the user adding it there does: it's pasted into the
+  // Adds a file to the chat's space (its folders and files), as the user adding it there does: it's pasted into the
   // instructions of the chat's next sessions and its workers'. A worker's goes to its space. Throws with a short message
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
   // such as Home).
   addContextFile(chatId: string, path: string): void
-  // Adds a line to the end of an AGENTS.md the user edits in the Context panel: with chatId, the chat's own (a worker's
-  // goes to its space's), without one, the global AGENTS.md. Kothar writes "- text" on a line of its own. These files
-  // are the user's: only in answer to the user's own click in one of this extension's panels, such as "Move to
-  // instructions"; never on the extension's own. Throws with a short message for the user when the chat keeps no
-  // AGENTS.md of its own (an extension's own chat, such as Home).
+  // Adds a line to the end of the user's global instructions (the global AGENTS.md, Settings → Agents → About you),
+  // which every chat gets. Kothar writes "- text" on a line of its own. The file is the user's: only in answer to the
+  // user's own click in one of this extension's panels, such as "Move to About you"; never on the extension's own.
+  // chatId is no longer used: a space keeps no instructions of its own (its memory keeps what the user said there), so
+  // the line always goes to the global ones.
   addInstruction(text: string, chatId?: string): void
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
-  // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
+  // core's own files there (chat.json, log.jsonl, parent-view.md, attachments/) are out of reach. Once the
   // chat is gone, writes and appends are dropped.
   chatStorage(chatId: string): ExtensionStorage
   // Roughly how many tokens text adds to a message, by the one estimate every count in Kothar uses (characters / 4), so
   // a count an extension shows matches Settings → Tools and context. label: the count as Kothar writes it, "≈840" or
-  // "≈1.2k".
-  estimateTokens(text: string): { tokens: number; label: string }
+  // "≈1.2k". undefined while the user has Show token counts off (the default): show no count then. Each panel draws
+  // again when the setting changes.
+  estimateTokens(text: string): { tokens: number; label: string } | undefined
   // The chatStorage of every chat Kothar keeps, by chat id: spaces, workers, archived chats, and an extension's own chat
   // (Home) even while that extension is off and its chat isn't shown. For housekeeping across chats, such as how much
   // disk an extension's files take, or removing them; not for reading chats the user can't see.
@@ -529,8 +551,8 @@ export type ExtensionHost = {
   messages(chatId: string): MemoryMessage[]
   // The message at entry in the chat's log, if a message is there (see ExtensionMessage).
   message(chatId: string, entry: number): ExtensionMessage | undefined
-  // One call to the model picked for summaries (Settings → Models), on the user's own login, in Kothar's scratch
-  // folder. Rejects when no engine that is on can make one.
+  // One call to the model picked for summaries (Settings → Engines → Models → Summaries; the cheapest by default), on
+  // the user's own login, in Kothar's scratch folder. Rejects when no engine that is on can make one.
   complete(request: CompletionRequest): Promise<string>
   // Opens one of this extension's panels for the chat, without moving the user's focus: a dock panel slides in beside
   // the chat and a tab shows in the right sidebar, if the user is looking at that chat (or at a chat below it). A popup
@@ -627,8 +649,9 @@ export type ExtensionQuestion = {
 // kind: 'model' (a model call outside the chat's turn), 'permission' (a request answered, and which rule answered it),
 // 'turn' (how an extension changed a turn: read only, another model list, a toggle that was on, a rewritten message),
 // 'worker' (a chat started or sent a message by an extension, such as a quiet worker), 'tool' (an extension called
-// another's tool), 'retry' (a turn carried on or run again), 'account' (an account switch), 'browser', 'other'.
-export type ActivityKind = 'model' | 'permission' | 'turn' | 'worker' | 'tool' | 'retry' | 'account' | 'browser' | 'other'
+// another's tool), 'retry' (a turn carried on or run again), 'account' (an account switch), 'other' (anything else,
+// such as an extension launching its browser: give it a label).
+export type ActivityKind = 'model' | 'permission' | 'turn' | 'worker' | 'tool' | 'retry' | 'account' | 'other'
 export type ActivityEvent = {
   id: string
   at: string
@@ -637,6 +660,9 @@ export type ActivityEvent = {
   // The chat's turn running then (SentTurn.turn), if any.
   turn?: string
   kind: ActivityKind
+  // A short name for what it is, shown in place of the kind's own and filtered by, such as "Browser" (up to 40
+  // characters).
+  label?: string
   // Who did it: Kothar itself (no extension), or an extension by id and name.
   by: { extension?: string; name: string }
   title: string
@@ -651,7 +677,7 @@ export type ActivityEvent = {
   rule?: string
 }
 export type ActivityInput = { kind: ActivityKind; title: string; chatId?: string } & Partial<
-  Pick<ActivityEvent, 'detail' | 'model' | 'sections' | 'result' | 'error'>
+  Pick<ActivityEvent, 'label' | 'detail' | 'model' | 'sections' | 'result' | 'error'>
 >
 
 // How a note shows (host.note). card: title in bold, then text, with a badge (such as a kind) and a quieter detail
@@ -927,14 +953,25 @@ export type ExtensionMemory = {
   // How to read the view, for the session's instructions, where the memory goes: after extensions' instructions, before
   // the chat's context.
   instructions?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
-  // What the memory keeps in front of every session, whether or not the agent thinks to look: rules and facts it
-  // pinned in the chat (and, for a worker, its parent's), such as "always stack PRs". Placed in the instructions right
-  // after the chat's own AGENTS.md (after the last instructions file among its context items), so the user's own
-  // instructions come first and the agent reads what it pinned next to them. Nothing to add: return nothing.
-  pinned?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
 }
 
 export type ExtensionSession = { chat: ChatSummary; workDir: string; sandboxed: boolean; values: ExtensionValues }
+
+// A block of text an extension keeps in front of every session of a chat, among the chat's context items
+// (Extension.contextInstructions), such as a short list of house rules.
+export type ExtensionContextInstruction = {
+  // Its name, as the Inspector and Settings → Tools and context label it ("House rules").
+  title: string
+  text: string
+  // Where it goes among the chat's context items. 'after-agents' (the default): right after the chat's own AGENTS.md
+  // (the last instructions file that's on), before its files, so the user's own instructions come first and the agent
+  // reads the block next to them. 'before-agents': before the first context item.
+  place?: 'before-agents' | 'after-agents'
+  // Where the user sees what it adds to every message. 'context' (the default): the Context tab counts it, under This
+  // space. 'own': a panel of the extension's own counts it; the Context tab's total leaves it out and says it's sent.
+  counted?: 'context' | 'own'
+}
+
 
 // A session about to start. tools: it has the Kothar MCP server, so the extension's tools are offered to it.
 export type ExtensionInstructionsFor = { chat: ChatDetail; tools: boolean }
@@ -953,7 +990,9 @@ export type ExtensionSetup = {
 
 // A panel's UI, as data: the extension's core side builds it and the UI draws it with Kothar's own controls, so a panel
 // looks like the rest of Kothar in every theme and runs no code in the window. Actions come back to the panel's
-// onAction. hint: an explanation, shown on hover.
+// onAction. hint: a few words shown on hover, after a pause: an icon-only control's name, a shortened name in full, or a
+// consequence that doesn't fit on screen. One that only repeats the control's own label or text isn't shown. A form
+// field's hint is the exception: it's a line under the field.
 export type ExtensionTone = 'normal' | 'muted' | 'faint' | 'accent' | 'success' | 'warning' | 'error'
 
 export type ExtensionAction = { name: string; value?: ExtensionJson }
@@ -962,10 +1001,11 @@ export type ExtensionJson = string | number | boolean | null | ExtensionJson[] |
 
 export type ExtensionListItem = {
   key: string
-  // Cut to one line when the row is short of room, whole on hover; with wrap, it wraps instead.
+  // Never cut: it wraps between words when the row is short of room (a mono label may break anywhere, like a path).
+  // The detail and excerpt give way first.
   label: string
-  // The label wraps onto as many lines as it needs instead of being cut, for rows that are prose, such as a plan's steps.
-  // In a narrow list (under about 360 px) the row's button and link go under it instead of beside it.
+  // For rows that are prose, such as a plan's steps: in a narrow list (under about 360 px) the row's button and link go
+  // under the label instead of beside it.
   wrap?: boolean
   // A second, quieter column at the end of the row, for something short such as a count or a status. The label wins:
   // the detail takes at most about a third of the row, and in a narrow row (under about 360 px) it goes under the label
@@ -996,8 +1036,12 @@ export type ExtensionListItem = {
   marks?: [number, number][]
   // A quieter line under the label, such as the line of text a search matched, with its own highlighted ranges.
   excerpt?: { text: string; marks?: [number, number][] }
-  // A small button at the end of the row, apart from its action, such as "Link" on a mention.
-  button?: { label: string; action: ExtensionAction; hint?: string }
+  // A small button at the end of the row, apart from its action, such as "Link" on a mention. icon: drawn as that icon
+  // alone, label its name for screen readers. pressed: a toggle, on or off, such as a file's Read tick; it says so to
+  // screen readers (aria-pressed), and an icon toggle is drawn faint when off and in the accent colour when on.
+  // switch: drawn as the standard on/off switch instead, as on a button view (pressed is on); the row's own click (its
+  // action) stays apart, such as opening the thing's options, so only the switch toggles.
+  button?: { label: string; action: ExtensionAction; hint?: string; icon?: PanelIcon; pressed?: boolean; switch?: boolean }
 }
 
 // An entry of a menu view: acts as a button does (confirm and pick too; an entry whose pick has no picker, in a
@@ -1013,6 +1057,11 @@ export type ExtensionMenuItem =
       danger?: boolean
       confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
       pick?: { kind: 'folder' | 'file'; title?: string }
+      // The entry's keys, such as 'Mod+Shift+C' (Mod is ⌘ on macOS, Ctrl elsewhere). They're shown at the end of its
+      // row in an actions list, and pressing them while focus is in the panel the view is in runs the entry, as a click
+      // does (confirm and pick included). They need Mod, Ctrl or Alt. Keys an app shortcut already has, and the
+      // text-editing ones (⌘C, ⌘V, ⌘Z, ⌘A…), are left off, so pick free ones.
+      keys?: string
     }
   | { type: 'divider' }
 
@@ -1020,10 +1069,15 @@ export type ExtensionView =
   // header: a tab's own actions, drawn as icon buttons and ⋯ menus on the tab's title line, right-aligned (a button
   // with an icon shows only it, its label naming it for screen readers and on hover). Read only on the stack a tab's
   // render returns; elsewhere it's ignored. Use it for actions about the whole tab, such as Refresh.
+  // gap: 4, 8, 12 or 20 px between children (normal when unset): relaxed between groups inside a section, loose
+  // between sections.
+  // maxHeight: at most this tall (px); past it the children scroll inside, and the top and bottom edges fade where
+  // there's more to see. For a list that can grow long in a narrow panel, such as a section's rules.
   | {
       type: 'stack'
       children: ExtensionView[]
-      gap?: 'tight' | 'normal' | 'loose'
+      gap?: 'tight' | 'normal' | 'relaxed' | 'loose'
+      maxHeight?: number
       header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
     }
   | { type: 'row'; children: ExtensionView[]; justify?: 'start' | 'between' | 'end' }
@@ -1051,6 +1105,14 @@ export type ExtensionView =
       variant?: 'normal' | 'primary' | 'ghost'
       // Draws the button as this icon alone, a small square ghost button, such as 'refresh' for a Refresh button.
       icon?: PanelIcon
+      // A toggle, on or off, such as a file's Read tick: screen readers hear it as pressed or not (aria-pressed), and an
+      // icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does.
+      pressed?: boolean
+      // Draws it as the standard on/off switch, the one Settings uses: pressed is on (absent: off), label its name for
+      // screen readers, hint its tooltip, and a click (or Space) sends action, after confirm if given. For an on/off
+      // at the end of a row or a section's header, where clicking the row itself does something else (opens its
+      // options, folds it): only the switch toggles. icon, variant, pick and popup are ignored.
+      switch?: boolean
       disabled?: boolean
       hint?: string
       // Asks first, in Kothar's own dialog: text is the question, body what follows it (such as what's lost), ok the
@@ -1089,10 +1151,16 @@ export type ExtensionView =
   | { type: 'markdown'; text: string }
   // A card with a title that folds; open says how it starts.
   | { type: 'card'; title: string; badges?: ExtensionListItem['badges']; open?: boolean; children: ExtensionView[] }
-  // A flat part of a narrow panel, with no border of its own: a header row (its title, cut short with the whole on
-  // hover, and buttons at its end), the badges under it, then the children, with a thin line above the next section.
+  // A flat part of a narrow panel, with no border of its own: a header row (its title, which wraps onto more lines
+  // rather than being cut, and buttons at its end), the badges beside or under it, then the children, with a thin line
+  // above the next section.
   // It folds as a card does; open says how it starts. Uses the panel's full width, where cards each take a border and
   // padding.
+  // action: the whole section is one button instead, a summary card the user clicks anywhere (or focuses and presses
+  // Enter or Space) to send this action, then opens popup if given, as a list row's popup does. It doesn't fold, and a
+  // › at the end of its title line says it opens. For a tab that sums up things the user reads in a popup, such as a
+  // checkout's changes. Keep its children to text, badges and elapsed times: they're drawn inside the button, without
+  // their own hints, and buttons is ignored. Its hint shows on its title alone, such as the whole of a shortened name.
   | {
       type: 'section'
       title: string
@@ -1100,7 +1168,16 @@ export type ExtensionView =
       badges?: ExtensionListItem['badges']
       // Small views at the end of the header row, such as a button or a link.
       buttons?: ExtensionView[]
+      // open: how it starts, and, when a redraw changes it, what it becomes (such as after a Collapse all). fold: the
+      // user folding or unfolding it sends this action with value { key, open }, so the extension can keep open in step.
       open?: boolean
+      fold?: string
+      // Scrolls the section's header to the top of the area it scrolls in, such as a file picked from a list above a
+      // long run of diffs; each new value does it once. Give the same value again to leave it where the user scrolled.
+      goTo?: string
+      key?: string
+      action?: ExtensionAction
+      popup?: string
       children: ExtensionView[]
     }
   // A unified diff (git diff's text), its lines coloured and numbered from its hunk headers, wrapping instead of
@@ -1251,6 +1328,12 @@ export type ExtensionView =
       // of letters, digits and dashes), data the picture's bytes in base64. The extension saves it there; until it does,
       // the editor shows its own copy. Pictures over 10 MB are refused.
       paste?: string
+      // How wide the text runs, as Obsidian's readable line length: narrow and medium keep it to a centred column of
+      // about 560 and 720 px; full (or leaving it out) lets it take the whole width.
+      width?: 'narrow' | 'medium' | 'full'
+      // The text's size: small, normal or large, about 14, 15 and 17 px (scaled with Settings' text size). Without it,
+      // the app's body size.
+      size?: 'small' | 'normal' | 'large'
     }
   // A page of HTML, such as a chart or a mockup an agent made, drawn in a sandboxed frame. Its scripts run, but in an
   // origin of their own: they can't reach Kothar's window, storage, token or core, open windows or popups, submit forms
@@ -1313,6 +1396,12 @@ export type ExtensionView =
   // A ⋯ button that opens a menu of actions, for the rarer things a view can do (rename, move, delete) so they don't
   // crowd it. label names the button for screen readers and on hover ("More for Project plan"). See ExtensionMenuItem.
   | { type: 'menu'; label: string; items: ExtensionMenuItem[] }
+  // The view's Actions: a visible "Actions ⌘K" button that opens a list of these entries. Typing filters them by name,
+  // each row shows its keys, ↵ runs the highlighted entry and Esc closes the list. ⌘K opens it while focus is in its
+  // panel (the first actions view there, if there's more than one). It holds everything except the view's one main
+  // action (packages/ui/DESIGN.md, principle 1). Put danger entries last, under a divider. label: what screen readers
+  // call the list, such as "Actions for Plan.md"; the button itself reads Actions.
+  | { type: 'actions'; label?: string; items: ExtensionMenuItem[] }
   // A button that copies text, such as a file's contents, to the clipboard.
   | { type: 'copy'; text: string; label: string; hint?: string }
   // A button that saves text as a file through the browser's download (a save dialog in the desktop app). mimeType
@@ -1373,6 +1462,7 @@ export type PanelIcon =
   | 'terminal'
   | 'plug'
   | 'pin'
+  | 'bookmark'
   | 'note'
   | 'globe'
   | 'sparkle'
@@ -1385,14 +1475,20 @@ export type PanelIcon =
   | 'gauge'
   | 'tree'
   | 'refresh'
+  | 'check'
+  | 'collapse'
+  | 'expand'
 
 // A tab beside General and Context in the right sidebar, a popup over the chat, a dock beside it, or a section of
 // the Context tab.
 export type ExtensionPanel = {
   id: string
-  title: string
-  // The tab's icon in the right sidebar, whose tabs are icons with their title on hover. Without one (or with a name
-  // Kothar doesn't know), the tab shows the title's first letter.
+  // The heading of a popup or dock that has no tab or launcher, or of a Context section, such as 'Branches'. A tab, a
+  // dock shown as a tab and a launcher are always called by the extension's name (Extension.name), so the sidebar
+  // and Settings → Extensions never disagree; there a title is ignored. Without one, the extension's name.
+  title?: string
+  // The tab's icon in the right sidebar, whose tabs are icons with their name on hover. Without one (or with a name
+  // Kothar doesn't know), the tab shows the name's first letter.
   icon?: PanelIcon
   // 'tab' (the default): a tab in the right sidebar. 'popup': a large window over the chat, for work that wants room,
   // such as notes; Esc closes it. 'dock': a column beside the chat, for something to look at while the chat goes on,
@@ -1408,7 +1504,12 @@ export type ExtensionPanel = {
   // 'context': a section of the Context tab, in its This chat group (after You and This space), for something every
   // session of the chat gets, such as pinned rules. No icon, tab, launcher or keys of its own; it draws and takes
   // actions as a tab does, whenever the Context tab shows. host.showPanel shows the Context tab.
-  placement?: 'tab' | 'popup' | 'dock' | 'context'
+  //
+  // 'header': an icon-only button in the chat's header (icon, with the title as its name on hover) that opens the
+  // panel in a small popover under it, for a short list about the chat, such as its bookmarks. It draws each time it
+  // opens; a list item's message (ExtensionListItem.message) jumps there and closes it. No tab, launcher or keys of its
+  // own, and host.showPanel and closePanel leave it alone.
+  placement?: 'tab' | 'popup' | 'dock' | 'context' | 'header'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
   // off; pick ones that are free.
@@ -1594,7 +1695,14 @@ export type Extension = {
   id: string
   name: string
   description: string
+  // One short plain line (about 50 characters) for its row in Settings → Extensions, such as "Agree on a plan before
+  // the agent builds". Without it, the row shows the description's first part (up to its first full stop, colon or
+  // semicolon). The whole description is on its Settings page.
+  summary?: string
   enabledByDefault: boolean
+  // A page that explains it, such as its wiki page or README: an https:// address. Its Settings page shows a Docs ↗
+  // link to it beside its kind, opened in the browser. Anything but an http(s) address is ignored.
+  docs?: string
   // Part of Kothar rather than an add-on, such as Home: always on, with no switch, and not listed among the
   // extensions. Its page (settings, prompts) shows under Options instead. A saved "off" is ignored. Built-in
   // extensions only: a community extension's is ignored, as those always start off.
@@ -1656,6 +1764,10 @@ export type Extension = {
   // Text for every session's instructions, after where the chat may write and before its memory. Return nothing to add
   // none. Extensions are joined in load order.
   instructions?(session: ExtensionInstructionsFor, context: ExtensionContext): string | undefined
+  // Blocks kept in front of every session of the chat among its context items (ExtensionContextInstruction), such as
+  // rules pinned in the chat, each placed and counted as it says. Return nothing, or no blocks, to add none.
+  // Extensions' blocks go in load order, each extension's in the order it returns them. Keep it quick and synchronous.
+  contextInstructions?(session: ExtensionInstructionsFor, context: ExtensionContext): ExtensionContextInstruction[] | undefined
   setup?: ExtensionSetup
   // What it still needs from the user before it does anything, while it's on, such as "Needs the Chrome extension":
   // shown inline under its row in Settings → Extensions and on its page. Return nothing once it works. Keep it quick

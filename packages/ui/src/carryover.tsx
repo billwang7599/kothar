@@ -13,8 +13,9 @@ import {
   type ClientMessage,
   type CoreMessage,
 } from '@kothar/core/shared'
-import { Button, Hint } from './controls.tsx'
+import { Button } from './controls.tsx'
 import { ROW_HOVER } from './row-states.ts'
+import { useTokenCountsShown } from './token-counts.ts'
 
 let parsed: CarryOver | undefined
 const listeners = new Set<() => void>()
@@ -35,14 +36,8 @@ export function resetCarryover() {
   listeners.forEach((listener) => listener())
 }
 
-export const CARRYOVER_HINT =
-  'Paste the prompt into the agent you used before. It writes out what it knows about you; paste its answer back here. Kothar reads it on this computer, with no model call: nothing leaves the machine'
+export const CARRYOVER_HINT = 'Read on this Mac with no model call: nothing leaves it.'
 export const CARRYOVER_PERMISSIONS_NOTE = 'Not applied: Kothar starts on Always ask.'
-const CARRYOVER_PERMISSIONS_HINT =
-  'Pasted text never grants permissions. Your old agent’s rules use its own tool names, which don’t map one to one onto Kothar’s, so you choose what to allow in Settings → Permissions'
-const AGENTS_HINT =
-  'Added at the end of your global AGENTS.md under “Imported from …”, which every session gets. Edit or remove lines there later from any space’s Context tab'
-const SECRETS_HINT = 'Lines with something like an API key, token or password are left out, so they never land in a file agents read'
 
 /** What the user ticked from the answer, and the folders it named that exist. */
 export function useCarryOver(open: boolean) {
@@ -151,6 +146,7 @@ export function CarryOverSection({ carry, connected, send, openPermissions, grou
 }
 
 function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType<typeof useCarryOver>; tokens: number; openPermissions?: () => void }) {
+  const tokensShown = useTokenCountsShown()
   const result = carry.result!
   const from = result.from ?? 'your old agent'
   const lines = (kind: 'about' | 'rules', label: string, items: string[]) =>
@@ -170,7 +166,7 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
                   onChange={() => carry.toggle(carry.key(kind, item))}
                   aria-label={item}
                 />
-                <span className="min-w-0 flex-1 wrap-anywhere">{item}</span>
+                <span className="min-w-0 flex-1 wrap-break-word">{item}</span>
               </label>
             </li>
           ))}
@@ -182,15 +178,11 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
       <p className="text-muted">{readText(result)}</p>
       {result.secrets > 0 && (
         <p className="text-xs text-amber">
-          <Hint text={SECRETS_HINT} align="start">
-            <span>
-              Dropped {result.secrets === 1 ? '1 line' : `${result.secrets} lines`} that looked like a key or token.
-            </span>
-          </Hint>
+          Dropped {result.secrets === 1 ? '1 line' : `${result.secrets} lines`} that looked like a key or token.
         </p>
       )}
       {result.missing.length > 0 && (
-        <p className="text-xs text-muted wrap-anywhere">
+        <p className="text-xs text-muted wrap-break-word">
           Not found, so not offered: <span className="font-mono">{result.missing.join(', ')}</span>
         </p>
       )}
@@ -204,9 +196,7 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
       {lines('rules', 'Rules', result.rules)}
       {(result.about.length > 0 || result.rules.length > 0 || result.unparsed !== undefined) && (
         <p className="text-xs text-muted">
-          <Hint text={AGENTS_HINT} align="start">
-            <span>{tokens ? `Adds ${formatTokens(tokens)} tokens to every message, under “Imported from ${from}”` : 'Nothing picked for AGENTS.md'}</span>
-          </Hint>
+          {!tokens ? 'Nothing picked for AGENTS.md' : tokensShown ? `Adds ${formatTokens(tokens)} tokens to every message, under “Imported from ${from}”` : `Goes in every message, under “Imported from ${from}”`}
         </p>
       )}
       {result.permissions.length > 0 && (
@@ -214,15 +204,13 @@ function CarryOverResult({ carry, tokens, openPermissions }: { carry: ReturnType
           <h4 className="text-xs font-semibold text-muted">Permissions</h4>
           <ul className="flex list-disc flex-col gap-2 pl-20 text-muted">
             {result.permissions.map((item) => (
-              <li key={item} className="wrap-anywhere">
+              <li key={item} className="wrap-break-word">
                 {item}
               </li>
             ))}
           </ul>
           <p className="flex flex-wrap items-center gap-x-8 text-xs text-muted">
-            <Hint text={CARRYOVER_PERMISSIONS_HINT} align="start">
-              <span>{CARRYOVER_PERMISSIONS_NOTE}</span>
-            </Hint>
+            <span>{CARRYOVER_PERMISSIONS_NOTE}</span>
             {openPermissions && (
               <Button size="small" variant="ghost" type="button" onClick={openPermissions}>
                 Settings → Permissions

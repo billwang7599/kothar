@@ -62,7 +62,7 @@ test('a segmented control presses the chosen option and sends the others when pi
   expect(sent).toEqual([{ name: 'tab', value: 'code' }])
 })
 
-test('a row’s label is whole on hover, its detail takes at most 30% and has a copy for narrow rows', () => {
+test('a row’s label is never cut, its detail takes at most 30% and has a copy for narrow rows', () => {
   show({
     view: {
       type: 'list',
@@ -74,12 +74,47 @@ test('a row’s label is whole on hover, its detail takes at most 30% and has a 
   })
   const labels = host.querySelectorAll('[data-row-label]')
   expect(labels[0]!.hasAttribute('title')).toBe(false)
-  expect(labels[0]!.className).toContain('truncate')
   expect(labels[1]!.hasAttribute('title')).toBe(false)
-  expect(labels[1]!.className).not.toContain('truncate')
+  // Both labels wrap between words, never cut; the detail is what gives way.
+  for (const label of labels) {
+    expect(label.className).not.toContain('truncate')
+    expect(label.className).toContain('wrap-break-word')
+  }
   expect(host.querySelector('[data-detail]')!.className).toContain('max-w-[30%]')
+  expect(host.querySelector('[data-detail]')!.className).toContain('truncate')
   expect(host.querySelector('[data-detail-under]')!.textContent).toBe('Endpoint in src/refunds.ts')
   expect(host.querySelector('ul')!.className).toContain('@container')
+})
+
+test('names wrap only between words; only mono text (paths, code) may break inside a word', () => {
+  show({
+    view: {
+      type: 'stack',
+      children: [
+        { type: 'section', title: 'A long section title that has to wrap', children: [] },
+        {
+          type: 'list',
+          items: [
+            { key: 'r', label: 'Design philosophy research for Kothar', detail: 'Done · 2:06 PM', excerpt: { text: 'A long excerpt' } },
+            { key: 'p', label: 'packages/ui/src/a-very-long-file-name.tsx', mono: true },
+          ],
+        },
+        { type: 'text', text: 'Plain words wrap between words' },
+        { type: 'text', text: 'a/very/long/path', mono: true },
+      ],
+    },
+  })
+  const html = host.innerHTML
+  // No prose here may break mid-word: the only anywhere-breaks are on mono text.
+  for (const el of host.querySelectorAll('[class*="anywhere"]')) expect(el.className).toContain('font-mono')
+  expect(html).not.toContain('[overflow-wrap:anywhere]')
+  const [name, path] = [...host.querySelectorAll('[data-row-label]')]
+  expect(name!.className).toContain('wrap-break-word')
+  expect(name!.className).not.toContain('truncate')
+  expect(path!.className).toContain('wrap-anywhere')
+  // The secondary text is what gets cut.
+  expect(host.querySelector('[data-excerpt]')!.className).toContain('truncate')
+  expect(host.querySelector('[data-detail]')!.className).toContain('truncate')
 })
 
 const form: ExtensionView = {
@@ -172,4 +207,22 @@ test('a split marks which pane a narrow window shows, and Back returns to the li
   expect(host.querySelector('[data-split]')!.getAttribute('data-pane')).toBe('side')
   act(() => button('A note').click())
   expect(host.querySelector('[data-split]')!.getAttribute('data-pane')).toBe('main')
+})
+
+test("a stack's gap is 4, 8, 12 or 20 px, normal when unset or unknown", () => {
+  const gaps = ['tight', 'normal', 'relaxed', 'loose', undefined, 'roomy'] as const
+  show({
+    view: {
+      type: 'stack',
+      children: gaps.map((gap) => ({ type: 'stack', gap: gap as 'tight', children: [{ type: 'text', text: String(gap) }] })),
+    },
+  })
+  const classOf = (text: string) => [...host.querySelectorAll('div')].find((d) => d.textContent === text && d.className.includes('flex-col'))!.className
+  expect(classOf('tight')).toContain('gap-4')
+  expect(classOf('normal')).toContain('gap-8')
+  expect(classOf('relaxed')).toContain('gap-12')
+  expect(classOf('loose')).toContain('gap-20')
+  expect(classOf('loose')).not.toContain('gap-18')
+  expect(classOf('undefined')).toContain('gap-8')
+  expect(classOf('roomy')).toContain('gap-8')
 })

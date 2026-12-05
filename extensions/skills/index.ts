@@ -240,14 +240,14 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       open: true,
       badges: [
         skill.on
-          ? { text: 'Agents see it', tone: 'success' as const, hint: 'Agents see its name and description, and read it when a task fits' }
+          ? { text: 'Agents see it', tone: 'success' as const }
           : { text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" },
         { text: sourceBadge(skill.source), tone: 'muted' as const, hint: skill.source },
       ],
       children: [
         { type: 'text', text: skill.description },
         ...(skill.title !== skill.id
-          ? [{ type: 'text' as const, text: `/${skill.id}`, mono: true, small: true, tone: 'faint' as const, hint: 'What agents call it, and what to type after / to use it' }]
+          ? [{ type: 'text' as const, text: `Type /${skill.id} to use it`, small: true, tone: 'faint' as const }]
           : []),
         { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
         folderRow(skill.dir, home),
@@ -266,7 +266,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                     type: 'button' as const,
                     label: 'Edit',
                     action: { name: 'edit', value: skill.id },
-                    hint: 'Change its description and instructions; its SKILL.md is rewritten',
+                    hint: 'Rewrites its SKILL.md',
                   },
                 ]),
             {
@@ -274,7 +274,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               label: skill.on ? 'Turn off' : 'Turn on',
               variant: skill.on ? 'normal' : 'primary',
               action: { name: skill.on ? 'off' : 'on', value: skill.id },
-              hint: skill.on ? 'Agents stop seeing it; its files stay' : 'Agents see its name and description, and read it when a task fits',
+              hint: skill.on ? 'Its files stay' : 'Agents read it when a task fits',
             },
             {
               type: 'button',
@@ -294,7 +294,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     label: skill.on ? 'Turn off' : 'Turn on',
     variant: skill.on ? 'normal' : 'primary',
     action: { name: skill.on ? 'off' : 'on', value: skill.id },
-    hint: skill.on ? 'Agents stop seeing it; its files stay' : 'Agents see its name and description, and read it when a task fits',
+    hint: skill.on ? 'Its files stay' : 'Agents read it when a task fits',
   })
 
   // A skill read live from a linked folder: on or off, where it is, and a Kothar copy to edit. Kothar never changes or
@@ -307,14 +307,14 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       open: true,
       badges: [
         skill.on
-          ? { text: 'Agents see it', tone: 'success' as const, hint: 'Agents see its name and description, and read it when a task fits' }
+          ? { text: 'Agents see it', tone: 'success' as const }
           : { text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" },
-        { text: 'Linked', tone: 'muted' as const, hint: `Read live from ${skill.linked}: changes made there reach the next message` },
+        { text: 'Linked', tone: 'muted' as const, hint: `Live from ${skill.linked}` },
       ],
       children: [
         { type: 'text', text: skill.description },
         ...(skill.title !== skill.id
-          ? [{ type: 'text' as const, text: `/${skill.id}`, mono: true, small: true, tone: 'faint' as const, hint: 'What agents call it, and what to type after / to use it' }]
+          ? [{ type: 'text' as const, text: `Type /${skill.id} to use it`, small: true, tone: 'faint' as const }]
           : []),
         { type: 'text', text: `Linked from ${homePath(skill.linked!, home)}, read live. Kothar keeps no copy and never changes its files.`, tone: 'faint', small: true },
         folderRow(skill.dir, home),
@@ -328,7 +328,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               label: 'Make a Kothar copy',
               variant: 'ghost',
               action: { name: 'copy', value: skill.id },
-              hint: 'Copies it into your Kothar skills to edit there. The copy is used in its place and stops following the linked folder',
+              hint: 'Stops following the linked folder',
             },
           ],
         },
@@ -469,11 +469,10 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           key: source.id,
           label: source.label,
           description,
-          hint: source.dir,
           ...(scan.exists && {
             button: isLinked
-              ? { label: 'Unlink', action: { name: 'unlink', value: source.dir }, hint: 'Agents stop seeing its skills; the folder stays as it is' }
-              : { label: 'Link', action: { name: 'link', value: source.dir }, hint: `Agents on every engine use its skills, read live from ${source.dir}` },
+              ? { label: 'Unlink', action: { name: 'unlink', value: source.dir }, hint: 'The folder stays as it is' }
+              : { label: 'Link', action: { name: 'link', value: source.dir }, hint: 'Read live, on every engine' },
           }),
         }
       }),
@@ -532,8 +531,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           {
             type: 'heading',
             text: 'Write a new skill',
-            hint: 'Saved in the Agent Skills format, a folder with a SKILL.md, and on at once in every space. Agents see its name and when to use it, and read the instructions when a task fits.',
           },
+          { type: 'text', text: 'On at once in every space. Agents read it when a task fits.', small: true, tone: 'muted' },
           {
             type: 'form',
             key: `write-${written}`,
@@ -597,6 +596,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   return {
     id: 'skills',
     name: 'Skills',
+    summary: 'Saved how-tos agents use when a task fits',
+    docs: 'https://kothar.sh/docs/extensions/#skills',
     description:
       'Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a SKILL.md). Agents on every engine see a one-line list and read a skill when a task fits it.',
     enabledByDefault: true,
@@ -751,7 +752,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         return {
           type: 'stack',
           children: [
-            { type: 'text', text: count, hint: 'Agents see the name and description of each one that is on, and read the rest when a task fits it.' },
+            { type: 'text', text: count },
             folderRow(library.root, home, 'faint'),
             ...folders.map((folder) =>
               folder.error

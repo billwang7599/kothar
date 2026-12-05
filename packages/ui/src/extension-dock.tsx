@@ -3,6 +3,7 @@ import { m } from 'motion/react'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { Button, Hint, TRANSITION } from './controls.tsx'
 import { revealLater } from './search.tsx'
+import { ActionsScope } from './actions-list.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { takeUserOpened } from './extension-popups.tsx'
 import { extensionTabId, openDock, useDock, widenDock } from './panel-tab.ts'
@@ -98,12 +99,12 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
       aria-hidden={hidden || undefined}
       className={
         hidden
-          ? 'invisible pointer-events-none absolute inset-y-0 right-0 flex min-w-0 flex-col overflow-hidden bg-panel'
+          ? '@container invisible pointer-events-none absolute inset-y-0 right-0 flex min-w-0 flex-col overflow-hidden bg-panel'
           : fills
             ? // Over the transcript, below the chat's header (h-44), so the header's title and toggles stay in reach and
               // the two never draw in one row. surface-over keeps it solid on a see-through window (styles.css).
-              'surface-over absolute top-44 right-0 bottom-0 z-10 flex min-w-0 flex-col bg-panel'
-            : 'relative flex shrink-0 flex-col overflow-hidden border-l bg-panel'
+              '@container surface-over absolute top-44 right-0 bottom-0 z-10 flex min-w-0 flex-col bg-panel'
+            : '@container relative flex shrink-0 flex-col overflow-hidden border-l bg-panel'
       }
       style={
         fills
@@ -120,7 +121,7 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
       exit={{ width: 0, transition: TRANSITION }}
     >
       {!fills && <ResizeHandle panel="dock" label={`Resize ${title}`} />}
-      <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16">
+      <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12">
         <h2 className="min-w-0 flex-1 truncate font-semibold">{title}</h2>
         {!cramped && (
           <Hint text={wide ? 'Back beside the chat (Esc)' : 'Fill the chat pane'}>
@@ -157,19 +158,23 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
           ×
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-12" {...whileStale(shown?.stale)}>
-        <ExtensionViewer
-          extension={panel.extension}
-          view={shown?.view}
-          error={shown?.error}
-          name={title}
-          retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
-          act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
-          set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
-          reveal={(path) => send({ type: 'reveal', path })}
-        showMessage={(entry) => revealLater({ chatId, entry })}
-        />
-      </div>
+      {/* Padded as the header is, so the content's left edge lines up with its title; never under 12 (DESIGN.md, Padding). */}
+      {/* ⌘K and the Actions' own keys work while focus is in the dock's content (actions-list.tsx). */}
+      <ActionsScope>
+        <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
+          <ExtensionViewer
+            extension={panel.extension}
+            view={shown?.view}
+            error={shown?.error}
+            name={title}
+            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
+            act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
+            set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
+            reveal={(path) => send({ type: 'reveal', path })}
+            showMessage={(entry) => revealLater({ chatId, entry })}
+          />
+        </div>
+      </ActionsScope>
     </m.aside>
   )
 }

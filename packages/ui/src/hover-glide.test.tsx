@@ -1,148 +1,175 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
-import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { Hint } from './controls.tsx'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 let root: Root
-let host: HTMLDivElement
-let animate: ReturnType<typeof vi.fn>
-const realAnimate = HTMLElement.prototype.animate
-
+let host: HTMLElement
 beforeEach(() => {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  // jsdom has no Web Animations; the glide only needs to know what it was asked to animate.
-  animate = vi.fn()
-  HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate
 })
-
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
-  HTMLElement.prototype.animate = realAnimate
-  vi.restoreAllMocks()
 })
 
-const draw = (reducedMotion: 'never' | 'always') =>
-  act(async () =>
+const draw = (node: React.ReactNode) =>
+  act(() =>
     root.render(
-      <LazyMotion features={domAnimation}>
-        <MotionConfig reducedMotion={reducedMotion}>
-          <Tooltip.Provider delayDuration={0}>
-            <Hint text="New space">
-              <button data-a>A</button>
-            </Hint>
-            <Hint text="Settings">
-              <button data-b>B</button>
-            </Hint>
-          </Tooltip.Provider>
-        </MotionConfig>
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>{node}</MotionConfig>
       </LazyMotion>,
     ),
   )
 
-const wait = (ms: number) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))))
-const button = (name: 'a' | 'b') => host.querySelector<HTMLButtonElement>(`[data-${name}]`)!
-const hover = (name: 'a' | 'b') =>
-  act(async () => void button(name).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })))
-// React builds pointerleave from pointerout, so leaving A for B is one pointerout with B as where it went.
-const leave = (from: 'a' | 'b', to: Element = document.body) =>
-  act(async () => void button(from).dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: to })))
-const bubbles = () =>
-  [...document.querySelectorAll<HTMLElement>('[data-radix-popper-content-wrapper] > *')].map((el) => ({
-    text: el.textContent,
-    glide: el.hasAttribute('data-glide'),
-  }))
-const ghosts = () => [...document.querySelectorAll<HTMLElement>('[data-hint-ghost]')]
-const glideCalls = () => animate.mock.calls.filter(([frames]) => String(frames[0]?.transform).startsWith('translate'))
-
-test('moving to the next trigger swaps the tooltip without closing it, gliding from the old one', async () => {
-  await draw('never')
-  await hover('a')
-  await wait(30)
-  expect(bubbles()).toEqual([{ text: 'New space', glide: false }])
-
-  await leave('a', button('b'))
-  // Crossing the gap: the old one's ghost holds its place.
-  expect(ghosts().map((g) => g.textContent)).toEqual(['New space'])
-  await hover('b')
-  await wait(30)
-  // The new one glides out of it, and the ghost goes at once, so the two never show together.
-  expect(bubbles()).toEqual([{ text: 'Settings', glide: true }])
-  expect(ghosts()).toEqual([])
-  expect(glideCalls()).toHaveLength(1)
-})
-
-test('a third tooltip in a row still opens at once, after a gap between triggers', async () => {
-  await draw('never')
-  await hover('a')
-  await wait(30)
-  await leave('a', button('b'))
-  await hover('b')
-  await wait(30)
-  await leave('b')
-  await wait(20)
-  await hover('a')
-  await wait(30)
-  expect(bubbles()).toEqual([{ text: 'New space', glide: true }])
-})
-
-test('a tooltip left for empty space stays a moment, then fades', async () => {
-  await draw('never')
-  await hover('a')
-  await wait(30)
-  await leave('a')
-  await wait(30)
-  expect(bubbles()).toEqual([])
-  const ghost = ghosts()[0]!
-  // A copy for the eye only: screen readers never hear it as a second tooltip.
-  expect(ghost.textContent).toBe('New space')
-  expect(ghost.getAttribute('aria-hidden')).toBe('true')
-  expect(ghost.querySelector('[role], [id]') ?? ghost.getAttribute('role')).toBeNull()
-  await wait(300)
-  expect(ghosts()).toEqual([])
-})
-
-test('a click closes the tooltip at once, with no ghost', async () => {
-  await draw('never')
-  await hover('a')
-  await wait(30)
-  await act(async () => {
-    button('a').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))
-    button('a').click()
+// jsdom has no layout: give each row a place, as offsetTop and offsetHeight would.
+function place(rows: HTMLElement[], list: HTMLElement) {
+  rows.forEach((row, i) => {
+    Object.defineProperties(row, {
+      offsetTop: { configurable: true, get: () => i * 28 },
+      offsetLeft: { configurable: true, get: () => 0 },
+      offsetHeight: { configurable: true, get: () => 28 },
+      offsetWidth: { configurable: true, get: () => 200 },
+      offsetParent: { configurable: true, get: () => list },
+    })
   })
-  await wait(30)
-  expect(bubbles()).toEqual([])
-  expect(ghosts()).toEqual([])
+}
+
+const pointer = (type: string, target: Element, pointerType = 'mouse') => {
+  const event = new MouseEvent(type, { bubbles: type !== 'pointerleave' })
+  Object.assign(event, { pointerType })
+  act(() => void target.dispatchEvent(event))
+}
+const wash = () => host.querySelector<HTMLElement>('[aria-hidden="true"].pointer-events-none')!
+const shown = () => wash().hasAttribute('data-glide-wash')
+
+test('one wash per list follows the pointer from row to row, hides over a heading and goes when it leaves', () => {
+  draw(
+    <ul className="relative isolate">
+      <HoverGlide />
+      <li {...GLIDE_ROW}>One</li>
+      <li {...GLIDE_ROW}>
+        <span>Two</span>
+      </li>
+      <li>Heading</li>
+      <li {...GLIDE_ROW}>Three</li>
+    </ul>,
+  )
+  const list = host.querySelector('ul')!
+  const rows = [...list.querySelectorAll<HTMLElement>('li')]
+  place(rows, list)
+  expect(host.querySelectorAll('[aria-hidden="true"]')).toHaveLength(1)
+  expect(shown()).toBe(false)
+
+  pointer('pointerover', rows[0]!)
+  expect(shown()).toBe(true)
+  // Over the row's own children too: the row is what counts.
+  pointer('pointerover', rows[1]!.querySelector('span')!)
+  expect(shown()).toBe(true)
+  expect(wash().dataset.glideTo).toBe('0 28 200 28')
+  // The list's own gap between rows keeps it where it is.
+  pointer('pointerover', list)
+  expect(shown()).toBe(true)
+  // Something in the list that isn't a row (a heading) hides it.
+  pointer('pointerover', rows[2]!)
+  expect(shown()).toBe(false)
+  pointer('pointerover', rows[3]!)
+  expect(shown()).toBe(true)
+  pointer('pointerleave', list)
+  expect(shown()).toBe(false)
 })
 
-test('reduced motion swaps tooltips at once, with no glide and no grace', async () => {
-  await draw('always')
-  await hover('a')
-  await wait(30)
-  await leave('a', button('b'))
-  await hover('b')
-  await wait(30)
-  expect(bubbles()).toEqual([{ text: 'Settings', glide: false }])
-  expect(ghosts()).toEqual([])
-  expect(glideCalls()).toHaveLength(0)
+test('touch and pen never show it', () => {
+  draw(
+    <div className="relative isolate">
+      <HoverGlide />
+      <button {...GLIDE_ROW}>One</button>
+    </div>,
+  )
+  pointer('pointerover', host.querySelector('button')!, 'touch')
+  expect(shown()).toBe(false)
 })
 
-test('a keyboard-focused trigger still shows its tooltip and is described by it', async () => {
-  await draw('never')
-  await act(async () => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
-    button('a').focus()
-  })
-  await wait(30)
-  expect(bubbles().map((b) => b.text)).toEqual(['New space'])
-  const described = document.getElementById(button('a').getAttribute('aria-describedby') ?? '')
-  expect(described?.getAttribute('role')).toBe('tooltip')
-  expect(described?.textContent).toBe('New space')
+test("a nested list's rows belong to its own wash, not the outer one's", () => {
+  draw(
+    <nav className="relative isolate" data-outer>
+      <HoverGlide />
+      <div className="relative isolate" data-inner>
+        <HoverGlide />
+        <button {...GLIDE_ROW}>Launcher</button>
+      </div>
+      <div {...GLIDE_ROW}>Space</div>
+    </nav>,
+  )
+  const [outer, inner] = [...host.querySelectorAll<HTMLElement>('.pointer-events-none')]
+  pointer('pointerover', host.querySelector('button')!)
+  expect(inner!.hasAttribute('data-glide-wash')).toBe(true)
+  expect(outer!.hasAttribute('data-glide-wash')).toBe(false)
+})
+
+test('follow: the wash sits under the selected row, wherever keys or the pointer move the selection', async () => {
+  let move: (to: number) => void = () => {}
+  function List() {
+    const [at, setAt] = useState(0)
+    move = setAt
+    return (
+      <ul className="relative isolate" role="listbox">
+        <HoverGlide follow='[aria-selected="true"]' className="bg-raised" />
+        {['a', 'b', 'c'].map((name, i) => (
+          <li key={name} role="option" aria-selected={i === at} {...GLIDE_ROW}>
+            {name}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  draw(<List />)
+  const list = host.querySelector('ul')!
+  place([...list.querySelectorAll<HTMLElement>('li')], list)
+  await act(async () => move(2))
+  expect(shown()).toBe(true)
+  expect(wash().dataset.glideTo).toBe('0 56 200 28')
+  expect(wash().className).toContain('bg-raised')
+})
+
+test("shape: a marker such as a tab's underline sits where the shape says, over the open item, and slides with it", async () => {
+  let open: (to: number) => void = () => {}
+  const under = (tab: { x: number; y: number; w: number; h: number }) => ({ x: tab.x + 6, y: tab.y + tab.h + 5, w: tab.w - 12, h: 2 })
+  function Tabs() {
+    const [at, setAt] = useState(0)
+    open = setAt
+    return (
+      <div role="tablist" className="relative">
+        <HoverGlide follow='[aria-selected="true"]' shape={under} spring="base" className="bg-accent" />
+        {['a', 'b'].map((name, i) => (
+          <button key={name} role="tab" aria-selected={i === at} {...GLIDE_ROW}>
+            {name}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  draw(<Tabs />)
+  const list = host.querySelector<HTMLElement>('[role="tablist"]')!
+  const tabs = [...list.querySelectorAll<HTMLElement>('button')]
+  tabs.forEach((tab, i) =>
+    Object.defineProperties(tab, {
+      offsetLeft: { configurable: true, get: () => i * 28 },
+      offsetTop: { configurable: true, get: () => 9 },
+      offsetWidth: { configurable: true, get: () => 26 },
+      offsetHeight: { configurable: true, get: () => 26 },
+      offsetParent: { configurable: true, get: () => list },
+    }),
+  )
+  await act(async () => open(1))
+  expect(wash().dataset.glideTo).toBe('34 40 14 2')
+  // Over the tabs, not under them like a wash.
+  expect(wash().className).not.toContain('-z-1')
+  expect(host.querySelectorAll('.bg-accent')).toHaveLength(1)
 })

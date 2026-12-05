@@ -122,7 +122,6 @@ function renderSettings(
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[]}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}
@@ -330,7 +329,6 @@ function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent:
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={extensions}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}
@@ -524,7 +522,6 @@ test('Settings → Models lists each role once across engines, each model with i
               close={() => {}}
               engines={[cc, pi]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={extensions}
               modelLists={lists}
               workFolder={workFolder}
@@ -575,7 +572,9 @@ test('Settings → Models lists each role once across engines, each model with i
     'Claude Code',
     'pi',
   ])
-  pick('Sonnet · Claude Code')
+  // Under its engine's heading a row says only the model.
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).not.toContain('Sonnet · Claude Code')
+  pick('Sonnet')
   expect(sent.at(-1)).toEqual({
     type: 'models.setList',
     role: 'searching',
@@ -649,6 +648,36 @@ test('an extension with nothing to set gets no page; one with settings gets the 
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'plain', enabled: false }])
 })
 
+test('an extension with docs links to them beside its kind on its page, never on its row', () => {
+  const docs = 'https://kothar.sh/docs/memory/'
+  const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
+  const paged: ExtensionInfo = { id: 'paged', name: 'Paged', description: 'Has a page.', docs, enabled: true, settings: [setting], values: { n: 1 } }
+  renderExtensions([paged], 'extension:paged')
+  const link = dialog().querySelector('[data-testid="extension-kind"] a') as HTMLAnchorElement
+  expect(link.textContent).toBe('Learn more ↗')
+  expect(link.href).toBe(docs)
+  expect(link.target).toBe('_blank')
+  expect(link.rel).toBe('noopener noreferrer')
+  expect(link.getAttribute('aria-label')).toBe('Learn more about Paged, opens in your browser')
+  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension · Learn more ↗')
+
+  // On the list, one with a page shows it only on its page.
+  renderExtensions([paged], 'extensions')
+  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
+
+  // One with nothing to set has a page too, with the link there.
+  const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Nothing to set.', docs, enabled: true, settings: [], values: {} }
+  renderExtensions([plain], 'extensions')
+  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
+  renderExtensions([plain], 'extension:plain')
+  expect((dialog().querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe(docs)
+
+  // None set, no link.
+  renderExtensions([{ ...paged, docs: undefined }], 'extension:paged')
+  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
+  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension')
+})
+
 test('a setting that needs an extension that is off is greyed out and says which; so is an extension that requires one', () => {
   const shown = { key: 'shown', label: 'Show as subagents', type: 'boolean', default: false, requires: 'workers' } satisfies ExtensionSetting
   const depth = { key: 'depth', label: 'Depth', type: 'number', default: 1 } satisfies ExtensionSetting
@@ -673,7 +702,7 @@ test('a setting that needs an extension that is off is greyed out and says which
   expect(dialog().textContent).toContain('Needs the Subagents extension')
 })
 
-test('an on extension that still needs something says so in the list, with a link to its page, and on its page; off, it says nothing', () => {
+test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {
   const browser: ExtensionInfo = {
     id: 'browser',
     name: 'Browser',
@@ -686,7 +715,7 @@ test('an on extension that still needs something says so in the list, with a lin
   }
   const needs = () => [...dialog().querySelectorAll('[data-testid="extension-needs"]')].map((e) => e.textContent)
   renderExtensions([browser], 'extensions')
-  expect(needs()).toEqual(['Needs the Chrome extension · How to set it up'])
+  expect(needs()).toEqual(['Needs the Chrome extension'])
   renderExtensions([browser], 'extension:browser')
   expect(needs()).toEqual(['Needs the Chrome extension'])
   renderExtensions([{ ...browser, enabled: false }], 'extensions')
@@ -724,7 +753,6 @@ test('a community extension with settings gets a page too, with its version and 
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[community]}
               communityExtensions
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}

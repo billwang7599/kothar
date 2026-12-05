@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { showTokenCounts } from './token-counts.ts'
 import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, type DetectedSetup, type EngineInfo, type SuggestedFolder } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
 import { foundText, GetStartedDialog } from './get-started.tsx'
@@ -20,6 +21,8 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
+  // These check the counts, which show only with Show token counts on.
+  showTokenCounts(true)
   resetSuggestions()
   resetCarryover()
   container = document.body.appendChild(document.createElement('div'))
@@ -27,6 +30,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  showTokenCounts(false)
   act(() => root.unmount())
   container.remove()
   document.body.innerHTML = ''

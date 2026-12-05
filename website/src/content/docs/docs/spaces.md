@@ -25,7 +25,7 @@ own space.
   folder is your choice, in **Settings → General → Where agents edit**:
   - **In the folder** (the default on a new install): agents edit and commit in the folder itself, on whatever branch
     it has checked out, as Claude Code does. Subagents share it too, so there's nothing of theirs to merge: their
-    changes are already in the folder, and the **Changes** tab shows them.
+    changes are already in the folder, and the **Git** tab shows them.
   - **On a separate branch**: Kothar checks the folder out in the space's work folder as a git worktree, on a
     `kothar/<space>` branch, so your own checkout stays untouched until you merge. Subagents can each get their own
     branch, reviewed before it's merged ([subagents](/docs/workers/)). Installs from before this setting keep this.
@@ -70,9 +70,14 @@ opening its popup, then your spaces. The right sidebar's tabs are **Context** an
 - Spaces and Context can't be hidden.
 - **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
   **Settings → Appearance → Icons**.
-- **Settings → Appearance → Font** and **Font size** set the text for the whole app: **Default** (Archivo),
-  **System**, **Inter** or **Atkinson Hyperlegible**, at **Small**, **Default**, **Large** or **Larger**. Code keeps its
-  monospace font. Both are kept in this window, like the theme.
+- **Settings → Appearance → Font**, **Font size** and **Font weight** set the text for the whole app.
+  - **Font:** a bundled one (**Default** is Archivo, then **System**, **Inter** and **Atkinson Hyperlegible**), any font
+    installed on your computer (listed under **Installed fonts**, each shown in itself), or **Custom…** to type a name.
+    Nothing gets installed into Kothar. Code keeps its monospace font.
+  - **Font size:** 12 to 20 px (13 px is the default), or **Custom…** for 9 to 32 px.
+  - **Font weight:** **Light 300** to **Bold 700**, only the weights the font has. Bold text and headings stay as much
+    heavier as before. If a new font lacks the weight you picked, the nearest one is used.
+  - All three are kept in this window, like the theme.
 
 ## Inbox
 
@@ -102,16 +107,19 @@ messages are saved and sent when Kothar starts again.
 
 - **Enter** steers your message into the running turn at its next step, on engines that support it. On other
   engines, while the turn is stopping, or while an extension holds the chat (such as the plan's Approve bar), it
-  queues the message until the turn ends. **Send** stays where it is and does the same as Enter; its hover hint says
-  which.
+  queues the message until the turn ends.
+- **Send and Stop share one round button.** While a turn runs and the box is empty, it's **Stop**. Type something
+  (or attach a file) and it turns into **Send**, which does the same as Enter; its hover hint says which. **Esc** in
+  the message box stops the turn either way.
 - **⌥Enter** queues it until the turn ends.
 - Everything queued goes to the engine as one next turn, but each message keeps its own bubble. Editing one of them
   runs that turn again with the messages queued before it; the ones after it go, as with any edit.
-- **⌘Enter** (**Ctrl+Enter** on Windows and Linux) interrupts the turn and sends your message; Stop's hover hint says
-  so. With nothing typed or queued it does nothing.
+- **⌘Enter** (**Ctrl+Enter** on Windows and Linux) interrupts the turn and sends your message. With nothing
+  typed or queued it does nothing.
 - Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
   the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).
-- **Stop** asks the engine to stop.
+- **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
+  force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow
   within space**, **Allow all** or one of your own. **Shift+Tab** in the message box switches between Always ask and Read only. See
   [From the message box](/docs/permissions/#from-the-message-box).
@@ -141,16 +149,18 @@ messages are saved and sent when Kothar starts again.
 ## Context
 
 Each chat's right panel has a **Context** tab: what the agent is given, and nothing else. What agents may do is the
-shield chip's in the message box, the one place a chat's permission profile is picked. **Advanced**, folded at the
-end, keeps extensions' lines and actions, the work folder and the install command. How steps and reports fold is set
+shield chip's in the message box, the one place a chat's permission profile is picked. The **⋯ More** menu beside the
+tab's heading holds extensions' lines about the chat and their actions; the work folder and the install command sit at
+the end of **This space**. How steps and reports fold is set
 for every chat in **Settings → Appearance**.
 
 The tab is one list, grouped by how far each item reaches. Every message gets the items that are on, in this order:
 
-- **Kothar** (built-in, read-only): Kothar's own instructions and the descriptions of every tool the agent can
+- **Kothar**: built in and read-only, Kothar's own instructions and the descriptions of every tool the agent can
   call. It's folded; unfold it to see how much is instructions and how much is tools, with a link to **Settings →
   Tools and context** for the details.
-- **You** (every chat): **About you and your rules**, the global `AGENTS.md`, which you can edit from any chat, and
+- **You**, for every chat: **About you**, the global `AGENTS.md`, which you can edit from any chat or in
+  **Settings → Agents → About you**, and
   any instruction files linked from another app by Import from your setup, such as `~/.claude/CLAUDE.md`.
 - **This space**:
   1. **Space instructions**, the space's own `AGENTS.md`.
@@ -159,21 +169,23 @@ The tab is one list, grouped by how far each item reaches. Every message gets th
      a switch to leave it out; edit it in the folder. A file that links to, or is a copy of, one above it says **same
      as** and is read once. Only the folder's top level counts, and Kothar reads them fresh for every message.
   3. Its **files**. Text files are pasted in full; other files go by path.
-- **This chat**: **Pinned**, the messages you pin (the pin beside a message's **Copy**), each by number with
-  **Unpin**, and **Learned**, the standing rules the agent noted itself, such as "always run the tests", each with
-  **Forget**. Every message gets them right after the space's own `AGENTS.md`, so your instructions come first; see
-  [Pinned](/docs/memory/#pinned). To make a Learned rule part of your instructions, click it and use **Move to…**.
+  4. The **work folder** and the **install command** for subagents' own copies.
 
-Click a group's name to fold it; it stays folded. Each card's header says where its item comes from (**This space**,
-or **This subagent** in a subagent, or **From** the space above it), even while the card is folded. Click anywhere on
+Click a group's name to fold it; it stays folded. Hover a group's name to see what it reaches. A card from elsewhere
+says where its item comes from (**This subagent** in a subagent, or **From** the space above it), even while the card
+is folded; the space's own cards need no label, as their group says **This space**. Click anywhere on
 the header to fold or unfold it. Cards from above are drawn flat. You can turn any item off for one chat. Changes apply
 from the next message.
 
-Every card also shows roughly how many tokens it adds to each message (≈, about 4 characters a token): a folder
-counts its instruction files that are on, and each file row shows its own. Each group's header adds up its items that
-are on. The top of the tab has the total every
-message starts with, the same number as **Settings → Tools and context** for this space. The **Kothar** row and the
-groups add up to it.
+Token counts are hidden unless you turn on **Show token counts**, in **Settings → Appearance → Token counts** or the
+Context tab's **⋯** menu (one setting, kept in both places). It covers extensions' counts too, such as Learned's, and
+takes effect at once. Then every card shows roughly how many tokens it adds to
+each message (≈, about 4 characters a token): a folder counts its instruction files that are on, and each file row
+shows its own. Nothing is counted twice: a group's header adds up its items only when two or more of them have a
+count. The top of the tab has the total every
+message starts with, the same number as **Settings → Tools and context** for this space, less Learned, which is sent
+too but counted in the **Memory Tree** tab (the total's hover says how much). The **Kothar** row and the groups add up
+to it.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows
@@ -203,6 +215,7 @@ Its role prompt is editable in **Settings → Agents → Advanced → Prompts**,
 - Replies render math with KaTeX, bundled so nothing loads from the web.
 - A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
   more to see. A code block with a line too long to fit has **Wrap lines** next to **Copy code**.
+  These buttons show when you point at the block or Tab to them, and fade away while you select its text.
 
 ## Narrow windows
 

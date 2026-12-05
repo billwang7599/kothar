@@ -125,9 +125,14 @@ describe('a switch with checkboxes and a prompt of its own', () => {
     expect(container.textContent).toContain('Nothing is ticked, so nothing is noticed.')
   })
 
-  test('the hint is on the description, focusable', () => {
+  test('the description is one line; the rest and the hint are under a focusable ⓘ', () => {
     page(memory({ learnedNotice: false }))
-    const described = [...container.querySelectorAll('span[tabindex="0"]')].find((s) => s.textContent?.startsWith('After each turn'))
-    expect(described).toBeDefined()
+    const row = [...container.querySelectorAll('[data-row-name]')].find((r) => r.textContent?.includes('Notice rules'))!
+    expect(row.querySelector('[data-row-description]')!.textContent).toBe(
+      'After each turn, one small model call on your own login reads your new messages and pins the rules it finds.',
+    )
+    const more = row.querySelector<HTMLButtonElement>('button[data-row-more]')
+    expect(more).not.toBeNull()
+    expect(more!.tabIndex).toBe(0)
   })
 })

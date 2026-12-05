@@ -187,7 +187,7 @@ const webSwitch = (space: string): ExtensionView => ({
   type: 'stack',
   gap: 'tight',
   children: [
-    { type: 'switch', setting: 'web', hint: WEB_HINT },
+    { type: 'switch', setting: 'web', hint: 'Scripts, styles and images from https sites' },
     { type: 'text', text: `Lets ${space}’s artifacts load scripts, styles, fonts and images from https sites, which see each request.`, small: true, tone: 'muted' },
   ],
 })
@@ -265,7 +265,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     ...(badge && { badges: [{ text: badgeOf(artifact), tone: 'muted' as const }] }),
     selected: isOpen(state, artifact),
     action: { name: 'open', value: { space: artifact.spaceId, slug: artifact.slug } },
-    ...(isFile(artifact) ? { hint: artifact.path } : artifact.description && { hint: artifact.description }),
   })
 
   // The dock's list: this space's artifacts, searched. Every space's are in the library.
@@ -288,7 +287,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               label: 'Artifact folders',
               items: [{ label: 'All', action: { name: 'all-spaces' }, hint: 'Every space’s artifacts, as folders (⌘⇧A)' }, { label: space.name }],
             },
-            ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, hint: 'Back to the open artifact' } as ExtensionView] : []),
+            ...(state.open ? [{ type: 'button', label: '← Back', variant: 'ghost', action: { name: 'list', value: false }, } as ExtensionView] : []),
           ],
         },
         { type: 'search', key: space.id, value: state.query, placeholder: 'Search this space', action: 'search' },
@@ -299,7 +298,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     }
   }
 
-  // One artifact: its title and version, the tabs and a ⋯ menu, then the preview, its source or what changed. back: the
+  // One artifact: its title and version, the tabs and its Actions, then the preview, its source or what changed. back: the
   // button before the title, if the view has a list to go back to. beside: offer to open it in the dock beside chat.
   const artifactView = (
     host: ExtensionHost,
@@ -322,17 +321,17 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     const versionHint = (v: ArtifactVersion) =>
       [v.restored !== undefined ? `Restored from v${v.restored}` : v.change, agoPhrase(v.at)].filter(Boolean).join(' · ')
 
-    // The rarer actions, out of sight until asked for.
+    // The rarer actions, in its Actions list (⌘K) until asked for.
     const more: ExtensionView = {
-      type: 'menu',
-      label: `More for ${artifact.title}`,
+      type: 'actions',
+      label: `Actions for ${artifact.title}`,
       items: [
         ...(opensInBrowser(artifact)
           ? [
               {
                 label: 'Open in browser',
                 action: { name: 'browser' },
-                hint: 'Opens this version’s file in your browser, outside Kothar’s sandbox: there it can reach the web',
+                hint: 'There it can reach the web',
               },
             ]
           : []),
@@ -352,34 +351,39 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       ],
     }
 
-    const header: ExtensionView = {
-      type: 'row',
-      justify: 'between',
-      children: [
-        {
-          type: 'row',
-          children: [
-            ...(back ? [back] : []),
-            { type: 'heading', text: artifact.title, ...(artifact.description && { hint: artifact.description }) },
-            { type: 'badge', text: badgeOf(artifact), tone: 'muted' },
-          ],
-        },
-        {
-          type: 'row',
-          children: [
-            { type: 'button', label: '‹', variant: 'ghost', disabled: index === 0, action: { name: 'version', value: shown.n - 1 }, hint: 'Earlier version' },
-            { type: 'text', text: `v${shown.n} of ${newest.n}`, mono: true, small: true, tone: 'muted', hint: versionHint(shown) },
+    // The title, whole (it wraps, never cut), and the pager only when there's more than one version. Its kind isn't
+    // repeated here: the list's row says it (DESIGN.md, worked example).
+    const pager: ExtensionView[] =
+      artifact.versions.length > 1
+        ? [
             {
-              type: 'button',
-              label: '›',
-              variant: 'ghost',
-              disabled: shown === newest,
-              action: { name: 'version', value: artifact.versions[index + 1]?.n ?? newest.n },
-              hint: 'Later version',
+              type: 'row',
+              children: [
+                { type: 'button', label: '‹', variant: 'ghost', disabled: index === 0, action: { name: 'version', value: shown.n - 1 }, hint: 'Earlier version' },
+                { type: 'text', text: `v${shown.n} of ${newest.n}`, small: true, tone: 'muted', hint: versionHint(shown) },
+                {
+                  type: 'button',
+                  label: '›',
+                  variant: 'ghost',
+                  disabled: shown === newest,
+                  action: { name: 'version', value: artifact.versions[index + 1]?.n ?? newest.n },
+                  hint: 'Later version',
+                },
+              ],
             },
-            more,
-          ],
+          ]
+        : []
+    const header: ExtensionView = {
+      type: 'stack',
+      gap: 'tight',
+      children: [
+        ...(back ? [{ type: 'row', children: [back] } as ExtensionView] : []),
+        {
+          type: 'row',
+          justify: 'between',
+          children: [{ type: 'heading', text: artifact.title }, ...pager],
         },
+        ...(artifact.description ? [{ type: 'text', text: artifact.description, small: true, tone: 'muted' } as ExtensionView] : []),
       ],
     }
 
@@ -404,6 +408,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         : []),
       { type: 'copy', text: content, label: 'Copy' },
       { type: 'download', text: content, filename: `${artifact.slug}-v${shown.n}.${ext}`, mimeType: MIME[ext] ?? 'text/plain', label: 'Download' },
+      // Rename, Delete and the rest, behind Actions, last in the one row of actions rather than on a row of their own.
+      more,
     ]
 
     const rename: ExtensionView[] = state.renaming
@@ -465,7 +471,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                           label: 'Fix',
                           variant: 'primary',
                           action: { name: 'fix', value: shown.n },
-                          hint: 'Sends the error to the agent that made this version, to fix it',
+                          hint: 'Sends the error to its agent',
                         } as ExtensionView,
                       ]),
                   { type: 'button', label: 'Dismiss', variant: 'ghost', action: { name: 'dismiss', value: shown.n } },
@@ -509,7 +515,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               name: 'change',
               label: 'Ask for a change',
               placeholder: PLACEHOLDER[artifact.type] ?? 'Make the chart a bar chart',
-              hint: `Sends your words to ${host.chat(askTo(host, chat, artifact, shown))?.name ?? 'its chat'}, naming this artifact and version`,
+              hint: `Goes to ${host.chat(askTo(host, chat, artifact, shown))?.name ?? 'its chat'}`,
             },
           ],
           submit: { label: 'Ask', action: 'ask' },
@@ -541,8 +547,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
   const fileView = (host: ExtensionHost, file: FileArtifact, { back, beside }: { back?: ExtensionView; beside?: boolean }): ExtensionView => {
     const maker = file.chatId ? host.chat(file.chatId)?.name : undefined
     const more: ExtensionView = {
-      type: 'menu',
-      label: `More for ${file.title}`,
+      type: 'actions',
+      label: `Actions for ${file.title}`,
       items: [
         {
           label: 'Remove from Artifacts',
@@ -560,7 +566,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'row', children: [...(back ? [back] : []), { type: 'heading', text: file.title, hint: file.path }, { type: 'badge', text: file.kind, tone: 'muted' }] },
+            { type: 'row', children: [...(back ? [back] : []), { type: 'heading', text: file.title }, { type: 'badge', text: file.kind, tone: 'muted' }] },
             { type: 'row', children: [{ type: 'text', text: [maker && `By ${maker}`, agoPhrase(file.changedAt)].filter(Boolean).join(' · '), small: true, tone: 'muted' }, more] },
           ],
         },
@@ -583,7 +589,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                       } as ExtensionView,
                     ]
                   : []),
-                { type: 'button', label: 'Open', variant: 'ghost', action: { name: 'browser' }, hint: 'Opens it in your default app for this kind of file' },
+                { type: 'button', label: 'Open', variant: 'ghost', action: { name: 'browser' }, hint: 'In your default app' },
               ],
             },
           ],
@@ -655,7 +661,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         detail: [`${count} ${count === 1 ? 'artifact' : 'artifacts'}`, at && ago(at)].filter(Boolean).join(' · '),
         ...(s.id === own?.id && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
         action: { name: 'space', value: s.id },
-        hint: `Open ${s.name}’s artifacts`,
       }))
     const web = own && library.space === own.id ? [{ type: 'divider' } as ExtensionView, webSwitch(own.name)] : []
     const none = found.length === 0 && !searching
@@ -863,6 +868,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
   return {
     id: 'artifacts',
     name: 'Artifacts',
+    summary: 'Pages, apps and files agents make for you',
+    docs: 'https://kothar.sh/docs/extensions/artifacts/',
     description:
       'What agents make for you to look at, use or keep: pages and small apps, React components, SVGs, diagrams, ' +
       'documents and code files. Kept per space with every version, shown beside the chat and in a library (⌘⇧A) ' +
@@ -990,7 +997,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
             else delete state.open
           }
           if (state.list || !artifact) return spaceList(host, space, state)
-          const back: ExtensionView = { type: 'button', label: '← This space', variant: 'ghost', action: { name: 'list', value: true }, hint: 'Back to this space’s artifacts' }
+          const back: ExtensionView = { type: 'button', label: '← This space', variant: 'ghost', action: { name: 'list', value: true } }
           return entryView(host, chat, artifact, state, { back })
         },
         async onAction(action: ExtensionAction, chat, { host }) {

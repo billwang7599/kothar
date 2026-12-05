@@ -84,9 +84,7 @@ export function storageView(host: Host, inUse: Mode | undefined): ExtensionView 
           label: 'Delete summaries',
           action: { name: 'delete', value: mode },
           disabled: used || !chats,
-          hint: used
-            ? `Memory uses these now. Switch Older messages to the other mode, or turn Memory off, to delete them.`
-            : `Deletes ${MODE_FILES[mode]} from every chat folder. Chat logs stay.`,
+          ...(used && { hint: 'Memory uses these now' }),
           confirm: {
             text: `Delete the ${label} files of ${chatsText(chats)}?`,
             body:
@@ -106,12 +104,10 @@ export function storageView(host: Host, inUse: Mode | undefined): ExtensionView 
       {
         type: 'heading',
         text: 'Storage',
-        hint:
-          "Each chat keeps its summaries in its own folder, beside its log. Switching modes or turning Memory off " +
-          'deletes nothing, and deleting a chat deletes its summaries.',
       },
+      { type: 'text', text: 'Each chat keeps its summaries beside its log. Deleting a chat deletes them.', small: true, tone: 'muted' },
       ...(chatsDir
-        ? [{ type: 'text' as const, text: chatsDir, mono: true, copy: true, reveal: true, hint: 'The chats folder. Each chat has a folder here, named by its id.' }]
+        ? [{ type: 'text' as const, text: chatsDir, mono: true, copy: true, reveal: true }]
         : []),
       ...MODES.flatMap((mode): ExtensionView[] => [{ type: 'divider' }, modeRow(mode)]),
     ],

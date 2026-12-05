@@ -1,16 +1,20 @@
-// The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used,
-// the account picker and the Inbox.
-import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type WorkFolder } from '@kothar/core/shared'
-import { Hint, PanelToggle, Select } from '../controls.tsx'
-import { usePathsShown } from '../paths.ts'
+// The bar across the top of a chat: the panel toggles, its name and its folders button (space-folders.tsx), a sandbox warning, what its engines used
+// and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
+import { allowsAll, editsAnywhere, type AccountLimits, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { Hint, PanelToggle } from '../controls.tsx'
 import { InboxButton } from '../inbox-badge.tsx'
+import { useNow } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
-import { type ChatView } from '../state.ts'
+import { type ChatView, type State } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
-import { accountLabel, listedAccounts } from '../accounts.ts'
+import { AccountMenu } from './account-menu.tsx'
+import { HeaderPanelButton } from './header-panels.tsx'
+import { SpaceFolders } from './space-folders.tsx'
+import type { Pickers } from '../context-panel.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
+import { activeAccount } from '../usage-limits.ts'
+import { UsageMeter } from './usage-meter.tsx'
 
-const MANAGE_ACCOUNTS = '__manage'
 const WARNING_CHIP =
   'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber hover:brightness-95'
 export const EDITS_ANYWHERE_HINT =
@@ -32,6 +36,12 @@ type ChatHeaderProps = {
   // The chat and the chats above it, up to its space.
   line: ChatView[]
   folder?: string
+  // Every chat, and this one's context items, for its folders panel (space-folders.tsx).
+  chats?: ChatView[]
+  items?: ContextItem[]
+  readOnly?: boolean
+  terminalErrors?: State['terminalErrors']
+  pickers?: Pickers
   workFolder: WorkFolder
   accounts?: EngineAccounts
   // The account picker shows only while the chat's model can run, and works only while a message could be sent.
@@ -45,17 +55,36 @@ type ChatHeaderProps = {
   toggleContext: () => void
   // What its engines reported (usage.tsx usageFor): a space's with its workers'.
   usage?: ReturnType<typeof usageFor>
+  // Extensions' header buttons for this chat (placement 'header'), with what their popovers draw.
+  headerPanels?: PanelTab[]
+  panelViews?: State['panelViews']
+  connected?: boolean
+}
+
+/**
+ * The cost and the usage-limit ring, once an engine has said where the chat's account stands. Only then does the clock
+ * run: read every half minute, so a limit whose reset time passes stops showing as close or reached.
+ */
+function AccountUsage(props: { usage?: ReturnType<typeof usageFor>; accounts?: EngineAccounts; limits: AccountLimits; open: () => void }) {
+  const now = new Date(useNow())
+  return (
+    <>
+      <UsageTotal usage={props.usage} limits={props.limits} now={now} />
+      <UsageMeter accounts={props.accounts} open={props.open} now={now} />
+    </>
+  )
 }
 
 export function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
-  const paths = usePathsShown()
-  const listed = accounts && listedAccounts(accounts)
+  // The usage limits are the account's, so only the chat's own engine's accounts count.
+  const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
+  const limits = activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
-      <div className="flex min-w-64 flex-1 items-baseline gap-10 pl-2 whitespace-nowrap">
+      <div className="flex min-w-64 flex-1 items-center gap-10 pl-2 whitespace-nowrap">
         <Hint
           text={
             <span className="flex flex-col gap-2" data-header-hint>
@@ -68,9 +97,18 @@ export function ChatHeader(props: ChatHeaderProps) {
         >
           <span className="max-w-[50%] shrink-0 truncate font-semibold max-[900px]:max-w-full">{chat.name}</span>
         </Hint>
-        {!chat.extension && paths.header && (
-          <span className="min-w-0 truncate font-mono text-sm leading-[normal] text-faint max-[900px]:hidden">
-            {folder ?? 'Not tied to a folder'}
+        {!chat.extension && (
+          <span className="flex min-w-0 self-center max-[640px]:hidden">
+            <SpaceFolders
+              chat={chat}
+              chats={props.chats ?? line}
+              items={props.items}
+              readOnly={props.readOnly ?? !!chat.archived}
+              connected={!!props.connected}
+              send={send}
+              terminalErrors={props.terminalErrors}
+              pickers={props.pickers}
+            />
           </span>
         )}
       </div>
@@ -99,24 +137,24 @@ export function ChatHeader(props: ChatHeaderProps) {
           </button>
         </Hint>
       )}
-      <UsageTotal usage={props.usage} />
-      {accounts && listed && !engineOff && (
-        <Select
-          variant="chip"
-          label="Account"
-          value={listed.active}
-          disabled={!canSend}
-          options={[
-            ...listed.accounts.map((a) => ({ value: a.id, label: accountLabel(a) })),
-            { value: MANAGE_ACCOUNTS, label: 'Manage accounts…' },
-          ]}
-          onChange={(accountId) =>
-            accountId === MANAGE_ACCOUNTS
-              ? openSettings('accounts')
-              : send({ type: 'account.use', engine: accounts.engine, accountId })
-          }
-        />
+      {limits ? (
+        <AccountUsage usage={props.usage} accounts={ownAccounts} limits={limits} open={() => openSettings('usage')} />
+      ) : (
+        <UsageTotal usage={props.usage} />
       )}
+      {accounts && !engineOff && (
+        <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
+      )}
+      {props.headerPanels?.map((panel) => (
+        <HeaderPanelButton
+          key={`${panel.extension}:${panel.id}`}
+          chatId={chat.id}
+          panel={panel}
+          panelViews={props.panelViews}
+          connected={!!props.connected}
+          send={send}
+        />
+      ))}
       <InboxButton />
       <PanelToggle
         side="right"

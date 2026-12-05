@@ -237,7 +237,7 @@ describe('the deep_research tool', () => {
     // Its live card in the chat, and the run's evidence kept.
     const runId = readRunId(t.garage, space)
     expect(t.chat(space).entries.filter((e) => e.type === 'extension.note')).toEqual([
-      expect.objectContaining({ extension: 'deep-research', view: { id: 'run', key: runId }, text: 'Research: Greek letters?' }),
+      expect.objectContaining({ extension: 'deep-research', view: { id: 'run', key: runId }, text: 'Greek letters?' }),
     ])
     expect(existsSync(join(t.garage, 'extensions', 'deep-research', 'runs', space))).toBe(true)
   })
@@ -344,6 +344,44 @@ describe('the deep_research tool', () => {
     t.hold.release?.()
   })
 
+  it('starts only the plan the bar asks about when two wait on one chat, then asks about the other', async () => {
+    const t = await core({ depth: 'quick' })
+    const space = t.create()
+    t.hold.on = true
+    t.handle({ type: 'chat.send', chatId: space, text: 'Research two things' })
+    await until(() => t.chat(space).status === 'running')
+    const barText = () => (t.chat(space).waits ?? []).map((w) => w.text).join(' ')
+    const runs = () =>
+      readdirSync(join(t.garage, 'extensions', 'deep-research', 'runs', space))
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, f), 'utf8')) as { question: string; phase: string; startedBy?: string })
+    const runOf = (question: string) => runs().find((r) => r.question === question)
+    const first = t.callTool(space, 'Alpha question?')
+    await until(() => barText().includes('Alpha question'))
+    const second = t.callTool(space, 'Beta question?')
+    await until(() => barText().includes('Beta question'))
+    // The bar asks about Beta: its Start starts Beta, not Alpha, which was asked first.
+    await t.handle({ type: 'extension.wait.answer', chatId: space, extension: 'deep-research', button: 'start' })
+    await until(() => runOf('Alpha question?')?.phase !== 'awaiting' || runOf('Beta question?')?.phase !== 'awaiting')
+    expect(runOf('Alpha question?')).toMatchObject({ phase: 'awaiting' })
+    expect(await second).toMatchObject({ status: 'done' })
+    expect(runOf('Beta question?')).toMatchObject({ phase: 'done', startedBy: 'bar' })
+    expect(runOf('Alpha question?')!.startedBy).toBeUndefined()
+    // Alpha still waits, so the bar asks about it now.
+    await until(() => barText().includes('Alpha question'))
+    await t.handle({ type: 'extension.wait.answer', chatId: space, extension: 'deep-research', button: 'cancel' })
+    expect(await first).toMatchObject({ status: 'cancelled' })
+    t.hold.release?.()
+  })
+
+  it('records that the agent started a run it didn’t have to ask about', async () => {
+    const t = await core({ askFirst: false, depth: 'quick' })
+    const space = t.create()
+    const outcome = await t.callTool(space, 'Greek letters?')
+    const saved = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, `${outcome.run}.json`), 'utf8'))
+    expect(saved.startedBy).toBe('agent')
+  })
+
   it('does nothing on Cancel', async () => {
     const t = await core({ depth: 'quick' })
     const space = t.create()
@@ -423,14 +461,14 @@ describe('research in the background', () => {
     const started = (await t.callTool(space, 'Greek letters?', {})) as unknown as Started
     await until(() => t.chat(space).entries.some(fromResearch))
     const report = t.chat(space).entries.find(fromResearch) as { name: string; text: string; error?: string; chatId: string }
-    expect(report).toMatchObject({ name: 'Research: Greek letters?', chatId: 'deep-research' })
+    expect(report).toMatchObject({ name: 'Greek letters?', chatId: 'deep-research' })
     expect(report.error).toBeUndefined()
     expect(report.text).toContain(`Research ${started.run}: Greek letters?`)
     expect(report.text).toContain('Alpha is first [1]')
     expect(report.text).toMatch(/Report saved as the file .*research\/.*\.md/)
     // The report started a turn: its agent reads it, to tell the user.
     await until(() => t.chat(space).status === 'idle' && t.chat(space).entries.some((e) => e.type === 'turn.completed'))
-    const woke = t.prompts.find((p) => p.includes('Report from the deep-research extension, "Research: Greek letters?"'))
+    const woke = t.prompts.find((p) => p.includes('Report from the deep-research extension, "Greek letters?"'))
     expect(woke).toContain('Alpha is first [1]')
     expect(t.chat(space).queue).toEqual([])
   })
@@ -443,7 +481,7 @@ describe('research in the background', () => {
     await until(() => t.chat(space).status === 'running')
     await t.callTool(space, 'Greek letters?', {})
     await until(() => t.chat(space).queue.length === 1)
-    expect(t.chat(space).queue[0]).toMatchObject({ report: { name: 'Research: Greek letters?', from: 'deep-research' } })
+    expect(t.chat(space).queue[0]).toMatchObject({ report: { name: 'Greek letters?', from: 'deep-research' } })
     t.hold.on = false
     t.hold.release?.()
     await until(() => t.chat(space).entries.some(fromResearch) && t.chat(space).status === 'idle')
@@ -785,7 +823,7 @@ describe('default depth', () => {
 
   it('is Quick, with what deeper runs cost in its hint', () => {
     expect(depth.default).toBe('quick')
-    expect(depth.hint).toMatch(/^Deeper runs cost more: each subagent is a session on your own login/)
+    expect(depth.hint).toMatch(/^Deeper runs use more of your plan's limits/)
     expect(research.settingsVersion).toBe(1)
   })
 

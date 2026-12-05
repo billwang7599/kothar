@@ -76,7 +76,6 @@ function render(items: Item[], send: (m: ClientMessage) => void = () => {}) {
               contextOpen={false}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}

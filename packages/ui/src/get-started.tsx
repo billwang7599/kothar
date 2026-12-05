@@ -4,28 +4,41 @@
 // Only the two steps a first task needs; the second offers Import from your setup first when the engines found
 // projects, MCP servers, skills or instructions to bring over (import-projects.tsx), else New space alone; extensions and the Marketplace live in Settings and ⌘⇧X, and the hotkey row
 // shows in the empty chat, not here.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, MOTION, useReturnFocus } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain, type EngineReadiness } from './engine-state.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { engineName } from './state.ts'
 import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.tsx'
 
 const DISMISSED_KEY = 'kothar.getStarted.dismissed'
+// How long "You're set up" shows before Get started closes by itself.
+export const SET_UP_MS = 1400
+
+const HOME_KEY = 'kothar.getStarted.home'
 
 export const getStartedDismissed = () => localStorage.getItem(DISMISSED_KEY) === 'true'
 export const dismissGetStarted = () => localStorage.setItem(DISMISSED_KEY, 'true')
+/** The user picked Just chat in Home: the second step is done without a space of their own. */
+export const homePicked = () => localStorage.getItem(HOME_KEY) === 'true'
+export const pickHome = () => localStorage.setItem(HOME_KEY, 'true')
+
+/** Home's chat, while there is one: what Just chat in Home opens. */
+export const HOME_CHAT = 'main'
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a worker. */
 export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
   chats.some((c) => !c.parentId && !c.extension)
 
-/** Every step needed is done: an engine that's ready, and a space. Extensions and the Marketplace are optional. */
+/**
+ * Every step needed is done: an engine that's ready, and a space (or Home, picked with Just chat in Home). Extensions
+ * and the Marketplace are optional.
+ */
 export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[]) =>
-  engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready') && hasSpace(chats)
+  engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready') && (hasSpace(chats) || homePicked())
 
 type Props = {
   open: boolean
@@ -39,6 +52,8 @@ type Props = {
   /** Settings at a page, scrolled to the anchor (an engine's accounts). */
   openSettings: (page: string, anchor?: string) => void
   newSpace: () => void
+  /** Opens a chat, such as Home for Just chat in Home. */
+  openChat?: (chatId: string) => void
   /**
    * Import from your setup: the engines' recent folders as spaces, and their MCP servers, skills and instructions;
    * 'carryover' opens it at Bring what your old agent knows.
@@ -50,7 +65,15 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
   const focus = useReturnFocus()
   const accountsOf = (engine: EngineInfo) => accounts.find((a) => a.engine === engine.id)
   const engineReady = engines.some((e) => readiness(e, accountsOf(e)) === 'ready')
-  const spaceMade = hasSpace(chats)
+  // Just chat in Home: for someone with no project folder, Home is enough to start, so it counts as the second step.
+  const [home, setHome] = useState(homePicked)
+  const homeChat = chats.some((c) => c.id === HOME_CHAT)
+  const spaceMade = hasSpace(chats) || home
+  const chatInHome = () => {
+    pickHome()
+    setHome(true)
+    actions.openChat?.(HOME_CHAT)
+  }
   const done = engineReady && spaceMade
   const doneCount = Number(engineReady) + Number(spaceMade)
   const primaryEngine = engineReady
@@ -60,7 +83,18 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
         return state === 'off' || (state === 'signedOut' && !!accountsOf(e))
       })?.id
 
-  // Closes itself only when the last required step gets done while it's open, never when it opens already done.
+  // Closes itself only when the last required step gets done while it's open, never when it opens already done: first
+  // a short "You're set up", then it goes by itself (SET_UP_MS, timed from that view's ref callback).
+  const [celebrating, setCelebrating] = useState(false)
+  if (!open && celebrating) setCelebrating(false)
+  const leaveSoon = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) return
+      const timer = setTimeout(() => close(true), SET_UP_MS)
+      return () => clearTimeout(timer)
+    },
+    [close],
+  )
   const doneBefore = useRef<boolean | null>(null)
   const finished = useRef(false)
   useEffect(() => {
@@ -70,12 +104,25 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
     }
     if (doneBefore.current === false && done) {
       finished.current = true
-      close(true)
+      setCelebrating(true)
     }
     doneBefore.current = done
   }, [open, done, close])
 
   const check = useCheckAgain(engines, send)
+  // Back from installing or signing in elsewhere: the engines are detected again as the window gets focus, so nobody
+  // has to press Check again. Only while no engine is ready, through a ref callback on a plain element (Motion's keeps
+  // its first ref callback), not an effect.
+  const { checking, checkAgain } = check
+  const watchFocus = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || engineReady || !connected || checking) return
+      const onFocus = () => checkAgain()
+      window.addEventListener('focus', onFocus)
+      return () => window.removeEventListener('focus', onFocus)
+    },
+    [engineReady, connected, checking, checkAgain],
+  )
   // What the engines' own files hold: with anything, the space step leads with importing it.
   const suggestions = useSuggestions(open && !spaceMade && !!actions.importProjects, connected, send)
   const setup = useDetectedSetup()
@@ -117,20 +164,28 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                 className="fixed inset-0 outline-none m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(560px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
                 {...MOTION.pop}
               >
+                {celebrating ? (
+                  <div ref={leaveSoon} className="flex flex-col items-center gap-12 py-24 pr-14 text-center" data-set-up>
+                    <SetUpCheck />
+                    <Dialog.Title className="display text-title leading-[1.2]">You’re set up</Dialog.Title>
+                    <p className="text-muted">Say hi to your agent.</p>
+                  </div>
+                ) : (
+                <>
                 <div className="flex flex-col gap-4">
-                  <Dialog.Title className="display text-title leading-[1.2]">Get started</Dialog.Title>
-                  <p className="text-sm text-muted">{doneCount} of 2 required steps done</p>
+                  <Dialog.Title className="display text-title leading-[1.2]">Let’s get you set up</Dialog.Title>
+                  <p className="text-sm text-muted">{doneCount} of 2 done</p>
                 </div>
-                <ol className="flex flex-col gap-16 pr-14">
+                <ol ref={watchFocus} className="flex flex-col gap-16 pr-14">
                   <Step
                     n={1}
                     done={engineReady}
-                    title="Set up an engine"
-                    about="Install and sign in to one coding agent. One is enough to start."
+                    title="Pick your AI"
+                    about="Sign in to one. You can add more later."
                   >
-                    <ul className="flex flex-col rounded-lg border bg-bg px-12" aria-label="Engines">
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-8" aria-label="Engines">
                       {engines.map((engine) => (
-                        <EngineLine
+                        <EngineCard
                           key={engine.id}
                           engine={engine}
                           state={readiness(engine, accountsOf(engine))}
@@ -144,7 +199,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                       {!engines.length && <li className="py-10 text-sm text-muted">No engines yet.</li>}
                     </ul>
                     <div className="flex flex-wrap items-center gap-8">
-                      <CheckAgainButton check={check} connected={connected} primary={!engineReady && !primaryEngine} />
+                      <CheckAgainButton check={check} connected={connected} primary={!engineReady && !primaryEngine} quiet />
                       <Button
                         variant="ghost"
                         size="small"
@@ -157,7 +212,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                   <Step
                     n={2}
                     done={spaceMade}
-                    title={`Make your first ${CHAT_NOUN.one}`}
+                    title={`Start your first ${CHAT_NOUN.one}`}
                     about="A folder you work in, with its own agent, context and history."
                   >
                     {found > 0 && (
@@ -182,10 +237,17 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                       >
                         New {CHAT_NOUN.one}…
                       </Button>
+                      {homeChat && actions.openChat && (
+                        <Hint text="No project folder needed">
+                          <Button size="small" variant="ghost" disabled={!connected} onClick={chatInHome}>
+                            Just chat in Home
+                          </Button>
+                        </Hint>
+                      )}
                     </div>
                     {actions.importProjects && !spaceMade && (
                       <p className="flex flex-wrap items-center gap-x-8 text-sm text-muted">
-                        Used another coding agent?
+                        Used another AI app?
                         <Button size="small" variant="ghost" disabled={!connected} onClick={() => actions.importProjects?.('carryover')}>
                           Bring what it knows…
                         </Button>
@@ -201,6 +263,8 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                     <Button variant={done ? 'primary' : 'default'}>{done ? 'Done' : 'Close'}</Button>
                   </Dialog.Close>
                 </div>
+                </>
+                )}
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -261,7 +325,7 @@ function Step({ n, title, about, done = false, children }: StepProps) {
   )
 }
 
-type EngineLineProps = {
+export type EngineCardProps = {
   engine: EngineInfo
   state: EngineReadiness
   canSignIn: boolean
@@ -272,34 +336,70 @@ type EngineLineProps = {
   turnOn: () => void
 }
 
-function EngineLine({ engine, state, canSignIn, connected, primary, signIn, turnOn }: EngineLineProps) {
+/** One engine as a card: its name, where it stands, and the one thing to do next. A ready one has a green edge. */
+export function EngineCard({ engine, state, canSignIn, connected, primary, signIn, turnOn }: EngineCardProps) {
   const name = engineName(engine)
   // Without an install command (an ACP agent), what detection said, such as "x not found".
   const install = state === 'missing' && !!engine.install
   const note = state === 'missing' && !install ? engine.detail : state === 'signedOut' && !canSignIn ? engine.detail : undefined
+  const ready = state === 'ready'
   return (
-    <li className="flex flex-col gap-6 py-10 not-first:border-t" aria-label={name}>
-      <div className="flex flex-wrap items-center gap-x-12 gap-y-6">
-        <span className="min-w-0 flex-1 wrap-anywhere">
-          {name}
-          <span className="ml-8">
-            <EngineStatus state={state} />
+    <li
+      className={`flex min-w-0 flex-col gap-8 rounded-lg border bg-bg p-12 transition-colors ${ready ? 'border-green' : ''}`}
+      aria-label={name}
+      data-ready={ready || undefined}
+    >
+      <div className="flex min-w-0 items-start gap-8">
+        <span className="min-w-0 flex-1 font-semibold wrap-break-word">{name}</span>
+        {ready && (
+          <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
+            ✓
           </span>
-        </span>
-        {state === 'signedOut' && canSignIn && (
-          <Button size="small" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={signIn}>
-            Sign in…
-          </Button>
-        )}
-        {state === 'off' && (
-          <Button size="small" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={turnOn}>
-            Turn on
-          </Button>
         )}
       </div>
+      <EngineStatus state={state} />
+      {state === 'signedOut' && canSignIn && (
+        <Button size="small" className="w-fit" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={signIn}>
+          Sign in…
+        </Button>
+      )}
+      {state === 'off' && (
+        <Button size="small" className="w-fit" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={turnOn}>
+          Turn on
+        </Button>
+      )}
       {install && <InstallCommand engine={engine} />}
-      {note && <span className="text-sm text-muted wrap-anywhere">{note}</span>}
+      {note && <span className="text-sm text-muted wrap-break-word">{note}</span>}
     </li>
+  )
+}
+
+/** The "You're set up" tick: a green circle whose check draws itself (still under reduced motion). */
+export function SetUpCheck({ size = 56 }: { size?: number }) {
+  return (
+    <m.svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 56 56"
+      className="text-green"
+      initial={{ scale: 0.6, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 22 }}
+    >
+      <circle cx="28" cy="28" r="26" fill="currentColor" />
+      <m.path
+        d="M17 29 l7 7 l15 -16"
+        fill="none"
+        stroke="var(--color-on-accent, white)"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ delay: 0.15, duration: 0.35, ease: 'easeOut' }}
+      />
+    </m.svg>
   )
 }
 

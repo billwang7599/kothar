@@ -10,7 +10,7 @@ import { ASKS_FIRST, sshHostOf, trustsSshHosts } from './ssh-hosts.ts'
 import { within } from './util.ts'
 
 export const OUTSIDE_EDIT_ADVICE =
-  "Work there, or ask the user to add the folder in the chat's Context panel and set its mode to Edit in place."
+  "Work there, or ask the user to add the folder in the space's folders panel (the folder button at the top of the chat) and set its mode to Edit in place."
 export { ASKS_FIRST }
 // The rule of an answer for a command that reaches only allowed SSH hosts.
 export const SSH_HOSTS_RULE = 'Allowed SSH hosts'

@@ -1,4 +1,4 @@
-// A chat as the core keeps it while it runs: what's saved (info, context, entries) plus its live turn state. The core's
+// A chat as the core keeps it while it runs: what's saved (info, entries) plus its live turn state. The core's
 // modules share this type; only the core makes and holds chats.
 import type { ExtensionWait, TurnSummary, UsageTotals } from '@kothar/extension-api'
 import type { ChatEntry, ChatInfo, ChatStatus, QueuedMessage, Session } from './shared.ts'
@@ -6,7 +6,6 @@ import type { ChatEntry, ChatInfo, ChatStatus, QueuedMessage, Session } from './
 export type Chat = {
   info: ChatInfo
   dir: string
-  context: Record<string, boolean>
   entries: ChatEntry[]
   status: ChatStatus
   session?: Session

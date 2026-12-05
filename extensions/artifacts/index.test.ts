@@ -191,6 +191,32 @@ it('previews each type as it should look, sandboxed and offline', async () => {
   expect(await previewOf({ title: 'Logo', type: 'svg', content: '<svg/>' })).toMatchObject({ type: 'html' })
 })
 
+it('an artifact\'s header says each thing once: its whole title, no kind pill, a pager only with versions, ⋯ among the actions', async () => {
+  const { create, tool, panel } = await start()
+  const app = create('App')
+  const title = 'Design philosophy for Kothar, a macOS desktop app for driving coding agents'
+  await tool(app, 'create_artifact', { title, type: 'markdown', content: '# Report\n\nText.' })
+
+  let view = await panel(app)
+  // The title whole, as a heading (it wraps; nothing cuts it).
+  expect(nodes(view).filter((n) => n.type === 'heading').map((n) => n.type === 'heading' && n.text)).toEqual([title])
+  // The list's row already says it's a document.
+  expect(nodes(view).some((n) => n.type === 'badge')).toBe(false)
+  // One version: no pager, nothing in mono.
+  expect(button(view, '‹')).toBeUndefined()
+  expect(texts(view).some((t) => /^v\d+ of \d+$/.test(t))).toBe(false)
+  // Actions sits in the row with Copy and Download, after them.
+  const row = nodes(view).find((n) => n.type === 'row' && n.children.some((c) => c.type === 'download'))
+  expect(row?.type === 'row' && row.children.map((c) => c.type)).toEqual(['copy', 'download', 'actions'])
+
+  await tool(app, 'update_artifact', { artifact: title, content: '# Report\n\nMore.' })
+  view = await panel(app)
+  const pager = nodes(view).find((n) => n.type === 'text' && n.text === 'v2 of 2')
+  expect(pager).toMatchObject({ small: true, tone: 'muted' })
+  expect(pager && 'mono' in pager && pager.mono).toBeFalsy()
+  expect(button(view, '‹')!.disabled).toBe(false)
+})
+
 it('steps through versions, shows the code and what changed, restores one, and renames and deletes', async () => {
   const { garage, create, tool, panel, handle, messages } = await start()
   const app = create('App')
@@ -236,7 +262,7 @@ it('steps through versions, shows the code and what changed, restores one, and r
   handle({ type: 'extension.space.set', chatId: app, extension: 'artifacts', key: 'web', value: true })
   const web = nodeOf(await panel(app, { name: 'list', value: true }), 'switch')!
   expect(web).toMatchObject({ setting: 'web', label: 'Load files from the internet', value: true })
-  expect(web.hint).toContain('can’t fetch data')
+  expect(web.hint).toContain('https')
   await panel(app, { name: 'list', value: false })
   expect(nodeOf(await panel(app), 'html')!.web).toBe(true)
 

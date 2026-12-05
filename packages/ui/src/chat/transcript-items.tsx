@@ -1,6 +1,6 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard } from '@kothar/extension-api'
-import { Fragment, useContext, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useContext, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
@@ -23,10 +23,12 @@ import { MessageActions } from './message-actions.tsx'
 import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, type MessageMenuItem } from './message-menu.tsx'
 import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
+import { foldKey } from './folds.ts'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
 import { errorWords } from './error-words.ts'
+import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, sameInfo, sameStanding } from './row-facts.ts'
 
 const INTERRUPTED = 'Interrupted'
 
@@ -55,17 +57,18 @@ export function mcpToolTitle(name: string): string | undefined {
 const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
 
 /** Whether this thinking is still arriving: the newest item of a running turn. */
-const thinkingNow = (chat: ChatView, item: Item) => chat.items.at(-1) === item && chat.status === 'running'
+const thinkingNow = (chat: ChatView, item: Item) => liveFacts(chat).last === item && chat.status === 'running'
 
 /**
  * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
- * switchAccount: opens Settings at the engine's accounts, for a usage limit.
+ * switchAccount: opens Settings at the engine's accounts, for a usage limit. useReset: opens the engine maker's usage
+ * page, after asking, to spend a free limit reset there.
  */
-export type FailedTurnActions = { entry: number; resetsAt?: string; retry?: () => void; switchAccount?: () => void }
+export type FailedTurnActions = { entry: number; resetsAt?: string; retry?: () => void; switchAccount?: () => void; useReset?: () => void }
 
-/** Try again (Send again after a Stop), and Switch account beside it for a usage limit. */
+/** Try again (Send again after a Stop), and Switch account and Use a reset beside it for a usage limit. */
 function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
-  const { retry, switchAccount } = actions
+  const { retry, switchAccount, useReset } = actions
   if (!retry) return null
   return (
     <div className="flex flex-wrap items-center gap-6" data-retry>
@@ -75,6 +78,11 @@ function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedT
       {switchAccount && (
         <Button size="small" variant="ghost" onClick={switchAccount}>
           Switch account
+        </Button>
+      )}
+      {useReset && (
+        <Button size="small" variant="ghost" onClick={useReset}>
+          Use a reset
         </Button>
       )}
     </div>
@@ -132,11 +140,7 @@ function Revealed({ item, revealOf, children }: RevealedProps) {
 }
 
 /** Whether the reply is the chat's last word: its newest reply, nothing sent after it, and its turn over. */
-function isLatestReply(chat: ChatView, item: Item) {
-  if (chat.status !== 'idle') return false
-  const at = chat.items.findLastIndex((i) => i.kind === 'text')
-  return chat.items[at] === item && !chat.items.slice(at + 1).some((i) => i.kind === 'user')
-}
+const isLatestReply = (chat: ChatView, item: Item) => liveFacts(chat).latestReply === item
 
 type ItemProps = {
   item: Item
@@ -213,17 +217,18 @@ type Report = Extract<Item, { kind: 'report' }>
 
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
-type ReportProps = { item: Report; chatId: string; at?: number; open?: () => void; actions?: ReactNode; review?: ReactNode }
+// id: what its open or closed choice is kept under: its log entry, else its place in the items.
+type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode }
 
-function ReportCard({ item, chatId, at, open, actions, review }: ReportProps) {
+function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
   const opens = useContext(ReportsOpen)
-  const key = at === undefined ? undefined : reportCardKey(chatId, at)
+  const key = id === undefined ? undefined : reportCardKey(chatId, id)
   const chosen = useReportCardChoice(key ?? '')
   const [local, setLocal] = useState<boolean>()
   const shown = (key ? chosen : local) ?? opens
   const toggle = () => (key ? openReportCard(key, !shown) : setLocal(!shown))
   const name = open && item.from === undefined ? (
-    <button type="button" className="font-medium text-text hover:underline" onClick={open}>
+    <button type="button" className="text-left font-medium text-text hover:underline" onClick={open}>
       {item.name}
     </button>
   ) : (
@@ -243,14 +248,16 @@ function ReportCard({ item, chatId, at, open, actions, review }: ReportProps) {
         >
           <Chevron />
         </button>
-        {/* Wraps instead of holding its width: a long name or error would otherwise push the chat sideways. */}
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        {/* The name comes first: it takes the room it needs and wraps between words, never narrower than 16ch, so a
+            long name can't push the chat sideways or collapse into a column. One long token still breaks to fit. */}
+        <span className="min-w-[min(16ch,100%)] wrap-break-word" data-report-heading>
           {item.from === undefined ? <>Subagent {name} reported</> : name}
           {item.error && <span> · {item.from === undefined ? 'ended early' : 'failed'}: {item.error}</span>}
         </span>
         {actions}
+        {/* The preview gets only what's left (basis 0), so it's cut off or gone before the name gives up any room. */}
         {!shown && (
-          <button type="button" className="min-w-0 truncate text-left text-faint hover:text-muted" onClick={toggle}>
+          <button type="button" className="min-w-0 flex-1 basis-0 truncate text-left text-faint hover:text-muted" data-report-preview onClick={toggle}>
             {preview}
           </button>
         )}
@@ -277,7 +284,7 @@ type UserItemProps = {
   contextItems?: ContextItem[]
   connected: boolean
   send: (m: ClientMessage) => void
-  menu: (className: string | undefined, more: MessageMenuItem[]) => ReactNode
+  menu: (className: string | undefined, more: () => MessageMenuItem[]) => ReactNode
   actions: ReactNode
   // The marks extensions keep on the message (a pin), drawn against its bubble.
   marks: ReactNode
@@ -286,12 +293,19 @@ type UserItemProps = {
 
 /** The user's message: its attachments, its text, and Edit (in place), Undo (the last one) and Delete in its ⋯. */
 function UserItem({ item, chat, contextItems, connected, send, menu, actions, marks, details }: UserItemProps) {
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditingNow] = useState(false)
+  const live = useContext(LiveChat)
   const { entry } = item
-  const more =
-    entry === undefined
-      ? []
-      : [editItem(chat, () => setEditing(true)), ...(isLastMessage(chat, entry) ? [undoItem(chat, entry, send)] : [])]
+  // Noted for the row's memo too (row-facts.ts): while it's being edited, the chat's status decides whether it can be.
+  const setEditing = (on: boolean) => {
+    if (entry !== undefined) editingMessages[on ? 'add' : 'delete'](editKey(chat.id, entry))
+    setEditingNow(on)
+  }
+  // Read as the menu opens, from the chat as it is then: this row doesn't redraw when only the chat's status changes.
+  const more = () => {
+    const now = live.current ?? chat
+    return entry === undefined ? [] : [editItem(now, () => setEditing(true)), ...(isLastMessage(chat, entry) ? [undoItem(now, entry, send)] : [])]
+  }
   const editable = editing && entry !== undefined && chat.status === 'idle'
   const save = (text: string) => {
     send({ type: 'chat.editMessage', chatId: chat.id, entry: entry!, text })
@@ -335,7 +349,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
   )
 }
 
-export const MESSAGE_KINDS: readonly Item['kind'][] = ['user', 'text', 'report']
+export { MESSAGE_KINDS }
 
 /**
  * Takes the newest message's place in the transcript for the "Go to the newest message" shortcut, which focuses that
@@ -391,12 +405,51 @@ function StepCounts({ total, failed, denied }: { total: number; failed: number; 
   )
 }
 
+/**
+ * Whether a transcript row draws the same as before: every prop the same, where the chat counts as the same while
+ * nothing a row reads of it changed (row-facts.ts): a streamed chunk, a new step or message, or a page loaded or let go
+ * of redraws only the rows whose items stand differently now (the newest, the last reply…), not every loaded row. A
+ * row's items count as the same when they're the same items, though folding them made a new row or list; `enter`, the
+ * motion a row mounts with, is read only as it mounts.
+ */
+export function sameRow<P extends { chat: ChatView }>(before: P, after: P) {
+  const keys = Object.keys(after) as (keyof P)[]
+  if (keys.length !== Object.keys(before).length) return false
+  const ok = keys.every((key) => {
+    if (key === 'chat' || key === 'enter') return true
+    if (key === 'row') return sameFold(before[key] as Fold, after[key] as Fold)
+    if (key === 'steps') return sameItems(before[key] as Item[], after[key] as Item[])
+    return Object.is(before[key], after[key])
+  })
+  return ok && sameInfo(before.chat, after.chat) && sameStanding(before.chat, after.chat, itemsOfRow(after))
+}
+
+type Fold = { at: number; item: Item; step?: true } | { at: number; steps: Item[] }
+const sameItems = (a: readonly Item[], b: readonly Item[]) => a === b || (a.length === b.length && a.every((item, i) => item === b[i]))
+function sameFold(a: Fold, b: Fold) {
+  if (a === b) return true
+  if (a.at !== b.at) return false
+  if ('steps' in a || 'steps' in b) return 'steps' in a && 'steps' in b && sameItems(a.steps, b.steps)
+  return a.item === b.item && a.step === b.step
+}
+/** The items a row's props draw: a row's item or steps, a step list's steps, or an item. */
+function itemsOfRow(props: object): readonly Item[] {
+  const p = props as { row?: Fold; steps?: Item[]; item?: Item }
+  if (p.row) return 'steps' in p.row ? p.row.steps : [p.row.item]
+  return p.steps ?? (p.item ? [p.item] : [])
+}
+
+/** What names an item however much of its chat is loaded: its log entry, or a tool call's id; none for streamed thinking. */
+export const itemId = (item: Item) =>
+  'entry' in item && item.entry !== undefined ? String(item.entry) : item.kind === 'tool' ? `tool:${item.toolId}` : undefined
+
 /** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
-export function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
+export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
   const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
   return (
     <Row
       quiet
+      fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
       summary={<StepCounts total={steps.length} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
       closed={
         pinned.length > 0 && (
@@ -419,21 +472,23 @@ export function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & 
       </InSteps.Provider>
     </Row>
   )
-}
+}, sameRow)
 
-export function ItemView(props: ItemProps) {
-  const newest = MESSAGE_KINDS.includes(props.item.kind) && props.chat.items.findLast((i) => MESSAGE_KINDS.includes(i.kind)) === props.item
+/** One transcript row. Memoized (sameRow): a streamed chunk doesn't redraw it. */
+export const ItemView = memo(function ItemView(props: ItemProps) {
+  const newest = liveFacts(props.chat).newest === props.item
   return (
     <>
       {newest && <NewestMessageKey />}
       <ItemBody {...props} />
     </>
   )
-}
+}, sameRow)
 
 function ItemBody(props: ItemProps) {
   const { item, chat, contextItems, connected, send, space, select, openChat, chatName, revealOf, openPanel, failed } = props
   const promptProps = { chat, connected, send, space, select }
+  const live = useContext(LiveChat)
   const actions = (kind: 'user' | 'work' | 'talk', entry?: number, className?: string, only: 'marked' | 'unmarked' = 'unmarked') =>
     props.messageActions?.length ? (
       <MessageActions
@@ -448,9 +503,14 @@ function ItemBody(props: ItemProps) {
       />
     ) : null
   // The ⋯ with what the user can do to the message itself.
-  const menu = (kind: 'user' | 'work' | 'talk', entry: number | undefined, label: string, className?: string, more: MessageMenuItem[] = []) =>
+  const menu = (kind: 'user' | 'work' | 'talk', entry: number | undefined, label: string, className?: string, more?: () => MessageMenuItem[]) =>
     entry === undefined ? null : (
-      <MessageMenu label={label} items={[...more, deleteItem(chat, entry, kind, send)]} connected={connected} className={className} />
+      <MessageMenu
+        label={label}
+        items={more ? () => [...more(), deleteItem(chat, entry, kind, send)] : [deleteItem(chat, entry, kind, send)]}
+        connected={connected}
+        className={className}
+      />
     )
   // The folded rows under a message, full width so an unfolded one has room.
   const details = (kind: 'user' | 'work' | 'talk', entry?: number) => {
@@ -469,9 +529,22 @@ function ItemBody(props: ItemProps) {
           <ReportCard
             item={item}
             chatId={chat.id}
-            at={props.at}
+            id={item.entry !== undefined ? `e${item.entry}` : props.at === undefined ? undefined : String(props.at)}
             open={openChat?.(item.chatId)}
-            review={branch && <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />}
+            review={
+              branch ? (
+                <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />
+              ) : (
+                // Its copy is gone (its work sent for review, or merged): what it changed, as it reported it.
+                item.summary && (
+                  <div className="flex flex-col text-sm text-muted" data-worker-summary>
+                    {item.summary.map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
+                  </div>
+                )
+              )
+            }
             actions={
               <>
                 {actions('work', item.entry, undefined, 'marked')}
@@ -507,8 +580,10 @@ function ItemBody(props: ItemProps) {
               canSend={connected && !chat.archived && !chat.worker}
               latest={isLatestReply(chat, item)}
               sendText={(text) => {
-                send(replyMessage(chat, text))
-                return replyOutcome(chat)
+                // The chat as it is now: this row doesn't redraw when only the chat's status changes.
+                const now = live.current ?? chat
+                send(replyMessage(now, text))
+                return replyOutcome(now)
               }}
             >
               <Revealed item={item} revealOf={revealOf}>
@@ -527,7 +602,7 @@ function ItemBody(props: ItemProps) {
       return (
         <TurnError
           item={item}
-          live={chat.items.at(-1) === item && chat.status !== 'idle'}
+          live={liveFacts(chat).last === item && chat.status !== 'idle'}
           {...(failed && item.entry === failed.entry && { failed })}
         />
       )
@@ -574,6 +649,7 @@ function ItemBody(props: ItemProps) {
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
       const row = (
         <Row
+          fold={foldKey(chat.id, 'tool', itemId(item))}
           summary={
             <>
               {label ? (

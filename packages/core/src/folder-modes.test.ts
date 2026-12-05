@@ -103,7 +103,7 @@ describe('what agents are told', () => {
   it('names the mode setting when an edit in a Read only folder is refused', () => {
     const message = refusedEditWhy('/b/x', '/work', [{ path: '/b', mode: 'readOnly' }], 'ADVICE')
     expect(message).toBe(
-      "Kothar lets this chat edit only inside /work. /b is set to Read only. Work in the work folder, or ask the user to set the folder to Edit in place (its mode in the chat's Context panel).",
+      "Kothar lets this chat edit only inside /work. /b is set to Read only. Work in the work folder, or ask the user to set the folder to Edit in place (its mode in the space's folders panel (the folder button at the top of the chat)).",
     )
     expect(refusedEditWhy('/elsewhere/x', '/work', [], 'ADVICE')).toBe('Kothar lets this chat edit only inside /work. ADVICE')
   })

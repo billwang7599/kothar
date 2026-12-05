@@ -1,8 +1,10 @@
 import {
   CORE_MODEL_ROLES,
+  defaultLevel,
   isThinkingLevel,
   levelsOf,
-  THINKING_LEVELS,
+  snapLevel,
+  summaryPick,
   type ChatInfo,
   type CoreMessage,
   type EngineInfo,
@@ -13,7 +15,6 @@ import {
   type ModelRow,
   type Run,
   type Setup,
-  type ThinkingLevel,
 } from './shared.ts'
 import type { Chat } from './chat.ts'
 import { CORE_ROLES, type ModelRoles } from './model-roles.ts'
@@ -23,8 +24,7 @@ import { CORE_ROLES, type ModelRoles } from './model-roles.ts'
 // summary runs on. Adapters only say what they offer (EngineStatus) and run what they're handed (SessionOptions). The
 // Kothar MCP server and the UI never choose: they name a role at most, and the UI shows the Run the core sends.
 
-// Each engine's cheap model, newest first: Claude's Haikus, then Codex's Lunas.
-export const SUMMARY_MODELS = ['claude-haiku-5-5', 'claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna']
+export { SUMMARY_MODELS } from './shared.ts'
 
 // setup: the setup the chat uses, if any. Its model comes after the chat's own pick and before the list; its thinking
 // level after the chat's own and before the row's.
@@ -247,11 +247,10 @@ export function openModels({
       if (JSON.stringify(settled) !== JSON.stringify(before)) setLists(settled)
     },
 
-    /** The engine and model that write memory summaries: the saved pick, else the first engine on with a cheap model. */
+    /** The engine and model that write memory summaries: the saved pick while it can run, else the cheapest (summaryPick). */
     memory() {
-      const saved = settings.memory ?? {}
-      const engine = saved.engine ? engineOf(saved.engine) : engines().find((e) => e.enabled && summaryModelOf(e))
-      return { engine: engine?.id, model: saved.model ?? summaryModelOf(engine) }
+      const { engine, model } = summaryPick(engines(), settings.memory)
+      return { engine, model }
     },
   }
 }
@@ -270,19 +269,10 @@ const listFor = (lists: ModelLists, role: ModelRole = 'chat') => (lists[role]?.l
 const canRun = (engine: EngineInfo | undefined, model?: string) =>
   engine?.enabled === true && model !== undefined && (engine.models?.some((m) => m.id === model) ?? false)
 
-/** The level among `levels` nearest to `level`, the cheaper one on a tie; undefined when there are none. */
-export function snapLevel(level: ThinkingLevel, levels: readonly ThinkingLevel[]): ThinkingLevel | undefined {
-  const at = THINKING_LEVELS.indexOf(level)
-  const distance = (l: ThinkingLevel) => Math.abs(THINKING_LEVELS.indexOf(l) - at)
-  return [...levels].sort((a, b) => distance(a) - distance(b) || THINKING_LEVELS.indexOf(a) - THINKING_LEVELS.indexOf(b))[0]
-}
-
-// The level a model runs at when nothing names one: what its engine runs with no flag, else medium, snapped.
-const fallbackLevel = (engine: EngineInfo | undefined, model?: string) =>
-  snapLevel(engine?.defaultThinking ?? 'medium', levelsOf(engine, model))
-
-const summaryModelOf = (engine?: EngineInfo) =>
-  SUMMARY_MODELS.map((id) => engine?.models?.find((m) => m.id === id || m.id.endsWith(`/${id}`))?.id).find(Boolean)
+// snapLevel and the level a model runs at when nothing names one live in shared.ts, so the composer can tell a picked
+// level from the default.
+export { snapLevel }
+const fallbackLevel = defaultLevel
 
 const isRow = (row: unknown): row is ModelRow => {
   if (typeof row !== 'object' || row === null) return false

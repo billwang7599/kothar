@@ -80,13 +80,13 @@ describe('folder modes', () => {
     expect(verdictOf(edit(join(home, '.ssh', 'config')), withFolders(all))).toBeUndefined()
   })
 
-  it('refuses a Read only folder, naming its mode in the Context panel, even unsandboxed', () => {
+  it('refuses a Read only folder, naming its mode in the folders panel, even unsandboxed', () => {
     const folders = [{ path: docs, mode: 'readOnly' as const }]
     for (const sandboxed of [true, false]) {
       const verdict = verdictOf(edit(join(docs, 'a.md')), withFolders(folders, sandboxed))
       expect(verdict?.allow).toBe(false)
       expect(verdict?.message).toContain(`${docs} is set to Read only`)
-      expect(verdict?.message).toContain("its mode in the chat's Context panel")
+      expect(verdict?.message).toContain("its mode in the space's folders panel")
     }
   })
 

@@ -12,7 +12,8 @@ import {
   type Finding,
   type Synthesis,
 } from './report.ts'
-import { ACTIVE, DEPTH_LIMITS, type Depth, type Plan, type ReportPlace, type Run, type Store } from './store.ts'
+import { ACTIVE, DEPTH_LIMITS, type Depth, type Plan, type ReportPlace, type Run, type StartedBy, type Store } from './store.ts'
+import { titleOf } from './title.ts'
 
 export const MIN_SUBS = 3
 export const MAX_SUBS = 8
@@ -21,7 +22,6 @@ const PLAN_TIMEOUT_MS = 90_000
 const REVIEW_TIMEOUT_MS = 120_000
 const WRITE_TIMEOUT_MS = 240_000
 const MAX_FINDINGS_TEXT = 60_000
-export const TITLE_CHARS = 80
 
 export type Investigation = { reply: string; error?: string }
 
@@ -41,7 +41,8 @@ export type Limits = Run['limits']
 
 export type StartSpec = { chatId: string; spaceId: string; question: string; depth: Depth; limits: Limits; workerChat?: string; background?: boolean }
 
-export type Decision = { start: true; plan?: Plan } | { start: false }
+// by: who started it (StartedBy). Without it, the run's card.
+export type Decision = { start: true; plan?: Plan; by?: StartedBy } | { start: false }
 
 export type Outcome = {
   status: 'done' | 'partial' | 'cancelled' | 'failed'
@@ -177,8 +178,36 @@ export function workerPrompt(run: Run, sub: number, text: PromptText = (key) => 
 
 export function openResearch(ports: Ports) {
   const { host, store } = ports
-  type Live = { run: Run; abort: AbortController; stopped?: string; decide?: (decision: Decision) => void; pages: Map<string, Promise<string | undefined>> }
+  // waitOn: the chat whose bar may show its plan, while it waits.
+  type Live = { run: Run; abort: AbortController; stopped?: string; decide?: (decision: Decision) => void; waitOn?: string; pages: Map<string, Promise<string | undefined>> }
   const live = new Map<string, Live>()
+  // Which run each chat's plan bar asks about. A chat has one bar per extension, so a second plan waiting on the same
+  // chat takes it over; an answer then goes to the run the bar asked about, and only that run ends the bar.
+  const bars = new Map<string, string>()
+  const showBar = (entry: Live) => {
+    const chatId = entry.waitOn!
+    bars.set(chatId, entry.run.id)
+    // The plan itself is in the run's card in the chat, where Edit opens it.
+    host.wait(chatId, planWait(entry.run.question, entry.run.subQuestions.length))
+  }
+  // The run's plan was answered: its bar goes, or asks about the next plan still waiting on that chat.
+  const leaveBar = (entry: Live) => {
+    const chatId = entry.waitOn
+    if (!chatId || bars.get(chatId) !== entry.run.id) return
+    bars.delete(chatId)
+    const next = [...live.values()].findLast((e) => e !== entry && e.decide && e.waitOn === chatId)
+    try {
+      if (next) showBar(next)
+      else host.endWait(chatId)
+    } catch {
+      // The chat went, or its turn ended: the plans wait in their cards.
+      try {
+        host.endWait(chatId)
+      } catch {
+        // The chat went.
+      }
+    }
+  }
   const save = (run: Run) => {
     store.save(run)
     ports.changed(run)
@@ -214,19 +243,12 @@ export function openResearch(ports: Ports) {
     return new Promise<Decision>((resolve) => {
       entry.decide = (decision) => {
         entry.decide = undefined
-        if (waitOn) {
-          try {
-            host.endWait(waitOn)
-          } catch {
-            // The chat went; the run decides anyway.
-          }
-        }
+        leaveBar(entry)
         resolve(decision)
       }
       if (waitOn) {
-        const count = run.subQuestions.length
-        // The plan itself is in the run's card in the chat, where Edit opens it.
-        host.wait(waitOn, planWait(run.question, count))
+        entry.waitOn = waitOn
+        showBar(entry)
       }
     })
   }
@@ -365,7 +387,7 @@ export function openResearch(ports: Ports) {
   // Saves the report: as an artifact if the Artifacts extension is on for the space, else a note if Notes is, else a
   // file in the space's chat folder.
   const place = async (run: Run, markdown: string, description: string): Promise<ReportPlace> => {
-    const title = short(`Research: ${run.question}`, TITLE_CHARS)
+    const title = titleOf(run.question)
     try {
       const made = (await host.callTool(run.spaceId, 'create_artifact', { title, type: 'markdown', content: markdown, description: short(description, 200) })) as {
         id?: string
@@ -376,7 +398,7 @@ export function openResearch(ports: Ports) {
       // No Artifacts here: try Notes.
     }
     try {
-      const name = short(`Research ${run.question.replace(/[\\/:*?"<>|#^[\]]/g, ' ')}`, TITLE_CHARS)
+      const name = titleOf(run.question.replace(/[\\/:*?"<>|#^[\]]/g, ' ')) || 'Research'
       const saved = (await host.callTool(run.spaceId, 'write_note', { name, body: markdown, description: short(description, 200), scope: 'space' })) as {
         saved?: { name?: string }
       }
@@ -502,7 +524,7 @@ export function openResearch(ports: Ports) {
      * Plans, asks (unless askFirst is off), researches and writes the report. waitOn: the chat whose running turn shows
      * the plan bar; without it the plan waits in the run's card.
      */
-    async execute(runId: string, options: { askFirst: boolean; waitOn?: string }): Promise<Outcome> {
+    async execute(runId: string, options: { askFirst: boolean; waitOn?: string; startedBy?: StartedBy }): Promise<Outcome> {
       const entry = live.get(runId)
       if (!entry) throw new Error('No such research is running')
       const { run } = entry
@@ -513,11 +535,12 @@ export function openResearch(ports: Ports) {
         if (options.askFirst) {
           const decision = await approval(entry, options.waitOn)
           if (!decision.start) return cancel(entry)
+          run.startedBy = decision.by ?? 'card'
           if (decision.plan) {
             run.plan = decision.plan
             run.subQuestions = [...decision.plan.subQuestions]
           }
-        }
+        } else run.startedBy = options.startedBy ?? 'agent'
         return await research(entry)
       } catch (error) {
         return fail(entry, error)
@@ -530,8 +553,19 @@ export function openResearch(ports: Ports) {
       entry.decide(decision)
       return true
     },
-    /** The run waiting on this chat's bar, if any. */
-    awaitingOn: (chatId: string) => [...live.values()].find((e) => e.decide && e.run.chatId === chatId)?.run,
+    /** A run waiting on this chat: the one its bar asks about, else any whose plan waits in a card in it. */
+    awaitingOn(chatId: string) {
+      const barred = bars.get(chatId)
+      const entry = barred ? live.get(barred) : undefined
+      if (entry?.decide) return entry.run
+      return [...live.values()].find((e) => e.decide && e.run.chatId === chatId)?.run
+    },
+    /** The run this chat's plan bar asks about, if it shows one. */
+    barOn(chatId: string) {
+      const barred = bars.get(chatId)
+      const entry = barred ? live.get(barred) : undefined
+      return entry?.decide ? entry.run : undefined
+    },
     /** Stops a run: workers are stopped and the report is written from what was found, marked partial. */
     stop(runId: string, why = 'You stopped it.') {
       const entry = live.get(runId)

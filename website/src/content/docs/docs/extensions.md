@@ -10,21 +10,22 @@ every engine.
 **Community** has the switch for community extensions, the ones you installed, and the Marketplace. An extension with
 settings has an **Options…** button that opens its own page, where its prompts and tool descriptions are also
 editable; **‹ Extensions** goes back to the tab you came from. Each extension's page also lists **Tools it adds**: every
-tool it gives agents, with its first line and roughly how many tokens it adds to each message (≈, about 4 characters
-a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
+tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
+many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
 yet*, since Kothar doesn't start a server just to count. An extension that's off lists its tools as they'd be if it
 were on. Settings search finds an extension on either tab.
 On and off apply from the next message.
 
 ### Tools and context
 
-**Settings → Tools and context** shows what every message in a space starts with, before you type anything, in
-tokens (≈, about 4 characters a token, the same count everywhere in Kothar). At the top is the total for your latest
+**Settings → Tools and context** shows what every message in a space starts with, before you type anything. With
+**Show token counts** on (**Settings → Appearance**), it shows it in tokens (≈, about 4 characters a token, the same
+count everywhere in Kothar). At the top is the total for your latest
 space; the menu beside it picks another, since each space's folders, `AGENTS.md` and MCP servers differ. Below,
 each source folds open, biggest first:
 
 - **Instructions:** what Kothar tells the agent, part by part: where it may write, how to read its memory, your
-  `AGENTS.md` files and Pinned, and what each extension adds.
+  `AGENTS.md` files, and what each extension adds.
 - **Kothar** and each extension: the tools it offers, each with its count. MCP servers' tools sit under the
   **MCP servers** extension, by server.
 - **Engine tools:** each engine's built-in tools, with their switches. These aren't counted, and neither is the
@@ -35,22 +36,25 @@ from the total.
 
 ## Built-in extensions
 
+Each extension's page in Settings has a **Docs ↗** link to its page here.
+
 | Extension | Starts | What it does |
 |---|---|---|
-| **Artifacts** | On | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A) that opens on this space, and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. PDFs the space's agents write (with an edit tool, or a command such as pandoc or LaTeX in the space's work folder) show in the same lists and open in the library's PDF viewer, where they are: nothing is copied, and **Remove from Artifacts** leaves the file alone. |
-| **Browser** | On | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. Until the Chrome extension connects, its row says **Needs the Chrome extension**, with a link to how to set it up. |
-| **Research** | On | Turns a question into a cited report: a plan you approve, subagents that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) opens on this space's research and reads a finished report in place. A failed or stopped run has **Run again**. A new install starts at the **Quick** depth, the cheapest; deeper runs start more subagents on your own login. Change it in Research's options. |
-| **Git** | On | A **Changes** tab for spaces with git folders: one row per checkout with its branch, its pull request if `gh` is signed in, and how much changed. A row opens the checkout's files and diffs in a large view. Read only. |
-| **Inspector** | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, subagents, retries. |
-| **MCP servers** | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
-| **Memory Tree** | On | Every chat remembers its whole conversation, and keeps what's pinned in front of every session. See [Memory](/docs/memory/) and [Pinned](/docs/memory/#pinned). |
-| **Notes** | On | Your Markdown notes, global or per space, in a popup over the chat (⌘⇧N) that opens on this space's notes, with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
-| **Plan** | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. The plan shows in full in the chat, with **Approve**, **Edit**, **Choose steps** and **Cancel** under it; **Choose steps** approves only some steps and sends the rest back with a note. While it waits, the bar above the message box says **Plan ready**, and its **Show plan** button scrolls back up to the plan and highlights it. In the Inbox, the plan's card also has **Approve**, so you can start the work from there. The **Plan** tab ticks off its steps; its row opens the plan in a popup whose list, like Notes', goes from this space's plan to **All**, every space's. |
-| **Processes** | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
-| **Reconnect** | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
-| **Skills** | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. Type `/` at the start of a message to hand the agent one yourself. |
-| **Second opinion** | Off | A reviewer on a different engine checks a finished change or answer and reports back like any subagent. See [Second opinion](#second-opinion). |
-| **Usage limits** | Off | When a turn hits its usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on. |
+| [**Artifacts**](/docs/extensions/artifacts/) | On | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A) that opens on this space, and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. PDFs the space's agents write (with an edit tool, or a command such as pandoc or LaTeX in the space's work folder) show in the same lists and open in the library's PDF viewer, where they are: nothing is copied, and **Remove from Artifacts** leaves the file alone. |
+| [**Bookmarks**](/docs/extensions/bookmarks/) | On | Bookmark any message, yours or an agent's, and jump back to it from the bookmark in the chat's header, even when it's far back. Bookmarks are only for you: agents never see them. |
+| [**Browser**](/docs/extensions/browser/) | On | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. Until the Chrome extension connects, its row says **Needs the Chrome extension**, with a link to how to set it up. |
+| [**Research**](/docs/extensions/research/) | On | Turns a question into a cited report: a plan you approve, subagents that search and read the web, and only claims backed by a quote found on their page. Its Research launcher (⌘⇧D) opens on this space's research and reads a finished report in place. A failed or stopped run has **Run again**. A new install starts at the **Quick** depth, the cheapest; deeper runs start more subagents on your own login. Change it in Research's options. |
+| [**Git**](/docs/extensions/git/) | On | A **Git** tab for spaces with git folders: one card per checkout (the space's, then each subagent's) with one plain line on how much changed, its pull request if `gh` is signed in, and the git details on hover. Clicking a card opens the checkout's files and diffs in a large view. Read only. |
+| [**Inspector**](/docs/extensions/inspector/) | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, subagents, retries. |
+| [**MCP servers**](#your-own-mcp-servers) | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
+| [**Memory Tree**](/docs/memory/) | On | Every chat remembers its whole conversation, and keeps what the agent learned in front of every session. See [Memory](/docs/memory/). |
+| [**Notes**](/docs/extensions/notes/) | On | Your Markdown notes, shared with every space, some or none, in a popup over the chat (⌘⇧N) that opens on this space's notes, with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
+| [**Plan**](/docs/extensions/plan/) | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. The plan shows in full in the chat, with **Approve**, **Edit**, **Choose steps** and **Cancel** under it; **Choose steps** approves only some steps and sends the rest back with a note. While it waits, the bar above the message box says **Plan ready**, and its **Show plan** button scrolls back up to the plan and highlights it. In the Inbox, the plan's card also has **Approve**, so you can start the work from there. The **Plan** tab ticks off its steps; its row opens the plan in a popup whose list, like Notes', goes from this space's plan to **All**, every space's. |
+| [**Processes**](/docs/extensions/processes/) | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
+| [**Reconnect**](/docs/extensions/reconnect/) | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
+| [**Skills**](#skills) | On | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. Type `/` at the start of a message to hand the agent one yourself. |
+| [**Second opinion**](#second-opinion) | Off | A reviewer on a different engine checks a finished change or answer and reports back like any subagent. See [Second opinion](#second-opinion). |
+| [**Usage limits**](/docs/extensions/usage-limits/) | Off | When a turn hits its usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on. |
 
 ### Second opinion
 
@@ -68,15 +72,15 @@ The reviewer's instructions are under **Prompts** on its Settings page.
 
 Notes, the Artifacts library and Research all open on the space you're in, with its name at the top: **All › Kothar**.
 Click **All**, the ← before it, or press Backspace or ⌘↑ (when you aren't typing in a box) to go up a level. There,
-each space is a folder with how many items it holds and when one last changed, your space first. Notes also has a
-**Global** folder for notes every space sees. Click a folder to open it. In Notes, if the open note isn't in the folder
-you pick, that folder's last edited note opens instead. In Home, which keeps no notes of its own, they
+each space is a folder with how many items it holds and when one last changed, your space first. Notes also has an
+**All spaces** folder for notes every space sees, and **Not shared** for notes shared with none. Click a folder to open it. In Notes, if the open note isn't in the folder
+you pick, that folder's last edited note opens instead. In Home, which sees every note, they
 open at **All**.
 
 - **Search** looks in the folder you're in. At **All** it looks in every folder and shows where each result is.
-- **Another space's notes** open to read and edit as your own do. A new note made there goes into that space, and its
-  `[[links]]` point to that space's notes.
-- **Pinned global notes** stay on top in every space's folder.
+- **Another space's notes** open to read and edit as your own do. A new note made there is shared with that space, and
+  its `[[links]]` point to that space's notes. A note shared with several spaces is in each of their folders.
+- **Pinned notes for all spaces** stay on top in every space's folder.
 - **Opening a popup again** starts on your space, whatever folder you left it in.
 
 Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents use them when they
@@ -188,16 +192,25 @@ Each server's **Spaces** setting in Settings picks its default:
 Switching a server from **On in every space** to **Off unless a space turns it on** doesn't take it away from the
 spaces using it: each one keeps it, as if it had turned it on itself. Spaces that had turned it off stay off, and
 spaces you make later don't get it until they turn it on. Switching back to **On in every space** gives it to every
-space again, except those that turned it off in their MCP tab.
+space again, except those that turned it off in their MCP servers tab.
 
-Each space then decides for itself in the **MCP** tab of its sidebar. It lists every server that's on in Settings,
-with **Turn on here** or **Turn off here** for the whole space. Hover a row to see whether it's the default or the
-space's own choice. You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
+Each space then decides for itself in the **MCP servers** tab of its sidebar. It lists every server that's on in
+Settings, in the same order, one row each: the server's name, a short line under it, and a switch that turns it on or
+off for the whole space. The line says how many tools it has and where it's on: **every space** (its default) or
+**this space only** (this space turned it on). It says **Off** when it's off here, and what went wrong (such as
+**Needs sign-in**) when it can't run, with **Fix in Settings** in place of the switch. Right after you flip a switch,
+the line reads **From your next message** until you send one. Only the switch turns a server on or off.
+
+Click a server's row to unfold its tools in place, with **Open in Settings** under them. With 7 or more servers, a
+**Search servers** box sits at the top: it filters the rows by name as you type, Down arrow moves into them, and Enter
+unfolds the first match. With no servers at all, the tab says so, with **Add servers in Settings**.
+
+You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
 one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
 turning one off doesn't ask. Changes count from the next message.
 
-A subagent gets the servers its space has. Its MCP tab switches them off for that subagent alone, and it can't change
-the space's servers.
+A subagent gets the servers its space has. Its MCP servers tab switches them off for that subagent alone (each line
+says **on in this space**), and it can't change the space's servers.
 
 ### Import from apps you already use
 

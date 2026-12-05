@@ -15,8 +15,9 @@ export const BROWSER_LAUNCH_RULES =
   'yourself (Playwright, Puppeteer, `--headless --screenshot`), always pass `--use-mock-keychain ' +
   '--password-store=basic`, so it never touches the macOS keychain.'
 export const FOLDER_RULES =
-  "The user sets how you may write in each attached folder that isn't a git repo, as its mode in the chat's " +
-  "Context panel. To write in one you can't, ask them to change its mode there:"
+  "The user sets how you may write in each attached folder that isn't a git repo, as its mode in the space's " +
+  'folders panel (the folder button at the top of the chat). To write in one you can\'t, ask them to change its mode ' +
+  'there:'
 export const CHECKOUT_RULES =
   'Each git folder in your context is checked out in your work folder on a branch of its own, from its last ' +
   "commit, so changes the user hasn't committed aren't in it. Work and commit in the checkout:"
@@ -54,6 +55,15 @@ export const FILE_RULES =
 // own: a worker's own worktree (worker-checkouts.ts), not the space's.
 export type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
 
+// One extension's block among the context items (ExtensionContextInstruction), as the core checked it.
+export type ContextBlock = {
+  extension: string
+  title: string
+  text: string
+  place: 'before-agents' | 'after-agents'
+  counted: 'context' | 'own'
+}
+
 export type InstructionParts = {
   // An extension's own chat (Home) gets its extension's role instructions first.
   role?: string
@@ -71,9 +81,9 @@ export type InstructionParts = {
   workers?: string
   // The memory extension's instructions, already trimmed.
   memory: string[]
-  // What the memory extension pinned in the chat (ExtensionMemory.pinned), already trimmed: placed right after the
-  // chat's own AGENTS.md among the context items.
-  pinned?: string[]
+  // What extensions keep among the context items (Extension.contextInstructions), already checked and trimmed, in
+  // extension order.
+  blocks?: ContextBlock[]
   // A worker's view of its parent's memory, frozen at launch.
   parentView?: string
   // A chat below another, for one task.
@@ -127,8 +137,9 @@ export type InstructionSection = {
   extension?: string
   // Where the user edits this core text: a Settings page, with #anchor (kothar:settings/<this>).
   settings?: string
-  // The chat's Pinned (memory.pinned), which the Context tab counts under This chat.
-  pinned?: true
+  // An extension's block among the context items (Extension.contextInstructions): its title and where it's counted,
+  // the Context tab ('context') or a panel of the extension's own ('own').
+  block?: { title: string; counted: 'context' | 'own' }
 }
 
 export const instructionSections = (parts: InstructionParts): InstructionSection[] => {
@@ -175,15 +186,16 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(setup?.instructions
       ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
       : []),
-    ...contextSectionsOf(items, (parts.pinned ?? []).map((text) => ({ ...from(parts.sources?.memory, 'Pinned', text), pinned: true as const }))),
+    ...contextSectionsOf(items, parts.blocks ?? []),
   ]
 }
 
 const CONTEXT_LABELS: Record<ContextItem['section'], string> = { agents: 'Instructions file', folders: 'Folder', files: 'File' }
 
-// pinned goes right after the last instructions file (the chat's own AGENTS.md, the nearest one in its chain), before
-// the files; with no instructions file on, before every item.
-const contextSectionsOf = (items: ContextItem[], pinned: InstructionSection[] = []): InstructionSection[] => {
+// Extensions' blocks among the items: 'after-agents' ones right after the last instructions file (the global AGENTS.md
+// and those linked from other apps), before the space's folders and files, or with none, before every item;
+// 'before-agents' ones before every item.
+const contextSectionsOf = (items: ContextItem[], blocks: ContextBlock[]): InstructionSection[] => {
   const on = items.filter((item) => item.enabled)
   let after = -1
   on.forEach((item, i) => {
@@ -191,7 +203,11 @@ const contextSectionsOf = (items: ContextItem[], pinned: InstructionSection[] = 
   })
   const sectionsOf = (list: ContextItem[]) =>
     contextPartsOf(list).map(({ path, label, text }) => ({ source: 'context' as const, label: `${label}: ${path}`, text }))
-  return [...sectionsOf(on.slice(0, after + 1)), ...pinned, ...sectionsOf(on.slice(after + 1))]
+  const blockSections = (place: ContextBlock['place']) =>
+    blocks
+      .filter((block) => block.place === place)
+      .map(({ extension, title, text, counted }): InstructionSection => ({ source: 'extension', label: title, text, extension, block: { title, counted } }))
+  return [...blockSections('before-agents'), ...sectionsOf(on.slice(0, after + 1)), ...blockSections('after-agents'), ...sectionsOf(on.slice(after + 1))]
 }
 
 export const buildInstructions = (parts: InstructionParts) =>

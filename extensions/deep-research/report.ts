@@ -4,6 +4,7 @@
 // quote was found on that page as Kothar fetched it (verified). The report's text comes from the synthesis step, which
 // may only cite findings by id; anything it says without a verified finding behind it is dropped, and the numbered
 // citations and the source list are made here from the findings, never from the model's own text.
+import { titleOf } from './title.ts'
 
 export type Finding = {
   id: string
@@ -230,7 +231,11 @@ export function writeReport(input: ReportInput): { markdown: string; summary: st
     const m = marks(p.cites)
     return m ? `${p.text} ${m}` : undefined
   }
-  const out: string[] = [`# ${question}`, '']
+  // A short title, then the whole question under it (when the title isn't already all of it), quieter.
+  const title = titleOf(question)
+  const asked = question.replace(/\s+/g, ' ').trim()
+  const out: string[] = [`# ${title}`, '']
+  if (title.replace(/[?.!]$/, '') !== asked.replace(/[?.!]$/, '')) out.push(`_${asked.replace(/([\\_*`[\]<>])/g, '\\$1')}_`, '')
   if (input.partial) out.push(`> **Partial report.** ${input.partial} It covers only what was found before then.`, '')
   out.push('## Executive summary', '')
   const summary = synthesis.summary.flatMap((p) => line(p) ?? [])

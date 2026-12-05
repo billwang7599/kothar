@@ -74,6 +74,8 @@ const rowOf = (name: string) =>
   [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent?.startsWith(name)) as HTMLButtonElement
 const fire = (el: Element, type: string, clientY = 0) =>
   act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY })))
+// The gap's close runs its (zero-length) exit before it goes.
+const closed = () => act(() => new Promise((done) => setTimeout(done, 50)))
 const key = (el: Element, k: string, altKey = true) =>
   act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, altKey, bubbles: true, cancelable: true })))
 const menuItems = (name: string) => {
@@ -95,35 +97,61 @@ test('with nothing pinned there is no Pinned group', () => {
   expect(group('pinned')).toBeNull()
 })
 
-test('dragging a space onto another moves it there, with a drop line while over it', () => {
+test('dragging a space onto another moves it there: the rows make room where it lands and close where it was', async () => {
   render([A, B, C, WORKER])
   expect(rowOf('Alpha').draggable).toBe(true)
   expect(rowOf('Worker').draggable).toBe(false)
   expect(rowOf('Home')).toBeUndefined()
 
   fire(rowOf('Gamma'), 'dragstart')
-  fire(rowOf('Alpha'), 'dragover', -1)
-  expect(container.querySelector('[data-drop="before"]')).not.toBeNull()
+  // Still over its own place: nothing opens, and its row stays, dimmed.
+  expect(container.querySelector('[data-drop]')).toBeNull()
   expect(rowOf('Gamma').closest('.opacity-50')).not.toBeNull()
+  // Just below Beta is where it already is, so that changes nothing either.
+  fire(rowOf('Beta'), 'dragover', 10)
+  expect(container.querySelector('[data-drop]')).toBeNull()
+  expect(rowOf('Gamma').closest('[data-lifted]')).toBeNull()
+
+  fire(rowOf('Alpha'), 'dragover', -1)
+  const gap = container.querySelector('[data-drop="before"]')!
+  expect(gap.nextElementSibling!.contains(rowOf('Alpha'))).toBe(true)
+  expect(rowOf('Gamma').closest('[data-lifted]')).not.toBeNull()
   fire(rowOf('Alpha'), 'drop', -1)
   expect(sent).toEqual([{ type: 'chat.move', chatId: 'c', pinned: false, index: 0 }])
+  // The gap holds until the new order arrives, so the space settles into it rather than popping back first.
+  expect(container.querySelector('[data-drop]')).not.toBeNull()
+  render([{ ...C, order: -1 }, A, B, WORKER])
+  await closed()
   expect(container.querySelector('[data-drop]')).toBeNull()
+  expect(container.querySelector('[data-lifted]')).toBeNull()
+  render([A, B, C, WORKER])
 
-  // After a space with workers, the line sits below its last worker, and it lands after the space.
+  // Dropping on the opened gap itself lands it there too.
+  sent = []
+  fire(rowOf('Gamma'), 'dragstart')
+  fire(rowOf('Alpha'), 'dragover', -1)
+  fire(container.querySelector('[data-drop="before"]')!, 'drop', 5)
+  expect(sent).toEqual([{ type: 'chat.move', chatId: 'c', pinned: false, index: 0 }])
+  render([A, B, C, WORKER].map((c) => ({ ...c })))
+  await closed()
+
+  // After a space with workers, the room opens below its last worker, and it lands after the space.
   fire(rowOf('Gamma'), 'dragstart')
   fire(rowOf('Alpha'), 'dragover', 10)
-  const line = container.querySelector('[data-drop="after"]')!
-  expect(rowOf('Worker').parentElement!.contains(line)).toBe(true)
+  const room = container.querySelector('[data-drop="after"]')!
+  expect(room.previousElementSibling!.contains(rowOf('Worker'))).toBe(true)
   fire(rowOf('Worker'), 'drop', 10)
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'c', pinned: false, index: 1 })
 })
 
-test('dropping a space into the pinned group pins it; a worker row can’t be dragged', () => {
+test('dropping a space into the pinned group pins it; a worker row can’t be dragged', async () => {
   render([{ ...A, pinned: true }, B, C, chat({ id: 'w2', name: 'Helper', parentId: 'b', worker: true })])
   fire(rowOf('Gamma'), 'dragstart')
   fire(rowOf('Alpha'), 'dragover', 10)
   fire(rowOf('Alpha'), 'drop', 10)
   expect(sent).toEqual([{ type: 'chat.move', chatId: 'c', pinned: true, index: 1 }])
+  render([{ ...A, pinned: true }, { ...C, pinned: true, order: 1 }, B, chat({ id: 'w2', name: 'Helper', parentId: 'b', worker: true })])
+  await closed()
 
   sent = []
   fire(rowOf('Helper'), 'dragstart')
@@ -201,7 +229,6 @@ test('Unpin takes a space out of Pinned and back into the spaces list, and pinni
     engines: [],
     accounts: [],
     chats: start,
-    contextDefaults: { agents: true, folders: true, files: true },
     extensions: [],
     modelLists: { chat: [], planning: [], searching: [], workers: [] },
     setups: [],

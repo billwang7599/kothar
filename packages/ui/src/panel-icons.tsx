@@ -18,6 +18,8 @@ const PATHS: Record<PanelIconName, string> = {
   terminal: 'M3.5 3h9a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM5 6.5l2 1.5-2 1.5M8.5 10.5h2.5',
   plug: 'M6 2.5v3M10 2.5v3M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0zM8 11v2.5',
   pin: 'M6 2.5h4M6.5 2.5v4L4.5 9h7l-2-2.5v-4M8 9v4.5',
+  // A ribbon with a notch, as on a message's Bookmark (message-actions.tsx).
+  bookmark: 'M4.5 2.5h7v11L8 10.5l-3.5 3z',
   note: 'M3 3.5h6M3 6.5h6M3 9.5h3.5M11.5 4.5l2 2-5 5h-2v-2z',
   globe:
     'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM2.5 8h11M8 2.5c1.6 1.7 2.3 3.5 2.3 5.5S9.6 11.8 8 13.5M8 2.5C6.4 4.2 5.7 6 5.7 8s.7 3.8 2.3 5.5',
@@ -33,6 +35,11 @@ const PATHS: Record<PanelIconName, string> = {
   tree: 'M8 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM4 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8 5v3M4 11V8h8v3',
   // A circular arrow, for Refresh (on an extension's button; ExtensionView button.icon).
   refresh: 'M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3',
+  // A tick, for a toggle such as a file's Read mark (a button's pressed).
+  check: 'M3.5 8.5l3 3 6-7',
+  // Two chevrons meeting, and parting: Collapse all and Expand all.
+  collapse: 'M5 3l3 3 3-3M5 13l3-3 3 3',
+  expand: 'M5 6l3-3 3 3M5 10l3 3 3-3',
 }
 
 // Icons only the core's own entries use, which extensions can't ask for.

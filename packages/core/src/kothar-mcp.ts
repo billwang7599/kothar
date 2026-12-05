@@ -30,7 +30,7 @@ type Hub = {
   // Whether the chat's engine has its own question tool on (Claude Code's AskUserQuestion), so ask_user isn't offered.
   asksItself(chatId: string): boolean
   // review_worker: Keep, or Merge, Squash or Discard on the user's say (core.ts reviewWorkerFor).
-  reviewWorker(chatId: string, workerId: string, action: 'merge' | 'squash' | 'discard' | 'keep'): Promise<string>
+  reviewWorker(chatId: string, workerId: string, action: 'merge' | 'squash' | 'discard' | 'keep' | 'done'): Promise<string>
   // Whether that chat's agent may start workers (Settings → Workers, and its setup), and how many of its children may
   // run at once (-1: no limit).
   workers(chatId: string): { enabled: boolean; limit: number }
@@ -162,9 +162,12 @@ const TOOLS: Record<string, Tool> = {
       "Act on a finished subagent's changes, which wait on its own branch after its report: merge or squash them into " +
       "your space's branch, discard them (worktree and branch removed), or keep them for later. Merge, squash and " +
       'discard ask the user first, unless Allow all is on for this chat, which approves them at once; a merge that ' +
-      "conflicts is undone and reported, its branch left waiting. Give the subagent's id from its report.",
-    input: z.object({ workerId: z.string(), action: z.enum(['merge', 'squash', 'discard', 'keep']) }),
-    run({ hub, caller }: Context, { workerId, action }: { workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' }) {
+      'conflicts is undone and reported, its branch left waiting. A subagent that moved its worktree onto a branch of ' +
+      'its own to send for review (its report says so) is never merged here: once that branch is pushed, done removes ' +
+      "its copy and keeps the branch, refusing while anything is uncommitted or unpushed. Give the subagent's id from " +
+      'its report.',
+    input: z.object({ workerId: z.string(), action: z.enum(['merge', 'squash', 'discard', 'keep', 'done']) }),
+    run({ hub, caller }: Context, { workerId, action }: { workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' | 'done' }) {
       return hub.reviewWorker(caller.id, workerId, action)
     },
   },

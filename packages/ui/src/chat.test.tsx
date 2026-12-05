@@ -6,12 +6,14 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
-import { ABOUT_YOU, AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
+import { PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
+import { forgetFolds } from './chat/folds.ts'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
 import { resetReveals } from './smooth.ts'
+import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
 import {
@@ -20,6 +22,7 @@ import {
   type ChatEntry,
   type ClientMessage,
   type ComposerToggleInfo,
+  type AccountLimits,
   type EngineAccounts,
   type ContextItem,
   type EngineInfo,
@@ -59,30 +62,16 @@ const sizes = {
     },
   },
 }
-let resizeCallbacks: (() => void)[]
+let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
   page.scrollHeight = 2000
   resetReveals()
-  resizeCallbacks = []
   Object.defineProperties(HTMLElement.prototype, sizes)
   HTMLElement.prototype.scrollTo = vi.fn()
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      targets: Element[] = []
-      constructor(callback: (entries: ResizeObserverEntry[]) => void) {
-        const entries = () => this.targets.map((target) => ({ target, contentRect: { width: 700 } }))
-        resizeCallbacks.push(() => callback(entries() as unknown as ResizeObserverEntry[]))
-      }
-      observe(target: Element) {
-        this.targets.push(target)
-      }
-      disconnect() {}
-    },
-  )
+  layoutChanged = stubResizeObserver({ rect: () => ({ width: 700 }) })
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -90,6 +79,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  forgetFolds()
   prunePending([])
   vi.unstubAllGlobals()
   delete (navigator as unknown as Record<string, unknown>).clipboard
@@ -158,7 +148,6 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               contextItems={options.contextItems}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true, ...options.workFolder }}
@@ -261,9 +250,9 @@ test('a running tool shows the dots in its row instead of the transcript', () =>
 const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')!
 const bottom = () => page.scrollHeight - VIEW_PX
 const jumpButton = () => container.querySelector<HTMLButtonElement>('[aria-label="Scroll to bottom"]')
-const grow = (px: number) => {
+const grow = async (px: number) => {
   page.scrollHeight += px
-  act(() => resizeCallbacks.forEach((callback) => callback()))
+  await layoutChanged()
 }
 const scrollTo = (top: number) =>
   act(() => {
@@ -284,79 +273,119 @@ function type(text: string, keys: KeyboardEventInit = {}) {
 
 const REPLY: Item = { kind: 'text', text: 'Hello' }
 
-test('a chat opens scrolled to the bottom', () => {
+test('a chat opens scrolled to the bottom', async () => {
   render({ items: [USER, REPLY] })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('streamed output keeps the view at the bottom while the user is there', () => {
+test('streamed output keeps the view at the bottom while the user is there', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   page.scrollHeight += 800
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
   // Scrolling back down to within FOLLOW_PX of the bottom picks the stream up again.
   scrollTo(bottom() - 200)
   scrollTo(bottom() - FOLLOW_PX)
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('streamed output never drags the view once the user scrolls up', () => {
+test('streamed output never drags the view once the user scrolls up', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(bottom() - FOLLOW_PX - 1)
   const top = list().scrollTop
   page.scrollHeight += 800
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   render({ status: 'running', items: [USER, REPLY, { kind: 'text', text: 'More and more' }, tool('running')] })
-  grow(300)
+  await layoutChanged()
+  await grow(300)
   expect(list().scrollTop).toBe(top)
   expect(jumpButton()).not.toBeNull()
   scrollTo(bottom())
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
 })
 
 test('a down button shows once more than the threshold of output is below the view', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(bottom() - FOLLOW_PX - 1)
-  grow(JUMP_BELOW_PX - FOLLOW_PX - 1)
+  await grow(JUMP_BELOW_PX - FOLLOW_PX - 1)
   expect(jumpButton()).toBeNull()
-  grow(1)
+  await grow(1)
   expect(jumpButton()).not.toBeNull()
   scrollTo(bottom() - JUMP_BELOW_PX)
   await vi.waitFor(() => expect(jumpButton()).toBeNull())
 })
 
-test('the down button turns amber while a permission request waits below', () => {
+test('the down button turns amber while a permission request waits below', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   expect(jumpButton()!.className).not.toContain('text-amber')
   render({ status: 'waiting', items: [USER, REPLY] })
+  await layoutChanged()
   const asking = container.querySelector<HTMLButtonElement>('[aria-label="Scroll to the permission request"]')!
   expect(asking.className).toContain('text-amber')
 })
 
-test('the down button smooth-scrolls to the bottom, hides there and follows output again', async () => {
+test('the down button glides to the bottom, hides there and follows output again', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   act(() => jumpButton()!.click())
-  expect(list().scrollTo).toHaveBeenCalledWith({ top: page.scrollHeight, behavior: 'smooth' })
-  scrollTo(400)
-  scrollTo(bottom())
+  // A second click on its way changes nothing.
+  act(() => jumpButton()?.click())
+  const seen: number[] = []
+  await vi.waitFor(
+    () => {
+      seen.push(list().scrollTop)
+      expect(list().scrollTop).toBe(bottom())
+    },
+    { timeout: 2000, interval: 10 },
+  )
+  // It went through the places between, not straight there, and never back up.
+  expect(seen.some((top) => top > 0 && top < bottom())).toBe(true)
+  expect(seen.every((top, i) => i === 0 || top >= seen[i - 1]!)).toBe(true)
+  expect(list().scrollTo).not.toHaveBeenCalled()
   await vi.waitFor(() => expect(jumpButton()).toBeNull())
   page.scrollHeight += 800
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('sending scrolls your message to the top once, and it stays there while the reply grows under it', () => {
+test('a wheel during the down button\'s glide stops it where it is, and output no longer pulls the view down', async () => {
+  render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
+  scrollTo(0)
+  await grow(JUMP_BELOW_PX * 3)
+  act(() => jumpButton()!.click())
+  await vi.waitFor(() => expect(list().scrollTop).toBeGreaterThan(0), { interval: 5 })
+  act(() => list().dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -40 })))
+  const at = list().scrollTop
+  expect(at).toBeLessThan(bottom())
+  await new Promise((done) => setTimeout(done, 600))
+  expect(list().scrollTop).toBe(at)
+  await grow(300)
+  expect(list().scrollTop).toBe(at)
+})
+
+test('sending scrolls your message to the top once, and it stays there while the reply grows under it', async () => {
   const send = vi.fn()
   render({ items: [USER, REPLY] }, send)
+  await layoutChanged()
   type('Next')
+  await layoutChanged()
   expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next', draft: true })
   // Where the new message sits in the transcript's content, by layout.
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
@@ -368,47 +397,58 @@ test('sending scrolls your message to the top once, and it stays there while the
   const asked: Item[] = [USER, REPLY, { kind: 'user', text: 'Next' }]
   page.scrollHeight += 100
   render({ items: asked })
+  await layoutChanged()
   expect(list().scrollTo).toHaveBeenCalledWith({ top: 1200 - PIN_TOP_PX, behavior: 'smooth' })
   scrollTo(1200 - PIN_TOP_PX)
   page.scrollHeight += 600
   render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A long reply' })
-  grow(300)
+  await layoutChanged()
+  await grow(300)
   expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
-  // A layout read clamped the scroll for a moment: it's put back while the message is held.
+  // A layout read clamped the scroll to a shorter end for a moment: it's put back while the message is held.
+  const tall = page.scrollHeight
+  page.scrollHeight = 1100 + VIEW_PX
   scrollTo(1100)
-  grow(10)
+  page.scrollHeight = tall
+  await grow(10)
   expect(list().scrollTop).toBe(1200 - PIN_TOP_PX)
   expect(jumpButton()).not.toBeNull()
   // Scrolling yourself lets go; at the bottom the view follows again.
   act(() => list().dispatchEvent(new Event('wheel', { bubbles: true })))
   scrollTo(bottom())
-  grow(300)
+  await grow(300)
   expect(list().scrollTop).toBe(bottom())
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetTop
 })
 
-test('a message sent while a turn runs (steered or queued) scrolls to the bottom and follows', () => {
+test('a message sent while a turn runs (steered or queued) scrolls to the bottom and follows', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
   type('Also check the totals')
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
   page.scrollHeight += 400
   render({ status: 'running', items: [USER, REPLY], draft: 'More and more' })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('the room under a sent message fills the view below it, and is gone once the reply fills it', () => {
+test('the room under a sent message fills the view below it, and is gone once the reply fills it', async () => {
   expect(roomBelow(800, 100)).toBe(800 - PIN_TOP_PX - 100)
   expect(roomBelow(800, 800)).toBe(0)
 })
 
-test('queueing a message during a turn scrolls to the bottom and follows from there', () => {
+test('queueing a message during a turn scrolls to the bottom and follows from there', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
   type('Later')
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
   page.scrollHeight += 300
   render({ status: 'running', items: [USER, REPLY, tool('running')] })
+  await layoutChanged()
   expect(list().scrollTop).toBe(bottom())
 })
 
@@ -804,35 +844,28 @@ test('with steps folded, a question waiting for an answer keeps its turn unfolde
   )
 })
 
-test('the down button points at a question waiting below', () => {
+test('the down button points at a question waiting below', async () => {
   render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   render({ status: 'waiting', items: [USER, REPLY, question()] })
+  await layoutChanged()
   const asking = container.querySelector<HTMLButtonElement>('[aria-label="Scroll to the question"]')!
   expect(asking.className).toContain('text-amber')
 })
 
-test('the global AGENTS.md is editable in every chat, Home too, and saves as the global instructions', async () => {
+test('the global AGENTS.md (About you) has no card in any chat’s Context, Home too: Settings is where it’s edited', () => {
   const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'OLD' }
-  const box = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]') as HTMLTextAreaElement
-  for (const [chat, typed] of [[{}, 'NEW'], [{ id: 'main', name: 'Home', extension: 'home' }, 'NEWER']] as const) {
-    const sent: ClientMessage[] = []
+  for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }] as const) {
     localStorage.clear()
-    render(chat, (m) => sent.push(m), { contextOpen: true, contextItems: [global] })
-    expect(box().readOnly).toBe(false)
-    vi.useFakeTimers()
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), typed)
-      box().dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
-    vi.useRealTimers()
-    expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: typed, base: 'OLD', requestId: expect.any(String) })
+    render(chat, () => {}, { contextOpen: true, contextItems: [global] })
+    const panel = container.querySelector('aside [role="tabpanel"]')!
+    expect(panel.querySelector('textarea[aria-label^="AGENTS.md"]')).toBeNull()
+    expect(panel.querySelector('[data-instruction-card]')).toBeNull()
+    expect(panel.textContent).not.toContain('OLD')
   }
   localStorage.clear()
-  const pill = [...container.querySelectorAll('aside[aria-label="Context"] button span')].find((s) => s.textContent === ABOUT_YOU)!
-  expect(await hintOf(pill)).toContain('changes it everywhere')
 })
 
 test('the Context tab has no How this works fold and no explanation tooltips', () => {
@@ -841,10 +874,11 @@ test('the Context tab has no How this works fold and no explanation tooltips', (
   const panel = container.querySelector('aside [role="tabpanel"]')!
   expect(panel.querySelector('details > summary')?.textContent ?? '').not.toContain('How this works')
   expect(panel.textContent).not.toContain('How this works')
-  expect(panel.querySelector('section[aria-label="Folders"]')).not.toBeNull()
+  // A space's folders are in its folders panel, from the top bar, not here.
+  expect(panel.querySelector('section[aria-label="Folders"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="Permissions"]')).toBeNull()
-  // Explanations stay out of tooltips; only the icon tabs' names are hints.
-  expect(container.querySelectorAll('aside [role="tabpanel"] [data-hint]').length).toBe(0)
+  // Explanations stay out of tooltips: the sections' names say what they are. Only the icon-only ⋯ button has one.
+  expect([...container.querySelectorAll('aside [role="tabpanel"] [data-hint]')].map((h) => h.getAttribute('aria-label'))).toEqual(['More'])
   localStorage.clear()
 })
 
@@ -875,7 +909,7 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
-test('the right panel opens on Context, with no General tab and no permissions picker; its old bits fold under Advanced', () => {
+test('the right panel opens on Context, with no General tab and no permissions picker; its old bits sit at its end', () => {
   localStorage.clear()
   const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
   render({}, () => {}, { contextOpen: true })
@@ -884,10 +918,13 @@ test('the right panel opens on Context, with no General tab and no permissions p
   expect(container.querySelector('aside [role="toolbar"]')).toBeNull()
   expect(container.querySelector('aside h2')!.textContent).toBe('Context')
   expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
-  expect(container.querySelector('aside section[aria-label="You"]')).not.toBeNull()
+  // No group headers by reach (You, This space): sections, the space's own instructions first.
+  expect(container.querySelector('aside section[aria-label="You"]')).toBeNull()
+  expect(container.querySelector('aside section[aria-label="This space"]')).toBeNull()
   expect(container.querySelector('aside section[aria-label="View"]')).toBeNull()
-  const advanced = [...container.querySelectorAll('aside details')].find((d) => d.querySelector('summary')?.textContent === 'Advanced')!
-  expect(advanced.querySelector('section[aria-label="Install command"]')).not.toBeNull()
+  expect(container.querySelector('aside details')).toBeNull()
+  // The work folder and install command moved to the folders panel.
+  expect(container.querySelector('aside section[aria-label="Install command"]')).toBeNull()
   localStorage.clear()
 })
 
@@ -900,16 +937,25 @@ test('a panel saved on the old Permissions or General tab opens Context', () => 
   localStorage.clear()
 })
 
-test('file paths stay hidden at the top of a space and in the Context panel until Settings shows them', () => {
+test('file paths stay hidden at the top of a space and in its folders panel until Settings shows them', () => {
   const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: '' }
   const shows = (path: string) => [...container.querySelectorAll('span')].some((s) => s.textContent === path)
   render({}, () => {}, { contextOpen: true, contextItems: [item], folder: '/repo/app' })
   expect(shows('/repo/app')).toBe(false)
+  // The folder button names the folder; with paths shown, its whole path.
+  expect(container.querySelector('[data-space-folders-button]')!.textContent).toBe('app')
   act(() => showPaths('header', true))
   expect(container.querySelector('header')!.textContent).toContain('/repo/app')
-  expect(container.querySelector('aside')!.textContent).not.toContain('/repo/app')
+  act(() => showPaths('header', false))
+  const trigger = container.querySelector<HTMLButtonElement>('[data-space-folders-button]')!
+  act(() => {
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    trigger.click()
+  })
+  const panel = () => document.querySelector('[data-space-folders]')!
+  expect(panel().textContent).not.toContain('/repo/app')
   act(() => showPaths('context', true))
-  expect(container.querySelector('aside')!.textContent).toContain('/repo/app')
+  expect(panel().textContent).toContain('/repo/app')
   act(() => {
     showPaths('header', false)
     showPaths('context', false)
@@ -944,53 +990,25 @@ test('the Context tab has no permissions summary: the message box’s shield is 
   localStorage.clear()
 })
 
-test('each context card collapses to its header, its switch still working, and stays so after a remount', async () => {
-  localStorage.clear()
-  const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: '' }
-  const folder: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: 'F' }
-  const sent: ClientMessage[] = []
-  const show = () => render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [global, folder] })
-  const toggle = (name: string) =>
-    container.querySelector<HTMLButtonElement>(`aside button[aria-expanded][aria-label$=" ${name}"]`)!
-  const globalBox = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]')
-  const folderPath = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === folder.path)
-  showPaths('context', true)
-  show()
-  expect(toggle(ABOUT_YOU).getAttribute('aria-expanded')).toBe('true')
-  act(() => toggle(ABOUT_YOU).click())
-  await vi.waitFor(() => expect(globalBox()).toBeNull())
-  expect(toggle(ABOUT_YOU).getAttribute('aria-expanded')).toBe('false')
-  expect(folderPath()).toBeDefined()
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use the AGENTS.md of Global"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: global.path, enabled: false })
-
-  const names = [...container.querySelectorAll<HTMLElement>('aside button span')]
-  act(() => names.find((s) => s.textContent === 'app')!.click())
-  await vi.waitFor(() => expect(folderPath()).toBeUndefined())
-
-  act(() => root.render(<></>))
-  show()
-  expect(globalBox()).toBeNull()
-  expect(folderPath()).toBeUndefined()
-  act(() => toggle(ABOUT_YOU).click())
-  await vi.waitFor(() => expect(globalBox()).not.toBeNull())
-  showPaths('context', false)
-  localStorage.clear()
-})
-
-test('another app’s linked instruction file shows read-only under its own path, with a switch and Unlink', () => {
+test('another app’s linked instruction file shows read-only under its own path, with Unlink', () => {
   localStorage.clear()
   const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: '' }
   const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'Be brief.' }
   const sent: ClientMessage[] = []
   render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [global, linked] })
+  // A quieter card titled by its path, in mono, with no raised fill.
+  const card = container.querySelector<HTMLElement>('[data-instruction-card="linked"]')!
+  expect(card.className).not.toContain('shadow-raised')
+  expect(card.querySelector('button[aria-expanded] span')!.className).toContain('font-mono')
+  expect(card.querySelector('[data-preview]')!.textContent).toBe('Be brief.')
+  act(() => card.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
   const box = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="~/.claude/CLAUDE.md"]')!
   expect(box.value).toBe('Be brief.')
   expect(box.readOnly).toBe(true)
-  // The garage's global AGENTS.md stays editable.
-  expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Global"]')!.readOnly).toBe(false)
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use ~/.claude/CLAUDE.md"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: linked.path, enabled: false })
+  // The garage's global AGENTS.md has no card: Settings edits it.
+  expect(container.querySelector('textarea[aria-label="AGENTS.md of Global"]')).toBeNull()
+  // Always on: there's no switch.
+  expect(container.querySelector('[aria-label="Use ~/.claude/CLAUDE.md"]')).toBeNull()
   act(() => [...container.querySelectorAll('aside button')].find((b) => b.textContent === 'Unlink')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
   expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: linked.path })
   localStorage.clear()
@@ -1005,15 +1023,16 @@ const pendingTool = (outcome: 'pending' | 'allowed') =>
 const worker = (change: Partial<ChatView> = {}) =>
   viewOf({ id: 's1', name: 'Fix tests', parentId: 'p1', worker: true, status: 'waiting', items: [USER, pendingTool('pending')], ...change })
 
-test("a subagent's permission request waits in its space, which answers it and turns the down button amber", () => {
+test("a subagent's permission request waits in its space, which answers it and turns the down button amber", async () => {
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY], draft: 'More' }
   render(space, (m) => sent.push(m), { chats: [worker()] })
+  await layoutChanged()
   const card = () => container.querySelector('[aria-label="Subagent requests"] [role="group"]')
   expect(card()!.textContent).toContain('Subagent Fix tests: Run')
   expect(card()!.textContent).toContain('rm -rf build')
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   expect(container.querySelector('[aria-label="Scroll to the permission request"]')!.className).toContain('text-amber')
 
   const approve = [...card()!.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
@@ -1021,8 +1040,10 @@ test("a subagent's permission request waits in its space, which answers it and t
   expect(sent.at(-1)).toEqual({ type: 'permission.respond', chatId: 's1', requestId: 'r1', allow: true })
 
   render(space, () => {}, { chats: [worker({ status: 'running', items: [USER, pendingTool('allowed')] })] })
+  await layoutChanged()
   expect(card()).toBeNull()
   render(space, () => {}, { chats: [worker({ status: 'stopping' })] })
+  await layoutChanged()
   expect(card()).toBeNull()
 })
 
@@ -1123,15 +1144,16 @@ test("a subagent's own view shows where its request waits, with a way to the spa
   expect(select).toHaveBeenCalledWith('p1')
 })
 
-test("a subagent's question waits in its space, labelled with the subagent, and answering it there resolves it", () => {
+test("a subagent's question waits in its space, labelled with the subagent, and answering it there resolves it", async () => {
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY] }
   const asking = worker({ items: [USER, question({ questions: [QUESTIONS[0]!] })] })
   render(space, (m) => sent.push(m), { chats: [asking] })
+  await layoutChanged()
   const inSpace = () => container.querySelector('[aria-label="Subagent requests"] [data-question]')
   expect(inSpace()!.textContent).toContain(`Subagent Fix tests: ${FORMAT}`)
   scrollTo(0)
-  grow(JUMP_BELOW_PX * 3)
+  await grow(JUMP_BELOW_PX * 3)
   expect(container.querySelector('[aria-label="Scroll to the question"]')!.className).toContain('text-amber')
 
   press('2')
@@ -1142,6 +1164,7 @@ test("a subagent's question waits in its space, labelled with the subagent, and 
 
   // Answered (here, in the Inbox or anywhere else), it leaves the space.
   render(space, () => {}, { chats: [worker({ status: 'running', items: [USER, question({ outcome: 'answered' })] })] })
+  await layoutChanged()
   expect(inSpace()).toBeNull()
 })
 
@@ -1233,7 +1256,29 @@ test('the transcript never scrolls sideways, and a long report heading wraps ins
     s.textContent?.startsWith('Subagent'),
   )!
   expect(heading.className).not.toContain('shrink-0')
-  expect(heading.className).toContain('min-w-0')
+  // It wraps between words and keeps 16ch, so it never collapses into a column of word pieces.
+  expect(heading.className).toContain('min-w-[min(16ch,100%)]')
+  expect(heading.className).toContain('wrap-break-word')
+  expect(heading.className).not.toMatch(/anywhere|break-all/)
+})
+
+// The squeeze Bill saw: folded, a report's grey preview took the row and left its name a 50 px column split mid-word.
+test('a folded report gives its name the room first: the preview takes only what is left', () => {
+  localStorage.clear()
+  reloadSteps()
+  const name = 'Research: Design philosophy research for Kothar, a macOS desktop app for driving coding agents'
+  const text = `Research mx8kgl70: ${'a long first line of the report that runs on and on '.repeat(20)}`
+  render({ items: [USER, { kind: 'report', chatId: 's1', name, text, from: 'deep-research' }] })
+  act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Fold report"]')!.click())
+  const heading = container.querySelector('[data-report-heading]')!
+  const preview = container.querySelector('[data-report-preview]')!
+  expect(heading.textContent).toBe(name)
+  expect(heading.className).toContain('min-w-[min(16ch,100%)]')
+  expect(heading.className).not.toMatch(/\bmin-w-0\b|anywhere|break-all/)
+  // Basis 0 and grow: the preview never competes with the name for its width, and it's cut off rather than wrapped.
+  expect(preview.className).toMatch(/\bbasis-0\b/)
+  expect(preview.className).toMatch(/\bflex-1\b/)
+  expect(preview.className).toMatch(/\btruncate\b/)
 })
 
 test('a report card folds and unfolds on click, and remembers it', () => {
@@ -1400,16 +1445,38 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   const run = { engine: 'cc', model: 'opus', thinking: 'high' as const }
   render({ engine: 'cc', thinking: 'high', run }, (m) => sent.push(m), { engines })
   const select = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
-  expect(select('Model').textContent).toBe('Opus · Claude Code')
-  expect(select('Thinking').textContent).toBe('High')
+  // Only the model's own name; the engine is in the hint and the menu's headings. High isn't Claude Code's default level
+  // (none given: medium, snapped to the cheaper of low and high), so the chip names it.
+  expect(select('Model').textContent).toBe('Opus · High')
+  expect(container.querySelector('button[aria-label="Thinking"]')).toBeNull()
   expect(container.querySelector('button[aria-label="Engine"]')).toBeNull()
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   // Only engines' models: no Setup group (setups are dropped for now).
   expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual(['Claude Code', 'pi'])
-  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.endsWith('One · pi'))!
+  // The thinking level is picked in the same menu, under the models.
+  const levels = [...document.querySelectorAll<HTMLButtonElement>('[data-select-footer] [role="radio"]')]
+  expect(levels.map((l) => [l.textContent, l.getAttribute('aria-checked')])).toEqual([
+    ['Low', 'false'],
+    ['High', 'true'],
+  ])
+  act(() => levels[0]!.click())
+  expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'cc', model: 'opus', thinking: 'low' })
+  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === 'One')!
   act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   // The chat's own level carries over, since pi's model takes it too.
   expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'pi', model: 'p/one', thinking: 'high' })
+})
+
+test("the Model chip names the thinking level only when it isn't the model's default, and never cuts its text", () => {
+  const engines: EngineInfo[] = [
+    { id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, thinking: ['low', 'high'], defaultThinking: 'high', models: [{ id: 'opus', label: 'Opus' }] },
+  ]
+  render({ engine: 'cc', run: { engine: 'cc', model: 'opus', thinking: 'high' } }, () => {}, { engines })
+  const chip = () => container.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!
+  expect(chip().textContent).toBe('Opus')
+  expect(chip().querySelector('.truncate')).toBeNull()
+  render({ engine: 'cc', run: { engine: 'cc', model: 'opus', thinking: 'low' } }, () => {}, { engines })
+  expect(chip().textContent).toBe('Opus · Low')
 })
 
 test("the composer's Model chip searches a long list of models (model-search.test.tsx has the rest)", () => {
@@ -1564,10 +1631,8 @@ describe('the mode picker', () => {
     const shout = { extension: 'shouty', id: 'shout', label: 'Shout', on: false }
     show([research, plan, shout])
     expect(container.querySelectorAll('[data-composer-toggle]')).toHaveLength(0)
-    const toolbar = container.querySelector<HTMLElement>('[data-composer-toolbar]')!
-    const [left, right] = [...toolbar.children] as HTMLElement[]
-    expect(left!.contains(trigger())).toBe(false)
-    expect(right!.contains(trigger())).toBe(true)
+    const right = container.querySelector<HTMLElement>('[data-composer-toolbar] [data-composer-right]')!
+    expect(right.contains(trigger())).toBe(true)
     expect(trigger()!.textContent).toContain('Mode')
     open()
     expect(items().map((i) => i.textContent)).toEqual([
@@ -1619,27 +1684,43 @@ describe('the mode picker', () => {
     expect(trigger()).toBeNull()
   })
 
-  test('in a narrow composer shows only the icon, keeping its name for screen readers and the hint', () => {
+  test('shows only its icon, with no box, keeping its name for screen readers and the hint; a picked mode is tinted', () => {
+    show([research])
+    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
+    expect(trigger()!.className.split(' ')).not.toContain('border')
+    expect(trigger()!.className).not.toContain('text-accent')
     show([{ ...research, on: true, activeHint: 'Your next message starts deep research' }])
-    const label = trigger()!.querySelector('span')!
-    expect(label.className).toContain('@max-[600px]:sr-only')
+    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
     expect(trigger()!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(trigger()!.hasAttribute('data-hint')).toBe(true)
+    expect(trigger()!.className).toContain('text-accent')
+  })
+
+  test('in a narrow composer, it and Attach move into one ⋯ menu that lists the modes', () => {
+    const sent: ClientMessage[] = []
+    show([research, plan], (m) => sent.push(m))
+    expect(trigger()!.className).toContain('@max-[380px]:hidden')
+    expect(container.querySelector('button[aria-label="Attach files"]')!.className).toContain('@max-[380px]:hidden')
+    const more = container.querySelector<HTMLButtonElement>('[data-composer-more]')!
+    expect(more.className).toContain('@max-[380px]:grid')
+    act(() => {
+      more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(document.body.textContent).toContain('Attach files…')
+    act(() => item('deep-research\nresearch').click())
+    expect(sent.at(-1)).toEqual({ type: 'extension.toggle', chatId: 'c1', extension: 'deep-research', toggle: 'research', on: true })
   })
 })
 
-test("the composer's toolbar wraps instead of letting its two groups overlap", () => {
+test("the composer's toolbar wraps its right-hand group whole instead of squeezing or cutting anything", () => {
   const toggles = [{ extension: 'plan', id: 'plan', label: 'Plan first', icon: 'book' as const, on: false }]
   render({}, () => {}, { extensionUi: { chatId: 'c1', panels: [], commands: [], toggles } })
   const toolbar = container.querySelector<HTMLElement>('[data-composer-toolbar]')!
   expect(toolbar.className.split(' ')).toContain('flex-wrap')
-  const [left, right] = [...toolbar.children] as HTMLElement[]
-  // The chips' group may only shrink when it is alone on its line, and then wraps its chips.
-  expect(left!.className.split(' ')).toContain('flex-wrap')
-  expect(left!.className.split(' ')).not.toContain('flex-1')
-  // The pickers and Send keep a floor, below which they move to a line of their own.
-  expect(right!.className).toMatch(/\bbasis-\d+\b/)
-  expect(right!.className.split(' ')).toContain('grow')
+  const right = toolbar.querySelector<HTMLElement>('[data-composer-right]')!
+  expect(right.className.split(' ')).toContain('shrink-0')
+  // Nothing in the row is cut short with an ellipsis.
+  expect(toolbar.querySelectorAll('.truncate')).toHaveLength(0)
 })
 
 describe('one right-hand column at a time', () => {
@@ -1892,11 +1973,76 @@ describe('Try again', () => {
     expect(button('Switch account')).toBeUndefined()
   })
 
+  test('a usage limit offers Use a reset where the engine\'s maker has them, and only for a usage limit', () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const limitResets = { url: 'https://claude.ai/settings/usage', name: 'Claude' }
+    const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, limitResets }]
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { engines })
+    expect(button('Use a reset')).toBeDefined()
+    expect(button('Try again')).toBeDefined()
+    render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), () => {}, { engines })
+    expect(button('Use a reset')).toBeUndefined()
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }))
+    expect(button('Use a reset')).toBeUndefined()
+  })
+
   test('the box says Queue while a held chat waits, even on an engine that steers', () => {
     render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')
     render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter steers it')
+  })
+})
+
+describe('the usage meter in the top bar, beside the cost', () => {
+  const hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+  const withLimits = (limits?: AccountLimits): EngineAccounts => ({
+    engine: 'fake',
+    active: 'a',
+    apiKeys: false,
+    accounts: [{ id: 'a', name: 'a', kind: 'login', ...(limits && { limits }) }],
+  })
+  const meter = () => container.querySelector<HTMLButtonElement>('header [data-usage-meter]')
+
+  test('shows nothing until an engine has said where the account stands', () => {
+    render({ items: [USER] }, () => {}, { accounts: withLimits() })
+    expect(meter()).toBeNull()
+    render({ items: [USER] })
+    expect(meter()).toBeNull()
+  })
+
+  test('a quiet ring while fine, the most binding limit first, and a click opens Settings → Usage', () => {
+    const opened: (string | undefined)[] = []
+    const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.6, resetsAt: hours(90) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(limits), openSettings: (p) => opened.push(p) })
+    expect(meter()!.dataset.usageMeter).toBe('fine')
+    expect(meter()!.getAttribute('aria-label')).toBe('Usage, weekly, all models 60% used')
+    expect(meter()!.textContent).toBe('')
+    // It's in the top bar only, not the message box, and stays at every width (the cost beside it hides when narrow).
+    expect(container.querySelector('[data-composer-right] [data-usage-meter]')).toBeNull()
+    expect(meter()!.className).not.toContain('hidden')
+    act(() => meter()!.click())
+    expect(opened).toEqual(['usage'])
+  })
+
+  test('says when it resets, in words, once a limit is close or reached', () => {
+    const close = { at: hours(0), windows: [{ kind: 'short' as const, status: 'warning' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(close) })
+    expect(meter()!.dataset.usageMeter).toBe('close')
+    expect(meter()!.textContent).toMatch(/^Resets /)
+    const reached = { at: hours(0), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(reached) })
+    expect(meter()!.dataset.usageMeter).toBe('reached')
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Usage, current session reached, resets /)
+  })
+
+  test("a limit whose reset has passed shows no meter, and another engine's accounts aren't used", () => {
+    const past = { at: hours(-6), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(-1) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(past) })
+    expect(meter()).toBeNull()
+    const live = { at: hours(0), windows: [{ kind: 'short' as const, status: 'warning' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: { ...withLimits(live), engine: 'other' } })
+    expect(meter()).toBeNull()
   })
 })
 

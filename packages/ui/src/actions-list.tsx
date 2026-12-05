@@ -1,0 +1,290 @@
+import { createContext, useCallback, useContext, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
+import { Popover } from 'radix-ui'
+import { commandScore } from './command-palette.tsx'
+import { Button, confirm, Hint } from './controls.tsx'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { Keys } from './shortcuts-page.tsx'
+import { bindings, editsText, matches, normalize, parseBinding, refusal, useBindings, type Binding } from './shortcuts.ts'
+
+/**
+ * A view's Actions (ExtensionView 'actions', PATTERNS.md → Actions): a visible "Actions ⌘K" button that opens a list
+ * of everything but the view's one main action. Typing filters the list, ↑↓ move through it, ↵ runs the highlighted
+ * entry and Esc closes it. The list opens and closes at once; only the highlight glides between rows (DESIGN.md,
+ * Motion). An ActionsScope around a popup's or dock's content gives ⌘K and the entries' own keys while focus is in it.
+ */
+
+type ActionsNode = Extract<ExtensionView, { type: 'actions' }>
+type Entry = Exclude<ExtensionMenuItem, { type: 'divider' }>
+type Act = (action: ExtensionAction) => void
+
+/** The action id ⌘K is under in Settings → Shortcuts. */
+export const ACTIONS_SHORTCUT = 'actions'
+const NEEDS_DESKTOP = 'Needs the desktop app'
+// The default spring with no bounce (DESIGN.md, Motion).
+
+// The same picker a menu entry's pick uses (extension-view.tsx): the desktop app's, or none in a browser tab.
+function pickerFor(kind: 'folder' | 'file'): ((title?: string) => Promise<string | null>) | undefined {
+  const desktop = typeof window === 'undefined' ? undefined : window.kothar
+  if (!desktop) return undefined
+  if (kind === 'folder') return (title) => desktop.pickFolder(title)
+  return async (title) => (await desktop.pickFiles(title))[0] ?? null
+}
+
+// Keys that edit text, beyond the system's own (refusal): an entry never takes them, so a field keeps them.
+const TEXT_EDITING = ['Mod+B', 'Mod+I', 'Mod+U', 'Mod+Backspace', 'Alt+Backspace', 'Mod+Delete', 'Alt+Delete']
+const MOVES_IN_TEXT = /\+(?:Arrow\w+|Home|End|PageUp|PageDown)$/
+
+/**
+ * An entry's keys if it may have them: a real combination with Mod, Ctrl or Alt, not the system's or a text-editing
+ * key, and not one an app shortcut has now (⌘K included). Otherwise undefined, and the entry shows and takes none.
+ */
+export function usableKeys(keys: string | undefined, all: Record<string, Binding | null> = bindings()): Binding | undefined {
+  const parsed = keys && parseBinding(keys)
+  if (!parsed || refusal(keys) || !['Mod', 'Ctrl', 'Alt'].some((mod) => parsed.mods.has(mod as never))) return undefined
+  const normal = normalize(keys)
+  if (TEXT_EDITING.includes(normal) || MOVES_IN_TEXT.test(normal)) return undefined
+  if (Object.values(all).some((taken) => taken && normalize(taken) === normal)) return undefined
+  return normal
+}
+
+/** The entries as the list shows them: those that need a picker disabled without one, danger ones last under a divider. */
+export function arrange(items: ExtensionMenuItem[]): { entries: Entry[]; firstDanger: number } {
+  const entries = items
+    .filter((item): item is Entry => !('type' in item))
+    .map((item) => (!item.pick || pickerFor(item.pick.kind) ? item : { ...item, disabled: true, hint: NEEDS_DESKTOP }))
+  const safe = entries.filter((item) => !item.danger)
+  const danger = entries.filter((item) => item.danger)
+  return { entries: [...safe, ...danger], firstDanger: danger.length && safe.length ? safe.length : -1 }
+}
+
+/** Runs an entry as a button would: asking first, or picking a path, where it says to. */
+async function runEntry(entry: Entry, act: Act) {
+  if (entry.disabled) return
+  if (entry.confirm && !(await confirm(entry.confirm))) return
+  if (!entry.pick) return act(entry.action)
+  const path = await pickerFor(entry.pick.kind)?.(entry.pick.title)
+  if (path) act({ name: entry.action.name, value: path })
+}
+
+// ─── Scope ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type Registered = { el: HTMLElement; toggle: () => void; press: (e: KeyboardEvent) => boolean }
+const ScopeContext = createContext<Set<Registered> | undefined>(undefined)
+
+/**
+ * Around a popup's or a dock's content: while focus is anywhere in it (a portalled list or dialog of its own included,
+ * as React sends their keys up through it), ⌘K opens (or closes) the first Actions view in it, by place on the page, and an
+ * entry's own keys run that entry. Keys something inside already handled are left alone.
+ */
+export function ActionsScope({ children }: { children: ReactNode }) {
+  const [views] = useState(() => new Set<Registered>())
+  const keys = useBindings()
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.nativeEvent.isComposing || editsText(e) || !views.size) return
+    if (matches(e, keys[ACTIONS_SHORTCUT] ?? null)) {
+      const first = [...views].sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0]
+      if (!first?.el.isConnected) return
+      e.preventDefault()
+      first.toggle()
+      return
+    }
+    for (const view of views) {
+      if (view.press(e)) return e.preventDefault()
+    }
+  }
+  return (
+    <ScopeContext.Provider value={views}>
+      <div className="contents" onKeyDown={onKeyDown}>
+        {children}
+      </div>
+    </ScopeContext.Provider>
+  )
+}
+
+// ─── The button and its list ────────────────────────────────────────────────────────────────────────────────────
+
+/** The view itself: the Actions button, and the list it opens. Draws nothing when it has no entries. */
+export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
+  const views = useContext(ScopeContext)
+  const [open, setOpen] = useState(false)
+  const all = useBindings()
+  const { entries, firstDanger } = arrange(node.items)
+  const press = (e: KeyboardEvent) => {
+    const entry = entries.find((item) => !item.disabled && matches(e, usableKeys(item.keys, all) ?? null))
+    if (!entry) return false
+    setOpen(false)
+    void runEntry(entry, act)
+    return true
+  }
+  // Registered while it's on the page, again whenever its entries or the keys change, so presses see the latest.
+  const register = useCallback(
+    (el: HTMLElement | null) => {
+      if (!el || !views) return
+      const view = { el, toggle: () => setOpen((was) => !was), press }
+      views.add(view)
+      return () => void views.delete(view)
+    },
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- press reads entries and all, which these stand for
+    [views, node.items, all, act],
+  )
+  if (!entries.length) return null
+  const run = (entry: Entry) => {
+    setOpen(false)
+    void runEntry(entry, act)
+  }
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <ActionsButton ref={register} label={node.label} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          // No animation: it's there at once, and gone at once (DESIGN.md, Motion).
+          className="z-30 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(320px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border bg-panel shadow-floating outline-none"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('input')?.focus()
+          }}
+        >
+          <ActionsList label={node.label ?? 'Actions'} entries={entries} firstDanger={firstDanger} keys={all} run={run} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
+type ButtonProps = { label?: string; ref?: (el: HTMLButtonElement | null) => void } & React.ComponentProps<'button'>
+
+/** A ghost button reading Actions, with ⌘K (as remapped in Settings → Shortcuts) after it. */
+export function ActionsButton({ label, ref, ...props }: ButtonProps) {
+  const keys = useBindings()[ACTIONS_SHORTCUT] ?? null
+  return (
+    <Button
+      ref={ref}
+      variant="ghost"
+      size="small"
+      aria-label={label && label !== 'Actions' ? label : undefined}
+      className="inline-flex shrink-0 items-center gap-6"
+      data-actions-button
+      {...props}
+    >
+      Actions
+      {keys && <Keys binding={keys} className="text-faint" />}
+    </Button>
+  )
+}
+
+type ListProps = {
+  label: string
+  entries: Entry[]
+  firstDanger: number
+  keys: Record<string, Binding | null>
+  run: (entry: Entry) => void
+}
+
+/** The search field and the entries under it, as one listbox; what's typed filters by name (commandScore). */
+export function ActionsList({ label, entries, firstDanger, keys, run }: ListProps) {
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const listId = useId()
+  const ticks = entries.some((entry) => entry.checked !== undefined)
+  const shown = query.trim()
+    ? entries
+        .map((entry, at) => ({ entry, at, score: commandScore({ label: entry.label, group: '', words: entry.hint }, query) }))
+        .filter((x) => x.score !== null)
+        .sort((a, b) => b.score! - a.score! || a.at - b.at)
+        .map((x) => x.entry)
+    : entries
+  // While searching it's one flat list ranked by match; the divider is only for the whole list.
+  const divider = query.trim() ? -1 : firstDanger
+  const at = Math.min(active, shown.length - 1)
+  const move = (to: number) => setActive((to + shown.length) % shown.length)
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (shown.length) move(at + (e.key === 'ArrowDown' ? 1 : -1))
+    } else if (e.key === 'Home' && !query) {
+      e.preventDefault()
+      setActive(0)
+    } else if (e.key === 'End' && !query) {
+      e.preventDefault()
+      setActive(shown.length - 1)
+    } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      const entry = shown[at]
+      if (entry && !entry.disabled) run(entry)
+    }
+  }
+  // The active row stays in view as keys move it; the list's HoverGlide draws its highlight.
+  const measure = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' })
+  return (
+    <>
+      <input
+        role="combobox"
+        aria-label={`Search ${label}`}
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-activedescendant={shown.length ? `${listId}-${at}` : undefined}
+        placeholder="Search actions"
+        className="h-34 w-full shrink-0 border-b bg-transparent px-12 text-sm outline-none placeholder:text-faint"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setActive(0)
+        }}
+        onKeyDown={onKeyDown}
+        data-actions-search
+      />
+      {shown.length ? (
+        <ul id={listId} role="listbox" aria-label={label} className="relative isolate min-h-0 flex-1 overflow-y-auto p-4">
+          <HoverGlide follow='[aria-selected="true"]' className="rounded-sm bg-raised" />
+          {shown.map((entry, i) => {
+            const keysOf = usableKeys(entry.keys, keys)
+            const row = (
+              <li
+                key={`${i}:${entry.label}`}
+                id={`${listId}-${i}`}
+                ref={i === at ? measure : undefined}
+                role="option"
+                aria-selected={i === at}
+                aria-disabled={entry.disabled || undefined}
+                {...GLIDE_ROW}
+                data-danger={entry.danger || undefined}
+                className={`relative flex min-h-26 cursor-default items-center gap-12 rounded-sm px-8 py-4 text-sm ${
+                  entry.disabled ? 'text-faint' : entry.danger ? 'text-red' : ''
+                } ${i === divider ? 'mt-8 before:absolute before:inset-x-0 before:-top-4 before:border-t before:border-border' : ''}`}
+                onPointerMove={() => i !== at && setActive(i)}
+                onClick={() => !entry.disabled && run(entry)}
+              >
+                {/* The name wraps between words and is never cut; the keys column gives way first. */}
+                {ticks && (
+                  <span aria-hidden="true" className="w-12 shrink-0">
+                    {entry.checked ? '✓' : ''}
+                  </span>
+                )}
+                <span className="min-w-[8ch] flex-1 [overflow-wrap:normal] [word-break:normal]">
+                  {entry.checked && <span className="sr-only">(selected) </span>}
+                  {entry.label}
+                </span>
+                {keysOf && <Keys binding={keysOf} className="min-w-0 shrink truncate text-faint" />}
+              </li>
+            )
+            return entry.hint ? (
+              <Hint key={`${i}:${entry.label}`} text={entry.hint} side="left">
+                {row}
+              </Hint>
+            ) : (
+              row
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="px-12 py-8 text-sm text-faint">No actions match</p>
+      )}
+    </>
+  )
+}

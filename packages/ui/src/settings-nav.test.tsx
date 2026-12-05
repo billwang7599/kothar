@@ -76,7 +76,6 @@ const space = { id: 'shop', name: 'shop', folders: [], files: [] } as unknown as
 const props = {
   engines: [engine],
   accounts: [{ engine: 'claude-code', accounts: [], active: 'default', apiKeys: true }],
-  contextDefaults: { agents: true, folders: true, files: true },
   extensions: [browser, git, plain, rotation],
   modelLists: { chat: [{ engine: 'claude-code', model: 'opus' }], workers: [{ engine: 'claude-code', model: 'opus' }] },
   workers,
@@ -89,7 +88,7 @@ const props = {
 
 const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60)))
 
-// The dialog with its page in state, so Options…, back and the Page select move it.
+// The dialog with its page in state, so a row's click, back and the Page select move it.
 function Harness({ start, chats = [] }: { start: SettingsPage; chats?: ChatView[] }) {
   const [page, setPage] = useState<SettingsPage>(start)
   return (
@@ -110,16 +109,16 @@ const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"
 const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
-test('the nav has the seven pages and one Extensions entry, and no entry per extension', () => {
+test('the nav has the eight pages and one Extensions entry, and no entry per extension', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
   for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
-test('Options… opens an extension’s sub-page, off ones too, and ‹ Extensions goes back with focus on that Options…', async () => {
+test('clicking an extension’s row opens its sub-page, off ones and ones with nothing to set too, and ‹ Extensions goes back with focus on that row', async () => {
   render('extensions')
-  expect(dialog().querySelector('[aria-label="Pins options"]')).toBeNull()
-  click(dialog().querySelector('[aria-label="Browser options"]'))
+  // A click on its short line opens it, as a click anywhere on the row does.
+  click(document.getElementById('setting-extension-browser')!.querySelector('[data-row-summary]'))
   await frames()
   expect(heading()).toBe('Browser')
   expect(activeTab()).toBe('Extensions')
@@ -128,7 +127,18 @@ test('Options… opens an extension’s sub-page, off ones too, and ‹ Extensio
   click(back)
   await frames()
   expect(heading()).toBe('Extensions')
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Browser options')
+  expect(document.activeElement?.id).toBe('extension-options-browser')
+  // The name is the row's button, and its › opens it too; Pins has nothing to set and still gets a page.
+  click(document.getElementById('setting-extension-pins')!.querySelector('[data-row-chevron]'))
+  await frames()
+  expect(heading()).toBe('Pins')
+})
+
+test('clicking an extension’s switch never opens its page', async () => {
+  render('extensions')
+  click(document.getElementById('setting-extension-browser')!.querySelector('[role="switch"]'))
+  await frames()
+  expect(heading()).toBe('Extensions')
 })
 
 test('the Extensions entry leaves a sub-page for the list', () => {
@@ -172,7 +182,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
+const tabsWide = ['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
@@ -242,11 +252,11 @@ test('subagent models show in Agents', () => {
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 
-test('Engines › Accounts says whether Usage limits is on, with its Options…', () => {
+test('Engines › Accounts says whether Usage limits is on, and its row opens its page', () => {
   render('engines')
   const row = document.getElementById('setting-account-rotation')!
   expect(row.textContent).toContain('Off.')
-  click(row.querySelector('[aria-label="Usage limits options"]'))
+  click(row.querySelector('[data-row-chevron]'))
   expect(heading()).toBe('Usage limits')
 })
 

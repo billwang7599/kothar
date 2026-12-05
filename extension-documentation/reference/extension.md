@@ -16,6 +16,7 @@ after it cover each group in detail.
 
 | Field | What it adds | Page |
 |---|---|---|
+| `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Docs ↗** beside its kind (an extension with no page shows it under its row on the Extensions tab), opened in the browser. Anything but an http(s) address is ignored | — |
 | `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. It isn't listed on the Extensions page, its page has an entry in the Settings nav, and a saved "off" is ignored. Home sets it. A community extension's is ignored | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |
@@ -29,6 +30,7 @@ after it cover each group in detail.
 | `toolsFor` | More tools, made for each chat as its session starts (such as tools relayed from another MCP server); `result: 'mcp'` on a tool passes its MCP content through as it is | [Tools, MCP servers, instructions and memory](agents.md#tools) |
 | `mcpServers` | MCP servers for each session | [Tools, MCP servers, instructions and memory](agents.md#mcp-servers) |
 | `instructions` | Text added to each session's instructions | [Tools, MCP servers, instructions and memory](agents.md#instructions) |
+| `contextInstructions` | Blocks kept in front of every session among the chat's context items, such as house rules | [Tools, MCP servers, instructions and memory](agents.md#context-instructions) |
 | `panels` | Tabs in the right sidebar | [Panels and commands](panels.md#panels) |
 | `fileOpener` | Opens file links in a chat in one of its popups, such as Changes | [Panels and commands](panels.md#opening-file-links) |
 | `commands` | Actions under **Advanced** in a chat's Context tab | [Panels and commands](panels.md#commands) |

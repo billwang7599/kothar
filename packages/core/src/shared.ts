@@ -1,4 +1,5 @@
 import type {
+  UsageWindow,
   ToolCapability,
   CoreModelRole as ApiCoreModelRole,
   ExtensionModelRole,
@@ -43,6 +44,7 @@ export type {
   Usage,
   UsageRecord,
   UsageTotals,
+  UsageWindow,
   ChatUsage,
   PanelIcon,
 } from '@kothar/extension-api'
@@ -71,6 +73,7 @@ export const PANEL_ICONS = [
   'terminal',
   'plug',
   'pin',
+  'bookmark',
   'note',
   'globe',
   'sparkle',
@@ -83,6 +86,9 @@ export const PANEL_ICONS = [
   'gauge',
   'tree',
   'refresh',
+  'check',
+  'collapse',
+  'expand',
 ] as const satisfies readonly PanelIcon[]
 // And the list misses none of them.
 const _everyPanelIcon: readonly (typeof PANEL_ICONS)[number][] = [] as PanelIcon[]
@@ -171,6 +177,11 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   acp?: AcpAgent
   // The adapter's command that installs the engine (Adapter.install), shown while it isn't installed.
   install?: string
+  // The engine can make one-shot calls (Adapter.complete), so it can write memory summaries.
+  completes?: boolean
+  // Its sessions report the account's usage limits (Adapter.limits).
+  limits?: true
+  limitResets?: { url: string; name: string }
 }
 
 export type SessionOptions = {
@@ -234,8 +245,19 @@ export const formatTokens = (tokens: number) =>
 
 // What a chat's sessions get before its first message, with ≈tokens (tool-cost.ts): Settings → Tools and context.
 // An item without tokens isn't counted: an engine's built-in tools (the engine's own text, which Kothar can't see).
-// pinned: the chat's Pinned (an extension's memory.pinned), the Context tab's This chat group.
-export type ToolCostItem = { name: string; description?: string; tokens?: number; group?: string; pinned?: true }
+// block: an extension's block among the context items (Extension.contextInstructions), with its title and where it's
+// counted: 'context' in the Context tab (under This space), 'own' in a panel of the extension's own, so the Context tab
+// leaves it out. from: the extension's name.
+export type ToolCostItem = {
+  name: string
+  description?: string
+  tokens?: number
+  group?: string
+  block?: { title: string; counted: 'context' | 'own'; from: string }
+  // An instruction part's author (Instructions section only): Kothar's core rules, the user's context items, or an
+  // extension's text. Lets the Context tab sum Kothar's rules directly instead of by subtraction.
+  source?: 'core' | 'context' | 'extension'
+}
 // source: context: the instructions Kothar joins (instructions.ts), item by item; kothar: Kothar's own tools; extension:
 // one extension's tools (group: an MCP server's, say); engine: the engine's built-in tools, not counted.
 // pending: what an extension will add tools from but hasn't listed yet (an MCP server not started): "not counted yet".
@@ -321,6 +343,11 @@ export interface Adapter {
   kotharMcp?: boolean
   // Its sessions have steer, so the UI can say Enter steers.
   steering?: boolean
+  // Its sessions say where the account's usage limits stand (usage.updated), so Settings → Usage lists it.
+  limits?: boolean
+  // Where the engine's maker lets the user spend a free limit reset, which no engine does headless: the page Kothar
+  // opens in the user's browser (asking first), and the maker's name ("Claude"). Kothar never acts on the page itself.
+  limitResets?: { url: string; name: string }
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
@@ -356,7 +383,12 @@ export type Account = {
   note?: string
   // The provider it's for, on engines that offer providers.
   provider?: string
+  // Where its usage limits stood when the engine last said (usage.updated), kept in usage.json in its folder.
+  limits?: AccountLimits
 }
+
+// An account's usage-limit windows, one per kind, and when the engine last reported on any of them (ISO).
+export type AccountLimits = { windows: UsageWindow[]; at: string }
 
 export type EngineAccounts = {
   engine: string
@@ -548,7 +580,7 @@ export const MAX_SETUP_INSTRUCTIONS = 20_000
 export type SpaceGroup = { id: string; name: string }
 
 /** A removed folder or file brought back by Undo: its place in the chat's list, its switch and a folder's mode. */
-export type ContextRestore = { index?: number; enabled?: boolean; mode?: FolderMode }
+export type ContextRestore = { index?: number; mode?: FolderMode }
 export const MAX_GROUP_NAME = 80
 
 /** Finished since the user last saw it; chats from before read state existed have no doneAt until their next turn. */
@@ -561,9 +593,55 @@ export type Worktree = { path: string; branch: string; from?: string }
 // A worker's own checkout of one git folder (worker-checkouts.ts): its worktree and branch, the commit the branch was
 // made from, and the space's branch it merges into.
 export type WorkerRepo = { folder: string; path: string; branch: string; base: string; into: string }
-// What a worker changed in one repo since its branch was made: files and lines against the base (committed and not),
-// its commits, and how many paths are uncommitted.
-export type WorkerRepoChanges = { folder: string; files: number; added: number; removed: number; uncommitted: number; commits: number }
+// What a worker changed in one repo, its own work only: files and lines (committed and not), its own commits (ones no
+// other branch holds), and how many paths are uncommitted. A worker may move its worktree off its own branch, onto a
+// branch it sends for review (a pull request), so the count is taken where its worktree really is:
+// head: that branch (or the commit, when detached), only when it isn't the worker's own branch. Merge and Squash don't
+//   apply then: its work goes in through that branch's review, and "done" removes its copy.
+// from: the commit the count starts from: the parent of its oldest own commit, or with gh, where the branch leaves its
+//   pull request's base. under: how many other branches, not yet in the space's branch, its work sits on top of.
+// title: what it was sent as (the pull request's title, else its newest own commit's subject). pr: that pull
+//   request's number. unpushed: own commits on no remote yet (moved worktrees only).
+export type WorkerRepoChanges = {
+  folder: string
+  files: number
+  added: number
+  removed: number
+  uncommitted: number
+  commits: number
+  head?: string
+  from?: string
+  under?: number
+  title?: string
+  pr?: number
+  unpushed?: number
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const earlier = (n: number) => `${n} earlier change${n === 1 ? '' : 's'}`
+
+/**
+ * What a worker changed in one repo, in plain words, as the user reads it under its report: no commits, branches or
+ * folders' paths.
+ */
+export function changeSummary(c: WorkerRepoChanges) {
+  const lines = c.added || c.removed ? ` (+${c.added} −${c.removed})` : ''
+  const changed = c.files ? `Changed ${plural(c.files, 'file')}${lines}` : 'Changed nothing'
+  const loose = c.uncommitted ? `, ${c.uncommitted} not committed yet` : ''
+  if (c.head !== undefined) {
+    const as = c.title ? ` as “${c.title}”` : ''
+    const on = c.under ? `, on top of ${earlier(c.under)} still waiting` : ''
+    const unsent = c.unpushed ? ' Some of it isn’t sent yet.' : ''
+    return `${changed}${loose}. Sent for review${as}${on}.${unsent}`
+  }
+  if (c.under) return `${changed} in its own copy${loose}, on top of ${earlier(c.under)} that aren’t its own, so it can’t be merged here.`
+  return `${changed} in its own copy${loose}.`
+}
+
+/** changeSummary for each repo, by its folder's name when there's more than one. */
+export const changesSummary = (changes: WorkerRepoChanges[] = []) =>
+  changes.map((c) => (changes.length > 1 ? `${c.folder.split('/').at(-1)}: ${changeSummary(c)}` : changeSummary(c)))
+
 // A worker's branches, kept on its space (ChatInfo.workerBranches) since the worker goes once it reports. working: the
 // worker runs; review: it's gone and its changes wait for Merge, Squash, Discard or Keep; kept: the user left them.
 export type WorkerBranchState = 'working' | 'review' | 'kept'
@@ -611,6 +689,8 @@ export type WorkFolder = PermissionSwitches & {
   // Settings → General → Where agents edit: the default for every git folder (GitMode). Absent from an older core,
   // which always checks git folders out.
   gitMode?: GitMode
+  // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
+  showTokens?: true
 }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
@@ -649,6 +729,17 @@ export const NO_LISTS: ModelLists = { chat: [], workers: [] }
 export const levelsOf = (engine: EngineInfo | undefined, model?: string): ThinkingLevel[] =>
   engine?.models?.find((m) => m.id === model)?.thinking ?? engine?.thinking ?? []
 
+/** The level among `levels` nearest to `level`, the cheaper one on a tie; undefined when there are none. */
+export function snapLevel(level: ThinkingLevel, levels: readonly ThinkingLevel[]): ThinkingLevel | undefined {
+  const at = THINKING_LEVELS.indexOf(level)
+  const distance = (l: ThinkingLevel) => Math.abs(THINKING_LEVELS.indexOf(l) - at)
+  return [...levels].sort((a, b) => distance(a) - distance(b) || THINKING_LEVELS.indexOf(a) - THINKING_LEVELS.indexOf(b))[0]
+}
+
+/** The level a model runs at when nothing names one: what its engine runs with no flag, else medium, snapped. */
+export const defaultLevel = (engine: EngineInfo | undefined, model?: string) =>
+  snapLevel(engine?.defaultThinking ?? 'medium', levelsOf(engine, model))
+
 // What a chat runs now: the engine, model and thinking level the core picked for it (models.ts). The core sends it
 // with every chat and never saves it; it's absent when nothing can run.
 export type Run = { engine: string; model: string; thinking?: ThinkingLevel }
@@ -681,6 +772,10 @@ export type ExtensionInfo = {
   id: string
   name: string
   description: string
+  // Its one short line for its row in Settings → Extensions (Extension.summary); left out when it sets none.
+  summary?: string
+  // Its docs page (Extension.docs), an http(s) address; left out when it sets none or something else.
+  docs?: string
   enabled: boolean
   settings: ExtensionSetting[]
   values: ExtensionValues
@@ -765,6 +860,39 @@ export function settingProblem(setting: ExtensionSetting, value: unknown) {
 
 export type MemorySettings = { engine?: string; model?: string }
 
+// Each engine's cheap model, newest first: Claude's Haikus, then Codex's Lunas. Summaries run on the first one an
+// engine that's on offers, unless the user picks another (Settings → Engines → Models → Summaries).
+export const SUMMARY_MODELS = ['claude-haiku-5-5', 'claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna']
+
+export type SummaryPick = {
+  // What summaries run on now; both absent when no engine that's on can write them.
+  engine?: string
+  model?: string
+  // The cheapest model an engine that's on offers, what runs when nothing is picked.
+  cheapest: { engine?: string; model?: string }
+  // The saved pick can't run (its engine is off or can't make one-shot calls, or the model is gone), so the cheapest
+  // runs instead.
+  unavailable?: true
+}
+
+/** The engine and model that write memory summaries: the saved pick while it can run, else the cheapest available. */
+export function summaryPick(engines: readonly EngineInfo[], saved: MemorySettings = {}): SummaryPick {
+  const writes = (e?: EngineInfo): e is EngineInfo => e?.enabled === true && e.completes === true
+  const cheapOf = (e: EngineInfo) =>
+    SUMMARY_MODELS.map((id) => e.models?.find((m) => m.id === id || m.id.endsWith(`/${id}`))?.id).find(Boolean)
+  const first = engines.find((e) => writes(e) && cheapOf(e))
+  const cheapest = first ? { engine: first.id, model: cheapOf(first) } : {}
+  if (saved.engine === undefined) return { ...cheapest, cheapest }
+  const engine = engines.find((e) => e.id === saved.engine)
+  // An engine whose models aren't listed yet (still detecting) keeps the saved model.
+  const offers = (model: string) => !engine?.models || engine.models.some((m) => m.id === model)
+  if (writes(engine) && (saved.model === undefined || offers(saved.model))) {
+    const model = saved.model ?? cheapOf(engine)
+    return { engine: engine.id, ...(model && { model }), cheapest }
+  }
+  return { ...cheapest, cheapest, unavailable: true }
+}
+
 export const CONTEXT_SECTIONS = ['agents', 'folders', 'files'] as const
 
 export type ContextSection = (typeof CONTEXT_SECTIONS)[number]
@@ -775,6 +903,7 @@ export type ContextItem = {
   section: ContextSection
   path: string
   from: string
+  // Always true: every item reaches every session (no per-chat switches since the Context tab went).
   enabled: boolean
   text: string
   binary?: boolean
@@ -797,10 +926,10 @@ export type ContextItem = {
   // live and read-only (Settings.linkedInstructions).
   linked?: true
   // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order) that exist,
-  // each read-only, read fresh every session and switched on or off per chat by its own path. Unset on an item built
+  // each read-only and read fresh every session. Unset on an item built
   // before these existed: then text is the folder's AGENTS.md.
   instructions?: FolderInstruction[]
-  // ≈tokens it adds to every message when on (estimateTokens, of the text the session gets): set for the Context tab.
+  // ≈tokens it adds to every message (estimateTokens, of the text the session gets).
   tokens?: number
 }
 
@@ -998,7 +1127,9 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // report of its own background work instead (ExtensionHost.report), by the extension's id, which chatId is then too.
 // changes: one line per repo for a worker with its own checkouts that changed something (worker-checkouts.ts
 // changesText), so the lead knows there's work to review.
-export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[] }
+// summary: the same in plain words for the user (changeSummary), one line per repo, shown under the report once its
+// review card is gone (its copy removed, its work sent for review).
+export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.
@@ -1042,7 +1173,7 @@ export type PanelTab = {
   title: string
   // One of PANEL_ICONS; without it the tab shows the title's first letter.
   icon?: PanelIcon
-  placement?: 'tab' | 'popup' | 'dock' | 'context'
+  placement?: 'tab' | 'popup' | 'dock' | 'context' | 'header'
   shortcut?: string
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
@@ -1158,8 +1289,10 @@ export type ClientMessage =
   | { type: 'chat.delete'; chatId: string }
   // The user has seen the chat's latest turn.
   | { type: 'chat.read'; chatId: string }
-  // The page of the chat's log before entry `before`, reaching back to entry `to` if given.
+  // The page of the chat's log before entry `before`, reaching back to entry `to` if given; or with `after` instead,
+  // the page from entry `after` on (from the start of its turn), for a view that holds only part of a long chat.
   | { type: 'chat.history'; chatId: string; before: number; to?: number }
+  | { type: 'chat.history'; chatId: string; after: number }
   // A model of the chat's own (on `engine`, else its current one), or none to follow its model list again; and a
   // thinking level of its own, or none to take the list's.
   | { type: 'chat.setModel'; chatId: string; engine?: string; model?: string; thinking?: ThinkingLevel }
@@ -1170,7 +1303,8 @@ export type ClientMessage =
   | { type: 'chat.setProfile'; chatId: string; profile: string }
   | { type: 'chat.dismissProfileNotice'; chatId: string }
   // A worker's changes waiting on its space (ChatInfo.workerBranches): chatId is the space, workerId the worker's.
-  | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' }
+  // done: it sent its work for review on a branch of its own; its copy goes (worker-checkouts.ts done).
+  | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' | 'done' }
   // A space's setup script for its workers' own worktrees; empty or absent: none.
   | { type: 'chat.setSetupScript'; chatId: string; script?: string }
   // steer: hand it to the running turn if its engine can steer; otherwise, or without it, it waits for the turn to end.
@@ -1217,7 +1351,6 @@ export type ClientMessage =
   // requestId: answered with context.reply.
   | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
-  | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
   // A git folder's Where agents edit for this chat and its subagents; mode absent goes back to the inherited one.
   | { type: 'context.gitMode'; chatId: string; path: string; mode?: GitMode }
@@ -1226,9 +1359,8 @@ export type ClientMessage =
   // overwriting originals that changed since the copy was made.
   | { type: 'context.copyChanges'; chatId: string; path: string }
   | { type: 'context.copyBack'; chatId: string; path: string; files: string[]; overwrite?: boolean }
-  // requestId: answered with context.reply once written. base: the text the edit began from; refused if the file differs.
-  | { type: 'context.write'; chatId: string; text: string; requestId?: string; base?: string }
-  | { type: 'context.setDefault'; section: ContextSection; enabled: boolean }
+  // The global AGENTS.md (Settings → Agents → About you). requestId: answered with context.reply once written. base: the
+  // text the edit began from; refused if the file differs.
   | { type: 'instructions.write'; text: string; requestId?: string; base?: string }
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
@@ -1315,6 +1447,8 @@ export type ClientMessage =
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
   | { type: 'attachmentLimit.set'; bytes: number }
+  // Settings → Appearance → Show token counts, also in the Context tab's ⋯ menu.
+  | { type: 'tokens.show'; shown: boolean }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
 // earlier messages in the same chat that match too.
@@ -1337,12 +1471,14 @@ export type CoreMessage =
       engines: EngineInfo[]
       chats: ChatState[]
       accounts: EngineAccounts[]
-      contextDefaults: Record<ContextSection, boolean>
       extensions: ExtensionInfo[]
       modelLists: ModelLists
       setups: Setup[]
       // Absent from an older core.
       groups?: SpaceGroup[]
+      // The global AGENTS.md, edited in Settings → Agents → About you (kept current by context.file). Absent from an
+      // older core.
+      instructions?: { path: string; text: string }
       memory: MemorySettings
       workers: WorkersSettings
       // Absent from an older core.
@@ -1364,8 +1500,8 @@ export type CoreMessage =
   | { type: 'chat.updated'; chat: ChatInfo & { run?: Run } }
   | { type: 'chat.removed'; chatId: string }
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }
-  // The answer to chat.history: the log's entries from `from` up to `before`.
-  | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[] }
+  // The answer to chat.history: the log's entries from `from` up to `before`; `after` as asked, for a page asked by it.
+  | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[]; after?: number }
   | { type: 'projects.suggested'; folders: SuggestedFolder[]; setup?: DetectedSetup }
   | ({ type: 'setup.imported' } & SetupImported)
   | { type: 'carryover.parsed'; carryover: CarryOver }
@@ -1415,7 +1551,6 @@ export type CoreMessage =
   // The answer to a context change that carried a requestId, to its sender only.
   // current: what the file says now, when a write was refused because it changed.
   | { type: 'context.reply'; requestId: string; error?: string; current?: string }
-  | { type: 'context.defaults'; defaults: Record<ContextSection, boolean> }
   // An extension that's new to the list (a community extension just installed) is added.
   | { type: 'extension.updated'; extension: ExtensionInfo }
   | { type: 'extension.removed'; extensionId: string }
@@ -1582,3 +1717,6 @@ export const previewOf = (theme: ThemeFile): ThemePreview => ({
   dark: Object.fromEntries(PREVIEW_TOKENS.map((token) => [token, theme.dark[token]])) as ThemePreview['dark'],
   light: Object.fromEntries(PREVIEW_TOKENS.map((token) => [token, theme.light[token]])) as ThemePreview['light'],
 })
+
+/** An installed font (GET /fonts, system-fonts.ts): its family name and the weights (100–900) it has, empty if unknown. */
+export type SystemFont = { family: string; weights: number[] }

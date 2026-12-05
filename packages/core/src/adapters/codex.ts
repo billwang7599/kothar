@@ -10,6 +10,7 @@ import {
   type SessionOptions,
   type ThinkingLevel,
   type Usage,
+  type UsageWindow,
 } from '../shared.ts'
 import { cleanUsage } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
@@ -199,6 +200,34 @@ const isoOf = (epoch: unknown) => {
   const seconds = Number(epoch)
   if (!Number.isFinite(seconds) || seconds <= 0) return undefined
   return new Date(seconds < 1e12 ? seconds * 1000 : seconds).toISOString()
+}
+
+const DAY_MINUTES = 24 * 60
+/**
+ * Codex's rate limits (account/rateLimits/updated) as Kothar's UsageWindow: its primary and secondary windows, each
+ * with how much is used and when it resets. A window of a day or less is the short one; longer, weekly. Without a
+ * length, primary is short and secondary weekly, as Codex sends them.
+ */
+export function usageWindowsOf(rateLimits: any): UsageWindow[] {
+  const label = typeof rateLimits?.limitName === 'string' && rateLimits.limitName ? rateLimits.limitName : undefined
+  return (['primary', 'secondary'] as const).flatMap((slot) => {
+    const window = rateLimits?.[slot]
+    if (!window || typeof window !== 'object') return []
+    const minutes = Number(window.windowDurationMins)
+    const short = Number.isFinite(minutes) && minutes > 0 ? minutes <= DAY_MINUTES : slot === 'primary'
+    const percent = Number(window.usedPercent)
+    const usedFraction = Number.isFinite(percent) ? Math.min(1, Math.max(0, percent / 100)) : undefined
+    const resetsAt = isoOf(window.resetsAt)
+    return [
+      {
+        kind: short ? 'short' : 'weekly',
+        ...(usedFraction !== undefined && { usedFraction }),
+        ...(usedFraction !== undefined && usedFraction >= 1 && { status: 'reached' as const }),
+        ...(resetsAt && { resetsAt }),
+        ...(label && { label }),
+      } satisfies UsageWindow,
+    ]
+  })
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -392,6 +421,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
     imageInput: true,
     kotharMcp: true,
     steering: true,
+    limits: true,
 
     // Its history, MCP servers (config.toml's [mcp_servers]), skills folders (its own and the shared ~/.agents/skills)
     // and global AGENTS.md (AGENTS.override.md first, as Codex reads it).
@@ -633,6 +663,10 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
             return
           case 'account/rateLimits/updated':
             rateLimits = params.rateLimits
+            {
+              const windows = usageWindowsOf(rateLimits)
+              if (windows.length) emit({ type: 'usage.updated', windows })
+            }
             return
           // Counted for any turn of the thread, a foreign one too: its calls were made all the same.
           case 'thread/tokenUsage/updated':

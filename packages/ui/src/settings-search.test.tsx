@@ -51,7 +51,6 @@ const browser: ExtensionInfo = {
 const props = {
   engines: [engine],
   accounts: [{ engine: 'claude-code', accounts: [], active: 'default', apiKeys: true }],
-  contextDefaults: { agents: true, folders: true, files: true },
   extensions: [browser],
   modelLists: { chat: [{ engine: 'claude-code', model: 'opus' }], workers: [] },
   workers,
@@ -93,9 +92,9 @@ const typeSearch = (text: string) => {
   return input
 }
 
-test('Settings has seven pages of its own, then one Extensions entry', () => {
+test('Settings has eight pages of its own, then one Extensions entry', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {
@@ -168,6 +167,13 @@ test('Enter goes to the first match, and Esc clears the search before it closes 
   expect(tabs()).toContain('General')
   typeSearch('zzz nothing')
   expect(dialog().textContent).toContain('No settings match.')
+})
+
+test('Appearance has no Advanced part: File paths is a plain section like the rest', () => {
+  render('appearance')
+  expect(advanced()).toBeNull()
+  expect(document.getElementById('setting-paths-header')).not.toBeNull()
+  expect(settingsIndex(props).filter((e) => e.page === 'appearance' && e.advanced)).toEqual([])
 })
 
 test('Advanced is closed at first and remembers being opened, per page', () => {

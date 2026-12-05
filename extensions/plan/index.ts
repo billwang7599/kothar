@@ -307,10 +307,10 @@ const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.
 // The amber bar: just that a plan waits. The plan and its choices are on its card in the chat, so they show once, and
 // the bar's one button scrolls up to it.
 export const WAIT_TEXT = 'Plan ready'
-export const SHOW_PLAN = { id: 'show', label: 'Show plan', primary: true, hint: 'Scroll up to the plan in the chat, where you approve, edit or cancel it' }
+export const SHOW_PLAN = { id: 'show', label: 'Show plan', primary: true, hint: 'Scroll up to it in the chat' }
 // The Inbox's card also offers Approve, the card's own approve, so a plan can start from there; Edit, Choose steps and
 // Cancel stay on the plan's card in the chat, which Show plan opens. The bar above the composer doesn't show it.
-export const APPROVE_FROM_INBOX = { id: 'approve', label: 'Approve', inbox: true, hint: 'Start the work with this plan, as Approve on its card does' }
+export const APPROVE_FROM_INBOX = { id: 'approve', label: 'Approve', inbox: true, hint: 'Start the work with this plan' }
 
 // The card's note in the chat's log, for scrolling to it.
 const cardEntry = (host: ExtensionHost, chatId: string, key: string) => {
@@ -356,8 +356,8 @@ export function createPlanExtension(): Extension {
     type: 'row',
     children: [
       { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' }, hint: 'Start the work with this plan' },
-      { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'Change the plan. It keeps waiting until you approve it' },
-      { type: 'button', label: 'Choose steps', action: { name: 'choose' }, hint: 'Approve some steps and send the rest back with a note' },
+      { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'It waits until you approve it' },
+      { type: 'button', label: 'Choose steps', action: { name: 'choose' }, hint: 'Send some back with a note' },
       { type: 'button', label: 'Cancel', variant: 'ghost', action: { name: 'cancel' }, hint: 'Drop this plan. The agent isn’t told', confirm: CANCEL_CONFIRM },
     ],
   })
@@ -584,12 +584,12 @@ export function createPlanExtension(): Extension {
               type: 'row',
               children: [
                 { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' }, hint: 'Start the work with this plan' },
-                { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'Change the plan. It keeps waiting until you approve it' },
+                { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'It waits until you approve it' },
                 {
                   type: 'button',
                   label: 'Choose steps',
                   action: { name: 'choose' },
-                  hint: 'Approve some steps and send the rest back with a note',
+                  hint: 'Send some back with a note',
                 },
               ],
             },
@@ -631,7 +631,7 @@ export function createPlanExtension(): Extension {
       variant: 'ghost',
       action: { name: 'open' },
       popup: POPUP,
-      hint: 'The plan in full: its goal, steps, files, risks and tests',
+      hint: 'Its goal, steps, files, risks and tests',
     }
     return {
       type: 'stack',
@@ -776,6 +776,8 @@ export function createPlanExtension(): Extension {
   const extension: Extension = {
     id: 'plan',
     name: 'Plan',
+    summary: 'Agree on a plan before the agent builds',
+    docs: 'https://kothar.sh/docs/extensions/plan/',
     description:
       'Plan first, then build, on every engine. Pick Plan first in the message box’s mode menu: the agent can only read ' +
       'while it works out a plan, then you approve, edit or cancel it, and the Plan tab ticks off its steps as the ' +
@@ -809,7 +811,7 @@ export function createPlanExtension(): Extension {
         id: TOGGLE,
         label: 'Plan first',
         icon: 'checklist',
-        hint: 'The agent only reads and proposes a plan for you to approve',
+        hint: 'The agent reads, then proposes a plan',
         activeHint: 'Your next message: read only until you approve a plan',
         shown: (chat, { values }) => values.showToggle !== false && isUsersChat(chat),
       },

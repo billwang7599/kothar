@@ -93,7 +93,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       text: waitText(wait.reason, delay, wait.since + wait.maxWaitMs),
       buttons: [
         { id: 'now', label: 'Try now', primary: true },
-        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is. A subagent reports the error to the chat that started it.' },
+        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is' },
       ],
     })
 
@@ -158,6 +158,8 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
   return {
     id: 'reconnect',
     name: 'Reconnect',
+    summary: 'Picks up a turn after the connection drops',
+    docs: 'https://kothar.sh/docs/extensions/reconnect/',
     description:
       'When a turn ends because the connection dropped or the engine’s service was unavailable, wait for it to come ' +
       'back and continue the turn where it stopped. Works for spaces, subagents and Home.',

@@ -5,6 +5,7 @@
  * not eval), and draws its default export into #root. It imports react, react-dom and the add-ons in FRAME_ADDONS,
  * whose scripts it loads first; anything else throws a clear error. Its errors go to Kothar's window by postFrameError.
  */
+// oxlint-disable-next-line no-restricted-imports -- hands all of React to an artifact's page; Kothar's UI uses none of it
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
 import * as ReactDOMClient from 'react-dom/client'

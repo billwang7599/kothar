@@ -118,11 +118,12 @@ test("a folded group's dot follows the same rules and keeps its count", () => {
   nav([A, B], '', [WORK])
   const groupDot = host.querySelector('[data-group-dot]')!
   expect(groupDot.className).toContain('border-amber')
-  expect(groupDot.parentElement!.getAttribute('aria-label')).toBe('waiting on you')
+  expect(groupDot.getAttribute('aria-label')).toBe('waiting on you')
 
+  // Two waiting: still one dot, with no second number beside the count; the number is in the dot's name.
   nav([A, { ...B, status: 'waiting' }], '', [WORK])
-  expect(host.querySelector('[data-group-needing]')!.textContent).toBe('2')
-  expect(host.querySelector('[data-group-dot]')!.parentElement!.getAttribute('aria-label')).toBe('2 waiting')
+  expect(host.querySelector('[data-group-needing]')).toBeNull()
+  expect(host.querySelector('[data-group-dot]')!.getAttribute('aria-label')).toBe('2 waiting')
 
   nav([{ ...A, status: 'running' }, B], '', [WORK])
   expect(host.querySelector('[data-group-dot]')!.className).toContain('motion-safe:animate-blink')
@@ -147,14 +148,16 @@ test('the user can close the Archived fold again while the archived space stays 
   expect(fold.open).toBe(false)
 })
 
-test('Stopping…, the image placeholder and the streaming caret rest under reduced motion', () => {
+test('Stopping…, the image placeholder and the streaming caret rest under reduced motion, and loop in steps', () => {
   const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
   for (const file of ['./chat/composer.tsx', './chat/above-composer.tsx']) {
-    expect(read(file)).toContain("'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]'")
+    // Stepped at 20 frames a second (28 over 1.4 s), never a smooth curve repainted every frame.
+    expect(read(file)).toContain("'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]'")
     expect(read(file)).not.toMatch(/['\s]enabled:animate-\[blink/)
   }
-  expect(read('./chat-image.tsx')).toContain('motion-safe:animate-pulse')
-  expect(read('./chat-image.tsx')).not.toMatch(/\sanimate-pulse/)
+  // The stepped blink: Tailwind's animate-pulse is cleared in styles.css, so it did nothing.
+  expect(read('./chat-image.tsx')).toContain('motion-safe:animate-blink')
+  expect(read('./chat-image.tsx')).not.toMatch(/\sanimate-blink|animate-pulse/)
   const caret = read('./styles.css').match(/content: '▍';[\s\S]*?\n {2}\}/)![0]
   expect(caret).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*animation: blink/)
 })
@@ -205,7 +208,6 @@ test('Open Engines lands on Settings → Engines', () => {
           send={() => {}}
           engines={[ENGINE]}
           accounts={[]}
-          contextDefaults={{ agents: true, folders: true, files: true }}
           extensions={[]}
           modelLists={{ chat: [], workers: [] }}
           corePrompts={[]}

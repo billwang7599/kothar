@@ -10,22 +10,22 @@ import { engineName, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF } from './engine-tools.tsx'
-import { ModelListsSection } from './models.tsx'
-import { Section, SettingRow } from './rows.tsx'
+import { ModelListsSection, SummaryModelRow } from './models.tsx'
+import { NavRow, Section, SettingRow } from './rows.tsx'
+import { optionsId } from './extensions.tsx'
 import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
-const ACCOUNTS_HINT =
-  'Each engine runs as its Active account: one saved here, or whoever the engine itself is signed in as. Accounts ' +
-  'show while their engine is on.'
-const MODELS_HINT =
-  'Each list runs its first model that can run, on any engine; if that engine is off or stops offering it, the next ' +
-  `one runs. A ${CHAT_NOUN.one}'s own pick in its message box comes first.`
+const ACCOUNTS_HINT = 'Each engine runs as its Active account. Accounts show while their engine is on.'
+const ACCOUNTS_MORE = 'The Active account is one saved here, or whoever the engine itself is signed in as.'
+const MODELS_HINT = 'Each list runs its first model that can run, on any engine.'
+const MODELS_MORE =
+  `If that engine is off or stops offering it, the next one runs. A ${CHAT_NOUN.one}'s own pick in its message box comes first.`
 
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, chats = [], connected, send, openGetStarted, openPage }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], connected, send, openGetStarted, openPage }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
   const check = useCheckAgain(engines, send)
@@ -36,7 +36,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
     <>
       {openGetStarted && !setUpDone(engines, accounts, chats) && (
         <div className={GROUP}>
-          <SettingRow id={ANCHORS.getStarted} name="Get started" description="Install and sign in to an engine, then make your first space.">
+          <SettingRow id={ANCHORS.getStarted} name="Get started" description="Pick your AI, then start your first space.">
             <Button onClick={openGetStarted}>Open…</Button>
           </SettingRow>
         </div>
@@ -62,7 +62,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           <AddAcpAgent connected={connected} send={send} />
         </div>
       </Section>
-      <Section id={ANCHORS.accounts} title="Accounts" hint={ACCOUNTS_HINT} plain>
+      <Section id={ANCHORS.accounts} title="Accounts" hint={ACCOUNTS_HINT} more={ACCOUNTS_MORE} plain>
         {shownAccounts.length ? (
           shownAccounts.map((a) => (
             <EngineAccountsSection
@@ -78,27 +78,30 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
         )}
         {rotation && (
           <div className={`${GROUP} mt-12`}>
-            <SettingRow
+            <NavRow
               id={ANCHORS.accountRotation}
+              openId={optionsId(ACCOUNT_ROTATION)}
               name="Usage limits"
-              description={
+              summary={
                 rotation.enabled
-                  ? 'On. At a usage limit, the chat moves to the next account you picked in Options, then to the next model in its list.'
+                  ? 'On. At a usage limit, the chat moves to the next account you picked, then to the next model in its list.'
                   : 'Off. A turn that hits a usage limit stops.'
               }
-            >
-              {openPage && (
-                <Button size="small" aria-label="Usage limits options" onClick={() => openPage(`extension:${ACCOUNT_ROTATION}`)}>
-                  Options…
-                </Button>
-              )}
-            </SettingRow>
+              open={openPage && (() => openPage(`extension:${ACCOUNT_ROTATION}`))}
+            />
           </div>
         )}
       </Section>
-      <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} plain>
+      <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} more={MODELS_MORE} plain>
         {anyOn ? (
-          <ModelListsSection engines={engines} lists={modelLists} extensions={extensions} connected={connected} send={send} />
+          <ModelListsSection
+            engines={engines}
+            lists={modelLists}
+            extensions={extensions}
+            connected={connected}
+            send={send}
+            after={<SummaryModelRow engines={engines} memory={memory} connected={connected} send={send} />}
+          />
         ) : (
           <p className="text-sm text-muted">Turn on an engine to pick models.</p>
         )}

@@ -11,8 +11,9 @@ import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
+import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
+import { aboutYouOf } from './context-panel.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
 import { appCommands } from './app-commands.ts'
@@ -20,6 +21,7 @@ import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
+import { SetupScreen } from './setup-screen.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
@@ -68,7 +70,7 @@ const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'
 const NO_PANELS: PanelTab[] = []
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
-const HINT_DELAY_MS = 400
+const HINT_DELAY_MS = 600
 
 type Overlay = 'sidebar' | 'context' | null
 
@@ -115,15 +117,14 @@ function App() {
   }))
   // Notifications see each message with what the user saw before it (notifications.ts).
   const seenRef = useRef({ chats: state.chats, selectedId: state.selectedId })
-  useLayoutEffect(() => {
-    seenRef.current = { chats: state.chats, selectedId: state.selectedId }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  seenRef.current = { chats: state.chats, selectedId: state.selectedId }
   const openRef = useRef((_chatId: string) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
     (action: Action) => {
-      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast') {
+      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload') {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
@@ -180,6 +181,8 @@ function App() {
     return () => setToastSink()
   }, [])
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
+  // The chat view lets go of the part of a long chat far from where it's scrolled (state.ts unloaded).
+  const unload = useCallback((chatId: string, from: number, to: number) => dispatch({ type: 'chat.unload', chatId, from, to }), [])
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
@@ -202,7 +205,12 @@ function App() {
   // it does the dialog open, so the user isn't stuck.
   const [defaultRefused, setDefaultRefused] = useState(false)
   const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
-  if (firstRun && state.connected && triedDefaultAfter === undefined) setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
+  // A brand-new install (no work folder yet) gets the setup screen instead of Get started, once the folder is set.
+  const [setupScreen, setSetupScreen] = useState(false)
+  if (firstRun && state.connected && triedDefaultAfter === undefined) {
+    setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
+    setSetupScreen(true)
+  }
   useEffect(() => {
     if (triedDefaultAfter !== undefined) send({ type: 'workFolder.set', path: state.workFolder.defaultPath })
     // Once per window: a refusal opens the dialog instead of trying again.
@@ -270,12 +278,11 @@ function App() {
     setOverlay((open) => (open === 'sidebar' ? null : open))
   }, [])
   // A notification clicked: its chat opens, if it's still there.
-  useEffect(() => {
-    openRef.current = (target) =>
-      openNotice(target, (chatId) => {
-        if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
-      })
-  }, [select])
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  openRef.current = (target) =>
+    openNotice(target, (chatId) => {
+      if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
+    })
   useEffect(() => window.kothar?.onOpenChat?.((chatId) => openRef.current(chatId)), [])
   const engine = state.engines.find((e) => e.id === selected?.engine)
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
@@ -342,17 +349,21 @@ function App() {
   const spaceMadeInGetStarted = useRef(false)
   if (!getStartedAsked && state.loaded && state.workFolder.path) {
     setGetStartedAsked(true)
-    if (!getStartedDismissed() && !setUpDone(state.engines, state.accounts, state.chats)) {
+    if (!getStartedDismissed() && !setupScreen && !setUpDone(state.engines, state.accounts, state.chats)) {
       setGetStarted(true)
       setGetStartedSelf(true)
     }
   }
   const openGetStarted = useCallback(() => setGetStarted(true), [])
+  // Gone through to the end, Get started needn't open again; skipped, it opens by itself next launch instead.
+  const closeSetupScreen = useCallback((done: boolean) => {
+    setSetupScreen(false)
+    if (done) dismissGetStarted()
+  }, [])
   const selectedIdRef = useRef(state.selectedId)
-  // A layout effect, so it's current before Get started's own effect closes it in the same update.
-  useLayoutEffect(() => {
-    selectedIdRef.current = state.selectedId
-  }, [state.selectedId])
+  // Assigned as this renders, so it's current before Get started's own effect closes it in the same update.
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  selectedIdRef.current = state.selectedId
   const closeGetStarted = useCallback((finished?: boolean) => {
     dismissGetStarted()
     setGetStarted(false)
@@ -406,9 +417,8 @@ function App() {
     },
     [showContext, sidebarDocks],
   )
-  useLayoutEffect(() => {
-    setSideOpener(showTab)
-  })
+  // How a side panel is opened from outside React (side-opener), always this render's.
+  setSideOpener(showTab)
   const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {
     previousSpace: () => goTo(stepSpace(state.chats, state.selectedId, -1, navGroups())),
@@ -497,8 +507,7 @@ function App() {
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
-    <LazyMotion features={domAnimation} strict>
-      <MotionConfig reducedMotion="user" transition={reduceMotion ? { duration: 0 } : TRANSITION}>
+      <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
           style={{ minWidth: MIN_WINDOW_PX.width }}
@@ -604,9 +613,10 @@ function App() {
             <SettingsDialog
               engines={state.engines}
               accounts={state.accounts}
-              contextDefaults={state.contextDefaults}
               extensions={state.extensions}
               modelLists={state.modelLists}
+              memory={state.memory}
+              aboutYou={state.aboutYou ?? aboutYouOf(state.context?.items) ?? Object.values(state.contexts).map(aboutYouOf).find(Boolean)}
               workers={state.workers}
               engineTools={state.engineTools}
               corePrompts={state.corePrompts}
@@ -631,6 +641,7 @@ function App() {
             {selected ? (
               <Chat
                 key={selected.id}
+                unload={unload}
                 chat={selected}
                 chats={state.chats}
                 folder={folderOf(state.chats, selected)}
@@ -654,7 +665,6 @@ function App() {
                 panelViews={state.panelViews}
                 detailViews={state.detailViews}
                 terminalErrors={state.terminalErrors}
-                contextDefaults={state.contextDefaults}
                 modelLists={state.modelLists}
                 select={select}
               />
@@ -697,7 +707,23 @@ function App() {
             send={send}
             openSettings={openSettingsLink}
             newSpace={newSpace}
+            openChat={select}
             importProjects={importProjects}
+          />
+          <SetupScreen
+            // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
+            open={setupScreen && !firstRun && !settingsOpen}
+            close={closeSetupScreen}
+            engines={state.engines}
+            accounts={state.accounts}
+            chats={state.chats}
+            extensions={state.extensions}
+            connected={connected}
+            send={send}
+            openSettings={openSettingsLink}
+            newSpace={newSpace}
+            importProjects={importProjects}
+            openChat={select}
           />
           <MarketplaceDialog
             open={marketplace}
@@ -779,15 +805,18 @@ function App() {
           <ConfirmDialog />
         </div>
       </MotionConfig>
-    </LazyMotion>
     </SettingsLinkContext.Provider>
   )
 }
 
 startAppearance()
 startFonts()
+// LazyMotion sits out here, where nothing re-renders it: it hands its context a new object each time it renders, which
+// makes every motion element in the app render again, memoized or not. Inside App that was every streamed chunk.
 createRoot(document.getElementById('root')!).render(
   <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
-    <App />
+    <LazyMotion features={domAnimation} strict>
+      <App />
+    </LazyMotion>
   </Tooltip.Provider>,
 )

@@ -9,13 +9,15 @@ import { EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
 import { Section } from './rows.tsx'
 import { ANCHORS } from './search.ts'
 import { ESTIMATE_HINT, ToolItems, Tokens, useToolCost } from './tool-cost.tsx'
+import { EveryMessage } from './every-message.tsx'
+import { useTokenCountsShown } from '../token-counts.ts'
 import type { PageProps } from './types.ts'
 
 export const TOOLS_PAGE_INTRO = 'What every message in a space starts with: Kothar’s instructions and the tools agents are offered.'
 
 const SOURCE_HINTS: Record<ToolCostSection['source'], string> = {
   context:
-    'Kothar’s instructions, part by part: where the agent may write, its memory, your AGENTS.md files and Pinned, and what extensions add. Change them in the space’s Context tab or on each extension’s page.',
+    'Kothar’s instructions, part by part: where the agent may write, its memory, About you, your folders’ instruction files, and what extensions add. Change About you in Agents, and the rest on each extension’s page.',
   kothar: 'Kothar’s own tools: memory, chats and subagents. Some show only where they apply, such as subagent tools in a space.',
   extension: 'This extension’s tools. Turn it off on its page to drop them, or turn off an MCP server in the space’s MCP tab.',
   engine: '',
@@ -24,10 +26,11 @@ const SOURCE_HINTS: Record<ToolCostSection['source'], string> = {
 // The space with the newest activity (the core's pick when none is named).
 const NEWEST = 'latest'
 
-export function ToolsPage({ engines, engineTools, extensions, chats = [], connected, send }: PageProps) {
+export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutYou, openPage, connected, send }: PageProps) {
   const [chatId, setChatId] = useState(NEWEST)
   const [filter, setFilter] = useState('')
   const cost = useToolCost(send, connected, extensions, chatId === NEWEST ? undefined : chatId)
+  const tokensShown = useTokenCountsShown()
   const spaces = chats.filter((c) => !c.parentId && !c.worker && !c.archived)
   const text = filter.trim().toLowerCase()
   const sections = [...(cost?.sections ?? [])]
@@ -36,12 +39,15 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], connec
     .map((s) => ({ ...s, items: text ? s.items.filter((i) => `${i.name} ${i.description ?? ''} ${i.group ?? ''}`.toLowerCase().includes(text)) : s.items }))
     .filter((s) => !text || s.items.length || s.label.toLowerCase().includes(text))
   const engineName = cost?.chat?.engineName ?? 'The engine'
+  const shownSpace = cost?.chat && chats.find((c) => c.id === cost.chat!.id)
   return (
     <>
       <section id={ANCHORS.toolsSummary} aria-label="Total" className="flex scroll-mt-12 flex-col gap-8 pb-8">
         <div className="flex flex-wrap items-center gap-12">
           <p className="min-w-0 flex-1 text-ui" data-testid="tools-total">
-            {cost?.chat ? (
+            {cost?.chat && !tokensShown ? (
+              <span className="text-muted">What a space’s sessions get before your first message.</span>
+            ) : cost?.chat ? (
               <>
                 <Hint text={ESTIMATE_HINT}>
                   <span tabIndex={0} className="text-lg font-semibold tabular-nums">
@@ -73,6 +79,16 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], connec
           </p>
         )}
       </section>
+      <Section id={ANCHORS.toolsEvery} title="In every message" plain>
+        {cost?.chat && (
+          <EveryMessage
+            cost={cost}
+            folders={shownSpace?.folders ?? []}
+            aboutYou={aboutYou?.path}
+            editAboutYou={openPage && (() => openPage(`agents#${ANCHORS.aboutYou}`))}
+          />
+        )}
+      </Section>
       <Section id={ANCHORS.toolsSections} title="By source" plain>
         {cost?.chat && (
           <>
@@ -99,7 +115,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], connec
           title="Engine tools"
           plain
           action={
-            <Hint text={`Each engine’s built-in tools, as it describes them to its model. ${engineName === 'The engine' ? 'The engine' : engineName} sends that text itself, so Kothar can’t count it.`}>
+            <Hint text={`${engineName} sends these itself`}>
               <span tabIndex={0} className="text-xs text-faint">not counted</span>
             </Hint>
           }

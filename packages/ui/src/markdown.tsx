@@ -188,8 +188,34 @@ function FadingMath(props: ComponentProps<'span'>) {
   return <span {...props} ref={ref} className={`${props.className} edge-fade`} />
 }
 
+// Code blocks on screen. One selectionchange listener serves them all: a block that the selection touches gets
+// data-selecting, and CSS fades its corner buttons out, so they never sit on top of the text being selected.
+const codeBlocks = new Set<HTMLElement>()
+
+function markSelecting() {
+  const selection = document.getSelection()
+  const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null
+  for (const block of codeBlocks) {
+    const code = block.querySelector('pre')
+    block.toggleAttribute('data-selecting', Boolean(range && code && range.intersectsNode(code)))
+  }
+}
+
+/** A ref for a code block's frame: while the selection touches its code, the frame carries data-selecting. */
+function selectingRef(block: HTMLElement | null) {
+  if (!block) return
+  if (!codeBlocks.size) document.addEventListener('selectionchange', markSelecting)
+  codeBlocks.add(block)
+  return () => {
+    codeBlocks.delete(block)
+    if (!codeBlocks.size) document.removeEventListener('selectionchange', markSelecting)
+  }
+}
+
 /**
  * A fenced code block: scrolls sideways with an edge fade, and offers Wrap lines while a line is too long to fit.
+ * Its corner buttons show on hover or keyboard focus only (even with wrapping on), so they never hide the code for
+ * good, and they fade out while text in the block is selected.
  * Wrap lines comes before Copy code in the DOM, so Tab reaches them in the order they sit, left to right.
  */
 function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text: string; language?: string }) {
@@ -200,9 +226,9 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   const command = run && shellCommandOf(language, text)
   const outcome = command && ran?.command === command ? ran.outcome : undefined
   return (
-    <div className="code-block relative" data-runs={command ? '' : undefined}>
+    <div ref={selectingRef} className="code-block relative" data-runs={command ? '' : undefined}>
       {command && (
-        <Hint text={`Sends the agent this command to run, with its usual approvals${keys ? `. ${formatBinding(keys)} brings you here` : ''}`}>
+        <Hint text={`Ask the agent to run this${keys ? ` (${formatBinding(keys)})` : ''}`}>
           <button
             className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
             aria-label="Ask the agent to run this"
@@ -225,7 +251,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       {(overflows || wrap) && (
         <Hint text="Wrap lines">
           <button
-            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-panel shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : `text-muted ${COPY_REVEAL}`}`}
+            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-panel shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
             aria-label="Wrap lines"
             aria-pressed={wrap}
             onClick={() => setWrap(!wrap)}

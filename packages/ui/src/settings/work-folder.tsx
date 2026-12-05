@@ -22,27 +22,28 @@ import { FullDiskAccessSection } from './full-disk-access.tsx'
 import { ANCHORS } from './search.ts'
 import type { PageProps } from './types.ts'
 import { ProfilesSection } from './profiles.tsx'
+import { DIALOG_PAD } from './pad.ts'
 import { GIT_MODE_UI } from '../context-panel.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
-const WORK_FOLDER_HINT =
-  'Agents and subagents do all their work here, and can write nowhere else unless you allow it, in Permissions or for a ' +
-  `${CHAT_NOUN.one}. Each ${CHAT_NOUN.one} gets a folder of its own inside it.`
+const WORK_FOLDER_HINT = `Agents and subagents do all their work here, each ${CHAT_NOUN.one} in a folder of its own.`
+const WORK_FOLDER_MORE = `They can write nowhere else unless you allow it, in Permissions or for a ${CHAT_NOUN.one}.`
 
-const GIT_MODE_SETTING_HINT =
+const GIT_MODE_SETTING_HINT = 'Whether agents edit your git folder directly, or on a separate branch you merge.'
+const GIT_MODE_SETTING_MORE =
   'In the folder: agents edit and commit in your git folder directly, as in Claude Code. On a separate branch: they ' +
   'work on a git worktree in the work folder, and you merge when ready. A space can pick per folder in its Context tab.'
 
-const TERMINAL_ABOUT =
-  'What Open in Terminal opens. Automatic uses the app macOS opens shell scripts with, else Terminal.'
+const TERMINAL_ABOUT = 'What Open in Terminal opens.'
+const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, else Terminal.'
 
 const EDITOR_ABOUT = 'What a file path in a chat opens with when you click it.'
 const COMMAND_HINT =
   'Runs without a shell. {file}, {line} and {col} are filled in; without {file}, the file goes at the end.'
 
-const ATTACHMENT_LIMIT_HINT =
-  'Files bigger than this are refused when you attach them, and the core refuses them too. Under it, files over ' +
-  '20 MB (or 75 MB together) still get a warning by the message box.'
+const ATTACHMENT_LIMIT_HINT = 'Files bigger than this are refused when you attach them.'
+const ATTACHMENT_LIMIT_MORE =
+  'The core refuses them too. Under it, files over 20 MB (or 75 MB together) still get a warning by the message box.'
 
 export const PERMISSIONS_INTRO = `What agents may do without asking. A ${CHAT_NOUN.one} picks its profile from the shield in its message box.`
 
@@ -55,13 +56,14 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
           id={ANCHORS.workFolder}
           name="Work folder"
           hint={WORK_FOLDER_HINT}
+          more={WORK_FOLDER_MORE}
           description={<span className="font-mono">{workFolder.path ?? 'Not chosen'}</span>}
         >
           <Button disabled={!connected} onClick={chooseWorkFolder}>
             Change…
           </Button>
         </SettingRow>
-        <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT}>
+        <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT} more={GIT_MODE_SETTING_MORE}>
           <Select
             label="Where agents edit"
             value={workFolder.gitMode ?? 'worktree'}
@@ -72,7 +74,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
         </SettingRow>
         <EditorRow workFolder={workFolder} connected={connected} send={send} />
         {workFolder.terminals && (
-          <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT}>
+          <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT} more={TERMINAL_MORE}>
             <Select
               label="Terminal"
               value={workFolder.terminal ?? 'auto'}
@@ -110,7 +112,7 @@ function AttachmentLimitRow({ workFolder, connected, send }: Pick<PageProps, 'wo
   const choices = ATTACHMENT_LIMITS.includes(bytes) ? ATTACHMENT_LIMITS : [...ATTACHMENT_LIMITS.slice(0, -1), bytes, 0]
   const labelOf = (b: number) => (b === 0 ? 'No limit' : `${formatBytes(b)}${b === DEFAULT_ATTACHMENT_LIMIT ? ' (default)' : ''}`)
   return (
-    <SettingRow id={ANCHORS.attachments} name="Largest attachment" hint={ATTACHMENT_LIMIT_HINT}>
+    <SettingRow id={ANCHORS.attachments} name="Largest attachment" hint={ATTACHMENT_LIMIT_HINT} more={ATTACHMENT_LIMIT_MORE}>
       <Select
         label="Largest attachment"
         value={String(bytes)}
@@ -226,7 +228,7 @@ export function WorkFolderDialog({ open, workFolder, connected, send, toasts, pi
               onCloseAutoFocus={focus.restore}
             >
               <m.form
-                className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
                 {...MOTION.pop}
                 onSubmit={submit}
               >

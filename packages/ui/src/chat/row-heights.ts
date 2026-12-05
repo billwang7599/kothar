@@ -1,0 +1,88 @@
+// Each transcript row's last drawn height, by chat and row, so a row off screen can skip being drawn
+// (content-visibility: auto) while still taking up the room it had, and a row that leaves and comes back starts at its
+// real height. One ResizeObserver watches every row; rows attach to it from a ref callback, so no effect runs.
+//
+// A row is drawn in full the first time it shows (its height isn't known yet); once measured it turns on
+// content-visibility itself, and its height is kept as `contain-intrinsic-size: auto <px>` (the browser keeps the last
+// drawn size from then on). Rows never measured are never skipped, so nothing above the view changes size as it scrolls
+// into view.
+import type { CSSProperties } from 'react'
+
+/** Heights kept per chat, oldest dropped first past this, so the store stays small however long a chat is. */
+export const KEPT_ROWS = 3000
+/** Chats whose heights are kept, the least recently drawn dropped first. */
+export const KEPT_CHATS = 20
+
+const heights = new Map<string, Map<string, number>>()
+const watched = new WeakMap<Element, { chatId: string; key: string }>()
+let observer: ResizeObserver | undefined
+
+function heightsOf(chatId: string) {
+  let rows = heights.get(chatId)
+  if (rows) heights.delete(chatId)
+  else rows = new Map()
+  heights.set(chatId, rows)
+  while (heights.size > KEPT_CHATS) heights.delete(heights.keys().next().value!)
+  return rows
+}
+
+/** Keeps a row's height and lets it skip drawing while off screen. */
+export function keepHeight(node: HTMLElement, chatId: string, key: string, px: number) {
+  if (!(px > 0)) return
+  const rows = heightsOf(chatId)
+  rows.delete(key)
+  rows.set(key, px)
+  while (rows.size > KEPT_ROWS) rows.delete(rows.keys().next().value!)
+  node.setAttribute(MEASURED, '')
+  node.style.setProperty(ROW_PX, `${Math.round(px)}px`)
+}
+
+/** A row's last drawn height, if it has been drawn. */
+export const rowHeight = (chatId: string, key: string) => heights.get(chatId)?.get(key)
+
+const MEASURED = 'data-measured'
+const ROW_PX = '--row-px'
+/**
+ * The classes every row has: once measured (data-measured), it skips drawing while off screen, keeping its last drawn
+ * height (--row-px until it has drawn once here).
+ */
+export const ROW_SKIPS = 'data-measured:[content-visibility:auto] data-measured:[contain-intrinsic-size:auto_var(--row-px)]'
+
+/** What a row starts with: skipped off screen at its known height, or drawn in full until it's measured. */
+export function rowStyle(chatId: string, key: string) {
+  const px = rowHeight(chatId, key)
+  return px === undefined ? undefined : { style: { [ROW_PX]: `${Math.round(px)}px` } as CSSProperties, [MEASURED]: '' }
+}
+
+function observe() {
+  if (observer || typeof ResizeObserver === 'undefined') return observer
+  observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const row = watched.get(entry.target)
+      if (!row) continue
+      const px = entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight
+      keepHeight(entry.target as HTMLElement, row.chatId, row.key, px)
+    }
+  })
+  return observer
+}
+
+/** A ref callback for a row: measures it while it's in the page. */
+export function watchRow(chatId: string, key: string) {
+  return (node: HTMLElement | null) => {
+    if (!node) return
+    watched.set(node, { chatId, key })
+    observe()?.observe(node)
+    return () => {
+      observer?.unobserve?.(node)
+      watched.delete(node)
+    }
+  }
+}
+
+/** Forgets every height and the observer, for tests (each stubs its own ResizeObserver). */
+export function forgetHeights() {
+  heights.clear()
+  observer?.disconnect?.()
+  observer = undefined
+}

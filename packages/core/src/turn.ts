@@ -57,6 +57,8 @@ import {
   type SessionOptions,
   type SshHost,
   type Usage,
+  type UsageWindow,
+  type WorkerReport,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import { messageOf } from './util.ts'
@@ -130,7 +132,7 @@ export type TurnDeps = {
   checkoutOf: (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat: Chat) => Promise<Checkout>
   // A worker with its own checkouts is reporting: its changes as lines for the lead, if it made any. Undefined (not a
   // promise) for a worker with no checkouts of its own, whose report then goes at once.
-  workerChanges?: (chat: Chat) => Promise<string[] | undefined> | undefined
+  workerChanges?: (chat: Chat) => Promise<Pick<WorkerReport, 'changes' | 'summary'> | undefined> | undefined
   copyOf: (space: Chat, folder: string, workDir: string) => Promise<{ path: string }>
 
   // What a session is told
@@ -148,6 +150,8 @@ export type TurnDeps = {
   toolsListed?: (engine: string, names: string[]) => void
   // The engine reported what the turn's model calls used (turn.usage): saved in the chat's usage file.
   usage?: (chat: Chat, usage: Usage, engine: string, turn?: string) => void
+  // The engine said where the usage limits of the account the turn runs on stand (usage.updated).
+  limits?: (engine: string, account: string | undefined, windows: UsageWindow[]) => void
   // The user's message took the chat's composer mode, which went back off: the picker redraws.
   modesTaken?: (chat: Chat) => void
 }
@@ -404,7 +408,7 @@ export function openTurns(deps: TurnDeps) {
     )
   }
 
-  const finishWith = (chat: Chat, error?: string, changes?: string[]) => {
+  const finishWith = (chat: Chat, error?: string, changes?: Pick<WorkerReport, 'changes' | 'summary'>) => {
     // Deleted while its changes were summed up: it's gone, as a worker deleted mid-turn is.
     if (!chats.has(chat.info.id) || isQuitting()) return
     const parent = chat.info.worker && !chat.info.quiet ? parentOf(chat) : undefined
@@ -462,11 +466,15 @@ export function openTurns(deps: TurnDeps) {
     reportErrors(() => append(parent, { at: now().toISOString(), type: 'worker.report', text, ...report, quiet: true }))
   }
 
-  const reportOf = (chat: Chat, error?: string, changes?: string[]) => {
+  const reportOf = (chat: Chat, error?: string, changes?: Pick<WorkerReport, 'changes' | 'summary'>) => {
     const asked = chat.entries.findLastIndex((e) => e.type === 'user.message')
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
     const text = reply?.type === 'text.completed' ? reply.text : ''
-    return { text, report: { chatId: chat.info.id, name: chat.info.name, ...(error && { error }), ...(changes?.length && { changes }) } }
+    const { changes: lines, summary } = changes ?? {}
+    return {
+      text,
+      report: { chatId: chat.info.id, name: chat.info.name, ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
+    }
   }
 
   const limitWatchers = () => extensions.filter((extension) => isOn(extension) && extension.onLimitReached)
@@ -951,6 +959,8 @@ export function openTurns(deps: TurnDeps) {
       for (const extension of watchersOf('onEvent')) callExtension(extension, () => extension.onEvent!(detailOf(chat), event, contextOf(extension)))
       if (event.type === 'tools.listed') return deps.toolsListed?.(engine, event.names)
       if (event.type === 'turn.usage') return deps.usage?.(chat, event.usage, engine, chat.sentTurn)
+      // Where the account's limits stand is the account's, not the chat's: never in its log.
+      if (event.type === 'usage.updated') return deps.limits?.(engine, chat.account, event.windows)
       if (event.type === 'tool.started') {
         const { name, kind, summary, path } = event
         chat.turn?.tools.push({ name, kind, summary, ...(path !== undefined && { path }) })

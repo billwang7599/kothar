@@ -4,8 +4,8 @@ import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
 import { Button, confirm, ErrorText, GROUP, Switch } from '../controls.tsx'
 import { EXTENSION_WARNING, extensionStatus, turnOnExtension, uninstallQuestion, UsesList } from '../marketplace.tsx'
 import { RestartNotice } from '../restart.tsx'
-import { hasPage, OptionsButton } from './extensions.tsx'
-import { SettingRow } from './rows.tsx'
+import { hasPage, optionsId, summaryOf } from './extensions.tsx'
+import { NavRow, SettingRow } from './rows.tsx'
 import { settingAnchor } from './search.ts'
 import { NO_RESTART, type PageProps } from './types.ts'
 
@@ -88,23 +88,23 @@ export function CommunitySection(props: PageProps) {
             const { version, author, uses, source, repo } = m.community!
             const status = extensionStatus(m, communityExtensions)
             return (
-              <SettingRow
+              <NavRow
                 key={m.id}
                 id={settingAnchor('extension', m.id)}
-                name={
-                  <span className="flex flex-wrap items-baseline gap-x-8">
-                    <span>{m.name}</span>
+                openId={optionsId(m.id)}
+                name={m.name}
+                meta={
+                  <>
                     <span className="text-xs text-faint">
                       {version} by {author}
                     </span>
-                    {source === 'local' && (
-                      <span className="text-xs text-amber">Local</span>
-                    )}
-                  </span>
+                    {source === 'local' && <span className="text-xs text-amber">Local</span>}
+                  </>
                 }
-                description={
+                summary={summaryOf(m)}
+                status={
+                  // What it uses and where it came from stay in the row: it's someone else's code.
                   <span className="flex flex-col gap-4">
-                    <span>{m.description}</span>
                     <UsesList uses={uses} />
                     {repo && (
                       <a
@@ -122,6 +122,7 @@ export function CommunitySection(props: PageProps) {
                     )}
                   </span>
                 }
+                open={communityExtensions && hasPage(m) && openPage ? () => openPage(`extension:${m.id}`) : undefined}
                 below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}
               >
                 <Button
@@ -136,14 +137,13 @@ export function CommunitySection(props: PageProps) {
                 >
                   Uninstall
                 </Button>
-                {communityExtensions && hasPage(m) && openPage && <OptionsButton extension={m} openPage={openPage} />}
                 <Switch
                   label={m.name}
                   checked={m.enabled}
                   disabled={!connected || (!communityExtensions && !m.enabled)}
                   onChange={(on) => void turn(m, on)}
                 />
-              </SettingRow>
+              </NavRow>
             )
           })}
         </div>

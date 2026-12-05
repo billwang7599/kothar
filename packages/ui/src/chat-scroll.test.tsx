@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Chat } from './chat.tsx'
 import type { ChatView, Item } from './state.ts'
+import { stubResizeObserver } from './test-layout.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -33,6 +34,7 @@ const layout = {
 const bottom = () => contentPx - VIEW_PX
 
 let root: Root
+let layoutChanged: () => Promise<void>
 let container: HTMLElement
 
 beforeEach(() => {
@@ -41,13 +43,7 @@ beforeEach(() => {
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
     if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
   }) as HTMLElement['scrollTo']
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  )
+  layoutChanged = stubResizeObserver()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -62,7 +58,7 @@ afterEach(() => {
 const USER: Item = { kind: 'user', text: 'Walk me through the parser' }
 let words = ''
 
-function render(items: Item[]) {
+async function render(items: Item[]) {
   const view: ChatView = {
     id: 'c1',
     name: 'demo',
@@ -93,7 +89,6 @@ function render(items: Item[]) {
               contextOpen={false}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}
@@ -103,13 +98,14 @@ function render(items: Item[]) {
       </LazyMotion>,
     ),
   )
+  await layoutChanged()
 }
 
 /** One more streamed word: the transcript grows and the view renders it. */
-function delta() {
+async function delta() {
   words += 'word '
   contentPx += DELTA_PX
-  render([USER, { kind: 'text', text: words }])
+  await render([USER, { kind: 'text', text: words }])
 }
 
 /** The user scrolls by px (negative is up): a wheel event when it's a wheel, then the scroll it makes. */
@@ -121,48 +117,48 @@ function scrollBy(px: number, wheel = true) {
   })
 }
 
-function streamAtBottom() {
+async function streamAtBottom() {
   words = ''
-  render([USER])
-  delta()
+  await render([USER])
+  await delta()
   expect(list().scrollTop).toBe(bottom())
 }
 
-test('at the bottom, the view follows the stream', () => {
-  streamAtBottom()
-  for (let i = 0; i < 5; i++) delta()
+test('at the bottom, the view follows the stream', async () => {
+  await streamAtBottom()
+  for (let i = 0; i < 5; i++) await delta()
   expect(list().scrollTop).toBe(bottom())
 })
 
-test('a small trackpad step up while it streams stays where the user put it', () => {
-  streamAtBottom()
+test('a small trackpad step up while it streams stays where the user put it', async () => {
+  await streamAtBottom()
   scrollBy(-6)
   const top = list().scrollTop
   expect(top).toBe(bottom() - 6)
-  for (let i = 0; i < 5; i++) delta()
+  for (let i = 0; i < 5; i++) await delta()
   expect(list().scrollTop).toBe(top)
   // More small steps keep going up; nothing pulls them back.
   for (let i = 0; i < 4; i++) {
     scrollBy(-4)
-    delta()
+    await delta()
   }
   expect(list().scrollTop).toBe(top - 16)
 })
 
-test('a step up without a wheel (a dragged scrollbar or a key) lets go too', () => {
-  streamAtBottom()
+test('a step up without a wheel (a dragged scrollbar or a key) lets go too', async () => {
+  await streamAtBottom()
   scrollBy(-8, false)
   const top = list().scrollTop
-  for (let i = 0; i < 5; i++) delta()
+  for (let i = 0; i < 5; i++) await delta()
   expect(list().scrollTop).toBe(top)
 })
 
-test('scrolling back down to the bottom follows the stream again', () => {
-  streamAtBottom()
+test('scrolling back down to the bottom follows the stream again', async () => {
+  await streamAtBottom()
   scrollBy(-200)
-  delta()
+  await delta()
   scrollBy(200 + DELTA_PX)
   expect(list().scrollTop).toBe(bottom())
-  for (let i = 0; i < 3; i++) delta()
+  for (let i = 0; i < 3; i++) await delta()
   expect(list().scrollTop).toBe(bottom())
 })

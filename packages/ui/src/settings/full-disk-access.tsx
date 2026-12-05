@@ -16,9 +16,10 @@ export type FullDiskAccessBridge = {
   open(): void
 }
 
-export const FULL_DISK_ACCESS_HINT =
+export const FULL_DISK_ACCESS_HINT = 'Turn it on once, and macOS stops asking each time an engine opens a folder.'
+const FULL_DISK_ACCESS_MORE =
   'macOS asks before engines open Documents, Desktop, Downloads, iCloud Drive or external drives, again for each new ' +
-  'folder. Turn on Full Disk Access once to stop these prompts. If Kothar isn’t listed, click + and choose it in Applications.'
+  'folder. If Kothar isn’t listed, click + and choose it in Applications.'
 
 const STATUS: Record<FullDiskAccess, string> = { on: 'On', off: 'Off', unknown: 'Unknown' }
 
@@ -53,6 +54,7 @@ export function FullDiskAccessSection() {
         name="Full Disk Access"
         description={status && STATUS[status]}
         hint={FULL_DISK_ACCESS_HINT}
+        more={FULL_DISK_ACCESS_MORE}
       >
         <Button size="small" onClick={() => bridge.open()}>
           Open System Settings…

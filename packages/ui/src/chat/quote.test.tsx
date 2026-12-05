@@ -83,6 +83,7 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges()
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const ITEMS: Item[] = [
@@ -122,7 +123,6 @@ function render(chat: Partial<ChatView> = {}, send: (m: ClientMessage) => void =
               contextOpen={false}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}
@@ -278,4 +278,53 @@ test('no Quote in an archived chat, where the box takes no text', () => {
   render({ archived: true })
   select(textNode('It reads'), 0, 8)
   expect(quoteButton()).toBeNull()
+})
+
+// Reading the selection makes the browser lay the page out on the spot, so scrolls must not do it for nothing.
+// jsdom sends selectionchange a task after the selection changes: let those land before counting reads.
+const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve))))
+
+test('scrolling with nothing selected never reads the selection', () => {
+  render()
+  const read = vi.spyOn(window, 'getSelection')
+  const frames = vi.spyOn(window, 'requestAnimationFrame')
+  act(() => {
+    for (let i = 0; i < 20; i++) container.querySelector('[role="feed"]')!.parentElement!.dispatchEvent(new Event('scroll'))
+  })
+  expect(read).not.toHaveBeenCalled()
+  expect(frames).not.toHaveBeenCalled()
+})
+
+test('while Quote shows, the button follows a scroll once a frame', async () => {
+  render()
+  select(textNode('It reads the file.'), 3, 18)
+  await settle()
+  expect(quoteButton()).not.toBeNull()
+  const pending: FrameRequestCallback[] = []
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => pending.push(callback))
+  const read = vi.spyOn(window, 'getSelection')
+  act(() => {
+    for (let i = 0; i < 5; i++) document.dispatchEvent(new Event('scroll'))
+  })
+  expect(pending).toHaveLength(1)
+  expect(read).not.toHaveBeenCalled()
+  act(() => pending.shift()!(0))
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(quoteButton()).not.toBeNull()
+})
+
+test('once the selection is gone, scrolling stops reading it', async () => {
+  render()
+  select(textNode('It reads the file.'), 3, 18)
+  act(() => {
+    window.getSelection()!.removeAllRanges()
+    document.dispatchEvent(new Event('selectionchange'))
+  })
+  await settle()
+  expect(quoteButton()).toBeNull()
+  const read = vi.spyOn(window, 'getSelection')
+  act(() => {
+    for (let i = 0; i < 5; i++) document.dispatchEvent(new Event('scroll'))
+  })
+  expect(read).not.toHaveBeenCalled()
 })

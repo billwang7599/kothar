@@ -11,37 +11,34 @@ import {
   type Rolling,
 } from './rolling.ts'
 import { MEMORY_NAME } from './name.ts'
-import { createPinnedSection } from './pinned-panel.ts'
+import { createLearnedSection, LEARNED_OPEN_KEY } from './learned-panel.ts'
+import { lineOf, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
   NOTICE_KIND_KEYS,
   PIN_RULE,
   findLine,
-  pinnedBlock,
-  pinnedChars,
-  PINNED_MAX_CHARS,
+  linesChars,
+  LEARNED_MAX_CHARS,
   looksSecret,
   normalized,
-  openPinnedQueue,
+  openLearnedQueue,
   PIN_DESCRIPTION,
   PIN_TOOL_INSTRUCTIONS,
   agentLines,
   cleanLine,
-  isUserPin,
-  messageEntries,
-  messagePin,
-  migratePinned,
-  pinnedText,
+  dismiss,
+  learnedBlock,
+  migrateLearned,
+  migrateSpaceInstructions,
   readLines,
-  remapUserPins,
-  toggleUserPin,
   readState,
   writeLines,
   writeState,
-  type PinnedLine,
-} from './pinned.ts'
-import { createMemoryPanels } from './panel.ts'
+  type LearnedLine,
+} from './learned.ts'
+import { createMemoryPanels, TAB_ID } from './panel.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
@@ -58,11 +55,6 @@ import {
 } from './tree.ts'
 
 export type MemoryMode = 'tree' | 'rolling'
-
-// The Pinned section's panel id (Context tab).
-export const PINNED_PANEL_ID = 'pinned'
-// The Learned section's: what the agent noted itself, from the same pinned.md.
-export const LEARNED_PANEL_ID = 'learned'
 
 export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's memory, as it was when it started you, with parent: true."
 
@@ -113,25 +105,31 @@ const noticing = (values: ExtensionValues) => values.learnedNotice === true && n
 
 // Summary tree is the default; a saved 'rolling' keeps the rolling summary.
 const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
+// How many summary calls run at once: the setting, a whole number from 1, else SUMMARIES_AT_ONCE.
+export const SUMMARIES_AT_ONCE = 3
+const summariesAtOnce = (values: ExtensionValues) => {
+  const value = values.summariesAtOnce
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.floor(value) : SUMMARIES_AT_ONCE
+}
 
-// Draws the chat's status line (Context → Advanced) again (all chats without one); a host without refresh (a test's) skips it.
+// Draws the chat's status line (Context's ⋯ More menu) again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** The chat's status line under Context → Advanced: the mode, and how many messages its summaries cover. */
+/** The chat's status line in Context's ⋯ More menu: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
   if (mode === 'rolling') {
     return {
       text: `Rolling summary · ${summarized ? `${plural(summarized, 'older message')} summarized` : 'nothing summarized yet'}`,
-      hint: 'Agents see one summary of the older messages, then the latest ones in full.',
+      hint: 'One summary, then the latest in full',
     }
   }
   return {
     text: `Summary tree · ${summarized ? `${summarized} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
-    hint: 'Agents see older messages as summary lines they can zoom back into.',
+    hint: 'Summary lines agents can zoom into',
   }
 }
 
@@ -140,67 +138,65 @@ export type MemoryExtensionOptions = {
   debounceMs?: number
   retryBaseMs?: number
   minChars?: number
-  // The Pinned pass's wait after a turn, and its first retry.
-  pinnedDebounceMs?: number
-  pinnedRetryBaseMs?: number
+  // The Learned pass's wait after a turn, and its first retry.
+  learnedDebounceMs?: number
+  learnedRetryBaseMs?: number
 }
 
-// Chats whose lists from before Pinned (Learned's, the Pins extension's) were moved in, by host (one per Kothar).
+// Chats whose Learned from before learned-items.md was moved in, by host (one per Kothar).
 const migrated = new WeakMap<ExtensionHost, Set<string>>()
-// The message at a log entry as the user's pin, by its memory id (what the model zooms to). Undefined when it's gone.
-const pinOfEntry = (host: ExtensionHost, chatId: string, entry: number): PinnedLine | undefined => {
-  const message = host.message(chatId, entry)
-  if (!message) return undefined
-  const id = messageEntries(host.read(chatId)).indexOf(entry)
-  return id < 0 ? undefined : messagePin(message.text, id)
-}
-/** The chat's storage, with its old Learned and Pins lists moved into Pinned the first time it's asked for. */
-export const pinnedStorage = (host: ExtensionHost, chatId: string) => {
+/**
+ * The chat's storage, with its old Learned moved into learned-items.md, and its old AGENTS.md into Learned, the first
+ * time it's asked for.
+ */
+export const learnedStorage = (host: ExtensionHost, chatId: string) => {
   const storage = host.chatStorage(chatId)
   let done = migrated.get(host)
   if (!done) migrated.set(host, (done = new Set()))
   if (!done.has(chatId)) {
-    migratePinned(storage, (entry) => pinOfEntry(host, chatId, entry))
+    migrateLearned(storage)
+    // A space's own instructions from before spaces lost them (its AGENTS.md) become its Learned, once.
+    migrateSpaceInstructions(storage)
     done.add(chatId)
   }
   return storage
 }
 
-// The chat's own Pinned switch, else its lead's (a worker), else the default in Settings.
-// What a chat's sessions get of Pinned: its lead's lines (for a worker) and its own; undefined while Pinned is off.
-const pinnedParts = (host: ExtensionHost, values: ExtensionValues, chat: Pick<ChatSummary, 'id' | 'worker' | 'parentId'>) => {
-  if (!pinnedOn(host, values, chat)) return undefined
+// What a chat's sessions get of Learned: its lead's lines (for a worker) and its own; undefined while Learned is off.
+const learnedParts = (host: ExtensionHost, values: ExtensionValues, chat: Pick<ChatSummary, 'id' | 'worker' | 'parentId'>) => {
+  if (!learnedOn(host, values, chat)) return undefined
   const parent = chat.worker && chat.parentId !== undefined ? host.chat(chat.parentId) : undefined
   return [
-    ...(parent && pinnedOn(host, values, parent) ? [{ lines: linesOf(host, parent.id), parent: true }] : []),
+    ...(parent && learnedOn(host, values, parent) ? [{ lines: linesOf(host, parent.id), parent: true }] : []),
     { lines: linesOf(host, chat.id) },
   ]
 }
 
-const pinnedOn = (host: ExtensionHost, values: ExtensionValues, chat: Pick<ChatSummary, 'id' | 'worker' | 'parentId'>): boolean => {
+// The chat's own Learned switch, else its lead's (a worker), else the default in Settings.
+const learnedOn = (host: ExtensionHost, values: ExtensionValues, chat: Pick<ChatSummary, 'id' | 'worker' | 'parentId'>): boolean => {
   let own: boolean | undefined
   try {
-    own = readState(pinnedStorage(host, chat.id)).on
+    own = readState(learnedStorage(host, chat.id)).on
   } catch {
     return false
   }
   if (typeof own === 'boolean') return own
   if (chat.worker && chat.parentId !== undefined) {
     const parent = host.chat(chat.parentId)
-    if (parent) return pinnedOn(host, values, parent)
+    if (parent) return learnedOn(host, values, parent)
   }
   return values.learned !== false
 }
-const linesOf = (host: ExtensionHost, chatId: string): PinnedLine[] => {
+const linesOf = (host: ExtensionHost, chatId: string): LearnedLine[] => {
   try {
-    return readLines(pinnedStorage(host, chatId))
+    return readLines(learnedStorage(host, chatId))
   } catch {
     return []
   }
 }
 
 // whenIdle: resolves once the summaries every touched chat needs are written (tests and the bench).
-export function createMemoryExtension(options: MemoryExtensionOptions = {}): Extension & { whenIdle(): Promise<void>; whenPinned(): Promise<void> } {
+export function createMemoryExtension(options: MemoryExtensionOptions = {}): Extension & { whenIdle(): Promise<void>; whenLearned(): Promise<void> } {
   // Summaries read once per chat and kept, as the core kept them; a removed chat's go with it.
   const trees = new Map<string, Summaries>()
   let host: ExtensionHost | undefined
@@ -231,7 +227,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         ...file,
         append(text) {
           file.append(text)
+          counted.delete(chatId)
           redraw(host, chatId)
+        },
+        // drop: summaries went, so the status line counts again.
+        write(text) {
+          file.write?.(text)
+          counted.delete(chatId)
         },
       })
       const messages = messagesOf(host, chatId)
@@ -239,6 +241,21 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       trees.set(chatId, summaries)
     }
     return summaries
+  }
+  // Per chat, the tree status line's count as last worked out: how many messages it had looked at (the last one's time,
+  // to tell a log that changed under it), how many of them a one-message summary still matches, and the summaries it
+  // counted against. A new message is checked alone, not the whole chat again; new or dropped summaries, or removed
+  // messages, start the count over.
+  const counted = new Map<string, { tree: Summaries; total: number; lastAt?: string; summarized: number }>()
+  const summarizedOf = (chatId: string, messages: readonly MemoryMessage[], tree: Summaries) => {
+    let count = counted.get(chatId)
+    const same = count && count.tree === tree && count.total <= messages.length && (count.total === 0 || messages[count.total - 1]?.at === count.lastAt)
+    if (!count || !same) count = { tree, total: 0, summarized: 0 }
+    for (let id = count.total; id < messages.length; id++) if (tree.get(id, 1)?.at === messages[id]!.at) count.summarized++
+    count.total = messages.length
+    count.lastAt = messages.at(-1)?.at
+    counted.set(chatId, count)
+    return count.summarized
   }
   // The same for a chat's rolling summary, checked once per chat.
   const rollingChecked = new Set<string>()
@@ -252,6 +269,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   const forgetFrom = (host: ExtensionHost, chatId: string, firstMessage: number) => {
     reopen(host, 'tree')
     reopen(host, 'rolling')
+    counted.delete(chatId)
     treeOf(host, chatId).drop(({ id, n }) => id + n > firstMessage)
     const storage = host.chatStorage(chatId)
     try {
@@ -265,22 +283,15 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
   const touch = (chatId: string) => compactors?.[modeOf(values)].touch(chatId)
   // Messages were deleted (users delete secrets they pasted): the agent's lines from them, or from later messages whose
-  // ids moved, go, and the pass reads again from the earliest of those, so rules still in the chat come back. The
-  // user's pins follow their messages to their new ids; a pin of a deleted message goes.
-  const forgetPinned = (host: ExtensionHost, chatId: string, firstMessage: number, removed: number[]) => {
-    const storage = pinnedStorage(host, chatId)
+  // ids moved, go, and the pass reads again from the earliest of those, so rules still in the chat come back.
+  const forgetLearned = (host: ExtensionHost, chatId: string, firstMessage: number) => {
+    const storage = learnedStorage(host, chatId)
     const lines = readLines(storage)
-    const stale = lines.filter((line) => !isUserPin(line) && line.from.some((id) => id >= firstMessage))
-    const kept = remapUserPins(
-      lines.filter((line) => !stale.includes(line)),
-      messageEntries(host.read(chatId)),
-      removed,
-    )
-    if (pinnedText(kept) !== pinnedText(lines)) writeLines(storage, kept)
+    const kept = lines.filter((line) => !line.from.some((id) => id >= firstMessage))
+    if (kept.length !== lines.length) writeLines(storage, kept)
     const state = readState(storage)
-    const from = firstMessage
-    if (state.cursor !== undefined && state.cursor > from) writeState(storage, { ...state, cursor: from })
-    if (stale.length || (state.cursor ?? 0) > from) touchPinned(chatId)
+    if (state.cursor !== undefined && state.cursor > firstMessage) writeState(storage, { ...state, cursor: firstMessage })
+    if (kept.length !== lines.length || (state.cursor ?? 0) > firstMessage) touchLearned(chatId)
   }
 
   const failing = (reason: string) => host?.error(`summaries are failing: ${reason}. Retrying.`)
@@ -289,6 +300,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
       system: () => (mode === 'tree' ? promptOf(host, 'summarizer-tree', COMPACTOR_INSTRUCTIONS) : promptOf(host, 'summarizer-rolling', FOLD_INSTRUCTIONS)),
       onFailure: failing,
+      limit: () => summariesAtOnce(values),
       now: () => host.now().getTime(),
       ...(options.debounceMs !== undefined && { debounceMs: options.debounceMs }),
       ...(options.retryBaseMs !== undefined && { retryBaseMs: options.retryBaseMs }),
@@ -338,7 +350,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     running = true
     if (compactors) return
     compactors = { tree: compactorFor(host, 'tree'), rolling: compactorFor(host, 'rolling') }
-    pinnedQueue = openPinned(host)
+    learnedQueue = openLearned(host)
     catchUp(host)
   }
   // Deletes one mode's files from every chat folder, unless the mode is in use, and forgets what was read of them.
@@ -364,16 +376,16 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
   const PARENT = { type: 'boolean', description: "A subagent's parent chat, as it was at launch" }
 
-  // Pinned (pinned.ts): the background pass that notes rules from each turn's new messages, and folds a long list.
-  let pinnedQueue: ReturnType<typeof openPinnedQueue> | undefined
-  const openPinned = (host: ExtensionHost) =>
-    openPinnedQueue({
+  // Learned (learned.ts): the background pass that notes rules from each turn's new messages, and folds a long list.
+  let learnedQueue: ReturnType<typeof openLearnedQueue> | undefined
+  const openLearned = (host: ExtensionHost) =>
+    openLearnedQueue({
       chat(chatId) {
         const chat = host.chat(chatId)
         const messages = messagesOf(host, chatId)
         if (!chat || !messages) return undefined
-        const notices = !chat.worker && noticing(values) && pinnedOn(host, values, chat)
-        return { messages, storage: pinnedStorage(host, chatId), notices }
+        const notices = !chat.worker && noticing(values) && learnedOn(host, values, chat)
+        return { messages, storage: learnedStorage(host, chatId), notices }
       },
       // The notice pass gets the rule as the user left it and the kinds they ticked, read at each call.
       complete: (request) =>
@@ -384,36 +396,50 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         ),
       changed: (chatId) => redraw(host, chatId),
       onFailure: (message) => host.error(message),
-      ...(options.pinnedDebounceMs !== undefined && { debounceMs: options.pinnedDebounceMs }),
-      ...(options.pinnedRetryBaseMs !== undefined && { retryBaseMs: options.pinnedRetryBaseMs }),
+      ...(options.learnedDebounceMs !== undefined && { debounceMs: options.learnedDebounceMs }),
+      ...(options.learnedRetryBaseMs !== undefined && { retryBaseMs: options.learnedRetryBaseMs }),
     })
-  const touchPinned = (chatId: string) => pinnedQueue?.touch(chatId)
+  const touchLearned = (chatId: string) => learnedQueue?.touch(chatId)
   // A pin, an edit: a list past the cap gets folded.
   const afterChange = (host: ExtensionHost, chatId: string) => {
     redraw(host, chatId)
-    if (pinnedChars(agentLines(linesOf(host, chatId))) > PINNED_MAX_CHARS) touchPinned(chatId)
+    if (linesChars(agentLines(linesOf(host, chatId))) > LEARNED_MAX_CHARS) touchLearned(chatId)
   }
-  const pinnedSection = createPinnedSection({
-    isOn: (context, chat) => pinnedOn(remember(context), context.values, chat),
+  const learnedSection = createLearnedSection({
+    isOn: (context, chat) => learnedOn(remember(context), context.values, chat),
     setOn(context, chat, on) {
-      const storage = pinnedStorage(remember(context), chat.id)
+      const storage = learnedStorage(remember(context), chat.id)
       writeState(storage, { ...readState(storage), on })
       redraw(context.host)
     },
     parentLines(context, chat) {
       const host = remember(context)
       const parent = chat.parentId !== undefined ? host.chat(chat.parentId) : undefined
-      return parent && pinnedOn(host, context.values, parent) ? linesOf(host, parent.id) : []
+      return parent && learnedOn(host, context.values, parent) ? linesOf(host, parent.id) : []
     },
-    storage: (context, chat) => pinnedStorage(remember(context), chat.id),
+    storage: (context, chat) => learnedStorage(remember(context), chat.id),
     changed: (chatId) => host && afterChange(host, chatId),
   })
+
+  // What the agent saved to Learned in the turn running now, per chat: one card under the reply once the turn ends
+  // (saved-card.ts).
+  const saves = new Map<string, Save[]>()
+  const saved = (chatId: string, save: Save) => saves.set(chatId, [...(saves.get(chatId) ?? []), save])
+  const postSaves = (host: ExtensionHost, chatId: string) => {
+    const list = saves.get(chatId)
+    saves.delete(chatId)
+    if (!list?.length || !host.chat(chatId)) return
+    const key = storeSaves(host.chatStorage(chatId), host.now().toISOString(), list)
+    host.note(chatId, savesText(list), { view: { id: SAVED_VIEW, key } })
+  }
 
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
   const view = createMemoryPanels({
     mode: (context) => modeOf(context.values),
     messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
     tree: (context, chatId) => treeOf(remember(context), chatId),
+    learned: (chat, context) => learnedSection.renderLearned(chat, context),
+    learnedAction: (action, chat, context) => learnedSection.onAction(action, chat, context),
     rolling(context, chatId, messages) {
       const host = remember(context)
       checkRolling(host, chatId, messages)
@@ -426,11 +452,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       await compactors?.tree.whenIdle()
       await compactors?.rolling.whenIdle()
     },
-    async whenPinned() {
-      await pinnedQueue?.whenIdle()
+    async whenLearned() {
+      await learnedQueue?.whenIdle()
     },
     id: 'memory',
     name: MEMORY_NAME,
+    summary: 'Chats remember everything, summarised',
+    docs: 'https://kothar.sh/docs/memory/',
     description:
       'Every chat remembers its whole conversation: older messages as short summaries an agent can zoom back into. ' +
       'Off, a fresh session sees only the latest messages that fit.',
@@ -459,23 +487,38 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         default: 'tree',
       },
       {
+        key: 'summariesAtOnce',
+        label: 'Summaries at once',
+        description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
+        hint: 'More catches up sooner but uses your limits faster.',
+        type: 'number',
+        default: SUMMARIES_AT_ONCE,
+        min: 1,
+        max: 8,
+        integer: true,
+      },
+      {
         key: 'learned',
-        label: 'Pinned',
+        label: 'Learned',
         description:
-          'Messages you pin (Pinned), and rules and facts the agent notes itself (Learned), such as "always run the tests", sent to every session ' +
-          'right after its AGENTS.md, so they last after old messages are summarized. This is the default for each ' +
-          'chat; switch one chat in its Context tab. Subagents take the setting of the chat that started them.',
+          'Rules and facts the agent notes itself, such as "always run the tests", sent to every session right after its ' +
+          'AGENTS.md, so they last after old messages are summarized. This is the default for each chat; switch one ' +
+          'chat in its Memory tab. Subagents take the setting of the chat that started them.',
         type: 'boolean',
         default: true,
       },
       {
+        key: LEARNED_OPEN_KEY,
+        label: 'Show Learned open',
+        description: 'Learned starts unfolded in a chat’s Memory tab. Folding or unfolding it in a chat is remembered for that chat.',
+        type: 'boolean',
+        default: false,
+      },
+      {
         key: 'learnedNotice',
         label: 'Notice rules in new messages',
-        description: 'After each turn, one small model call on your own login reads your new messages and pins the rules it finds.',
-        hint:
-          'It’s off for new installs because it spends your usage after every turn, even when there’s nothing to pin. ' +
-          'Off, the agent still pins rules with its pin tool, and you can pin any message yourself. It runs on the model ' +
-          'that writes memory summaries, a small one such as Claude Haiku.',
+        description: 'After each turn, one small model call on your own login reads your new messages and notes the rules it finds in Learned.',
+        hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
         type: 'boolean',
         default: false,
       },
@@ -485,7 +528,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     ],
     tools: [
       {
-        name: 'pin',
+        name: 'learn',
         description: PIN_DESCRIPTION,
         inputSchema: {
           type: 'object',
@@ -495,51 +538,54 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           },
           required: ['text'],
         },
-        offered: (caller) => !!host && pinnedOn(host, values, caller),
+        offered: (caller) => !!host && learnedOn(host, values, caller),
         run(input, { caller, host }) {
-          const storage = pinnedStorage(host, caller.id)
+          const storage = learnedStorage(host, caller.id)
           if (typeof input.text === 'string' && looksSecret(input.text)) {
-            throw new Error("That looks like a secret (a key, token or password), so it wasn't pinned. Never pin secrets.")
+            throw new Error("That looks like a secret (a key, token or password), so it wasn't noted. Never note secrets.")
           }
           const messages = host.messages(caller.id)
           const source = messages.findLast((m) => m.kind === 'user')?.id
           const line = cleanLine(input.text, source === undefined ? [] : [source], messages.length)
-          if (!line) throw new Error('Give the rule or fact to pin as text.')
+          if (!line) throw new Error('Give the rule or fact to note as text.')
           const dismissed = readState(storage).dismissed ?? []
           if (dismissed.some((d) => normalized(d) === normalized(line.text))) {
             return 'The user forgot this from Learned before, so it was not noted again.'
           }
           let lines = readLines(storage)
-          let replaced = ''
+          let replaced: LearnedLine | undefined
           if (input.replaces !== undefined) {
             const index = findLine(lines, input.replaces)
             if (index >= 0) {
-              replaced = lines[index]!.text
+              replaced = lines[index]!
               lines = lines.filter((_, i) => i !== index)
             }
           }
           if (lines.some((l) => normalized(l.text) === normalized(line.text))) return `Already kept: ${line.text}`
           lines = [...lines, line]
           writeLines(storage, lines)
+          saved(caller.id, replaced ? { kind: 'replace', line, old: replaced } : { kind: 'add', line })
           afterChange(host, caller.id)
-          return `Learned${replaced ? `, replacing "${replaced}"` : ''}: ${line.text}. Learned has ${agentLines(lines).length}.`
+          return `Learned${replaced ? `, replacing "${replaced.text}"` : ''}: ${line.text}. Learned has ${agentLines(lines).length}.`
         },
       },
       {
-        name: 'unpin',
-        description:
-          'Forget one of your Learned items once it is out of date or the user revoked it, or unpin a message the user ' +
-          'asked you to unpin from Pinned. line: its number in the list or its words.',
+        name: 'forget_learned',
+        description: 'Forget one of your Learned items once it is out of date or the user revoked it. line: its number in the list or its words.',
         inputSchema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'] },
-        offered: (caller) => !!host && pinnedOn(host, values, caller),
+        offered: (caller) => !!host && learnedOn(host, values, caller),
         run(input, { caller, host }) {
-          const storage = pinnedStorage(host, caller.id)
+          const storage = learnedStorage(host, caller.id)
           const lines = readLines(storage)
           const index = findLine(lines, input.line)
-          if (index < 0) throw new Error(`No Learned item or pinned message matches "${String(input.line)}"`)
-          writeLines(storage, lines.filter((_, i) => i !== index))
+          if (index < 0) throw new Error(`No Learned item matches "${String(input.line)}"`)
+          writeLines(
+            storage,
+            lines.filter((_, i) => i !== index),
+          )
+          saved(caller.id, { kind: 'forget', old: lines[index]! })
           afterChange(host, caller.id)
-          return `${isUserPin(lines[index]!) ? 'Unpinned' : 'Forgot'}: ${lines[index]!.text}`
+          return `Forgot: ${lines[index]!.text}`
         },
       },
       {
@@ -575,11 +621,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         },
       },
     ],
+    // Learned, right after the chat's own AGENTS.md, counted in the Memory tab.
+    contextInstructions({ chat }, context) {
+      const parts = learnedParts(remember(context), context.values, chat)
+      const text = parts && learnedBlock(parts)
+      return text ? [{ title: 'Learned', text, counted: 'own' as const }] : undefined
+    },
     memory: {
-      pinned({ chat }, context) {
-        const parts = pinnedParts(remember(context), context.values, chat)
-        return parts && pinnedBlock(parts)
-      },
       view({ chat, messages, tools }, context) {
         const host = remember(context)
         if (modeOf(context.values) === 'rolling') {
@@ -596,7 +644,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           text(rolling ? 'rolling' : 'tree'),
           ...(tools ? [text(rolling ? 'rolling-zoom' : 'tree-zoom')] : []),
           ...(tools && chat.worker ? [text('parent-zoom')] : []),
-          ...(tools && pinnedOn(context.host, context.values, chat) ? [text('learned-pin')] : []),
+          ...(tools && learnedOn(context.host, context.values, chat) ? [text('learned-pin')] : []),
         ].join('\n\n')
       },
     },
@@ -605,56 +653,37 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       const messages = messagesOf(host, chat.id) ?? []
       const mode = modeOf(context.values)
       if (mode === 'rolling') return statusLineOf(mode, readRolling(host.chatStorage(chat.id), messages)?.upTo ?? 0, messages.length)
-      const tree = treeOf(host, chat.id)
-      return statusLineOf(mode, messages.filter((message, id) => tree.get(id, 1)?.at === message.at).length, messages.length)
+      return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), messages.length)
     },
-    // Pinned is a section of the Context tab (placement 'context'), right after the chat's AGENTS.md, whose sessions
-    // get it there too.
-    panels: [
-      ...view.panels,
+    panels: view.panels,
+    // The card under a reply that saved to Learned: a row opens Learned at its item, Undo takes the save back.
+    noteViews: [
       {
-        id: PINNED_PANEL_ID,
-        title: 'Pinned',
-        placement: 'context',
-        render: (chat, context) => pinnedSection.renderPinned(chat, context),
-        onAction(action, chat, context) {
-          pinnedSection.onAction(action, chat, context)
-        },
-      },
-      {
-        id: LEARNED_PANEL_ID,
-        title: 'Learned',
-        placement: 'context',
-        render: (chat, context) => pinnedSection.renderLearned(chat, context),
-        onAction(action, chat, context) {
-          pinnedSection.onAction(action, chat, context)
-        },
-      },
-    ],
-    // The user pins a message, theirs or the agent's, into the same list the agent pins to: every session gets it.
-    messageActions: [
-      {
-        id: 'pin',
-        label: 'Pin',
-        activeLabel: 'Unpin',
-        icon: 'pin',
-        hint: 'Pin: every session of this chat gets it, in Context → Pinned',
-        activeHint: 'Unpin from Context → Pinned',
-        shown: (chat, context) => pinnedOn(remember(context), context.values, chat),
-        marked(chat, context) {
+        id: SAVED_VIEW,
+        render(key, chat, context) {
           const host = remember(context)
-          const at = messageEntries(host.read(chat.id))
-          return linesOf(host, chat.id).flatMap((line) => (isUserPin(line) && at[line.from[0]!] !== undefined ? [at[line.from[0]!]!] : []))
+          return savedCard(savesOf(host.chatStorage(chat.id), key), linesOf(host, chat.id))
         },
-        run(message, chat, context) {
+        onAction(action, key, chat, context) {
           const host = remember(context)
-          const storage = pinnedStorage(host, chat.id)
-          const id = messageEntries(host.read(chat.id)).indexOf(message.entry)
-          if (id < 0) throw new Error("This message can't be pinned")
+          const save = savesOf(host.chatStorage(chat.id), key)[typeof action.value === 'number' ? action.value : -1]
+          if (!save) return
+          const storage = learnedStorage(host, chat.id)
           const lines = readLines(storage)
-          const next = toggleUserPin(lines, id, message.text)
-          writeLines(storage, next)
-          afterChange(host, chat.id)
+          if (action.name === 'open') {
+            // Learned unfolds (it starts folded) with the saved line picked, as if the user clicked it there.
+            writeState(storage, { ...readState(storage), open: true })
+            learnedSection.reveal(chat.id, lineOf(save, lines))
+            host.showPanel(chat.id, TAB_ID)
+            redraw(host, chat.id)
+          } else if (action.name === 'undo') {
+            const next = undo(save, lines)
+            if (!next) return
+            writeLines(storage, next.lines)
+            // What the user took back isn't noted again by the background pass.
+            if (next.undone) dismiss(storage, next.undone)
+            afterChange(host, chat.id)
+          }
         },
       },
     ],
@@ -685,35 +714,37 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       compactors?.tree.close()
       compactors?.rolling.close()
       compactors = undefined
-      pinnedQueue?.close()
-      pinnedQueue = undefined
+      learnedQueue?.close()
+      learnedQueue = undefined
       // Messages deleted while Memory is off don't reach it, so each chat is checked again once it's back on.
       trees.clear()
       rollingChecked.clear()
     },
     onSessionEnded({ chat }, context) {
-      remember(context)
+      postSaves(remember(context), chat.id)
       touch(chat.id)
     },
     // Each turn's new messages are read for rules once the chat settles (the pass waits PIN_DEBOUNCE_MS).
     onTurnCompleted({ chat }, context) {
-      remember(context)
-      if (!chat.worker) touchPinned(chat.id)
+      postSaves(remember(context), chat.id)
+      if (!chat.worker) touchLearned(chat.id)
     },
     onChatRemoved(chat) {
+      saves.delete(chat.id)
       compactors?.tree.forget(chat.id)
       compactors?.rolling.forget(chat.id)
       trees.delete(chat.id)
+      counted.delete(chat.id)
       rollingChecked.delete(chat.id)
       view.forget(chat.id)
-      pinnedQueue?.forget(chat.id)
-      pinnedSection.forget(chat.id)
+      learnedQueue?.forget(chat.id)
+      learnedSection.forget(chat.id)
     },
     onMessagesRemoved(removed, context) {
       const { chat, firstMessage } = removed
       view.forget(chat.id)
-      pinnedSection.forget(chat.id)
-      forgetPinned(remember(context), chat.id, firstMessage, removed.entries)
+      learnedSection.forget(chat.id)
+      forgetLearned(remember(context), chat.id, firstMessage)
       forgetFrom(remember(context), chat.id, firstMessage)
     },
   }
