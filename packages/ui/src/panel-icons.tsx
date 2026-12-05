@@ -33,9 +33,9 @@ const PATHS: Record<PanelIconName, string> = {
   gauge: 'M2.5 11.5a5.5 5.5 0 1 1 11 0M8 11.5l2.5-3.5',
   // A root over two children, for a tree.
   tree: 'M8 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM4 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 11a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8 5v3M4 11V8h8v3',
-  // A brain, two halves with a fold in each, for Memory (Memory Tree).
+  // A brain from the front, two lobed halves with a fold at each temple and below, for Memory (Memory Tree).
   brain:
-    'M8 3.4C7.4 2.4 5.6 2.3 5 3.6 3.7 3.7 2.9 5 3.3 6.2 2.3 6.9 2.3 8.6 3.3 9.3 3 10.7 4 11.9 5.3 11.7 5.8 13 7.3 13.3 8 12.3M8 3.4C8.6 2.4 10.4 2.3 11 3.6 12.3 3.7 13.1 5 12.7 6.2 13.7 6.9 13.7 8.6 12.7 9.3 13 10.7 12 11.9 10.7 11.7 10.2 13 8.7 13.3 8 12.3M8 3.4v8.9M5.3 6.2c.9 0 1.5.6 1.5 1.4M10.7 6.2c-.9 0-1.5.6-1.5 1.4M5.3 11.7c0-.9.4-1.5 1.2-1.8M10.7 11.7c0-.9-.4-1.5-1.2-1.8',
+    'M8 4a2 2 0 0 0-3.7-.6A2 2 0 0 0 3 6.3a2.2 2.2 0 0 0 .3 3.6A2.1 2.1 0 0 0 5.6 12.6 1.8 1.8 0 0 0 8 12.5M8 4a2 2 0 0 1 3.7-.6A2 2 0 0 1 13 6.3a2.2 2.2 0 0 1-.3 3.6 2.1 2.1 0 0 1-2.3 2.7A1.8 1.8 0 0 1 8 12.5M8 4v8.5M3.3 9.9c.6-.4 1.4-.5 2-.2M12.7 9.9c-.6-.4-1.4-.5-2-.2M4.3 3.4c.1.6.5 1.1 1.1 1.3M11.7 3.4c-.1.6-.5 1.1-1.1 1.3',
   // A circular arrow, for Refresh (on an extension's button; ExtensionView button.icon).
   refresh: 'M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3',
   // A tick, for a toggle such as a file's Read mark (a button's pressed).
