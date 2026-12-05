@@ -151,3 +151,24 @@ test('the Tools and context page shows In every message for the picked space, be
   // The Instructions hint no longer sends you to a Context tab.
   expect(container.innerHTML).not.toContain('Context tab')
 })
+
+test('a file attached from inside a folder counts as attached, not as read from the folder', () => {
+  const cost: ToolCost = {
+    ...COST,
+    sections: [
+      {
+        id: 'context',
+        source: 'context',
+        label: 'Instructions',
+        tokens: 400,
+        items: [
+          { name: 'Instructions file: /p/api/AGENTS.md', tokens: 300, source: 'context' },
+          { name: 'File: /p/api/brief.md', tokens: 100, source: 'context' },
+        ],
+      },
+    ],
+  }
+  const parts = messageParts(cost, ['/p/api'])
+  expect(parts.read).toEqual([{ folder: '/p/api', files: ['AGENTS.md'], tokens: 300 }])
+  expect(parts.attached).toEqual({ count: 1, tokens: 100 })
+})

@@ -36,14 +36,20 @@ export function messageParts(cost: ToolCost, folders: readonly string[], aboutYo
   const joins = Math.max(0, (context?.tokens ?? 0) - sum(items))
   const rules = sum(items.filter((item) => item.source === 'core' || (item.source === 'extension' && !item.block))) + joins
   const yours = items.filter((item) => item.source === 'context')
-  const folderOf = (path: string | undefined) => (path ? folders.find((folder) => path.startsWith(`${folder}/`)) : undefined)
+  // A folder's own instruction files (AGENTS.md, CLAUDE.md, GEMINI.md), read silently; a file attached from inside a
+  // folder is an attached file, not one of these.
+  const instructionFile = (item: ToolCostItem) => item.name.startsWith('Instructions file: ')
+  const folderOf = (item: ToolCostItem) => {
+    const path = pathOf(item)
+    return path && instructionFile(item) ? folders.find((folder) => path.startsWith(`${folder}/`)) : undefined
+  }
   const read = folders
     .map((folder) => {
-      const files = yours.filter((item) => folderOf(pathOf(item)) === folder)
+      const files = yours.filter((item) => folderOf(item) === folder)
       return { folder, files: files.map((item) => folderName(pathOf(item)!)), tokens: sum(files) }
     })
     .filter((entry) => entry.files.length)
-  const rest = yours.filter((item) => !folderOf(pathOf(item)))
+  const rest = yours.filter((item) => !folderOf(item))
   const attached = rest.filter((item) => item.name.startsWith('File: '))
   const own = rest.filter((item) => !item.name.startsWith('File: '))
   const about = own.find((item) => aboutYou !== undefined && pathOf(item) === aboutYou)
