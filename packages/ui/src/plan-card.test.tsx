@@ -3,12 +3,12 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatDetail, ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage } from '@kothar/core/shared'
 import { CARD, PLAN_FILE, SHOW_PLAN, WAIT_TEXT, createPlanExtension } from '../../../extensions/plan/index.ts'
 import { Waits } from './chat/above-composer.tsx'
-import { NoteView } from './chat/note-view.tsx'
+import { NoteView, PENDING_MS } from './chat/note-view.tsx'
 import { noteViewKey, type ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -107,4 +107,54 @@ test('the bar above the message box only says Plan ready, with one Show plan but
   expect(bar.textContent).not.toMatch(/Approve|Cancel|step/)
   act(() => button('Show plan')!.click())
   expect(sent).toEqual([{ type: 'extension.wait.answer', chatId: 'c', extension: 'plan', button: 'show' }])
+})
+
+test('Approve answers at once: the card waits without taking a second click, then shows what the plan answered', async () => {
+  const sent: ClientMessage[] = []
+  show(await cardOf(plan('proposed')), sent)
+  const card = () => container.querySelector('[data-note-view]')!
+  act(() => button('Approve')!.click())
+  act(() => button('Approve')!.click())
+  expect(sent.filter((m) => m.type === 'extension.noteView.action')).toHaveLength(1)
+  expect(card().hasAttribute('data-pending')).toBe(true)
+  expect(card().getAttribute('aria-busy')).toBe('true')
+  // The plan's answer: its card approved, and the card takes clicks again.
+  show(await cardOf(plan('approved')), sent)
+  expect(card().hasAttribute('data-pending')).toBe(false)
+  expect(container.textContent).toContain('Approved')
+  expect(button('Approve')).toBeUndefined()
+})
+
+test('a click that fails puts the card back as it was, with the reason under its buttons, and it can be clicked again', async () => {
+  const sent: ClientMessage[] = []
+  const waiting = await cardOf(plan('proposed'))
+  show(waiting, sent)
+  act(() => button('Approve')!.click())
+  // What the core sends back when the plan's approve throws: the card as it was, the reason under its row of buttons.
+  if (waiting.type !== 'stack') throw new Error('The card is a stack')
+  const choices = waiting.children.at(-1)!
+  const error: ExtensionView = { type: 'text', text: 'The chat moved on', tone: 'error', small: true }
+  show({ ...waiting, children: [...waiting.children.slice(0, -1), { type: 'stack', children: [choices, error] }] }, sent)
+  const card = container.querySelector('[data-note-view]')!
+  expect(card.hasAttribute('data-pending')).toBe(false)
+  expect(container.textContent).toContain('The chat moved on')
+  expect(container.textContent).toContain('Waiting for you')
+  act(() => button('Approve')!.click())
+  expect(sent.filter((m) => m.type === 'extension.noteView.action')).toHaveLength(2)
+})
+
+test('a click the core never answers lets the card take clicks again after a while', async () => {
+  vi.useFakeTimers()
+  try {
+    const sent: ClientMessage[] = []
+    show(await cardOf(plan('proposed')), sent)
+    act(() => button('Approve')!.click())
+    expect(container.querySelector('[data-pending]')).not.toBeNull()
+    act(() => vi.advanceTimersByTime(PENDING_MS))
+    expect(container.querySelector('[data-pending]')).toBeNull()
+    act(() => button('Approve')!.click())
+    expect(sent.filter((m) => m.type === 'extension.noteView.action')).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })

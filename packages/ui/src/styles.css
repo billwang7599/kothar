@@ -1031,6 +1031,20 @@
     transition: none;
   }
 }
+/* A card waiting on a click's answer: it dims only if that answer is slow (usually it comes within a frame or two). */
+.note-view-body {
+  transition: opacity var(--fast) ease-out;
+}
+[data-note-view][data-pending] .note-view-body {
+  opacity: 0.6;
+  transition-delay: 120ms;
+  cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-view-body {
+    transition: none;
+  }
+}
 [data-revealed] [data-note-view] {
   background-color: color-mix(in srgb, var(--accent) 10%, var(--bg));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);

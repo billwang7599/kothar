@@ -658,6 +658,59 @@ describe('the host', () => {
     expect(() => t.host().note(id, 'x', { view: { id: 'progress', key: 'a' }, panel: 'info' })).toThrow('a card of its own')
   })
 
+  it('sends a card back to every window right after its button, and again on each refresh, a failure under the button', async () => {
+    let status = 'Waiting'
+    const t = withHost({
+      noteViews: [
+        {
+          id: 'plan',
+          render: () => ({
+            type: 'stack',
+            children: [
+              { type: 'text', text: status },
+              { type: 'row', children: [{ type: 'button', label: 'Approve', action: { name: 'approve' } }] },
+            ],
+          }),
+          onAction: (action) => {
+            if (status === 'Broken') throw new Error('The chat is gone')
+            if (action.name === 'approve') status = 'Approved'
+          },
+        },
+      ],
+    })
+    const id = t.create()
+    t.host().note(id, 'Plan', { view: { id: 'plan', key: 'k' } })
+    await t.handle({ type: 'extension.noteView.get', chatId: id, extension: 'test', noteView: 'plan', key: 'k' })
+    const pushed = () => t.messages.filter((m) => m.type === 'extension.noteView' && m.chatId === id)
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+    // The click's answer is the card itself, sent without the window asking, even though the chat's extensions are
+    // the same as before (windows hear those only when they change).
+    await t.handle({ type: 'extension.noteView.action', chatId: id, extension: 'test', noteView: 'plan', key: 'k', action: { name: 'approve' } })
+    await settle()
+    expect(JSON.stringify(pushed().at(-1))).toContain('Approved')
+    // A refresh from elsewhere (a step ticked by a tool) draws it again too.
+    status = 'Step 1 done'
+    const count = pushed().length
+    t.host().refresh(id)
+    await settle()
+    expect(pushed().length).toBe(count + 1)
+    expect(JSON.stringify(pushed().at(-1))).toContain('Step 1 done')
+    // A button that fails: the card comes back as it was, with the failure under the button, and no error toast.
+    status = 'Broken'
+    const errors = t.messages.filter((m) => m.type === 'error').length
+    await t.handle({ type: 'extension.noteView.action', chatId: id, extension: 'test', noteView: 'plan', key: 'k', action: { name: 'approve' } })
+    await settle()
+    expect(pushed().at(-1)).toMatchObject({
+      view: {
+        children: [
+          { text: 'Broken' },
+          { type: 'stack', children: [{ type: 'row' }, { type: 'text', text: 'The chat is gone', tone: 'error' }] },
+        ],
+      },
+    })
+    expect(t.messages.filter((m) => m.type === 'error').length).toBe(errors)
+  })
+
   it('keeps a dock with tab: false out of the tabs, and only a dock', () => {
     const t = withHost({
       panels: [

@@ -2,10 +2,17 @@
 // extension as a panel is, asked for when it shows, and asked again whenever the chat's extensions draw, so it updates
 // live. Its buttons go back to the extension. While the extension can't draw it (off, or left out of the chat), the
 // note's text shows instead.
-import { useEffect } from 'react'
+//
+// A click answers at once (INTERACTIONS.md [27]): the card stops taking clicks until the extension's answer, its next
+// draw, arrives (the core sends it straight back), so a double click sends once; when that answer changes the card's
+// size, as Approve folding a plan, the height springs to the new one and the new content fades in. A failure comes
+// back in that same draw, under the button, and the card is as it was.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { animate, useReducedMotionConfig } from 'motion/react'
 import type { ExtensionAction } from '@kothar/extension-api'
 import type { ClientMessage, NoteViewInfo } from '@kothar/core/shared'
 import { ExtensionViewer } from '../extension-view.tsx'
+import { SPRING } from '../motion-tokens.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
 import { noteViewKey, type PanelView } from '../state.ts'
 
@@ -22,15 +29,54 @@ type Props = {
 }
 
 const BOX = 'w-full max-w-560 min-w-0 rounded-lg border bg-bg px-12 py-10 text-left shadow-raised'
+// How long a click waits for its answer before the card takes clicks again anyway (the core never answered).
+export const PENDING_MS = 8000
+// A size change this soon after a click is that click's answer, and folds; later ones (a step ticked) don't.
+const SETTLE_MS = 4000
+const CONTENT_FADE_MS = 120
 
 export function NoteView({ chatId, extension, view, text, offered, views, connected, send }: Props) {
   const icon = useExtensionIcon(extension)
   const drawn = offered?.some((v) => v.extension === extension && v.id === view.id) === true
   const { id, key } = view
+  const reduce = useReducedMotionConfig() ?? false
+  // The draw the card showed when a button was clicked: until a newer one arrives, it waits for the answer.
+  const [pending, setPending] = useState<{ shown: PanelView | undefined } | null>(null)
+  const sentFor = useRef<{ shown: PanelView | undefined } | null>(null)
+  const clickedAt = useRef(0)
+  const lastHeight = useRef(0)
+  const reduceNow = useRef(reduce)
+  // oxlint-disable-next-line react/refs -- read in the size observer, which runs outside render
+  reduceNow.current = reduce
   useEffect(() => {
     if (drawn && connected) send({ type: 'extension.noteView.get', chatId, extension, noteView: id, key })
     // offered is a new list each time the chat's extensions draw (host.refresh), so the card draws again then.
   }, [drawn, connected, chatId, extension, id, key, send, offered])
+  // The box and its content: when the content's height changes in answer to a click, the box springs from the old
+  // height to the new one (Motion's domAnimation has no layout animations, so it's measured here).
+  const watchSize = useCallback((content: HTMLDivElement | null) => {
+    if (!content || typeof ResizeObserver === 'undefined') return
+    const box = content.parentElement as HTMLElement
+    lastHeight.current = content.offsetHeight
+    const observer = new ResizeObserver(() => {
+      const before = lastHeight.current
+      const after = content.offsetHeight
+      lastHeight.current = after
+      const answered = clickedAt.current && performance.now() - clickedAt.current < SETTLE_MS
+      if (!answered || Math.abs(after - before) < 2) return
+      clickedAt.current = 0
+      if (reduceNow.current || !box.isConnected) return
+      const frame = box.offsetHeight - after
+      box.style.overflow = 'hidden'
+      void animate(box, { height: [`${before + frame}px`, `${after + frame}px`] }, SPRING.layout).then(() => {
+        box.style.height = ''
+        box.style.overflow = ''
+      })
+      content.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: CONTENT_FADE_MS, easing: 'ease-out' })
+    })
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [])
   if (!drawn) {
     return (
       <div className={`${BOX} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
@@ -39,15 +85,35 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
     )
   }
   const shown = views?.[noteViewKey(chatId, extension, id, key)]
-  const act = (action: ExtensionAction) => send({ type: 'extension.noteView.action', chatId, extension, noteView: id, key, action })
+  // Waiting while no newer draw has come since the click; derived here, so the answer ends it in the same render.
+  const waiting = pending !== null && pending.shown === shown
+  const act = (action: ExtensionAction) => {
+    // The ref too, for a second click that lands before the first one's render.
+    if (waiting || sentFor.current?.shown === shown) return
+    const click = { shown }
+    sentFor.current = click
+    setPending(click)
+    clickedAt.current = performance.now()
+    send({ type: 'extension.noteView.action', chatId, extension, noteView: id, key, action })
+    // The answer normally comes in a frame or two; if the core never sends one, the card takes clicks again.
+    setTimeout(() => {
+      if (sentFor.current !== click) return
+      sentFor.current = null
+      setPending((now) => (now === click ? null : now))
+    }, PENDING_MS)
+  }
   return (
-    <div className={`${BOX} flex items-start gap-10`} data-note-view={`${extension}:${id}`}>
+    <div
+      className={`${BOX} flex items-start gap-10`}
+      data-note-view={`${extension}:${id}`}
+      {...(waiting && { inert: true, 'aria-busy': true, 'data-pending': '' })}
+    >
       {icon && (
         <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
           <PanelIcon icon={icon} title={extension} />
         </span>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div ref={watchSize} className="note-view-body flex min-w-0 flex-1 flex-col">
         <ExtensionViewer
           view={shown?.view}
           error={shown?.error}
