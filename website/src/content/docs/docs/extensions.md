@@ -170,7 +170,7 @@ any of these and click **Check**:
 
 Kothar shows what it will add, named from the snippet, the package or the address, and **Edit details** changes the
 name, environment or headers. Values whose names hold KEY, TOKEN or SECRET, and an `Authorization` header, go in the
-secrets file, not your settings. A server you add starts off until you turn it on.
+secrets file, not your settings. A server you add starts off until you turn it on with its switch.
 
 After adding a remote server, Kothar asks it what it needs. If it wants you to sign in, its row shows **Sign in**,
 which opens its own sign-in page in your browser. If it wants a token, paste it under **Authorization**. If it can't be
@@ -183,16 +183,20 @@ their official installers otherwise. For Docker, the row links to its download.
 
 ### Which spaces get a server
 
-Each server's **Spaces** setting in Settings picks its default:
+In Settings, each server is one row: its name, a line under it, and one switch, **On in every space**. The line says
+where it's on (**On in every space**, **On in every space but Docs**, **On in Docs and Site**, or **Off**) and how
+many tools it has. When the server can't work yet it says what it needs instead: **Needs keys** (type them in its
+options), **Needs sign-in** (with **Sign in** in place of the switch), or **Needs Node.js** (with **Install**).
 
-- **On in every space**: every space gets it, including ones you make later.
-- **Off unless a space turns it on**: no space gets it until one asks for it. Use this for servers only some spaces
-  need, such as a video editor's.
+- **Switch on**: every space gets it, including ones you make later, except a space that turned it off for itself.
+- **Switch off**: no space gets it, until one turns it on for itself.
 
-Switching a server from **On in every space** to **Off unless a space turns it on** doesn't take it away from the
-spaces using it: each one keeps it, as if it had turned it on itself. Spaces that had turned it off stay off, and
-spaces you make later don't get it until they turn it on. Switching back to **On in every space** gives it to every
-space again, except those that turned it off in their MCP servers tab.
+The first time you turn on a server that runs on your Mac, its options open and ask whether it may run there, with
+what it runs.
+
+Click a row to open its options: what it runs or reaches, **Test connection**, **Ask before calls**, its keys, its
+tools, and **Spaces**, every space with its own switch. Those switches are the same as each space's own, below, so a
+space can have a server the row's switch has off, or skip one it has on.
 
 Each space then decides for itself in the **MCP servers** tab of its sidebar. It lists every server that's on in
 Settings, in the same order, one row each: the server's name, a short line under it, and a switch that turns it on or

@@ -95,7 +95,7 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     render(item, context) {
       const page = ready(context)
       // What the last Add or Import made shows under it, so its Sign in or Install is right there.
-      const added = () => (state.justAdded ?? []).flatMap((id) => page.store.servers().filter((server) => server.id === id)).map((server) => serverCard(server, { ...state, open: server.id }, page))
+      const added = () => (state.justAdded ?? []).flatMap((id) => page.store.servers().filter((server) => server.id === id)).map((server) => serverCard(server, { ...state, open: server.id }, page, true))
       if (item === IMPORT) {
         // This pane is the list itself, open without anyone pressing Review; the shared state stays as it was.
         return { type: 'stack', children: [...importList({ ...state, importing: state.importing ?? { picked: {} } }, page, false), ...added()] }
@@ -111,7 +111,7 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
       }
       const servers = serversOf(item, page.store.servers())
       const entry = page.catalog().find((e) => e.id === item)
-      const views: ExtensionView[] = servers.map((server) => serverCard(server, { ...state, open: server.id }, page))
+      const views: ExtensionView[] = servers.map((server) => serverCard(server, { ...state, open: server.id }, page, true))
       if (!servers.length && entry) {
         if (state.adding?.entry !== entry.id) state.adding = { entry: entry.id, auth: entry.auth.kinds[0]! }
         views.push(addCard(entry, state.adding.auth, state))
