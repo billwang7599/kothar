@@ -58,8 +58,8 @@ it('lists the catalog as Tools, adds one with the same card as Settings, and uni
   await section.onAction!({ name: 'add', value: {} }, 'notes', context)
   expect(store.servers()).toMatchObject([{ id: 'notes', catalogId: 'notes', enabled: false, command: 'npx' }])
   expect(section.items([], context)[1]).toMatchObject({ id: 'notes', installed: true })
-  // Once added, its pane is the server's own card: turn it on, test it, its menu.
-  expect(labels(await section.render('notes', context))).toEqual(expect.arrayContaining(['Notes', 'Turn on', 'Test connection']))
+  // Once added, its pane is the server's own card: its On in every space switch, Test connection, its menu.
+  expect(labels(await section.render('notes', context))).toEqual(expect.arrayContaining(['Notes', 'Notes on in every space', 'Test connection']))
 
   await section.uninstall!('notes', context)
   expect(store.servers()).toEqual([])
@@ -97,6 +97,6 @@ it('adds a server of your own from the first row, and shows its card under the b
   expect(JSON.stringify(await section.render('add-own', context))).toContain('"label":"tickets","detail":"runs npx"')
   await section.onAction!({ name: 'pasteAdd' }, 'add-own', context)
   expect(store.servers()).toMatchObject([{ id: 'tickets', command: 'npx', args: ['-y', '@acme/tickets-mcp'], enabled: false }])
-  expect(labels(await section.render('add-own', context))).toEqual(expect.arrayContaining(['Check', 'tickets', 'Turn on']))
+  expect(labels(await section.render('add-own', context))).toEqual(expect.arrayContaining(['Check', 'tickets', 'tickets on in every space']))
   expect(section.items([], context).some((item) => item.id === 'server:tickets' && item.installed)).toBe(true)
 })
