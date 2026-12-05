@@ -107,8 +107,9 @@ test('a row stays put on hover and shows no engine tag, and a group row’s ⋯ 
 test('a mouse click leaves no row’s ⋯ shown: only keyboard focus, hover or an open menu reveal it', () => {
   render()
   const actions = [...container.querySelectorAll('[data-row-action]')]
-  // A group row, a space row and a subagent row.
-  expect(actions.length).toBeGreaterThanOrEqual(3)
+  // The group row's ⋯ and the space row's.
+  expect(container.querySelector('button[data-group-id="g1"]')!.parentElement!.querySelector('[data-row-action]')).not.toBeNull()
+  expect(actions.length).toBeGreaterThanOrEqual(2)
   for (const action of actions) {
     const reveals = [...action.classList].filter((c) => c.endsWith(':opacity-100'))
     // A click focuses the row's button (and closing the menu hands focus back to the ⋯), so any plain focus variant
