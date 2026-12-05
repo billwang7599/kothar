@@ -121,7 +121,9 @@ Kothar stops the turn before calling it, so the chat is idle. `limit` has:
 | `resetsAt` | When the limit lifts (ISO time), if the engine said. |
 | `output` | `true` if the agent had already written, thought or called a tool since the chat's last message. Sending that message again would redo work, so [`host.continue`](host.md#sending-messages) fits better than `host.retry`. |
 
-The built-in Account rotation extension uses it. See [Examples](../examples.md).
+The built-in Usage limits extension uses it: it switches accounts with `host.useAccount`, and once every account is
+used up, passes over the engine with [`host.skipEngine`](host.md#accounts) so the chat carries on on the next model in
+its list. See [Examples](../examples.md).
 
 ## Every event
 

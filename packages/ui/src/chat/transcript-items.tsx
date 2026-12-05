@@ -61,13 +61,14 @@ const thinkingNow = (chat: ChatView, item: Item) => liveFacts(chat).last === ite
 
 /**
  * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
- * switchAccount: opens Settings at the engine's accounts, for a usage limit.
+ * switchAccount: opens Settings at the engine's accounts, for a usage limit. useReset: opens the engine maker's usage
+ * page, after asking, to spend a free limit reset there.
  */
-export type FailedTurnActions = { entry: number; resetsAt?: string; retry?: () => void; switchAccount?: () => void }
+export type FailedTurnActions = { entry: number; resetsAt?: string; retry?: () => void; switchAccount?: () => void; useReset?: () => void }
 
-/** Try again (Send again after a Stop), and Switch account beside it for a usage limit. */
+/** Try again (Send again after a Stop), and Switch account and Use a reset beside it for a usage limit. */
 function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
-  const { retry, switchAccount } = actions
+  const { retry, switchAccount, useReset } = actions
   if (!retry) return null
   return (
     <div className="flex flex-wrap items-center gap-6" data-retry>
@@ -77,6 +78,11 @@ function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedT
       {switchAccount && (
         <Button size="small" variant="ghost" onClick={switchAccount}>
           Switch account
+        </Button>
+      )}
+      {useReset && (
+        <Button size="small" variant="ghost" onClick={useReset}>
+          Use a reset
         </Button>
       )}
     </div>

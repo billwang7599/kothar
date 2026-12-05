@@ -84,7 +84,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
               name="Usage limits"
               summary={
                 rotation.enabled
-                  ? 'On. At a usage limit, the engine moves to the next account you picked in Options.'
+                  ? 'On. At a usage limit, the chat moves to the next account you picked, then to the next model in its list.'
                   : 'Off. A turn that hits a usage limit stops.'
               }
               open={openPage && (() => openPage(`extension:${ACCOUNT_ROTATION}`))}

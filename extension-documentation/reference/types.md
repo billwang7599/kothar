@@ -19,7 +19,8 @@ All of these come from the extension API's types. The full source is
 
 | Field | What it is |
 |---|---|
-| `model` | The model its next message runs on, as Kothar picks it (the chat's own pick, then its setup's, then its model list's), in the engine's own id, such as `claude-sonnet-5-5` or `anthropic/claude-sonnet-4-5`. Absent when nothing can run on its engine. Also absent while its model list picks a model on another engine that the chat hasn't moved to yet: a chat busy with a turn when its list changes moves when its next message starts. |
+| `model` | The model its next message runs on, as Kothar picks it (the chat's own pick, then its model list's), in the engine's own id, such as `claude-sonnet-5-5` or `anthropic/claude-sonnet-4-5`. Absent when nothing can run. When that model is on another engine than `engine`, `runEngine` names it. |
+| `runEngine` | The engine `model` is on, when it isn't `engine`: a chat busy with a turn when its model list changes moves when its next message starts, and a chat's own pick on an engine skipped for now ([`host.skipEngine`](host.md#accounts)) runs on its list meanwhile. Absent otherwise. |
 | `status` | `idle`, `running`, `waiting` (on the user) or `stopping`. |
 | `archived` | Whether it's archived. |
 | `extension` | Set on an extension's own chat, such as Home: the extension's id. It says who owns the chat, not what it can do: don't check it for that. |
@@ -54,7 +55,7 @@ A **space** is a chat with no `parentId` and no `extension`.
 | `permission.resolved` | `requestId`, `allow`, `auto?` | A permission request was answered. `auto` is set when Kothar or an extension answered it. |
 | `permission.requested` | the engine event's fields, plus `sshHost?` and `buttons?` | As the engine sent it. `sshHost` (`{ host, key? }`) is set by Kothar when the command reaches one SSH server that its card can offer to always allow. `buttons` (`{ allow, deny, danger? }`) is set on Kothar's own cards that ask in their own words: `forget`'s Forget and Cancel, and a subagent review's Merge, Squash or Discard and Cancel. `danger` marks a yes that can't be undone (Forget, Discard), drawn red; without it the yes is the card's primary button. |
 | `question.resolved` | `requestId`, `answers?` | An agent's question was answered, or declined if there are no answers. |
-| `extension.note` | `text`, `extension?`, `panel?` | A note from [`host.note`](host.md#notes). |
+| `extension.note` | `text`, `extension?`, `panel?`, `replacesError?` | A note from [`host.note`](host.md#notes). `replacesError` is `true` when it shows in place of its turn's error. |
 | Any engine event | | Every [engine event](#engine-events) except streamed deltas and steering. Completed text is logged as `text.completed`. |
 
 ## Memory messages
@@ -87,6 +88,7 @@ all of them.
 | `permission.requested` | `requestId`, `toolId?`, `name`, `kind`, `summary`, `path?`, `command?`, `input` | The agent asks to do something. |
 | `question.asked` | `requestId`, `toolId?`, `questions` | The agent asks you questions with options to pick. |
 | `limit.reached` | `message`, `resetsAt?` | The account ran into a usage or rate limit. |
+| `usage.updated` | `windows` (`UsageWindow[]`: `kind`, `usedFraction?`, `status?`, `resetsAt?`, `label?`) | Where the account's usage limits stand, as the engine reported them (Claude Code and Codex). |
 | `steer.landed` | `id` | A message you sent mid-turn entered the running turn. |
 | `steer.returned` | `id` | A message you sent mid-turn was handed back unsent. |
 | `tools.listed` | `names` | The engine's built-in tools for this session, by its own names, as it starts (Claude Code only). |

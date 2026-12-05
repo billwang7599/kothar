@@ -1,8 +1,10 @@
 // The bar across the top of a chat: the panel toggles, its name and its folders button (space-folders.tsx), a sandbox warning, what its engines used
 // and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
-import { allowsAll, editsAnywhere, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { allowsAll, editsAnywhere, type AccountLimits, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { memo } from 'react'
 import { Hint, PanelToggle } from '../controls.tsx'
 import { InboxButton } from '../inbox-badge.tsx'
+import { useNow } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
@@ -11,6 +13,8 @@ import { HeaderPanelButton } from './header-panels.tsx'
 import { SpaceFolders } from './space-folders.tsx'
 import type { Pickers } from '../context-panel.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
+import { activeAccount } from '../usage-limits.ts'
+import { UsageMeter } from './usage-meter.tsx'
 
 const WARNING_CHIP =
   'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber hover:brightness-95'
@@ -58,9 +62,27 @@ type ChatHeaderProps = {
   connected?: boolean
 }
 
-export function ChatHeader(props: ChatHeaderProps) {
+/**
+ * The cost and the usage-limit ring, once an engine has said where the chat's account stands. Only then does the clock
+ * run: read every half minute, so a limit whose reset time passes stops showing as close or reached.
+ */
+function AccountUsage(props: { usage?: ReturnType<typeof usageFor>; accounts?: EngineAccounts; limits: AccountLimits; open: () => void }) {
+  const now = new Date(useNow())
+  return (
+    <>
+      <UsageTotal usage={props.usage} limits={props.limits} now={now} />
+      <UsageMeter accounts={props.accounts} open={props.open} now={now} />
+    </>
+  )
+}
+
+// Memoized: the chat it gets stays the same object while a reply streams (quiet.ts).
+export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
+  // The usage limits are the account's, so only the chat's own engine's accounts count.
+  const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
+  const limits = activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
@@ -117,7 +139,11 @@ export function ChatHeader(props: ChatHeaderProps) {
           </button>
         </Hint>
       )}
-      <UsageTotal usage={props.usage} />
+      {limits ? (
+        <AccountUsage usage={props.usage} accounts={ownAccounts} limits={limits} open={() => openSettings('usage')} />
+      ) : (
+        <UsageTotal usage={props.usage} />
+      )}
       {accounts && !engineOff && (
         <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
       )}
@@ -142,4 +168,4 @@ export function ChatHeader(props: ChatHeaderProps) {
       />
     </header>
   )
-}
+})

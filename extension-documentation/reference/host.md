@@ -10,7 +10,7 @@ names the missing entry.
 |---|---|
 | `chats`, `chat`, `read`, `space`, `messages`, `reaches`, `reachable` | `readChats` |
 | `send`, `report`, `createChat`, `retry`, `continue`, `interrupt` | `sendMessages` |
-| `accounts`, `useAccount` | `accounts` |
+| `accounts`, `useAccount`, `skipEngine` | `accounts` |
 | `run`, `spawn`, `openTerminal`, `reveal`, `openInEditor` | `run` |
 | `complete` | `models` |
 | `chatStorage`, `everyChatStorage` | `memory` |
@@ -168,6 +168,7 @@ export { research }
 |---|---|
 | `accounts(engine)` | The engine's saved accounts, in the order Settings lists them: `{ engine, active, accounts: { id, name, signedIn?, provider? }[] }`. `provider` is set on engines whose accounts each sign in to one model provider (OpenCode): a model runs only on an account of its own provider. `undefined` if the engine keeps none. |
 | `useAccount(engine, accountId)` | Makes that account the engine's active one, for every chat. Turns already running keep theirs. |
+| `skipEngine(engine, until)` | Passes over the engine in model choice until `until` (ISO time), for every chat, such as one whose every account hit its usage limit. A chat runs on the first model in its list (Settings → Engines → Models) on another engine that can run, and its own pick on this engine waits. Idle chats move at once and come back when it's over; turns already running keep theirs. A chat with nothing else that can run stays on the engine. A time already past ends the skip. Optional: older hosts don't have it. |
 
 ## Running programs
 
@@ -252,6 +253,11 @@ the user otherwise, or when the file isn't there. A `diff` view's `open` sends t
 `panel`, clicking the note opens that panel of your extension's; it must be one of your extension's panel ids. With
 `view: { id, key }`, the note is a live card your extension draws (see
 [Live cards](panels.md#live-cards)); `text` shows only while it can't be drawn.
+
+With `replacesError: true`, the note says how the chat got past the error its last turn ended with, such as a usage
+limit you switched around in [`onLimitReached`](events.md#onlimitreached). The transcript then drops that error's red line
+and shows the note in its place, in view even when the turn's steps fold. Leave it off when nothing got past the error,
+so the error still shows with its own words. A note with no error before it in its turn shows as any other.
 
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'

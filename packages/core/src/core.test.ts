@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import type { LimitReached, Extension, ExtensionChat, ExtensionHost, ExtensionSession } from '@kothar/extension-api'
+import type { ChatDetail, LimitReached, Extension, ExtensionChat, ExtensionHost, ExtensionSession } from '@kothar/extension-api'
 import { Readable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, FAKE_DEFAULTS, FAKE_MODELS, FAKE_THINKING, type FakeStep } from './adapters/fake.ts'
@@ -3544,6 +3544,58 @@ describe('accounts', () => {
     await until(() => !accountsOf(t.core).login)
   }
 
+  describe('usage limits', () => {
+    const short = { kind: 'short' as const, status: 'warning' as const, resetsAt: '2030-01-01T05:00:00.000Z' }
+    const weekly = { kind: 'weekly' as const, usedFraction: 0.4, resetsAt: '2030-01-05T00:00:00.000Z' }
+    const limitsScript: FakeStep[] = [
+      { type: 'turn.started' },
+      { type: 'usage.updated', windows: [weekly] },
+      { type: 'usage.updated', windows: [{ kind: 'short', status: 'ok' }] },
+      { type: 'usage.updated', windows: [short] },
+      { type: 'text.completed', text: 'Done.' },
+      { type: 'turn.completed' },
+    ]
+
+    it('keeps the latest window of each kind in the account folder, out of the log, and sends it on live', async () => {
+      const t = setupAccounts(limitsScript)
+      const chat = createChat(t)
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => settled(t.core, chat.id) && entriesOf(t.core, chat.id).some((e) => e.type === 'turn.completed'))
+      expect(types(entriesOf(t.core, chat.id))).not.toContain('usage.updated')
+      const saved = JSON.parse(readFileSync(join(accountDir(t.garage, 'default'), 'usage.json'), 'utf8'))
+      expect(saved).toEqual({ windows: [weekly, short], at: expect.any(String) })
+      const sent = t.messages.filter((m) => m.type === 'accounts.updated').at(-1) as any
+      expect(sent.accounts.accounts[0].limits).toEqual(saved)
+      expect(accountsOf(t.core).accounts[0]!.limits).toEqual(saved)
+      // Kothar's own accounts file keeps only the accounts.
+      expect(existsSync(join(t.garage, 'accounts', 'fake.json')) && readFileSync(join(t.garage, 'accounts', 'fake.json'), 'utf8')).not.toContain('limits')
+    })
+
+    it('reads them back after a restart, and ignores a broken file', async () => {
+      const garage = tempDir()
+      const dir = accountDir(garage, 'default')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'usage.json'), JSON.stringify({ windows: [weekly, { kind: 'nonsense' }], at: '2030-01-01T00:00:00.000Z' }))
+      const t = setupAccounts(textScript, garage)
+      expect(accountsOf(t.core).accounts[0]!.limits).toEqual({ windows: [weekly], at: '2030-01-01T00:00:00.000Z' })
+      writeFileSync(join(dir, 'usage.json'), '{not json')
+      expect(accountsOf(setupAccounts(textScript, garage).core).accounts[0]!.limits).toBeUndefined()
+    })
+
+    it('puts them on the account the turn ran on', async () => {
+      const t = setupAccounts(limitsScript)
+      await signIn(t, 'Work')
+      t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+      const chat = createChat(t)
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => accountsOf(t.core).accounts.some((a) => a.limits?.windows.some((w) => w.status === 'warning')))
+      const [first, work] = accountsOf(t.core).accounts
+      expect(first!.limits).toBeUndefined()
+      expect(work!.limits?.windows).toEqual([weekly, short])
+      expect(existsSync(join(accountDir(t.garage, 'work'), 'usage.json'))).toBe(true)
+    })
+  })
+
   it("lists the engine's own login as the default account, only for engines with accounts", async () => {
     const t = setupAccounts()
     await t.core.refreshAccounts()
@@ -4981,5 +5033,65 @@ describe('usage limits', () => {
     expect(t.calls[1]!.prompt).toMatch(/Work[\s\S]*From Kothar:\n\nCarry on$/)
     expect(t.calls[1]!.prompt).not.toContain('New message from the user')
     expect(t.calls[2]!.prompt).toContain('New message from the user:\n\nAnd then this')
+  })
+
+  describe('host.skipEngine', () => {
+    // alpha runs out of usage; beta replies. The watcher skips the used-up engine until an hour from now and carries on.
+    function setupEngines() {
+      const alpha = recording({ ...createFakeAdapter(limitedScript, 0), id: 'alpha' })
+      const beta = recording({ ...createFakeAdapter(textScript, 0), id: 'beta' })
+      const seen: { limit: LimitReached; detail?: ChatDetail }[] = []
+      const watcher: Extension = {
+        id: 'watcher',
+        name: 'Watcher',
+        description: '',
+        enabledByDefault: true,
+        onLimitReached(limit, { host }) {
+          host.skipEngine!(limit.engine, new Date(Date.now() + 60 * 60_000).toISOString())
+          seen.push({ limit, detail: host.chat(limit.chat.id) })
+          if (seen.length === 1) host.continue(limit.chat.id, 'Carry on')
+        },
+      }
+      const t = open(tempDir(), [alpha.adapter, beta.adapter], 'alpha', TEST_STOP_GRACE_MS, ['alpha', 'beta'], [mainExtension, watcher])
+      return { ...t, alpha: alpha.calls, beta: beta.calls, seen }
+    }
+
+    it('carries the turn on on the next row of the list on another engine, and moves the chat there', async () => {
+      const t = setupEngines()
+      await t.core.refreshEngines()
+      t.handle({
+        type: 'models.setList',
+        role: 'chat',
+        models: [
+          { engine: 'alpha', model: otherModel, thinking: 'high' },
+          { engine: 'beta', model: otherModel, thinking: 'high' },
+        ],
+      })
+      const chat = createChat(t)
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => t.beta.length === 1 && statusOf(t.core, chat.id) === 'idle')
+      expect(t.seen[0]!.limit.engine).toBe('alpha')
+      expect(t.seen[0]!.detail).toMatchObject({ engine: 'beta', model: otherModel })
+      expect(t.seen[0]!.detail?.runEngine).toBeUndefined()
+      expect(t.beta[0]!.prompt).toMatch(/From Kothar:\n\nCarry on$/)
+      expect(chatOf(t.core, chat.id)).toMatchObject({ engine: 'beta', run: { engine: 'beta', model: otherModel } })
+      expect(entriesOf(t.core, chat.id).flatMap((e) => (e.type === 'text.completed' ? [e.text] : []))).toEqual(['Work', 'Hello'])
+    })
+
+    it('runs a chat’s own pick on a skipped engine on its list for now, keeps the pick, and reports limits on the engine that ran', async () => {
+      const t = setupEngines()
+      await t.core.refreshEngines()
+      t.handle({ type: 'models.setList', role: 'chat', models: [{ engine: 'beta', model: otherModel, thinking: 'high' }] })
+      const chat = createChat(t)
+      t.handle({ type: 'chat.setModel', chatId: chat.id, engine: 'alpha', model: otherModel })
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => t.beta.length === 1 && statusOf(t.core, chat.id) === 'idle')
+      expect(t.seen[0]!.detail).toMatchObject({ engine: 'alpha', runEngine: 'beta', model: otherModel })
+      expect(chatOf(t.core, chat.id)).toMatchObject({ engine: 'alpha', model: otherModel, run: { engine: 'beta' } })
+      // While the skip lasts, the next message goes to the list too.
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Again' })
+      await until(() => t.beta.length === 2 && statusOf(t.core, chat.id) === 'idle')
+      expect(t.alpha).toHaveLength(1)
+    })
   })
 })

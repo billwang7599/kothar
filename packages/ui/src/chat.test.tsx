@@ -22,6 +22,7 @@ import {
   type ChatEntry,
   type ClientMessage,
   type ComposerToggleInfo,
+  type AccountLimits,
   type EngineAccounts,
   type ContextItem,
   type EngineInfo,
@@ -1911,10 +1912,132 @@ describe('Try again', () => {
     expect(button('Switch account')).toBeUndefined()
   })
 
+  test('a usage limit offers Use a reset where the engine\'s maker has them, and only for a usage limit', () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const limitResets = { url: 'https://claude.ai/settings/usage', name: 'Claude' }
+    const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, limitResets }]
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { engines })
+    expect(button('Use a reset')).toBeDefined()
+    expect(button('Try again')).toBeDefined()
+    render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), () => {}, { engines })
+    expect(button('Use a reset')).toBeUndefined()
+    render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }))
+    expect(button('Use a reset')).toBeUndefined()
+  })
+
   test('the box says Queue while a held chat waits, even on an engine that steers', () => {
     render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')
     render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter steers it')
+  })
+})
+
+describe('the usage meter in the top bar, beside the cost', () => {
+  const hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+  const withLimits = (limits?: AccountLimits): EngineAccounts => ({
+    engine: 'fake',
+    active: 'a',
+    apiKeys: false,
+    accounts: [{ id: 'a', name: 'a', kind: 'login', ...(limits && { limits }) }],
+  })
+  const meter = () => container.querySelector<HTMLButtonElement>('header [data-usage-meter]')
+
+  test('shows nothing until an engine has said where the account stands', () => {
+    render({ items: [USER] }, () => {}, { accounts: withLimits() })
+    expect(meter()).toBeNull()
+    render({ items: [USER] })
+    expect(meter()).toBeNull()
+  })
+
+  test('a quiet ring while fine, the most binding limit first, and a click opens Settings → Usage', () => {
+    const opened: (string | undefined)[] = []
+    const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.6, resetsAt: hours(90) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(limits), openSettings: (p) => opened.push(p) })
+    expect(meter()!.dataset.usageMeter).toBe('fine')
+    expect(meter()!.getAttribute('aria-label')).toBe('60% used, weekly, all models')
+    expect(meter()!.textContent).toBe('')
+    // It's in the top bar only, not the message box, and stays at every width (the cost beside it hides when narrow).
+    expect(container.querySelector('[data-composer-right] [data-usage-meter]')).toBeNull()
+    expect(meter()!.className).not.toContain('hidden')
+    act(() => meter()!.click())
+    expect(opened).toEqual(['usage'])
+  })
+
+  test('says when it resets, in words, once a limit is close or reached', () => {
+    const close = { at: hours(0), windows: [{ kind: 'short' as const, status: 'warning' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(close) })
+    expect(meter()!.dataset.usageMeter).toBe('close')
+    expect(meter()!.textContent).toMatch(/^Resets /)
+    const reached = { at: hours(0), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(reached) })
+    expect(meter()!.dataset.usageMeter).toBe('reached')
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Reached, current session, resets /)
+  })
+
+  test('hovering the ring says how much is used, in a tooltip, and the same to VoiceOver', async () => {
+    const used = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.62, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(used) })
+    expect(meter()!.hasAttribute('data-hint')).toBe(true)
+    expect(await hintOf(meter()!)).toBe('62% used · Current session')
+    expect(meter()!.getAttribute('aria-label')).toBe('62% used, current session')
+    act(() => meter()!.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
+    // Claude Code says only a status: a fine account has no percent to give, so it says so.
+    const fine = { at: hours(0), windows: [{ kind: 'short' as const, status: 'ok' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(fine) })
+    expect(meter()!.getAttribute('aria-label')).toBe('Usage unknown, current session')
+  })
+
+  test("a limit whose reset has passed shows no meter, and another engine's accounts aren't used", () => {
+    const past = { at: hours(-6), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(-1) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(past) })
+    expect(meter()).toBeNull()
+    const live = { at: hours(0), windows: [{ kind: 'short' as const, status: 'warning' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: { ...withLimits(live), engine: 'other' } })
+    expect(meter()).toBeNull()
+  })
+})
+
+describe('Shift+Tab in the message box', () => {
+  const press = () =>
+    act(() => {
+      const box = container.querySelector('textarea')!
+      box.focus()
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }))
+    })
+  const askAll = { allowAll: false, editAnywhere: false, autoRunCommands: false, autoNetworkCommands: false, autoEnvCommands: false, autoFetch: false, autoRead: false }
+
+  test('shows the chat’s permission chip beside the model', () => {
+    render(askAll)
+    expect(container.querySelector('[data-composer-toolbar] [data-permission-chip]')!.textContent).toBe('Always ask')
+  })
+
+  test('switches the chat from Always ask to Read only, and back', () => {
+    const sent: ClientMessage[] = []
+    const profiles = () => sent.filter((m) => m.type === 'chat.setProfile')
+    render(askAll, (m) => sent.push(m))
+    press()
+    expect(profiles()).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'read-only' }])
+    sent.length = 0
+    render({ ...askAll, autoFetch: true, autoRead: true }, (m) => sent.push(m))
+    press()
+    expect(profiles()).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'always-ask' }])
+  })
+
+  test('still leaves the box for a waiting card, and still outdents a list line', () => {
+    const sent: ClientMessage[] = []
+    render({ ...askAll, status: 'waiting' }, (m) => sent.push(m))
+    press()
+    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
+    render({ ...askAll, draft: '' }, (m) => sent.push(m))
+    const box = container.querySelector('textarea')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, '- one\n  - two')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    box.setSelectionRange(box.value.length, box.value.length)
+    press()
+    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
+    expect(box.value).toBe('- one\n- two')
   })
 })

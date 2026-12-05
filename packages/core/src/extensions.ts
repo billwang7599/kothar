@@ -163,6 +163,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   interrupt: 'sendMessages',
   accounts: 'accounts',
   useAccount: 'accounts',
+  skipEngine: 'accounts',
   run: 'run',
   spawn: 'run',
   openTerminal: 'run',
