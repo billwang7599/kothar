@@ -90,8 +90,8 @@ The **Inbox** holds every card that stops an agent until you answer it, from eve
 permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
 
 - Open it with the **Inbox** row, the first row at the top of the left sidebar (above Artifacts, Research and Notes),
-  or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). The row shows how many cards wait, and so does its name for screen
-  readers. It's there with or without a chat open, and it can't be hidden.
+  or **⌘⇧I** (**Ctrl+Shift+E** on Windows and Linux, where Ctrl+Shift+I opens the developer tools). The row shows
+  how many cards wait, and so does its name for screen readers. It's there with or without a chat open, and it can't be hidden.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long

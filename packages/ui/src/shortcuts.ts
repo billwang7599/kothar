@@ -60,8 +60,11 @@ const actions: ShortcutAction[] = [
   { id: 'shortcuts', label: 'Keyboard shortcuts', defaultKeys: 'Mod+/', menu: true },
   { id: 'toggleSidebar', label: 'Show or hide the left sidebar', defaultKeys: 'Mod+[', menu: true },
   { id: 'toggleContextPanel', label: 'Show or hide the right sidebar', defaultKeys: 'Mod+]', menu: true },
-  // Off macOS, Ctrl+Shift+I opens the developer tools.
-  { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Alt+Shift+I' },
+  // The same ⌘⇧ / Ctrl+Shift as the launcher rows beside it (Artifacts, Research, Notes). Off macOS, Ctrl+Shift+I opens
+  // the developer tools (Electron's View menu, Chrome and Firefox, none of which let the page take it), and its
+  // neighbours on the keyboard are taken too (J: Chrome's console, K: Firefox's console, U: Linux's Unicode entry,
+  // O: New space from folder), so it's E there: no Electron, Chrome or system key (Firefox's network panel only).
+  { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Mod+Shift+E' },
   // Only moves focus; approving takes Enter after it. The message box and the browsers leave ⌘⇧↩ (Ctrl+Shift+Enter) free.
   { id: 'waitingCard', label: 'Go to the card waiting for you', defaultKeys: 'Mod+Shift+Enter' },
   // Only moves focus, as waitingCard does: Enter runs, Space ticks. Off macOS, Ctrl+Shift+K opens Firefox's console.
