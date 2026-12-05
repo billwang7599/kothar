@@ -84,17 +84,18 @@ test('off by default: no ≈count anywhere in the Context tab, and no empty slot
   expect(counts()).toEqual([])
   expect(container.textContent).not.toContain('≈')
   expect(container.querySelector('.w-44')).toBeNull()
-  // The rest still shows: the sections and what every message starts with.
-  expect(container.querySelector('[data-context-section="every-message"]')!.textContent).toContain('Kothar’s rules')
+  // The rest still shows; what every message starts with is in Settings → Tools and context now.
+  expect(container.querySelector('[data-context-section="instructions"]')).not.toBeNull()
+  expect(container.querySelector('[data-context-section="every-message"]')).toBeNull()
 })
 
 test('on, each thing is counted once: a section with one counted item adds no total of its own', () => {
   showTokenCounts(true)
   show()
-  // The tab's total and the card's own; no "Your instructions ≈66" above it.
+  // The card's own; no "Your instructions ≈66" above it, and no tab total.
   const header = (id: string) => container.querySelector(`[data-context-section="${id}"] > div`)!
   expect(header('instructions').querySelector('[data-tokens]')).toBeNull()
-  expect(counts().slice(0, 2)).toEqual(['≈10k', '≈66'])
+  expect(counts()).toEqual(['≈66'])
 })
 
 test('the section rule: a total only with two or more counted items', () => {

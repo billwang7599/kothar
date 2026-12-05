@@ -15,7 +15,6 @@ import {
   type StatusLineInfo,
   type ContextItem,
   type ContextSection,
-  type ToolCost,
   type ExtensionInfo,
   type FolderMode,
   type GitMode,
@@ -38,8 +37,7 @@ import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './exten
 import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
-import { ESTIMATE_HINT, Tokens, useToolCost } from './settings/tool-cost.tsx'
-import { ANCHORS } from './settings/search.ts'
+import { ESTIMATE_HINT, Tokens } from './settings/tool-cost.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { useBindings } from './shortcuts.ts'
 import { showTokenCounts, useTokenCountsShown } from './token-counts.ts'
@@ -571,111 +569,6 @@ function PanelSection({ id, title, tokens, tokensHint, missing = 0, children }: 
       </div>
       {children}
     </section>
-  )
-}
-
-/** An MCP server whose tools add this much to every message gets a line of its own, in amber. */
-export const HEAVY_TOOLS = 5000
-export const TOOLS_HINT =
-  'The descriptions of the tools agents can call: Kothar’s own, its extensions’ and MCP servers’. Not counted: the ' +
-  'engine’s own built-in tools, whose text Kothar never sees.'
-export const RULES_HINT = 'Kothar’s own instructions and its extensions’, sent with every message. Read-only.'
-const HEAVY_HINT = 'An MCP server whose tools add a lot to every message. Turn it off for this space if it doesn’t need it.'
-
-/**
- * What else every message starts with, from the core's count (ToolCost), each part summed directly: Kothar's rules
- * (the core's instructions and extensions' that aren't blocks, plus the blank lines joining the parts), the tools
- * (with any MCP server over HEAVY_TOOLS on its own line), About you (the global AGENTS.md, edited in Settings) and
- * blocks an extension counts in its own panel (Learned). Extensions' Context sections and the user's own items have rows of their own above.
- */
-export function everyMessage(cost: ToolCost, aboutYou: number, shown = 0) {
-  const context = cost.sections.find((s) => s.source === 'context')
-  const items = context?.items ?? []
-  const sum = (list: { tokens?: number }[]) => list.reduce((total, item) => total + (item.tokens ?? 0), 0)
-  const joins = Math.max(0, (context?.tokens ?? 0) - sum(items))
-  // The words Kothar wraps the user's items in (a folder's heading, a file's path), as sent: what the core counts for
-  // them past what their rows show (shown: the rows' and About you's ≈tokens).
-  const wrapping = shown ? Math.max(0, sum(items.filter((item) => item.source === 'context')) - shown) : 0
-  const rules = sum(items.filter((item) => item.source === 'core' || (item.source === 'extension' && !item.block))) + joins + wrapping
-  const own = items.filter((item) => item.block?.counted === 'own')
-  const blocks = [...new Set(own.map((item) => item.block!.title))].map((title) => {
-    const parts = own.filter((item) => item.block!.title === title)
-    return { title, from: parts[0]!.block!.from, tokens: sum(parts) }
-  })
-  // Tools by server: an extension's tools under their group (an MCP server's name), else under the extension's name.
-  const servers = new Map<string, number>()
-  for (const section of cost.sections) {
-    if (section.source !== 'extension') continue
-    for (const item of section.items) servers.set(item.group ?? section.label, (servers.get(item.group ?? section.label) ?? 0) + (item.tokens ?? 0))
-  }
-  const heavy = [...servers].filter(([, tokens]) => tokens >= HEAVY_TOOLS).map(([name, tokens]) => ({ name, tokens }))
-  const allTools = sum(cost.sections.filter((s) => s.source === 'kothar' || s.source === 'extension'))
-  const tools = allTools - sum(heavy)
-  return { rules, tools, heavy, aboutYou, blocks, tokens: rules + allTools + aboutYou + sum(blocks) }
-}
-
-/** One quiet line of the block: its name, then its ≈tokens in the shared slot. */
-function EveryLine({ name, tokens, hint, amber, children }: { name: string; tokens: number; hint?: string; amber?: boolean; children?: ReactNode }) {
-  const tokensShown = useTokenCountsShown()
-  return (
-    <li className={`flex min-h-24 min-w-0 items-center gap-8 px-8 text-sm ${amber ? 'text-amber' : 'text-muted'}`} data-every-line={name}>
-      <span className="min-w-[min(16ch,100%)] flex-1 wrap-break-word">
-        <Hint text={hint} align="start">
-          <span tabIndex={hint ? 0 : undefined}>{name}</span>
-        </Hint>
-        {children}
-      </span>
-      {tokensShown && (
-        <span className={COUNT_SLOT}>
-          <Tokens tokens={tokens} tone="muted" className={amber ? 'text-amber!' : ''} />
-        </span>
-      )}
-    </li>
-  )
-}
-
-/** The Context tab's last section: what every message starts with besides the items above. */
-function EveryMessage({ parts }: { parts: ReturnType<typeof everyMessage> }) {
-  const open = useContext(SettingsLinkContext)
-  const link = 'relative text-accent hover:underline'
-  return (
-    <PanelSection
-      id="every-message"
-      title="Also in every message"
-      tokens={parts.tokens}
-      tokensHint={`What every message starts with besides the items above. ${ESTIMATE_HINT}`}
-    >
-      <ul className="flex flex-col pr-12" aria-label="Also in every message">
-        <EveryLine name="Kothar’s rules" tokens={parts.rules} hint={RULES_HINT} />
-        <EveryLine name="Tools" tokens={parts.tools} hint={TOOLS_HINT} />
-        {parts.heavy.map((server) => (
-          <EveryLine key={server.name} name={server.name} tokens={server.tokens} hint={HEAVY_HINT} amber />
-        ))}
-        {parts.aboutYou > 0 && (
-          <EveryLine name={ABOUT_YOU} tokens={parts.aboutYou}>
-            {open && (
-              <>
-                {' · '}
-                {/* One unit that never splits: "Edit →" moves to the next line whole, if at all. */}
-                <button type="button" className={`${link} whitespace-nowrap`} aria-label="Edit About you in Settings" onClick={() => open('agents', ANCHORS.aboutYou)}>
-                  Edit →
-                </button>
-              </>
-            )}
-          </EveryLine>
-        )}
-        {parts.blocks.map((block) => (
-          <EveryLine key={block.title} name={block.title} tokens={block.tokens}>
-            <span className="text-faint"> · {block.from}</span>
-          </EveryLine>
-        ))}
-      </ul>
-      {open && (
-        <button type="button" className={`${link} w-fit px-8 text-xs`} onClick={() => open('tools')}>
-          Manage tools →
-        </button>
-      )}
-    </PanelSection>
   )
 }
 
@@ -1484,12 +1377,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; wide?: boole
   const extensionNames = useMemo(() => new Map((props.extensions ?? []).map((e) => [e.id, e.name])), [props.extensions])
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
-  // The Context tab's total: what every message of this chat starts with, as Settings → Tools and context counts it.
-  // Asked again when an item, a switch, an extension or a Context section changes: a section can redraw without touching
-  // the items.
-  const sectionsKey = contextSections.map((p) => JSON.stringify(props.panelViews?.[panelKey(chatId, p.extension, p.id)]?.view ?? null)).join('|')
-  const countsKey = shown === 'context' ? `${(items ?? []).map((i) => `${i.path}:${i.enabled}:${i.tokens}`).join('|')}#${sectionsKey}` : ''
-  const cost = useToolCost(send, connected && shown === 'context' && !!chat, props.extensions ?? [], chatId, countsKey)
   const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
   const tabView = useMemo(() => withoutTabHeading(panelView?.view, panelTitle), [panelView?.view, panelTitle])
   // By the tab's names, not the tab object, which is new on every render.
@@ -1504,12 +1391,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; wide?: boole
   const instructionCards = (items ?? [])
     .filter((item) => item.section === 'agents' && item !== aboutYou)
     .sort((a, b) => rank(a, chatId) - rank(b, chatId))
-  const pathItems = (items ?? []).filter((item) => item.section !== 'agents')
-  // The total and what else every message starts with wait for this chat's items, so nothing is counted for the wrong
-  // chat. The total is everything sent, Learned included, as the rows below add up to it.
-  const counted = cost?.chat?.id === chatId && items !== undefined && !props.itemsStale ? cost : undefined
-  const aboutYouTokens = aboutYou?.enabled && !aboutYou.missing ? (aboutYou.tokens ?? 0) : 0
-  const every = counted && everyMessage(counted, aboutYouTokens, tokensOf(instructionCards) + tokensOf(pathItems) + aboutYouTokens)
   const subagent = !!chat?.parentId
   const card = (item: ContextItem) => (
     <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
@@ -1559,18 +1440,8 @@ export function PanelBody(props: ContextPanelProps & { tab: string; wide?: boole
           <PanelHeading
             title={panelTitle}
             actions={
-              shown === 'context' && (counted || more) ? (
-                <>
-                  {counted && (
-                    <Tokens
-                      tokens={counted.tokens}
-                      tone="muted"
-                      className="mr-6"
-                      hint={`What every message here starts with: your instructions, folders and files, and what’s listed under Also in every message. ${ESTIMATE_HINT}`}
-                    />
-                  )}
-                  {more}
-                </>
+              shown === 'context' && more ? (
+                more
               ) : extensionTab && tabView?.type === 'stack' && tabView.header?.length ? (
                 <ExtensionViewer
                   extension={extensionTab.extension}
@@ -1588,7 +1459,7 @@ export function PanelBody(props: ContextPanelProps & { tab: string; wide?: boole
           // Sections sit 20 px apart, the biggest gap in the tab, so each reads as its own (DESIGN.md, Whitespace).
           <div className="flex flex-col gap-20" data-context-sections>
             {instructionCards.length > 0 && (
-              <PanelSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={counted && sectionTotal(instructionCards)}>
+              <PanelSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={sectionTotal(instructionCards)}>
                 <div className="flex flex-col gap-8 pr-12">
                   <AnimatePresence initial={false}>{instructionCards.map(card)}</AnimatePresence>
                 </div>
@@ -1596,7 +1467,6 @@ export function PanelBody(props: ContextPanelProps & { tab: string; wide?: boole
             )}
             {/* Extensions' Context sections (ExtensionPanel placement 'context'). */}
             {extensionSections}
-            {every && <EveryMessage parts={every} />}
           </div>
         )}
         {extensionTab && (
