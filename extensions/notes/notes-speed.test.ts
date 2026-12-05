@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { backlinksOf, filesIn, MAX_LISTED, parsedAt, resolveLink, type Note } from './index.ts'
 import { buttonsIn, rowsOf, startNotes } from './test-popup.ts'
 
-const note = (name: string, file: string, scope: 'global' | 'space' = 'global'): Note => ({ key: `${scope}:${file}`, name, description: '', scope, file, path: `/x/${file}` })
+const note = (name: string, file: string, scope: 'global' | 'space' = 'global'): Note => ({ key: `${scope}:${file}`, name, description: '', scope, spaces: scope === 'global' ? 'all' : ['s'], file, path: `/x/${file}` })
 
 it('resolves a link to the same note as a scan would: a space note first, then the first in the list', () => {
   const notes = [note('Plan', 'plan.md'), note('Other', 'deploys/plan.md'), note('Plan', 'plan.md', 'space'), note('C++ tests', 'c-tests.md')]
