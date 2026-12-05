@@ -38,6 +38,7 @@ export const ANCHORS = {
   engineTools: 'section-engine-tools',
   toolsSummary: 'section-tools-total',
   toolsSections: 'section-tools-sources',
+  toolsEvery: 'section-tools-every',
   aboutYou: 'section-about-you',
   workers: 'section-workers',
   setups: 'section-setups',
@@ -100,6 +101,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: settingAnchor('models', 'summaries'), section: 'Models', label: 'Summaries', aliases: ['Summary model', 'Memory model'], text: 'model that writes memory summaries cheapest' },
   { page: 'tools', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore' },
   { page: 'tools', anchor: ANCHORS.toolsSummary, label: 'Tools and context', aliases: ['Tokens', 'Context size', 'Tool cost'], text: 'tokens context window cost how much before first message instructions tools mcp extension' },
+  { page: 'tools', anchor: ANCHORS.toolsEvery, section: 'Tools and context', label: 'In every message', aliases: ['Instruction files read', 'What agents read'], text: 'about you rules tools learned folder instructions AGENTS.md CLAUDE.md GEMINI.md read every message' },
   { page: 'tools', anchor: ANCHORS.toolsSections, section: 'Tools and context', label: 'Tools by source', text: 'kothar extension mcp server instructions tokens each tool' },
   // Agents
   { page: 'agents', anchor: ANCHORS.aboutYou, section: 'About you', label: 'About you and your rules', aliases: ['About you', 'Global AGENTS.md', 'Profile'], text: 'global instructions AGENTS.md rules preferences every chat' },
