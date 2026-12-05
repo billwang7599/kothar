@@ -66,6 +66,27 @@ function render(engines = ENGINES, accounts = ACCOUNTS) {
     ),
   )
 }
+test('without a time given, it reads the clock and ages its words as time passes', () => {
+  vi.useFakeTimers({ now: NOW })
+  try {
+    act(() =>
+      root.render(
+        <LazyMotion features={domAnimation}>
+          <MotionConfig reducedMotion="always">
+            <UsagePage engines={ENGINES} accounts={ACCOUNTS} />
+          </MotionConfig>
+        </LazyMotion>,
+      ),
+    )
+    const updated = () => container.querySelector('#usage-claude-code [data-usage-account="default"]')!.textContent
+    expect(updated()).toContain('Updated 6 min ago')
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(updated()).toContain('Updated 7 min ago')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 const card = (engine: string, account: string) =>
   container.querySelector(`#usage-${engine} [data-usage-account="${account}"]`) as HTMLElement
 
