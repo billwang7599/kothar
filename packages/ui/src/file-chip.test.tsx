@@ -96,7 +96,22 @@ test('on a file chip, the size under the buttons never takes their clicks, and h
   expect(size.classList).toContain('pointer-events-none')
   expect(actions.classList).toContain('pointer-events-none')
   expect(actions.classList).toContain('group-hover/file:pointer-events-auto')
-  expect(actions.classList).toContain('group-focus-within/file:pointer-events-auto')
+  expect(actions.classList).toContain('group-has-[:focus-visible]/file:pointer-events-auto')
+})
+
+// A click focuses Open or Pin (and the preview hands focus back to Open on close), so focus-within kept the buttons up
+// after the pointer left, as it did the sidebar's ⋯. Only keyboard focus (:focus-visible) may reveal them.
+test('after a mouse click, a file chip’s Open and Pin fade with the pointer; keyboard focus still shows them', () => {
+  render(video)
+  const actions = button(`Open ${video.name}`).parentElement!
+  const size = actions.previousElementSibling!
+  const chip = actions.closest('.group\\/file')!
+  const all = [chip, ...chip.querySelectorAll('*')].flatMap((e) => [...e.classList])
+  expect(all.filter((c) => c.includes('focus-within'))).toEqual([])
+  expect(actions.classList).toContain('group-has-[:focus-visible]/file:opacity-100')
+  expect(size.classList).toContain('group-has-[:focus-visible]/file:opacity-0')
+  // While its preview is open, the buttons stay up so the user sees where focus returns.
+  expect(actions.classList).toContain('has-data-[state=open]:opacity-100')
 })
 
 // Bill's chip read "5f767441-841a-4e70-…" with the extension gone; the cut now falls in the middle.

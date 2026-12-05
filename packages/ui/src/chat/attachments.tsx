@@ -24,11 +24,16 @@ export const FILE_CHIP =
 const FILE_ACTION =
   "relative flex h-20 items-center rounded px-6 text-sm leading-none text-muted transition-[background-color,color,scale] duration-(--fast) ease-(--ease) after:absolute after:inset-x-0 after:-inset-y-4 after:content-[''] enabled:hover:bg-raised enabled:hover:text-text enabled:active:scale-[0.98] enabled:active:bg-hover disabled:text-faint"
 /**
- * Shown on hover or focus. While hidden it takes no clicks. Anything below opacity 1 paints above its in-flow
- * siblings, so whatever is hidden must also be click-through, or it sits invisibly on top of what is shown.
+ * Shown on hover, keyboard focus or while its preview is open. While hidden it takes no clicks. Anything below opacity
+ * 1 paints above its in-flow siblings, so whatever is hidden must also be click-through, or it sits invisibly on top of
+ * what is shown. Keyboard focus only (:focus-visible, not focus-within): a click focuses Open or Pin, and the preview
+ * hands focus back to Open on close, so focus-within kept them up after the pointer left (as the sidebar's ⋯ did).
  */
 const REVEAL =
-  'pointer-events-none opacity-0 transition-opacity duration-150 group-focus-within/file:pointer-events-auto group-focus-within/file:opacity-100 group-hover/file:pointer-events-auto group-hover/file:opacity-100'
+  'pointer-events-none opacity-0 transition-opacity duration-150 motion-reduce:transition-none ' +
+  'group-hover/file:pointer-events-auto group-hover/file:opacity-100 ' +
+  'group-has-[:focus-visible]/file:pointer-events-auto group-has-[:focus-visible]/file:opacity-100 ' +
+  'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
 
 /**
  * A file waiting in the composer: its contents (base64) for a small one, or for a big one the id of its upload to
@@ -82,7 +87,7 @@ export function FileLabel({ name, size, actions }: { name: string; size: number;
       <FileName name={name} className="text-ui" />
       <span className="grid items-center text-sm text-faint *:col-start-1 *:row-start-1">
         {/* Click-through: faded out it paints above the buttons that share its cell (see REVEAL). */}
-        <span className="pointer-events-none transition-opacity duration-150 group-focus-within/file:opacity-0 group-hover/file:opacity-0">
+        <span className="pointer-events-none transition-opacity duration-150 group-hover/file:opacity-0 group-has-[:focus-visible]/file:opacity-0 group-has-data-[state=open]/file:opacity-0 motion-reduce:transition-none">
           {formatBytes(size)}
         </span>
         {actions}
