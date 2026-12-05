@@ -66,8 +66,6 @@ followWindowFocus()
 
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
-/** Set once the first space made has opened the right sidebar on Context. */
-const CONTEXT_SHOWN_KEY = 'kothar.contextShownOnce'
 const NO_PANELS: PanelTab[] = []
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
 const HINT_DELAY_MS = 600
@@ -150,7 +148,6 @@ function App() {
         if (!showsFor(chats, selectedId, action.chatId)) return
         const id = extensionTabId(action.extension, action.panel)
         if (action.placement === 'dock') openDock(id, selectedId)
-        else if (action.placement === 'context') showPanelTab('context')
         else showPanelTab(id)
         return
       }
@@ -380,14 +377,7 @@ function App() {
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
     if (getStarted) spaceMadeInGetStarted.current = true
-    // The first space made in this window opens the right sidebar on Context, so a new user meets it (and Changes and
-    // Plan beside it). Only where the sidebar docks beside the chat; a narrow window keeps the chat in view.
-    const made = state.chats.find((c) => c.id === state.selectedId)
-    if (made && !made.parentId && !made.extension && contextDocks && localStorage.getItem(CONTEXT_SHOWN_KEY) !== 'true') {
-      localStorage.setItem(CONTEXT_SHOWN_KEY, 'true')
-      showPanelTab('context')
-    }
-  }, [state.loaded, state.chats, state.selectedId, getStarted, select, contextDocks])
+  }, [state.loaded, state.chats, state.selectedId, getStarted, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
   // true, or 'carryover' when opened at Bring what your old agent knows (Get started).
@@ -617,6 +607,7 @@ function App() {
               modelLists={state.modelLists}
               memory={state.memory}
               aboutYou={state.aboutYou ?? aboutYouOf(state.context?.items) ?? Object.values(state.contexts).map(aboutYouOf).find(Boolean)}
+              linked={(state.context?.items ?? Object.values(state.contexts)[0] ?? []).filter((item) => item.linked)}
               workers={state.workers}
               engineTools={state.engineTools}
               corePrompts={state.corePrompts}

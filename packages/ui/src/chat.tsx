@@ -18,7 +18,8 @@ import {
   type PanelTab,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
+import { RightSidebar } from './right-sidebar.tsx'
+import { openFoldersPanel } from './chat/space-folders.tsx'
 import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './panel-tab.ts'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
@@ -840,8 +841,7 @@ export function Chat(props: ChatProps) {
     const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
     if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
     if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
-    // A Context section shows with the Context tab.
-    const tab = placement === 'context' ? 'context' : extensionTabId(extension, panel)
+    const tab = extensionTabId(extension, panel)
     // The tab shows in whichever sidebar the user keeps it, which opens.
     if (choosePanelTab(tab) === 'left') {
       if (!props.sidebarOpen) props.toggleSidebar()
@@ -906,16 +906,14 @@ export function Chat(props: ChatProps) {
   }
 
   const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0
-  // The desktop app's folder picker, else the Context tab, where a path can be typed.
+  // The desktop app's folder picker, else the space's folders panel, where a path can be typed.
   const addFolder = async () => {
     if (window.kothar) {
       const picked = await window.kothar.pickFolder('Add a folder')
       if (picked && connected) send({ type: 'context.add', chatId: chat.id, section: 'folders', path: picked })
       return
     }
-    if (choosePanelTab('context') === 'left') {
-      if (!props.sidebarOpen) props.toggleSidebar()
-    } else if (!props.contextOpen) props.toggleContext()
+    openFoldersPanel()
   }
 
   return (
@@ -1180,7 +1178,7 @@ export function Chat(props: ChatProps) {
       <AnimatePresence initial={false}>
         {props.contextOpen && (
           <SidePanel key="context" side="right" overlay={props.contextOverlay}>
-            <ContextPanel
+            <RightSidebar
               chatId={chat.id}
               items={props.contextItems}
               itemsStale={props.contextStale}

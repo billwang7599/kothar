@@ -8,7 +8,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { BUILT_IN_PROFILES, type ClientMessage, type WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog, setToastSink } from './controls.tsx'
-import { ContextPanel } from './context-panel.tsx'
+import { RightSidebar } from './right-sidebar.tsx'
 import { chipHint, inheritedFrom } from './chat/permission-chip.tsx'
 import type { ChatView } from './state.ts'
 
@@ -62,7 +62,7 @@ function panel(chats: ChatView[], chatId: string, sent: ClientMessage[] = [], wo
     <LazyMotion features={domAnimation} strict>
       <MotionConfig transition={{ duration: 0 }}>
         <Tooltip.Provider delayDuration={0}>
-          <ContextPanel chatId={chatId} items={[]} chats={chats} workFolder={workFolder} readOnly={false} connected send={(m) => sent.push(m)} />
+          <RightSidebar chatId={chatId} items={[]} chats={chats} workFolder={workFolder} readOnly={false} connected send={(m) => sent.push(m)} />
           <ConfirmDialog />
         </Tooltip.Provider>
       </MotionConfig>
@@ -78,9 +78,8 @@ const buttonText = (text: string) => [...host.querySelectorAll('button')].find((
 test.each([
   ['a space', [space({ setup: 'aa11' })], 'space'],
   ['a worker', [space(), worker()], 'sub'],
-] as const)('the sidebar of %s (Context; General is gone) has no permissions select, no Setup select and no Permissions heading', (_, chats, id) => {
+] as const)('the sidebar of %s has no permissions select, no Setup select and no Permissions heading', (_, chats, id) => {
   panel([...chats], id)
-  expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('Context')
   expect(host.querySelector('button[aria-label="Permission profile"]')).toBeNull()
   expect(host.querySelector('button[aria-label="Setup"]')).toBeNull()
   expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()

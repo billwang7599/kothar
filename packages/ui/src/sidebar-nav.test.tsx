@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { PanelTab } from '@kothar/core/shared'
-import { ContextPanel, type ContextPanelProps } from './context-panel.tsx'
+import { RightSidebar, type SidebarProps } from './right-sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { reloadSides } from './panel-sides.ts'
 import { chooseSideTab, currentPopup, openPopup } from './panel-tab.ts'
@@ -28,12 +28,13 @@ const space: ChatView = {
   draft: '',
   queue: [],
 }
+const MEMORY: PanelTab = { extension: 'memory', id: 'memory', title: 'Memory', icon: 'book' }
 const CHANGES: PanelTab = { extension: 'git', id: 'changes', title: 'Changes', icon: 'diff' }
 const LAUNCHERS: PanelTab[] = [
   { extension: 'artifacts', id: 'library', title: 'Artifacts', icon: 'layers', placement: 'popup', launcher: true },
   { extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true },
 ]
-const propsWith = (panels: PanelTab[]): ContextPanelProps => ({
+const propsWith = (panels: PanelTab[]): SidebarProps => ({
   chatId: 'space',
   items: [],
   chats: [space],
@@ -52,7 +53,7 @@ beforeEach(() => {
   reloadSides()
   reloadNavStyle()
   openPopup(null)
-  chooseSideTab('right', 'context')
+  chooseSideTab('right', 'extension:memory/memory')
   chooseSideTab('left', 'spaces')
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -63,7 +64,7 @@ afterEach(() => {
   host.remove()
 })
 
-function render(panels: PanelTab[] = [CHANGES, ...LAUNCHERS], settings = false) {
+function render(panels: PanelTab[] = [MEMORY, CHANGES, ...LAUNCHERS], settings = false) {
   const props = propsWith(panels)
   act(() =>
     root.render(
@@ -85,7 +86,7 @@ function render(panels: PanelTab[] = [CHANGES, ...LAUNCHERS], settings = false) 
               />
             </div>
             <div data-testid="right">
-              <ContextPanel {...props} />
+              <RightSidebar {...props} />
             </div>
             {settings && (
               <div data-testid="settings">
@@ -124,12 +125,12 @@ test('left: one tab (Spaces) hides the tab bar; two tabs show it', () => {
   expect(names(toolbar('left')!.querySelectorAll('button'))).toEqual(['Spaces', 'Changes'])
 })
 
-test('right: one tab (Context) hides the tab bar, its name heading the panel; two tabs show it', () => {
-  render(LAUNCHERS)
+test('right: one tab hides the tab bar, its name heading the panel; two tabs show it', () => {
+  render([MEMORY, ...LAUNCHERS])
   expect(toolbar('right')).toBeNull()
-  expect(part('right').querySelector('h2')!.textContent).toBe('Context')
+  expect(part('right').querySelector('h2')!.textContent).toBe('Memory')
   render()
-  expect(names(toolbar('right')!.querySelectorAll('button'))).toEqual(['Context', 'Changes'])
+  expect(names(toolbar('right')!.querySelectorAll('button'))).toEqual(['Memory', 'Changes'])
 })
 
 test('the launchers sit right below Home, above the Spaces heading, as named rows with their keys by default', () => {
@@ -162,8 +163,8 @@ test('right List: the panel tabs become named rows; picking one shows it', () =>
   expect(toolbar('right')).toBeNull()
   const rows = part('right').querySelector('[data-nav-rows="right"]')!
   expect(rows.getAttribute('role')).toBe('tablist')
-  expect(names(rows.querySelectorAll('[role="tab"]'))).toEqual(['Context', 'Changes'])
-  expect(rows.querySelector('[aria-selected="true"]')!.getAttribute('aria-label')).toBe('Context')
+  expect(names(rows.querySelectorAll('[role="tab"]'))).toEqual(['Memory', 'Changes'])
+  expect(rows.querySelector('[aria-selected="true"]')!.getAttribute('aria-label')).toBe('Memory')
   act(() => (rows.querySelector('[aria-label="Changes"]') as HTMLButtonElement).click())
   expect(rows.querySelector('[aria-selected="true"]')!.getAttribute('aria-label')).toBe('Changes')
   // One tab hides the list too.

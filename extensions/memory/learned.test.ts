@@ -793,7 +793,7 @@ describe('Learned (Memory tab)', () => {
 
   it('Memory has no Context section and no message actions: marking a message is Bookmarks’', async () => {
     const t = await start()
-    expect((t.memory.panels ?? []).filter((p) => p.placement === 'context')).toEqual([])
+    expect((t.memory.panels ?? []).filter((p) => (p.placement as string) === 'context')).toEqual([])
     expect(t.memory.messageActions ?? []).toEqual([])
     expect((t.memory.tools ?? []).map((tool) => tool.name)).toEqual(['learn', 'forget_learned', 'zoom', 'date'])
     const chatId = t.space()

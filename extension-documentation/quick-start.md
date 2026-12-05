@@ -10,7 +10,7 @@ Hello is small, but it shows the main parts of an extension:
 
 - **A Hello tab** in the right sidebar. It counts your messages and the agent's replies in the chat, shows the time
   since your last message, and has a **Say hello** button.
-- **A Say hello command** under **Advanced** in each chat's Context tab. It writes a greeting into the chat, for you only.
+- **A Say hello command** in the command palette (⌘K) of each chat. It writes a greeting into the chat, for you only.
 - **A Greeting setting**, on Hello's own page in Settings (its **Options…** under Extensions), for what Say hello writes.
 - **A `hello_stats` tool** that agents can call to learn how many messages you've sent in the chat and how many of
   their turns have finished.
@@ -215,7 +215,7 @@ build bundles any npm packages you use into it.
 
 - Open a space and the right sidebar, pick your tab's icon (its title's first letter), and click **Say hello**. You can
   drag the icon onto the left sidebar to keep it there: its tab bar shows, with Spaces first.
-- In the right sidebar's **Context** tab, open **Advanced** and run **Say hello**.
+- Press ⌘K (Ctrl+K off the Mac) and run **Say hello**.
 - Change the greeting on your extension's page in Settings, under **Extensions**, and say hello again.
 - Ask the agent: "Call hello_stats and tell me what it says."
 

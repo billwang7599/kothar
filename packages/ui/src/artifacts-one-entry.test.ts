@@ -19,7 +19,7 @@ test('a saved place for the old Artifacts tab is ignored, and the icons around i
   const saved = { left: ['extension:artifacts/list', 'extension:plan/plan'], right: ['extension:artifacts/library', 'extension:artifacts/list'] }
   const sides = arrange(sideItems(panels, true), saved)
   expect(ids(sides.left)).toEqual(['extension:plan/plan'])
-  expect(ids(sides.right)).toEqual(['context', 'extension:artifacts/library'])
+  expect(ids(sides.right)).toEqual(['extension:artifacts/library'])
 })
 
 test('moving an icon with the old tab id still saved works, and keeps the old id out of sight', () => {

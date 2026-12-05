@@ -1,6 +1,9 @@
-import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+// What a space's folders and files look like wherever they're shown (the folders panel, chat/space-folders.tsx): each
+// folder's row with where agents edit it and the files agents read from it, the Add row, the work folder and install
+// command; About you, the global AGENTS.md's editor (Settings → Agents); and the permission switches' names. The Context
+// tab that held them once is gone.
+import { Fragment, useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import { DropdownMenu } from 'radix-ui'
 import {
   allowsAll,
   ASK_FIRST_COMMANDS,
@@ -11,52 +14,21 @@ import {
   PERMISSION_SWITCHES,
   switchedOn,
   type ClientMessage,
-  type CommandInfo,
-  type StatusLineInfo,
   type ContextItem,
-  type ContextSection,
-  type ExtensionInfo,
   type FolderMode,
   type GitMode,
-  type PanelTab as ExtensionTab,
   type PermissionSwitch,
   type PermissionSwitches,
   type WorkFolder,
   type Worktree,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, PanelToggle, Select, showToast, useSettled } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, showToast } from './controls.tsx'
 import { ask, clearAgentsDraft, keepAgentsDraft, loadAgentsDraft, saveAgents } from './context-saves.ts'
-import type { ExtensionView } from '@kothar/extension-api'
 import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
-import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
-import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
-import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
-import { revealLater } from './search.tsx'
-import { ExtensionViewer, SettingsLinkContext, TONES, whileStale } from './extension-view.tsx'
-import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
-import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
-import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { ESTIMATE_HINT, Tokens } from './settings/tool-cost.tsx'
-import { sideEntries } from './extension-popups.tsx'
-import { useBindings } from './shortcuts.ts'
-import { showTokenCounts, useTokenCountsShown } from './token-counts.ts'
-import { folderName, panelKey, terminalKey, type ChatView, type State } from './state.ts'
+import { folderName, terminalKey, type State } from './state.ts'
 
-export const SECTIONS: Record<ContextSection, { label: string; inherited: string }> = {
-  agents: {
-    label: 'AGENTS.md',
-    inherited: 'The global AGENTS.md, and for a subagent, its parent’s',
-  },
-  folders: {
-    label: 'Folders',
-    inherited: `The folders of the ${CHAT_NOUN.many} above, with their AGENTS.md, CLAUDE.md and GEMINI.md`,
-  },
-  files: {
-    label: 'Files',
-    inherited: `The files of the ${CHAT_NOUN.many} above`,
-  },
-}
 export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: string; amberWhileOn?: true }> = {
   allowAll: {
     label: 'Allow all',
@@ -132,23 +104,18 @@ export async function setAllowAll(enabled: boolean, scope: string, apply: (enabl
 }
 
 export const FOLDED_SWITCHES = `The other ${PERMISSION_SWITCHES.length - 1} switches and the allowed SSH hosts are kept, but not used while Allow all is on.`
-/** What the Context tab says under Folders before any is added. */
+/** What a space's folders panel says before any folder or file is added. */
 export const NO_PATHS = 'No folders or files yet. Agents read what you add here.'
-/** What an empty AGENTS.md says: the global one, and a space's own. */
+/** What an empty About you (the global AGENTS.md) says. */
 export const AGENTS_EMPTY = {
   global: 'Empty. Instructions here go to every agent, in every space.',
-  own: 'Empty. Instructions here go to every agent in this space.',
-  worker: 'Empty. Instructions here go to this subagent only.',
 }
 const GLOBAL_SOURCE = 'Global'
 /** The global AGENTS.md: what you tell every agent. Edited only in Settings → Agents → About you. */
 export const ABOUT_YOU = 'About you'
-/** The Context tab's first section: the instructions the user wrote or linked. */
-export const YOUR_INSTRUCTIONS = 'Your instructions'
 /** What a chat's own items are labelled: a space's are the space's, a subagent's its own. */
 export const OWN_SOURCE = { space: 'This space', subagent: 'This subagent' }
-const LINKED_HINT = 'Linked from another app by Import from your setup. Every chat gets it, read fresh each message; Kothar never changes it, so edit it where it lives'
-/** Which instruction cards the user opened, kept across remounts. They start closed, showing a preview. */
+/** Which folder rows the user opened, kept across remounts. They start closed. */
 const OPEN_KEY = 'kothar.contextOpen'
 const PILL = 'shrink-0 rounded-full bg-raised px-8 py-2 text-xs font-normal text-muted'
 const NOT_FOUND = 'ml-6 shrink-0 self-center rounded-full bg-amber/10 px-8 py-2 text-xs font-normal text-amber'
@@ -241,27 +208,6 @@ function TerminalError({ chatId, path, errors }: { chatId: string; path: string;
 /** Where a card's item comes from, in the words every card uses. */
 const sourceWords = (item: ContextItem, chatId: string, source: string, own: string) =>
   item.from === chatId ? own : item.linked ? linkedName(item.path) : item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : `From ${source}`
-
-/**
- * An instruction card's title: a linked file's path, the chat's own AGENTS.md as "Instructions for <space>" (a
- * subagent's, "Instructions for this subagent"), or one from a chat above as "From <its name>".
- */
-export const instructionsTitle = (item: ContextItem, chatId: string, source: string, chatName: string, subagent: boolean) =>
-  item.linked
-    ? linkedName(item.path)
-    : item.from === GLOBAL_CONTEXT
-      ? ABOUT_YOU
-      : item.from === chatId
-        ? subagent ? 'Instructions for this subagent' : `Instructions for ${chatName}`
-        : `From ${source}`
-
-/** A card's two-line preview: its text as prose, without Markdown's heading marks and bullets. */
-export const previewOf = (text: string) =>
-  text
-    .split('\n')
-    .map((line) => line.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)/, '').trim())
-    .filter(Boolean)
-    .join(' ')
 
 const openKeys = (): string[] => {
   try {
@@ -411,88 +357,6 @@ function SaveStatus({ save, theirs, keepMine, useTheirs }: Pick<ReturnType<typeo
   )
 }
 
-/**
- * One of Your instructions: the chat's own AGENTS.md, one from a chat above, or a file linked from another app (quieter,
- * its path as its title). Closed, it shows its first two lines as prose; clicking anywhere on it opens the editor,
- * which stays mono as an editing box. Only the switch turns it on or off.
- */
-function InstructionCard({ item, chatId, title, source, readOnly, send, worker }: {
-  item: ContextItem
-  chatId: string
-  title: string
-  // Whose it is, for the editor's name: the space's or the chat's above.
-  source: string
-  readOnly: boolean
-  send: (m: ClientMessage) => void
-  worker?: boolean
-}) {
-  const { open, toggle } = useOpen(item.path)
-  const paths = usePathsShown()
-  const own = item.from === chatId
-  const linked = !!item.linked
-  const writable = own && !readOnly
-  const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable, send })
-  const dim = item.enabled ? '' : 'opacity-55'
-  const preview = previewOf(text)
-  const empty = own ? AGENTS_EMPTY[worker ? 'worker' : 'own'] : 'Empty'
-  return (
-    <div
-      className={`relative flex flex-col gap-4 rounded-lg border p-12 ${linked ? '' : item.enabled ? 'bg-bg shadow-raised' : ''}`}
-      data-instruction-card={linked ? 'linked' : own ? 'own' : 'inherited'}
-    >
-      <div className="flex min-w-0 items-start gap-8">
-        <Hint text={linked && LINKED_HINT} align="start">
-          {/* The card's one button: its click area stretches over the whole card, under the switch and the editor. */}
-          <button
-            type="button"
-            className={`flex min-h-20 min-w-[min(16ch,100%)] flex-1 items-start text-left text-ui font-medium after:absolute after:inset-0 after:rounded-lg ${dim}`}
-            aria-expanded={open}
-            aria-label={`${open ? 'Close' : 'Open'} ${title}`}
-            onClick={toggle}
-          >
-            {linked ? (
-              <span className="min-w-0 truncate font-mono text-sm leading-[1.45]">{title}</span>
-            ) : (
-              <span className="min-w-0 wrap-break-word [text-wrap:pretty]" data-card-title>{title}</span>
-            )}
-          </button>
-        </Hint>
-        <span className="flex min-w-0 shrink items-center justify-end gap-8 self-center">
-          {item.missing && <span className={`${NOT_FOUND} ml-0 truncate`}>Not found</span>}
-          {item.tokens !== undefined && item.tokens > 0 && !item.missing && <Tokens tokens={item.tokens} tone="muted" className={`relative ${dim}`} />}
-        </span>
-      </div>
-      {!open && (
-        <p className={`line-clamp-2 text-sm ${preview ? 'text-muted' : 'text-faint'} ${dim}`} data-preview>
-          {preview || empty}
-        </p>
-      )}
-      <CardBody collapsed={!open} className="relative gap-8 pt-4">
-        {paths.context && !linked && <span className="font-mono text-xs leading-[1.45] break-all text-faint">{item.path}</span>}
-        <textarea
-          className={`resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:bg-transparent read-only:text-muted ${dim}`}
-          value={text}
-          // As tall as its text, up to 16 lines; past that it scrolls, and it can be dragged taller.
-          rows={Math.min(16, Math.max(own ? 4 : 2, text.split('\n').length + 1))}
-          spellCheck={false}
-          readOnly={!writable}
-          aria-label={linked ? linkedName(item.path) : `AGENTS.md of ${source}`}
-          placeholder={empty}
-          onChange={(e) => edit(e.target.value)}
-        />
-        {writable && <SaveStatus save={save} theirs={theirs} keepMine={keepMine} useTheirs={useTheirs} />}
-        {linked && (
-          <span className="flex items-center justify-end">
-            <Button size="small" variant="ghost" disabled={readOnly} onClick={() => send({ type: 'instructions.unlink', path: item.path })}>
-              Unlink
-            </Button>
-          </span>
-        )}
-      </CardBody>
-    </div>
-  )
-}
-
 /** What Settings → Agents says before it has the global AGENTS.md: Kothar's snapshot brings it once connected. */
 export const ABOUT_YOU_WAITING = 'Waiting for Kothar to connect.'
 
@@ -533,57 +397,6 @@ function AboutYouText({ item, disabled, send }: { item: ContextItem; disabled: b
 export const aboutYouOf = (items: readonly ContextItem[] | undefined) =>
   items?.find((item) => item.section === 'agents' && item.from === GLOBAL_CONTEXT && !item.linked)
 
-/** The width of a row's ≈count, the same on every row so the counts line up, whether loaded or not. */
-const COUNT_SLOT = 'flex w-44 shrink-0 justify-end'
-
-/**
- * One of the Context tab's sections (Your instructions, Folders): its name, which wraps at word boundaries and is never
- * cut, and what its items that are on add to every message, in a fixed slot at the end. Sections sit 20 px apart; what
- * they hold, 8.
- */
-function PanelSection({ id, title, tokens, tokensHint, missing = 0, children }: {
-  id: string
-  title: string
-  tokens?: number
-  tokensHint?: string
-  // How many of its items are gone from disk, said beside its name.
-  missing?: number
-  children: ReactNode
-}) {
-  const tokensShown = useTokenCountsShown()
-  return (
-    <section className="flex min-w-0 flex-col gap-8" aria-label={title} data-context-section={id}>
-      <div className="flex min-h-20 items-center gap-8 pr-12">
-        <h3 className="min-w-[min(16ch,100%)] flex-1 text-ui font-semibold wrap-break-word" data-section-title>
-          {title}
-          {missing > 0 && <span className="font-normal text-amber"> · {missing} not found</span>}
-        </h3>
-        {tokensShown && (
-          <span className={COUNT_SLOT}>
-            {tokens !== undefined && (
-              <Tokens tokens={tokens} tone="muted" hint={tokensHint ?? `What the items that are on add to every message. ${ESTIMATE_HINT}`} />
-            )}
-          </span>
-        )}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-/** Where a card sits in Your instructions: the chat's own first, then those of the chats above, then linked files. */
-const rank = (item: ContextItem, chatId: string) => (item.linked ? 2 : item.from === chatId ? 0 : 1)
-
-/** What the items that are on add to every message: each card's own count, summed. */
-const tokensOf = (items: ContextItem[]) => items.reduce((sum, item) => sum + (item.enabled && !item.missing ? (item.tokens ?? 0) : 0), 0)
-
-/**
- * A section's total, by the one rule that counts nothing twice: each item shows its own count, and a section adds them
- * up only when two or more of its items have one. With one, its row already says it.
- */
-export const sectionTotal = (items: ContextItem[]) =>
-  items.filter((item) => item.enabled && !item.missing && (item.tokens ?? 0) > 0).length > 1 ? tokensOf(items) : undefined
-
 /** Each path's card title: its base name, with parent folders added while that still matches another path's. */
 export function distinctNames(paths: string[]): Map<string, string> {
   const parts = paths.map((path) => path.split('/').filter(Boolean))
@@ -598,7 +411,7 @@ export function distinctNames(paths: string[]): Map<string, string> {
   )
 }
 
-/** Removes a folder or file of the chat's own, with an Undo that puts it back with its place, switch and mode. */
+/** Removes a folder or file of the chat's own, with an Undo that puts it back with its place and mode. */
 function removeItem(send: (m: ClientMessage) => void, chatId: string, item: ContextItem, index: number) {
   const section = item.section === 'folders' ? 'folders' : 'files'
   send({ type: 'context.remove', chatId, section, path: item.path })
@@ -972,7 +785,7 @@ export function AddRow({ chatId, disabled, send, pickers }: {
   )
 }
 
-/** In the desktop app, folders and files dropped on the Context tab are added to the chat's context. */
+/** In the desktop app, folders and files dropped on the folders panel or its button are added to the space. */
 export function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) | undefined, pickers?: Pickers) {
   const [over, setOver] = useState(false)
   const depth = useRef(0)
@@ -1011,122 +824,6 @@ export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFold
   if (!workFolder.canSandbox) return { parts: ['Not sandboxed', 'runs only with edits outside allowed'], warn: true }
   const commands = !on('autoRunCommands') ? 'commands ask' : on('autoNetworkCommands') ? 'commands run' : 'network asks'
   return { parts: ['Sandboxed', writes, commands, ...asks], warn: false }
-}
-
-// Kothar's own tabs; an extension's panel is `extension:<extension>/<panel>` (extensionTabId).
-type PanelTabId = string
-const TAB_LABEL: Record<string, string> = { context: 'Context' }
-
-const MENU_ITEM = 'flex min-h-26 items-center gap-6 rounded-sm px-12 py-4 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
-const MENU_LABEL = 'px-12 pt-6 pb-2 text-xs font-medium text-muted'
-
-/**
- * The Context heading's ⋯ More menu: extensions' lines about this chat (Extension.statusLine), each opening its
- * extension's Settings page, then the actions extensions add for this chat, under each extension's name, then Show
- * token counts.
- */
-function ContextMore({ chatId, lines, commands, names, disabled, send }: {
-  chatId: string
-  lines: StatusLineInfo[]
-  commands: CommandInfo[]
-  // Extension id → display name; an extension missing here is named by its id.
-  names: ReadonlyMap<string, string>
-  disabled: boolean
-  send: (m: ClientMessage) => void
-}) {
-  const open = useContext(SettingsLinkContext)
-  const tokensShown = useTokenCountsShown()
-  const groups = new Map<string, CommandInfo[]>()
-  for (const c of commands) groups.set(c.extension, [...(groups.get(c.extension) ?? []), c])
-  return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text="More">
-        <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label="More">
-            ⋯
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" sideOffset={4} collisionPadding={8}>
-          <m.div
-            className="z-30 flex max-w-320 min-w-200 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {lines.length > 0 && (
-              <DropdownMenu.Group aria-label="What extensions do here">
-                {lines.map((line) => {
-                  const name = names.get(line.extension) ?? line.extension
-                  const item = (
-                    <DropdownMenu.Item
-                      key={line.extension}
-                      className={`${MENU_ITEM} items-baseline`}
-                      disabled={!open}
-                      aria-label={open ? `${name}: ${line.text}. Open ${name} in Settings` : undefined}
-                      onSelect={() => open?.(`extension:${line.extension}`)}
-                    >
-                      <span className="max-w-[60%] min-w-[min(12ch,100%)] shrink-0 font-semibold wrap-break-word text-text">{name}</span>
-                      <span className={`min-w-0 flex-1 wrap-break-word ${TONES[line.tone ?? 'muted']}`}>{line.text}</span>
-                    </DropdownMenu.Item>
-                  )
-                  return line.hint ? (
-                    <Hint key={line.extension} text={line.hint} side="left">
-                      {item}
-                    </Hint>
-                  ) : (
-                    item
-                  )
-                })}
-              </DropdownMenu.Group>
-            )}
-            {lines.length > 0 && groups.size > 0 && <DropdownMenu.Separator className="my-4 border-t border-border" />}
-            {[...groups].map(([extension, list]) => {
-              const name = names.get(extension) ?? extension
-              return (
-                <DropdownMenu.Group key={extension} aria-label={name}>
-                  <DropdownMenu.Label className={MENU_LABEL}>{name}</DropdownMenu.Label>
-                  {list.map((c) => {
-                    const item = (
-                      <DropdownMenu.Item
-                        key={c.id}
-                        className={MENU_ITEM}
-                        disabled={disabled}
-                        onSelect={() => send({ type: 'extension.command', chatId, extension, command: c.id })}
-                      >
-                        {c.label}
-                      </DropdownMenu.Item>
-                    )
-                    return c.hint ? (
-                      <Hint key={c.id} text={c.hint} side="left">
-                        {item}
-                      </Hint>
-                    ) : (
-                      item
-                    )
-                  })}
-                </DropdownMenu.Group>
-              )
-            })}
-            {(lines.length > 0 || groups.size > 0) && <DropdownMenu.Separator className="my-4 border-t border-border" />}
-            {/* The same setting as Settings → Appearance → Token counts. */}
-            <DropdownMenu.CheckboxItem
-              className={MENU_ITEM}
-              checked={tokensShown}
-              onCheckedChange={(checked) => showTokenCounts(checked === true)}
-              onSelect={(e) => e.preventDefault()}
-            >
-              <span className="w-12 shrink-0 text-accent" aria-hidden>
-                <DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator>
-              </span>
-              Show token counts
-            </DropdownMenu.CheckboxItem>
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  )
 }
 
 export function FolderIcon() {
@@ -1228,115 +925,6 @@ export function SetupScriptRow({ chatId, script, disabled, send }: {
 export const blockedText = (why: string) =>
   `Read only: ${why}. ${why.startsWith('holds ') ? 'Attach a project folder inside it instead' : 'Move the project out'} to let agents write.`
 
-/** Whether a panel's view already opens with a heading of this name, so the body doesn't show it twice. */
-export function opensWith(view: ExtensionView | undefined, title: string): boolean {
-  let first: ExtensionView | undefined = view
-  while (first && (first.type === 'stack' || first.type === 'row')) first = first.children[0]
-  const text = first?.type === 'heading' ? first.text : first?.type === 'section' ? first.title : undefined
-  return text !== undefined && text.trim().toLowerCase() === title.trim().toLowerCase()
-}
-
-export type ContextPanelProps = {
-  chatId: string
-  items?: ContextItem[]
-  // The items are the last chat's, shown until this chat's arrive (state.ts follow).
-  itemsStale?: boolean
-  chats: ChatView[]
-  workFolder: WorkFolder
-  readOnly: boolean
-  connected: boolean
-  send: (m: ClientMessage) => void
-  hide?: () => void
-  extensionUi?: State['extensionUi']
-  // Installed extensions, for the names over their commands.
-  extensions?: ExtensionInfo[]
-  panelViews?: State['panelViews']
-  terminalErrors?: TerminalErrors
-  /** The desktop app's pickers (`window.kothar`); a browser tab has none and types paths instead. */
-  pickers?: Pickers
-}
-
-export function ContextPanel(props: ContextPanelProps) {
-  const { chatId, chats, hide } = props
-  const chat = chats.find((c) => c.id === chatId)
-  const tab = usePanelTab()
-  const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
-  const panels = extensionUi?.panels ?? []
-  // The icons that sit on this side (panel-sides.ts): General first and fixed, then the rest as the user arranged them.
-  const items = sideItems(panels, !!chat)
-  const arranged = arrange(items, useSides())
-  const keys = useBindings()
-  const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)
-  const known = here.includes(tab)
-  // A tab moved to the left sidebar (or gone) leaves this one on its first tab.
-  const shown: PanelTabId = known && chat ? tab : (here[0] ?? 'context')
-  const width = usePanelWidth('context')
-  // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
-  const choices = useIconChoices()
-  const movable = useRowItems(items)
-  const tabs: TabEntry[] = rowEntries(
-    sideEntries(arranged.right, panels, keys),
-    shown,
-    choices,
-  )
-  // With one tab, the bar has nothing to pick (sidebar-nav.tsx); it shows as icons or a list, as Appearance says.
-  const bar = useTabBarShown('right', tabs)
-  const style = useNavStyle('right')
-  return (
-    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Context">
-      <ResizeHandle panel="context" />
-      <SidebarTabBar
-        side="right"
-        bar={bar}
-        style={style}
-        tabs={tabs}
-        active={shown}
-        choose={(id) => chooseSideTab('right', id)}
-        move={(id, side, index) => movePanel(movable, id, side, index)}
-        hide={(id) => showIcon(id, false)}
-        toggle={hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
-      />
-      <PanelBody {...props} tab={shown} wide />
-    </aside>
-  )
-}
-
-/**
- * An extension's section of the Context tab (ExtensionPanel placement 'context'), such as Pinned: its view, fetched
- * when the Context tab shows it and drawn again as the extension refreshes, with its actions sent as a tab's are.
- */
-function ContextExtensionSection({ chatId, panel, view, connected, send, hide }: {
-  chatId: string
-  panel: ExtensionTab
-  view: NonNullable<ContextPanelProps['panelViews']>[string] | undefined
-  connected: boolean
-  send: (m: ClientMessage) => void
-  hide?: () => void
-}) {
-  const { extension, id } = panel
-  useEffect(() => {
-    if (connected) send({ type: 'extension.panel.get', chatId, extension, panel: id })
-  }, [chatId, connected, extension, id, send])
-  return (
-    <div className="flex flex-col pr-12" aria-label={panel.title} role="region" {...whileStale(view?.stale)}>
-      <ExtensionViewer
-        extension={extension}
-        view={view?.view}
-        error={view?.error}
-        name={panel.title}
-        retry={() => send({ type: 'extension.panel.get', chatId, extension, panel: id })}
-        act={(action) => send({ type: 'extension.panel.action', chatId, extension, panel: id, action })}
-        set={(key, value) => send({ type: 'extension.space.set', chatId, extension, key, value })}
-        reveal={(path) => send({ type: 'reveal', path })}
-        showMessage={(entry) => {
-          revealLater({ chatId, entry })
-          hide?.()
-        }}
-      />
-    </div>
-  )
-}
-
 export type DropFailure = { path: string; error: string }
 export const dropFailureText = ({ path, error }: DropFailure) => `Couldn't add ${folderName(path)}. ${error}`
 
@@ -1356,136 +944,3 @@ export function DropFailed({ failure, dismiss }: { failure: DropFailure; dismiss
     </div>
   )
 }
-
-/**
- * A sidebar tab's body: Context's items or an extension's panel, headed by the tab's name. The right sidebar shows one
- * (wide), and so does the left when the user moved a tab there (panel-sides.ts). A space's folders and files are in its
- * folders panel, opened from the chat's top bar (chat/space-folders.tsx).
- */
-export function PanelBody(props: ContextPanelProps & { tab: string; wide?: boolean }) {
-  const { chatId, items, chats, readOnly, connected, send, hide, tab: shown } = props
-  const settled = useSettled(items !== undefined)
-  const locked = readOnly || !connected
-  const sourceOf = (item: ContextItem) =>
-    item.from === GLOBAL_CONTEXT ? GLOBAL_SOURCE : (chats.find((c) => c.id === item.from)?.name ?? item.from)
-  const chat = chats.find((c) => c.id === chatId)
-  const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
-  // A popup panel opens over the chat instead (extension-popups.tsx).
-  const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'context' && p.placement !== 'header' && p.tab !== false) : []
-  const contextSections = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement === 'context') : []
-  const extensionNames = useMemo(() => new Map((props.extensions ?? []).map((e) => [e.id, e.name])), [props.extensions])
-  const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
-  const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
-  const panelTitle = extensionTab?.title ?? TAB_LABEL[shown] ?? ''
-  const tabView = useMemo(() => withoutTabHeading(panelView?.view, panelTitle), [panelView?.view, panelTitle])
-  // By the tab's names, not the tab object, which is new on every render.
-  const tabExtension = extensionTab?.extension
-  const tabPanel = extensionTab?.id
-  useEffect(() => {
-    if (connected && tabExtension && tabPanel) send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
-  }, [chatId, connected, tabExtension, tabPanel, send])
-  // Your instructions: the chat's own AGENTS.md first, then those of the chats above it, then files linked from other
-  // apps. The global AGENTS.md (About you) isn't a card: it's edited only in Settings.
-  const aboutYou = aboutYouOf(items)
-  const instructionCards = (items ?? [])
-    .filter((item) => item.section === 'agents' && item !== aboutYou)
-    .sort((a, b) => rank(a, chatId) - rank(b, chatId))
-  const subagent = !!chat?.parentId
-  const card = (item: ContextItem) => (
-    <m.div key={item.path} {...MOTION.collapse} initial={settled.current && MOTION.collapse.initial}>
-      <InstructionCard
-        item={item}
-        chatId={chatId}
-        title={instructionsTitle(item, chatId, sourceOf(item), chat?.name ?? '', subagent)}
-        source={sourceOf(item)}
-        readOnly={locked}
-        send={send}
-        worker={chat?.worker}
-      />
-    </m.div>
-  )
-  // Extensions' lines and actions for this chat, in the heading's ⋯ menu.
-  const more = shown === 'context' && chat ? (
-    <ContextMore
-      chatId={chatId}
-      lines={extensionUi?.statusLines ?? []}
-      commands={extensionUi?.commands ?? []}
-      names={extensionNames}
-      disabled={locked}
-      send={send}
-    />
-  ) : undefined
-  // Extensions' Context sections (ExtensionPanel placement 'context'), such as Pinned: in This space, after its files.
-  const extensionSections = contextSections.map((panel) => (
-    <ContextExtensionSection
-      key={extensionTabId(panel.extension, panel.id)}
-      chatId={chatId}
-      panel={panel}
-      view={props.panelViews?.[panelKey(chatId, panel.extension, panel.id)]}
-      connected={connected}
-      send={send}
-      hide={hide}
-    />
-  ))
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <div
-        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 ${props.wide ? 'pl-20' : 'pl-12'}`}
-        role="tabpanel"
-        aria-label={panelTitle}
-        {...whileStale(extensionTab ? panelView?.stale || extensionUi?.stale : props.itemsStale || extensionUi?.stale)}
-      >
-        {!opensWith(extensionTab ? tabView : undefined, panelTitle) && (
-          <PanelHeading
-            title={panelTitle}
-            actions={
-              shown === 'context' && more ? (
-                more
-              ) : extensionTab && tabView?.type === 'stack' && tabView.header?.length ? (
-                <ExtensionViewer
-                  extension={extensionTab.extension}
-                  view={{ type: 'row', children: tabView.header }}
-                  name={panelTitle}
-                  act={(action) => send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })}
-                  set={(key, value) => send({ type: 'extension.space.set', chatId, extension: extensionTab.extension, key, value })}
-                  reveal={(path) => send({ type: 'reveal', path })}
-                />
-              ) : undefined
-            }
-          />
-        )}
-        {shown === 'context' && (
-          // Sections sit 20 px apart, the biggest gap in the tab, so each reads as its own (DESIGN.md, Whitespace).
-          <div className="flex flex-col gap-20" data-context-sections>
-            {instructionCards.length > 0 && (
-              <PanelSection id="instructions" title={YOUR_INSTRUCTIONS} tokens={sectionTotal(instructionCards)}>
-                <div className="flex flex-col gap-8 pr-12">
-                  <AnimatePresence initial={false}>{instructionCards.map(card)}</AnimatePresence>
-                </div>
-              </PanelSection>
-            )}
-            {/* Extensions' Context sections (ExtensionPanel placement 'context'). */}
-            {extensionSections}
-          </div>
-        )}
-        {extensionTab && (
-          <ExtensionViewer
-            extension={extensionTab.extension}
-            view={tabView}
-            error={panelView?.error}
-            name={panelTitle}
-            retry={() => send({ type: 'extension.panel.get', chatId, extension: extensionTab.extension, panel: extensionTab.id })}
-            act={(action) => send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })}
-            set={(key, value) => send({ type: 'extension.space.set', chatId, extension: extensionTab.extension, key, value })}
-            reveal={(path) => send({ type: 'reveal', path })}
-          showMessage={(entry) => {
-              revealLater({ chatId, entry })
-              hide?.()
-            }}
-          />
-        )}
-      </div>
-    </div>
-  )
-}
-

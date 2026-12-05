@@ -22,7 +22,7 @@ const GRANDFATHERED: Record<string, number> = {
   'chat/worker-review.tsx': 1,
   'command-palette.tsx': 1,
   'connection.ts': 1,
-  'context-panel.tsx': 4,
+  'context-panel.tsx': 2,
   'controls.tsx': 6,
   'diff-view.tsx': 7,
   'engine-state.tsx': 1,
@@ -42,6 +42,8 @@ const GRANDFATHERED: Record<string, number> = {
   'marketplace.tsx': 6,
   'panel-tabs.tsx': 3,
   'recent-chats.test.tsx': 1,
+  // The panel fetch moved here from the Context tab's file when the tab went.
+  'right-sidebar.tsx': 1,
   'search.tsx': 2,
   'settings.tsx': 2,
   'settings/extension-tabs.tsx': 1,

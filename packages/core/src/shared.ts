@@ -1173,7 +1173,7 @@ export type PanelTab = {
   title: string
   // One of PANEL_ICONS; without it the tab shows the title's first letter.
   icon?: PanelIcon
-  placement?: 'tab' | 'popup' | 'dock' | 'context' | 'header'
+  placement?: 'tab' | 'popup' | 'dock' | 'header'
   shortcut?: string
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
@@ -1583,7 +1583,7 @@ export type CoreMessage =
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }
   // An extension asks the UI to open one of its panels for the chat (host.showPanel), without taking focus.
-  | { type: 'extension.panel.show'; chatId: string; extension: string; panel: string; placement: 'dock' | 'tab' | 'context' }
+  | { type: 'extension.panel.show'; chatId: string; extension: string; panel: string; placement: 'dock' | 'tab' }
   // An extension closes its popup or dock for the chat, if the user has it open there (host.closePanel).
   | { type: 'extension.panel.close'; chatId: string; extension: string; panel: string; placement: 'popup' | 'dock' }
   // An extension opens a chat for the user, after a click in its panel (host.openChat): entry, a log entry to scroll to;
