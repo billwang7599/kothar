@@ -5,8 +5,9 @@
 //
 // Which servers a chat gets: those switched on in Settings, then on in its space, and not switched off for the chat. A
 // server is on in every space by default (spaces 'all'), unless a space switches it off (its lead chat's off file); or
-// off unless a space turns it on (spaces lists those). Each space switches them in its MCP tab, or asks its agent to
-// (the mcp_servers tool). A change counts from the chat's next message, since each message's session lists its tools once.
+// off unless a space turns it on (spaces lists those). Settings shows that as one switch a server, On in every space.
+// Each space switches them in its MCP tab (or in the server's options in Settings), or asks its agent to (the
+// mcp_servers tool). A change counts from the chat's next message, since each message's session lists its tools once.
 import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHost, ExtensionTool, ExtensionView, McpToolResult, ToolFrameSource } from '@kothar/extension-api'
 import { forModel, openApps, type Apps } from './apps.ts'
 import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
@@ -148,7 +149,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     host?.refresh()
   }
   const catalog = () => mergedCatalog(remote)
-  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect, imports, spaceOff: (spaceId: string) => offFor(spaceId) })
+  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect, imports, spaceOff: (spaceId: string) => offFor(spaceId), onForSpace, setForSpace })
 
   const spaceIdOf = (chatId: string) => {
     try {

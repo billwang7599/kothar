@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ActivityEvent, ActivityInput, Extension, SentTurn } from '@kothar/extension-api'
+import type { ActivityEvent, ActivityInput, Extension, ExtensionContext, ExtensionView, SentTurn } from '@kothar/extension-api'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -192,6 +192,14 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
     },
   }
   const mcp = createMcpExtension({ shell: '' })
+  // Its own context, as the core starts it, for drawing its Settings page.
+  let started: ExtensionContext | undefined
+  const start = mcp.onStart
+  mcp.onStart = (context) => {
+    started = context
+    return start?.call(mcp, context)
+  }
+  const settingsPage = () => mcp.settingsView!.render(started!) as ExtensionView
   const activity: ActivityEvent[] = []
   const sent: SentTurn[] = []
   const watcher: Extension = {
@@ -242,7 +250,7 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
   }
   const names = async () => ((await rpc('tools/list')).tools as { name: string }[]).map((t) => t.name).filter((n) => n.includes('__')).sort()
   const card = (name: string) => chat().entries.findLast((e) => e.type === 'permission.requested' && e.name === name)
-  return { kothar, mcp, store: store!, chatId, chat, handle, rpc, turn, names, card, activity, sent, sessions }
+  return { kothar, mcp, store: store!, chatId, chat, handle, rpc, turn, names, card, activity, sent, sessions, settingsPage }
 }
 
 describe('relayed through Kothar’s MCP server', () => {
@@ -468,61 +476,108 @@ describe('the MCP tab', () => {
   })
 })
 
-describe('switching a server between on in every space and off unless a space turns it on', () => {
-  // Settings' Spaces picker, as the window sends it.
-  const pick = async (t: Awaited<ReturnType<typeof kotharWith>>, id: string, value: 'all' | 'some') => {
-    t.handle({ type: 'extension.settingsView.action', extensionId: 'mcp', action: { name: `spaces:${id}`, value } })
-    await until(() => (value === 'all') === (t.store.server(id)!.spaces === 'all'))
+describe('Settings: one switch, On in every space, and a switch for each space in its options', () => {
+  // A switch in Settings, as the window sends it: the row's (every) or a space's in the server's options (space).
+  const flip = async (t: Awaited<ReturnType<typeof kotharWith>>, name: 'every' | 'space', value: { server: string; on: boolean; space?: string }) => {
+    t.handle({ type: 'extension.settingsView.action', extensionId: 'mcp', action: { name, value } })
+    await until(() =>
+      name === 'space'
+        ? on(t, value.space!, value.server) === value.on
+        : value.on
+          ? t.store.server(value.server)!.spaces === 'all'
+          : (t.store.server(value.server)!.spaces as string[]).length === 0,
+    )
   }
   const space = async (t: Awaited<ReturnType<typeof kotharWith>>, name: string) => {
     t.handle({ type: 'chat.create', name })
     await until(() => t.kothar.core.chats().some((c) => c.name === name))
     return t.kothar.core.chats().findLast((c) => c.name === name)!.id
   }
-  // Whether the server is on in a chat, as its MCP tab shows it: a space's lead lists every server, a subagent only
-  // those its space has.
+  // Whether the server is on in a chat, as its MCP tab shows it.
   const on = (t: Awaited<ReturnType<typeof kotharWith>>, chat: string | object, id = 'fake') => {
     const summary = typeof chat === 'string' ? t.kothar.core.chats().find((c) => c.id === chat)! : chat
     const view = t.mcp.panels![0]!.render(summary as never, {} as never) as { children: { type: string; items?: { key: string; button?: { pressed: boolean } }[] }[] }
     const row = view.children.filter((c) => c.type === 'list').flatMap((c) => c.items!).find((i) => i.key === id)
     return !!row?.button?.pressed
   }
+  // Settings' page, and the row of a server in it.
+  const page = (t: Awaited<ReturnType<typeof kotharWith>>) => t.settingsPage()
+  const lists = (view: ExtensionView): { label?: string; items: { key: string; label: string; description?: string; badges?: unknown; detail?: string; button?: { switch?: boolean; pressed?: boolean } }[] }[] => {
+    const out: never[] = []
+    const walk = (v: ExtensionView) => {
+      if (v.type === 'list') out.push(v as never)
+      for (const child of 'children' in v && Array.isArray(v.children) ? (v.children as ExtensionView[]) : []) walk(child)
+    }
+    walk(view)
+    return out
+  }
 
-  it('keeps it in the spaces using it, leaves off the spaces that turned it off, and gives it to no new space', async () => {
-    const t = await kotharWith([fakeServer()])
+  it('draws each server as one row: its name, where it is on under it, and one switch; no badges or right-hand detail', async () => {
+    const t = await kotharWith([fakeServer(), fakeServer({ id: 'other', name: 'Other', spaces: [] })], { fake: { FAKE_TOKEN: 'tok-1' }, other: { FAKE_TOKEN: 'tok-2' } })
+    const turnedOff = await space(t, 'Turned off')
+    t.mcp.setChatOff(turnedOff, ['fake'])
+    const rows = lists(page(t))[0]!.items
+    expect(rows.map((r) => [r.label, r.description, r.button?.switch, r.button?.pressed])).toEqual([
+      ['Fake', 'On in every space but Turned off', true, true],
+      ['Other', 'Off', true, false],
+    ])
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('badges')
+      expect(row).not.toHaveProperty('detail')
+    }
+    expect(JSON.stringify(page(t))).not.toMatch(/Starts when needed|community|Unknown/)
+  })
+
+  it('off takes it from every space; on gives it to every space but those that turned it off for themselves', async () => {
+    const t = await kotharWith([fakeServer()], { fake: { FAKE_TOKEN: 'tok-1' } })
     const using = await space(t, 'Using')
     const turnedOff = await space(t, 'Turned off')
     t.mcp.setChatOff(turnedOff, ['fake'])
     expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([true, true, false])
-    await pick(t, 'fake', 'some')
-    const spaces = t.store.server('fake')!.spaces as string[]
-    // Every top-level chat that had it is on its list, Home included; the one that turned it off isn't.
-    expect(spaces).toEqual(expect.arrayContaining([t.chatId, using]))
-    expect(spaces).not.toContain(turnedOff)
-    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([true, true, false])
-    // A space made after the switch doesn't get it until it turns it on.
+    await flip(t, 'every', { server: 'fake', on: false })
+    expect(t.store.server('fake')).toMatchObject({ enabled: true, spaces: [] })
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([false, false, false])
+    // A space can still turn it on for itself, in the server's options.
+    await flip(t, 'space', { server: 'fake', space: using, on: true })
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([false, true, false])
+    expect(lists(page(t))[0]!.items[0]!.description).toBe('On in Using')
+    // A space made now doesn't get it.
     const later = await space(t, 'Later')
     expect(on(t, later)).toBe(false)
+    // On in every space again: every space, the one that turned it off for itself aside.
+    await flip(t, 'every', { server: 'fake', on: true })
+    expect(t.store.server('fake')!.spaces).toBe('all')
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff), on(t, later)]).toEqual([true, true, false, true])
     // Subagents follow their space, as before.
     expect(on(t, { id: 'sub-1', parentId: using, name: 'Sub', worker: true })).toBe(true)
     expect(on(t, { id: 'sub-2', parentId: turnedOff, name: 'Sub', worker: true })).toBe(false)
   })
 
-  it('switched back to on in every space, drops the list and keeps the spaces that turned it off off', async () => {
+  it('lists each space in the server’s options with its own switch, the same one as the space’s MCP tab', async () => {
     const t = await kotharWith([fakeServer()])
-    const turnedOff = await space(t, 'Turned off')
-    t.mcp.setChatOff(turnedOff, ['fake'])
-    await pick(t, 'fake', 'some')
-    // Off by default, a space turning it off in its tab writes its off file too, so it stays off after switching back.
-    const offLater = await space(t, 'Off later')
-    t.handle({ type: 'extension.panel.action', chatId: t.chatId, extension: 'mcp', panel: 'servers', action: { name: 'off', value: 'fake' } })
-    await until(() => !(t.store.server('fake')!.spaces as string[]).includes(t.chatId))
-    await pick(t, 'fake', 'all')
+    const using = await space(t, 'Using')
+    await flip(t, 'space', { server: 'fake', space: using, on: false })
+    expect(on(t, using)).toBe(false)
     expect(t.store.server('fake')!.spaces).toBe('all')
-    expect([on(t, t.chatId), on(t, turnedOff), on(t, offLater)]).toEqual([false, false, true])
-    // And turning it on again in the tab clears the space's off file.
-    t.handle({ type: 'extension.panel.action', chatId: t.chatId, extension: 'mcp', panel: 'servers', action: { name: 'on', value: 'fake' } })
-    await until(() => on(t, t.chatId))
+    t.handle({ type: 'extension.settingsView.action', extensionId: 'mcp', action: { name: 'open', value: 'fake' } })
+    await until(() => lists(page(t)).some((l) => l.label === 'Spaces'))
+    const spaces = lists(page(t)).find((l) => l.label === 'Spaces')!.items
+    expect(spaces.find((i) => i.label === 'Using')!.button).toMatchObject({ switch: true, pressed: false })
+    await flip(t, 'space', { server: 'fake', space: using, on: true })
+    expect(on(t, using)).toBe(true)
+  })
+
+  it('keeps what every space has from servers saved before the switch: nothing is rewritten', async () => {
+    const t = await kotharWith([fakeServer({ id: 'listed', name: 'Listed', spaces: [] }), fakeServer({ id: 'idle', name: 'Idle', enabled: false })], { listed: { FAKE_TOKEN: 'tok-1' }, idle: { FAKE_TOKEN: 'tok-2' } })
+    const using = await space(t, 'Using')
+    t.store.put({ ...t.store.server('listed')!, spaces: [using] })
+    const before = JSON.stringify(t.store.servers())
+    expect(lists(page(t))[0]!.items.map((r) => [r.label, r.description, r.button?.pressed])).toEqual([
+      ['Listed', 'On in Using', false],
+      ['Idle', 'Off', false],
+    ])
+    expect([on(t, using, 'listed'), on(t, t.chatId, 'listed'), on(t, using, 'idle')]).toEqual([true, false, false])
+    expect(JSON.stringify(t.store.servers())).toBe(before)
   })
 })
 
