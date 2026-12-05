@@ -32,13 +32,24 @@ import type {
 import { messageOf } from './util.ts'
 
 type Failed = { action: string; message: string; field?: string }
+const remember = (sets: Map<string, Set<string>>, chatId: string, id: string) => {
+  const set = sets.get(chatId)
+  if (set) set.add(id)
+  else sets.set(chatId, new Set([id]))
+}
 
 // Puts a failed action's message into the form whose submit sent it, under the field the error names if any.
-// placed: whether some form sends that action.
-export function withFormError(view: ExtensionView, failed: Failed): { view: ExtensionView; placed: boolean } {
+// buttons: else under the row of buttons with the button that sent it (a live card's Approve). placed: whether some
+// form (or row) sends that action.
+export function withFormError(view: ExtensionView, failed: Failed, { buttons = false } = {}): { view: ExtensionView; placed: boolean } {
   let placed = false
+  const sends = (node: ExtensionView) => node.type === 'button' && node.action.name === failed.action
   const walk = (node: ExtensionView): ExtensionView => {
     if (placed) return node
+    if (buttons && node.type === 'row' && node.children.some(sends)) {
+      placed = true
+      return { type: 'stack', children: [node, { type: 'text', text: failed.message, tone: 'error', small: true }] }
+    }
     switch (node.type) {
       case 'form': {
         if (node.submit.action !== failed.action) return node
@@ -238,6 +249,10 @@ export function openPanels(deps: PanelDeps) {
   }
   const openPanels = new Map<string, Set<string>>()
   const renders = new Map<string, number>()
+  // The live cards (noteViews) a window has drawn, per chat, by cardId. A refresh draws them again and sends them, as it
+  // does open panels: windows hear the chat's extensions only when they change, so that alone wouldn't redraw a card.
+  const drawnCards = new Map<string, Set<string>>()
+  const cardId = (extension: Extension, viewId: string, key: string) => `${extension.id}\n${viewId}\n${key}`
   const panelOf = (chat: Chat, extensionId: unknown, panelId: unknown) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
@@ -309,7 +324,8 @@ export function openPanels(deps: PanelDeps) {
       await renderPanel(chat, extension, panel)
     })()
   }
-  const refreshExtension = (extension: Extension, chatId?: string) => {
+  // failedCard: the card whose button just failed, drawn with the failure under that button.
+  const refreshExtension = (extension: Extension, chatId?: string, failedCard?: { id: string; failed: Failed & { error: unknown } }) => {
     if (chatId === undefined) settingsViewChanged(extension)
     if (!isOn(extension)) return
     const targets = chatId === undefined ? shownChats() : [chatFor(chatId)]
@@ -318,6 +334,10 @@ export function openPanels(deps: PanelDeps) {
       if (!isOnFor(extension, chat)) continue
       for (const panel of extension.panels ?? []) {
         if (openPanels.get(chat.info.id)?.has(`${extension.id}\n${panel.id}`)) void renderPanel(chat, extension, panel)
+      }
+      for (const id of drawnCards.get(chat.info.id) ?? []) {
+        const [owner, viewId, key] = id.split('\n') as [string, string, string]
+        if (owner === extension.id) void drawCard(chat, extension, viewId, key, failedCard?.id === id ? failedCard.failed : undefined)
       }
     }
   }
@@ -350,12 +370,13 @@ export function openPanels(deps: PanelDeps) {
     }
     return {
       text: wait.text,
-      buttons: wait.buttons.map(({ id, label, primary, hint, closes, confirm }) => ({
+      buttons: wait.buttons.map(({ id, label, primary, hint, closes, inbox, confirm }) => ({
         id,
         label,
         ...(primary && { primary }),
         ...(hint && { hint }),
         ...(closes && { closes }),
+        ...(inbox && { inbox }),
         ...(typeof confirm?.text === 'string' && { confirm }),
       })),
     }
@@ -413,25 +434,49 @@ export function openPanels(deps: PanelDeps) {
     if (!view) throw new Error(`${extension.name} has no note view "${String(viewId)}"`)
     return { extension, view }
   }
-  const renderNoteView = async (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown) => {
+  const renderNoteView = async (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, failed?: Failed & { error: unknown }) => {
     const base = { type: 'extension.noteView' as const, chatId: chat.info.id, extension: String(extensionId), noteView: String(viewId), key: String(key) }
     try {
       const { extension, view } = noteViewOf(chat, extensionId, viewId)
-      return { ...base, view: withOwnIcons(extension, withControls(extension, chat, await view.render(String(key), detailOf(chat), contextOf(extension)))) }
+      remember(drawnCards, chat.info.id, cardId(extension, view.id, String(key)))
+      let shown = withOwnIcons(extension, withControls(extension, chat, await view.render(String(key), detailOf(chat), contextOf(extension))))
+      if (failed) {
+        const placed = withFormError(shown, failed, { buttons: true })
+        if (placed.placed) shown = placed.view
+        else extensionError(extension, failed.error)
+      }
+      return { ...base, view: shown }
     } catch (error) {
+      if (failed) extensionError(extensionFor(String(extensionId)), failed.error)
       return { ...base, error: messageOf(error) }
     }
   }
-  // A button in a live card: the extension acts, then the chat's extensions draw again, which redraws its cards.
+  // A card drawn again for every window; an older draw that finishes late doesn't replace a newer one.
+  const drawCard = async (chat: Chat, extension: Extension, viewId: string, key: string, failed?: Failed & { error: unknown }) => {
+    const id = `${chat.info.id}\n${cardId(extension, viewId, key)}`
+    const turn = (renders.get(id) ?? 0) + 1
+    renders.set(id, turn)
+    const shown = await renderNoteView(chat, extension.id, viewId, key, failed)
+    if (renders.get(id) === turn && chats.has(chat.info.id)) broadcast(shown)
+  }
+  // A button in a live card: the extension acts, then its open panels and cards draw again, this card first, with
+  // what went wrong under the button that sent it (else as an error). The window is waiting on this card's next draw.
   const noteViewAction = async (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, action: ExtensionAction) => {
     const { extension, view } = noteViewOf(chat, extensionId, viewId)
     if (typeof action?.name !== 'string') throw new Error('A card action needs a name')
+    let failed: (Failed & { error: unknown }) | undefined
     try {
       await view.onAction?.(action, String(key), detailOf(chat), contextOf(extension))
     } catch (error) {
-      extensionError(extension, error)
+      failed = { action: action.name, message: messageOf(error), field: fieldOf(error), error }
     }
-    if (chats.has(chat.info.id)) refreshExtension(extension, chat.info.id)
+    if (!chats.has(chat.info.id)) {
+      if (failed) extensionError(extension, failed.error)
+      return
+    }
+    const id = cardId(extension, view.id, String(key))
+    remember(drawnCards, chat.info.id, id)
+    refreshExtension(extension, chat.info.id, failed && { id, failed })
   }
   // The user picked (or cleared) one of an extension's composer modes in the chat: saved, with any other mode turned
   // off, as only one is on at a time; then onChange, for each mode that changed; then the picker redraws.
@@ -474,6 +519,9 @@ export function openPanels(deps: PanelDeps) {
     checkWait,
     runCommand,
     // A removed chat has no panels open.
-    forgetChat: (chatId: string) => void openPanels.delete(chatId),
+    forgetChat: (chatId: string) => {
+      openPanels.delete(chatId)
+      drawnCards.delete(chatId)
+    },
   }
 }

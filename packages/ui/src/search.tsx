@@ -392,10 +392,39 @@ export function centreIn(target: HTMLElement) {
   scroller.scrollTo?.({ top: Math.max(0, top) })
 }
 
+/** How long a revealed message keeps its highlight. */
+export const FLASH_MS = 1600
+const unflash = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
+
+// Whether the whole of the target already shows in its scroller, so revealing it needn't move the view.
+function fullyInView(target: HTMLElement) {
+  const scroller = scrollerOf(target)
+  if (!scroller) return false
+  const box = target.getBoundingClientRect()
+  const view = scroller.getBoundingClientRect()
+  return box.height > 0 && box.top >= view.top && box.bottom <= view.bottom
+}
+
+/**
+ * Brings the target into view (centred, unless it all shows already) and highlights it briefly. Revealed again while
+ * it still shows (Show plan clicked twice), the highlight starts over and lasts its full time from that click.
+ */
 function flash(target: HTMLElement | undefined) {
   if (!target) return false
-  centreIn(target)
+  if (!fullyInView(target)) centreIn(target)
+  clearTimeout(unflash.get(target))
+  if ('revealed' in target.dataset) {
+    delete target.dataset.revealed
+    // A style read in between, so the highlight's transition runs again instead of the change being dropped.
+    void target.offsetWidth
+  }
   target.dataset.revealed = ''
-  setTimeout(() => delete target.dataset.revealed, 1600)
+  unflash.set(
+    target,
+    setTimeout(() => {
+      delete target.dataset.revealed
+      unflash.delete(target)
+    }, FLASH_MS),
+  )
   return true
 }

@@ -714,12 +714,15 @@ export type ExtensionNoteView = {
 // core, before onWaitAction runs, so the bar goes the moment it's clicked, whatever slow work the extension then does,
 // and a second click finds nothing to answer. Without it the wait stays until the extension calls endWait.
 // confirm: asks first, as a button view's confirm does; the wait is answered only if the user confirms.
+// inbox: the button shows only on the wait's card in the Inbox, not in the bar above the chat's composer, for an answer
+// that's handy from afar but has a fuller place in the chat (Plan's Approve, beside Show plan).
 export type ExtensionWaitButton = {
   id: string
   label: string
   primary?: boolean
   hint?: string
   closes?: boolean
+  inbox?: boolean
   confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
 }
 export type ExtensionWait = { text: string; buttons: ExtensionWaitButton[] }

@@ -8,7 +8,7 @@ import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import { PLAN_FILE, createPlanExtension, parsePlan } from './index.ts'
+import { CARD, PLAN_FILE, createPlanExtension, parsePlan } from './index.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -105,21 +105,39 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
     return found?.type === 'chat.extensions' ? (found.toggles ?? []) : undefined
   }
   const isOn = (id: string) => toggles(id)?.find((t) => t.extension === 'plan')?.on
-  const answer = (id: string, button: string) => handle({ type: 'extension.wait.answer', chatId: id, extension: 'plan', button } as ClientMessage)
-  const panel = async (id: string): Promise<ExtensionView | undefined> => {
+  // The bar's own button (Show plan).
+  const answerBar = (id: string, button: string) => handle({ type: 'extension.wait.answer', chatId: id, extension: 'plan', button } as ClientMessage)
+  // The plan's card in the chat: its key, its note's place in the log, how it draws, and a click on one of its
+  // buttons (approve, edit, choose, cancel), as the user answers a waiting plan.
+  const cardKey = (id: string) => {
+    const notes = chatOf(id).entries.flatMap((e) => (e.type === 'extension.note' && e.view?.id === CARD ? [e.view.key] : []))
+    return notes.at(-1)
+  }
+  const card = async (id: string, key = cardKey(id)): Promise<ExtensionView | undefined> => {
     const before = replies.length
-    await handle({ type: 'extension.panel.get', chatId: id, extension: 'plan', panel: 'plan' })
+    await handle({ type: 'extension.noteView.get', chatId: id, extension: 'plan', noteView: CARD, key: key ?? '' } as ClientMessage)
+    const found = replies.slice(before).findLast((m) => m.type === 'extension.noteView' && m.chatId === id)
+    return found?.type === 'extension.noteView' ? found.view : undefined
+  }
+  const cardAction = (id: string, action: { name: string; value?: unknown }, key = cardKey(id)) =>
+    handle({ type: 'extension.noteView.action', chatId: id, extension: 'plan', noteView: CARD, key: key ?? '', action } as ClientMessage)
+  const answer = (id: string, button: string) => cardAction(id, { name: button })
+  // The Plan tab's view, or with 'plan-view' the popup's.
+  const panel = async (id: string, which = 'plan'): Promise<ExtensionView | undefined> => {
+    const before = replies.length
+    await handle({ type: 'extension.panel.get', chatId: id, extension: 'plan', panel: which })
     await until(() => replies.slice(before).some((m) => m.type === 'extension.panel' && m.chatId === id))
-    const found = replies.slice(before).findLast((m) => m.type === 'extension.panel' && m.chatId === id)
+    const found = replies.slice(before).findLast((m) => m.type === 'extension.panel' && m.chatId === id && m.panel === which)
     return found?.type === 'extension.panel' ? found.view : undefined
   }
-  const panelAction = (id: string, action: { name: string; value?: unknown }) =>
-    handle({ type: 'extension.panel.action', chatId: id, extension: 'plan', panel: 'plan', action } as ClientMessage)
+  const panelAction = (id: string, action: { name: string; value?: unknown }, panel = 'plan') =>
+    handle({ type: 'extension.panel.action', chatId: id, extension: 'plan', panel, action } as ClientMessage)
   const resolved = (id: string) => chatOf(id).entries.flatMap((e) => (e.type === 'permission.resolved' ? [e.allow] : []))
   const stored = (id: string) => parsePlan(host!.chatStorage(id).read(PLAN_FILE))
   const submit = (input: Record<string, unknown> = PLAN): Agent => (chatId, h) => h.callTool(chatId, 'submit_plan', input)
   return {
-    core, garage, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, panel, panelAction,
+    core, garage, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, answerBar, card, cardKey, cardAction,
+    panel, panelAction, replies,
     resolved, stored, submit, sessions, extension, host: () => host!,
     // An agent for the next session the test doesn't send itself (an approval's continuation, a worker's turn).
     queueAgent: (agent: Agent) => void agents.push(agent),
@@ -131,3 +149,13 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
 export const textOf = (view: unknown): string =>
   typeof view === 'string' ? view : Array.isArray(view) ? view.map(textOf).join(' ') : view && typeof view === 'object' ? Object.values(view).map(textOf).join(' ') : ''
 
+
+// Every button's label in a view, in order.
+export const buttonsOf = (view: unknown): string[] =>
+  Array.isArray(view)
+    ? view.flatMap(buttonsOf)
+    : view && typeof view === 'object'
+      ? (view as { type?: string }).type === 'button'
+        ? [(view as { label: string }).label]
+        : Object.values(view).flatMap(buttonsOf)
+      : []
