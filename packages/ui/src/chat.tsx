@@ -375,6 +375,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
   const shownCard = useRef<HTMLElement | null>(null)
   const [jumpShown, setJumpShown] = useState(false)
+  // The newest waiting card cardBelow found, and what was drawn when it looked.
+  const foundCard = useRef<{ items?: unknown; requests?: unknown; window?: unknown; card?: HTMLElement }>({})
   const reduceMotion = useReducedMotion()
   // The chat for the header and composer: the same object while only its streaming reply changes.
   const quiet = useQuiet(chat, sameButDraft)
@@ -434,7 +436,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
     list.scrollHeight - list.scrollTop - list.clientHeight - (roomRef.current?.offsetHeight ?? 0)
   /** How far the bottom of the transcript's newest waiting card is below the view; 1 or less when it's in view. */
   const cardBelow = (list: HTMLElement) => {
-    const card = [...(contentRef.current?.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`) ?? [])].at(-1)
+    // Looked up again only when what's drawn may have changed: a scroll alone (most calls) changes no card.
+    const was = foundCard.current
+    let card = was.card
+    if (was.items !== chat.items || was.requests !== requests || was.window !== windowPart || (card && !card.isConnected)) {
+      card = [...(contentRef.current?.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`) ?? [])].at(-1)
+      foundCard.current = { items: chat.items, requests, window: windowPart, card }
+    }
     if (!card) return { card, px: 0 }
     const row = card.closest<HTMLElement>('[data-item-kind]') ?? card
     return { card, px: topIn(list, row) + row.offsetHeight + PIN_TOP_PX - list.scrollTop - list.clientHeight }
@@ -596,7 +604,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const unload = props.unload
     if (!list || !content) return
     const els = [...content.querySelectorAll<HTMLElement>('[data-part]')]
-    const margin = (el: HTMLElement) => parseFloat(getComputedStyle(el).marginTop) || 0
+    // A row's top margin comes from its classes: read once per kind of row, not once per row each time.
+    const margins = new Map<string, number>()
+    const margin = (el: HTMLElement) => {
+      let px = margins.get(el.className)
+      if (px === undefined) margins.set(el.className, (px = parseFloat(getComputedStyle(el).marginTop) || 0))
+      return px
+    }
     const rows = els.map((el, i): RowBox => {
       const top = topIn(list, el)
       const turn = el.dataset.turn === undefined ? undefined : Number(el.dataset.turn)
@@ -713,6 +727,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     following.current = false
     measure()
     // The view is keyed by chat id (main.tsx); it runs again when a page it asked for lands.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- measure reads only the layout and refs, at the moment it's called
   }, [chat.id, from, windowPart?.from, revealAsked])
 
   /**
