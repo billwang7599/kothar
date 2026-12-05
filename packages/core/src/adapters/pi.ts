@@ -2,6 +2,8 @@ import { join } from 'node:path'
 import { type Adapter, type EngineToolSpec, type Sandbox, type SessionOptions, type ThinkingLevel, type ToolKind, type Usage } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
+import { recentFoldersIn } from './history.ts'
+import { jsonOf, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
@@ -134,6 +136,19 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
     kotharMcp: true,
     steering: true,
     tools: PI_TOOLS,
+
+    // Its history, MCP servers (its agent folder's mcp.json), skills folder and global AGENTS.md.
+    userSetup: async (machine) => {
+      const dir = stateDir(user)
+      const config = join(dir, 'mcp.json')
+      const [recentFolders, files] = await Promise.all([
+        recentFoldersIn(machine, { kind: 'perProject', root: join(dir, 'sessions') }),
+        readSetupFiles(machine, { configs: [config], instructions: [join(dir, 'AGENTS.md')], skills: [join(dir, 'skills')] }),
+      ])
+      const json = jsonOf(files.configs.get(config))
+      const mcpServers = serversFromMap(json && typeof json === 'object' && 'mcpServers' in json ? json.mcpServers : undefined, config)
+      return { recentFolders, mcpServers, skills: files.skills, instructions: files.instructions }
+    },
 
     async detect(machine) {
       const options = { cwd: '/' }

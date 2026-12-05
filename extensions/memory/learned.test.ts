@@ -820,6 +820,17 @@ describe('Notice rules (Settings → Memory Tree)', () => {
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
 
+  it('starts off on a new install: no model call after a turn', async () => {
+    const t = await start({ notice: false, learn: (r) => reply(r, [{ text: 'Always run the tests', from: [0] }]) })
+    expect(saved(t.garage).extensionVersions?.memory).toBe(1)
+    const chatId = t.space()
+    await turn(t, chatId, 'From now on, always run the tests')
+    expect(t.learnCalls).toEqual([])
+    expect(t.lines(chatId)).toEqual([])
+    // The pin tool still works and is still offered.
+    expect(t.send(chatId, 'next').options.instructions).toContain('Note to Learned with learn on your own')
+  })
+
   it('an existing install keeps it on, and one that turned it off keeps it off', async () => {
     const before = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-notice-')))
     cleanups.push(() => rmSync(before, { recursive: true, force: true }))

@@ -331,3 +331,72 @@ How setup behaves:
 - The user can cancel an install. After that, the next `run` call rejects with "Cancelled".
 
 List `setup` in the manifest's `uses`.
+
+## Needs
+
+When the extension waits on something the user does outside Kothar, with nothing to install, such as pairing a browser
+extension or signing in somewhere, return it from `needs`. While the extension is on, the text shows inline in amber
+under its row on the Extensions page, with a **How to set it up** link to its page, and on its page. Return nothing once
+it works.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+let connected = false // set by your connection code, which then calls host.refresh()
+
+const extension: Extension = {
+  id: 'my-browser',
+  name: 'My browser',
+  description: 'Drives your browser.',
+  enabledByDefault: true,
+  needs: () => (connected ? undefined : 'Needs the Chrome extension'),
+}
+```
+
+Keep it quick and synchronous, and call `host.refresh()` when the answer changes, so the row updates. A `needs` that
+throws counts as nothing needed. Say how to set it up on the extension's own page, such as in its
+[settings view](#a-view-of-its-own). Browser uses it until the Kothar Chrome extension connects.
+
+## Import from your setup
+
+**Import from your setup…** (Get started, the New space dialog, ⌘P) brings what the user already has in other agent
+apps into Kothar in one click. Engines report their own app's setup. An extension can take part in two ways:
+
+- `findSetup` offers what it finds in an app that isn't one of Kothar's engines, before the user picks. Return a
+  `SetupFound`: `source`, the app's name shown on each row (such as `'Cursor'`), its `mcpServers`, its `skills` folders
+  (each with how many skills it holds), and `projectServers`, a file a project folder may keep more servers in (such as
+  `'.cursor/mcp.json'`). For `projectServers` the dialog shows an unticked **Also the servers in the projects you
+  import** row, so project folders are read only on Import, and only the ones picked. Return nothing when the app
+  isn't there. It's asked each time the dialog opens, so keep it read-only and quick. Read only config files under the
+  home folder's own config folders (`~/.cursor`). Never read Documents, Desktop or Downloads here: macOS asks the user
+  before an app reads those, and a list shouldn't set that prompt off.
+- `importSetup` is called once when the user clicks **Import selected**. It gets everything picked: `mcpServers`,
+  `skillFolders`, `commands`, and `projectFolders`, the picked project folders whose own servers the user ticked to
+  bring too (empty otherwise). Take what's yours and return one short line for each thing done or left out, for the
+  dialog's summary.
+
+Servers found here are marked like an engine's (**Needs GITHUB_TOKEN**, **May ask you to sign in**, a program that
+isn't installed). Kothar never writes to the other app's files, and neither should an extension.
+
+```ts
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Extension } from '@kothar/extension-api'
+
+const extension: Extension = {
+  id: 'my-app-import',
+  name: 'My app import',
+  description: 'Offers My App’s MCP servers in Import from your setup.',
+  enabledByDefault: false,
+  findSetup: (context) => {
+    const file = join(context.host.home, '.myapp', 'mcp.json')
+    if (!existsSync(file)) return undefined
+    const servers = (JSON.parse(readFileSync(file, 'utf8')).mcpServers ?? {}) as Record<string, { command: string; args?: string[] }>
+    return {
+      source: 'My App',
+      mcpServers: Object.entries(servers).map(([name, s]) => ({ name, file, transport: 'stdio' as const, command: s.command, args: s.args ?? [] })),
+    }
+  },
+  importSetup: (picked) => ({ done: [], skipped: picked.projectFolders.length ? ['My App keeps no project servers'] : [] }),
+}
+```

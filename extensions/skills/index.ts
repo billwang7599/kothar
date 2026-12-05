@@ -1,4 +1,5 @@
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type Skill } from './library.ts'
@@ -312,6 +313,45 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     description:
       'Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a SKILL.md). Agents on every engine see a one-line list and read a skill when a task fits it.',
     enabledByDefault: true,
+    // Import from your setup: Cursor's own skills folder (no engine reads Cursor's files), unless it's linked already.
+    findSetup(context) {
+      const dir = join(homeOf(context.host), '.cursor', 'skills')
+      const count = skillCount(dir)
+      if (!count || libraryOf(context.host).links().includes(dir)) return undefined
+      return { source: 'Cursor', skills: [{ path: dir, count }] }
+    },
+    // Import from your setup: each picked skills folder linked, read live as the Skills tab's Link does.
+    importSetup(picked, context) {
+      const library = libraryOf(context.host)
+      const home = homeOf(context.host)
+      const done: string[] = []
+      const skipped: string[] = []
+      for (const dir of picked.skillFolders) {
+        const shown = homePath(dir, home)
+        if (library.links().includes(dir)) {
+          skipped.push(`${shown}: already linked`)
+          continue
+        }
+        try {
+          library.link(dir)
+          done.push(`Linked skills from ${shown}`)
+        } catch (error) {
+          skipped.push(`${shown}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      // Commands are copied as skills, being single files; one whose name a skill already has is left out.
+      const copied: string[] = []
+      for (const command of picked.commands) {
+        try {
+          copied.push(library.create(command.name, command.description, commandSkillBody(command), `Claude Code command ${homePath(command.file, home)}`))
+        } catch (error) {
+          skipped.push(`/${command.name}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      if (copied.length) done.push(`Copied ${copied.length === 1 ? `/${copied[0]}` : `${copied.length} commands`} as skills (copies: later edits in Claude Code don’t follow)`)
+      if (done.length) context.host.refresh()
+      return { done, skipped }
+    },
     // Engines' own skill tools read the engine's skills, which Kothar's clean sessions leave out; these are Kothar's.
     replaces: ['skills'],
     prompts: [

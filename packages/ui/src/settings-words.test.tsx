@@ -114,9 +114,6 @@ function getStarted(sent: ClientMessage[] = []) {
           send={(m) => sent.push(m)}
           openSettings={() => {}}
           newSpace={() => {}}
-          openMarketplace={() => {}}
-          extensions={[]}
-          marketplace
         />,
       ),
     ),
@@ -130,7 +127,7 @@ const buttonIn = (within: Element, label: string) =>
 const engineRow = (id: string) => document.getElementById(`setting-engine-${id}`)!
 const getStartedLine = (name: string) => document.querySelector(`li[aria-label="${name}"]`)!
 const unfoldEngines = () =>
-  act(() => document.querySelector<HTMLElement>('li[aria-label^="Set up an engine"] button[aria-expanded="false"]')!.click())
+  act(() => document.querySelector<HTMLElement>('li[aria-label^="Pick your AI"] button[aria-expanded="false"]')!.click())
 
 test('an engine is ready, installed but off, not installed or not signed in, by its active account', () => {
   const states = ENGINES.map((e) => readiness(e, ACCOUNTS.find((a) => a.engine === e.id)))
@@ -172,14 +169,14 @@ test('a missing engine shows its install command and Check again, which detects 
   expect(buttonIn(engineRow('pi'), 'Check again')).toBeUndefined()
 })
 
-test('Get started says what each step is for inline, where to reopen it, and no ACP jargon', () => {
+test('Get started says what each step is for inline, where skills and tools are, and no ACP jargon', () => {
   getStarted()
   unfoldEngines()
   const text = dialog().textContent!
-  expect(text).toContain('Install and sign in to one coding agent.')
-  expect(text).toContain('A project folder with its own agent, context and history.')
-  expect(text).toContain('Reopen from Settings → Engines.')
-  expect(text).toContain('Built-in extensions')
+  expect(text).toContain('Sign in to one. You can add more later.')
+  expect(text).toContain('A folder you work in, with its own agent, context and history.')
+  expect(text).toContain('Add skills and tools any time with')
+  expect(text).not.toContain('Built-in extensions')
   expect(buttonIn(dialog(), 'Add another agent…')).toBeTruthy()
   expect(text).not.toContain('ACP')
   expect(text).not.toContain('Core extensions')

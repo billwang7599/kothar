@@ -1,13 +1,15 @@
 import { Button } from '../controls.tsx'
+import { KeyHints } from '../key-hints.tsx'
 import { usePathsShown } from '../paths.ts'
 import { runShortcut } from '../shortcuts.ts'
 import { folderName } from '../state.ts'
+import { HOME_STARTERS, SPACE_STARTERS, StarterChips } from './starters.tsx'
 
 type EmptyChatProps = {
+  chatId: string
   name: string
   home: boolean
-  // The engine's display name, and the folder each message starts in (undefined: a scratch folder).
-  engine: string
+  // The folder each message starts in (undefined: a scratch folder). The engine isn't named: the model picker shows it.
   folder?: string
   canAttach: boolean
   connected: boolean
@@ -15,11 +17,11 @@ type EmptyChatProps = {
   addFolder?: () => void
 }
 
-/** What a chat with no messages yet says: one sentence on where messages go, and one thing to do. */
-export function EmptyChat({ name, home, engine, folder, canAttach, connected, addFolder }: EmptyChatProps) {
+/** What a chat with no messages yet says: one sentence on where messages go, one thing to do, and (in a space) the keys worth knowing. */
+export function EmptyChat({ chatId, name, home, folder, canAttach, connected, addFolder }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
-    <div className="m-auto flex max-w-420 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
+    <div className="m-auto flex max-w-480 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
       {home ? (
         <>
           <strong className="text-body font-semibold text-text">Ask {name} anything.</strong>
@@ -32,7 +34,7 @@ export function EmptyChat({ name, home, engine, folder, canAttach, connected, ad
         <>
           <strong className="text-body font-semibold wrap-break-word text-text">Start working in {name}</strong>
           <span>
-            Each message starts {engine} in{' '}
+            Agents work in{' '}
             {folder ? (
               <span className="font-mono text-sm wrap-anywhere">{paths.header ? folder : folderName(folder)}</span>
             ) : (
@@ -48,6 +50,12 @@ export function EmptyChat({ name, home, engine, folder, canAttach, connected, ad
           )}
         </>
       )}
+      {/* A few things to ask: a click puts one in the box, unsent. A space's need a folder to look in. */}
+      {(home || folder) && (
+        <StarterChips chatId={chatId} starters={home ? HOME_STARTERS : SPACE_STARTERS} disabled={!connected} className="mt-12" />
+      )}
+      {/* The keys come once a space exists: in its empty chat, not on Home or in Get started. */}
+      {!home && <KeyHints className="mt-16" />}
     </div>
   )
 }

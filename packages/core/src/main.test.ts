@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -87,6 +87,31 @@ it('turns no engine on without KOTHAR_ENGINE', async () => {
   const kothar = await startCore({ env: { KOTHAR_GARAGE: tempDir(), KOTHAR_PORT: String(port) }, adapters })
   cleanups.push(() => kothar.close())
   expect(kothar.core.engines().map((e) => e.enabled)).toEqual([false, false])
+})
+
+it('starts a new install on the Always ask profile, and leaves an existing garage as it was', async () => {
+  const garage = tempDir()
+  const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters })
+  cleanups.push(() => kothar.close())
+  const saved = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
+  expect(saved.defaultProfile).toBe('always-ask')
+  expect(kothar.core.workFolder().defaultProfile).toBe('always-ask')
+  expect(saved.autoRunCommands).toBe(false)
+  expect(saved.autoRead).toBe(false)
+  // Research starts at its current settings version, so it keeps its new default depth, Quick.
+  expect(saved.extensionVersions['deep-research']).toBe(1)
+  expect(kothar.core.extensions().find((e) => e.id === 'deep-research')!.values.depth).toBe('quick')
+  await kothar.close()
+
+  const old = tempDir()
+  writeFileSync(join(old, 'settings.json'), JSON.stringify({ engines: {}, autoRunCommands: true }))
+  const again = await startCore({ env: { KOTHAR_GARAGE: old, KOTHAR_PORT: String(port) }, adapters })
+  cleanups.push(() => again.close())
+  const kept = JSON.parse(readFileSync(join(old, 'settings.json'), 'utf8'))
+  expect(kept.defaultProfile).toBeUndefined()
+  expect(kept.autoRunCommands).toBe(true)
+  // An install from before keeps Research's old default depth.
+  expect(kept.extensions['deep-research']).toEqual({ depth: 'standard' })
 })
 
 it('takes its token from KOTHAR_TOKEN and hands the UI a link that carries it', async () => {

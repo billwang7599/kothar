@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Extension } from '@kothar/extension-api'
@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
-import { estimateTokens, formatTokens, toolTokens, type CoreMessage, type ToolCost } from './shared.ts'
+import { estimateTokens, formatTokens, toolTokens, type ContextItem, type CoreMessage, type ToolCost } from './shared.ts'
 import { toolCostOf } from './tool-cost.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -172,5 +172,37 @@ describe('Settings → Tools and context', () => {
     expect(cost.chat).toBeUndefined()
     expect(cost.sections).toEqual([])
     expect(cost.declared.idle).toHaveLength(1)
+  })
+})
+
+describe('the Context tab’s counts', () => {
+  it('match Settings → Tools and context, item by item', () => {
+    const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-ctxcount-')))
+    cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+    const core = openCore({ garage, adapters: [{ ...createFakeAdapter([], 0), kotharMcp: true }], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [] })
+    cleanups.push(() => core.close(true))
+    core.serveMcp('http://127.0.0.1:9/mcp')
+    core.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true }, () => {})
+    core.handle({ type: 'workFolder.set', path: join(garage, 'work') }, () => {})
+    const folder = join(garage, 'project')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'AGENTS.md'), 'Use pnpm. '.repeat(30))
+    writeFileSync(join(folder, 'CLAUDE.md'), 'Prefer small commits. '.repeat(20))
+    const notes = join(garage, 'notes.txt')
+    writeFileSync(notes, 'Deploy on Fridays only.\n')
+    writeFileSync(join(garage, 'AGENTS.md'), 'Answer briefly.')
+    core.handle({ type: 'chat.create', name: 'Space', folders: [folder], files: [notes] }, () => {})
+    const chatId = core.chats()[0]!.id
+    let items: ContextItem[] = []
+    let cost: ToolCost | undefined
+    core.handle({ type: 'context.get', chatId }, (m: CoreMessage) => void (m.type === 'chat.context' && (items = m.items)))
+    core.handle({ type: 'toolCost.get', chatId }, (m: CoreMessage) => void (m.type === 'toolCost' && (cost = m.cost)))
+    const counted = Object.fromEntries(cost!.sections.find((s) => s.id === 'context')!.items.map((i) => [i.name, i.tokens]))
+    const folderItem = items.find((i) => i.section === 'folders')!
+    expect(folderItem.instructions!.map((f) => f.tokens)).toEqual([estimateTokens('Use pnpm. '.repeat(30).trim()), estimateTokens('Prefer small commits. '.repeat(20).trim())])
+    expect(folderItem.tokens).toBe(counted[`Instructions file: ${join(folder, 'AGENTS.md')}`]! + counted[`Instructions file: ${join(folder, 'CLAUDE.md')}`]!)
+    const fileItem = items.find((i) => i.section === 'files')!
+    expect(fileItem.tokens).toBe(counted[`File: ${notes}`])
+    expect(items.find((i) => i.path === join(garage, 'AGENTS.md'))!.tokens).toBe(estimateTokens('Answer briefly.'))
   })
 })

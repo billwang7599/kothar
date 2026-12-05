@@ -20,6 +20,8 @@ import type {
   ExtensionView,
   ExtensionWait,
   BuiltinIcon,
+  SetupImportCommand,
+  SetupImportServer,
   Usage,
   UsageTotals,
 } from '@kothar/extension-api'
@@ -354,6 +356,13 @@ export interface Adapter {
   limitResets?: { url: string; name: string }
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
+  // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
+  // (Import from your setup): recent project folders, MCP servers, skill folders and global instruction files. Read
+  // only. Without it, the engine suggests nothing.
+  userSetup?(machine: Machine): Promise<UserSetup>
+  // The slash commands these project folders keep for the engine (Claude Code's .claude/commands), read only once the
+  // user picked the folders to import, as they may be in a folder macOS guards.
+  commandsIn?(machine: Machine, folders: string[]): Promise<SetupImportCommand[]>
   // The engine's built-in tools it knows, which Kothar can switch on and off per session (SessionOptions.tools,
   // noTools). Without it, the engine's tools can't be switched.
   tools?: EngineToolSpec[]
@@ -917,7 +926,7 @@ export type ContextItem = {
   blocked?: string
   // Set to Work on a copy, once the copy is made: its path in the work folder.
   copy?: string
-  // Folders and files: gone from disk, or no longer the kind it was added as, so agents don't get it.
+  // Folders and files, and linked files: gone from disk, or no longer the kind it was added as, so agents don't get it.
   missing?: true
   // An instructions file of another app's (~/.claude/CLAUDE.md), linked for every chat by Import from your setup: read
   // live and read-only (Settings.linkedInstructions).
@@ -973,6 +982,108 @@ export const DEFAULT_FOLDER_MODE: FolderMode = 'edit'
 const BINARY_SNIFF_BYTES = 8192
 
 export const looksBinary = (bytes: Uint8Array) => bytes.subarray(0, BINARY_SNIFF_BYTES).includes(0)
+
+// A folder an engine worked in, and when it last did (an ISO time).
+export type RecentFolder = { path: string; at: string }
+
+// Why an MCP server found in another app's setup may not work once copied into Kothar, for Import to say inline.
+// token: it reads a key or token Kothar won't have (an empty or placeholder value, or one taken from the user's shell);
+// signIn: a remote server with no key set, which will likely ask the user to sign in; program: what it runs isn't
+// installed (or isn't on Kothar's PATH).
+export type SetupAttention = { kind: 'token' | 'signIn' | 'program'; text: string }
+
+// An MCP server set up in another app (UserSetup.mcpServers), as its config file has it (the extension API's
+// SetupImportServer). attention is filled in by Import, not adapters.
+export type SetupServer = SetupImportServer & { attention?: SetupAttention[] }
+
+// A folder of skills (one subfolder with a SKILL.md each) another app reads, and how many it holds now.
+export type SetupSkills = { path: string; count: number }
+
+// A global instruction file another app gives every session of its own (~/.claude/CLAUDE.md), and its size.
+export type SetupInstructions = { path: string; bytes: number }
+
+// Adapter.userSetup's answer: what the engine's own files say about the user's setup. recentFolders: where its sessions
+// ran lately, newest first, from its session history (only each session's working folder and time; adapters/history.ts).
+// mcpServers, skills, instructions: its MCP servers, skill folders and global instruction files (adapters/setup.ts).
+// Every read is a config file under the user's home config folders, never a project folder.
+export type UserSetup = {
+  recentFolders?: RecentFolder[]
+  mcpServers?: SetupServer[]
+  skills?: SetupSkills[]
+  instructions?: SetupInstructions[]
+  // Claude Code's own slash commands (~/.claude/commands), offered as skills.
+  commands?: SetupImportCommand[]
+}
+
+// Import from your setup → Bring what your old agent knows: a prompt the user pastes into their old agent, and what
+// Kothar read from its answer (carryover.parsed, carryover.ts), by the prompt's fixed headings and with no model call.
+// from: the app's name, as its answer gave it; about and rules: one line each, both appended to the global AGENTS.md
+// when picked; permissions: shown only, never applied; projects: the folders that exist, offered with Projects;
+// missing: the folders it named that don't; secrets: how many lines were dropped as keys or tokens; unparsed: the whole
+// answer (secrets dropped) when it had none of the headings, which the user may add to AGENTS.md as it is.
+export const CARRYOVER_PROMPT = `I'm moving to a new coding agent app and want to bring over what you know about me and how I work. Use what you already know: your memory, my saved instructions, your settings and our past work. You may read your own instruction or settings files if that helps, but change nothing.
+
+Reply with only this, in plain Markdown, keeping the headings exactly as written:
+
+# From: <your app's name, such as Claude Code>
+
+## About me
+- <a fact about me: my role, languages and stack, the projects I work on, how I like answers>
+
+## Rules
+- <a standing instruction or preference I gave you: always or never do something, style, workflow>
+
+## Permissions
+- <something I let you do without asking: a command, a folder, network access>
+
+## Projects
+- <the absolute path of a folder you worked in with me>
+
+Put one item per bullet, each on a single line. Write "None" under a heading with nothing in it. Leave out secrets: no API keys, tokens or passwords. Write nothing before or after.`
+
+export type CarryOver = {
+  from?: string
+  about: string[]
+  rules: string[]
+  permissions: string[]
+  projects: string[]
+  missing: string[]
+  secrets: number
+  unparsed?: string
+}
+
+// What Import adds to the global AGENTS.md from an old agent's answer: picked About me and Rules lines, or its whole
+// answer (text) when it had no headings. from: the app it came from.
+export type CarryOverPick = { from?: string; about: string[]; rules: string[]; text?: string }
+
+/** The block Import appends to the global AGENTS.md for a carry-over (empty when nothing is picked); its ≈tokens show before Import. */
+export function carryoverBlock(pick: CarryOverPick) {
+  const from = pick.from?.trim() || 'your old agent'
+  const list = (heading: string, items: string[]) => (items.length ? [`### ${heading}`, '', ...items.map((item) => `- ${item}`), ''] : [])
+  const body = pick.text?.trim() ? [pick.text.trim(), ''] : [...list('About me', pick.about), ...list('Rules', pick.rules)]
+  return body.length ? [`## Imported from ${from}`, '', ...body].join('\n') : ''
+}
+
+// What Import from your setup did (setup.imported): the spaces it made, by id, and one short line for each thing it
+// did and each it left out.
+export type SetupImported = { spaces: string[]; done: string[]; skipped: string[] }
+
+// What Import from your setup offers beyond projects, joined across engines: each with the engine ids it came from, or
+// the name of an app an extension found it in (Extension.findSetup: "Cursor"). projectServers: the files the projects
+// being imported may keep servers in, each with its app, read on Import only if the user ticks it.
+export type DetectedSetup = {
+  servers: (SetupServer & { engines: string[] })[]
+  skills: (SetupSkills & { engines: string[] })[]
+  instructions: (SetupInstructions & { engines: string[] })[]
+  commands: (SetupImportCommand & { engines: string[] })[]
+  projectServers?: { source: string; file: string }[]
+}
+
+// A folder Import projects suggests making a space of: one the engines worked in lately, not already a space.
+// git: whether it's a git repo; absent when Kothar didn't look, as macOS asks the user before an app reads a folder in
+// Documents, Desktop or Downloads, and a list of suggestions shouldn't set off that prompt. engines: the engine ids that
+// worked there. at: the latest time any did.
+export type SuggestedFolder = { path: string; name: string; engines: string[]; at: string; git?: boolean }
 
 export type NewChat = { name: string; engine?: string; folders?: string[]; files?: string[] }
 
@@ -1144,6 +1255,30 @@ export type ClientMessage =
   | { type: 'acpAgent.save'; agent: Omit<AcpAgent, 'id'> & { id?: string } }
   | { type: 'acpAgent.remove'; engine: string }
   | ({ type: 'chat.create' } & NewChat)
+  // Import projects: the folders the engines worked in lately that aren't spaces yet (answered with projects.suggested).
+  | { type: 'projects.suggest' }
+  // Import from your setup: make a space of each folder, hand the servers and skill folders to the extensions that take
+  // them, and link the instruction files for every chat (answered with setup.imported).
+  // commands: slash commands to copy as skills; projectCommands: also those in each imported folder's .claude/commands.
+  | {
+      type: 'setup.import'
+      folders: string[]
+      servers: SetupServer[]
+      skills: string[]
+      instructions: string[]
+      commands?: SetupImportCommand[]
+      projectCommands?: boolean
+      // Also the servers each imported folder keeps for an app (DetectedSetup.projectServers), read on Import.
+      projectServers?: boolean
+      // What the user picked from their old agent's answer, appended to the global AGENTS.md. Never permissions.
+      carryover?: CarryOverPick
+    }
+  // Bring what your old agent knows: read its pasted answer (answered with carryover.parsed). Nothing leaves the machine.
+  | { type: 'carryover.parse'; text: string }
+  // Unlink another app's instruction file that Import linked for every chat.
+  | { type: 'instructions.unlink'; path: string }
+  // Settings → Tools and context: what a chat's sessions get, with ≈tokens (answered with toolCost); none: the newest space.
+  | { type: 'toolCost.get'; chatId?: string }
   | { type: 'chat.rename'; chatId: string; name: string }
   | { type: 'chat.archive'; chatId: string; archived: boolean }
   // Moves a space to `index` among the active spaces that are (un)pinned like `pinned`, pinning or unpinning it. With
@@ -1164,7 +1299,6 @@ export type ClientMessage =
   // the page from entry `after` on (from the start of its turn), for a view that holds only part of a long chat.
   | { type: 'chat.history'; chatId: string; before: number; to?: number }
   | { type: 'chat.history'; chatId: string; after: number }
-  | { type: 'toolCost.get'; chatId?: string }
   // A model of the chat's own (on `engine`, else its current one), or none to follow its model list again; and a
   // thinking level of its own, or none to take the list's.
   | { type: 'chat.setModel'; chatId: string; engine?: string; model?: string; thinking?: ThinkingLevel }
@@ -1374,6 +1508,9 @@ export type CoreMessage =
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }
   // The answer to chat.history: the log's entries from `from` up to `before`; `after` as asked, for a page asked by it.
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[]; after?: number }
+  | { type: 'projects.suggested'; folders: SuggestedFolder[]; setup?: DetectedSetup }
+  | ({ type: 'setup.imported' } & SetupImported)
+  | { type: 'carryover.parsed'; carryover: CarryOver }
   // for: the chat asked about, if one was (none: the latest space).
   | { type: 'toolCost'; cost: ToolCost; for?: string }
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.

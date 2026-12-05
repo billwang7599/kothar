@@ -17,6 +17,7 @@ import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
+import { SetupScreen } from './setup-screen.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
@@ -46,6 +47,9 @@ import { Banner, EngineBanner } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
+import { ImportSetupDialog, receiveImported, receiveSuggestions } from './import-projects.tsx'
+import { receiveCarryover } from './carryover.tsx'
+import { receiveToolCost } from './settings/tool-cost.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
 import { useSheetEscape } from './sheet.ts'
@@ -64,9 +68,12 @@ const NO_PANELS: PanelTab[] = []
 // Dialogs that don't draw while they stay closed (quiet.ts): the window draws once a frame while a reply streams.
 const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
 const GetStarted = quietWhileClosed(GetStartedDialog, (p) => p.open)
+const Setup = quietWhileClosed(SetupScreen, (p) => p.open)
 const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
 const Search = quietWhileClosed(SearchPalette, (p) => p.open)
 const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
+const ImportSetup = quietWhileClosed(ImportSetupDialog, (p) => p.open)
+const WorkFolder = quietWhileClosed(WorkFolderDialog, (p) => p.open)
 
 type SidebarProps = {
   hide?: () => void
@@ -121,6 +128,8 @@ declare global {
   interface Window {
     kothar?: {
       pickFolder(title?: string): Promise<string | null>
+      /** Several folders at once (Import projects); older desktop builds lack it. */
+      pickFolders?(title?: string): Promise<string[]>
       pickFiles(title?: string): Promise<string[]>
       pathForFile(file: File): string
       /** The desktop menu's items run the same actions as their shortcuts. */
@@ -179,6 +188,10 @@ function App() {
         dropToolFrameRequests()
       }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
+      if (action.type === 'projects.suggested') return receiveSuggestions(action)
+      if (action.type === 'setup.imported') return receiveImported(action)
+      if (action.type === 'carryover.parsed') return receiveCarryover(action)
+      if (action.type === 'toolCost') return receiveToolCost(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
         if (!showsFor(chats, selectedId, action.chatId)) return
@@ -234,6 +247,23 @@ function App() {
   }
   useEffect(() => state.themes && setInstalledThemes(state.themes), [state.themes])
   const firstRun = state.loaded && !state.workFolder.path
+  // First run takes the default work folder without asking (Settings → General changes it). Only if the core refuses
+  // it does the dialog open, so the user isn't stuck.
+  const [defaultRefused, setDefaultRefused] = useState(false)
+  const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
+  // A brand-new install (no work folder yet) gets the setup screen instead of Get started, once the folder is set.
+  const [setupScreen, setSetupScreen] = useState(false)
+  if (firstRun && state.connected && triedDefaultAfter === undefined) {
+    setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
+    setSetupScreen(true)
+  }
+  useEffect(() => {
+    if (triedDefaultAfter !== undefined) send({ type: 'workFolder.set', path: state.workFolder.defaultPath })
+    // Once per window: a refusal opens the dialog instead of trying again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triedDefaultAfter])
+  if (firstRun && !defaultRefused && triedDefaultAfter !== undefined && state.toasts.some((t) => t.id > triedDefaultAfter && t.kind === 'error'))
+    setDefaultRefused(true)
   const openSettings = useCallback((page?: SettingsPage) => {
     if (page) setSettingsPage(page)
     setSettingsOpen(true)
@@ -353,12 +383,17 @@ function App() {
   const spaceMadeInGetStarted = useRef(false)
   if (!getStartedAsked && state.loaded && state.workFolder.path) {
     setGetStartedAsked(true)
-    if (!getStartedDismissed() && !setUpDone(state.engines, state.accounts, state.chats)) {
+    if (!getStartedDismissed() && !setupScreen && !setUpDone(state.engines, state.accounts, state.chats)) {
       setGetStarted(true)
       setGetStartedSelf(true)
     }
   }
   const openGetStarted = useCallback(() => setGetStarted(true), [])
+  // Gone through to the end, Get started needn't open again; skipped, it opens by itself next launch instead.
+  const closeSetupScreen = useCallback((done: boolean) => {
+    setSetupScreen(false)
+    if (done) dismissGetStarted()
+  }, [])
   const selectedIdRef = useRef(state.selectedId)
   // Assigned as this renders, so it's current before Get started's own effect closes it in the same update.
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
@@ -381,6 +416,11 @@ function App() {
     if (getStarted) spaceMadeInGetStarted.current = true
   }, [state.loaded, listed, state.selectedId, getStarted, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
+  // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
+  // true, or 'carryover' when opened at Bring what your old agent knows (Get started).
+  const [importing, setImporting] = useState<boolean | 'carryover'>(false)
+  // Called from click handlers too, whose event isn't a start.
+  const importProjects = useCallback((start?: unknown) => setImporting(start === 'carryover' ? 'carryover' : true), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).
   const recentRef = useRef<string[]>([])
@@ -613,9 +653,14 @@ function App() {
                         : 'Connecting to the core…'}
                   </strong>
                   {state.loaded && (
-                    <Button variant="primary" disabled={!connected} onClick={newSpace}>
-                      New {CHAT_NOUN.one}…
-                    </Button>
+                    <div className="flex flex-wrap justify-center gap-8">
+                      <Button variant="primary" disabled={!connected} onClick={newSpace}>
+                        New {CHAT_NOUN.one}…
+                      </Button>
+                      <Button disabled={!connected} onClick={importProjects}>
+                        Import from your setup…
+                      </Button>
+                    </div>
                   )}
                 </div>
               </>
@@ -632,9 +677,23 @@ function App() {
             send={send}
             openSettings={openSettingsLink}
             newSpace={newSpace}
-            openMarketplace={openMarketplace}
+            openChat={select}
+            importProjects={importProjects}
+          />
+          <Setup
+            // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
+            open={setupScreen && !firstRun && !settingsOpen}
+            close={closeSetupScreen}
+            engines={state.engines}
+            accounts={state.accounts}
+            chats={listed}
             extensions={state.extensions}
-            marketplace={marketplaceOn}
+            connected={connected}
+            send={send}
+            openSettings={openSettingsLink}
+            newSpace={newSpace}
+            importProjects={importProjects}
+            openChat={select}
           />
           <Marketplace
             open={marketplace}
@@ -677,9 +736,28 @@ function App() {
             connected={connected}
             send={send}
             close={() => setNameRequest(null)}
+            importProjects={() => {
+              setNameRequest(null)
+              importProjects()
+            }}
           />
-          <WorkFolderDialog
-            open={firstRun || changingWorkFolder}
+          <ImportSetup
+            open={!!importing}
+            start={importing === 'carryover' ? 'carryover' : undefined}
+            close={() => setImporting(false)}
+            openPermissions={() => {
+              setImporting(false)
+              openSettings('permissions')
+            }}
+            chats={listed}
+            engines={state.engines}
+            connected={connected}
+            send={send}
+            pickFolders={window.kothar?.pickFolders}
+            openChat={select}
+          />
+          <WorkFolder
+            open={(firstRun && defaultRefused) || changingWorkFolder}
             workFolder={state.workFolder}
             connected={connected}
             send={send}

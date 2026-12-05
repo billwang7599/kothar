@@ -14,6 +14,8 @@ import {
 } from '../shared.ts'
 import { cleanUsage } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
+import { recentFoldersIn } from './history.ts'
+import { codexServers, readSetupFiles } from './setup.ts'
 import { rpcClient } from './rpc.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
@@ -419,6 +421,23 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
     imageInput: true,
     kotharMcp: true,
     steering: true,
+    limits: true,
+
+    // Its history, MCP servers (config.toml's [mcp_servers]), skills folders (its own and the shared ~/.agents/skills)
+    // and global AGENTS.md (AGENTS.override.md first, as Codex reads it).
+    userSetup: async (machine) => {
+      const home = user.env.CODEX_HOME ?? join(user.home, '.codex')
+      const config = join(home, 'config.toml')
+      const [recentFolders, files] = await Promise.all([
+        recentFoldersIn(machine, { kind: 'newestFiles', root: join(home, 'sessions'), pattern: 'rollout-*.jsonl' }),
+        readSetupFiles(machine, {
+          configs: [config],
+          instructions: [join(home, 'AGENTS.override.md'), join(home, 'AGENTS.md')],
+          skills: [join(home, 'skills'), join(user.home, '.agents', 'skills')],
+        }),
+      ])
+      return { recentFolders, mcpServers: codexServers(files.configs.get(config), config), skills: files.skills, instructions: files.instructions.slice(0, 1) }
+    },
 
     async detect(machine) {
       const version = await machine.run('codex', ['--version'], { cwd: '/' }).catch(() => null)

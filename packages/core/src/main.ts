@@ -10,12 +10,16 @@ import { codex } from './adapters/codex.ts'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { opencode } from './adapters/opencode.ts'
 import { pi } from './adapters/pi.ts'
+import { seedNewInstall } from './chat-store.ts'
 import { newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { localMachine } from './machine.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
+
+/** What a brand-new install's permissions start as: the built-in Always ask profile. */
+export const NEW_INSTALL_PROFILE = 'always-ask'
 
 export { ALREADY_RUNNING } from './garage-lock.ts'
 
@@ -55,6 +59,8 @@ export async function startCore(
     openTerminal?: (dir: string, choice?: string) => Promise<void>
     // Shows a path in Finder; the desktop app passes Electron's, tests a stub.
     reveal?: (path: string) => Promise<void>
+    // The built-in permission profile a new install starts on; null starts on the bare defaults (tests).
+    startProfile?: string | null
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
@@ -65,6 +71,7 @@ export async function startCore(
   const garage = envVar(env, 'GARAGE') ?? defaultGarage(home)
   const uiUrl = uiDir ? `http://127.0.0.1:${port}` : (envVar(env, 'UI_ORIGIN') ?? 'http://localhost:4318')
   const token = envVar(env, 'TOKEN') || randomBytes(32).toString('base64url')
+  if (options.startProfile !== null) seedNewInstall(garage, options.startProfile ?? NEW_INSTALL_PROFILE, extensions)
 
   const engine = envVar(env, 'ENGINE')
   const defaultEngine = engine ?? adapters[0]?.id ?? ''

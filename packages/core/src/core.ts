@@ -14,8 +14,8 @@ import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
 import type { ToolCapability, ToolCost } from './shared.ts'
-import { toolCostOf } from './tool-cost.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
+import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
 import { type Fetch, openMarketplace } from './marketplace.ts'
@@ -52,6 +52,7 @@ import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
 import { openAppSettings } from './settings.ts'
 import { openProfiles } from './profiles.ts'
+import { parseCarryover } from './carryover.ts'
 import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
@@ -84,6 +85,8 @@ import { addUsage, appendUsage, carryUsage, cleanUsage, sumTotals, totalsOf as u
 import { openMessageEdits } from './message-edits.ts'
 import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
+import { openImportProjects } from './import-projects.ts'
+import { openImportSetup } from './import-setup.ts'
 
 // Kept here too, for code that imports them from the core.
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
@@ -1154,7 +1157,10 @@ function assembleCore(options: {
     copyBack,
     broadcastContext,
     addInstruction,
+    linkInstructions,
+    unlinkInstructions,
     writeInstructions,
+    appendInstructions,
     globalInstructions,
   } = openContext({
     garage,
@@ -1508,8 +1514,46 @@ function assembleCore(options: {
     })
   }
 
+  // Import projects: where the engines worked lately, offered as new spaces, and what the engines and the apps extensions
+  // know (Extension.findSetup) have set up.
+  const importProjects = openImportProjects({
+    adapters: () => adapters,
+    machine,
+    home,
+    kothar: () => [garage, settings.workFolder],
+    spaceFolders: () => [...chats.values()].filter((c) => !c.info.parentId && !c.info.worker).flatMap((c) => c.info.folders),
+    found: () => watchersOf('findSetup').map((extension) => () => extension.findSetup!(contextOf(extension))),
+  })
+
+  // Import from your setup: the picks applied in one go (import-setup.ts).
+  const contextChangedEverywhere = () => [...chats.values()].filter((c) => !c.info.parentId && shown(c)).forEach((c) => broadcastContext(c))
+  const importSetup = openImportSetup({
+    createChat,
+    linkInstructions,
+    appendInstructions,
+    importers: () =>
+      watchersOf('importSetup').map((extension) => ({ name: extension.name, run: (picked) => extension.importSetup!(picked, contextOf(extension)) })),
+    contextChanged: contextChangedEverywhere,
+    projectCommands: async (folders) => {
+      const found = await Promise.all(adapters.map((adapter) => adapter.commandsIn?.(machine, folders).catch(() => []) ?? []))
+      return found.flat()
+    },
+  })
+
   const handle = openProtocol({
     broadcast,
+    // Instruction files already linked aren't offered again.
+    scanSetup: async () => {
+      const found = await importProjects.scan()
+      const linked = settings.linkedInstructions ?? []
+      return { ...found, setup: { ...found.setup, instructions: found.setup.instructions.filter((f) => !linked.includes(f.path)) } }
+    },
+    importSetup: importSetup.apply,
+    parseCarryover: (text) => parseCarryover(text, { home }),
+    unlinkInstructions: (path) => {
+      unlinkInstructions(path)
+      contextChangedEverywhere()
+    },
     toolCost,
     now,
     isQuitting: () => quitting,

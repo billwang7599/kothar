@@ -25,6 +25,10 @@ import {
   type NewChat,
   type QueuedMessage,
   type Setup,
+  type SuggestedFolder,
+  type DetectedSetup,
+  type SetupImported,
+  type CarryOver,
   type ToolCost,
   type Upload,
 } from './shared.ts'
@@ -33,6 +37,7 @@ import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
+import { checkChoice, type SetupChoice } from './import-setup.ts'
 import { plainFsError } from './fs-errors.ts'
 import type { Workers } from './workers.ts'
 import type { ToolFrames } from './tool-frames.ts'
@@ -50,8 +55,6 @@ export type ProtocolDeps = {
   /** The time, for when a chat was read. */
   now: () => Date
   isQuitting: () => boolean
-  // Settings → Tools and context (tool-cost.ts).
-  toolCost: (chatId?: string) => ToolCost
   /** Restarts Kothar; without it, the user restarts it themselves. */
   restart?: () => void
 
@@ -159,6 +162,15 @@ export type ProtocolDeps = {
   marketChanged: (kind: MarketKind) => void
   uninstallExtension: (id: string) => void
 
+  // Import projects (import-projects.ts)
+  scanSetup: () => Promise<{ folders: SuggestedFolder[]; setup: DetectedSetup }>
+  importSetup: (choice: SetupChoice) => Promise<SetupImported>
+  // Bring what your old agent knows: its pasted answer, read (carryover.ts).
+  parseCarryover: (text: string) => CarryOver
+  unlinkInstructions: (path: unknown) => void
+  // Settings → Tools and context (tool-cost.ts).
+  toolCost: (chatId?: string) => ToolCost
+
   // The computer
   reveal: (path: unknown) => Promise<void>
   terminalFor: (chat: Chat, path: unknown) => Promise<void>
@@ -177,6 +189,25 @@ export function openProtocol(deps: ProtocolDeps) {
 
   const handlers = {
     // Chats
+    'chat.create': (message) =>
+      void deps.createChat({
+        name: message.name,
+        engine: optionalText(message.engine),
+        folders: message.folders,
+        files: message.files,
+      }),
+    'projects.suggest': (_message, reply) =>
+      void deps.scanSetup().then(
+        ({ folders, setup }) => reply({ type: 'projects.suggested', folders, setup }),
+        (error) => reply({ type: 'error', message: messageOf(error) }),
+      ),
+    'setup.import': (message, reply) =>
+      void deps.importSetup(checkChoice(message as unknown as Record<string, unknown>)).then(
+        (imported) => reply({ type: 'setup.imported', ...imported }),
+        (error) => reply({ type: 'error', message: messageOf(error) }),
+      ),
+    'carryover.parse': (message, reply) => reply({ type: 'carryover.parsed', carryover: deps.parseCarryover(String(message.text ?? '')) }),
+    'instructions.unlink': (message) => deps.unlinkInstructions(message.path),
     'toolCost.get': (message, reply) => {
       try {
         const chatId = typeof message.chatId === 'string' ? message.chatId : undefined
@@ -185,13 +216,6 @@ export function openProtocol(deps: ProtocolDeps) {
         reply({ type: 'error', message: messageOf(error) })
       }
     },
-    'chat.create': (message) =>
-      void deps.createChat({
-        name: message.name,
-        engine: optionalText(message.engine),
-        folders: message.folders,
-        files: message.files,
-      }),
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>

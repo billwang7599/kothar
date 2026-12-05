@@ -6,52 +6,91 @@ description: Install Kothar, turn on an engine, make your first space and get a 
 From download to a first reply takes about five minutes. Each step says what you'll see.
 
 Kothar runs on macOS 13 or later on Apple silicon. You also need one coding agent installed and signed in once, such
-as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for you, but step 3 shows the command.
+as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for you, but step 2 shows the command.
 
 ## 1. Download and open Kothar
 
 [Download the latest DMG](https://kothar.sh/download), open it and drag **Kothar** into **Applications**. Then open
 Kothar from Applications.
 
-You'll see a window with **Home** at the top of the left sidebar, and a dialog over it.
+The first time, Kothar opens to its setup screen: a few seconds of drifting dots while it looks for the agents on your
+Mac, then three quick choices: **Pick your AI**, **Pick your tools** (tap a tile to switch a built-in extension off or on)
+and **Where do you want to start?** (**Import from your setup**, **New space**, or **Just chat in Home**). Every step can
+be skipped, and **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
+**Settings → Engines**. Agents work in a folder Kothar makes for them, `~/Library/Application Support/Kothar/work`;
+change it any time in **Settings → General**.
 
-## 2. Keep the work folder
+## 2. Turn on an engine
 
-The dialog is **Choose a work folder**, with a folder already filled in. Agents do all their work there: each space
-gets a folder of its own inside it, and git folders are checked out there. Your own folders stay as they are unless
-you let agents edit them.
-
-Press **Enter**, or click **Use this folder**. **Choose…** picks another folder. You can change it later in Settings.
-
-![The Choose a work folder dialog, with ~/Library/Application Support/Kothar/work filled in, and the Choose… and Use this folder buttons.](../../../assets/docs/getting-started/1-work-folder-light.webp)
-![The Choose a work folder dialog, with ~/Library/Application Support/Kothar/work filled in, and the Choose… and Use this folder buttons.](../../../assets/docs/getting-started/1-work-folder-dark.webp)
-
-## 3. Turn on an engine
-
-**Get started** opens next: a checklist with two required steps. Under **Set up an engine**, each engine Kothar knows
+Under **Pick your AI** (on the setup screen or in **Get started**), each engine Kothar knows is a card that
 shows where it stands. What to do depends on what the engine you use says:
 
 - **Installed · off**: click **Turn on**. The line changes to **Ready** and the step folds to a green tick.
 - **Not signed in**: click **Sign in…**, sign in, and come back.
 - **Not installed**: copy the command shown under it, run it in Terminal, then click **Check again**.
 
-One engine is enough. The two optional steps, built-in extensions and the Marketplace, can wait.
+One engine is enough. Skills, tools and extensions can wait: **⌘⇧X** opens them any time.
 
-![The Get started checklist. Under Set up an engine, Claude Code reads Installed · off with a blue Turn on button; below it are Make your first space, Built-in extensions and Marketplace.](../../../assets/docs/getting-started/2-get-started-light.webp)
-![The Get started checklist. Under Set up an engine, Claude Code reads Installed · off with a blue Turn on button; below it are Make your first space, Built-in extensions and Marketplace.](../../../assets/docs/getting-started/2-get-started-dark.webp)
+![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-light.webp)
+![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-dark.webp)
 
-## 4. Make a space for your project
+## 3. Make a space for your project
 
 A **space** is a project with its own agent, context and history. In the checklist, click **New space…** under
-**Make your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
-fills in from the folder; change it if you like. Click **Create**.
+**Start your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
+fills in from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
+does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
+([spaces](/docs/spaces/)).
 
-The checklist closes itself, and the new space opens with **Start working in** and its name in the middle.
+Coming from Claude Code, Codex, Antigravity, pi or Cursor? If Kothar finds their setup on this Mac, the step says what it
+found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import
+from your setup…** first. The dialog has a ticked group for each kind of thing it found; a group with nothing in it
+doesn't show:
+
+- **Projects**: the folders those apps worked in lately, newest first, with the apps that worked there. Git repos are
+  ticked. Each becomes a space named after its folder. **Add folder…** adds others. Kothar reads only which folder
+  each past session ran in and when, never what was said. A folder in Documents, Desktop or Downloads is only listed,
+  not looked inside, until you import it, so macOS doesn't ask for access just to show the list.
+- **MCP servers**: copied into Kothar and turned on. A server that still needs you says so in amber on its row:
+  **Needs GITHUB_TOKEN** (a key it took from your shell, which you set in Settings → MCP servers), **May ask you to
+  sign in**, or **npx isn't installed**. It imports anyway. Cursor's servers (`~/.cursor/mcp.json`) are here too,
+  labelled **Cursor**. **Also the servers in the projects you import** (unticked) adds each imported project's
+  `.cursor/mcp.json`, read only when you click Import.
+- **Skills**: each skills folder (including Cursor's `~/.cursor/skills`) is linked, not copied, so agents on every engine see its skills and edits made there
+  show up on the next message.
+- **Instructions**: your global instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)
+  are linked for every space, after Kothar's own global `AGENTS.md`. They're read fresh each message and never
+  changed by Kothar. Each is listed in **Settings → Agents**, under About you, where you can **Unlink** it.
+- **Commands**: Claude Code's slash commands (`~/.claude/commands`), unticked until you pick them. Each becomes a skill
+  of Kothar's own with the same name, so agents on every engine can use it and it shows in the message box's **/**
+  menu. Because a command is one file, not a skill folder, it's a copy: later edits in Claude Code don't follow. Where a
+  command says `$ARGUMENTS` (or `$1`, `$2`), the agent uses the details you give when you ask for it, and asks if
+  you gave none. **Also the commands in the projects you import** adds each imported project's `.claude/commands`,
+  read only when you click Import.
+- **Bring what your old agent knows**: always there, even when nothing else is found. **Copy prompt** copies a short
+  prompt; paste it into the agent you used before (Claude Code, Codex, Cursor, pi, Antigravity or any other) and it
+  writes out what it knows under fixed headings: **About me**, **Rules**, **Permissions** and **Projects**. Paste its
+  answer into the box and click **Read answer**. Kothar reads it on this Mac by those headings, with no model call, so
+  nothing leaves the machine. What it found comes back ticked: **About you** and **Rules** lines are added to the end
+  of your global `AGENTS.md` under "Imported from …" (the line under them says they go in every message, and how
+  many ≈tokens that adds when **Show token counts** is on), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
+  never grants anything, and Kothar starts on **Always ask**. Lines that look like an API key, token or password are
+  dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
+  and edit it there. Get started's **Bring what it knows…** opens the dialog at this step.
+
+Claude Code's permission rules aren't imported: Kothar starts on **Always ask**, and you choose what agents may do in
+Settings → Permissions. Click **Import selected**. The dialog then lists what it did and anything it left out (such as
+a server you already have), and **Done** opens the last new space. Kothar only reads the other apps' files; it never
+writes to them.
+
+The checklist closes itself, and the new space opens with **Start working in** and its name in the middle. Its
+folder is named at the top of the chat: click it to see the space's folders and files, and the instruction files
+agents read from them.
 
 ![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
 ![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
 
-## 5. Pick the engine and model
+## 4. Pick the engine and model
 
 The message box at the bottom shows the model's name, with the thinking level beside it only when you've changed it
 from the model's default. Click the model to see every model of every engine that's on, grouped under each engine's
@@ -63,7 +102,7 @@ menu. Settings → Engines → Models' Add model menu works the same way.
 ![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-light.webp)
 ![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-dark.webp)
 
-## 6. Send a message
+## 5. Send a message
 
 Type a message, such as "What does this project do?", and press **Enter**. Your message shows on the right, and the
 reply streams in under it: a folded **Thought**, the reply's text, and a row for each tool the agent calls.
@@ -86,7 +125,7 @@ focuses **Approve** without approving it; press **Enter** to approve. To let som
 ![The agent's Bash row reads Waiting for approval. The card under it reads Run ls -R in storefront, then Commands like this ask first in this space, with Approve and Deny and Only this once under them.](../../../assets/docs/getting-started/5-approve-light.webp)
 ![The agent's Bash row reads Waiting for approval. The card under it reads Run ls -R in storefront, then Commands like this ask first in this space, with Approve and Deny and Only this once under them.](../../../assets/docs/getting-started/5-approve-dark.webp)
 
-## 8. Read the reply
+## 7. Read the reply
 
 The turn finishes, its tool calls fold into one row (**3 steps**), and the reply stays. Click that row to see each
 step. Type your next message whenever you like, even while a turn runs.
@@ -94,12 +133,25 @@ step. Type your next message whenever you like, even while a turn runs.
 ![The finished reply: a folded 3 steps row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-light.webp)
 ![The finished reply: a folded 3 steps row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-dark.webp)
 
-## 9. Where to go next
+## 8. Where to go next
 
 - [Spaces, chats and Home](/docs/spaces/): the sidebar, context, the Inbox, and steering a running turn.
 - [Permissions](/docs/permissions/): what agents may do without asking.
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.
+
+A space's empty chat shows a row of four keys worth knowing. On Windows and Linux, read Ctrl
+for ⌘:
+
+| Keys | What they do |
+|---|---|
+| **⌘P** | The command palette: any panel, setting or action, including panels whose icon is hidden, such as Activity |
+| **⌘O** | Search your spaces and chats |
+| **⌘N** | New space |
+| **⌘/** | Every shortcut, each one remappable |
+
+The row reads your own keys, so a shortcut you change in **Settings → Shortcuts** shows as changed. Click a
+hint to do the same as its keys. See [Search and commands](/docs/spaces/#search-and-commands).
 
 When a new version is out, Kothar asks whether to install it, and installs it only if you click **Update**. If you
 have v0.1.0, which came before that, download the newest release by hand once. Older versions are on

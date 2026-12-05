@@ -1053,6 +1053,8 @@ type NameDialogProps = {
   connected: boolean
   send: (m: ClientMessage) => void
   close: () => void
+  /** Import from your setup instead: several folders at once, each its own space, and other apps' config. */
+  importProjects?: () => void
 }
 
 /** Whether another space already has this name, ignoring case and spaces around it. */
@@ -1061,8 +1063,8 @@ export const nameTaken = (chats: NonNullable<NameDialogProps['chats']>, name: st
   return !!wanted && chats.some((c) => !c.parentId && !c.extension && c.name.trim().toLowerCase() === wanted)
 }
 
-/** New space (an optional folder, then its name) and Rename (the name alone). */
-export function NameDialog({ request, chats = [], toasts = [], pickFolder, connected, send, close }: NameDialogProps) {
+/** New space (its name, then an optional folder that can fill the name in) and Rename (the name alone). */
+export function NameDialog({ request, chats = [], toasts = [], pickFolder, connected, send, close, importProjects }: NameDialogProps) {
   const [shown, setShown] = useState<NameRequest | null>(null)
   const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
@@ -1191,7 +1193,14 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                     )}
                   </div>
                 )}
-                <div className="flex justify-end gap-8">
+                <div className="flex flex-wrap justify-end gap-8">
+                  {isNew && importProjects && (
+                    <Hint text="Folders, MCP servers, skills and instructions">
+                      <Button type="button" variant="ghost" className="mr-auto" disabled={!connected} onClick={importProjects}>
+                        Import from your setup…
+                      </Button>
+                    </Hint>
+                  )}
                   <Dialog.Close asChild>
                     <Button type="button">Cancel</Button>
                   </Dialog.Close>

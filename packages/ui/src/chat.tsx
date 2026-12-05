@@ -3,7 +3,7 @@
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
-import { draftOf, saveDraft } from './drafts.ts'
+import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -28,7 +28,6 @@ import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.
 import { confirm, Hint, MOTION, SidePanel, useSettled } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import {
-  engineName,
   fromModelKey,
   foldSteps,
   modelMenu,
@@ -347,6 +346,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // The composer reads its text from the draft as it mounts, so it mounts again.
   const restored = chat.restored
   const [composerKey, setComposerKey] = useState(0)
+  // A starter prompt put in the box (offerDraft) mounts it again too.
+  const offered = useDraftOffers(chat.id)
   useEffect(() => {
     if (!restored || takenRestores.get(chat.id) === restored.nonce) return
     takenRestores.set(chat.id, restored.nonce)
@@ -1087,9 +1088,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
               <ReportsOpen.Provider value={reportsShown}>
                 {chat.items.length === 0 && !chat.draft && (
                   <EmptyChat
+                    chatId={chat.id}
                     name={chat.name}
                     home={chat.extension === 'home'}
-                    engine={engineName(offers) || chat.engine}
                     folder={folder}
                     canAttach={canAttach}
                     connected={connected}
@@ -1231,8 +1232,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
           {!showEngineNote && !viewOnly && (
             <Composer
               quoteRef={quoteRef}
-              key={`${chat.id}:${composerKey}`}
-              chat={chat}
+              key={`${chat.id}:${composerKey}:${offered}`}
+              chat={quiet}
               connected={connected}
               pending={pending}
               unattach={steady.unattach}

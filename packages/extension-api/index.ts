@@ -745,6 +745,46 @@ export type ExtensionProcessRow = {
 
 export type ExtensionContext = { values: ExtensionValues; host: ExtensionHost }
 
+// An MCP server set up in another app, as its config file has it (Extension.importSetup). file: that config file; app:
+// the app, when it isn't the engine itself. A value taken from the user's shell comes as ${NAME}.
+export type SetupImportServer = {
+  name: string
+  file: string
+  app?: string
+  transport: 'stdio' | 'http' | 'sse'
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+  url?: string
+  headers?: Record<string, string>
+}
+
+// A Claude Code slash command (a Markdown prompt in a commands folder), brought over as a skill. name: its file name
+// without .md; description: its front matter's, or its first line; argumentHint: its front matter's argument-hint;
+// body: the prompt after the front matter, with $ARGUMENTS, $1, $2… where the user's words went.
+export type SetupImportCommand = { name: string; file: string; description: string; body: string; argumentHint?: string }
+
+// What Import from your setup hands extensions: the servers, skill folders (to link live) and commands (to copy as
+// skills) the user picked. projectFolders: the picked project folders whose own servers the user ticked to bring too
+// (SetupFound.projectServers), read now and not before; empty unless they did.
+export type SetupImport = { mcpServers: SetupImportServer[]; skillFolders: string[]; commands: SetupImportCommand[]; projectFolders: string[] }
+
+// What an extension finds of the user's setup in an app that isn't one of Kothar's engines (Extension.findSetup), for
+// Import from your setup to offer beside what the engines found. source: the app's name, shown on each row ("Cursor");
+// mcpServers: its servers; skills: its skill folders and how many skills each holds now; projectServers: the file a
+// project folder may keep its own servers in (".cursor/mcp.json"), which the dialog offers to read from the folders the
+// user imports, on Import. Read only config files under the home folder's own config folders (~/.cursor), never
+// Documents, Desktop or Downloads, which macOS guards with a prompt.
+export type SetupFound = {
+  source: string
+  mcpServers?: SetupImportServer[]
+  skills?: { path: string; count: number }[]
+  projectServers?: string
+}
+
+// What an extension did with an import: what it took, and what it left and why, one short line each.
+export type SetupImportResult = { done: string[]; skipped?: string[] }
+
 // account is the one the turn ran on, absent if the engine keeps no accounts; the active account may have changed
 // since. model is the one the turn ran on, in the engine's own id, absent if Kothar didn't pick one. resetsAt is ISO, if the engine said. output: the engine had written, thought or called a tool since the
 // chat's last message (across continuations), so sending that message again would redo work.
@@ -1761,6 +1801,13 @@ export type Extension = {
   // in its list runs on the Chat list.
   modelRoles?: ExtensionModelRole[]
   memory?: ExtensionMemory
+  // Import from your setup: the user picked these from another app's setup (Claude Code, Codex, …) in one click. An
+  // extension takes what's its own (the MCP servers extension the servers, Skills the folders) and says what it did,
+  // one short line each, for the import's summary. Only called while the extension is on.
+  importSetup?(picked: SetupImport, context: ExtensionContext): SetupImportResult | Promise<SetupImportResult>
+  // Import from your setup, before the user picks: what it finds in an app that isn't an engine (see SetupFound), or
+  // nothing. Read-only and quick; asked each time the dialog opens, only while the extension is on.
+  findSetup?(context: ExtensionContext): SetupFound | undefined | Promise<SetupFound | undefined>
   // Kothar is ready for model calls (engines detected, a work folder chosen), or the extension was turned on after
   // that. For background work, such as summarizing chats.
   onStart?(context: ExtensionContext): void | Promise<void>

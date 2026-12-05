@@ -14,7 +14,7 @@ import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
 import { join } from 'node:path'
 import { openClients, type Clients } from './clients.ts'
 import { detectAuth } from './detect.ts'
-import { findImports, openImportChoice, type Found } from './imports.ts'
+import { cursorProjectServers, cursorSetup, findImports, importSetupServers, openImportChoice, type Found } from './imports.ts'
 import { openInBrowser, openOAuth, type OAuth } from './oauth.ts'
 import { marketSection, withListed } from './market.ts'
 import { relayedName } from './names.ts'
@@ -432,6 +432,20 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
 
     onStart(context) {
       open(context)
+    },
+    // Import from your setup: Cursor's servers (no engine reads Cursor's files).
+    findSetup(context) {
+      return cursorSetup(context.host.home)
+    },
+    importSetup(picked, context) {
+      // The picked projects' own Cursor servers too, read now that the user imports them; a server already picked is
+      // left to that one.
+      const servers = [...picked.mcpServers, ...cursorProjectServers(picked.projectFolders ?? [])]
+      if (!servers.length) return { done: [] }
+      open(context)
+      const result = importSetupServers(store!, servers, context.host.now())
+      context.host.refresh()
+      return result
     },
     onSettingsChanged(_changed, context) {
       values = context.values
