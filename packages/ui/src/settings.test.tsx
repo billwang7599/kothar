@@ -252,6 +252,21 @@ test('Settings → General picks the terminal Open in Terminal uses, where there
   expect(select()!.textContent).toBe('Ghostty')
 })
 
+test('Settings → General picks where agents edit git folders, in the folder or on a separate branch', () => {
+  const select = () => dialog().querySelector<HTMLButtonElement>('button[aria-label="Where agents edit"]')!
+  // An older core sends none: it always checks git folders out.
+  renderSettings(workFolder)
+  expect(select().textContent).toBe('On a separate branch')
+  const sent = renderSettings({ ...workFolder, gitMode: 'folder' })
+  expect(select().textContent).toBe('In the folder')
+  act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  const options = [...document.querySelectorAll('[role="option"]')]
+  expect(options.map((o) => o.textContent?.replace('✓', ''))).toEqual(['In the folder', 'On a separate branch'])
+  const branch = options.find((o) => o.textContent?.endsWith('On a separate branch'))!
+  act(() => branch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(sent).toEqual([{ type: 'gitMode.set', mode: 'worktree' }])
+})
+
 test('Settings → General sets the largest attachment, 200 MB by default, or no limit', () => {
   const select = () => dialog().querySelector<HTMLButtonElement>('button[aria-label="Largest attachment"]')!
   const sent = renderSettings(workFolder)

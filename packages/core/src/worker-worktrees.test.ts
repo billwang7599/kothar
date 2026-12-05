@@ -103,8 +103,9 @@ describe("subagents' own worktrees", () => {
     expect(branch).toMatchObject({ name: 'Fix the bug', state: 'review', repos: [{ folder: repo, path: tree }] })
     expect(branch.repos[0]!.into).toBe(t.chat(spaceId)!.worktrees![repo]!.branch)
     // setup.txt and fix.txt, both uncommitted.
-    expect(branch.changes).toEqual([{ folder: repo, files: 2, added: 0, removed: 0, uncommitted: 2, commits: 0 }])
+    expect(branch.changes).toEqual([{ folder: repo, files: 2, added: 0, removed: 0, uncommitted: 2, commits: 0, from: branch.repos[0]!.base }])
     expect(report.changes).toEqual([expect.stringContaining(`- ${repo}: 2 files changed`)])
+    expect(report.summary).toEqual(['Changed 2 files in its own copy, 2 not committed yet.'])
     // The space's own checkout never saw the worker's edit.
     expect(existsSync(join(t.chat(spaceId)!.worktrees![repo]!.path, 'fix.txt'))).toBe(false)
   })
@@ -212,7 +213,7 @@ describe("reviewing a subagent's changes", () => {
     await until(() => errors.length > 0)
     expect(errors).toEqual([{ type: 'error', message: 'That subagent has no changes waiting for review' }])
     expect(() => t.handle({ type: 'worker.review', chatId: spaceId, workerId: id, action: 'rebase' as 'merge' })).toThrow(
-      'Merge, squash, discard or keep',
+      'Merge, squash, discard, keep or done',
     )
   })
 })

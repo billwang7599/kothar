@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ClientMessage, EngineInfo, EngineToolRow, PromptInfo, SpaceGroup, WorkFolder } from '@kothar/core/shared'
+import type { ClientMessage, ContextItem, EngineInfo, EngineToolRow, PromptInfo, SpaceGroup, WorkFolder } from '@kothar/core/shared'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { confirm, ConfirmDialog, setToastSink, Toasts, type ToastItem, type ToastRequest } from './controls.tsx'
 import { EngineToolsSections } from './settings/engine-tools.tsx'
 import { EnginesPage } from './settings/engines.tsx'
@@ -234,6 +235,37 @@ describe('the sidebar', () => {
     expect(toasts.at(-1)!.message).toBe('Deleted group “Play”')
     undo()
     expect(sent.at(-1)).toEqual({ type: 'group.create', name: 'Play', restore: { id: 'g2', index: 1, chatIds: ['b', 'a'] } })
+  })
+})
+
+test('removing a folder offers an Undo that restores its place and mode', () => {
+  const item = (path: string, more: Partial<ContextItem> = {}): ContextItem => ({
+    section: 'folders',
+    path,
+    from: 'space',
+    enabled: true,
+    text: '',
+    mode: 'edit',
+    ...more,
+  })
+  const space = chat({ id: 'space', name: 'Space', folders: ['/p/one', '/p/two'] })
+  // Remove sits in a row's opened part.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify(['/p/one', '/p/two']))
+  render(
+    <FoldersBody chat={space} items={[item('/p/one'), item('/p/two', { mode: 'readOnly' })]} chats={[space]} readOnly={false} connected send={send} />,
+  )
+  const remove = container.querySelector<HTMLButtonElement>('[aria-label="Remove /p/two"]')!
+  expect(remove.textContent).toBe('Remove')
+  act(() => remove.click())
+  expect(sent.at(-1)).toEqual({ type: 'context.remove', chatId: 'space', section: 'folders', path: '/p/two' })
+  expect(toasts.at(-1)!.message).toBe('Removed two')
+  undo()
+  expect(sent.at(-1)).toEqual({
+    type: 'context.add',
+    chatId: 'space',
+    section: 'folders',
+    path: '/p/two',
+    restore: { index: 1, mode: 'readOnly' },
   })
 })
 

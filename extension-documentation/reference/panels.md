@@ -137,7 +137,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
-| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?` | A button. With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
+| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?`, `icon?`, `pressed?`, `switch?` | A button. With `switch: true`, it's drawn as the standard on/off switch (see [On/off switches](#onoff-switches)). With `icon` (any [icon](#icons), such as `'refresh'`), it's drawn as that icon alone, a small square ghost button; `label` is its name for screen readers and its tooltip when there's no `hint`. A `pick` button ignores `icon`. With `pressed` (`true` or `false`) it's a toggle, such as a file's Read tick: screen readers hear whether it's on, and an icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does (**Mark as read** / **Mark as unread**). With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?`, `lineNumbers?`, `fill?`, `goTo?` | Code or output. See below. With `goTo: { key, line }`, it scrolls that line (from 1) to the middle and marks it, moving past `maxLines` if it has to; each new `key` does it once. |
@@ -602,6 +602,33 @@ label.
 - When the user changes one, Kothar checks and saves the value and draws the panel again. No `onAction` is needed.
 - A `switch` needs a `boolean` setting and a `picker` a `select` one. Naming anything else shows an error in place of
   the panel.
+
+### On/off switches
+
+A `button` view, or a list row's `button`, with `switch: true` is drawn as the on/off switch Settings uses. Use it to
+turn something on or off for the extension's own reasons (a per-chat choice, one server), where a `switch` view's
+space setting doesn't fit.
+
+- `pressed` is on (absent counts as off), `label` names it for screen readers, and `hint` is its tooltip.
+- A click (or Space) sends `action`, after `confirm` if given. Draw the panel again with the new `pressed`.
+- Only the switch toggles. Put it at the end of a row or in a section's `buttons`, and let a click on the row itself do
+  something else, such as opening the thing's options or folding the section. The switch's clicks never reach the row.
+- `icon`, `variant`, `pick` and `popup` are ignored.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const on = true
+export const learned: ExtensionView = {
+  type: 'section',
+  title: 'Learned',
+  buttons: [
+    { type: 'button', label: 'Learned', switch: true, pressed: on, hint: 'Send Learned to this chat', action: { name: 'learned-switch', value: !on } },
+  ],
+  // Past 240 px, the rules scroll inside the section.
+  children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'Always run the tests' }] }],
+}
+```
 
 ### List rows
 
@@ -1092,7 +1119,7 @@ stops loading, naming it; a panel's tab shows its title's first letter instead.
 
 | Kind | Names |
 |---|---|
-| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge` and `eye` |
+| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge`, `tree`, `brain`, `refresh`, `check`, `collapse`, `expand` and `eye` |
 | The extension's own | Any name in its `icons` |
 
 `icons` (on the extension) adds icons of its own, by name, like Obsidian's `addIcon`:

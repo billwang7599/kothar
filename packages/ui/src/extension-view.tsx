@@ -341,18 +341,116 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
   )
 }
 
-// A flat part of a narrow panel: a header row that folds, its badges under it, then its children, with a line above.
+// A flat part of a narrow panel: a header row that folds (its title wrapping, never cut), with its badges (such as a count and its ≈tokens) on the
+// same line while they fit and under the title when they don't, then its children, with a line above.
 function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
+  if (node.action) return <SectionCard node={node} action={node.action} act={act} />
+  return <FoldingSection node={node} act={act} />
+}
+
+// What a summary card draws inside its button: text, badges and times, without hints of their own (the card has one).
+const unhinted = (child: ExtensionView): ExtensionView =>
+  child.type === 'text' || child.type === 'badge' || child.type === 'elapsed' ? { ...child, hint: undefined } : child
+
+// A section that's one button: clicked anywhere, it sends its action and opens its popup. Its title wraps rather than
+// being cut, and a › at the end of the title line says it opens something.
+function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { type: 'section' }>; action: ExtensionAction; act: Act }) {
+  const extension = useContext(ExtensionIdContext)
+  const button = (
+    <button
+      type="button"
+      data-section-card
+      aria-haspopup={node.popup ? 'dialog' : undefined}
+      className="flex w-full min-w-0 flex-col gap-4 rounded px-6 py-4 text-left hover:bg-raised/50"
+      onClick={() => {
+        act(action)
+        if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+      }}
+    >
+      <span className="flex min-w-0 items-start gap-6">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
+          <SectionTitle title={node.title} hint={node.hint} />
+          {node.badges?.length ? (
+            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
+              <Badges badges={node.badges.map((b) => ({ ...b, hint: undefined }))} />
+            </span>
+          ) : null}
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-faint" data-opens>
+          ›
+        </span>
+      </span>
+      {node.children.length ? (
+        <span className="flex min-w-0 flex-col gap-2">
+          {node.children.map((child, i) => (
+            <Node key={i} node={unhinted(child)} act={act} />
+          ))}
+        </span>
+      ) : null}
+    </button>
+  )
+  return (
+    <section className="flex min-w-0 flex-col border-t pt-4" aria-label={node.title} data-section>
+      {button}
+    </section>
+  )
+}
+
+// A card's title. Its hint, when it has one, is on the title alone (such as a whole name the title shortens), never
+// over the whole card, and never one that repeats the title.
+function SectionTitle({ title, hint }: { title: string; hint?: string }) {
+  const text = (
+    <span className="min-w-0 font-semibold wrap-break-word" data-section-title>
+      {title}
+    </span>
+  )
+  const own = fresh(hint, title)
+  return own ? (
+    <Hint text={own} align="start">
+      {text}
+    </Hint>
+  ) : (
+    text
+  )
+}
+
+// A section's goTo: a ref that scrolls its header into view once per new value. A ref callback runs when the node
+// mounts and again whenever it's a new function, which here is when goTo changes, so no effect is needed.
+function useGoTo(goTo: string | undefined) {
+  const done = useRef<string | undefined>(undefined)
+  return useMemo(
+    () => (element: HTMLElement | null) => {
+      if (!element || goTo === undefined || done.current === goTo) return
+      done.current = goTo
+      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+      element.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+    },
+    [goTo],
+  )
+}
+
+function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
+  const goTo = useGoTo(node.goTo)
   const [open, setOpen] = useState(node.open ?? true)
+  // A redraw that changes open (a Collapse all) sets it, as the user's own folds do; one that doesn't leaves theirs.
+  const [given, setGiven] = useState(node.open)
+  if (given !== node.open) {
+    setGiven(node.open)
+    setOpen(node.open ?? true)
+  }
   const title = (
     <button
-      className="group flex min-h-24 min-w-0 flex-1 items-center gap-6 text-left font-semibold"
+      className="group flex min-h-24 max-w-full min-w-0 items-baseline gap-6 text-left font-semibold"
       aria-expanded={open}
       data-open={open || undefined}
-      onClick={() => setOpen(!open)}
+      onClick={() => {
+        setOpen(!open)
+        if (node.fold) act({ name: node.fold, value: { key: node.key ?? node.title, open: !open } })
+      }}
     >
       <Chevron />
-      <span className="min-w-0 truncate">
+      {/* Wraps rather than being cut: a name is never shown in part. */}
+      <span className="min-w-0 wrap-break-word" data-section-title>
         {node.title}
       </span>
     </button>
@@ -360,9 +458,20 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
   return (
     <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
       <div className="flex min-w-0 items-center gap-4">
-        <Hint text={node.hint ?? node.title} whenCut={!node.hint} align="start">
-          {title}
-        </Hint>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
+          {fresh(node.hint, node.title) ? (
+            <Hint text={node.hint} align="start">
+              {title}
+            </Hint>
+          ) : (
+            title
+          )}
+          {node.badges?.length ? (
+            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
+              <Badges badges={node.badges} />
+            </span>
+          ) : null}
+        </span>
         {node.buttons?.length ? (
           <span className="flex shrink-0 items-center gap-2" data-section-buttons>
             {node.buttons.map((child, i) => (
@@ -371,11 +480,6 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
           </span>
         ) : null}
       </div>
-      {node.badges?.length ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-4 pl-18" data-badges>
-          <Badges badges={node.badges} />
-        </div>
-      ) : null}
       {open && (
         <div className={`flex min-w-0 flex-col gap-6 pt-4 ${fills(node) ? 'min-h-0 flex-1' : ''}`}>
           {node.children.map((child, i) => (
@@ -409,6 +513,28 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
   }
   // A label of symbols only (‹, ›) says nothing to a screen reader: its hint names it, and it gets a square target.
   const glyph = !/[\p{L}\p{N}]/u.test(node.label)
+  // An icon button: the icon alone, its label naming it for screen readers and, without a hint, on hover.
+  if (node.icon && !node.pick) {
+    const iconButton = (
+      <Button
+        variant="ghost"
+        size="icon"
+        className={`grid shrink-0 place-items-center ${node.pressed === undefined ? '' : TOGGLE}`}
+        aria-label={node.label}
+        aria-pressed={node.pressed}
+        disabled={node.disabled}
+        data-icon-button={node.icon}
+        onClick={async () => {
+          if (node.confirm && !(await confirm(node.confirm))) return
+          act(node.action)
+          if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+        }}
+      >
+        <PanelIcon icon={node.icon} title={node.label} />
+      </Button>
+    )
+    return <Hint text={node.hint ?? node.label}>{iconButton}</Hint>
+  }
   const button = (
     <Button
       variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')}
@@ -573,13 +699,30 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
   )
 }
 
+// An icon toggle (a button with pressed): a faint outline while off, the accent colour on a tinted ground while on.
+const TOGGLE = 'text-faint not-aria-pressed:opacity-45 hover:opacity-100 focus-visible:opacity-100 aria-pressed:bg-accent/15 aria-pressed:text-accent hover:aria-pressed:text-accent'
+
 function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['button']>; act: Act }) {
-  const control = (
-    <Button size="small" variant="ghost" className="shrink-0" onClick={() => act(button.action)}>
+  if (button.switch) return <ActionSwitch label={button.label} on={button.pressed === true} hint={button.hint} toggle={() => act(button.action)} />
+  const control = button.icon ? (
+    <Button
+      size="icon"
+      variant="ghost"
+      className={`grid shrink-0 place-items-center ${button.pressed === undefined ? '' : TOGGLE}`}
+      aria-label={button.label}
+      aria-pressed={button.pressed}
+      data-icon-button={button.icon}
+      onClick={() => act(button.action)}
+    >
+      <PanelIcon icon={button.icon} title={button.label} />
+    </Button>
+  ) : (
+    <Button size="small" variant="ghost" className="shrink-0" aria-pressed={button.pressed} onClick={() => act(button.action)}>
       {button.label}
     </Button>
   )
-  return button.hint ? <Hint text={button.hint}>{control}</Hint> : control
+  const hint = button.icon ? (button.hint ?? button.label) : fresh(button.hint, button.label)
+  return hint ? <Hint text={hint}>{control}</Hint> : control
 }
 
 type FormNode = Extract<ExtensionView, { type: 'form' }>

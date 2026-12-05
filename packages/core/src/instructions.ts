@@ -6,8 +6,8 @@ import { WORKERS_PROMPT } from './workers.ts'
 import { corePromptLink } from './core-prompts.ts'
 
 export const WRITE_RULES =
-  'You can write files only in your work folder and in attached folders set to Edit in place. Every other folder ' +
-  'is read-only to you: writes there fail.'
+  'You can write files only in your work folder, in attached folders set to Edit in place and in git folders edited ' +
+  'in place. Every other folder is read-only to you: writes there fail.'
 // Kothar's sandbox keeps a Chrome an agent starts itself from saving to the login keychain; without these flags
 // macOS shows the user a keychain dialog (machine.ts, NO_DIALOG_RULES, now stops it, and this keeps agents off it).
 export const BROWSER_LAUNCH_RULES =
@@ -21,6 +21,14 @@ export const FOLDER_RULES =
 export const CHECKOUT_RULES =
   'Each git folder in your context is checked out in your work folder on a branch of its own, from its last ' +
   "commit, so changes the user hasn't committed aren't in it. Work and commit in the checkout:"
+
+// Settings → General → Where agents edit: In the folder. Like a checkout, made in code: the core decides which folders
+// these are (folder-modes.ts), the agent only reads where to write.
+export const IN_PLACE_RULES =
+  'You edit these git folders in place: write and commit in the folder itself, on the branch it has checked out. ' +
+  "The user may have work of their own there that isn't committed, and other agents in this space may be editing " +
+  "it too, so never discard, stash, reset or switch branches unless they ask. Kothar doesn't make branches or " +
+  'checkouts of these:'
 
 export const WORKER_CHECKOUT_RULES =
   'These checkouts are your own, made for this task from the space\'s branch: no other chat edits them, and your ' +
@@ -140,6 +148,8 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
   const from = (extension: string | undefined, label: string, text: string): InstructionSection =>
     extension ? { source: 'extension', label, text, extension } : core(label, text)
   const ids = parts.sources?.extensions ?? []
+  // Git folders edited in place have their own section; a blocked one is read only like any folder.
+  const plainFolders = folders.filter((f) => !f.repo || f.blocked)
   return [
     ...(role ? [from(parts.sources?.role, 'Role of this chat', role)] : []),
     ...(workDir !== undefined ? [core('Where you can write', `${WRITE_RULES}\nYour work folder: ${workDir}\n${BROWSER_LAUNCH_RULES}`)] : []),
@@ -158,7 +168,10 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(folders.some((f) => f.unborn)
       ? [core('Git folders without commits', [NO_COMMITS_RULES, ...folders.flatMap((f) => (f.unborn ? [`- ${f.path}`] : []))].join('\n'))]
       : []),
-    ...(folders.length ? [core('Folder modes', [FOLDER_RULES, ...folderLines(folders)].join('\n'))] : []),
+    ...(folders.some((f) => f.repo && !f.blocked)
+      ? [core('Git folders edited in place', [IN_PLACE_RULES, ...folders.flatMap((f) => (f.repo && !f.blocked ? [`- ${f.path}`] : []))].join('\n'))]
+      : []),
+    ...(plainFolders.length ? [core('Folder modes', [FOLDER_RULES, ...folderLines(plainFolders)].join('\n'))] : []),
     // Every engine's replies are read in Kothar, which links files and shows images from the chat's folders.
     core('Showing files', FILE_RULES),
     ...(toolbox ? [{ ...core('What you can use', toolbox), settings: corePromptLink('combine') }] : []),

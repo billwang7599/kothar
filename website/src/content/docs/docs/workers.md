@@ -36,8 +36,11 @@ default.
 
 ## A worktree for each subagent
 
-In a space with git folders, each worker gets its own git worktree, on a branch of its own (`kothar-worker/…`), made
-from the space's checkout. Workers running side by side never edit the same files.
+In a space whose git folders agents edit **On a separate branch** (Settings → General → Where agents edit), each
+subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`), made from the space's checkout.
+Subagents running side by side never edit the same files. In a folder edited **In the folder** (the default on a new
+install), subagents share the folder, as Claude Code's do: there's no branch of theirs to review, and the **Git**
+tab shows what's changed in the folder.
 
 - A space's **Install command** (at the end of its folders panel, from the folder button at the top of the chat) runs in each new copy first, such as `npm ci`. If it
   fails, the subagent stops and its lead is told.
@@ -46,8 +49,10 @@ from the space's checkout. Workers running side by side never edit the same file
 
 ## Review a subagent's changes
 
-When a worker reports, its changes (files, lines, commits, anything uncommitted) come with the report and wait for your
-review, right under it:
+When a subagent reports, what it changed comes with the report and waits for your review, right under it, in plain
+words: "Changed 4 files (+25 −22) in its own copy." Only the subagent's own work counts. A subagent that sent its work
+for review on a branch of its own, on top of others still waiting, says so: "Changed 4 files (+25 −22). Sent for review
+as “Run checks at the top”, on top of 70 earlier changes still waiting."
 
 | Button | What it does |
 |---|---|
@@ -56,26 +61,56 @@ review, right under it:
 | **Keep** | Leaves the branch for later. |
 | **Discard…** | Throws the changes away. It asks first. |
 
-The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
-card. A worker that changed nothing leaves no branch behind.
+A subagent that sent its work for review on a branch of its own doesn't offer Merge or Squash: its work goes in through
+that review. **Done, remove its copy** removes the subagent's copy and keeps the branch it sent. It waits while
+anything in the copy is uncommitted or not pushed yet, and once that branch is pushed with nothing left behind, the copy
+goes by itself. Merge never brings in anything but the subagent's own work: a branch that also holds others' changes
+offers only Keep and Discard, and nothing is merged into the space's copy while it's off its own branch.
 
-The **Changes** tab (from the Git extension) lists each worker's checkout beside the space's. A folder that is no longer
-a git repo, such as a worker's checkout whose worktree was pruned, isn't listed. Pick a file to read its diff in a
-large view:
+The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
+card. A subagent that changed nothing leaves no branch behind.
+
+The **Git** tab shows the space's checkout and then each subagent's, each as a card of
+its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its whole
+name; a long name wraps onto a second line rather than being cut. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**,
+**Keep** or **Discard** under its report; **still working** and **kept for later** say the rest. Under the title, one
+line says what changed and where it stands, only when that matters: "5 files changed · +63 −15 · not pushed". Its pull
+request is the next line while it's open or just merged: "Pull request #763 · open · checks passing". A closed pull
+request isn't shown. Comments you haven't sent and
+problems the checks found are counted beside the title. A clean checkout says **No changes**. A folder that is no
+longer a git repo, such as a subagent's checkout whose worktree was pruned, isn't listed. Hover a card for what the
+lines leave out: a subagent's whole name, the folder, and the git details, such as the branch, what the changes are
+counted against, and commits not pushed or not pulled yet. The round arrow at the top looks at git and the pull
+requests again.
+
+The tab lists no files: click anywhere on a card (or Tab to it and press Enter) to open that checkout's files and
+diffs in a large view. Once you've written review comments, **Send N comments**, at the foot of the tab, sends them all
+to the space's agent in one message.
+
+The large view has the files on the left and a file's diff beside them:
+
+- Each checkout's files fold under its name. **Collapse all** (the arrows above the list) folds every checkout at once;
+  once all are folded it becomes **Expand all**.
+- The files are one list, committed or not. When some changes are committed and some aren't, **All / By commit** at the
+  top splits the list into **Not committed yet** and **Committed since** the branch's start. A file changed both ways
+  has a row for each, marked **not committed** and **committed**. Hover a file to see whether it's staged.
 
 - Long runs of unchanged lines fold to one row, such as **⋯ 42 unchanged lines**. Click it to open it.
 - Lock files, minified files, source maps, and files `.gitattributes` marks `linguist-generated` or `-diff` start
   folded, with their counts. **Show diff** opens one.
-- **Hide whitespace changes** leaves out lines whose only change is spaces or tabs. The space remembers it.
-- **Mark as viewed** ticks a file off (or press V in its diff); the heading counts them ("3 of 7 viewed"). A tick
-  clears if the file changes again, or once the file is no longer in the list.
-- Each file's row in the Changes tab has its own **Mark viewed** button, so you can tick files off without opening
-  them; a ticked row says **✓ Viewed**, and clicking it again takes the tick off.
+- **Hide whitespace-only changes**, in **⋯** above the list, leaves out lines whose only change is spaces or tabs. The
+  space remembers it.
+- The **checkmark** above a file's diff ticks it off as read (or press V in its diff), and turns the accent colour.
+  Once you've read some, the checkout's status line, on its card and in the large view, counts them ("3 of 7 read"). A
+  tick clears if the file changes again, or once the file is no longer in the list.
+- Each file's row in the list has its own checkmark, so you can tick files off without opening them; clicking a ticked
+  one again takes the tick off.
 - **Open in editor** opens the file in the editor you picked in Settings. Click a line's number, or press O on it, to
   open the file at that line.
 - **Deleting a comment** you haven't sent shows **Undo** for a few seconds.
 
-**Run checks** runs the repo's own linters and type checkers in its checkout and shows what they find on the diff:
+**Run checks**, at the foot of the tab or in **⋯** in the large view, runs the repo's own linters and type checkers in its checkout and shows what they
+find on the diff:
 
 - It runs ESLint, Biome and `tsc` for JavaScript and TypeScript, Ruff, mypy and Pyright for Python, `cargo clippy` for
   Rust and `go vet` for Go, each only when the repo is set up for it (its config file, or its entry in `package.json`
@@ -88,7 +123,7 @@ large view:
   under **Details**, while the others' results still show.
 - A problem on a line of the diff shows under that line, with the tool and its rule. One inside a folded run is counted
   on the fold's row, and one elsewhere in a changed file is listed under its diff. File rows count them ("2 errors,
-  1 warning"), and so does the repo's heading. Press N in a diff to go to the next problem, or Shift+N to the previous
+  1 warning"), and so do the repo's heading and its block in the tab. Press N in a diff to go to the next problem, or Shift+N to the previous
   one, across files.
 - Problems in files the change didn't touch are listed after the files, under **In files this change didn't touch**.
   Kothar doesn't run the checks on the base too, so it can't tell whether the change caused them. Click one to open it
