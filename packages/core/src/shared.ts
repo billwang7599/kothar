@@ -1476,6 +1476,9 @@ export type CoreMessage =
       setups: Setup[]
       // Absent from an older core.
       groups?: SpaceGroup[]
+      // The global AGENTS.md, edited in Settings → Agents → About you (kept current by context.file). Absent from an
+      // older core.
+      instructions?: { path: string; text: string }
       memory: MemorySettings
       workers: WorkersSettings
       // Absent from an older core.

@@ -74,7 +74,7 @@ test('About you heads the Agents page with the global AGENTS.md, and saves to it
   expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: 'I use pnpm.\nNever merge.', base: 'I use pnpm.', requestId: expect.any(String) })
 })
 
-test('says where to get it before any chat has brought it, and is read-only offline', () => {
+test('waits for Kothar before it has it, and is read-only offline', () => {
   show(undefined)
   expect(box()).toBeNull()
   expect(document.getElementById('section-about-you')!.textContent).toContain(ABOUT_YOU_WAITING)

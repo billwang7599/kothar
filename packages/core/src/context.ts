@@ -247,6 +247,8 @@ export function openContext(deps: ContextDeps) {
     linkInstructions,
     unlinkInstructions,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
+    // The global AGENTS.md (Settings → Agents → About you), for the snapshot: Settings edits it with no chat open.
+    globalInstructions: () => ({ path: globalAgentsFile, text: readBytes(globalAgentsFile).toString('utf8') }),
     // Import → Bring what your old agent knows: a block at the end of the global AGENTS.md, after a blank line; what
     // was there stays.
     appendInstructions: (block: string) => {

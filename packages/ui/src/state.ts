@@ -1,7 +1,7 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
-import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
+import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
   RestartState,
   Answers,
@@ -193,6 +193,8 @@ export type State = {
   extensionUi?: ExtensionUi
   // Every chat's context and extension UI as the core last sent them, so switching back to a chat draws it at once.
   contexts: Record<string, ContextItem[]>
+  // The global AGENTS.md (About you), from the snapshot and kept current by context.file, for Settings → Agents.
+  aboutYou?: ContextItem
   extensionUis: Record<string, ExtensionUi>
   // The views of the panels chats have opened (panelKey). Stale: borrowed from the last chat until this chat's arrives.
   panelViews: Record<string, PanelView>
@@ -709,6 +711,16 @@ function forget(state: State): State {
   }
 }
 
+/** The global AGENTS.md as Settings → Agents → About you edits it: always on, counted as every count is. */
+const aboutYouItem = (path: string, text: string): ContextItem => ({
+  section: 'agents',
+  path,
+  from: GLOBAL_CONTEXT,
+  enabled: true,
+  text,
+  tokens: estimateTokens(text.trim()),
+})
+
 function reduceAll(state: State, action: Action): State {
   switch (action.type) {
     case 'snapshot':
@@ -732,6 +744,7 @@ function reduceAll(state: State, action: Action): State {
         communityExtensions: action.communityExtensions,
         marketplace: action.marketplace ?? true,
         restart: action.restart,
+        ...(action.instructions && { aboutYou: aboutYouItem(action.instructions.path, action.instructions.text) }),
       })
     case 'engine.updated':
       return { ...state, engines: state.engines.map((e) => (e.id === action.engine.id ? action.engine : e)) }
@@ -878,8 +891,13 @@ function reduceAll(state: State, action: Action): State {
     case 'context.file': {
       const withText = (items: ContextItem[]) => items.map((i) => (i.path === action.path ? { ...i, text: action.text } : i))
       const contexts = Object.fromEntries(Object.entries(state.contexts).map(([id, items]) => [id, withText(items)]))
-      const { context } = state
-      return { ...state, contexts, ...(context && { context: { ...context, items: withText(context.items) } }) }
+      const { context, aboutYou } = state
+      return {
+        ...state,
+        contexts,
+        ...(context && { context: { ...context, items: withText(context.items) } }),
+        ...(aboutYou?.path === action.path && { aboutYou: aboutYouItem(action.path, action.text) }),
+      }
     }
     case 'extension.updated': {
       const known = state.extensions.some((m) => m.id === action.extension.id)
