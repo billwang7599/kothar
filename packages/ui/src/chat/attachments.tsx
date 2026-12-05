@@ -10,10 +10,19 @@ import { Button, Hint, MOTION } from '../controls.tsx'
 import { MAX_PREVIEW_BYTES, pinState, previewText, type ChatView } from '../state.ts'
 import { formatBytes } from '../format.ts'
 
-export const FILE_CHIP = 'flex max-w-200 min-w-0 items-center rounded-lg border px-10'
-/** The ::after stretches the hit area to 24px tall, the size of the icon buttons, without changing the look. */
+/**
+ * A file's box, sent or waiting: 12 at the sides, growing with its two lines rather than held to a fixed height. A
+ * sent one adds 8 above and below; one waiting in the message box 4, and at least 48 tall like the pictures beside
+ * it. Never narrower than 128, so a long name keeps a readable start, nor wider than 240. Its edge darkens on hover.
+ */
+export const FILE_CHIP =
+  'flex max-w-240 min-w-128 items-center rounded-lg border px-12 transition-[border-color] duration-(--base) ease-(--ease) hover:border-[color-mix(in_srgb,var(--faint)_50%,var(--border))]'
+/**
+ * A small text button on a file: 20 tall with 6 at the sides, a wash under the pointer and a 98% press (`--fast`), as
+ * main buttons press. The ::after stretches the hit area to 28 tall without changing the look.
+ */
 const FILE_ACTION =
-  "relative rounded px-5 text-sm leading-[1.35] text-muted after:absolute after:inset-x-0 after:-inset-y-4 after:content-[''] enabled:hover:bg-raised enabled:hover:text-text disabled:text-faint"
+  "relative flex h-20 items-center rounded px-6 text-sm leading-none text-muted transition-[background-color,color,scale] duration-(--fast) ease-(--ease) after:absolute after:inset-x-0 after:-inset-y-4 after:content-[''] enabled:hover:bg-raised enabled:hover:text-text enabled:active:scale-[0.98] enabled:active:bg-hover disabled:text-faint"
 /**
  * Shown on hover or focus. While hidden it takes no clicks. Anything below opacity 1 paints above its in-flow
  * siblings, so whatever is hidden must also be click-through, or it sits invisibly on top of what is shown.
@@ -49,11 +58,29 @@ export function PaperclipIcon() {
   )
 }
 
+/**
+ * A long name cut in the middle, so its end and extension stay in sight: "5f767441-841a…4c1.zip". The start shrinks
+ * first; the end (the extension and the 3 characters before it) never does. A name that fits shows whole, and its
+ * text is the whole name either way.
+ */
+export function FileName({ name, className = '' }: { name: string; className?: string }) {
+  const dot = name.lastIndexOf('.')
+  const ext = dot > 0 && name.length - dot <= 8 ? name.length - dot : 0
+  const keep = ext + (ext ? 3 : 4)
+  if (name.length <= keep + 8) return <span className={`truncate ${className}`}>{name}</span>
+  return (
+    <span className={`flex min-w-0 whitespace-pre ${className}`}>
+      <span className="truncate">{name.slice(0, -keep)}</span>
+      <span className="shrink-0">{name.slice(-keep)}</span>
+    </span>
+  )
+}
+
 export function FileLabel({ name, size, actions }: { name: string; size: number; actions?: ReactNode }) {
   return (
-    <span className="flex min-w-0 flex-col leading-[1.35]">
-      <span className="truncate text-ui">{name}</span>
-      <span className="grid text-sm text-faint *:col-start-1 *:row-start-1">
+    <span className="flex min-w-0 flex-1 flex-col gap-4 leading-[1.35]">
+      <FileName name={name} className="text-ui" />
+      <span className="grid items-center text-sm text-faint *:col-start-1 *:row-start-1">
         {/* Click-through: faded out it paints above the buttons that share its cell (see REVEAL). */}
         <span className="pointer-events-none transition-opacity duration-150 group-focus-within/file:opacity-0 group-hover/file:opacity-0">
           {formatBytes(size)}
@@ -135,7 +162,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
           />
         </button>
         {pin && (
-          <span className={`absolute top-4 right-4 flex rounded border bg-panel p-2 shadow-floating ${REVEAL}`}>
+          <span className={`absolute top-8 right-8 flex rounded border bg-panel p-2 shadow-floating ${REVEAL}`}>
             <button
               className={FILE_ACTION}
               disabled={!connected}
@@ -248,8 +275,8 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
   return (
     <div className="group/file relative">
       <Hint text={name} whenCut>
-        <div className={`${FILE_CHIP} h-40 bg-panel shadow-raised`}>
-          <FileLabel name={name} size={size} actions={<span className={`-ml-5 flex ${REVEAL}`}>{actions}</span>} />
+        <div className={`${FILE_CHIP} bg-panel py-8 shadow-raised`}>
+          <FileLabel name={name} size={size} actions={<span className={`-ml-6 flex gap-4 ${REVEAL}`}>{actions}</span>} />
         </div>
       </Hint>
       {pin === 'pinned' && <PinnedBadge />}
