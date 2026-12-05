@@ -42,9 +42,11 @@ const branchesOf = (repo: string) => git(repo, 'for-each-ref', '--format=%(refna
 
 // A core on the fake engine, its garage seeded as a new install (gitMode) or left from before the setting (settings).
 // A worker's session writes `edit` where it starts, as an agent's edit would.
-function start(garageSettings: { gitMode?: 'folder' | 'worktree' } = { gitMode: 'folder' }, edit?: { file: string; text: string }) {
-  const garage = tempDir()
-  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, ...garageSettings }))
+// garage: one already there (a restart), whose settings.json is left as it is.
+type GarageSettings = { gitMode?: 'folder' | 'worktree'; gitModeVersion?: number }
+function start(garageSettings: GarageSettings = { gitMode: 'folder' }, edit?: { file: string; text: string }, existing?: string) {
+  const garage = existing ?? tempDir()
+  if (!existing) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, ...garageSettings }))
   const sessions: SessionOptions[] = []
   const script = (options: SessionOptions): FakeStep[] => {
     sessions.push(options)
@@ -126,7 +128,7 @@ describe('Where agents edit: the setting', () => {
   })
 
   it('shows in the work folder settings, and saving it tells every window', () => {
-    const t = start({})
+    const t = start({ gitMode: 'worktree', gitModeVersion: 1 })
     expect(t.core.workFolder().gitMode).toBe('worktree')
     t.handle({ type: 'gitMode.set', mode: 'folder' })
     expect(t.core.workFolder().gitMode).toBe('folder')
@@ -311,13 +313,93 @@ describe('Where agents edit: In the folder', () => {
 })
 
 describe('Where agents edit: On a separate branch', () => {
-  it('works as before for a garage from before the setting', async () => {
-    const t = start({})
+  it('checks git folders out when the setting says so', async () => {
+    const t = start({ gitMode: 'worktree', gitModeVersion: 1 })
     const repo = gitRepo()
     const spaceId = t.space([repo])
     expect(t.itemOf(spaceId, repo)).toMatchObject({ git: true, gitMode: 'worktree' })
     const session = await t.send(spaceId)
     expect(session.cwd).toBe(join(t.garage, 'work', spaceId, basename(repo)))
     expect(branchesOf(repo)).toEqual(['kothar/app', 'main'])
+  })
+})
+
+describe('Where agents edit: older installs move to In the folder', () => {
+  const settingsOf = (garage: string) => JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
+  const writeSettings = (garage: string, change: (saved: Record<string, unknown>) => Record<string, unknown>) =>
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify(change(settingsOf(garage))))
+
+  it("moves once, keeping a space on its copy while it holds work, and leaves the user's own picks alone", async () => {
+    // Before: spaces on worktrees, as an older install has them.
+    const old = start({ gitMode: 'worktree', gitModeVersion: 1 }, { file: 'fix.txt', text: 'fixed\n' })
+    const [clean, dirty, ahead, waiting, pickedIn, pickedOut] = [gitRepo(), gitRepo(), gitRepo(), gitRepo(), gitRepo(), gitRepo()]
+    const ids: Record<string, string> = {}
+    for (const [name, repo] of Object.entries({ clean, dirty, ahead, waiting })) {
+      ids[name] = old.space([repo])
+      await old.send(ids[name]!)
+    }
+    const treeOf = (id: string, repo: string) => old.chat(id)!.worktrees![repo]!
+    writeFileSync(join(treeOf(ids.dirty!, dirty).path, 'draft.txt'), 'not committed\n')
+    writeFileSync(join(treeOf(ids.ahead!, ahead).path, 'done.txt'), 'committed\n')
+    git(treeOf(ids.ahead!, ahead).path, 'add', '-A')
+    git(treeOf(ids.ahead!, ahead).path, 'commit', '-qm', 'on the copy')
+    // A subagent's copy waiting to merge into the space's checkout.
+    const { id: workerId } = await old.work(ids.waiting!)
+    expect(old.chat(ids.waiting!)?.workerBranches?.[workerId]).toMatchObject({ state: 'review' })
+    ids.picked = old.space([pickedIn, pickedOut])
+    old.handle({ type: 'context.gitMode', chatId: ids.picked, path: pickedIn, mode: 'folder' })
+    old.handle({ type: 'context.gitMode', chatId: ids.picked, path: pickedOut, mode: 'worktree' })
+    await old.send(ids.picked)
+    const cleanTree = treeOf(ids.clean!, clean)
+    await old.core.close(true)
+    // From before the migration: no version, and worktrees as the setting.
+    writeSettings(old.garage, ({ gitModeVersion: _, ...saved }) => ({ ...saved, gitMode: 'worktree' }))
+
+    const t = start(undefined, undefined, old.garage)
+    // At once: In the folder, every space that had a checkout held on it while it's looked at.
+    expect(t.core.workFolder().gitMode).toBe('folder')
+    expect(settingsOf(t.garage)).toMatchObject({ gitMode: 'folder', gitModeVersion: 1, gitModeNotice: { kept: 4 } })
+    await until(() => t.core.workFolder().gitModeNotice?.kept === 3)
+    expect(t.messages.findLast((m) => m.type === 'workFolder.updated')).toMatchObject({ workFolder: { gitModeNotice: { kept: 3 } } })
+
+    // The clean space works in the folder now; its old checkout and branch stay on disk.
+    expect(t.chat(ids.clean!)?.gitModes).toBeUndefined()
+    expect((await t.send(ids.clean!)).cwd).toBe(clean)
+    expect(existsSync(cleanTree.path)).toBe(true)
+    expect(branchesOf(clean)).toContain(cleanTree.branch)
+    // The others stay on their copies, so nothing in them is stranded.
+    for (const [name, repo] of [['dirty', dirty], ['ahead', ahead], ['waiting', waiting]] as const) {
+      expect(t.chat(ids[name]!)?.gitModes, name).toEqual({ [repo]: 'worktree' })
+      expect((await t.send(ids[name]!)).cwd, name).toBe(join(t.garage, 'work', ids[name]!, basename(repo)))
+    }
+    expect(t.chat(ids.picked)?.gitModes).toEqual({ [pickedIn]: 'folder', [pickedOut]: 'worktree' })
+
+    // OK: gone for good, in every window.
+    t.handle({ type: 'gitMode.dismissNotice' })
+    expect(t.core.workFolder().gitModeNotice).toBeUndefined()
+    expect(settingsOf(t.garage)).not.toHaveProperty('gitModeNotice')
+    expect(t.messages.at(-1)).toMatchObject({ type: 'workFolder.updated' })
+    await t.core.close(true)
+
+    // Once only: a user who picks On a separate branch again keeps it.
+    writeSettings(t.garage, (saved) => ({ ...saved, gitMode: 'worktree' }))
+    const again = start(undefined, undefined, t.garage)
+    expect(again.core.workFolder().gitMode).toBe('worktree')
+    expect(again.core.workFolder().gitModeNotice).toBeUndefined()
+  })
+
+  it('tells an older install with no checkouts, and leaves one already in the folder be', () => {
+    const t = start({})
+    expect(t.core.workFolder()).toMatchObject({ gitMode: 'folder', gitModeNotice: { kept: 0 } })
+    expect(settingsOf(t.garage)).toMatchObject({ gitModeVersion: 1, gitModeNotice: { kept: 0 } })
+
+    const already = start({ gitMode: 'folder' })
+    expect(already.core.workFolder().gitModeNotice).toBeUndefined()
+    expect(settingsOf(already.garage)).toMatchObject({ gitMode: 'folder', gitModeVersion: 1 })
+    expect(settingsOf(already.garage)).not.toHaveProperty('gitModeNotice')
+
+    const fresh = tempDir()
+    seedNewInstall(fresh, 'always-ask')
+    expect(settingsOf(fresh)).toMatchObject({ gitMode: 'folder', gitModeVersion: 1 })
   })
 })

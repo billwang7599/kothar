@@ -60,6 +60,7 @@ import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
+import { GitModeNotice } from './git-mode-notice.tsx'
 import { quietWhileClosed, sameChatsButDrafts, useQuiet } from './quiet.ts'
 import './styles.css'
 
@@ -625,6 +626,7 @@ function App() {
               </Banner>
             )}
             {!quitting && <UpdateNotice info={updates} running={running} />}
+            {!quitting && <GitModeNotice workFolder={state.workFolder} send={send} openSettings={openSettingsLink} />}
             {state.rejected ? (
               <Banner tone="error" urgent>
                 The core rejected this window. Open the link the core printed; it carries the token.

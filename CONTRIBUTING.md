@@ -122,9 +122,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   tool names (`Adapter.tools`), so engine names stay in adapters.
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
-- **Git folders are edited in place on a new install** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees
-  are a setting, since a separate branch per space is a workflow some people want and others don't. Existing installs
-  keep worktrees. In place, the lead works in the folder but each subagent still gets its own worktree from the
+- **Git folders are edited in place** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees are a setting,
+  since a separate branch per space is a workflow some people want and others don't. Older installs moved once
+  (`git-mode-migration.ts`, `gitModeVersion`), with a notice, because a space's panel showing a stale copy while the
+  user worked in the real folder was confusing. A space whose old checkout still held work keeps a per-folder pick, so
+  nothing is stranded, and nothing is deleted. In place, the lead works in the folder but each subagent still gets its own worktree from the
   folder's last commit, merged back into whatever branch the folder has checked out, because subagents sharing the
   user's folder clashed with each other and with the user. The merge never touches the user's own uncommitted edits:
   it refuses while any are staged or in a file the subagent changed.

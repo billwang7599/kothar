@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
 import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
+import { GIT_MODE_VERSION } from './git-mode-migration.ts'
 import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
@@ -44,6 +45,10 @@ export type Settings = PermissionSwitches &
     defaultProfile?: string
     // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
     gitMode?: GitMode
+    // Where agents edit's migrations done (git-mode-migration.ts): 1 once older installs moved to In the folder.
+    gitModeVersion?: number
+    // The one-time notice of that move, until dismissed: how many spaces stayed on their copy to keep its work.
+    gitModeNotice?: { kept: number }
     // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
     // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
     showTokens?: boolean
@@ -57,8 +62,8 @@ export function openSettings(garage: string) {
   const { context: _defaults, ...saved } = readJson(file)
   const settings: Settings = { engines: {}, ...saved }
   const save = () => writeFileSync(file, JSON.stringify(settings, null, 2) + '\n')
-  // A garage from before Where agents edit keeps worktrees, so nobody's setup changes under them. Written with the
-  // next save; until then the core reads an absent one the same way.
+  // A garage from before Where agents edit was on worktrees. Written with the next save; until then the core reads an
+  // absent one the same way. The core then moves it to In the folder once (git-mode-migration.ts).
   if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
   if (moveWorkersSettings(settings)) save()
   return { settings, save }
@@ -80,7 +85,7 @@ export function seedNewInstall(garage: string, profile: string, extensions: read
   const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
   const versions = Object.fromEntries(extensions.flatMap(({ id, settingsVersion }) => (settingsVersion ? [[id, settingsVersion]] : [])))
   const extensionVersions = Object.keys(versions).length ? { extensionVersions: versions } : {}
-  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, ...extensionVersions }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, gitModeVersion: GIT_MODE_VERSION, ...extensionVersions }, null, 2) + '\n')
 }
 
 /** Writes a chat's chat.json: its info. */

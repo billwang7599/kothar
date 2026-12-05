@@ -74,6 +74,7 @@ import {
 } from './worker-checkouts.ts'
 import { openFolderCopies } from './folder-copies.ts'
 import { gitModeOf, placeAccess, placesOf } from './folder-modes.ts'
+import { migrateToInPlace } from './git-mode-migration.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
@@ -368,6 +369,7 @@ function assembleCore(options: {
     setSshHostsDefault,
     setTerminal,
     setGitMode,
+    dismissGitModeNotice,
     setEditor,
     setAttachmentLimit,
     setShowTokens,
@@ -1334,6 +1336,17 @@ function assembleCore(options: {
       } else if (entry.state !== 'working') recount.push([space, id])
     }
   }
+  // An older install moves to In the folder once, a space whose old checkout still holds work staying on it
+  // (git-mode-migration.ts).
+  migrateToInPlace({
+    settings,
+    save: saveSettings,
+    spaces: [...chats.values()].filter((chat) => chat.info.parentId === undefined && !chat.info.extension),
+    updateChat: (space, change) => updateChat(space, change),
+    machine,
+    changed: () => broadcast({ type: 'workFolder.updated', workFolder: workFolder() }),
+  })?.catch((error) => console.error("Kothar couldn't move older spaces to editing in place:", error))
+
   void (async () => {
     for (const [space, id] of recount) {
       if (chats.get(space.info.id) !== space || reviewing.has(id)) continue
@@ -1605,6 +1618,7 @@ function assembleCore(options: {
     profiles,
     setTerminal,
     setGitMode,
+    dismissGitModeNotice,
     setMemory,
     workers,
     engineTools,
