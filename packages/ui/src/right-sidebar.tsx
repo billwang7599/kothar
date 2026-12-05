@@ -8,7 +8,7 @@ import { PanelToggle } from './controls.tsx'
 import type { Pickers } from './context-panel.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { sideEntries } from './extension-popups.tsx'
-import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
+import { iconShown, rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
 import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
@@ -61,11 +61,13 @@ export function RightSidebar(props: SidebarProps) {
   const arranged = arrange(items, useSides())
   const keys = useBindings()
   const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)
-  // A tab moved to the left sidebar (or gone) leaves this one on its first tab.
-  const shown = here.includes(tab) && chat ? tab : (here[0] ?? '')
-  const width = usePanelWidth('context')
   // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
   const choices = useIconChoices()
+  // A tab moved to the left sidebar (or gone, such as Git in a chat without folders) leaves this one on its first tab
+  // the row shows, never a hidden one (Inspector starts hidden); the first of all only when every icon is hidden. The
+  // saved tab isn't overwritten, so it opens again where it exists.
+  const shown = here.includes(tab) && chat ? tab : (here.find((id) => iconShown(id, choices)) ?? here[0] ?? '')
+  const width = usePanelWidth('context')
   const movable = useRowItems(items)
   const tabs: TabEntry[] = rowEntries(sideEntries(arranged.right, panels, keys), shown, choices)
   // With one tab, the bar has nothing to pick (sidebar-nav.tsx); it shows as icons or a list, as Appearance says.

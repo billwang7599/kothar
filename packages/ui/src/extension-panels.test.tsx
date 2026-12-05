@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage } from '@kothar/core/shared'
+import { reloadIconChoices, showIcon } from './icon-visibility.ts'
 import { NO_TABS, RightSidebar } from './right-sidebar.tsx'
 import { initialState, panelKey, reduce, type ChatView, type State } from './state.ts'
 
@@ -71,6 +72,9 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  // Icon choices (icon-visibility.ts) live in localStorage; a test that hides icons mustn't leak into the next.
+  localStorage.clear()
+  reloadIconChoices()
 })
 
 function render(
@@ -144,6 +148,45 @@ test("a render error shows in the panel; a tab the chat doesn't have falls back 
   localStorage.setItem('kothar.panelTab', 'extension:gone/panel')
   render()
   expect(tab('Memory').getAttribute('aria-selected')).toBe('true')
+})
+
+// Home: no folders, so no Git tab; the Inspector's tab sorts first and starts hidden (icon-visibility.ts).
+const homeUi: State['extensionUi'] = {
+  chatId: 'space',
+  panels: [
+    { extension: 'inspector', id: 'activity', title: 'Inspector' },
+    { extension: 'mcp', id: 'servers', title: 'MCP servers' },
+    { extension: 'memory', id: 'memory', title: 'Memory Tree' },
+  ],
+  commands: [],
+}
+const tabNames = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))
+const openPanel = () => host.querySelector('[role="tabpanel"]')?.getAttribute('aria-label')
+
+test("a saved tab the chat doesn't have falls back to the first shown tab, never a hidden one, and comes back where it exists", () => {
+  localStorage.setItem('kothar.panelTab', 'extension:git/changes')
+  render({}, homeUi)
+  expect(tab('MCP servers').getAttribute('aria-selected')).toBe('true')
+  expect(tabNames()).not.toContain('Inspector')
+  // The fallback isn't saved: a chat with Git opens Git again.
+  expect(localStorage.getItem('kothar.panelTab')).toBe('extension:git/changes')
+  render({ [panelKey('space', 'git', 'changes')]: { view } })
+  expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
+})
+
+test('a hidden tab the user opened still opens; with every icon hidden, the first tab does', () => {
+  localStorage.setItem('kothar.panelTab', 'extension:inspector/activity')
+  render({}, homeUi)
+  expect(tab('Inspector').getAttribute('aria-selected')).toBe('true')
+  expect(openPanel()).toBe('Inspector')
+  localStorage.setItem('kothar.panelTab', 'extension:git/changes')
+  act(() => {
+    showIcon('extension:mcp/servers', false)
+    showIcon('extension:memory/memory', false)
+  })
+  render({}, homeUi)
+  // Only the open tab is left in the row, and one tab has nothing to pick, so the bar hides (sidebar-nav.tsx).
+  expect(openPanel()).toBe('Inspector')
 })
 
 test("an extension the chat's setup leaves out loses its tab and commands there, and the sidebar says it has none", () => {
