@@ -48,7 +48,7 @@ Each extension's page in Settings has a **Docs ↗** link to its page here.
 | [**Inspector**](/docs/extensions/inspector/) | On | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, subagents, retries. |
 | [**MCP servers**](#your-own-mcp-servers) | On | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
 | [**Memory Tree**](/docs/memory/) | On | Every chat remembers its whole conversation, and keeps what the agent learned in front of every session. See [Memory](/docs/memory/). |
-| [**Notes**](/docs/extensions/notes/) | On | Your Markdown notes, global or per space, in a popup over the chat (⌘⇧N) that opens on this space's notes, with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
+| [**Notes**](/docs/extensions/notes/) | On | Your Markdown notes, shared with every space, some or none, in a popup over the chat (⌘⇧N) that opens on this space's notes, with search, pins, tags, `[[links]]` and a live-preview editor. Agents read and write them with tools when you ask. |
 | [**Plan**](/docs/extensions/plan/) | On | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. The plan shows in full in the chat, with **Approve**, **Edit**, **Choose steps** and **Cancel** under it; **Choose steps** approves only some steps and sends the rest back with a note. While it waits, the bar above the message box says **Plan ready**, and its **Show plan** button scrolls back up to the plan and highlights it. In the Inbox, the plan's card also has **Approve**, so you can start the work from there. The **Plan** tab ticks off its steps; its row opens the plan in a popup whose list, like Notes', goes from this space's plan to **All**, every space's. |
 | [**Processes**](/docs/extensions/processes/) | On | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
 | [**Reconnect**](/docs/extensions/reconnect/) | On | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
@@ -72,15 +72,15 @@ The reviewer's instructions are under **Prompts** on its Settings page.
 
 Notes, the Artifacts library and Research all open on the space you're in, with its name at the top: **All › Kothar**.
 Click **All**, the ← before it, or press Backspace or ⌘↑ (when you aren't typing in a box) to go up a level. There,
-each space is a folder with how many items it holds and when one last changed, your space first. Notes also has a
-**Global** folder for notes every space sees. Click a folder to open it. In Notes, if the open note isn't in the folder
-you pick, that folder's last edited note opens instead. In Home, which keeps no notes of its own, they
+each space is a folder with how many items it holds and when one last changed, your space first. Notes also has an
+**All spaces** folder for notes every space sees, and **Not shared** for notes shared with none. Click a folder to open it. In Notes, if the open note isn't in the folder
+you pick, that folder's last edited note opens instead. In Home, which sees every note, they
 open at **All**.
 
 - **Search** looks in the folder you're in. At **All** it looks in every folder and shows where each result is.
-- **Another space's notes** open to read and edit as your own do. A new note made there goes into that space, and its
-  `[[links]]` point to that space's notes.
-- **Pinned global notes** stay on top in every space's folder.
+- **Another space's notes** open to read and edit as your own do. A new note made there is shared with that space, and
+  its `[[links]]` point to that space's notes. A note shared with several spaces is in each of their folders.
+- **Pinned notes for all spaces** stay on top in every space's folder.
 - **Opening a popup again** starts on your space, whatever folder you left it in.
 
 Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents use them when they
