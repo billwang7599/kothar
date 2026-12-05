@@ -4,10 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared'
+import type { ClientMessage, ContextItem } from '@kothar/core/shared'
 import { setToastSink, type ToastRequest } from './controls.tsx'
 import { contextReplied } from './context-saves.ts'
-import { ContextPanel, PanelBody } from './context-panel.tsx'
+import { FoldersBody, SpaceFolders } from './chat/space-folders.tsx'
 import { errorReason, errorWords } from './chat/error-words.ts'
 import { ItemView } from './chat/transcript-items.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
@@ -151,7 +151,6 @@ describe('tool rows and cards say their state in sentence case', () => {
   })
 })
 
-const workFolder: WorkFolder = { defaultPath: '/garage/work', canSandbox: true }
 const path = (section: 'folders' | 'files', p: string, more: Partial<ContextItem> = {}): ContextItem => ({
   section,
   path: p,
@@ -163,15 +162,23 @@ const path = (section: 'folders' | 'files', p: string, more: Partial<ContextItem
 // Rows start closed; open them, as a click would, so what they hold shows.
 const opened = (items: ContextItem[]) => (localStorage.setItem('kothar.contextOpen', JSON.stringify(items.map((i) => i.path))), items)
 const panel = (items: ContextItem[], extra: Record<string, unknown> = {}) => ({
-  chatId: 'c1',
+  chat,
   items: opened(items),
   chats: [chat],
-  workFolder,
   readOnly: false,
   connected: true,
   send: () => {},
   ...extra,
 })
+// The folder button's panel, opened as a click on it does.
+const openPanel = () => {
+  const trigger = container.querySelector<HTMLButtonElement>('[data-space-folders-button]')!
+  act(() => {
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    trigger.click()
+  })
+  return document.querySelector<HTMLElement>('[data-space-folders]')!
+}
 
 describe('context items gone from disk', () => {
   const items = [
@@ -181,9 +188,8 @@ describe('context items gone from disk', () => {
   ]
 
   test('show Not found, a count in their heading, no Mode or Terminal, and keep Remove', () => {
-    show(<PanelBody {...panel(items)} tab="context" />)
-    const heading = (label: string) => [...container.querySelectorAll('h3')].find((h) => h.textContent!.startsWith(label))!
-    expect(heading('Folders').textContent).toBe('Folders and files · 2 not found')
+    show(<FoldersBody {...panel(items)} />)
+    expect(container.querySelector('h2')!.textContent).toBe('Folders and files · 2 not found')
     expect(container.textContent!.match(/Not found/g)).toHaveLength(2)
     expect(container.querySelector('[aria-label="Open /p/old-mockups in Terminal"]')).toBeNull()
     expect(container.querySelector('[aria-label="Open /p/design-notes in Terminal"]')).not.toBeNull()
@@ -195,7 +201,7 @@ describe('context items gone from disk', () => {
   })
 })
 
-describe('a folder or file dropped on the Context panel that the chat refuses', () => {
+describe('a folder or file dropped on the folders panel that the chat refuses', () => {
   const desktop = { pickFolder: async () => null, pickFiles: async () => [], pathForFile: (f: File) => `/gone/${f.name}` }
   const drop = (target: Element, name: string) => {
     const file = new File(['x'], name)
@@ -213,48 +219,43 @@ describe('a folder or file dropped on the Context panel that the chat refuses', 
     const toasts: ToastRequest[] = []
     setToastSink((t) => toasts.push(t))
     Element.prototype.scrollIntoView = vi.fn()
-    show(<ContextPanel {...panel([], { send: (m: ClientMessage) => sent.push(m), pickers: desktop })} />)
-    act(() => container.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Context"], button[aria-label="Context"]')?.click())
-    drop(container.querySelector('aside')!, 'budget.xlsx')
+    show(<SpaceFolders {...panel([], { send: (m: ClientMessage) => sent.push(m), pickers: desktop })} />)
+    drop(openPanel(), 'budget.xlsx')
     const asked = sent.find((m) => m.type === 'context.add')!
     act(() => contextReplied({ type: 'context.reply', requestId: asked.requestId!, error: "/gone/budget.xlsx doesn't exist." }))
-    const alert = container.querySelector('[role="alert"]')!
+    const alert = document.querySelector('[data-space-folders] [role="alert"]')!
     expect(alert.textContent).toContain("Couldn't add budget.xlsx. /gone/budget.xlsx doesn't exist.")
     expect(toasts).toEqual([])
     act(() => alert.querySelector<HTMLButtonElement>('button[aria-label="Dismiss the error about budget.xlsx"]')!.click())
-    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(document.querySelector('[data-space-folders] [role="alert"]')).toBeNull()
   })
 
   test('scrolls the error into view once, as it appears, and not again on a redraw', () => {
     const sent: (ClientMessage & { requestId?: string })[] = []
     const scrolled = vi.fn()
     Element.prototype.scrollIntoView = scrolled
-    const draw = (items: ContextItem[]) => show(<ContextPanel {...panel(items, { send: (m: ClientMessage) => sent.push(m), pickers: desktop })} />)
+    const draw = (items: ContextItem[]) => show(<SpaceFolders {...panel(items, { send: (m: ClientMessage) => sent.push(m), pickers: desktop })} />)
     draw([])
-    drop(container.querySelector('aside')!, 'budget.xlsx')
+    drop(openPanel(), 'budget.xlsx')
     const asked = sent.find((m) => m.type === 'context.add')!
     act(() => contextReplied({ type: 'context.reply', requestId: asked.requestId!, error: 'Gone.' }))
     expect(scrolled).toHaveBeenCalledTimes(1)
-    expect(scrolled.mock.contexts[0]).toBe(container.querySelector('[role="alert"]'))
+    expect(scrolled.mock.contexts[0]).toBe(document.querySelector('[data-space-folders] [role="alert"]'))
     expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' })
     draw([{ section: 'files', path: '/p/a.md', from: 'c1', enabled: true, text: 'a' }])
-    expect(container.querySelector('[role="alert"]')).not.toBeNull()
+    expect(document.querySelector('[data-space-folders] [role="alert"]')).not.toBeNull()
     expect(scrolled).toHaveBeenCalledTimes(1)
   })
 
-  test('a refusal that comes back once the panel shows another tab is a toast instead', () => {
+  test('a refusal for a drop on the closed folder button is a toast instead', () => {
     const sent: (ClientMessage & { requestId?: string })[] = []
     const toasts: ToastRequest[] = []
     setToastSink((t) => toasts.push(t))
-    const draw = (readOnly: boolean) =>
-      show(<ContextPanel {...panel([], { send: (m: ClientMessage) => sent.push(m), pickers: desktop, readOnly })} />)
-    draw(false)
-    drop(container.querySelector('aside')!, 'budget.xlsx')
+    show(<SpaceFolders {...panel([], { send: (m: ClientMessage) => sent.push(m), pickers: desktop })} />)
+    drop(container.querySelector('[data-space-folders-button]')!, 'budget.xlsx')
     const asked = sent.find((m) => m.type === 'context.add')!
-    // Read only: Context no longer takes drops, so the answer can't show there.
-    draw(true)
     act(() => contextReplied({ type: 'context.reply', requestId: asked.requestId!, error: 'Gone.' }))
-    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(document.querySelector('[role="alert"]')).toBeNull()
     expect(toasts.map((t) => t.message)).toEqual(["Couldn't add budget.xlsx. Gone."])
   })
 })

@@ -5,7 +5,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared'
-import { AboutYouEditor, AGENTS_SAVE_MS, ContextPanel } from './context-panel.tsx'
+import { AboutYouEditor, AGENTS_SAVE_MS } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { ConfirmDialog } from './controls.tsx'
 import { contextReplied } from './context-saves.ts'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
@@ -63,21 +64,7 @@ const renderAbout = (item: ContextItem) =>
   act(() => root.render(wrap(<AboutYouEditor item={item} disabled={false} send={(m) => sent.push(m)} />)))
 
 function renderPanel(items: ContextItem[] = []) {
-  act(() =>
-    root.render(
-      wrap(
-        <ContextPanel
-          chatId="space"
-          items={items}
-          chats={[space]}
-          workFolder={{ defaultPath: '/w', canSandbox: true }}
-          readOnly={false}
-          connected
-          send={(m) => sent.push(m)}
-        />,
-      ),
-    ),
-  )
+  act(() => root.render(wrap(<FoldersBody chat={space} items={items} chats={[space]} readOnly={false} connected send={(m) => sent.push(m)} />)))
 }
 
 const box = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="About you"]')!

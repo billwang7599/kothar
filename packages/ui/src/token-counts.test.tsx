@@ -8,6 +8,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ContextItem, ToolCost, WorkFolder } from '@kothar/core/shared'
 import { EDIT_IN_PLACE_WARNING, PanelBody, sectionTotal } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import type { ChatView } from './state.ts'
 import { receiveToolCost, Tokens } from './settings/tool-cost.tsx'
 import { receiveTokenCounts, reloadTokenCounts, showTokenCounts, useTokenCountsShown } from './token-counts.ts'
@@ -90,11 +91,10 @@ test('off by default: no ≈count anywhere in the Context tab, and no empty slot
 test('on, each thing is counted once: a section with one counted item adds no total of its own', () => {
   showTokenCounts(true)
   show()
-  // The tab's total, the card's own, the folder's own; no "Your instructions ≈66" or "Folders ≈2.2k" above them.
+  // The tab's total and the card's own; no "Your instructions ≈66" above it.
   const header = (id: string) => container.querySelector(`[data-context-section="${id}"] > div`)!
   expect(header('instructions').querySelector('[data-tokens]')).toBeNull()
-  expect(header('paths').querySelector('[data-tokens]')).toBeNull()
-  expect(counts().slice(0, 3)).toEqual(['≈10k', '≈66', '≈2.2k'])
+  expect(counts().slice(0, 2)).toEqual(['≈10k', '≈66'])
 })
 
 test('the section rule: a total only with two or more counted items', () => {
@@ -122,7 +122,15 @@ test('the Context tab’s ⋯ menu and Settings switch one setting, kept for the
 
 test('the edit-in-place warning is one short line', () => {
   expect(EDIT_IN_PLACE_WARNING.split(' ').length).toBeLessThanOrEqual(10)
-  show()
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider>
+          <FoldersBody chat={chat} items={[folder]} chats={[chat]} readOnly={false} connected send={() => {}} />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
   expect(container.querySelector('[data-path-row="folders"]')!.textContent).toContain(EDIT_IN_PLACE_WARNING)
 })
 

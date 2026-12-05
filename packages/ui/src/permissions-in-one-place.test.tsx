@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem, WorkFolder } from '@kothar/core/shared'
 import { ChatHeader } from './chat/header.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { setToastSink, type ToastRequest } from './controls.tsx'
 import { accessSummary, ContextPanel } from './context-panel.tsx'
 import { setSideOpener } from './panel-tab.ts'
@@ -89,6 +90,11 @@ function panel(chats: ChatView[], chatId: string, options: { tab?: string; items
   return sent
 }
 
+// A space's folders panel, opened from the folder button in its top bar.
+function folders(chats: ChatView[], chatId: string, items: ContextItem[] = []) {
+  render(<FoldersBody chat={chats.find((c) => c.id === chatId)!} chats={chats} items={items} readOnly={false} connected send={() => {}} />)
+}
+
 // The message box's permission chip, and its menu once open.
 const chipMenuOpen = () => document.querySelector('[data-permission-profile="always-ask"]') !== null
 
@@ -123,13 +129,12 @@ test('Context is what the agent is given: no permissions summary or Change…, w
   expect(host.querySelector('button[aria-label="Change permissions"]')).toBeNull()
 })
 
-test('the work folder and install command sit at the end of the Context tab, with no Advanced fold and no Permissions block', () => {
+test('the work folder and install command sit at the end of the folders panel, with no Advanced fold and no Permissions block', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront', workDir: '/w/space' }
-  panel([space], 'space')
-  const sections = [...host.querySelectorAll('[role="tabpanel"] > section, [role="tabpanel"] > details')]
-  expect(sections.map((el) => el.getAttribute('aria-label'))).not.toContain('Permissions')
+  folders([space], 'space')
+  expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()
   expect(host.querySelector('details')).toBeNull()
-  const group = host.querySelector('[data-context-sections]')!
+  const group = host.querySelector('[data-folders-body]')!
   expect(group.querySelector('section[aria-label="Work folder"]')!.textContent).toContain('Work folder')
   // A quiet row, which opens its box on a click.
   const install = group.querySelector('section[aria-label="Install command"]')!
@@ -177,7 +182,7 @@ test.each([
 test("a closed row keeps its source pill on the row, and the whole row is the open target", () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   const worker: ChatView = { ...base, id: 'sub', name: 'Image caching', parentId: 'space', worker: true }
-  panel([space, worker], 'sub', { tab: 'context', items: [folder('/code/web')] })
+  folders([space, worker], 'sub', [folder('/code/web')])
   const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Open web"]')!
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
   const row = toggle.closest('[data-path-row]')!
@@ -191,13 +196,13 @@ test("a closed row keeps its source pill on the row, and the whole row is the op
 test('a subagent’s own card says This subagent', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   const sub: ChatView = { ...base, id: 'sub', name: 'Fix', parentId: 'space', worker: true }
-  panel([space, sub], 'sub', { tab: 'context', items: [{ ...folder('/code/web'), from: 'sub' }] })
+  folders([space, sub], 'sub', [{ ...folder('/code/web'), from: 'sub' }])
   expect(host.querySelector('[data-source-pill]')!.textContent).toBe('This subagent')
 })
 
-test('a space’s own row has no source pill: everything in its Context is the space’s unless it says otherwise', () => {
+test('a space’s own row has no source pill: everything in its folders panel is the space’s unless it says otherwise', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
-  panel([space], 'space', { tab: 'context', items: [folder('/code/web')] })
+  folders([space], 'space', [folder('/code/web')])
   expect(host.querySelector('[data-source-pill]')).toBeNull()
   expect(host.querySelector('button[aria-label="Open web"]')).not.toBeNull()
 })
