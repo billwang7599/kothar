@@ -221,14 +221,21 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
   useEffect(() => {
     loads.current = 0
   }, [doc, csp, restored])
+  // A frame's csp attribute is read when it's made, so a new policy needs a new frame; restored: a fresh page.
+  const frameKey = `${csp}#${restored}`
+  // The frame whose page has loaded. Until this one's has, the box says so (Loading…, then Couldn't draw this with
+  // Retry), instead of sitting there blank: a page that never loads, such as one whose frame process went away, is
+  // otherwise an empty box with nothing to do about it. A new version of the same page keeps showing the old one until
+  // it's in, so it needs no notice.
+  const [loaded, setLoaded] = useState<string>()
   const onLoad = () => {
+    setLoaded(frameKey)
     if (++loads.current > 1) setRestored((n) => n + 1)
   }
   const iframe = (
     <iframe
       ref={frame}
-      // A frame's csp attribute is read when it's made, so a new policy needs a new frame; restored: a fresh page.
-      key={`${csp}#${restored}`}
+      key={frameKey}
       onLoad={onLoad}
       title={label}
       sandbox="allow-scripts"
@@ -238,7 +245,7 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
       allow=""
       // CSP Embedded Enforcement (Chromium); React passes unknown lowercase attributes through.
       {...{ csp }}
-      className={`w-full rounded border ${height === undefined ? 'min-h-320 flex-1' : 'shrink-0'}`}
+      className={`w-full rounded border ${height === undefined ? 'min-h-320 flex-1' : ''}`}
       // A plain page draws on white, as in a browser; a themed one on the panel, in Kothar's scheme.
       style={{
         ...(height !== undefined && { height }),
@@ -248,7 +255,19 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
   )
   return (
     <>
-      {iframe}
+      <div className={`relative flex w-full flex-col ${height === undefined ? 'min-h-320 flex-1' : 'shrink-0'}`} data-frame-box>
+        {iframe}
+        {loaded !== frameKey && (
+          <FrameWait
+            label={label}
+            retry={() => {
+              // A fresh frame: a new process for the page, and the load count starts again.
+              loads.current = 0
+              setRestored((n) => n + 1)
+            }}
+          />
+        )}
+      </div>
       <div aria-live="polite" className="contents">
         {linked !== undefined && (
           <LinkRequest
@@ -274,6 +293,32 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
         )}
       </div>
     </>
+  )
+}
+
+/**
+ * Over a frame whose page hasn't loaded: nothing at first (most pages are in within a frame or two), then a quiet
+ * Loading… that fades in, then, if the page still isn't in, Couldn't draw this with Retry. The timing is CSS only
+ * (styles.css, .frame-loading and .frame-failed), so nothing is scheduled; once the page loads the whole layer goes.
+ */
+export function FrameWait({ label, retry }: { label: string; retry: () => void }) {
+  return (
+    // Inside the frame's 1 px border, on the panel's colour, so nothing half-drawn shows through.
+    <div className="pointer-events-none absolute inset-px overflow-hidden rounded text-sm text-muted" data-frame-wait>
+      <span className="frame-loading absolute inset-0 flex items-center justify-center bg-panel surface-over" aria-hidden="true">
+        Loading…
+      </span>
+      <div
+        role="status"
+        className="frame-failed pointer-events-auto absolute inset-0 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 bg-panel p-8 surface-over"
+        data-frame-failed
+      >
+        <span>Couldn’t draw this.</span>
+        <Button size="small" variant="ghost" aria-label={`Retry ${label}`} onClick={retry}>
+          Retry
+        </Button>
+      </div>
+    </div>
   )
 }
 

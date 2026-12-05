@@ -156,6 +156,9 @@ const totalLine = (map: MemoryMap): ExtensionView => ({
 })
 
 const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: nothing is summarized.', tone: 'muted' }
+// Under the strip when the summary tree has no summaries yet, so an all-amber strip isn't read as something broken.
+export const NO_SUMMARIES_TEXT = 'No summaries yet. They’re written in the background after each turn.'
+const noSummariesLine: ExtensionView = { type: 'text', small: true, text: NO_SUMMARIES_TEXT, tone: 'muted' }
 
 // The picks: a tree node's key ("id+n") or a run sent in full ("full:a-b"), or in rolling mode "summary", "left out"
 // or a message "m<id>". frame: the block the tree chart is drawn from (none: the whole chat). reading: the node whose
@@ -297,7 +300,7 @@ export function createMemoryPanels(deps: PanelDeps) {
                 ],
               },
               strip(map),
-              ...(map.whole ? [wholeLine] : []),
+              ...(map.whole ? [wholeLine] : mode === 'tree' && !map.parts.some((part) => part.kind === 'summary') ? [noSummariesLine] : []),
             ],
           },
           { type: 'list', label: 'How the messages are sent', items: rows },

@@ -159,6 +159,50 @@
   animation-play-state: paused;
 }
 
+/* A frame whose page hasn't loaded (html-frame.tsx, FrameWait): "Loading…" fades in only past 400 ms, and at 6 s gives
+   way to "Couldn't draw this" with Retry, so the box is never just blank. Delays only, nothing that repeats, and the
+   fades hold still under Reduce Motion. */
+.frame-loading {
+  opacity: 0;
+  animation:
+    frame-show var(--fast) var(--ease) 400ms forwards,
+    frame-hide var(--fast) var(--ease) 6s forwards;
+}
+
+.frame-failed {
+  visibility: hidden;
+  opacity: 0;
+  animation: frame-show var(--fast) var(--ease) 6s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-loading,
+  .frame-failed {
+    animation-duration: 1ms;
+  }
+}
+
+@keyframes frame-show {
+  from {
+    visibility: visible;
+    opacity: 0;
+  }
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+@keyframes frame-hide {
+  from {
+    opacity: 1;
+  }
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
 /* The composer's "Working…" text: a highlight sweeps across it while the chat is busy. */
 .shimmer {
   --shimmer: var(--text);

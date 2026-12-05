@@ -1,7 +1,7 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { isNode, keyOf, parseKey, pendingCount, rollingMap, treeMap, treeOutline } from './map.ts'
-import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, RECENT_LABEL, STATS_HINT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, NO_SUMMARIES_TEXT, RECENT_LABEL, STATS_HINT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -237,6 +237,14 @@ describe('the panels', () => {
     expect(tab.id).toBe(TAB_ID)
     expect(map.id).toBe(MAP_ID)
     expect(map.placement).toBe('popup')
+  })
+
+  it('says a long chat has no summaries yet, under its strip, until one is written', async () => {
+    const messages = chat(200)
+    const none = createMemoryPanels({ mode: () => 'tree', messages: () => messages, tree: () => summariesOf(), rolling: () => undefined })
+    expect(json(await none.panels[0]!.render({ id: 'c1' } as ChatDetail, {} as ExtensionContext))).toContain(NO_SUMMARIES_TEXT)
+    const { tab, chat: c, context } = setup('tree', messages)
+    expect(json(await tab.render(c, context))).not.toContain(NO_SUMMARIES_TEXT)
   })
 
   it('says an empty chat has nothing, and a short one fits in full', async () => {
