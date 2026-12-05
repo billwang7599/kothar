@@ -454,16 +454,20 @@ export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
   const ref = useCallback((element: T | null) => {
     if (!element) return
     let frame = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
     const measure = () => {
       frame = 0
+      timer = undefined
       const hidden = axis === 'x' ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight
       const scrolled = axis === 'x' ? element.scrollLeft : element.scrollTop
       element.toggleAttribute('data-fade-start', hidden > 1 && scrolled > 1)
       element.toggleAttribute('data-fade-end', hidden > 1 && hidden - scrolled > 1)
       setOverflows(hidden > 1)
     }
+    // Content changed (a code block streaming in): measured just after the next frame is drawn, when its layout is
+    // already done, rather than inside the frame, where reading sizes forced a layout of its own.
     const later = () => {
-      frame ||= requestAnimationFrame(measure)
+      frame ||= requestAnimationFrame(() => void (timer ??= setTimeout(measure)))
     }
     element.addEventListener('scroll', measure, { passive: true })
     // A ResizeObserver reports once as it starts, and whenever the box changes size, window resizes included.
@@ -476,6 +480,7 @@ export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
       resized?.disconnect()
       changed.disconnect()
       cancelAnimationFrame(frame)
+      clearTimeout(timer)
     }
   }, [axis])
   return [ref, overflows] as const

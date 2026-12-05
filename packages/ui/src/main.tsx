@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
@@ -60,6 +60,7 @@ import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
+import { quietWhileClosed, sameChatsButDrafts, useQuiet } from './quiet.ts'
 import './styles.css'
 
 followWindowFocus()
@@ -67,6 +68,57 @@ followWindowFocus()
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
+
+// Dialogs that don't draw while they stay closed (quiet.ts): the window draws once a frame while a reply streams.
+const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
+const GetStarted = quietWhileClosed(GetStartedDialog, (p) => p.open)
+const Setup = quietWhileClosed(SetupScreen, (p) => p.open)
+const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
+const Search = quietWhileClosed(SearchPalette, (p) => p.open)
+const Commands = quietWhileClosed(CommandPalette, (p) => p.open)
+const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
+const ImportSetup = quietWhileClosed(ImportSetupDialog, (p) => p.open)
+const WorkFolder = quietWhileClosed(WorkFolderDialog, (p) => p.open)
+
+type SidebarProps = {
+  hide?: () => void
+  panels: PanelTab[]
+  nav: Omit<ComponentProps<typeof ChatNav>, 'launchers'>
+  settingsKeys: ComponentProps<typeof SidebarFooter>['settingsKeys']
+  openSettings: (page?: SettingsPage) => void
+  body: ComponentProps<typeof LeftSidebar>['body']
+}
+
+/**
+ * The left sidebar, memoized: given chats that change only when more than a streaming reply's words do (quiet.ts),
+ * it doesn't draw again for each frame of a reply.
+ */
+const Sidebar = memo(function Sidebar({ hide, panels, nav, settingsKeys, openSettings, body }: SidebarProps) {
+  return (
+    <LeftSidebar
+      hide={hide}
+      panels={panels}
+      nav={(launchers) => <ChatNav {...nav} launchers={launchers} />}
+      footer={<SidebarFooter settingsKeys={settingsKeys} openSettings={() => openSettings()} />}
+      body={body}
+    />
+  )
+}, sameSidebar)
+
+/** Props compared one level into `nav` and `body`, which are built fresh each draw from values that mostly aren't. */
+function sameSidebar(a: SidebarProps, b: SidebarProps) {
+  const shallow = (x: object | false | undefined, y: object | false | undefined) =>
+    x === y ||
+    (!!x && !!y && Object.keys(x).length === Object.keys(y).length && Object.entries(x).every(([k, v]) => (y as Record<string, unknown>)[k] === v))
+  return (
+    a.hide === b.hide &&
+    a.panels === b.panels &&
+    a.settingsKeys === b.settingsKeys &&
+    a.openSettings === b.openSettings &&
+    shallow(a.nav, b.nav) &&
+    shallow(a.body, b.body)
+  )
+}
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
 const HINT_DELAY_MS = 600
 
@@ -113,6 +165,8 @@ function App() {
     ...s,
     selectedId: localStorage.getItem(SELECTED_KEY) ?? '',
   }))
+  // The chats for everything but the open chat's transcript: the same list while only a streaming reply's words change.
+  const listed = useQuiet(state.chats, sameChatsButDrafts)
   // Notifications see each message with what the user saw before it (notifications.ts).
   const seenRef = useRef({ chats: state.chats, selectedId: state.selectedId })
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
@@ -184,9 +238,9 @@ function App() {
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
     if (!state.loaded) return
-    pruneDrafts(state.chats.map((c) => c.id))
-    letGo(prunePending(state.chats.map((c) => c.id)), true)
-  }, [state.loaded, state.chats])
+    pruneDrafts(listed.map((c) => c.id))
+    letGo(prunePending(listed.map((c) => c.id)), true)
+  }, [state.loaded, listed])
   const [nameRequest, setNameRequest] = useState<NameRequest | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('general')
@@ -373,11 +427,11 @@ function App() {
   useEffect(() => {
     if (!state.loaded) return
     const known = knownChats.current
-    knownChats.current = new Set(state.chats.map((c) => c.id))
+    knownChats.current = new Set(listed.map((c) => c.id))
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
     if (getStarted) spaceMadeInGetStarted.current = true
-  }, [state.loaded, state.chats, state.selectedId, getStarted, select])
+  }, [state.loaded, listed, state.selectedId, getStarted, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
   // true, or 'carryover' when opened at Bring what your old agent knows (Get started).
@@ -392,7 +446,7 @@ function App() {
   }, [state.selectedId])
   const navGroups = () => ({ groups: state.groups, collapsed: collapsedGroups() })
   // The open chat's extension panels: popups, their keys and left-sidebar launchers.
-  const panels = (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.panels) || []
+  const panels = (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.panels) || NO_PANELS
   const showContext = useCallback(() => {
     if (!contextDocks) setOverlay('context')
     else if (swaps) panelOverDock(true, selectedId)
@@ -441,7 +495,7 @@ function App() {
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
-  const waiting = useMemo(() => inboxEntries(state.chats).length, [state.chats])
+  const waiting = useMemo(() => inboxEntries(listed).length, [listed])
   useEffect(() => {
     setWaiting(waiting)
     window.kothar?.setBadge?.(waiting)
@@ -518,35 +572,28 @@ function App() {
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }}>
                   <ResizeHandle panel="sidebar" />
-                  <LeftSidebar
+                  <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
-                    nav={(launchers) => (
-                      <ChatNav
-                        chats={state.chats}
-                        selectedId={state.selectedId}
-                        looking={looking}
-                        connected={connected}
-                        send={send}
-                        select={select}
-                        askName={setNameRequest}
-                        newSpaceKeys={keys.newSpace}
-                        groups={state.groups}
-                        launchers={launchers}
-                      />
-                    )}
-                    footer={
-                      <SidebarFooter
-                        settingsKeys={keys.settings}
-                        openSettings={() => openSettings()}
-                      />
-                    }
+                    nav={{
+                      chats: listed,
+                      selectedId: state.selectedId,
+                      looking,
+                      connected,
+                      send,
+                      select,
+                      askName: setNameRequest,
+                      newSpaceKeys: keys.newSpace,
+                      groups: state.groups,
+                    }}
+                    settingsKeys={keys.settings}
+                    openSettings={openSettings}
                     body={
                       selected && {
                         chatId: selected.id,
                         items: state.context?.chatId === selected.id ? state.context.items : undefined,
                         itemsStale: state.context?.stale,
-                        chats: state.chats,
+                        chats: listed,
                         workFolder: state.workFolder,
                         readOnly: selected.archived,
                         connected,
@@ -600,7 +647,7 @@ function App() {
             {engine?.enabled && (!engine.installed || !signedIn) && (
               <EngineBanner engine={engine} account={activeAccount} openEngines={() => openSettings('engines')} />
             )}
-            <SettingsDialog
+            <Settings
               engines={state.engines}
               accounts={state.accounts}
               extensions={state.extensions}
@@ -619,7 +666,7 @@ function App() {
               marketplace={marketplaceOn}
               restart={state.restart}
               running={running}
-              chats={state.chats}
+              chats={listed}
               openMarketplace={openMarketplaceOn}
               pickFolder={window.kothar?.pickFolder}
               connected={connected}
@@ -634,7 +681,7 @@ function App() {
                 key={selected.id}
                 unload={unload}
                 chat={selected}
-                chats={state.chats}
+                chats={listed}
                 folder={folderOf(state.chats, selected)}
                 workFolder={state.workFolder}
                 engines={state.engines}
@@ -688,12 +735,12 @@ function App() {
             )}
           </div>
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
-          <GetStartedDialog
+          <GetStarted
             open={getStarted && !firstRun}
             close={closeGetStarted}
             engines={state.engines}
             accounts={state.accounts}
-            chats={state.chats}
+            chats={listed}
             connected={connected}
             send={send}
             openSettings={openSettingsLink}
@@ -701,13 +748,13 @@ function App() {
             openChat={select}
             importProjects={importProjects}
           />
-          <SetupScreen
+          <Setup
             // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
             open={setupScreen && !firstRun && !settingsOpen}
             close={closeSetupScreen}
             engines={state.engines}
             accounts={state.accounts}
-            chats={state.chats}
+            chats={listed}
             extensions={state.extensions}
             connected={connected}
             send={send}
@@ -716,7 +763,7 @@ function App() {
             importProjects={importProjects}
             openChat={select}
           />
-          <MarketplaceDialog
+          <Marketplace
             open={marketplace}
             startKind={marketKind}
             close={closeMarketplace}
@@ -741,11 +788,11 @@ function App() {
               send={send}
             />
           )}
-          <InboxPopup chats={state.chats} selectedId={state.selectedId} connected={connected} send={send} select={select} />
-          <SearchPalette
+          <InboxPopup chats={listed} selectedId={state.selectedId} connected={connected} send={send} select={select} />
+          <Search
             open={searching}
             close={() => setSearching(false)}
-            chats={state.chats}
+            chats={listed}
             selectedId={state.selectedId}
             search={state.search}
             connected={connected}
@@ -755,10 +802,10 @@ function App() {
             marketplaceOn={marketplaceOn}
             openIssue={(kind) => void openIssue(kind, selected, state.engines)}
           />
-          <CommandPalette open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
-          <NameDialog
+          <Commands open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
+          <Naming
             request={nameRequest}
-            chats={state.chats}
+            chats={listed}
             toasts={state.toasts}
             pickFolder={window.kothar?.pickFolder}
             connected={connected}
@@ -769,7 +816,7 @@ function App() {
               importProjects()
             }}
           />
-          <ImportSetupDialog
+          <ImportSetup
             open={!!importing}
             start={importing === 'carryover' ? 'carryover' : undefined}
             close={() => setImporting(false)}
@@ -777,14 +824,14 @@ function App() {
               setImporting(false)
               openSettings('permissions')
             }}
-            chats={state.chats}
+            chats={listed}
             engines={state.engines}
             connected={connected}
             send={send}
             pickFolders={window.kothar?.pickFolders}
             openChat={select}
           />
-          <WorkFolderDialog
+          <WorkFolder
             open={(firstRun && defaultRefused) || changingWorkFolder}
             workFolder={state.workFolder}
             connected={connected}

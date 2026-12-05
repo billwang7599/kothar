@@ -802,7 +802,7 @@ export function StreamingText(props: { name: string; text: string; from: RevealF
   // Paths in a reply still streaming aren't links: a half-typed one would be asked about.
   return (
     <NoFileLinks>
-      <Markdown className={`streaming ${ASSISTANT}`} text={text} />
+      <Markdown className={`streaming ${ASSISTANT}`} text={text} draft />
     </NoFileLinks>
   )
 }

@@ -1,4 +1,4 @@
-import { memo, useState, type ComponentProps } from 'react'
+import { Fragment, memo, useState, type ComponentProps } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
@@ -8,6 +8,7 @@ import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
+import { draftBlocks } from './markdown-blocks.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
 import { onTaskKey, REPLY_ACTION, shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
@@ -268,13 +269,57 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   )
 }
 
-/** Rendered Markdown. Memoized: parsing is the costliest part of a transcript, and most texts never change. */
-export const Markdown = memo(function Markdown({ text, className }: { text: string; className: string }) {
-  return (
-    <div className={`markdown ${className}`}>
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={urlTransform}>
-        {mathText(imagePathText(text))}
-      </ReactMarkdown>
-    </div>
-  )
+/** How many parsed texts are kept: a few long chats' worth of rows, so a row loaded again isn't parsed again. */
+export const PARSED_KEPT = 600
+const parsed = new Map<string, ReturnType<typeof ReactMarkdown>>()
+
+/** The parsed tree of a finished text, kept (least recently used goes first): parsing is the costly part of a row. */
+function parsedText(text: string) {
+  const kept = parsed.get(text)
+  if (kept) {
+    parsed.delete(text)
+    parsed.set(text, kept)
+    return kept
+  }
+  const tree = parse(text)
+  parsed.set(text, tree)
+  if (parsed.size > PARSED_KEPT) parsed.delete(parsed.keys().next().value!)
+  return tree
+}
+
+/** The text as the parser should see it: math and picture paths rewritten (math.ts, image-paths.ts). */
+const shown = (text: string) => mathText(imagePathText(text))
+const parseShown = (text: string) => ReactMarkdown({ remarkPlugins, rehypePlugins, components, urlTransform, children: text })
+const parse = (text: string) => parseShown(shown(text))
+
+/**
+ * A reply still streaming, cut into blocks (markdown-blocks.ts): the finished ones keep their parse while it grows, so
+ * each frame parses only the last. Rewriting math reads a block's paragraphs, so it's done per block, except where
+ * display math may run across blank lines ($$, \[), where the whole text is rewritten first.
+ */
+function Draft({ text }: { text: string }) {
+  const whole = text.includes('$$') || text.includes('\\[')
+  const blocks = draftBlocks(whole ? shown(text) : text)
+  // The parser puts a line break between top-level blocks; one goes between the blocks here too.
+  return blocks.map((block, i) => (
+    <Fragment key={i}>
+      {i > 0 && '\n'}
+      <DraftBlock text={block} rewritten={whole} />
+    </Fragment>
+  ))
+}
+const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean }) {
+  return rewritten ? parseShown(text) : parse(text)
+})
+
+/** How many parsed texts are kept now (tests). */
+export const parsedCount = () => parsed.size
+
+/**
+ * Rendered Markdown. Memoized: parsing is the costliest part of a transcript, and most texts never change. A finished
+ * text's parse is also kept by its text, so a row let go of and loaded again on scroll draws without parsing. A
+ * `draft` (a reply still streaming) is never kept: each of its states is seen once.
+ */
+export const Markdown = memo(function Markdown({ text, className, draft }: { text: string; className: string; draft?: boolean }) {
+  return <div className={`markdown ${className}`}>{draft ? <Draft text={text} /> : parsedText(text)}</div>
 })

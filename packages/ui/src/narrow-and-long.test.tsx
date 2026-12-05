@@ -226,7 +226,7 @@ test("the header name's Hint shows the full name first, then the folder", async 
   expect([...hint.children].map((line) => line.textContent)).toEqual([name, '~/code/refunds'])
 })
 
-test('a code block growing as a reply streams measures its width at most once a frame, not on every chunk', async () => {
+test('a code block growing as a reply streams measures its width at most once a frame, after it is drawn, not on every chunk', async () => {
   const frames: FrameRequestCallback[] = []
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback))
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -240,6 +240,9 @@ test('a code block growing as a reply streams measures its width at most once a 
   expect(reads).toBe(0)
   expect(frames).toHaveLength(1)
   act(() => frames.shift()!(0))
+  // Read just after the frame is drawn, when its layout is done, not inside it.
+  expect(reads).toBe(0)
+  await act(async () => await new Promise((resolve) => setTimeout(resolve, 0)))
   expect(reads).toBe(1)
   expect(pre.hasAttribute('data-fade-end')).toBe(true)
   expect(host.querySelector('button[aria-label="Wrap lines"]')).not.toBeNull()
