@@ -42,11 +42,14 @@ export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: Le
   const here = arranged.left.filter((i) => i.kind === 'tab').map((i) => i.id)
   // A tab moved back to the right (or gone with its chat) leaves this side on Spaces.
   const shown = body && here.includes(tab) ? tab : FIXED.left
-  const tabs: TabEntry[] = [
-    { id: FIXED.left, label: SPACES, icon: 'chat' },
-    { id: INBOX_ID, label: inboxLabel(waiting), icon: 'inbox', open: openInbox, keys: keys.inbox ?? null, badge: waiting },
-    ...sideEntries(arranged.left, panels, keys),
-  ]
+  // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
+  const choices = useIconChoices()
+  const entries = sideEntries(arranged.left, panels, keys)
+  const tabs: TabEntry[] = rowEntries([{ id: FIXED.left, label: SPACES, icon: 'chat' }, ...entries.filter((e) => !e.open)], shown, choices)
+  const launchers = rowEntries(entries.filter((e) => e.open), '', choices)
+  const movable = useRowItems(items)
+  const move = (id: string, side: 'left' | 'right', index: number) => movePanel(movable, id, side, index)
+  const bar = useTabBarShown('left', tabs)
   return (
     <>
       <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b px-12">

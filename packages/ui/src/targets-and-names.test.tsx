@@ -87,7 +87,6 @@ function render(options: { items?: Item[]; status?: ChatView['status']; from?: n
           toggleContext={() => {}}
           contextDefaults={{ agents: true, folders: true, files: true }}
           columnPx={720}
-          setColumnPx={() => {}}
           notify={() => {}}
           workFolder={{ defaultPath: '/work', canSandbox: true }}
           {...(options.messageActions && { extensionUi: { chatId: 'c1', panels: [], commands: [], messageActions: options.messageActions } })}
@@ -103,7 +102,7 @@ const press = (target: Element, key: string) =>
   })
 const articles = () => [...container.querySelectorAll<HTMLElement>('[role="feed"] > [role="article"]')]
 
-test('the message box, task checkboxes and Chat width have names', () => {
+test('the message box and task checkboxes have names, and no unlabelled slider sits in the chat', () => {
   render()
   expect(container.querySelector('textarea')!.getAttribute('aria-label')).toBe('Message')
   const checks = [...container.querySelectorAll('[role="checkbox"][aria-readonly]')]
@@ -111,9 +110,7 @@ test('the message box, task checkboxes and Chat width have names', () => {
     ['Cart rounding fix', 'true'],
     ['Changelog for 2.4', 'false'],
   ])
-  const width = container.querySelector<HTMLInputElement>('input[type="range"]')!
-  expect(width.getAttribute('aria-label')).toBe('Chat width')
-  expect(width.className).toContain('h-24')
+  expect(container.querySelector('input[type="range"]')).toBeNull()
 })
 
 const QUESTION: Item = {
@@ -145,7 +142,7 @@ test('a question says Pick one or Pick any, names answered tabs, and gives each 
   expect(card.querySelector('[role="group"][aria-describedby]')).not.toBeNull()
 })
 
-test("a row's name toggles its switch, and leaves rows with other controls alone", () => {
+test("only a row's switch toggles it: clicking its name or description does nothing", () => {
   function Rows() {
     const [on, setOn] = useState(false)
     return (
@@ -163,12 +160,15 @@ test("a row's name toggles its switch, and leaves rows with other controls alone
   const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]')!
   const [label, other] = [...container.querySelectorAll<HTMLElement>('[data-row-name]')]
   expect(label!.textContent).toContain('Show notifications')
+  // Only the switch toggles: a click on the name or its description changes nothing.
   act(() => label!.querySelector('div')!.click())
-  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
   act(() => label!.click())
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   act(() => other!.click())
   expect(toggle.getAttribute('aria-checked')).toBe('false')
+  act(() => toggle.click())
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
 })
 
 test("a pin mark sits against its message, once, and the others wait in the toolbar", () => {

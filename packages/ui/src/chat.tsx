@@ -60,11 +60,6 @@ import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiti
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
-const SLIDER =
-  'h-24 w-96 appearance-none border-0 bg-transparent p-0 opacity-50 transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-muted [&::-webkit-slider-thumb]:-mt-4 [&::-webkit-slider-thumb]:size-10 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-text'
-/** Whether the Chat width slider, 120 px from the pane's right edge, sits under the message box rather than beside it. */
-export const sliderUnderBox = (columnPx: number, paneColumnPx: number) => paneColumnPx - Math.min(columnPx, paneColumnPx) < 200
-
 /**
  * The chat's latest failed turn, and what its error offers: Try again while canRetry (one click: it hides until the
  * turn has run again), Switch account when the engine has more than one.
@@ -147,7 +142,6 @@ type ChatProps = {
   modelLists?: ModelLists
   setups?: Setup[]
   columnPx: number
-  setColumnPx: (px: number) => void
   notify: (message: string) => void
   workFolder: WorkFolder
   select?: (chatId: string) => void
@@ -266,7 +260,6 @@ export function Chat(props: ChatProps) {
     [chat, viewOnly, requests],
   )
   const said = useAskAnnouncement(asks)
-  const [paneColumnPx, setPaneColumnPx] = useState(0)
   const settled = useSettled()
   const enter = settled.current && MOTION.rise.initial
 
@@ -694,7 +687,7 @@ export function Chat(props: ChatProps) {
           </div>
           <div ref={roomRef} className="shrink-0" aria-hidden="true" data-room />
         </div>
-        <div ref={bottomRef} className={`relative shrink-0 px-24 ${sliderUnderBox(props.columnPx, paneColumnPx) ? 'pb-24' : 'pb-16'}`} onKeyDown={backToCard}>
+        <div ref={bottomRef} className={`relative shrink-0 px-24 pb-16`} onKeyDown={backToCard}>
           <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
             <AnimatePresence>
               {jumpShown && (
@@ -790,15 +783,6 @@ export function Chat(props: ChatProps) {
               send={send}
             />
           )}
-          <Hint text="Chat width">
-            <input
-              type="range"
-              className={`absolute right-24 bottom-0 ${SLIDER}`}
-              aria-label="Chat width"
-              {...columnSlider(props.columnPx, paneColumnPx)}
-              onChange={(e) => props.setColumnPx(Number(e.target.value))}
-            />
-          </Hint>
         </div>
       </main>
       <AnimatePresence initial={false}>

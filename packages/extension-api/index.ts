@@ -1547,6 +1547,10 @@ export type Extension = {
   // Extensions' blocks go in load order, each extension's in the order it returns them. Keep it quick and synchronous.
   contextInstructions?(session: ExtensionInstructionsFor, context: ExtensionContext): ExtensionContextInstruction[] | undefined
   setup?: ExtensionSetup
+  // What it still needs from the user before it does anything, while it's on, such as "Needs the Chrome extension":
+  // shown inline under its row in Settings → Extensions and on its page. Return nothing once it works. Keep it quick
+  // and synchronous, and call host.refresh() when the answer changes.
+  needs?(context: ExtensionContext): string | undefined
   panels?: ExtensionPanel[]
   // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
   fileOpener?: ExtensionFileOpener

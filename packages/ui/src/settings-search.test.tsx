@@ -155,6 +155,13 @@ test('Enter goes to the first match, and Esc clears the search before it closes 
   expect(dialog().textContent).toContain('No settings match.')
 })
 
+test('Appearance has no Advanced part: File paths is a plain section like the rest', () => {
+  render('appearance')
+  expect(advanced()).toBeNull()
+  expect(document.getElementById('setting-paths-header')).not.toBeNull()
+  expect(settingsIndex(props).filter((e) => e.page === 'appearance' && e.advanced)).toEqual([])
+})
+
 test('Advanced is closed at first and remembers being opened, per page', () => {
   render('general')
   expect(advanced()!.open).toBe(false)
@@ -171,7 +178,7 @@ test('Advanced is closed at first and remembers being opened, per page', () => {
 })
 
 test('a link to a page that moved lands on its section, opening Advanced if it’s in there', async () => {
-  expect(Object.keys(MOVED_PAGES).sort()).toEqual(['accounts', 'community-extensions', 'context', 'models', 'prompts', 'setups', 'shortcuts', 'work', 'workers'])
+  expect(Object.keys(MOVED_PAGES).sort()).toEqual(['accounts', 'community-extensions', 'context', 'models', 'prompts', 'setups', 'work', 'workers'])
   const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents', appearance: 'Appearance', extensions: 'Extensions' }
   for (const [old, to] of Object.entries(MOVED_PAGES)) {
     scrolled = []

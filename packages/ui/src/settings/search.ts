@@ -77,8 +77,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: settingAnchor('notify', 'finished'), section: 'Notifications', label: 'Finished', text: 'notify done turn' },
   { page: 'general', anchor: settingAnchor('notify', 'errors'), section: 'Notifications', label: 'Errors', text: 'notify failed' },
   { page: 'general', anchor: ANCHORS.attachments, section: 'Work folder', label: 'Largest attachment', text: 'file size limit upload MB', advanced: true },
-  { page: 'general', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
-  { page: 'general', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
+  { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
+  { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   // Engines
   { page: 'engines', anchor: ANCHORS.getStarted, label: 'Get started', text: 'install sign in first space onboarding' },
   { page: 'engines', anchor: ANCHORS.accountRotation, section: 'Accounts', label: 'Account rotation', aliases: ['Usage limit'], text: 'switch account rotate limit reached usage' },
@@ -117,9 +117,14 @@ const fixedEntries = (): SettingEntry[] => [
   // Appearance
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
-  { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Worker reports unfolded', text: 'fold report' },
-  { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header', advanced: true },
-  { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the Context panel', text: 'file paths', advanced: true },
+  { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Subagent reports unfolded', text: 'fold report' },
+  { page: 'appearance', anchor: settingAnchor('font'), section: 'Display', label: 'Font', aliases: ['Typeface', 'Installed fonts'], text: 'font family archivo system inter atkinson hyperlegible installed custom' },
+  { page: 'appearance', anchor: settingAnchor('font-size'), section: 'Display', label: 'Font size', aliases: ['Text size', 'Zoom'], text: 'font text size bigger smaller larger' },
+  { page: 'appearance', anchor: settingAnchor('font-weight'), section: 'Display', label: 'Font weight', aliases: ['Bold', 'Light'], text: 'font weight heavier lighter thin thick regular medium semibold' },
+  { page: 'appearance', anchor: settingAnchor('chat-width'), section: 'Display', label: 'Chat width', text: 'column narrow wide messages' },
+  { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header' },
+  { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
+  { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
   // Extensions
   { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods core extensions' },
   { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run' },
@@ -172,7 +177,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   for (const prompt of corePrompts) entries.push(promptEntry('agents', `prompt-kothar-${prompt.id}`, prompt))
   // As the Shortcuts list shows them: the desktop app's own only in the desktop app.
   for (const action of shortcutActions().filter((a) => !a.desktopOnly || !!window.kothar)) {
-    entries.push({ page: 'general', anchor: settingAnchor('shortcut', action.id), section: 'Shortcuts', label: action.label, text: 'shortcut keys' })
+    entries.push({ page: 'shortcuts', anchor: settingAnchor('shortcut', action.id), section: 'Shortcuts', label: action.label, text: 'shortcut keys' })
   }
   for (const extension of extensions) {
     if (extension.community && !communityExtensions) continue
@@ -203,7 +208,8 @@ export const promptsOnly = (extension: ExtensionInfo) =>
 
 // The same test as extensions.tsx's hasPage, kept here so search doesn't import the pages.
 const hasPageOf = (extension: ExtensionInfo) =>
-  !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length) && !promptsOnly(extension)
+  (!extension.alwaysOn || !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)) &&
+  !promptsOnly(extension)
 
 const fold = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ’']/g, '')
 
@@ -236,8 +242,14 @@ const FOUND = ['bg-accent/12', 'ring-4', 'ring-accent/12']
 let seeking: string | undefined
 
 /**
+ * Fired (bubbling) on what revealSetting found, before it scrolls there, so a tab that hides it can show it first, as
+ * the Extensions page's Built-in and Community tabs do.
+ */
+export const REVEAL_EVENT = 'kothar-settings-reveal'
+
+/**
  * Shows the element with id anchor once it's drawn: opens each folded part around it (the page's Advanced) without
- * that part remembering it, scrolls to it and flashes it.
+ * that part remembering it, shows the tab it's on, scrolls to it and flashes it.
  */
 export function revealSetting(anchor: string) {
   seeking = anchor
@@ -256,6 +268,7 @@ export function revealSetting(anchor: string) {
       details.dataset.revealed = ''
       details.open = true
     }
+    target.dispatchEvent(new CustomEvent(REVEAL_EVENT, { bubbles: true }))
     target.scrollIntoView?.({ block: 'start' })
     target.classList.add(...FOUND)
     setTimeout(() => target.classList.remove(...FOUND), 1600)

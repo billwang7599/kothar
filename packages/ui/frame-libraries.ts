@@ -59,19 +59,33 @@ export async function frameLibrary(name: FrameLibrary): Promise<string> {
   }
 }
 
-// The app's fonts (styles.css), Latin only, upright: Archivo's variable face and IBM Plex Mono 400, 500 and 600.
-const FONT_FACES = [
+// The app's fonts (styles.css), Latin only, upright: Archivo's variable face and IBM Plex Mono 400, 500 and 600, then
+// the other bundled interface fonts (Settings → Appearance → Font, fonts.ts), so a page follows the user's pick.
+const FONT_FACES: { css: string; file: RegExp; optional?: boolean }[] = [
   { css: '@fontsource-variable/archivo/wdth.css', file: /latin-wdth-normal\.woff2$/ },
   ...[400, 500, 600].map((weight) => ({ css: `@fontsource/ibm-plex-mono/${weight}.css`, file: new RegExp(`-latin-${weight}-normal\\.woff2$`) })),
+  { css: '@fontsource-variable/inter/wght.css', file: /-latin-wght-normal\.woff2$/, optional: true },
+  { css: '@fontsource-variable/atkinson-hyperlegible-next/wght.css', file: /-latin-wght-normal\.woff2$/, optional: true },
 ]
+
+// A font's stylesheet, or undefined for an optional one that isn't installed.
+function fontCss(css: string, optional = false) {
+  try {
+    return resolve(css)
+  } catch (error) {
+    if (optional) return undefined
+    throw error
+  }
+}
 
 /**
  * The fonts' @font-face rules with each file written in as a data: URL, which the frame's policy allows (font-src
  * data:), so a page draws in Kothar's fonts with nothing loaded from anywhere.
  */
 export function frameFonts() {
-  return FONT_FACES.map(({ css, file }) => {
-    const path = resolve(css)
+  return FONT_FACES.map(({ css, file, optional }) => {
+    const path = fontCss(css, optional)
+    if (!path) return ''
     return readFileSync(path, 'utf8')
       .split('@font-face')
       .slice(1)

@@ -222,7 +222,7 @@ An `empty` view is one quiet sentence. Give it a short `title` and the one thing
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
 
-const noPlan: ExtensionView = {
+const noNotes: ExtensionView = {
   type: 'empty',
   title: 'No plan yet',
   text: 'Ask for a change with Plan first on, and the agent proposes a plan for you to approve.',

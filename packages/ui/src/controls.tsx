@@ -5,6 +5,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type CSSProperties,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
@@ -354,7 +355,9 @@ const SEARCH_MAX_H = 'max-h-[min(304px,var(--radix-select-content-available-heig
 // group: options with one sit under its heading, in the order the groups first appear.
 // rowLabel: what its row says under that heading, where the heading names the rest (a model's name without its
 // engine). label is still what the trigger shows once it's picked, and what a search matches.
-export type SelectOption = { value: string; label: string; rowLabel?: string; disabled?: boolean; group?: string }
+// style: how its row's text looks, such as a font menu showing each font in itself. Such rows are drawn only once
+// scrolled to (content-visibility), so a long list loads only the fonts in view.
+export type SelectOption = { value: string; label: string; rowLabel?: string; disabled?: boolean; group?: string; style?: CSSProperties }
 
 type SelectProps = {
   label: string
@@ -569,7 +572,13 @@ const selectItem = (o: SelectOption, text: string) => (
     <span className="w-12 shrink-0 text-accent">
       <SelectPrimitive.ItemIndicator>✓</SelectPrimitive.ItemIndicator>
     </span>
-    <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
+    {o.style ? (
+      <span style={o.style}>
+        <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
+      </span>
+    ) : (
+      <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
+    )}
   </SelectPrimitive.Item>
 )
 
@@ -811,7 +820,7 @@ export function ConfirmDialog() {
               >
                 <div className="flex flex-col gap-8">
                   <AlertDialog.Title
-                    className={`leading-[1.4] whitespace-pre-line ${body ? 'text-[16px] font-bold [font-stretch:104%]' : 'text-body'}`}
+                    className={`leading-[1.4] whitespace-pre-line ${body ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
                   >
                     {text}
                   </AlertDialog.Title>

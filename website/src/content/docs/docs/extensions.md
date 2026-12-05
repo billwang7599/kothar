@@ -37,7 +37,7 @@ own, such as handing a deep research run to a worker.
 Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
-   search, or click **Browse…** in **Settings → Extensions**.
+   search, or click **Browse…** in **Settings → Extensions → Community**.
 2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
    them together. Pick an extension and click **Install**.
 3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on

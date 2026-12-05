@@ -1097,6 +1097,25 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                 <Dialog.Title className="display text-[16px] leading-[1.2]">
                   {isNew ? `New ${CHAT_NOUN.one}` : `Rename ${CHAT_NOUN.one}`}
                 </Dialog.Title>
+                <div className="flex flex-col gap-4">
+                  <label className="flex flex-col gap-4">
+                    <span className="text-muted">Name</span>
+                    <input
+                      value={name}
+                      aria-describedby={taken ? takenId : undefined}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        setName(e.target.value)
+                        setNamed(true)
+                      }}
+                    />
+                  </label>
+                  {taken && (
+                    <p id={takenId} className="text-sm text-muted">
+                      A {CHAT_NOUN.one} with this name exists.
+                    </p>
+                  )}
+                </div>
                 {isNew && (
                   <div className="flex flex-col gap-4">
                     <label className="flex flex-col gap-4">
@@ -1128,23 +1147,13 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                     )}
                   </div>
                 )}
-                <div className="flex flex-col gap-4">
-                  <label className="flex flex-col gap-4">
-                    <span className="text-muted">Name</span>
-                    <input
-                      value={name}
-                      aria-describedby={taken ? takenId : undefined}
-                      onFocus={(e) => e.currentTarget.select()}
-                      onChange={(e) => {
-                        setName(e.target.value)
-                        setNamed(true)
-                      }}
-                    />
-                  </label>
-                  {taken && (
-                    <p id={takenId} className="text-sm text-muted">
-                      A {CHAT_NOUN.one} with this name exists.
-                    </p>
+                <div className="flex flex-wrap justify-end gap-8">
+                  {isNew && importProjects && (
+                    <Hint text="Folders, MCP servers, skills and instructions">
+                      <Button type="button" variant="ghost" className="mr-auto" disabled={!connected} onClick={importProjects}>
+                        Import from your setup…
+                      </Button>
+                    </Hint>
                   )}
                 </div>
                 <div className="flex justify-end gap-8">

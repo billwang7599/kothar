@@ -675,7 +675,29 @@ test('a setting that needs an extension that is off is greyed out and says which
   renderExtensions([{ ...extension, enabled: false, blocked: 'Needs the Workers extension', blockedSettings: undefined }], 'extensions')
   const main = dialog().querySelector('[aria-label="Research"]') as HTMLButtonElement
   expect(main.disabled).toBe(true)
-  expect(dialog().textContent).toContain('Needs the Workers extension')
+  expect(dialog().textContent).toContain('Needs the Subagents extension')
+})
+
+test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {
+  const browser: ExtensionInfo = {
+    id: 'browser',
+    name: 'Browser',
+    description: 'Agents browse in your own Chrome.',
+    enabled: true,
+    settings: [],
+    values: {},
+    settingsView: { view: { type: 'text', text: 'Load unpacked' } },
+    needs: 'Needs the Chrome extension',
+  }
+  const needs = () => [...dialog().querySelectorAll('[data-testid="extension-needs"]')].map((e) => e.textContent)
+  renderExtensions([browser], 'extensions')
+  expect(needs()).toEqual(['Needs the Chrome extension'])
+  renderExtensions([browser], 'extension:browser')
+  expect(needs()).toEqual(['Needs the Chrome extension'])
+  renderExtensions([{ ...browser, enabled: false }], 'extensions')
+  expect(needs()).toEqual([])
+  renderExtensions([{ ...browser, needs: undefined }], 'extensions')
+  expect(needs()).toEqual([])
 })
 
 test("an off extension with settings keeps its page, saying to turn it on, and its settings stay hidden", () => {

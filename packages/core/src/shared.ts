@@ -582,6 +582,9 @@ export type ExtensionInfo = {
   settings: ExtensionSetting[]
   values: ExtensionValues
   setup?: SetupState
+  // What it still needs from the user before it works, while it's on (Extension.needs), such as "Needs the Chrome
+  // extension".
+  needs?: string
   // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be.
   settingsView?: { view?: ExtensionView; error?: string }
   // The Marketplace tab it fills (Extension.marketplace): its kind always, and its rows while it runs, or why they
@@ -1291,3 +1294,6 @@ export const previewOf = (theme: ThemeFile): ThemePreview => ({
   dark: Object.fromEntries(PREVIEW_TOKENS.map((token) => [token, theme.dark[token]])) as ThemePreview['dark'],
   light: Object.fromEntries(PREVIEW_TOKENS.map((token) => [token, theme.light[token]])) as ThemePreview['light'],
 })
+
+/** An installed font (GET /fonts, system-fonts.ts): its family name and the weights (100–900) it has, empty if unknown. */
+export type SystemFont = { family: string; weights: number[] }

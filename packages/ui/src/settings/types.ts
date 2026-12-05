@@ -62,6 +62,6 @@ export type Page = {
   title: string
   intro?: string
   body: (props: PageProps) => ReactNode
-  /** Reached from the Extensions page's Options…, not the nav. */
+  /** Reached by clicking its row on the Extensions page, not the nav. */
   sub?: boolean
 }
