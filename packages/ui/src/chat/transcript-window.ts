@@ -13,9 +13,11 @@
 export const KEEP_VIEWS = 3
 /**
  * Screens past which turns are let go of: more than KEEP_VIEWS, so a turn isn't let go of and loaded again at once
- * (and at least a page more, Layout.pagePx).
+ * (and at least a page more, Layout.pagePx). At 5, scrolling back down after a long scroll up loaded and drew every
+ * page again, each a pause of 0.1–0.2 s; at 12, a scroll there and back stays loaded, and the view still holds a
+ * bounded number of rows however long the chat is.
  */
-export const DROP_VIEWS = 5
+export const DROP_VIEWS = 12
 /** A guess at a log entry's height, before any has been measured. */
 export const ENTRY_PX = 60
 
