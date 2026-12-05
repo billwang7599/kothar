@@ -1,13 +1,13 @@
+// Every icon Kothar draws, in one place: its own set (ICONS), which any extension may put on any icon field (a panel's
+// tab, a composer mode, a message action, a row's button), and an extension's own SVGs, which the core sends as data
+// URLs (IconRef). One renderer draws both, so an icon looks the same wherever it's used.
 import { useSyncExternalStore } from 'react'
-import type { PanelTab } from '@kothar/core/shared'
+import type { BuiltinIcon, IconRef, PanelTab } from '@kothar/core/shared'
 
-export type PanelIconName = NonNullable<PanelTab['icon']>
+export type PanelIconName = BuiltinIcon
 
-/**
- * The right sidebar's tab icons (ExtensionPanel.icon, plus General and Context), drawn as 16px outlines in the same
- * hand as the composer's mode icons and the message actions.
- */
-const PATHS: Record<PanelIconName, string> = {
+/** Kothar's icons (ICONS), drawn as 16px outlines on a 16 × 16 grid, 1.4px lines with round ends. */
+const PATHS: Record<BuiltinIcon, string> = {
   sliders: 'M3 4.5h10M3 8h10M3 11.5h10M6 3v3M10.5 6.5v3M5 10v3',
   book: 'M3 3.5h3.5A1.5 1.5 0 0 1 8 5v8a1.5 1.5 0 0 0-1.5-1.5H3zM13 3.5H9.5A1.5 1.5 0 0 0 8 5v8a1.5 1.5 0 0 1 1.5-1.5H13z',
   pulse: 'M1.5 8.5h3l1.5-4 3 7.5 1.5-3.5h4',
@@ -31,6 +31,7 @@ const PATHS: Record<PanelIconName, string> = {
   clock: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8 5v3.2l2 1.3',
   star: 'M8 2.2l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11l-3.5 1.9.8-3.9-2.9-2.7 3.9-.5z',
   gauge: 'M2.5 11.5a5.5 5.5 0 1 1 11 0M8 11.5l2.5-3.5',
+  eye: 'M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z',
 }
 
 // Icons only the core's own entries use, which extensions can't ask for.
@@ -38,21 +39,56 @@ const CORE_PATHS: Record<string, string> = {
   inbox: 'M2.5 9.5l1.4-5.1a1 1 0 0 1 1-.9h6.2a1 1 0 0 1 1 .9l1.4 5.1v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.5 9.5h3l1 1.5h3l1-1.5h3',
 }
 
+const SVG_URL = 'data:image/svg+xml,'
+
+/** Whether Kothar draws this icon: one of its own, or an extension's SVG. */
+export const drawsIcon = (icon: string | undefined): icon is IconRef | string =>
+  !!icon && (Object.hasOwn(PATHS, icon) || Object.hasOwn(CORE_PATHS, icon) || icon.startsWith(SVG_URL))
+
+type IconProps = {
+  icon: IconRef | string
+  // 16 beside text and in tabs; 14 in the composer and on messages.
+  size?: 14 | 16
+  // Kothar's own icons filled in, as a message action's mark. An extension's own SVG draws as it is.
+  filled?: boolean
+}
+
+/**
+ * Any icon, in the text's colour: one of Kothar's as an outline, or an extension's own SVG as a mask filled with the
+ * text's colour (whatever colours it has), so it follows light, dark and Glass, hover and accent like Kothar's own, and
+ * nothing in it runs. Nothing for an icon Kothar doesn't draw.
+ */
+export function Icon({ icon, size = 16, filled }: IconProps) {
+  if (icon.startsWith(SVG_URL)) {
+    const mask = `url("${icon.replaceAll('"', '%22')}") center / contain no-repeat`
+    return (
+      <span
+        aria-hidden="true"
+        data-icon="own"
+        className="inline-block shrink-0 bg-current"
+        style={{ width: size, height: size, mask, WebkitMask: mask }}
+      />
+    )
+  }
+  const path = Object.hasOwn(PATHS, icon) ? PATHS[icon as BuiltinIcon] : Object.hasOwn(CORE_PATHS, icon) ? CORE_PATHS[icon] : undefined
+  if (!path) return null
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" aria-hidden="true" className="shrink-0">
+      <path d={path} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 /** A panel's icon, or the first letter of its title when it has none (or one this build doesn't draw). */
 export function PanelIcon({ icon, title }: { icon?: string; title: string }) {
-  const path = !icon ? undefined : Object.hasOwn(PATHS, icon) ? PATHS[icon as PanelIconName] : Object.hasOwn(CORE_PATHS, icon) ? CORE_PATHS[icon] : undefined
-  if (!path) {
+  if (!drawsIcon(icon)) {
     return (
       <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center font-mono text-[12px] leading-none font-semibold uppercase">
         {[...title.trim()][0] ?? '?'}
       </span>
     )
   }
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true" className="shrink-0">
-      <path d={path} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
+  return <Icon icon={icon} />
 }
 
 const extensionIcons = new Map<string, string>()

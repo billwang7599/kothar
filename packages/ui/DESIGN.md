@@ -78,6 +78,11 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 - **The open chat** in the sidebar has a 2 px accent edge on its left (`ROW_SELECTED`).
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
 - **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
+- **Icons** are one set, drawn by one renderer (`Icon` in panel-icons.tsx): 16 × 16 outlines, 1.4 px lines with round
+  ends, in `currentColor`; 16 px in tabs and beside text, 14 px in the composer and on messages. Any extension may use
+  any of them anywhere. An extension's own SVG (`Extension.icons`) is drawn as a mask filled with the text's colour, so
+  it follows the theme, hover and accent like the rest. Nothing checks its style: like Obsidian, Kothar trusts the
+  developer to match, and its code already runs with full access, so an icon adds no risk of its own.
 
 ## Motion
 

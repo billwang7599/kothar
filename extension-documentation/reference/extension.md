@@ -19,6 +19,7 @@ after it cover each group in detail.
 | `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Docs ↗** beside its kind (an extension with no page shows it under its row on the Extensions tab), opened in the browser. Anything but an http(s) address is ignored | — |
 | `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. It isn't listed on the Extensions page, its page has an entry in the Settings nav, and a saved "off" is ignored. Home sets it. A community extension's is ignored | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
+| `icons` | Icons of its own, as SVG, for any of its icon fields | [Panels and commands](panels.md#icons) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |
 | `settingsVersion`, `migrateSettings` | Updating saved settings once when their shape changes | [Settings and setup](settings.md#migrating-saved-settings) |
 | `settingsView`, `onSettingsChanged` | A readout and buttons of the extension's own on its Settings page, and a hook for a changed setting | [Settings and setup](settings.md#a-view-of-its-own) |

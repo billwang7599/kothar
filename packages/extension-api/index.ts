@@ -232,7 +232,8 @@ export type ExtensionMessageAction = {
   // Such as "Pin", and "Unpin" on a marked message; both default to label.
   label: string
   activeLabel?: string
-  icon: 'pin' | 'bookmark' | 'star' | 'eye'
+  // Any icon (ExtensionIconName), drawn filled on a marked message when it's a built-in one.
+  icon: ExtensionIconName
   hint?: string
   activeHint?: string
   // The kinds of message it's offered on; all three without it.
@@ -278,8 +279,8 @@ export type ExtensionComposerToggle = {
   id: string
   // Short, such as "Deep research"; shown in the picker.
   label: string
-  // checklist: the same icon as a panel's 'checklist' (Plan first wears its tab's).
-  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt' | 'checklist'
+  // Any icon (ExtensionIconName), such as 'checklist', the Plan tab's, on Plan first.
+  icon?: ExtensionIconName
   // Explanations on hover, while it's off and while it's on; both default to label.
   hint?: string
   activeHint?: string
@@ -1244,8 +1245,9 @@ export type ExtensionDiffAnnotation = {
 // - tailwind: Tailwind CSS's browser build styles the page's utility classes.
 export type HtmlLibrary = 'react' | 'mermaid' | 'tailwind'
 
-// The icons a panel can wear (ExtensionPanel.icon), drawn by Kothar in its own style.
-export type PanelIcon =
+// Kothar's own icons, drawn by Kothar in its own style (16px line icons that take the text's colour). Any of them
+// works on every icon field: a panel, a composer mode, a message action, a list row's button, a header action.
+export type BuiltinIcon =
   | 'sliders'
   | 'book'
   | 'pulse'
@@ -1267,6 +1269,16 @@ export type PanelIcon =
   | 'clock'
   | 'star'
   | 'gauge'
+  | 'eye'
+
+// The older name for BuiltinIcon, from when only panels had this list; it stays so extensions keep compiling.
+export type PanelIcon = BuiltinIcon
+
+// What an icon field takes: one of Kothar's (BuiltinIcon), or the name of one of the extension's own (Extension.icons).
+// An own icon wins over a built-in of the same name, in its own extension only, so a later Kothar adding a name never
+// changes an extension's icon. A name that's neither is dropped: a panel's tab shows its title's first letter instead,
+// and a composer mode or message action fails to load, naming the icon.
+export type ExtensionIconName = BuiltinIcon | (string & {})
 
 // A tab beside General and Context in the right sidebar, or a popup over the chat.
 export type ExtensionPanel = {
@@ -1274,7 +1286,7 @@ export type ExtensionPanel = {
   title: string
   // The tab's icon in the right sidebar, whose tabs are icons with their title on hover. Without one (or with a name
   // Kothar doesn't know), the tab shows the title's first letter.
-  icon?: PanelIcon
+  icon?: ExtensionIconName
   // 'tab' (the default): a tab in the right sidebar. 'popup': a large window over the chat, for work that wants room,
   // such as notes; Esc closes it. 'dock': a column beside the chat, for something to look at while the chat goes on,
   // such as an artifact: the user resizes it by its edge, widens it to fill the chat pane, and closes it; it takes no
@@ -1467,6 +1479,14 @@ export type Extension = {
   // extensions only: a community extension's is ignored, as those always start off.
   alwaysOn?: boolean
   settings?: ExtensionSetting[]
+  // Icons of the extension's own, by name, for any of its icon fields (ExtensionIconName), like Obsidian's addIcon:
+  // { 'rocket': '<svg viewBox="0 0 16 16" ...>...</svg>' }. Each is SVG markup: it starts with <svg, ends with </svg>,
+  // has a viewBox, and is at most 16 KB. A name is lowercase letters, digits and dashes. Kothar draws it as a shape
+  // filled with the text's colour, whatever colours the SVG has (its outline, as a mask), so it matches light, dark and
+  // Glass and turns accent where Kothar's own do; it's sized to fit beside them. Nothing in it runs. Kothar checks
+  // only that it's SVG: make it look like Kothar's own, thin 1.4px lines, round ends, on a 16 × 16 grid, nothing
+  // filled, as Obsidian asks plugins to match Lucide. A bad one stops the extension loading, naming it.
+  icons?: Record<string, string>
   // Other extensions, by id, this one works with when they're there: features of its own turn on while they're on
   // (check with host.extensionEnabled) and it's told when they switch (onDependencyChanged). It runs without them.
   // A capability name (Extension.provides) works too: it's told when an extension starts or stops providing it.

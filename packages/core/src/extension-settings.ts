@@ -7,6 +7,7 @@ import type { Approval } from './approvals.ts'
 import type { Chat } from './chat.ts'
 import type { Settings } from './chat-store.ts'
 import { type CommunityEntry, usesOf, valuesOf } from './extensions.ts'
+import { withOwnIcons } from './icons.ts'
 import { settingProblem, type ChatInfo, type CoreMessage, type ExtensionInfo, type Machine, type PromptInfo, type SetupState } from './shared.ts'
 import { messageOf } from './util.ts'
 
@@ -150,7 +151,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     try {
       const view = extension.settingsView.render(contextOf(extension))
       if (view instanceof Promise) throw new Error('A settings view renders synchronously')
-      return { view }
+      return { view: withOwnIcons(extension, view) }
     } catch (error) {
       return { error: messageOf(error) }
     }
@@ -180,7 +181,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
   const marketView = async (extension: Extension, item: string) => {
     const base = { type: 'extension.marketView' as const, extensionId: extension.id, item }
     try {
-      return { ...base, view: await marketSection(extension).render(item, contextOf(extension)) }
+      return { ...base, view: withOwnIcons(extension, await marketSection(extension).render(item, contextOf(extension))) }
     } catch (error) {
       return { ...base, error: messageOf(error) }
     }

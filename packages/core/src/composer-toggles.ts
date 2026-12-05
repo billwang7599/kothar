@@ -5,9 +5,8 @@
 // starts or is steered into, then ends with it (Chat.modes). Modes are told apart by extension id and toggle id
 // together, so two extensions may use the same toggle id.
 import type { Extension, ExtensionComposerToggle } from '@kothar/extension-api'
+import { iconRef } from './icons.ts'
 import type { ChatInfo, ComposerToggleInfo } from './shared.ts'
-
-const ICONS: readonly NonNullable<ExtensionComposerToggle['icon']>[] = ['search', 'globe', 'book', 'sparkle', 'bolt', 'checklist']
 
 /** The extension's toggle by id, or a throw. */
 export function toggleOf(extension: Extension, id: unknown): ExtensionComposerToggle {
@@ -59,14 +58,19 @@ export function withToggle(info: Pick<ChatInfo, 'toggles'>, extension: Extension
   return { ...info.toggles, [extension.id]: { ...info.toggles?.[extension.id], [toggle.id]: on } }
 }
 
-/** What the UI gets of one toggle: its labels and icon checked, and whether it's on in the chat. */
-export function toggleInfo(extension: string, toggle: ExtensionComposerToggle, on: boolean): ComposerToggleInfo {
-  const { id, label, icon, hint, activeHint } = toggle
+/**
+ * What the UI gets of one toggle: its labels and icon checked, and whether it's on in the chat. Its icon is any of
+ * Kothar's or one of the extension's own (given the extension rather than its id).
+ */
+export function toggleInfo(extension: string | Pick<Extension, 'id' | 'icons'>, toggle: ExtensionComposerToggle, on: boolean): ComposerToggleInfo {
+  const owner = typeof extension === 'string' ? { id: extension } : extension
+  const { id, label, hint, activeHint } = toggle
   if (typeof id !== 'string' || !id || typeof label !== 'string' || !label) throw new Error('A composer toggle needs an id and a label')
-  if (icon !== undefined && !ICONS.includes(icon)) throw new Error(`A composer toggle's icon is one of ${ICONS.join(', ')}`)
+  const icon = iconRef(owner, toggle.icon)
+  if (toggle.icon !== undefined && !icon) throw new Error(`A composer toggle's icon "${toggle.icon}" is neither Kothar's nor one of the extension's own`)
   const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
   return {
-    extension,
+    extension: owner.id,
     id,
     label,
     on,

@@ -7,26 +7,11 @@
 import { DropdownMenu } from 'radix-ui'
 import type { ClientMessage, ComposerToggleInfo } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
+import { Icon } from '../panel-icons.tsx'
 
-type Icon = NonNullable<ComposerToggleInfo['icon']>
-
-const ICONS: Record<Icon | 'none', string> = {
-  search: 'M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2',
-  globe: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM2.5 8h11M8 2.5c1.6 1.7 2.3 3.5 2.3 5.5S9.6 11.8 8 13.5M8 2.5C6.4 4.2 5.7 6 5.7 8s.7 3.8 2.3 5.5',
-  book: 'M3 3.5h3.5A1.5 1.5 0 0 1 8 5v8a1.5 1.5 0 0 0-1.5-1.5H3zM13 3.5H9.5A1.5 1.5 0 0 0 8 5v8a1.5 1.5 0 0 1 1.5-1.5H13z',
-  sparkle: 'M8 2.5l1.3 3.7 3.7 1.3-3.7 1.3L8 12.5l-1.3-3.7L3 7.5l3.7-1.3z',
-  bolt: 'M9 2.5L4 9h4l-1 4.5L12 7H8z',
-  checklist: 'M2.5 4.5l1.2 1.2 2-2.2M2.5 10l1.2 1.2 2-2.2M8 4.8h5.5M8 10.3h5.5',
-  // No mode picked: three sliders.
-  none: 'M3 4.5h10M3 8h10M3 11.5h10M6 3v3M10.5 6.5v3M5 10v3',
-}
-
-function ModeIcon({ icon }: { icon: Icon | 'none' }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true" className="shrink-0">
-      <path d={ICONS[icon]} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
+// A mode's icon at the composer's size; no mode picked shows three sliders.
+function ModeIcon({ icon }: { icon: NonNullable<ComposerToggleInfo['icon']> | 'none' }) {
+  return <Icon icon={icon === 'none' ? 'sliders' : icon} size={14} />
 }
 
 // Below this composer width, the trigger drops its visible label (kept for screen readers).

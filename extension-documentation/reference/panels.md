@@ -55,7 +55,7 @@ A `ExtensionPanel` has:
 |---|---|
 | `id` | The panel's id, unique within the extension. |
 | `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
-| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'` or `'gauge'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
+| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): any [icon](#icons), Kothar's or the extension's own. Without one, or with a name that's neither, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
@@ -796,7 +796,7 @@ const pinMessages: Extension = {
 |---|---|
 | `id` | Unique within the extension. |
 | `label`, `activeLabel?` | The button's name, and its name on a marked message (defaults to `label`). |
-| `icon` | `pin`, `bookmark`, `star` or `eye`. |
+| `icon` | Any [icon](#icons). One of Kothar's is drawn filled on a marked message; an extension's own is drawn as it is, in the accent colour. |
 | `hint?`, `activeHint?` | Shown on hover, unmarked and marked. |
 | `kinds?` | Which messages get it: `user`, `work` (a worker's report), `talk` (a reply). All three without it. |
 | `shown(chat, context)` | Optional. Whether this chat gets the action. |
@@ -963,7 +963,7 @@ const terse: Extension = {
 |---|---|
 | `id` | Unique within the extension. Another extension may use the same id. |
 | `label` | Short; shown in the picker and on it while picked. |
-| `icon?` | One of `search`, `globe`, `book`, `sparkle`, `bolt` or `checklist`. A fixed set keeps every mode in the same style and lets no extension inject markup into the composer. Without one, the label shows alone. |
+| `icon?` | Any [icon](#icons). Without one, the label shows alone. |
 | `hint?` | One line under the label in the menu, saying what the mode does. |
 | `activeHint?` | Shown on hover over the picker while the mode is picked. Defaults to `hint`, then `label`. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |
@@ -978,3 +978,44 @@ take it.
 
 List `commands` in the manifest's `uses` for `composerToggles`, `host.toggled` and `host.setToggle`. A hook such as
 `transformMessage` needs its own `uses` entry as usual.
+
+## Icons
+
+Every icon field (a panel's, a message action's, a composer mode's, a list row's button, a header action) takes the
+same names: one of Kothar's own, or one of the extension's own. A composer mode or message action whose icon is neither
+stops loading, naming it; a panel's tab shows its title's first letter instead.
+
+| Kind | Names |
+|---|---|
+| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge` and `eye` |
+| The extension's own | Any name in its `icons` |
+
+`icons` (on the extension) adds icons of its own, by name, like Obsidian's `addIcon`:
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  id: 'rockets',
+  name: 'Rockets',
+  description: 'Launches things.',
+  enabledByDefault: false,
+  icons: {
+    rocket:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5c2 1.5 3 3.5 3 6l-1.5 2h-3L5 8.5c0-2.5 1-4.5 3-6zM6.5 10.5L5 13.5M9.5 10.5l1.5 3"/></svg>',
+  },
+  panels: [{ id: 'launch', title: 'Launch', icon: 'rocket', render: () => ({ type: 'text', text: 'Ready.' }) }],
+} satisfies Extension
+```
+
+- **SVG markup only:** it starts with `<svg`, ends with `</svg>`, has a `viewBox`, and is at most 16 KB. A name is
+  lowercase letters, digits and dashes. A bad one stops the extension loading, with the reason in Settings.
+- **It takes the theme's colours.** Kothar draws your SVG's outline filled with the text's colour, whatever colours
+  the SVG has, so it matches light, dark and Glass and turns the accent colour where Kothar's own do. Nothing in it
+  runs. Kothar sizes it to fit beside its neighbours.
+- **Your name wins in your extension.** An own icon named like one of Kothar's replaces it, in your extension only,
+  so a later Kothar adding a name never changes your icons.
+- **Make it look like Kothar's.** Nothing checks the style, so draw it as Kothar draws its own: thin lines (1.4 on a
+  16 × 16 grid) with round ends, nothing filled, centred with about 2 of space around it. Kothar trusts you to match,
+  as Obsidian trusts plugins to match Lucide. Your extension's code already runs with full access, so an icon adds no
+  risk of its own.

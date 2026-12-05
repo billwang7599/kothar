@@ -18,12 +18,9 @@ const MEMBERS = /^[A-Za-z_$][\w$]*\??:/
 const MEMBERS_OPEN = ["import type { Extension } from '@kothar/extension-api'", 'export default {']
 const MEMBERS_CLOSE = '} satisfies Partial<Extension>'
 
-// panels.md's icon rows, each with the renderer's map it must name exactly: the row is the first table row starting so.
-const ICON_ROWS = [
-  { row: '| `icon` | Optional. The panel', map: 'packages/ui/src/panel-icons.tsx' },
-  { row: '| `icon` | `pin`', map: 'packages/ui/src/chat/message-actions.tsx' },
-  { row: '| `icon?` | One of', map: 'packages/ui/src/chat/mode-picker.tsx', skip: ['none'] },
-]
+// panels.md's list of Kothar's icons, with the renderer's map it must name exactly: the row is the first table row
+// starting so.
+const ICON_ROWS = [{ row: '| Kothar\'s own |', map: 'packages/ui/src/panel-icons.tsx' }]
 
 /** Icon names a row of panels.md lists and its renderer map doesn't draw, or the other way round. */
 function iconDrift() {
