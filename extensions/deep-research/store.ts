@@ -25,6 +25,11 @@ export type Plan = { subQuestions: string[]; sources: string[] }
 
 export type WorkerRecord = { chatId: string; sub: number; round: number; state: 'running' | 'done' | 'failed' | 'stopped'; error?: string }
 
+// Who started a run: you, from its card in the chat (card) or from the plan bar above the message box (bar); you, with
+// no plan to approve (you: New research or Run again with Ask first off); or an agent or subagent that ran it without
+// asking (agent).
+export type StartedBy = 'card' | 'bar' | 'you' | 'agent'
+
 export type ReportPlace = { kind: 'artifact' | 'note' | 'file'; title: string; ref: string }
 
 export type Run = {
@@ -49,6 +54,8 @@ export type Run = {
   summary?: string
   report?: ReportPlace
   error?: string
+  // Who started it, once it started (runs saved before this have none).
+  startedBy?: StartedBy
   // Started by an agent that didn't wait for it: its outcome goes to chatId as a report (ExtensionHost.report).
   background?: true
 }

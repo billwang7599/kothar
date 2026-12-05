@@ -79,21 +79,21 @@ it('gives failed and stopped rows in Research a Run again that opens the new run
   expect(t.messages).toContainEqual(expect.objectContaining({ type: 'extension.panel.close', chatId: t.site, panel: 'history' }))
 })
 
-it('says inline where New research runs, and starts each one at Settings’ depth', async () => {
+it('says inline where New research runs, and starts each one at Settings’ depth (a new install’s: quick)', async () => {
   const t = await space()
   let view = await t.popup(t.site, { name: 'compose' })
   expect(texts(view)).toContain('It runs in “Site”, and its card shows progress there.')
   expect(nodes(view).find((n) => n.type === 'heading' && n.text === 'New research')).toMatchObject({ text: 'New research' })
   expect(nodes(view).some((n) => n.type === 'heading' && 'hint' in n && n.hint)).toBe(false)
-  expect(nodeOf(view, 'segmented')).toMatchObject({ label: 'Show research from' })
+  expect(nodeOf(view, 'breadcrumb')).toMatchObject({ label: 'Research folders' })
   const depth = () => nodes(view).find((n): n is Extract<ExtensionView, { type: 'segmented' }> => n.type === 'segmented' && n.label === 'Depth')!
-  expect(depth().value).toBe('standard')
+  expect(depth().value).toBe('quick')
   expect(nodes(view).find((n) => n.type === 'link')).toMatchObject({ text: 'Default in Settings', url: 'kothar:settings/extension:deep-research' })
   view = await t.popup(t.site, { name: 'depth', value: 'thorough' })
   expect(depth().value).toBe('thorough')
   await t.popup(t.site, { name: 'back' })
   view = await t.popup(t.site, { name: 'compose' })
-  expect(depth().value).toBe('standard')
+  expect(depth().value).toBe('quick')
 })
 
 it('shows a badge on a report only when it’s partial, and the dock the popup’s where and when line', async () => {
@@ -106,10 +106,25 @@ it('shows a badge on a report only when it’s partial, and the dock the popup�
   view = await t.dock(t.site)
   expect(nodes(view).filter((n) => n.type === 'badge')).toEqual([])
   expect(texts(view).some((s) => s.startsWith('Site · 0 sources'))).toBe(true)
-  expect(nodeOf(view, 'markdown')!.text).toMatch(/^# Cheapest host\?/)
+  // The title is a heading above the report's Markdown, which then starts with its body.
+  expect(nodeOf(view, 'heading')).toMatchObject({ text: 'Cheapest host?' })
+  expect(nodeOf(view, 'markdown')!.text).not.toMatch(/^# /)
 
   const partial = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', t.site, 'full.json'), 'utf8'))
   writeFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', t.site, 'full.json'), JSON.stringify({ ...partial, partial: 'Stopped early' }))
   view = await t.dock(t.site)
   expect(nodes(view).filter((n) => n.type === 'badge')).toEqual([expect.objectContaining({ text: 'Partial report', tone: 'warning' })])
+})
+
+it('says quietly who started a run in its where and when line, with nothing on hover', async () => {
+  const t = await space()
+  seedRun(t.garage, { id: 'bar', spaceId: t.site, question: 'Cheapest host?', phase: 'done', startedAt: '2026-11-28T10:00:00.000Z', report: true, startedBy: 'bar' })
+  seedRun(t.garage, { id: 'old', spaceId: t.site, question: 'Older host?', phase: 'done', startedAt: '2026-11-27T10:00:00.000Z', report: true })
+  const meta = (view: ExtensionView) => nodes(view).find((n): n is Extract<ExtensionView, { type: 'text' }> => n.type === 'text' && n.text.startsWith('Site · 0 sources'))
+  let view = await t.popup(t.site)
+  expect(meta(view)).toMatchObject({ text: expect.stringMatching(/ · Started by you$/), tone: 'muted' })
+  expect(meta(view)!.hint).toBeUndefined()
+  // A run saved before this has no one to name.
+  view = await t.popup(t.site, { name: 'read', value: { space: t.site, run: 'old' } })
+  expect(meta(view)!.text).not.toContain('Started by')
 })

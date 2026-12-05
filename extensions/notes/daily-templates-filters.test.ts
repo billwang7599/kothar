@@ -6,7 +6,7 @@ import { buttonsIn, editorIn, rowsOf, startNotes, viewsIn } from './test-popup.t
 
 const NOON = new Date(2026, 10, 29, 12, 5).getTime()
 const menuLabels = (view: Parameters<typeof viewsIn>[0]) =>
-  viewsIn(view).flatMap((v) => (v.type === 'menu' && v.label === 'More note actions' ? v.items.map((i) => ('label' in i ? i.label : '—')) : []))
+  viewsIn(view).flatMap((v) => (v.type === 'actions' && v.label === 'Note actions' ? v.items.map((i) => ('label' in i ? i.label : '—')) : []))
 
 it('reads tag: and path: filters, and a lone #tag, out of a search', () => {
   expect(parseQuery('refund tag:Checkout path:Daily/ #ops')).toEqual({ text: 'refund', tags: ['checkout', 'ops'], paths: ['daily/'] })
@@ -39,11 +39,11 @@ it('filters the list by tag: and path:, and never makes a note from a filtered s
 })
 
 it('opens today’s note, making it in Daily/ from Templates/Daily once', async () => {
-  const { space, panel, act, notesDir } = await startNotes({ now: () => NOON })
+  const { space, panel, act, notesDir, chatId } = await startNotes({ now: () => NOON })
   space('Templates/Daily.md', '# {{date}}\n\n## Done\n\n## Next\n')
   await panel({ opened: true })
   let view = await act('today')
-  expect(readFileSync(join(notesDir, 'Daily', '2026-11-29.md'), 'utf8')).toBe('---\nname: 2026-11-29\ndescription: \n---\n\n# 2026-11-29\n\n## Done\n\n## Next\n')
+  expect(readFileSync(join(notesDir, 'Daily', '2026-11-29.md'), 'utf8')).toBe(`---\nname: 2026-11-29\ndescription: \nspaces: [${chatId}]\n---\n\n# 2026-11-29\n\n## Done\n\n## Next\n`)
   expect(editorIn(view)).toMatchObject({ type: 'editor', label: '2026-11-29' })
   await act('open', rowsOf(view, 'This space').find((r) => r.label === 'Daily')!.key)
   view = await act('today')

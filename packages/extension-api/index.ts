@@ -1016,6 +1016,11 @@ export type ExtensionMenuItem =
       danger?: boolean
       confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
       pick?: { kind: 'folder' | 'file'; title?: string }
+      // The entry's keys, such as 'Mod+Shift+C' (Mod is ⌘ on macOS, Ctrl elsewhere). They're shown at the end of its
+      // row in an actions list, and pressing them while focus is in the panel the view is in runs the entry, as a click
+      // does (confirm and pick included). They need Mod, Ctrl or Alt. Keys an app shortcut already has, and the
+      // text-editing ones (⌘C, ⌘V, ⌘Z, ⌘A…), are left off, so pick free ones.
+      keys?: string
     }
   | { type: 'divider' }
 
@@ -1282,6 +1287,12 @@ export type ExtensionView =
       // of letters, digits and dashes), data the picture's bytes in base64. The extension saves it there; until it does,
       // the editor shows its own copy. Pictures over 10 MB are refused.
       paste?: string
+      // How wide the text runs, as Obsidian's readable line length: narrow and medium keep it to a centred column of
+      // about 560 and 720 px; full (or leaving it out) lets it take the whole width.
+      width?: 'narrow' | 'medium' | 'full'
+      // The text's size: small, normal or large, about 14, 15 and 17 px (scaled with Settings' text size). Without it,
+      // the app's body size.
+      size?: 'small' | 'normal' | 'large'
     }
   // A page of HTML, such as a chart or a mockup an agent made, drawn in a sandboxed frame. Its scripts run, but in an
   // origin of their own: they can't reach Kothar's window, storage, token or core, open windows or popups, submit forms
@@ -1348,6 +1359,12 @@ export type ExtensionView =
   // A ⋯ button that opens a menu of actions, for the rarer things a view can do (rename, move, delete) so they don't
   // crowd it. label names the button for screen readers and on hover ("More for Project plan"). See ExtensionMenuItem.
   | { type: 'menu'; label: string; items: ExtensionMenuItem[] }
+  // The view's Actions: a visible "Actions ⌘K" button that opens a list of these entries. Typing filters them by name,
+  // each row shows its keys, ↵ runs the highlighted entry and Esc closes the list. ⌘K opens it while focus is in its
+  // panel (the first actions view there, if there's more than one). It holds everything except the view's one main
+  // action (packages/ui/DESIGN.md, principle 1). Put danger entries last, under a divider. label: what screen readers
+  // call the list, such as "Actions for Plan.md"; the button itself reads Actions.
+  | { type: 'actions'; label?: string; items: ExtensionMenuItem[] }
   // A button that copies text, such as a file's contents, to the clipboard.
   | { type: 'copy'; text: string; label: string; hint?: string }
   // A button that saves text as a file through the browser's download (a save dialog in the desktop app). mimeType

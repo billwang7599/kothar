@@ -237,7 +237,7 @@ describe('the deep_research tool', () => {
     // Its live card in the chat, and the run's evidence kept.
     const runId = readRunId(t.garage, space)
     expect(t.chat(space).entries.filter((e) => e.type === 'extension.note')).toEqual([
-      expect.objectContaining({ extension: 'deep-research', view: { id: 'run', key: runId }, text: 'Deep research: Greek letters?' }),
+      expect.objectContaining({ extension: 'deep-research', view: { id: 'run', key: runId }, text: 'Greek letters?' }),
     ])
     expect(existsSync(join(t.garage, 'extensions', 'deep-research', 'runs', space))).toBe(true)
   })
@@ -344,6 +344,44 @@ describe('the deep_research tool', () => {
     t.hold.release?.()
   })
 
+  it('starts only the plan the bar asks about when two wait on one chat, then asks about the other', async () => {
+    const t = await core({ depth: 'quick' })
+    const space = t.create()
+    t.hold.on = true
+    t.handle({ type: 'chat.send', chatId: space, text: 'Research two things' })
+    await until(() => t.chat(space).status === 'running')
+    const barText = () => (t.chat(space).waits ?? []).map((w) => w.text).join(' ')
+    const runs = () =>
+      readdirSync(join(t.garage, 'extensions', 'deep-research', 'runs', space))
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, f), 'utf8')) as { question: string; phase: string; startedBy?: string })
+    const runOf = (question: string) => runs().find((r) => r.question === question)
+    const first = t.callTool(space, 'Alpha question?')
+    await until(() => barText().includes('Alpha question'))
+    const second = t.callTool(space, 'Beta question?')
+    await until(() => barText().includes('Beta question'))
+    // The bar asks about Beta: its Start starts Beta, not Alpha, which was asked first.
+    await t.handle({ type: 'extension.wait.answer', chatId: space, extension: 'deep-research', button: 'start' })
+    await until(() => runOf('Alpha question?')?.phase !== 'awaiting' || runOf('Beta question?')?.phase !== 'awaiting')
+    expect(runOf('Alpha question?')).toMatchObject({ phase: 'awaiting' })
+    expect(await second).toMatchObject({ status: 'done' })
+    expect(runOf('Beta question?')).toMatchObject({ phase: 'done', startedBy: 'bar' })
+    expect(runOf('Alpha question?')!.startedBy).toBeUndefined()
+    // Alpha still waits, so the bar asks about it now.
+    await until(() => barText().includes('Alpha question'))
+    await t.handle({ type: 'extension.wait.answer', chatId: space, extension: 'deep-research', button: 'cancel' })
+    expect(await first).toMatchObject({ status: 'cancelled' })
+    t.hold.release?.()
+  })
+
+  it('records that the agent started a run it didn’t have to ask about', async () => {
+    const t = await core({ askFirst: false, depth: 'quick' })
+    const space = t.create()
+    const outcome = await t.callTool(space, 'Greek letters?')
+    const saved = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', space, `${outcome.run}.json`), 'utf8'))
+    expect(saved.startedBy).toBe('agent')
+  })
+
   it('does nothing on Cancel', async () => {
     const t = await core({ depth: 'quick' })
     const space = t.create()
@@ -423,14 +461,14 @@ describe('research in the background', () => {
     const started = (await t.callTool(space, 'Greek letters?', {})) as unknown as Started
     await until(() => t.chat(space).entries.some(fromResearch))
     const report = t.chat(space).entries.find(fromResearch) as { name: string; text: string; error?: string; chatId: string }
-    expect(report).toMatchObject({ name: 'Deep research: Greek letters?', chatId: 'deep-research' })
+    expect(report).toMatchObject({ name: 'Greek letters?', chatId: 'deep-research' })
     expect(report.error).toBeUndefined()
     expect(report.text).toContain(`Research ${started.run}: Greek letters?`)
     expect(report.text).toContain('Alpha is first [1]')
     expect(report.text).toMatch(/Report saved as the file .*research\/.*\.md/)
     // The report started a turn: its agent reads it, to tell the user.
     await until(() => t.chat(space).status === 'idle' && t.chat(space).entries.some((e) => e.type === 'turn.completed'))
-    const woke = t.prompts.find((p) => p.includes('Report from the deep-research extension, "Deep research: Greek letters?"'))
+    const woke = t.prompts.find((p) => p.includes('Report from the deep-research extension, "Greek letters?"'))
     expect(woke).toContain('Alpha is first [1]')
     expect(t.chat(space).queue).toEqual([])
   })
@@ -443,7 +481,7 @@ describe('research in the background', () => {
     await until(() => t.chat(space).status === 'running')
     await t.callTool(space, 'Greek letters?', {})
     await until(() => t.chat(space).queue.length === 1)
-    expect(t.chat(space).queue[0]).toMatchObject({ report: { name: 'Deep research: Greek letters?', from: 'deep-research' } })
+    expect(t.chat(space).queue[0]).toMatchObject({ report: { name: 'Greek letters?', from: 'deep-research' } })
     t.hold.on = false
     t.hold.release?.()
     await until(() => t.chat(space).entries.some(fromResearch) && t.chat(space).status === 'idle')
@@ -695,7 +733,7 @@ describe('the Research popup', () => {
     const t = await core()
     const space = t.create()
     expect(await items(t, space)).toBe('No research in this space yet')
-    await act(t, space, { name: 'here', value: 'all' })
+    await act(t, space, { name: 'folder', value: null })
     expect(await items(t, space)).toBe('No research yet')
   })
 
@@ -709,7 +747,11 @@ describe('the Research popup', () => {
     seedRun(t.garage, { id: 'r2', spaceId: b, question: 'Waiting question', phase: 'awaiting', startedAt: '2026-03-02T10:00:00.000Z', depth: 'quick' })
     seedRun(t.garage, { id: 'r3', spaceId: main, question: 'Home question', phase: 'failed', startedAt: '2026-02-02T10:00:00.000Z', depth: 'thorough' })
     seedRun(t.garage, { id: 'r4', spaceId: a, question: 'Stopped question', phase: 'stopped', startedAt: '2025-12-02T10:00:00.000Z' })
-    await act(t, a, { name: 'here', value: 'all' })
+    await act(t, a, { name: 'folder', value: null })
+    // All: each space (and Home) as a folder, this one first, then by its newest research.
+    expect(((await items(t, a)) as Item[]).map((i) => `${i.label}: ${i.detail}`)).toEqual(['Alpha space: 2 runs · Jan 2', 'Beta space: 1 run · Mar 2', 'Home: 1 run · Feb 2'])
+    // A search at All finds every space's runs, newest first, saying where each is.
+    await act(t, a, { name: 'search', value: 'question' })
     const listed = (await items(t, a)) as Item[]
     expect(listed.map((i) => i.label)).toEqual(['Waiting question', 'Home question', 'Oldest question', 'Stopped question'])
     expect(listed[0]!.detail).toMatch(/^Plan waiting for you · Beta space · /)
@@ -721,10 +763,10 @@ describe('the Research popup', () => {
     const index = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'index.json'), 'utf8')) as Record<string, object>
     expect(Object.keys(index).sort()).toEqual([`${a}/r1`, `${a}/r4`, `${b}/r2`, `${main}/r3`].sort())
     expect(JSON.stringify(index)).not.toContain('findings')
-    await act(t, a, { name: 'here', value: 'here' })
+    await act(t, a, { name: 'folder', value: a })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Oldest question', 'Stopped question'])
     expect(((await items(t, a)) as Item[])[0]!.detail).toMatch(/^Done · Jan 2/)
-    await act(t, a, { name: 'here', value: 'all' })
+    await act(t, a, { name: 'folder', value: null })
     await act(t, a, { name: 'search', value: 'beta' })
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Waiting question'])
     await act(t, a, { name: 'search', value: 'nothing like it' })
@@ -738,7 +780,7 @@ describe('the Research popup', () => {
     seedRun(t.garage, { id: 'r1', spaceId: b, question: 'In B', phase: 'failed', startedAt: '2026-01-02T10:00:00.000Z' })
     t.host().note(b, 'Deep research: In B', { view: { id: 'run', key: 'r1' } })
     const entry = t.chat(b).entries.findLastIndex((e) => e.type === 'extension.note')
-    await act(t, a, { name: 'here', value: 'all' })
+    await act(t, a, { name: 'folder', value: b })
     const [row] = (await items(t, a)) as Item[]
     expect(row!.action).toEqual({ name: 'open', value: { space: b, run: 'r1' } })
     await act(t, a, row!.action!)
@@ -772,5 +814,25 @@ describe('the Research popup', () => {
     expect(((await items(t, a)) as Item[]).map((i) => i.label)).toEqual(['Gone soon'])
     rmSync(join(t.garage, 'extensions', 'deep-research', 'runs', a, 'r1.json'))
     expect(await items(t, a)).toBe('No research in this space yet')
+  })
+})
+
+describe('default depth', () => {
+  const research = createDeepResearchExtension()
+  const depth = research.settings!.find((s) => s.key === 'depth')!
+
+  it('is Quick, with what deeper runs cost in its hint', () => {
+    expect(depth.default).toBe('quick')
+    expect(depth.hint).toMatch(/^Deeper runs use more of your plan's limits/)
+    expect(research.settingsVersion).toBe(1)
+  })
+
+  it('keeps Standard for an install from before, saved or not, and leaves a saved depth and spaces alone', () => {
+    const migrate = research.migrateSettings!
+    expect(migrate({}, 0, {})).toEqual({ depth: 'standard' })
+    expect(migrate({ askFirst: false }, 0, {})).toEqual({ askFirst: false, depth: 'standard' })
+    expect(migrate({ depth: 'thorough' }, 0, {})).toEqual({ depth: 'thorough' })
+    expect(migrate({}, 0, { spaceId: 's' })).toEqual({})
+    expect(migrate({}, 1, {})).toEqual({})
   })
 })

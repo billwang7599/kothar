@@ -146,15 +146,19 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `form` | `fields`, `submit`, `cancel?`, `key?`, `error?` | Text fields the user fills in. See below. |
 | `empty` | `text`, `title?`, `action?` | A quiet placeholder, such as "No processes". See below. |
 | `segmented` | `label`, `value`, `action`, `options` | A segmented control: one of a few options chosen, for switching what a view shows or filtering it. See below. |
+| `sort` | `value`, `direction`, `action`, `options` | How the list under it is ordered: a **Sort by** select and an arrow that flips the direction. See [Sort controls](#sort-controls). |
+| `breadcrumb` | `label`, `items`, `up?` | Where a view is, as a folder path: **All › Research**, top first. The last item is where the view is now; the others are links that send their `action`. With `up`, a ← button before the path sends it, and in a popup so do Backspace and ⌘↑ while the keyboard isn't in a field. Leave `up` out at the top. See [Breadcrumbs](#breadcrumbs). |
 | `switch` | `setting`, `label?`, `hint?`, `disabled?` | A switch for one of the extension's boolean `spaceSettings`. See below. |
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
-| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
+| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?`, `width?`, `size?` | A Markdown editor with live preview. See below. |
 | `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?`, `theme?`, `libraries?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. `theme` gives it Kothar's look. See below. |
+| `file` | `chat`, `path`, `label` | A file on disk shown as it is, filling the room it's given: today a PDF, in the window's own PDF viewer. See [Files](#files). |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
+| `actions` | `items`, `label?` | The view's **Actions** button, reading Actions ⌘K: it opens a list of `items` (menu entries: `label`, `action`, `hint?`, `disabled?`, `checked?`, `danger?`, `confirm?`, `pick?`, `keys?`, or `{ type: 'divider' }`). Typing filters the list by name, each row shows its `keys`, ↵ runs the highlighted entry and Esc closes it. ⌘K opens it while focus is in its popup or dock (the first one there). Put everything but the view's one main action here; danger entries go last, under a divider. An entry's `keys`, such as `'Mod+Shift+C'`, run it while focus is in the popup or dock; they need Mod, Ctrl or Alt, and keys an app shortcut has or that edit text (⌘C, ⌘V, ⌘Z, ⌘A, ⌘⌫…) are left off. `label` names the list for screen readers, such as `'Actions for Plan.md'`. |
 
 `hint` is a tooltip. Give one only where it earns it: a button of symbols or an icon (its name), a disabled button
 whose reason isn't on screen, or a consequence that isn't obvious and doesn't fit the label. Don't repeat the label or
@@ -282,6 +286,24 @@ const show: ExtensionView = {
   ],
 }
 ```
+
+### Breadcrumbs
+
+Use a `breadcrumb` for a popup that browses places one level deep, such as one space's items and, above them, every
+space as a folder. Open on the place the user is in, and let **All** (or ← and Backspace / ⌘↑) go up:
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const path: ExtensionView = {
+  type: 'breadcrumb',
+  label: 'Note folders',
+  items: [{ label: 'All', action: { name: 'folder', value: null } }, { label: 'Kothar' }],
+  up: { name: 'folder', value: null },
+}
+```
+
+At the top, list each place as a row with its count in `detail`, and give the breadcrumb a single item and no `up`.
 
 ### Splits in a narrow window
 
@@ -437,6 +459,11 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   `{ name: links, value: target }`, where the target is the part before any `|` or `#`. With `tags`, clicking a tag
   sends `{ name: tags, value: tag }`, without the `#`. On the line being edited, ⌘-click (Ctrl-click elsewhere)
   follows them, so a plain click still places the cursor.
+- **Width and size:** `width` sets how wide the text runs, as Obsidian's readable line length: `'narrow'` and
+  `'medium'` keep it to a centred column of about 560 and 720 px, and `'full'` (or leaving it out) uses the whole
+  width. `size` sets the text's size: `'small'`, `'normal'` or `'large'`, about 14, 15 and 17 px, scaled with the app's
+  text size; headings grow with it. Without `size`, the editor uses the app's body size. Notes offers both as its
+  Text width and Text size settings.
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -590,6 +617,27 @@ export default function Settings() {
 </script>`
 
 const settings: ExtensionView = { type: 'html', html: component, label: 'Deploy settings', theme: true, libraries: ['react'] }
+```
+
+### Files
+
+A `file` view shows a file where it is, nothing copied: change the file and the view shows the change. Today only PDFs
+(`.pdf`) are drawn, in the window's own PDF viewer; any other kind says there's no preview.
+
+- `chat` is the chat whose places the file is in: its folders, work folder and checkouts, the same places a file link
+  in that chat may point to. Kothar serves the file from there only (through symlinks), with the window's token, and
+  draws nothing for a path outside them or a file that's gone.
+- `label` names the frame for screen readers.
+
+The Artifacts extension uses it for PDFs a space's agents made. Pair it with a `text` of the path with `reveal`, and
+a button that opens it in the user's default app (for example with `host.run('open', [path])` on macOS).
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+// chat.id: the panel's chat, or the space the file belongs to.
+declare const chat: { id: string }
+const report: ExtensionView = { type: 'file', chat: chat.id, path: '/Users/me/work/report.pdf', label: 'report.pdf' }
 ```
 
 ### Switches and pickers

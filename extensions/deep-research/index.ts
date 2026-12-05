@@ -10,7 +10,9 @@ import type {
   TurnSummary,
 } from '@kothar/extension-api'
 import { limitsFor, openResearch, planFromText, PROMPT_IDS, TEXT, type Investigation, type Outcome, type Ports } from './run.ts'
-import { ACTIVE, DEPTHS, DEPTH_LIMITS, openStore, type Depth, type Phase, type Run, type RunSummary, type Store } from './store.ts'
+import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type Order } from './list-sort.ts'
+import { titleOf } from './title.ts'
+import { ACTIVE, DEPTHS, DEPTH_LIMITS, openStore, type Depth, type Phase, type Run, type RunSummary, type StartedBy, type Store } from './store.ts'
 
 export * from './report.ts'
 export * from './run.ts'
@@ -95,7 +97,8 @@ type Caps = { workers: number; sources: number }
 type Reading = { space: string; run: string; evidence: boolean }
 // What the Research popup shows for a space: its search, whether it lists only that space, the New research form, and
 // the run being read; picked: the user chose it, so a narrow popup shows the report rather than the list.
-type Shelf = { query: string; here: boolean; composing: boolean; read?: Reading; picked: boolean }
+// folder: the space whose research the list shows (a space opens on its own); none is All, every space as a folder.
+type Shelf = { query: string; folder?: string; composing: boolean; read?: Reading; picked: boolean }
 type Settings = { depth: Depth; askFirst: boolean; caps: Caps }
 
 // Each depth's own limit, as the Workers and Sources per research settings list them: "quick 4, standard 10, thorough 20".
@@ -107,9 +110,40 @@ export function depthHint(depth: Depth, caps: Caps): string {
   return `${DEPTH_LIMITS[depth].subs} sub-questions, up to ${limits.workers} subagents and ${limits.sources} sources`
 }
 
-const short = (text: string, max: number) => {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+// A run's short title as a heading that wraps between words, and its whole question under it as quiet secondary text
+// (shortened at a word, with the whole of it on hover), unless the title already is the whole question.
+const QUESTION_SHOWN = 240
+// A report as the reader shows it: without its own title and question at the top, which headOf draws above it (as a
+// heading and quiet text). The saved and exported Markdown keeps them.
+function bodyOf(markdown: string): string {
+  const lines = markdown.split('\n')
+  if (!lines[0]?.startsWith('# ')) return markdown
+  let at = 1
+  while (lines[at]?.trim() === '') at++
+  if (/^_.*_$/.test(lines[at] ?? '')) {
+    at++
+    while (lines[at]?.trim() === '') at++
+  }
+  return lines.slice(at).join('\n')
+}
+
+// Who started a run, as its details say it quietly.
+const STARTED_BY: Record<StartedBy, { label: string }> = {
+  card: { label: 'Started by you' },
+  bar: { label: 'Started by you' },
+  you: { label: 'Started by you' },
+  agent: { label: 'Started by the agent' },
+}
+
+function headOf(question: string): ExtensionView[] {
+  const title = titleOf(question)
+  const asked = question.replace(/\s+/g, ' ').trim()
+  if (title.replace(/[?.!]$/, '') === asked.replace(/[?.!]$/, '')) return [{ type: 'heading', text: title }]
+  const cut = asked.length > QUESTION_SHOWN ? `${asked.slice(0, QUESTION_SHOWN).replace(/\s+\S*$/, '')}…` : asked
+  return [
+    { type: 'heading', text: title },
+    { type: 'text', text: cut, small: true, tone: 'muted', ...(cut !== asked && { hint: asked }) },
+  ]
 }
 
 /** What the agent reads when a run it didn't wait for is over: what came of it, and where its report is. */
@@ -183,7 +217,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const shelves = new Map<string, Shelf>()
   const shelfOf = (h: ExtensionHost, spaceId: string) => {
     let shelf = shelves.get(spaceId)
-    if (!shelf) shelves.set(spaceId, (shelf = { query: '', here: isSpace(h, spaceId), composing: false, picked: false }))
+    if (!shelf) shelves.set(spaceId, (shelf = { query: '', ...(isSpace(h, spaceId) && { folder: spaceId }), composing: false, picked: false }))
     return shelf
   }
   const popupDepth = new Map<string, Depth>()
@@ -246,7 +280,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
 
   const settingsOf = (context: { values: ExtensionValues }): Settings => {
     const v = context.values
-    const depth: Depth = DEPTHS.includes(v.depth as Depth) ? (v.depth as Depth) : 'standard'
+    const depth: Depth = DEPTHS.includes(v.depth as Depth) ? (v.depth as Depth) : 'quick'
     return {
       depth,
       askFirst: v.askFirst !== false,
@@ -265,7 +299,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const begin = (
     h: ExtensionHost,
     context: { values: ExtensionValues },
-    spec: { chatId: string; question: string; depth?: Depth; waitOn?: string; background?: boolean },
+    // byYou: the user started it (New research, Run again), not an agent's tool call.
+    spec: { chatId: string; question: string; depth?: Depth; waitOn?: string; background?: boolean; byYou?: boolean },
   ): { run: Run; outcome: Promise<Outcome> } => {
     values = context.values
     const engine = ensure(h)
@@ -277,14 +312,21 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     const run = engine.create({ chatId: spec.chatId, spaceId, question, depth, limits: limitsFor(depth, settings.caps), ...(spec.background && { background: true }) })
     // The run's live card in the chat: its plan, progress and Stop, then the report's link.
     try {
-      h.note(spec.chatId, `Deep research: ${question.slice(0, 200)}`, { view: { id: CARD, key: run.id } })
+      h.note(spec.chatId, titleOf(question), { view: { id: CARD, key: run.id } })
     } catch {
       // The chat went; the run goes on and shows in Research.
     }
     // A worker's run goes ahead without the plan to approve: its lead chose to run it, and no one watches a worker's
     // own view to approve it.
     const byWorker = h.chat(spec.chatId)?.worker === true
-    return { run, outcome: engine.execute(run.id, { askFirst: settings.askFirst && !byWorker, ...(spec.waitOn && { waitOn: spec.waitOn }) }) }
+    return {
+      run,
+      outcome: engine.execute(run.id, {
+        askFirst: settings.askFirst && !byWorker,
+        startedBy: spec.byYou && !byWorker ? 'you' : 'agent',
+        ...(spec.waitOn && { waitOn: spec.waitOn }),
+      }),
+    }
   }
 
   /** Starts a run for a chat and waits for its report. */
@@ -295,7 +337,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const deliver = (h: ExtensionHost, outcome: Outcome, run: Run) => {
     if (outcome.status === 'cancelled' && !outcome.error) return
     try {
-      h.report(run.chatId, { name: `Deep research: ${short(run.question, 80)}`, text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
+      h.report(run.chatId, { name: titleOf(run.question), text: reportFor(outcome, run), ...(outcome.status === 'failed' && { error: outcome.error ?? 'It failed' }) })
     } catch {
       // The chat went or was archived: the run's card and Research still have it.
     }
@@ -326,13 +368,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // report once it's written.
   const cardView = (run: Run): ExtensionView => {
     const active = ACTIVE.includes(run.phase)
-    const question: ExtensionView = { type: 'text', text: run.question }
+    const question = headOf(run.question)
     if (run.phase === 'awaiting' && editing.has(run.id)) {
       return {
         type: 'stack',
         children: [
-          { type: 'row', children: [{ type: 'badge', text: 'Deep research', tone: 'accent' }, { type: 'text', text: 'Edit the plan', small: true, tone: 'muted' }] },
-          question,
+          { type: 'row', children: [{ type: 'badge', text: 'Research', tone: 'accent' }, { type: 'text', text: 'Edit the plan', small: true, tone: 'muted' }] },
+          ...question,
           {
             type: 'form',
             key: `plan-${run.id}`,
@@ -348,7 +390,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         type: 'stack',
         children: [
           { type: 'row', children: [{ type: 'badge', text: PHASE_LABELS.awaiting, tone: 'accent' }, { type: 'text', text: run.depth, small: true, tone: 'muted' }] },
-          question,
+          ...question,
           { type: 'list', label: 'Plan', items: run.subQuestions.map((q, i) => ({ key: String(i), label: q, dot: 'faint' as const })) },
           {
             type: 'row',
@@ -382,7 +424,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
                 : [{ type: 'button' as const, label: 'Stop', variant: 'ghost' as const, action: { name: 'stop' }, hint: 'Writes a partial report' }]),
             ],
           },
-          question,
+          ...question,
           ...(run.subQuestions.length
             ? [{ type: 'list' as const, label: 'Sub-questions', items: run.subQuestions.map((q, i) => ({ key: String(i), label: q, detail: workersText(run, i), dot: subDot(run, i) })) }]
             : []),
@@ -416,7 +458,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             },
           ],
         },
-        question,
+        ...question,
         ...(run.error ? [{ type: 'text' as const, text: run.error, tone: 'error' as const, small: true }] : []),
         ...(link ? [link] : []),
       ],
@@ -443,7 +485,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     }
     const chatId = live(run.chatId) ? run.chatId : live(run.spaceId) ? run.spaceId : undefined
     if (!chatId) throw new Error('The chat this research is in is gone')
-    const next = begin(h, context, { chatId, question: run.question, depth: run.depth })
+    const next = begin(h, context, { chatId, question: run.question, depth: run.depth, byYou: true })
     void next.outcome.catch((error) => h.error(error instanceof Error ? error.message : String(error)))
     return { space: next.run.spaceId, run: next.run.id }
   }
@@ -451,7 +493,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // The rarer things to do with a finished run.
   const runMenu = (run: Run): ExtensionView => ({
     type: 'menu',
-    label: `More for ${run.question.slice(0, 60)}`,
+    label: `More for ${titleOf(run.question)}`,
     items: [
       { label: 'Show evidence', action: { name: 'evidence', value: run.id }, hint: 'Every finding, kept or dropped' },
       { type: 'divider' },
@@ -491,7 +533,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       ],
     }
     if (!evidence) {
-      return { type: 'stack', children: [top, ...(where ? [{ type: 'text' as const, text: where, tone: 'muted' as const, small: true }] : []), report ? { type: 'markdown', text: report } : { type: 'empty', text: 'This research has no report.' }] }
+      return { type: 'stack', children: [top, ...(where ? [{ type: 'text' as const, text: where, tone: 'muted' as const, small: true }] : []), ...(report ? [...headOf(run.question), { type: 'markdown' as const, text: bodyOf(report) }] : [{ type: 'empty' as const, text: 'This research has no report.' }])] }
     }
     const items: ExtensionListItem[] = run.findings.map((f) => ({
       key: f.id,
@@ -501,7 +543,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       dot: f.verified ? 'success' : 'faint',
       link: { text: new URL(f.url).hostname, url: f.url },
     }))
-    return { type: 'stack', children: [top, { type: 'heading', text: run.question }, { type: 'list', label: 'Findings', items, empty: 'No findings.' }] }
+    return { type: 'stack', children: [top, ...headOf(run.question), { type: 'list', label: 'Findings', items, empty: 'No findings.' }] }
   }
 
   const deleteRun = (h: ExtensionHost, chatId: string, spaceId: string, runId: string) => {
@@ -604,10 +646,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // A run's row: a written report reads in the popup; anything else opens its chat at its card.
   const historyRow = (h: ExtensionHost, run: RunSummary, shelf: Shelf, selected: boolean): ExtensionListItem => {
     const status = statusOf(run)
-    const label = short(run.question, 140)
+    const label = titleOf(run.question)
     const marks = marksOf(label, shelf.query)
     const ref = { space: run.spaceId, run: run.id }
-    const where = !shelf.here || run.chatId !== run.spaceId ? whereOf(h, run) : undefined
+    const where = !shelf.folder || run.chatId !== run.spaceId ? whereOf(h, run) : undefined
     const active = ACTIVE.includes(run.phase)
     return {
       key: `${run.spaceId}/${run.id}`,
@@ -628,7 +670,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   // evidence.
   const metaOf = (h: ExtensionHost, run: Run): ExtensionView => {
     const sources = sourceCount(run)
-    return { type: 'text', text: [whereOf(h, run), `${sources} source${sources === 1 ? '' : 's'}`, whenOf(h, run.startedAt)].join(' · '), small: true, tone: 'muted' }
+    const by = run.startedBy && STARTED_BY[run.startedBy]
+    return {
+      type: 'text',
+      text: [whereOf(h, run), `${sources} source${sources === 1 ? '' : 's'}`, whenOf(h, run.startedAt), by?.label].filter(Boolean).join(' · '),
+      small: true,
+      tone: 'muted',
+    }
   }
 
   const readerView = (h: ExtensionHost, run: Run, evidence: boolean): ExtensionView => {
@@ -654,23 +702,76 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     }
   }
 
-  // The Research popup: this space's runs or every space's, newest first, from the store's index, beside the report
-  // being read or the New research form.
+  // The orders the side list can be in: the folders at All, and a folder's runs (or a search's). Today's is the default.
+  const FOLDER_SORTS = [byDate('activity', 'Last activity'), byName(), byCount('count', 'Runs'), byDate('created', 'Created')]
+  const RUN_SORTS = [byDate('started', 'Started'), byName('question', 'Question')]
+  const folderOrder = (h: ExtensionHost): Order => orderOf(h, 'folders', FOLDER_SORTS, { by: 'activity', direction: 'desc' })
+  const runOrder = (h: ExtensionHost): Order => orderOf(h, 'runs', RUN_SORTS, { by: 'started', direction: 'desc' })
+
+  // The folders at All: every space, and Home when it has research, each with its runs and when the newest started.
+  // This space leads whatever the order.
+  const foldersOf = (h: ExtensionHost, runs: RunSummary[], spaceId: string): ExtensionListItem[] => {
+    const ids = h.chats().filter((c) => c.parentId === undefined && c.keepsContext && !c.archived).map((c) => c.id)
+    for (const run of runs) if (!ids.includes(run.spaceId) && h.chat(run.spaceId)) ids.push(run.spaceId)
+    const newest = (id: string) => runs.find((r) => r.spaceId === id)?.startedAt ?? ''
+    const folders = ids.map((id) => ({ id, count: runs.filter((r) => r.spaceId === id).length, at: newest(id) }))
+    return sortRows(
+      folders,
+      folderOrder(h),
+      { activity: (f) => f.at, name: (f) => h.chat(f.id)?.name ?? f.id, count: (f) => f.count, created: (f) => h.chat(f.id)?.createdAt },
+      (f) => f.id === spaceId,
+    ).map(({ id, count, at }) => ({
+      key: id,
+      label: h.chat(id)?.name ?? id,
+      detail: [`${count} ${count === 1 ? 'run' : 'runs'}`, at && whenOf(h, at)].filter(Boolean).join(' · '),
+      ...(id === spaceId && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
+      action: { name: 'folder', value: id },
+    }))
+  }
+
+  // The Research popup: one space's runs (the chat's own, at first), or All: every space as a folder, beside the report
+  // being read or the New research form. A search at All searches every space's.
   const historyView = (h: ExtensionHost, spaceId: string, settings: Settings): ExtensionView => {
     const shelf = shelfOf(h, spaceId)
-    const inSpace = isSpace(h, spaceId)
-    if (!inSpace) shelf.here = false
-    const spaceName = h.chat(spaceId)?.name ?? 'This space'
-    const q = shelf.query.trim().toLowerCase()
     const all = store!.all()
-    const scoped = all.filter((run) => !shelf.here || run.spaceId === spaceId)
-    const runs = scoped.filter((run) => !q || run.question.toLowerCase().includes(q) || whereOf(h, run).toLowerCase().includes(q))
+    // A folder whose space went is left for All.
+    if (shelf.folder && !h.chat(shelf.folder)) delete shelf.folder
+    const folder = shelf.folder
+    const folderName = folder ? (h.chat(folder)?.name ?? 'This space') : undefined
+    const q = shelf.query.trim().toLowerCase()
+    const scoped = all.filter((run) => !folder || run.spaceId === folder)
+    const atFolders = !folder && !q
+    const runs = sortRows(
+      scoped.filter((run) => !q || run.question.toLowerCase().includes(q) || whereOf(h, run).toLowerCase().includes(q)),
+      runOrder(h),
+      { started: (r) => r.startedAt, question: (r) => r.question },
+    )
     const picked = shelf.read && runs.find((r) => r.spaceId === shelf.read!.space && r.id === shelf.read!.run && r.report)
     const shown = picked ?? (q ? undefined : runs.find((r) => r.report))
     const run = shown && store!.read(shown.spaceId, shown.id)
     if (!picked) shelf.picked = false
     const evidence = !!picked && shelf.read!.evidence
     const none = scoped.length === 0 && !q
+    const up: ExtensionAction = { name: 'folder', value: null }
+    const crumbs: ExtensionView = {
+      type: 'breadcrumb',
+      label: 'Research folders',
+      items: folder ? [{ label: 'All', action: up, hint: 'Every space’s research' }, { label: folderName! }] : [{ label: 'All' }],
+      ...(folder && { up }),
+    }
+    const listing: ExtensionView[] =
+      none
+        ? []
+        : atFolders
+          ? [{ type: 'list', label: 'Spaces', items: foldersOf(h, all, spaceId), empty: 'No spaces yet.' }]
+          : [
+              {
+                type: 'list',
+                label: 'Research',
+                items: runs.map((r) => historyRow(h, r, shelf, !shelf.composing && r === shown)),
+                empty: folder ? 'No research here matches.' : 'No research matches.',
+              },
+            ]
     const side: ExtensionView = {
       type: 'stack',
       gap: 'normal',
@@ -679,35 +780,30 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           type: 'row',
           justify: 'between',
           children: [
-            { type: 'heading', text: shelf.here ? spaceName : 'All research' },
-            { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'Research a question in depth, with a cited report' },
+            crumbs,
+            { type: 'button', label: 'New research', variant: 'primary', action: { name: 'compose' }, hint: 'In the chat you’re in' },
           ],
         },
-        ...(inSpace
-          ? [
-              {
-                type: 'segmented',
-                label: 'Show research from',
-                value: shelf.here ? 'here' : 'all',
-                action: 'here',
-                options: [
-                  { value: 'here', label: 'This space', hint: `Only research in ${spaceName}` },
-                  { value: 'all', label: 'All spaces', hint: 'Research in every space and Home' },
-                ],
-              } as ExtensionView,
-            ]
-          : []),
         ...(none
           ? []
           : [
-              { type: 'search', key: shelf.here ? spaceId : 'all', value: shelf.query, placeholder: 'Search research', label: 'Search research', action: 'search', autofocus: true } as ExtensionView,
               {
-                type: 'list',
-                label: 'Research',
-                items: runs.map((r) => historyRow(h, r, shelf, !shelf.composing && r === shown)),
-                empty: 'No research matches.',
+                type: 'row',
+                children: [
+                  {
+                    type: 'search',
+                    key: folder ?? 'all',
+                    value: shelf.query,
+                    placeholder: folder ? `Search ${folderName}` : 'Search all research',
+                    label: folder ? `Search ${folderName}’s research` : 'Search all research',
+                    action: 'search',
+                    autofocus: true,
+                  },
+                  atFolders ? sortView(FOLDER_SORTS, folderOrder(h), 'sort-folders') : sortView(RUN_SORTS, runOrder(h), 'sort-runs'),
+                ],
               } as ExtensionView,
             ]),
+        ...listing,
       ],
     }
     if (shelf.composing) {
@@ -723,13 +819,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       const text = q ? 'Pick a research to read its report.' : 'Nothing here has a report yet. A running research shows its progress in its card in the chat.'
       return { type: 'split', side, main: { type: 'empty', text }, open: false }
     }
-    const elsewhere = shelf.here && all.length > 0
-    const main: ExtensionView = shelf.here
+    const elsewhere = !!folder && all.length > 0
+    const main: ExtensionView = folder
       ? {
           type: 'empty',
           title: 'No research in this space yet',
-          text: 'Turn on Deep research in the message box, or start one with New research.',
-          ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: { name: 'here', value: 'all' } } }),
+          text: 'Turn on Research in the message box, or start one with New research.',
+          ...(elsewhere && { action: { type: 'button', label: 'Show all spaces', action: up } }),
         }
       : { type: 'empty', title: 'No research yet', text: 'Turn on Research in the message box of any chat, or start one with New research.' }
     return { type: 'split', side, main }
@@ -799,6 +895,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       { id: PROMPT_IDS.review, label: 'The reviewer’s instructions (follow-up rounds)', text: TEXT.review, where: 'background' },
       { id: PROMPT_IDS.write, label: 'The report writer’s instructions', text: TEXT.write, where: 'background' },
     ],
+    // Version 1 made Quick the default depth for new installs. An existing install with no depth saved keeps Standard,
+    // the default it had (a new install starts at version 1, so it never migrates).
+    settingsVersion: 1,
+    migrateSettings(saved, from, where) {
+      if (from >= 1 || where.spaceId !== undefined || 'depth' in saved) return saved
+      return { ...saved, depth: 'standard' }
+    },
     settings: [
       {
         key: 'depth',
@@ -809,7 +912,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         hint: `Deeper runs use more of your plan's limits (up to ${limitList('workers')} subagents).`,
         type: 'select',
         options: DEPTHS.map((d) => ({ value: d, label: d[0]!.toUpperCase() + d.slice(1) })),
-        default: 'standard',
+        default: 'quick',
       },
       {
         key: 'askFirst',
@@ -979,9 +1082,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     },
     onWaitAction(chat, answer, context) {
       ensure(context.host)
-      const run = research!.awaitingOn(chat.id)
+      // The answer is about the plan this chat's bar asks about, never another one waiting in the chat.
+      const run = research!.barOn(chat.id)
       if (!run || !('button' in answer)) return
-      if (answer.button === 'start') research!.decide(run.id, { start: true })
+      if (answer.button === 'start') research!.decide(run.id, { start: true, by: 'bar' })
       else if (answer.button === 'cancel') research!.decide(run.id, { start: false })
       else if (answer.button === 'edit') {
         // The plan opens for editing in the run's card, in the chat.
@@ -1097,9 +1201,21 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             case 'search':
               shelf.query = typeof action.value === 'string' ? action.value : ''
               return
-            case 'here':
-              shelf.here = action.value === 'here' && isSpace(h, spaceId)
+            case 'sort-folders':
+              saveOrder(h, 'folders', FOLDER_SORTS, action.value)
               return
+            case 'sort-runs':
+              saveOrder(h, 'runs', RUN_SORTS, action.value)
+              return
+            // Up to All (no value), or into a space's folder; 'here' is the older All spaces / This space switch.
+            case 'folder':
+            case 'here': {
+              const id = action.name === 'here' ? (action.value === 'here' ? spaceId : null) : action.value
+              if (typeof id === 'string' && h.chat(id) && (isSpace(h, id) || store!.all().some((r) => r.spaceId === id))) shelf.folder = id
+              else delete shelf.folder
+              shelf.query = ''
+              return
+            }
             case 'compose':
               // Each new research starts at Settings' depth, as the message box's chip and the agent's tool do.
               popupDepth.delete(spaceId)
@@ -1148,7 +1264,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
               if (typeof question !== 'string' || !question.trim()) throw new Error('Type a question to research')
               const depth = popupDepth.get(spaceId) ?? settingsOf(context).depth
               // In the background: the run's card in the space's chat shows the plan, if asked for, then its progress.
-              void start(h, context, { chatId: spaceId, question, depth }).catch((error) => h.error(error instanceof Error ? error.message : String(error)))
+              void start(h, context, { chatId: spaceId, question, depth, byYou: true }).catch((error) => h.error(error instanceof Error ? error.message : String(error)))
               shelf.composing = false
               popupDepth.delete(spaceId)
               h.closePanel(chat.id, HISTORY)

@@ -26,6 +26,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 const ATTACHMENT_PATH = /^\/chats\/([^/]+)\/attachments\/([^/]+)$/
 const CHAT_IMAGE_PATH = /^\/chats\/([^/]+)\/image$/
+const CHAT_FILE_PATH = /^\/chats\/([^/]+)\/file$/
 // Why a chat's image wasn't served, as the status the window reads (file-links.ts ChatImageRefusal).
 const REFUSED_STATUS = { 'not-found': 404, 'not-image': 415, 'too-big': 413 } as const
 const EXTENSION_FILE_PATH = /^\/extensions\/([a-z0-9-]+)\/files$/
@@ -138,6 +139,30 @@ export async function startServer(options: {
         // An SVG opened on its own runs nothing and loads nothing; through <img>, as the window shows it, it never
         // could. The UI shares this origin in the desktop app.
         'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+        'cache-control': 'no-cache',
+        ...cors,
+      })
+      if (request.method === 'HEAD') return response.end()
+      return void createReadStream(found.path).pipe(response)
+    }
+    // A file an extension's file view shows (core.chatFile): only from the chat's own places, only PDFs.
+    const chatFile = url.pathname.match(CHAT_FILE_PATH)
+    if (chatFile) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end()
+      if (!sameToken(url.searchParams.get('token') ?? '', token)) return response.writeHead(401).end()
+      let found
+      try {
+        found = core.chatFile(decodeURIComponent(chatFile[1]!), url.searchParams.get('path') ?? '')
+      } catch {}
+      const cors = { 'access-control-allow-origin': uiOrigin }
+      if (!found) return response.writeHead(404, cors).end()
+      if ('error' in found) return response.writeHead(REFUSED_STATUS[found.error], cors).end()
+      response.writeHead(200, {
+        'content-type': found.mimeType,
+        'content-length': String(found.size),
+        'x-content-type-options': 'nosniff',
+        // As an attachment's PDF: the UI shares this origin in the desktop app, so nothing in it may run as Kothar.
+        'content-security-policy': 'sandbox',
         'cache-control': 'no-cache',
         ...cors,
       })

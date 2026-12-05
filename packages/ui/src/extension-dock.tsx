@@ -3,6 +3,7 @@ import { m } from 'motion/react'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { Button, Hint, TRANSITION } from './controls.tsx'
 import { revealLater } from './search.tsx'
+import { ActionsScope } from './actions-list.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { takeUserOpened } from './extension-popups.tsx'
 import { extensionTabId, openDock, useDock, widenDock } from './panel-tab.ts'
@@ -157,19 +158,23 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
           ×
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-12" {...whileStale(shown?.stale)}>
-        <ExtensionViewer
-          extension={panel.extension}
-          view={shown?.view}
-          error={shown?.error}
-          name={title}
-          retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
-          act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
-          set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
-          reveal={(path) => send({ type: 'reveal', path })}
-        showMessage={(entry) => revealLater({ chatId, entry })}
-        />
-      </div>
+      {/* Padded as the header is, so the content's left edge lines up with its title; never under 12 (DESIGN.md, Padding). */}
+      {/* ⌘K and the Actions' own keys work while focus is in the dock's content (actions-list.tsx). */}
+      <ActionsScope>
+        <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
+          <ExtensionViewer
+            extension={panel.extension}
+            view={shown?.view}
+            error={shown?.error}
+            name={title}
+            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
+            act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
+            set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
+            reveal={(path) => send({ type: 'reveal', path })}
+            showMessage={(entry) => revealLater({ chatId, entry })}
+          />
+        </div>
+      </ActionsScope>
     </m.aside>
   )
 }

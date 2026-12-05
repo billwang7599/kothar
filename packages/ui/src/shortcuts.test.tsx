@@ -92,7 +92,7 @@ describe('bindings', () => {
   test('conflicts name the other actions on the same keys', () => {
     expect(conflictsOf('newSpace', 'Mod+,').map((a) => a.id)).toEqual(['settings'])
     expect(conflictsOf('settings', 'Mod+,')).toEqual([])
-    expect(conflictsOf('newSpace', 'Mod+K')).toEqual([])
+    expect(conflictsOf('newSpace', 'Mod+J')).toEqual([])
   })
 
   test('changes persist in localStorage, and setting the default drops the change', () => {
