@@ -289,7 +289,19 @@ function assembleCore(options: {
     followModels()
   }
   const listeners: ((message: CoreMessage) => void)[] = []
-  const broadcast = (message: CoreMessage) => listeners.forEach((listener) => listener(message))
+  // A chat's extensions (its panels, commands, status lines…) are built again after many changes that leave them as
+  // they were, such as each new entry; windows hear them only when they changed. A chat removed, or added again (Home
+  // back on), starts over. A window that connects later asks for them (context.get).
+  const sentExtensions = new Map<string, string>()
+  const broadcast = (message: CoreMessage) => {
+    if (message.type === 'chat.extensions') {
+      const json = JSON.stringify(message)
+      if (sentExtensions.get(message.chatId) === json) return
+      sentExtensions.set(message.chatId, json)
+    } else if (message.type === 'chat.removed') sentExtensions.delete(message.chatId)
+    else if (message.type === 'chat.added') sentExtensions.delete(message.chat.id)
+    listeners.forEach((listener) => listener(message))
+  }
   // Every window hears what's installed now, and the themes it can show.
   const marketChanged = (kind: MarketKind) => {
     if (kind === 'theme') broadcast({ type: 'themes.updated', themes: marketplace.themes() })

@@ -112,6 +112,10 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
   and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
 - Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars.
+- **Loops are cheap:** every endless animation uses `steps()` at about 20 frames a second, never a smooth curve, and
+  holds still while the window is unfocused or hidden (`window-focus.ts` sets `html[data-unfocused]`). Smooth loops
+  repainted every display frame for as long as a chat ran: with three running chats, about 25% CPU against 4% stepped
+  and 0.5% paused (kothar-ci). `window-focus.test.ts` checks both.
 
 ## Custom pages
 
@@ -174,4 +178,29 @@ Never give one to:
 
 Labels, values, errors, warnings, status and empty states stay inline. An explanation the user needs goes inline as a
 short muted line: a Settings row's or section's `hint` draws under its name or title, a form field's under the field.
-An extension's own `hint` fields render as tooltips and follow the same rules.
+An extension's own `hint` fields render as tooltips and follow the same rules: a few words
+(`extensions/short-hints.test.ts` holds them to 10), and the renderer drops any that only repeat the control's own label
+or text, so a labelled button, switch, badge or menu item never echoes its name on hover; an icon-only button keeps its
+name. A switch beside a row's or section's name shows only a hint of its own. A form field's `hint` is the exception:
+it's a line under the field. A summary card's hint sits on its title alone, for a name the title shortens (a subagent's
+whole name), never over the card. What a hint used to explain at length goes on screen as a short muted line instead:
+Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
+subagent's work, the import screen's group lines.
+
+## Effects
+
+Avoid `useEffect` and `useLayoutEffect`. An effect runs after the render it follows, so state it sets costs a second
+render, and work it starts lags the event that caused it. Instead:
+
+- **A value that follows from props or state:** compute it during render (`useMemo` only if it's measurably slow).
+- **Work caused by something the user did:** do it in that event's handler.
+- **State that should start over when something changes:** give the component a `key`.
+- **A DOM node to measure, focus or observe:** a ref callback, which runs when the node mounts and cleans up when it
+  goes.
+- **A subscription** (the store, the socket, `matchMedia`, window size): `useSyncExternalStore`.
+
+Lint (`npm run lint`) rejects importing either hook in `packages/ui/src`. The effects written before the rule are
+listed in `.oxlintrc.json`, with their counts in `effects-baseline.test.ts`, so no listed file can gain one;
+`EFFECTS-AUDIT.md` ranks which to remove first. When none of the above fits, such as syncing with a third-party widget,
+put `// oxlint-disable-next-line no-restricted-imports -- <why nothing else works>` above the import, add the file's
+count to `effects-baseline.test.ts`, and say why in the PR.

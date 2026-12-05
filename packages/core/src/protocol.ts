@@ -6,7 +6,7 @@ import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionUse, Exten
 import type { openAccounts } from './accounts.ts'
 import type { Chat } from './chat.ts'
 import { readJson } from './chat-store.ts'
-import { pageOf } from './history.ts'
+import { pageAfter, pageOf } from './history.ts'
 import type { openMarketplace } from './marketplace.ts'
 import type { openFileLinks } from './file-links.ts'
 import type { openModels } from './models.ts'
@@ -192,8 +192,14 @@ export function openProtocol(deps: ProtocolDeps) {
       return isUnread(chat.info) ? deps.updateChat(chat, { readAt: deps.now().toISOString() }) : undefined
     },
     'chat.history': (message, reply) => {
-      const { chatId, before, to } = message
-      const page = pageOf(chatFor(chatId).entries, Number(before), to === undefined ? undefined : Number(to))
+      const { chatId } = message
+      const { entries } = chatFor(chatId)
+      if ('after' in message) {
+        const after = Number(message.after)
+        const page = pageAfter(entries, after)
+        return reply({ type: 'chat.history', chatId, before: page.from + page.entries.length, ...page, after })
+      }
+      const page = pageOf(entries, Number(message.before), message.to === undefined ? undefined : Number(message.to))
       return reply({ type: 'chat.history', chatId, before: page.from + page.entries.length, ...page })
     },
     'chat.setSetup': (message) => deps.setChatSetup(chatFor(message.chatId), message.setup),

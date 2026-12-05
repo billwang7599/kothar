@@ -164,7 +164,8 @@ test('main.tsx sends every New space entry to the one dialog', () => {
   expect(main).toContain('newSpace: () => connected && newSpace(),')
   expect(main).toContain('newSpace={newSpace}')
   expect(main).toContain('onClick={newSpace}')
-  expect(main).toContain('askName={setNameRequest}')
+  // The sidebar's nav props are passed as one object to the memoized sidebar.
+  expect(main).toContain('askName: setNameRequest,')
   expect(main.match(/setNameRequest\(\{ kind: 'new' \}\)/g)).toHaveLength(1)
 })
 

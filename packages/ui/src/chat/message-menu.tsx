@@ -116,10 +116,26 @@ export function EditBox({ text: initial, save, cancel, canSave }: EditProps) {
   )
 }
 
-type Props = { label: string; items: MessageMenuItem[]; connected: boolean; className?: string }
+// items: what the menu offers, or a function giving it as the menu opens (so it's read from the chat as it is then).
+type Props = { label: string; items: MessageMenuItem[] | (() => MessageMenuItem[]); connected: boolean; className?: string }
+
+/** The menu's items, drawn as it opens: a function's are read then, from the chat as it is at that moment. */
+function MenuItems({ items }: Pick<Props, 'items'>) {
+  return (typeof items === 'function' ? items() : items).map((item) => (
+    <Hint key={item.label} text={item.disabledReason} side="left">
+      <DropdownMenu.Item
+        disabled={!!item.disabledReason}
+        onSelect={item.run}
+        className={`flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${item.danger ? 'text-red data-highlighted:bg-red/10' : 'data-highlighted:bg-raised'}`}
+      >
+        {item.label}
+      </DropdownMenu.Item>
+    </Hint>
+  ))
+}
 
 export function MessageMenu({ label, items, connected, className = '' }: Props) {
-  if (!items.length) return null
+  if (Array.isArray(items) && !items.length) return null
   return (
     <DropdownMenu.Root modal={false}>
       <Hint text="More">
@@ -147,17 +163,7 @@ export function MessageMenu({ label, items, connected, className = '' }: Props) 
             animate={MOTION.menu.animate}
             transition={MOTION.menu.transition}
           >
-            {items.map((item) => (
-              <Hint key={item.label} text={item.disabledReason} side="left">
-                <DropdownMenu.Item
-                  disabled={!!item.disabledReason}
-                  onSelect={item.run}
-                  className={`flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${item.danger ? 'text-red data-highlighted:bg-red/10' : 'data-highlighted:bg-raised'}`}
-                >
-                  {item.label}
-                </DropdownMenu.Item>
-              </Hint>
-            ))}
+            <MenuItems items={items} />
           </m.div>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

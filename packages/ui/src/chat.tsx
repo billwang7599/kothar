@@ -1,8 +1,9 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the Context panel beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
-import { draftOf, saveDraft } from './drafts.ts'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
+import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -36,22 +37,28 @@ import {
   type State,
   lineOf,
   pendingIn,
+  endOf,
+  TAIL_KEEP,
   waitsBelow,
   workerRequests,
 } from './state.ts'
-import { localNth, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
+import { localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'
-import { isHeaderPanel } from './chat/header-panels.tsx'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { Composer, lostText } from './chat/composer.tsx'
+import { ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
+import { glide, glideFrom } from './chat/glide.ts'
+import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
-import { ItemView, MESSAGE_KINDS, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
+import { LiveChat } from './chat/row-facts.ts'
+import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
 import { QuoteSelection } from './chat/quote.tsx'
+import { streamingNow } from './connection.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
@@ -75,20 +82,26 @@ function useFailedTurn(
     const logged = (chat.entries ?? []).filter((e) => e.type !== 'thinking.shown')
     return failedTurn(logged, chat.from ?? 0)
   }, [chat.entries, chat.from])
-  if (!turn) return undefined
-  const { end, resetsAt } = turn
+  const end = turn?.end
   const several = accounts?.engine === chat.engine && accounts.accounts.length > 1
   const limited = chat.items.some((i) => i.kind === 'error' && i.entry === end && errorReason(i.text, i.errorKind) === 'rate_limit')
-  const retry = () => {
-    setSentFor(end)
-    send({ type: 'chat.retry', chatId: chat.id, entry: end })
-  }
-  return {
-    entry: end,
-    ...(resetsAt && { resetsAt }),
-    ...(canRetry && sentFor !== end && { retry }),
-    ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
-  }
+  // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
+  // By value: the turn is found again on every new entry, though it's the same turn.
+  const resetsAt = turn?.resetsAt
+  return useMemo(() => {
+    if (end === undefined) return undefined
+    const retry = () => {
+      setSentFor(end)
+      send({ type: 'chat.retry', chatId: chat.id, entry: end })
+    }
+    return {
+      entry: end,
+      ...(resetsAt && { resetsAt }),
+      ...(canRetry && sentFor !== end && { retry }),
+      ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
+      ...(limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
+    }
+  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -112,8 +125,74 @@ function topIn(list: HTMLElement, el: HTMLElement) {
 }
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
-// Scrolled this close to the top, the view asks for the page of history before what it has.
-export const OLDER_PX = 600
+
+type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
+  row: ReturnType<typeof foldSteps>[number]
+  // What names the row however much of the chat is loaded (rowKey), and which loaded part it's in.
+  rowKey: string
+  part: 'window' | 'tail'
+  // How many older items loaded pages put in front of the first one loaded.
+  shift: number
+  // A message's place in the feed (aria-posinset); the feed's size comes from FeedSize.
+  position?: number
+  enter: false | (typeof MOTION)['rise']['initial']
+}
+
+/**
+ * How many messages the feed has (aria-setsize), or -1 while some wait to load. A context, so a new message changes
+ * only each row's wrapper, not what's in it.
+ */
+const FeedSize = createContext(-1)
+
+/**
+ * One row of the transcript with its entering motion. Memoized with sameRow, wrapper and all: the chat renders on every
+ * streamed chunk and every new item, and a row whose props are the same (a chat whose change it doesn't read counts as
+ * the same, row-facts.ts) does no work at all, not even its motion wrapper's.
+ */
+const TranscriptRow = memo(function TranscriptRow({ row, rowKey, part, shift, position, enter, ...itemProps }: TranscriptRowProps) {
+  const setSize = useContext(FeedSize)
+  const kind = 'item' in row ? row.item.kind : 'steps'
+  const at = row.at - shift
+  const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
+  const message = 'item' in row && position !== undefined ? { label: articleLabel(row.item), at: position } : undefined
+  const chatId = itemProps.chat.id
+  const watch = useMemo(() => watchRow(chatId, rowKey), [chatId, rowKey])
+  // A message or report starts a turn, where a loaded part may start or end (chat/transcript-window.ts).
+  const turn = (kind === 'user' || kind === 'report') && 'item' in row ? entryOf(row.item)[0] : undefined
+  return (
+    <m.div
+      ref={watch}
+      {...rowStyle(chatId, rowKey)}
+      data-item-kind={kind}
+      data-part={part}
+      data-turn={turn}
+      data-entry={'item' in row ? entryOf(row.item)[0] : undefined}
+      data-entry-first={logged[0]}
+      data-entry-last={logged.at(-1)}
+      {...(message && {
+        role: 'article',
+        tabIndex: -1,
+        'aria-label': message.label,
+        'aria-posinset': message.at,
+        'aria-setsize': setSize,
+        [FEED_ARTICLE]: '',
+      })}
+      className={`group/item flex flex-col rounded transition-colors duration-700 motion-reduce:transition-none data-revealed:bg-accent/10 ${ROW_SKIPS} ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
+      initial={kind !== 'text' && at >= 0 && enter}
+      animate={MOTION.rise.animate}
+    >
+      {'steps' in row ? (
+        <TurnSteps steps={row.steps} {...itemProps} />
+      ) : (
+        <InSteps.Provider value={!!row.step}>
+          {/* Its place only for an item its log entry doesn't name: a page in front moves every row's place, and
+              would draw every loaded row again. */}
+          <ItemView item={row.item} {...(entryOf(row.item).length === 0 && { at: row.at })} {...itemProps} />
+        </InSteps.Provider>
+      )}
+    </m.div>
+  )
+}, sameRow)
 
 type ChatProps = {
   chat: ChatView
@@ -144,9 +223,22 @@ type ChatProps = {
   notify: (message: string) => void
   workFolder: WorkFolder
   select?: (chatId: string) => void
+  // Lets go of log entries `from` up to `to` in the store, far from the view (state.ts unloaded).
+  unload?: (chatId: string, from: number, to: number) => void
 }
 
 const NO_PANELS: PanelTab[] = []
+/**
+ * Rows of a page of older messages drawn each frame. On kothar-ci (CPU slowed 2×, a reply and 4 subagents streaming)
+ * 6 rows fit a frame or slip by one, with no task over 50 ms; 3 and a count tuned by how long the last rows took were
+ * no smoother. A page of about 50 rows is in within 9 frames.
+ */
+export const HELD_ROWS = 6
+/** Where the next few rows of a page wait for: the next frame (tests swap in their own). */
+export const heldFrames = {
+  request: (run: () => void) => requestAnimationFrame(run),
+  cancel: (handle: number) => cancelAnimationFrame(handle),
+}
 
 /** The element's height while watching (undefined otherwise), kept up to date as it changes. */
 function useHeight(ref: RefObject<HTMLElement | null>, watching: boolean) {
@@ -185,8 +277,67 @@ const takenRestores = new Map<string, number>()
 const articleLabel = (item: Item) =>
   item.kind === 'user' ? 'Your message' : item.kind === 'report' ? `Report from ${item.name}` : 'Reply'
 const entryOf = (item: Item) => ('entry' in item && item.entry !== undefined ? [item.entry] : [])
+/**
+ * A row's React key: what names its first item (its log entry or tool call), so a row keeps its key, and its state,
+ * as pages load in front of it and as it moves between loaded parts; streamed thinking, named by nothing, goes by its
+ * place (`at`, counted from the first item loaded).
+ */
+const rowKeyOf = (row: ReturnType<typeof foldSteps>[number], at: number) => {
+  const id = 'steps' in row ? row.steps.map(itemId).find(Boolean) : itemId(row.item)
+  return `${'steps' in row ? 'steps' : row.item.kind}:${id ?? `i${at}`}`
+}
 
-export function Chat(props: ChatProps) {
+type ItemProps = Omit<TranscriptRowProps, 'row' | 'rowKey' | 'part' | 'shift' | 'position' | 'enter'>
+
+/** One row of the transcript, in the window or the latest part. */
+function transcriptRow(
+  row: ReturnType<typeof foldSteps>[number],
+  part: 'window' | 'tail',
+  partShift: number,
+  positions: Map<Item, number>,
+  enter: TranscriptRowProps['enter'],
+  itemProps: ItemProps,
+) {
+  const rowKey = rowKeyOf(row, row.at - partShift)
+  const position = 'item' in row ? positions.get(row.item) : undefined
+  return (
+    <TranscriptRow
+      key={rowKey}
+      row={row}
+      rowKey={rowKey}
+      part={part}
+      shift={partShift}
+      {...(position !== undefined && { position })}
+      enter={part === 'tail' && enter}
+      {...itemProps}
+    />
+  )
+}
+
+/**
+ * The chat as the transcript's rows are given it: the same object while only its streaming draft grows, which no row
+ * reads, so a streamed chunk doesn't build the rows' list again.
+ */
+function useRowChat(chat: ChatView) {
+  const kept = useRef(chat)
+  // oxlint-disable-next-line react/refs -- the last chat a row was given, swapped during render when more than the draft changed
+  if (!draftOnly(kept.current, chat)) kept.current = chat
+  // oxlint-disable-next-line react/refs -- see above
+  return kept.current
+}
+/** Whether after is before with only more of its draft streamed. */
+function draftOnly(before: ChatView, after: ChatView) {
+  if (before === after) return true
+  const keys = Object.keys(after) as (keyof ChatView)[]
+  return keys.length === Object.keys(before).length && keys.every((key) => key === 'draft' || Object.is(before[key], after[key]))
+}
+
+/**
+ * A chat's view. Memoized, so a reply streaming in another chat (a subagent's) doesn't draw it again. Its header and
+ * composer are given the chat as it was until more than its streaming reply changes (quiet.ts), so a streamed word
+ * draws only the transcript.
+ */
+export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone message comes back to the composer: its text before anything already typed, its files with the others.
@@ -209,6 +360,25 @@ export function Chat(props: ChatProps) {
   const following = useRef(true)
   // True during a jump to the bottom, so the smooth scroll's own steps don't count as scrolling up.
   const jumping = useRef(false)
+  // The ↓ button's glide to the bottom while it runs (chat/glide.ts): its cancel. Following waits until it lands.
+  const gliding = useRef<(() => void) | null>(null)
+  /**
+   * While gliding, the layout changed (a window let go of, rows in or out above): if that left the view far from the
+   * bottom, it goes back to a screen above it before this frame is drawn, not a frame of empty space later.
+   */
+  const glideNear = () => {
+    const list = listRef.current
+    if (!list) return
+    const top = glideFrom(list.scrollTop, list.scrollHeight - list.clientHeight, list.clientHeight)
+    if (top === list.scrollTop) return
+    list.scrollTop = top
+    lastTop.current = list.scrollTop
+  }
+  /** Stops the glide where it is: the user took over. */
+  const stopGlide = () => {
+    gliding.current?.()
+    gliding.current = null
+  }
   // Your latest message, held near the top while its reply grows under it: users counts the messages before it
   // (node is found once it shows), to is its scroll spot, landed is set once the scroll there ends, and held stays
   // true until you scroll.
@@ -217,9 +387,13 @@ export function Chat(props: ChatProps) {
   // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
   const shownCard = useRef<HTMLElement | null>(null)
   const [jumpShown, setJumpShown] = useState(false)
+  // The newest waiting card cardBelow found, and what was drawn when it looked.
+  const foundCard = useRef<{ items?: unknown; requests?: unknown; window?: unknown; card?: HTMLElement }>({})
   const reduceMotion = useReducedMotion()
-  const line = lineOf(props.chats, chat)
-  const usage = useMemo(() => usageFor(props.chats, chat), [props.chats, chat])
+  // The chat for the header and composer: the same object while only its streaming reply changes.
+  const quiet = useQuiet(chat, sameButDraft)
+  const line = useMemo(() => lineOf(props.chats, quiet), [props.chats, quiet])
+  const usage = useMemo(() => usageFor(props.chats, quiet), [props.chats, quiet])
   const space = line.at(-1)!
   const stepsShown = useStepsShown(chat.id, ...line.slice(1).map((c) => c.id))
   const reportsShown = useReportsShown(chat.id, ...line.slice(1).map((c) => c.id))
@@ -262,15 +436,25 @@ export function Chat(props: ChatProps) {
   const settled = useSettled()
   const enter = settled.current && MOTION.rise.initial
 
+  // Where the view was last seen or put, so a scroll event knows which way the user moved it.
+  const lastTop = useRef(0)
   const toBottom = () => {
     const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
+    if (!list) return
+    list.scrollTop = list.scrollHeight
+    lastTop.current = list.scrollTop
   }
   const gapBelow = (list: HTMLElement) =>
     list.scrollHeight - list.scrollTop - list.clientHeight - (roomRef.current?.offsetHeight ?? 0)
   /** How far the bottom of the transcript's newest waiting card is below the view; 1 or less when it's in view. */
   const cardBelow = (list: HTMLElement) => {
-    const card = [...(contentRef.current?.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`) ?? [])].at(-1)
+    // Looked up again only when what's drawn may have changed: a scroll alone (most calls) changes no card.
+    const was = foundCard.current
+    let card = was.card
+    if (was.items !== chat.items || was.requests !== requests || was.window !== windowPart || (card && !card.isConnected)) {
+      card = [...(contentRef.current?.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`) ?? [])].at(-1)
+      foundCard.current = { items: chat.items, requests, window: windowPart, card }
+    }
     if (!card) return { card, px: 0 }
     const row = card.closest<HTMLElement>('[data-item-kind]') ?? card
     return { card, px: topIn(list, row) + row.offsetHeight + PIN_TOP_PX - list.scrollTop - list.clientHeight }
@@ -293,7 +477,7 @@ export function Chat(props: ChatProps) {
     if (!held) return unpin()
     const fresh = !held.node
     if (fresh) {
-      const users = list.querySelectorAll<HTMLElement>('[data-item-kind="user"]')
+      const users = list.querySelectorAll<HTMLElement>('[data-part="tail"][data-item-kind="user"]')
       if (users.length <= held.users) return
       held.node = users[users.length - 1]
     }
@@ -304,9 +488,13 @@ export function Chat(props: ChatProps) {
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
     room.style.height = `${roomBelow(list.clientHeight, end + parseFloat(getComputedStyle(list).paddingBottom) - top)}px`
     held.to = top - PIN_TOP_PX
-    if (fresh) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    // Not once the user has taken the view, even before the message showed.
+    if (fresh && held.held) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
     // Reading the layout above can clamp the scroll while the room is still short; put it back.
-    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) list.scrollTop = held.to
+    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) {
+      list.scrollTop = held.to
+      lastTop.current = list.scrollTop
+    }
   }
   /** Brings a newly waiting card's buttons into view, letting go of the held message, unless the user scrolled away. */
   const showCard = () => {
@@ -322,66 +510,237 @@ export function Chat(props: ChatProps) {
   const follow = () => {
     keepRoom()
     showCard()
-    if (following.current) toBottom()
+    if (gliding.current) glideNear()
+    else if (following.current) toBottom()
     measure()
+    keepWindowSoon(true)
   }
   const scrolled = () => {
     const list = listRef.current
     if (!list) return
-    const atBottom = gapBelow(list) <= FOLLOW_PX
-    if (atBottom) jumping.current = false
+    const top = list.scrollTop
+    const end = list.scrollHeight - list.clientHeight
+    // At the bottom means at the end of what scrolls, the room under a held message included: in the room the view
+    // is still above where following would put it, so it follows only once it's down there.
+    const atBottom = end - top <= FOLLOW_PX
+    // A move up is the user's doing (output only grows), unless it's a clamp to the end from what's below getting
+    // shorter: it lets go even within FOLLOW_PX, or the next delta snaps a small trackpad step back down.
+    const clamped = top >= end - 1
+    const wentUp = top < lastTop.current - 0.5 && !clamped
     const held = pin.current
-    if (held?.held && !held.landed && held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1) held.landed = true
-    if (!jumping.current && !held?.held) following.current = atBottom
+    // Once the held message is in place, Kothar moves the view only where it notes it (lastTop): any other move is the
+    // user's, even with no wheel, key or press before it (a dragged scrollbar), and lets go of it, so the next layout
+    // change doesn't put the view back.
+    if (held?.held && held.landed && (wentUp || top > lastTop.current + 0.5)) held.held = false
+    lastTop.current = top
+    if (atBottom) jumping.current = false
+    if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
+    if (!jumping.current && !held?.held && !gliding.current) following.current = atBottom && !wentUp
     measure()
-    nearTop()
+    keepWindowSoon(false)
   }
-  const userScrolls = () => {
+  /**
+   * The user took the view: the held message is let go of, and if the smooth scroll that brings it to the top is still
+   * on its way, it stops where it is (setting scrollTop ends it), so it can't carry the view past where they move it.
+   */
+  const letGo = () => {
+    const held = pin.current
+    if (!held?.held) return
+    held.held = false
+    const list = listRef.current
+    if (!list || held.landed) return
+    const at = list.scrollTop
+    list.scrollTop = at
+    lastTop.current = at
+  }
+  const userScrolls = (deltaY = 0) => {
+    stopGlide()
     jumping.current = false
-    if (pin.current) pin.current.held = false
+    letGo()
+    // A wheel or trackpad step up lets go at once, before output arriving ahead of its scroll event pulls it back.
+    if (deltaY < 0 && (listRef.current?.scrollTop ?? 0) > 0) following.current = false
   }
 
-  // Older history: asked for once per page (by where the loaded part starts). The view stays on the first message
-  // loaded (a turn's start, whose row a page in front never regroups) while the loading row and then the page go in
-  // above it.
+  // The loaded parts of a long chat (state.ts): the latest part, from `from` to the log's end, and while the view is
+  // far back, a window before it. The view keeps KEEP_VIEWS screens loaded around it and lets go of the rest, which
+  // leaves empty space of the height it had (chat/transcript-window.ts). Each page is asked for once (by where the part
+  // it joins starts or ends); the view stays on the row it shows while a page or the loading row goes in above it.
   const from = chat.from ?? 0
+  const windowPart = chat.window
+  const firstFrom = windowPart?.from ?? from
+  const windowEnd = windowPart ? endOf(windowPart) : undefined
+  // What was let go of, by how tall it was, and an entry's height on average, for parts never measured.
+  const [gone, setGone] = useState<Gone[]>([])
+  const [entryPx, setEntryPx] = useState(ENTRY_PX)
+  const abovePx = Math.round(pxIn(gone, 0, firstFrom))
+  const aboveFrom = gone.find((r) => r.from < firstFrom)?.from ?? firstFrom
+  const gapPx = windowEnd === undefined ? 0 : Math.max(1, Math.round(pxIn(gone, windowEnd, from) + unmeasured(gone, windowEnd, from) * entryPx))
   const [askedBefore, setAskedBefore] = useState<number>()
+  const [askedAfter, setAskedAfter] = useState<number>()
   const anchor = useRef<{ node: HTMLElement; top: number } | null>(null)
-  const loadingOlder = askedBefore === from && from > 0
-  const loadOlder = (to?: number) => {
+  // The entry a jump far back lands on: the view goes to it once its page is in.
+  const landing = useRef<number | null>(null)
+  const loadingOlder = askedBefore === firstFrom && firstFrom > 0
+  // While replies stream, a page of older messages is drawn a few rows a frame, the rows nearest the view first, so it
+  // never holds up a scroll for one long draw (it drew as one task of 60-80 ms); while quiet, it went in as a
+  // transition, which React draws between frames already (connection.ts). `held` is how many of the front part's
+  // first items aren't drawn yet; a page in front adds its items to it, and anything else that changes where the part
+  // starts (another chat, a jump, letting go of the front) draws everything at once.
+  const frontPart = windowPart ? 'window' : 'tail'
+  const frontShift = (windowPart ? windowPart.shift : chat.shift) ?? 0
+  const [front, setFront] = useState({ chatId: chat.id, part: frontPart, shift: frontShift, held: 0 })
+  let held = front.held
+  if (front.chatId !== chat.id || front.part !== frontPart || front.shift !== frontShift) {
+    const added = front.chatId === chat.id && front.part === frontPart ? frontShift - front.shift : 0
+    held = added > 0 && (held > 0 || streamingNow()) ? held + added : 0
+    setFront({ chatId: chat.id, part: frontPart, shift: frontShift, held })
+  }
+  const loadOlder = () => {
     const list = listRef.current
-    if (from === 0 || askedBefore === from || !connected) return
+    if (firstFrom === 0 || askedBefore === firstFrom || !connected) return
     const node =
       list?.querySelector<HTMLElement>('[data-item-kind="user"],[data-item-kind="report"]') ??
       list?.querySelector<HTMLElement>('[data-item-kind]')
     anchor.current = node ? { node, top: node.offsetTop } : null
-    setAskedBefore(from)
-    send({ type: 'chat.history', chatId: chat.id, before: from, ...(to !== undefined && { to }) })
+    setAskedBefore(firstFrom)
+    send({ type: 'chat.history', chatId: chat.id, before: firstFrom })
   }
-  // For effects that run on fewer changes than these do (declared first, so it's current when they run).
-  const latest = useRef({ loadOlder, entries: chat.entries })
-  useLayoutEffect(() => {
-    latest.current = { loadOlder, entries: chat.entries }
-  })
-  const nearTop = () => {
+  /** The page after the window, or the page about `entry` in place of it (a jump far back). */
+  const loadAfter = (entry: number) => {
+    if (askedAfter === entry || !connected) return
+    setAskedAfter(entry)
+    send({ type: 'chat.history', chatId: chat.id, after: entry })
+  }
+  const jumpTo = (entry: number) => {
+    landing.current = entry
+    following.current = false
+    loadAfter(entry)
+  }
+  // About how tall a page is: what the first page drew, then what each page loaded in front added.
+  const pagePx = useRef(0)
+  // What the rows of a page drawn in a few at a time have moved the view by so far, the frame drawing the next few, and
+  // how many items stay held after it (set below, where the rows are).
+  const pageMoved = useRef(0)
+  const heldFrame = useRef(0)
+  const heldStep = useRef<(n: number) => number>(() => 0)
+  /** The first row in view, kept in place while what's above it changes. */
+  const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
+    const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
+    anchor.current = node ? { node, top: node.offsetTop } : null
+  }
+  /** Loads what's near the view and lets go of what's far from it, as plan() says, one step at a time. */
+  const keepWindow = () => {
     const list = listRef.current
-    if (list && list.scrollTop < OLDER_PX && !following.current) loadOlder()
+    const content = contentRef.current
+    const unload = props.unload
+    // Not while a page's rows are still being drawn in: the loaded edge isn't where it will be.
+    if (!list || !content || held) return
+    const els = [...content.querySelectorAll<HTMLElement>('[data-part]')]
+    // A row's top margin comes from its classes: read once per kind of row, not once per row each time.
+    const margins = new Map<string, number>()
+    const margin = (el: HTMLElement) => {
+      let px = margins.get(el.className)
+      if (px === undefined) margins.set(el.className, (px = parseFloat(getComputedStyle(el).marginTop) || 0))
+      return px
+    }
+    const rows = els.map((el, i): RowBox => {
+      const top = topIn(list, el)
+      const turn = el.dataset.turn === undefined ? undefined : Number(el.dataset.turn)
+      return {
+        ...(turn !== undefined && { turn }),
+        part: el.dataset.part === 'window' ? 'window' : 'tail',
+        top,
+        bottom: top + el.offsetHeight,
+        boxTop: turn !== undefined || i === 0 ? top - margin(el) : top,
+      }
+    })
+    const aboveEl = content.querySelector<HTMLElement>('[data-gone="above"]')
+    const gapEl = content.querySelector<HTMLElement>('[data-gone="gap"]')
+    if (!pagePx.current) pagePx.current = content.offsetHeight
+    const move = plan({
+      pagePx: pagePx.current,
+      top: list.scrollTop,
+      view: list.clientHeight,
+      rows,
+      rowGap: parseFloat(getComputedStyle(content).rowGap) || 0,
+      ...(aboveEl && { above: { top: topIn(list, aboveEl), px: abovePx, from: aboveFrom } }),
+      ...(gapEl && { gap: { top: topIn(list, gapEl), px: gapPx } }),
+      // A glide is on its way to the bottom: as good as following, so nothing is loaded for the places it passes.
+      following: following.current || !!gliding.current,
+      asked: { ...(askedBefore !== undefined && { before: askedBefore }), ...(askedAfter !== undefined && { after: askedAfter }) },
+      ...(windowPart && windowEnd !== undefined && { window: { from: windowPart.from, to: windowEnd } }),
+      tailFrom: from,
+      end: endOf(chat),
+      tailKeep: TAIL_KEEP,
+    })
+    if (!move) return
+    if (move.kind === 'older') return loadOlder()
+    if (move.kind === 'newer') return loadAfter(move.after)
+    if (move.kind === 'jump') return jumpTo(move.after)
+    if (!unload || move.px < 0) return
+    if (move.where === 'above') viewAnchor(list, els)
+    setGone((before) => withGone(before, { from: move.from, to: move.to, px: move.px }))
+    setEntryPx((px) => Math.round((px * 3 + move.px / Math.max(1, move.to - move.from)) / 4))
+    unload(chat.id, move.from, move.to)
   }
+  // Checked as the view moves a quarter screen, and at most a few times a second as the layout changes.
+  const keptAt = useRef({ top: -Infinity, time: -Infinity })
+  const keepWindowSoon = (layout: boolean) => {
+    const list = listRef.current
+    if (!list) return
+    const now = performance.now()
+    const moved = Math.abs(list.scrollTop - keptAt.current.top) > list.clientHeight / 4
+    if (!moved && !(layout && now - keptAt.current.time > 250)) return
+    keptAt.current = { top: list.scrollTop, time: now }
+    keepWindow()
+  }
+  // For effects and observers that run on fewer changes than these do.
+  const latest = useRef({ loadOlder, entries: chat.entries, follow, jumpTo, window: windowPart, keepWindow })
+  // oxlint-disable-next-line react/refs -- the latest values, for the effects and observers below
+  latest.current = { loadOlder, entries: chat.entries, follow, jumpTo, window: windowPart, keepWindow }
 
-  // The loading row or an older page went in front: scroll by what it added above that row.
+  // The loading row, a page or letting go of what's far above changed what's above the view: scroll by what it moved
+  // the row in view. A jump far back that landed goes to its message instead. Then the next step, if one is due (each
+  // step changes what's loaded, which runs this again, until nothing is due).
   useLayoutEffect(() => {
     const list = listRef.current
+    const content = contentRef.current
+    const row = landing.current !== null && content ? messageRow(content, landing.current) : undefined
     const kept = anchor.current
-    if (!list || !kept?.node.isConnected) return
-    list.scrollTop += kept.node.offsetTop - kept.top
-    kept.top = kept.node.offsetTop
-    if (!loadingOlder) anchor.current = null
-  }, [from, loadingOlder])
+    if (list && row) {
+      landing.current = null
+      anchor.current = null
+      list.scrollTop = Math.max(0, topIn(list, row) - PIN_TOP_PX)
+      lastTop.current = list.scrollTop
+    } else if (list && kept?.node.isConnected) {
+      const moved = kept.node.offsetTop - kept.top
+      if (Math.abs(moved) >= 1) {
+        list.scrollTop += moved
+        lastTop.current = list.scrollTop
+      }
+      // A page that went in front: about this tall, once all its rows are drawn.
+      if (!loadingOlder) pageMoved.current += Math.max(0, moved)
+      if (!loadingOlder && !held) {
+        if (pageMoved.current > list.clientHeight) pagePx.current = pageMoved.current
+        pageMoved.current = 0
+      }
+      kept.top = kept.node.offsetTop
+      // Kept while a page's rows are still being drawn in above it.
+      if (!loadingOlder && !held) anchor.current = null
+    }
+    // The next few rows of a page next frame; what's loaded is checked once they're all in.
+    if (held) {
+      heldFrames.cancel(heldFrame.current)
+      heldFrame.current = heldFrames.request(() =>
+        setFront((f) => (f.held === held ? { ...f, held: heldStep.current(held) } : f)),
+      )
+      return
+    }
+    latest.current.keepWindow()
+  }, [firstFrom, windowEnd, from, loadingOlder, held])
 
-  useLayoutEffect(follow, [chat.items, chat.status, chat.draft, requests.length])
-
-  // Opened from a message match in the search palette: show that message instead of the bottom, loading the history
-  // back to it first if it's older than what's loaded.
+  // Opened from a message match in the search palette: show that message instead of the bottom, loading the page
+  // about it first (in place of the window) if it isn't loaded.
   const revealing = useRef<Reveal | null>(null)
   // A reveal for the chat that's open already (a message an extension's panel quotes, say) shows at once.
   const [revealAsked, setRevealAsked] = useState(0)
@@ -391,32 +750,59 @@ export function Chat(props: ChatProps) {
     revealing.current = null
     const list = listRef.current
     if (!reveal || !list) return
-    if (reveal.entry !== undefined && reveal.entry < from) {
+    const part = latest.current.window
+    const partEnd = part && endOf(part)
+    const inWindow = part && reveal.entry !== undefined && reveal.entry >= part.from && reveal.entry < partEnd!
+    if (reveal.entry !== undefined && reveal.entry < from && !inWindow) {
       revealing.current = reveal
       following.current = false
-      return latest.current.loadOlder(reveal.entry)
+      return latest.current.jumpTo(reveal.entry)
     }
+    landing.current = null
     const { entries } = latest.current
-    const shown = !('query' in reveal)
-      ? reveal
-      : { ...reveal, nth: reveal.entry === undefined || !entries ? reveal.nth : localNth(entries, from, reveal) }
+    // A match's place among the matches loaded: the window's come first.
+    const nth = (r: Extract<Reveal, { query: string }>) =>
+      r.entry === undefined || !entries
+        ? r.nth
+        : inWindow
+          ? localNth(part.entries, part.from, r)
+          : (part ? localNth(part.entries, part.from, { ...r, entry: partEnd! }) : 0) + localNth(entries, from, r)
+    const shown = !('query' in reveal) ? reveal : { ...reveal, nth: nth(reveal) }
     if (!revealIn(list, shown)) return
     following.current = false
     measure()
-    // The view is keyed by chat id (main.tsx); it runs again when an older page it asked for lands.
-  }, [chat.id, from, revealAsked])
+    // The view is keyed by chat id (main.tsx); it runs again when a page it asked for lands.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- measure reads only the layout and refs, at the moment it's called
+  }, [chat.id, from, windowPart?.from, revealAsked])
 
-  useLayoutEffect(() => {
-    const list = listRef.current
-    if (!list || !contentRef.current) return
-    const observer = new ResizeObserver(() => {
-      follow()
+  /**
+   * The transcript's one follower, set up once on the scrolling list (its content's ref is attached first). It keeps
+   * the held message's room, brings a new waiting card into view, follows the bottom and places the jump button
+   * whenever the layout changes: the list or the content resizing (a streamed reply growing, an image loading, the
+   * window), or a row coming or going, which can leave the content's size as it was while it's shorter than the view.
+   * A ResizeObserver reports after layout, so following there reads no stale layout, and once a frame however many
+   * chunks arrived; a render that changes nothing on screen (most streamed chunks) does no layout work at all.
+   */
+  const watchList = useCallback((list: HTMLDivElement | null) => {
+    listRef.current = list
+    const content = contentRef.current
+    if (!list || !content) return
+    const resized = new ResizeObserver(() => {
+      latest.current.follow()
       // A page too short to scroll can't be scrolled up to load more.
       if (list.scrollHeight <= list.clientHeight) latest.current.loadOlder()
     })
-    observer.observe(list)
-    observer.observe(contentRef.current)
-    return () => observer.disconnect()
+    resized.observe(list)
+    resized.observe(content)
+    const rows = new MutationObserver(() => latest.current.follow())
+    rows.observe(content, { childList: true })
+    return () => {
+      gliding.current?.()
+      gliding.current = null
+      resized.disconnect()
+      rows.disconnect()
+      listRef.current = null
+    }
   }, [])
 
   useEffect(() => {
@@ -426,7 +812,7 @@ export function Chat(props: ChatProps) {
   const archived = chat.archived
   const canChange = connected && chat.status === 'idle' && !archived
   const offers = engines.find((e) => e.id === chat.engine)
-  const menu = modelMenu(chat, engines)
+  const menu = useMemo(() => modelMenu(quiet, engines), [quiet, engines])
   const engineOff = !menu.runnable
   const noEngineOn = !engines.some((e) => e.enabled)
   const canSend = canChange && !engineOff
@@ -452,7 +838,7 @@ export function Chat(props: ChatProps) {
     const steering = steer && steers
     send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }) })
     if (chat.status === 'idle') {
-      const users = listRef.current?.querySelectorAll('[data-item-kind="user"]').length ?? 0
+      const users = listRef.current?.querySelectorAll('[data-part="tail"][data-item-kind="user"]').length ?? 0
       pin.current = { users, held: true }
       following.current = false
     } else {
@@ -481,14 +867,30 @@ export function Chat(props: ChatProps) {
     send({ type: 'chat.setModel', chatId: chat.id, engine, model, thinking: key === menu.value ? thinking : pinned })
   }
   const unarchive = () => send({ type: 'chat.archive', chatId: chat.id, archived: false })
+  // The composer is memoized: its handlers keep their identity across draws (quiet.ts), and run the latest version.
+  const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach })
+  const permissions = useMemo(
+    () => ({
+      above: line.slice(1),
+      workFolder,
+      manage: (profile: string) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`),
+    }),
+    [line, workFolder, openSettings],
+  )
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
   const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
-  const rows = foldSteps(chat.items, stepsShown, busy)
-  const messages = rows.flatMap((row) => ('item' in row && MESSAGE_KINDS.includes(row.item.kind) ? [row.item] : []))
-  // Only the loaded part's count is known while older messages wait to load.
-  const setSize = from > 0 ? -1 : messages.length
-  const articleOf = (item: Item) => ({ label: articleLabel(item), at: messages.indexOf(item) + 1 })
+  // The same rows (and step lists) while the items are the same, so a streamed chunk redraws none of them.
+  const rows = useMemo(() => foldSteps(chat.items, stepsShown, busy), [chat.items, stepsShown, busy])
+  const windowRows = useMemo(() => (windowPart ? foldSteps(windowPart.items, stepsShown, false) : []), [windowPart, stepsShown])
+  const messages = useMemo(
+    () => [...windowRows, ...rows].flatMap((row) => ('item' in row && MESSAGE_KINDS.includes(row.item.kind) ? [row.item] : [])),
+    [windowRows, rows],
+  )
+  // Only the loaded parts' count is known while other messages wait to load.
+  const setSize = firstFrom > 0 || windowPart ? -1 : messages.length
+  // Each message's place in the feed, counted once per change of the rows.
+  const positions = useMemo(() => new Map(messages.map((item, i) => [item, i + 1])), [messages])
   const headerPanels = useMemo(
     () => (props.extensionUi?.chatId === chat.id ? props.extensionUi.panels.filter(isHeaderPanel) : NO_PANELS),
     [props.extensionUi, chat.id],
@@ -499,35 +901,86 @@ export function Chat(props: ChatProps) {
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
-  const failed = useFailedTurn(chat, accounts, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
-  const itemProps = {
-    chat,
-    ...(failed && { failed }),
-    ...(!reduceMotion && { revealOf }),
-    contextItems: props.contextStale ? undefined : props.contextItems,
-    connected,
-    send,
-    messageActions: props.extensionUi?.chatId === chat.id ? (props.extensionUi.messageActions ?? NO_ACTIONS) : NO_ACTIONS,
-    messageDetails: props.extensionUi?.chatId === chat.id ? props.extensionUi.messageDetails : undefined,
-    detailViews: props.detailViews,
-    noteViews: props.extensionUi?.chatId === chat.id ? props.extensionUi.noteViews : undefined,
-    ...(viewOnly && space !== chat && { space, select: props.select }),
-    chatName: (chatId: string) => props.chats.find((c) => c.id === chatId)?.name ?? chatId,
-    openChat: (chatId: string) => {
-      const select = props.select
-      return select && props.chats.some((c) => c.id === chatId) ? () => select(chatId) : undefined
-    },
-    openPanel: (extension: string, panel: string, action?: ExtensionAction) => {
-      // The action first, so the panel draws what the note is about as it opens.
-      if (action && connected) send({ type: 'extension.panel.action', chatId: chat.id, extension, panel, action })
-      const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
-      if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
-      if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
-      // The tab shows in whichever sidebar the user keeps it, which opens.
-      if (choosePanelTab(extensionTabId(extension, panel)) === 'left') {
-        if (!props.sidebarOpen) props.toggleSidebar()
-      } else if (!props.contextOpen) props.toggleContext()
-    },
+  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
+  // The transcript's rows are memoized (transcript-items.tsx, sameRow), so what they're given stays the same object
+  // until it changes: chat names and which chats exist (not every streamed chunk), and a panel opener that's always
+  // this render's.
+  const { select } = props
+  const chatList = JSON.stringify(props.chats.map((c) => [c.id, c.name]))
+  const names = useMemo(() => new Map<string, string>(JSON.parse(chatList)), [chatList])
+  const chatName = useCallback((chatId: string) => names.get(chatId) ?? chatId, [names])
+  const openChat = useCallback((chatId: string) => (select && names.has(chatId) ? () => select(chatId) : undefined), [names, select])
+  const openPanelNow = (extension: string, panel: string, action?: ExtensionAction) => {
+    // The action first, so the panel draws what the note is about as it opens.
+    if (action && connected) send({ type: 'extension.panel.action', chatId: chat.id, extension, panel, action })
+    const placement = props.extensionUi?.panels.find((p) => p.extension === extension && p.id === panel)?.placement
+    if (placement === 'popup') return openPopup(extensionTabId(extension, panel))
+    if (placement === 'dock') return openDock(extensionTabId(extension, panel), chat.id)
+    const tab = extensionTabId(extension, panel)
+    // The tab shows in whichever sidebar the user keeps it, which opens.
+    if (choosePanelTab(tab) === 'left') {
+      if (!props.sidebarOpen) props.toggleSidebar()
+    } else if (!props.contextOpen) props.toggleContext()
+  }
+  const panelOpener = useRef(openPanelNow)
+  // oxlint-disable-next-line react/refs -- the latest value, for clicks after this render
+  panelOpener.current = openPanelNow
+  const openPanel = useCallback(
+    (extension: string, panel: string, action?: ExtensionAction) => panelOpener.current(extension, panel, action),
+    [],
+  )
+  const rowChat = useRowChat(chat)
+  const liveChat = useRef<ChatView | null>(chat)
+  // oxlint-disable-next-line react/refs -- the chat as it is now, for clicks in rows that didn't redraw for it
+  liveChat.current = chat
+  const contextItems = props.contextStale ? undefined : props.contextItems
+  const ui = props.extensionUi?.chatId === chat.id ? props.extensionUi : undefined
+  const messageActions = ui?.messageActions ?? NO_ACTIONS
+  const messageDetails = ui?.messageDetails
+  const noteViews = ui?.noteViews
+  const detailViews = props.detailViews
+  const rowSpace = viewOnly && space !== chat ? space : undefined
+  const itemProps: ItemProps = useMemo(
+    () => ({
+      chat: rowChat,
+      ...(failed && { failed }),
+      ...(!reduceMotion && { revealOf }),
+      contextItems,
+      connected,
+      send,
+      messageActions,
+      messageDetails,
+      detailViews,
+      noteViews,
+      ...(rowSpace && { space: rowSpace, select }),
+      chatName,
+      openChat,
+      openPanel,
+    }),
+    [rowChat, failed, reduceMotion, revealOf, contextItems, connected, send, messageActions, messageDetails, detailViews, noteViews, rowSpace, select, chatName, openChat, openPanel],
+  )
+
+  // The rows of the window and of the latest part, built again only when what they show changes: not on a streamed
+  // chunk, which changes the draft alone. Only the latest part's new rows rise in: what a page brings back in front or
+  // behind doesn't.
+  const windowShift = windowPart?.shift ?? 0
+  const windowEls = useMemo(
+    () => windowRows.map((row) => transcriptRow(row, 'window', windowShift, positions, false, itemProps)),
+    [windowRows, windowShift, positions, itemProps],
+  )
+  const tailEls = useMemo(() => rows.map((row) => transcriptRow(row, 'tail', shift, positions, enter, itemProps)), [rows, shift, positions, enter, itemProps])
+  // The rows of a page still held back (above): the front part draws from the first row past them.
+  const frontRows = windowPart ? windowRows : rows
+  const firstShown = held ? frontRows.findIndex((row) => row.at >= held) : 0
+  const shownFrom = firstShown < 0 ? frontRows.length : firstShown
+  const shownWindowEls = windowPart && shownFrom ? windowEls.slice(shownFrom) : windowEls
+  const shownTailEls = !windowPart && shownFrom ? tailEls.slice(shownFrom) : tailEls
+  // HELD_ROWS more rows each frame, nearest the view first: the items held after them.
+  // oxlint-disable-next-line react/refs -- the latest rows, for the next frame's step
+  heldStep.current = (n) => {
+    const next = frontRows.findIndex((row) => row.at >= n)
+    const at = (next < 0 ? frontRows.length : next) - HELD_ROWS
+    return at <= 0 ? 0 : frontRows[at]!.at
   }
 
   // The waiting card sits above the message box, so Shift+Tab out of the box goes to it first.
@@ -576,7 +1029,7 @@ export function Chat(props: ChatProps) {
           )}
         </AnimatePresence>
         <ChatHeader
-          chat={chat}
+          chat={quiet}
           line={line}
           folder={folder}
           workFolder={workFolder}
@@ -599,11 +1052,17 @@ export function Chat(props: ChatProps) {
           // transcript never scrolls sideways (code blocks and tables scroll on their own), and a gutter on both
           // edges keeps the column centred under a visible scrollbar, in line with the composer below.
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
-          ref={listRef}
+          ref={watchList}
           onScroll={scrolled}
-          onWheel={userScrolls}
-          onTouchStart={userScrolls}
-          onKeyDown={userScrolls}
+          onWheel={(event) => userScrolls(event.deltaY)}
+          onTouchStart={() => userScrolls()}
+          onKeyDown={() => userScrolls()}
+          // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide and the held
+          // message's scroll to the top.
+          onPointerDown={() => {
+            stopGlide()
+            letGo()
+          }}
         >
           <div
             className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
@@ -628,46 +1087,19 @@ export function Chat(props: ChatProps) {
                     addFolder={canAddFolder ? () => void addFolder() : undefined}
                   />
                 )}
+                {abovePx > 0 && <div className="shrink-0" style={{ height: abovePx }} aria-hidden="true" data-gone="above" />}
                 {loadingOlder && (
                   <div className="flex justify-center text-sm text-muted" data-loading-older>
                     <Dots label="Loading earlier messages" />
                   </div>
                 )}
-                {rows.map((row) => {
-                  const kind = 'item' in row ? row.item.kind : 'steps'
-                  const message = 'item' in row && MESSAGE_KINDS.includes(kind as Item['kind']) ? articleOf(row.item) : undefined
-                  // Keyed from the first item loaded, so a page added in front leaves the rows already shown alone.
-                  const at = row.at - shift
-                  const logged = 'steps' in row ? row.steps.flatMap(entryOf) : []
-                  return (
-                    <m.div
-                      key={kind === 'steps' ? `steps-${at}` : at}
-                      data-item-kind={kind}
-                      data-entry={'item' in row ? entryOf(row.item)[0] : undefined}
-                      data-entry-first={logged[0]}
-                      data-entry-last={logged.at(-1)}
-                      {...(message && {
-                        role: 'article',
-                        tabIndex: -1,
-                        'aria-label': message.label,
-                        'aria-posinset': message.at,
-                        'aria-setsize': setSize,
-                        [FEED_ARTICLE]: '',
-                      })}
-                      className={`group/item flex flex-col rounded transition-colors duration-700 data-revealed:bg-accent/10 ${kind === 'user' || kind === 'report' ? 'mt-14 first:mt-0' : ''}`}
-                      initial={kind !== 'text' && at >= 0 && enter}
-                      animate={MOTION.rise.animate}
-                    >
-                      {'steps' in row ? (
-                        <TurnSteps steps={row.steps} {...itemProps} />
-                      ) : (
-                        <InSteps.Provider value={!!row.step}>
-                          <ItemView item={row.item} at={row.at} {...itemProps} />
-                        </InSteps.Provider>
-                      )}
-                    </m.div>
-                  )
-                })}
+                <LiveChat.Provider value={liveChat}>
+                <FeedSize.Provider value={setSize}>
+                {windowPart && windowPart.items.length > 0 && shownWindowEls}
+                {windowPart && <div className="shrink-0" style={{ height: gapPx }} aria-hidden="true" data-gone="gap" />}
+                {shownTailEls}
+                </FeedSize.Provider>
+                </LiveChat.Provider>
                 {chat.draft && (
                   <m.div initial={enter} animate={MOTION.rise.animate}>
                     <StreamingText name={draftKey} text={chat.draft} from={draftFrom} smooth={!reduceMotion} />
@@ -715,10 +1147,39 @@ export function Chat(props: ChatProps) {
                     data-asking={asking || undefined}
                     onClick={() => {
                       const list = listRef.current
+                      // Already on its way: a second click changes nothing.
+                      if (gliding.current || !list) return
                       if (pin.current) pin.current.held = false
-                      following.current = true
-                      jumping.current = true
-                      list?.scrollTo({ top: list.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
+                      // Far back in a window: let go of it and go to the latest part, not through what's between.
+                      const far = !!(windowPart && windowEnd !== undefined && props.unload)
+                      if (far) props.unload!(chat.id, windowPart!.from, windowEnd!)
+                      if (reduceMotion) {
+                        following.current = true
+                        jumping.current = true
+                        if (!far) toBottom()
+                        return
+                      }
+                      // Glides down, speeding up then settling (chat/glide.ts); from a screen above the bottom when
+                      // it's far. Following, which would snap there at once, takes over when it lands.
+                      following.current = false
+                      gliding.current = glide(
+                        {
+                          top: () => list.scrollTop,
+                          setTop: (px) => {
+                            list.scrollTop = px
+                            lastTop.current = list.scrollTop
+                          },
+                          bottom: () => list.scrollHeight - list.clientHeight,
+                          height: () => list.clientHeight,
+                          ...(far && { ready: () => !contentRef.current?.querySelector('[data-gone="gap"]') }),
+                        },
+                        () => {
+                          gliding.current = null
+                          following.current = true
+                          toBottom()
+                          measure()
+                        },
+                      )
                     }}
                     {...MOTION.pop}
                   >
@@ -765,19 +1226,20 @@ export function Chat(props: ChatProps) {
               chat={chat}
               connected={connected}
               pending={pending}
-              unattach={unattach}
-              attach={attach}
+              unattach={steady.unattach}
+              attach={steady.attach}
               canSend={canSend}
               canQueue={canQueue}
               canChange={canChange}
               steers={steers}
               questionWaits={questionWaits}
               menu={menu}
-              setModel={setModel}
-              stop={stop}
-              submit={submit}
-              interrupt={interrupt}
+              setModel={steady.setModel}
+              stop={steady.stop}
+              submit={steady.submit}
+              interrupt={steady.interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
+              permissions={permissions}
               send={send}
             />
           )}
@@ -824,4 +1286,4 @@ export function Chat(props: ChatProps) {
       </AnimatePresence>
     </div>
   )
-}
+})

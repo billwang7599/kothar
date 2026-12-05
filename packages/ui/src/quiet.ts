@@ -1,0 +1,53 @@
+import { memo, useRef, useState, type ComponentType } from 'react'
+import type { ChatView } from './state.ts'
+
+// A reply streaming in changes one thing many times a second: its chat's draft. Only the open chat's transcript draws
+// the draft; the sidebar, the header, the composer and every dialog draw everything else about chats. So those are
+// given chats that stay the same objects while only drafts change, and they're memoized, so a streamed word redraws
+// the transcript alone.
+
+/** Whether two chats differ in nothing but their draft (the reply streaming in). */
+export function sameButDraft(a: ChatView, b: ChatView) {
+  if (a === b) return true
+  for (const key in a) if (key !== 'draft' && a[key as keyof ChatView] !== b[key as keyof ChatView]) return false
+  for (const key in b) if (!(key in a)) return false
+  return true
+}
+
+/** Whether two lists of chats differ in nothing but drafts. */
+export const sameChatsButDrafts = (a: readonly ChatView[], b: readonly ChatView[]) =>
+  a === b || (a.length === b.length && a.every((chat, i) => sameButDraft(chat, b[i]!)))
+
+/**
+ * The value as first seen, for as long as `same` says the new one is no different: what's drawn from it keeps the
+ * same object, so memoized parts skip drawing. Kept in a ref: it's a cache, and a cached equal value is always right.
+ */
+export function useQuiet<T>(value: T, same: (kept: T, next: T) => boolean): T {
+  const kept = useRef(value)
+  // oxlint-disable-next-line react/refs -- a cache of an equal value, read and replaced during render on purpose
+  return same(kept.current, value) ? kept.current : (kept.current = value)
+}
+
+/**
+ * Handlers that keep their identity across draws and always run the latest version, so a memoized part given them
+ * doesn't draw again just because its parent did. Only for handlers called from events, never during a draw.
+ */
+// oxlint-disable-next-line typescript/no-explicit-any -- any function's arguments pass straight through
+export function useSteady<T extends Record<string, (...args: any[]) => any>>(handlers: T): T {
+  const latest = useRef(handlers)
+  // oxlint-disable-next-line react/refs -- the latest handlers, for the steady ones to call from events
+  latest.current = handlers
+  const [steady] = useState(
+    () => Object.fromEntries(Object.keys(handlers).map((key) => [key, (...args: unknown[]) => latest.current[key]!(...args)])) as T,
+  )
+  return steady
+}
+
+/**
+ * A dialog that doesn't draw while it stays closed. A closed dialog shows nothing, yet drawing it ran all of its code
+ * (Settings builds its search index) every time the window drew, which while a reply streams is every frame. It draws
+ * as it opens, while open, and once as it closes (its exit animation), with the props of that moment.
+ */
+export function quietWhileClosed<P extends object>(Dialog: ComponentType<P>, isOpen: (props: P) => boolean) {
+  return memo(Dialog, (before, after) => !isOpen(before) && !isOpen(after))
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { startTransition, useCallback, useEffect, useRef } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 
@@ -111,6 +111,65 @@ export function readToken(hash: string, storage: TokenStorage) {
   return fromLink ?? storage.getItem(TOKEN_KEY) ?? ''
 }
 
+type Frames = {
+  hidden: () => boolean
+  frame: (run: () => void) => number
+  cancelFrame: (handle: number) => void
+  timeout: (run: () => void, ms: number) => ReturnType<typeof setTimeout>
+  cancelTimeout: (handle: ReturnType<typeof setTimeout>) => void
+}
+
+const browserFrames: Frames = {
+  hidden: () => document.hidden,
+  frame: (run) => requestAnimationFrame(run),
+  cancelFrame: (handle) => cancelAnimationFrame(handle),
+  timeout: (run, ms) => setTimeout(run, ms),
+  cancelTimeout: (handle) => clearTimeout(handle),
+}
+
+/** How long after the last streamed words the core counts as quiet, so a page of history may draw as a transition. */
+const QUIET_MS = 1000
+
+/** When the core last streamed words, to any chat. */
+let streamedAt = -Infinity
+/**
+ * Whether replies are streaming now (words came within QUIET_MS). A page of older messages then goes in at once, not
+ * as a transition that every frame's words would interrupt, and the transcript draws its rows a few a frame instead
+ * (chat.tsx, HELD_ROWS); while quiet, the transition draws it between frames.
+ */
+export const streamingNow = () => performance.now() - streamedAt <= QUIET_MS
+
+/** How long a batch waits at most when no frame comes (a hidden or throttled window). */
+export const BATCH_FALLBACK_MS = 50
+
+/**
+ * Hands the core's messages on together, once a frame, in the order they came. Streamed words arrive many times a
+ * frame (more with subagents working), and each dispatch drew the whole window again; now React draws once a frame.
+ * A hidden window gets no frames, so a timer hands the batch on there, and stands by in case a frame never comes.
+ * `flush` hands on whatever waits at once (before the socket's own news, such as closing, so order is kept).
+ */
+export function frameBatcher<T>(deliver: (messages: T[]) => void, frames: Frames = browserFrames) {
+  let queued: T[] = []
+  let frame: number | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const flush = () => {
+    if (frame !== undefined) frames.cancelFrame(frame)
+    if (timer !== undefined) frames.cancelTimeout(timer)
+    frame = timer = undefined
+    if (!queued.length) return
+    const batch = queued
+    queued = []
+    deliver(batch)
+  }
+  const push = (message: T) => {
+    queued.push(message)
+    if (timer !== undefined) return
+    timer = frames.timeout(flush, frames.hidden() ? 0 : BATCH_FALLBACK_MS)
+    if (!frames.hidden()) frame = frames.frame(flush)
+  }
+  return { push, flush }
+}
+
 export function useCore(dispatch: (action: Action) => void) {
   const socketRef = useRef<WebSocket | null>(null)
   useEffect(() => {
@@ -122,12 +181,23 @@ export function useCore(dispatch: (action: Action) => void) {
     const connect = () => {
       const socket = new WebSocket(coreUrl(import.meta.env, location, token))
       socketRef.current = socket
+      const batch = frameBatcher<Action>((messages) => {
+        for (const message of messages) {
+          if (message.type === 'chat.delta') streamedAt = performance.now()
+          // A page of older messages is a lot to draw at once: as a transition, React draws it between frames, so a
+          // scroll isn't held up while it lands. Not while replies stream, though: each frame's words would interrupt
+          // it, and the page wouldn't land for seconds.
+          if (message.type === 'chat.history' && !streamingNow()) startTransition(() => dispatch(message))
+          else dispatch(message)
+        }
+      })
       socket.onopen = () => {
         retryMs = MIN_RETRY_MS
         dispatch({ type: 'connection', connected: true })
       }
       socket.onmessage = (e) => dispatch(JSON.parse(e.data))
       socket.onclose = (e) => {
+        batch.flush()
         const rejected = e.code === BAD_TOKEN_CLOSE_CODE
         dispatch({ type: 'connection', connected: false, rejected })
         if (stopped || rejected) return

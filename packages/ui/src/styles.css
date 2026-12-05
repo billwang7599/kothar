@@ -141,7 +141,9 @@
   --default-transition-timing-function: var(--ease);
   --default-transition-duration: var(--fast);
   --animate-*: initial;
-  --animate-blink: blink 1.2s ease-in-out infinite;
+  /* Stepped, not smooth: 20 frames a second instead of the display's 60-120. Endless smooth animations kept the GPU
+     painting every frame while a chat ran (window-focus.ts, docs/decisions.md). */
+  --animate-blink: blink 1.2s steps(12) infinite;
 }
 
 @keyframes blink {
@@ -233,7 +235,7 @@
     background: linear-gradient(90deg, var(--faint) 40%, var(--shimmer) 50%, var(--faint) 60%) 0 0 / 300% 100%;
     background-clip: text;
     color: transparent;
-    animation: shimmer 2.4s linear infinite;
+    animation: shimmer 2.4s steps(48) infinite;
   }
 }
 
@@ -723,7 +725,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .indeterminate {
-    animation: indeterminate 1.2s ease-in-out infinite;
+    animation: indeterminate 1.2s steps(24) infinite;
   }
 }
 

@@ -722,9 +722,8 @@ function Search({ node, act }: { node: SearchNode; act: Act }) {
   const text = typed.start === start ? typed.text : (node.value ?? '')
   const sent = useRef(text)
   const latest = useRef(act)
-  useLayoutEffect(() => {
-    latest.current = act
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  latest.current = act
   useEffect(() => {
     if (text === sent.current) return
     const timer = setTimeout(() => {

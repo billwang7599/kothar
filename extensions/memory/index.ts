@@ -116,7 +116,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         ...file,
         append(text) {
           file.append(text)
+          counted.delete(chatId)
           redraw(host, chatId)
+        },
+        // drop: summaries went, so the status line counts again.
+        write(text) {
+          file.write?.(text)
+          counted.delete(chatId)
         },
       })
       const messages = messagesOf(host, chatId)
@@ -124,6 +130,21 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       trees.set(chatId, summaries)
     }
     return summaries
+  }
+  // Per chat, the tree status line's count as last worked out: how many messages it had looked at (the last one's time,
+  // to tell a log that changed under it), how many of them a one-message summary still matches, and the summaries it
+  // counted against. A new message is checked alone, not the whole chat again; new or dropped summaries, or removed
+  // messages, start the count over.
+  const counted = new Map<string, { tree: Summaries; total: number; lastAt?: string; summarized: number }>()
+  const summarizedOf = (chatId: string, messages: readonly MemoryMessage[], tree: Summaries) => {
+    let count = counted.get(chatId)
+    const same = count && count.tree === tree && count.total <= messages.length && (count.total === 0 || messages[count.total - 1]?.at === count.lastAt)
+    if (!count || !same) count = { tree, total: 0, summarized: 0 }
+    for (let id = count.total; id < messages.length; id++) if (tree.get(id, 1)?.at === messages[id]!.at) count.summarized++
+    count.total = messages.length
+    count.lastAt = messages.at(-1)?.at
+    counted.set(chatId, count)
+    return count.summarized
   }
   // The same for a chat's rolling summary, checked once per chat.
   const rollingChecked = new Set<string>()
@@ -137,6 +158,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   const forgetFrom = (host: ExtensionHost, chatId: string, firstMessage: number) => {
     reopen(host, 'tree')
     reopen(host, 'rolling')
+    counted.delete(chatId)
     treeOf(host, chatId).drop(({ id, n }) => id + n > firstMessage)
     const storage = host.chatStorage(chatId)
     try {
@@ -318,8 +340,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       const messages = messagesOf(host, chat.id) ?? []
       const mode = modeOf(context.values)
       if (mode === 'rolling') return statusLineOf(mode, readRolling(host.chatStorage(chat.id), messages)?.upTo ?? 0, messages.length)
-      const tree = treeOf(host, chat.id)
-      return statusLineOf(mode, messages.filter((message, id) => tree.get(id, 1)?.at === message.at).length, messages.length)
+      return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), messages.length)
     },
     settingsView: {
       render(context) {
@@ -360,6 +381,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       compactors?.tree.forget(chat.id)
       compactors?.rolling.forget(chat.id)
       trees.delete(chat.id)
+      counted.delete(chat.id)
       rollingChecked.delete(chat.id)
     },
     onMessagesRemoved({ chat, firstMessage }, context) {

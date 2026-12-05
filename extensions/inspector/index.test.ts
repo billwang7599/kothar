@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Extension, ExtensionView } from '@kothar/extension-api'
+import type { ChatEntry, Extension, ExtensionContext, ExtensionView } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startCore } from '@kothar/core/main'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
@@ -256,5 +256,56 @@ describe('the Inspector', () => {
     )
     expect(Object.fromEntries([...found].map(([entry, turn]) => [entry, turn.turn]))).toEqual({ 1: 'a', 2: 'b', 3: 'b' })
     expect(tokensOf(9)).toBe(3)
+  })
+})
+
+describe('the record, kept in memory', () => {
+  it('reads the file once, and matches messages to turns again only after a new message or turn', () => {
+    const files = new Map<string, string>()
+    let sentReads = 0
+    let wholeLogReads = 0
+    const storage = {
+      dir: '/x',
+      read: (name: string) => {
+        if (name === SENT_FILE) sentReads++
+        return files.get(name)
+      },
+      write: (name: string, text: string) => void files.set(name, text),
+      append: () => {},
+      remove: (name: string) => void files.delete(name),
+      list: () => [],
+    }
+    const at = (s: number) => `2026-12-01T00:00:${String(s).padStart(2, '0')}.000Z`
+    const entries: ChatEntry[] = [{ at: at(1), type: 'user.message', text: 'hello' }]
+    const chat = { id: 'c1', name: 'Space', engine: 'fake' }
+    const host = {
+      chatStorage: () => storage,
+      chat: () => chat,
+      refresh: () => {},
+      read: (_id: string, options?: { last?: number }) => {
+        if (options?.last === undefined) wholeLogReads++
+        return options?.last === undefined ? [...entries] : entries.slice(-options.last)
+      },
+    }
+    const context = { host, values: {} } as unknown as ExtensionContext
+    const inspector = createInspectorExtension()
+    const listed = () => inspector.messageDetails![0]!.entries!(chat as never, context)
+    const sent = (kind: 'turn' | 'steer', s: number, text: string) =>
+      inspector.onTurnSent!({ id: `s${s}`, kind, turn: 't1', chat, at: at(s), engine: 'fake', continued: false, sections: [{ source: 'you', part: 'prompt', label: 'You', text }] }, context)
+    sent('turn', 2, 'hello')
+    entries.push({ at: at(2), type: 'turn.started' })
+    expect(listed()).toEqual([0])
+    const reads = { sent: sentReads, log: wholeLogReads }
+    // The turn runs on: many entries, no new message. Nothing is read again.
+    for (let i = 0; i < 50; i++) entries.push({ at: at(3), type: 'text.completed', text: `step ${i}` })
+    expect(listed()).toEqual([0])
+    expect(listed()).toEqual([0])
+    expect({ sent: sentReads, log: wholeLogReads }).toEqual(reads)
+    // A message steered in: the core hands it over first, and logs it where the engine took it in, later.
+    sent('steer', 4, 'and more')
+    expect(listed()).toEqual([0])
+    entries.push({ at: at(5), type: 'user.message', text: 'and more', midTurn: true })
+    expect([...listed()].sort((a, b) => a - b)).toEqual([0, 52])
+    expect(sentReads).toBe(reads.sent)
   })
 })

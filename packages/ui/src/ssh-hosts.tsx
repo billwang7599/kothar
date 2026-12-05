@@ -38,9 +38,8 @@ export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], abou
   const [host, setHost] = useState('')
   const [key, setKey] = useState('')
   const latest = useRef({ hosts, onChange })
-  useEffect(() => {
-    latest.current = { hosts, onChange }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  latest.current = { hosts, onChange }
   const remove = (i: number) => {
     const entry = hosts[i]!
     onChange(hosts.filter((_, j) => j !== i))
