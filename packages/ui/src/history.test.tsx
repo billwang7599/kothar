@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatEntry, ChatState, ClientMessage, CoreMessage } from '@kothar/core/shared'
-import { Chat } from './chat.tsx'
+import { Chat, HELD_ROWS, heldFrames } from './chat.tsx'
 import { KEEP_VIEWS } from './chat/transcript-window.ts'
 import { FLASH_MS, revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
@@ -13,6 +13,10 @@ import { stubResizeObserver } from './test-layout.ts'
 import { foldSteps, initialState, panelKey, reduce, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+// Whether replies count as streaming (connection.ts), for a page drawn a few rows a frame.
+let streaming = false
+vi.mock('./connection.ts', async (original) => ({ ...(await original<typeof import('./connection.ts')>()), streamingNow: () => streaming }))
 
 const at = '2026-01-01T00:00:00.000Z'
 const user = (text: string): ChatEntry => ({ at, type: 'user.message', text })
@@ -128,6 +132,16 @@ describe('older pages in the state', () => {
     })
   })
 
+  test('keep the items already loaded, so their rows don\'t draw again', () => {
+    const log = turns(6)
+    let state = opened(log, 12)
+    const loaded = chatOf(state).items
+    state = reduce(state, older(log, 0, 12))
+    const items = chatOf(state).items
+    expect(items.length).toBeGreaterThan(loaded.length)
+    expect(items.slice(-loaded.length).every((item, i) => item === loaded[i])).toBe(true)
+  })
+
   test('that no longer fit where the loaded part starts are ignored', () => {
     const log = turns(4)
     const state = opened(log, 12)
@@ -183,6 +197,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  streaming = false
   act(() => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
@@ -226,6 +242,50 @@ const scrollTo = (top: number) =>
     list().dispatchEvent(new Event('scroll'))
   })
 const texts = () => rows().map((r) => r.textContent ?? '')
+
+describe('a page while a reply streams', () => {
+  test('draws a few rows a frame, nearest the view first, keeps the view on its row, and always lands', async () => {
+    streaming = true
+    const frames: (() => void)[] = []
+    vi.spyOn(heldFrames, 'request').mockImplementation((run) => frames.push(run))
+    const log = turns(20)
+    const from = 60
+    let state = reduce(opened(log, from), { type: 'chat.status', chatId: 'c1', status: 'running' } as CoreMessage)
+    const sent: ClientMessage[] = []
+    const draw = () => render(chatOf(state), (m) => sent.push(m))
+    draw()
+    await layoutChanged()
+    scrollTo(OLDER_PX - 1)
+    expect(sent.filter((m) => m.type === 'chat.history')).toEqual([{ type: 'chat.history', chatId: 'c1', before: from }])
+    const onScreen = texts()[Math.floor(list().scrollTop / ROW_PX)]
+    const first = texts().find((t) => t.includes('question'))
+
+    state = reduce(state, older(log, 30, from))
+    draw()
+    // In, but none of its rows drawn yet: the loading row is gone and the view is where it was.
+    expect(container.querySelector('[aria-label="Loading earlier messages"]')).toBeNull()
+    expect(texts().find((t) => t.includes('question'))).toBe(first)
+    expect(texts()[Math.floor(list().scrollTop / ROW_PX)]).toBe(onScreen)
+
+    const counts = [rows().length]
+    for (let frame = 0; frames.length && frame < 50; frame++) {
+      // A streamed word every frame, as a reply would send.
+      state = reduce(state, { type: 'chat.delta', chatId: 'c1', text: 'word ' } as CoreMessage)
+      draw()
+      act(() => frames.splice(0).forEach((run) => run()))
+      counts.push(rows().length)
+      expect(texts()[Math.floor(list().scrollTop / ROW_PX)]).toBe(onScreen)
+    }
+    // All of it, a few rows a frame, the nearest first; nothing more asked for while they were drawn in (the view is
+    // a page further from the top now).
+    expect(frames).toHaveLength(0)
+    expect(texts()[0]).toContain('question 5')
+    const added = counts.slice(1).map((n, i) => n - counts[i]!)
+    expect(added.length).toBeGreaterThan(2)
+    expect(Math.max(...added)).toBeLessThanOrEqual(HELD_ROWS)
+    expect(sent.filter((m) => m.type === 'chat.history')).toHaveLength(1)
+  })
+})
 
 describe('the chat view', () => {
   test('asks for the older page near the top, shows it is loading, and keeps the view on the same row', async () => {

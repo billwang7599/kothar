@@ -59,6 +59,7 @@ import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
 import { QuoteSelection } from './chat/quote.tsx'
+import { streamingNow } from './connection.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
@@ -186,7 +187,9 @@ const TranscriptRow = memo(function TranscriptRow({ row, rowKey, part, shift, po
         <TurnSteps steps={row.steps} {...itemProps} />
       ) : (
         <InSteps.Provider value={!!row.step}>
-          <ItemView item={row.item} at={row.at} {...itemProps} />
+          {/* Its place only for an item its log entry doesn't name: a page in front moves every row's place, and
+              would draw every loaded row again. */}
+          <ItemView item={row.item} {...(entryOf(row.item).length === 0 && { at: row.at })} {...itemProps} />
         </InSteps.Provider>
       )}
     </m.div>
@@ -225,6 +228,17 @@ type ChatProps = {
 }
 
 const NO_PANELS: PanelTab[] = []
+/**
+ * Rows of a page of older messages drawn each frame. On kothar-ci (CPU slowed 2×, a reply and 4 subagents streaming)
+ * 6 rows fit a frame or slip by one, with no task over 50 ms; 3 and a count tuned by how long the last rows took were
+ * no smoother. A page of about 50 rows is in within 9 frames.
+ */
+export const HELD_ROWS = 6
+/** Where the next few rows of a page wait for: the next frame (tests swap in their own). */
+export const heldFrames = {
+  request: (run: () => void) => requestAnimationFrame(run),
+  cancel: (handle: number) => cancelAnimationFrame(handle),
+}
 
 /** The element's height while watching (undefined otherwise), kept up to date as it changes. */
 function useHeight(ref: RefObject<HTMLElement | null>, watching: boolean) {
@@ -569,6 +583,20 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // The entry a jump far back lands on: the view goes to it once its page is in.
   const landing = useRef<number | null>(null)
   const loadingOlder = askedBefore === firstFrom && firstFrom > 0
+  // While replies stream, a page of older messages is drawn a few rows a frame, the rows nearest the view first, so it
+  // never holds up a scroll for one long draw (it drew as one task of 60-80 ms); while quiet, it went in as a
+  // transition, which React draws between frames already (connection.ts). `held` is how many of the front part's
+  // first items aren't drawn yet; a page in front adds its items to it, and anything else that changes where the part
+  // starts (another chat, a jump, letting go of the front) draws everything at once.
+  const frontPart = windowPart ? 'window' : 'tail'
+  const frontShift = (windowPart ? windowPart.shift : chat.shift) ?? 0
+  const [front, setFront] = useState({ chatId: chat.id, part: frontPart, shift: frontShift, held: 0 })
+  let held = front.held
+  if (front.chatId !== chat.id || front.part !== frontPart || front.shift !== frontShift) {
+    const added = front.chatId === chat.id && front.part === frontPart ? frontShift - front.shift : 0
+    held = added > 0 && (held > 0 || streamingNow()) ? held + added : 0
+    setFront({ chatId: chat.id, part: frontPart, shift: frontShift, held })
+  }
   const loadOlder = () => {
     const list = listRef.current
     if (firstFrom === 0 || askedBefore === firstFrom || !connected) return
@@ -592,6 +620,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   // About how tall a page is: what the first page drew, then what each page loaded in front added.
   const pagePx = useRef(0)
+  // What the rows of a page drawn in a few at a time have moved the view by so far, the frame drawing the next few, and
+  // how many items stay held after it (set below, where the rows are).
+  const pageMoved = useRef(0)
+  const heldFrame = useRef(0)
+  const heldStep = useRef<(n: number) => number>(() => 0)
   /** The first row in view, kept in place while what's above it changes. */
   const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
     const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
@@ -602,7 +635,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     const content = contentRef.current
     const unload = props.unload
-    if (!list || !content) return
+    // Not while a page's rows are still being drawn in: the loaded edge isn't where it will be.
+    if (!list || !content || held) return
     const els = [...content.querySelectorAll<HTMLElement>('[data-part]')]
     // A row's top margin comes from its classes: read once per kind of row, not once per row each time.
     const margins = new Map<string, number>()
@@ -686,13 +720,26 @@ export const Chat = memo(function Chat(props: ChatProps) {
         list.scrollTop += moved
         lastTop.current = list.scrollTop
       }
-      // A page that went in front: about this tall.
-      if (moved > list.clientHeight && !loadingOlder) pagePx.current = moved
+      // A page that went in front: about this tall, once all its rows are drawn.
+      if (!loadingOlder) pageMoved.current += Math.max(0, moved)
+      if (!loadingOlder && !held) {
+        if (pageMoved.current > list.clientHeight) pagePx.current = pageMoved.current
+        pageMoved.current = 0
+      }
       kept.top = kept.node.offsetTop
-      if (!loadingOlder) anchor.current = null
+      // Kept while a page's rows are still being drawn in above it.
+      if (!loadingOlder && !held) anchor.current = null
+    }
+    // The next few rows of a page next frame; what's loaded is checked once they're all in.
+    if (held) {
+      heldFrames.cancel(heldFrame.current)
+      heldFrame.current = heldFrames.request(() =>
+        setFront((f) => (f.held === held ? { ...f, held: heldStep.current(held) } : f)),
+      )
+      return
     }
     latest.current.keepWindow()
-  }, [firstFrom, windowEnd, from, loadingOlder])
+  }, [firstFrom, windowEnd, from, loadingOlder, held])
 
   // Opened from a message match in the search palette: show that message instead of the bottom, loading the page
   // about it first (in place of the window) if it isn't loaded.
@@ -927,6 +974,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
     [windowRows, windowShift, positions, itemProps],
   )
   const tailEls = useMemo(() => rows.map((row) => transcriptRow(row, 'tail', shift, positions, enter, itemProps)), [rows, shift, positions, enter, itemProps])
+  // The rows of a page still held back (above): the front part draws from the first row past them.
+  const frontRows = windowPart ? windowRows : rows
+  const firstShown = held ? frontRows.findIndex((row) => row.at >= held) : 0
+  const shownFrom = firstShown < 0 ? frontRows.length : firstShown
+  const shownWindowEls = windowPart && shownFrom ? windowEls.slice(shownFrom) : windowEls
+  const shownTailEls = !windowPart && shownFrom ? tailEls.slice(shownFrom) : tailEls
+  // HELD_ROWS more rows each frame, nearest the view first: the items held after them.
+  // oxlint-disable-next-line react/refs -- the latest rows, for the next frame's step
+  heldStep.current = (n) => {
+    const next = frontRows.findIndex((row) => row.at >= n)
+    const at = (next < 0 ? frontRows.length : next) - HELD_ROWS
+    return at <= 0 ? 0 : frontRows[at]!.at
+  }
 
   // The waiting card sits above the message box, so Shift+Tab out of the box goes to it first.
   const backToCard = (e: KeyboardEvent) => {
@@ -1043,9 +1103,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 )}
                 <LiveChat.Provider value={liveChat}>
                 <FeedSize.Provider value={setSize}>
-                {windowPart && windowPart.items.length > 0 && windowEls}
+                {windowPart && windowPart.items.length > 0 && shownWindowEls}
                 {windowPart && <div className="shrink-0" style={{ height: gapPx }} aria-hidden="true" data-gone="gap" />}
-                {tailEls}
+                {shownTailEls}
                 </FeedSize.Provider>
                 </LiveChat.Provider>
                 {chat.draft && (
