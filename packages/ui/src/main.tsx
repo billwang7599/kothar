@@ -32,7 +32,6 @@ import { revealLater, SearchPalette } from './search.tsx'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
 import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
-import { InboxButton } from './inbox-badge.tsx'
 import { waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
@@ -710,9 +709,8 @@ function App() {
               />
             ) : (
               <>
-                <header className="flex h-44 shrink-0 items-center justify-between border-b px-12">
+                <header className="flex h-44 shrink-0 items-center border-b px-12">
                   <PanelToggle side="left" label="Sidebar" noun="sidebar" open={sidebarShown} toggle={toggleSidebar} action="toggleSidebar" />
-                  <InboxButton />
                 </header>
                 <div className="m-auto flex max-w-420 flex-col items-center gap-12 p-24 text-center text-muted">
                   <strong className="text-body font-semibold text-text">

@@ -1,38 +1,15 @@
-import { Button, CountBadge, Hint } from './controls.tsx'
-import { inboxLabel, toggleInbox, useWaiting } from './inbox.ts'
-import { PanelIcon } from './panel-icons.tsx'
-import { Keys } from './shortcuts-page.tsx'
+import { INBOX_ID, inboxLabel, toggleInbox, useWaiting } from './inbox.ts'
+import type { TabEntry } from './panel-tabs.tsx'
 import { useBindings } from './shortcuts.ts'
 
 /**
- * The Inbox's button, in the top bar of every chat (and of the window with no chat open), just before the right
- * sidebar's toggle and in its style: opens and closes the Inbox popup, with the count of cards waiting on it. Its name
- * and keys are in its hint. It never shrinks; the usage and account picker beside it give way first.
+ * The Inbox's launcher, the first row at the top of the left sidebar, above Artifacts, Research and Notes and drawn like
+ * them (sidebar-nav.tsx): its icon, its name, the count of cards waiting (always in view, never only on hover) and its
+ * keys. It opens and closes the Inbox popup. Its accessible name says the count too. It can't be hidden or moved: the
+ * Inbox is where every chat that needs you shows, so it's always in reach.
  */
-export function InboxButton() {
+export function useInboxEntry(): TabEntry {
   const waiting = useWaiting()
   const keys = useBindings().inbox ?? null
-  return (
-    <Hint
-      text={
-        <span className="flex items-center gap-8">
-          Inbox {keys && <Keys binding={keys} />}
-        </span>
-      }
-    >
-      <span className="relative flex shrink-0" data-inbox-button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="grid place-items-center"
-          aria-label={inboxLabel(waiting)}
-          aria-haspopup="dialog"
-          onClick={toggleInbox}
-        >
-          <PanelIcon icon="inbox" title="Inbox" />
-        </Button>
-        <CountBadge count={waiting} data-inbox-count />
-      </span>
-    </Hint>
-  )
+  return { id: INBOX_ID, label: 'Inbox', name: inboxLabel(waiting), icon: 'inbox', open: toggleInbox, keys, badge: waiting }
 }

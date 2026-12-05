@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { ChatHeader } from './chat/header.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
+import { LeftSidebar } from './left-sidebar.tsx'
 import { INBOX_ID, setWaiting } from './inbox.ts'
 import { openPopup } from './panel-tab.ts'
 import { formatBinding } from './shortcuts.ts'
@@ -99,32 +100,33 @@ test("an Inbox entry under its space's heading names only a worker, never the sp
   expect(heads).toContainEqual(expect.stringMatching(/^Refunds worker · waiting /))
 })
 
-test('the top bar has an Inbox button, before the right sidebar toggle, carrying the count, in its name too', () => {
+const sidebar = () => <LeftSidebar panels={[]} nav={(launchers) => <nav>{launchers}</nav>} footer={null} />
+const inboxRow = () => host.querySelector<HTMLButtonElement>(`[data-nav-row="${INBOX_ID}"]`)!
+
+test("the Inbox is the left sidebar's first row, carrying the count, in its name too; the top bar has none", () => {
   for (const open of [false, true]) {
     act(() => setWaiting(0))
     render(header(open))
     const bar = host.querySelector('header')!
-    const buttons = [...bar.querySelectorAll('button')]
-    const inbox = () => bar.querySelector<HTMLButtonElement>('[data-inbox-button] button')!
-    // Last but one: the right sidebar toggle ends the bar.
-    expect(buttons.at(-2)).toBe(inbox())
-    expect(buttons.at(-1)!.getAttribute('aria-label')).toBe('Right sidebar')
-    expect(inbox().getAttribute('aria-label')).toBe('Inbox')
-    expect(host.querySelector('[data-inbox-count]')).toBeNull()
-    act(() => setWaiting(3))
-    expect(host.querySelector('[data-inbox-count]')!.textContent).toBe('3')
-    expect(host.querySelector('[data-inbox-count]')!.getAttribute('aria-hidden')).toBe('true')
-    expect(inbox().getAttribute('aria-label')).toBe('Inbox, 3 waiting')
-    // The left sidebar's toggle no longer carries it, open or not.
+    expect(bar.querySelector('[aria-label^="Inbox"]')).toBeNull()
+    // The right sidebar toggle ends the bar, and the left sidebar's toggle carries no count, open or not.
+    expect([...bar.querySelectorAll('button')].at(-1)!.getAttribute('aria-label')).toBe('Right sidebar')
     expect(bar.querySelector('button[aria-label^="Left sidebar"]')!.getAttribute('aria-label')).toBe('Left sidebar')
-    act(() => openPopup(null))
   }
+  render(sidebar())
+  expect(inboxRow().getAttribute('aria-label')).toBe('Inbox')
+  expect(inboxRow().querySelector('[data-badge]')).toBeNull()
+  act(() => setWaiting(3))
+  expect(inboxRow().querySelector('[data-badge]')!.textContent).toBe('3')
+  expect(inboxRow().querySelector('[data-badge]')!.getAttribute('aria-hidden')).toBe('true')
+  expect(inboxRow().getAttribute('aria-label')).toBe('Inbox, 3 waiting')
+  act(() => setWaiting(0))
 })
 
 test('the count caps at 99+', () => {
-  render(header(false))
+  render(sidebar())
   act(() => setWaiting(140))
-  expect(host.querySelector('[data-inbox-count]')!.textContent).toBe('99+')
+  expect(inboxRow().querySelector('[data-badge]')!.textContent).toBe('99+')
   act(() => setWaiting(0))
 })
 

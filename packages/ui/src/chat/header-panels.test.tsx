@@ -83,15 +83,15 @@ function header(panelViews: State['panelViews'] = {}, connected = true) {
 const button = () => document.querySelector<HTMLButtonElement>('[data-header-panel="bookmarks:list"]')
 const popover = () => document.querySelector<HTMLElement>('[data-header-popover="bookmarks:list"]')
 
-test('a header panel is one icon-only button in the header, named Bookmarks, before the Inbox', () => {
+test('a header panel is one icon-only button in the header, named Bookmarks, before the right sidebar toggle', () => {
   header()
   const b = button()!
   expect(b.closest('header')).not.toBeNull()
   expect(b.getAttribute('aria-label')).toBe('Bookmarks')
   expect(b.textContent).toBe('')
   expect(b.querySelector('svg')).not.toBeNull()
-  const inbox = document.querySelector('[data-inbox-button]')!
-  expect(b.compareDocumentPosition(inbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const toggle = b.closest('header')!.querySelector('button[aria-label="Right sidebar"]')!
+  expect(b.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(popover()).toBeNull()
 })
 

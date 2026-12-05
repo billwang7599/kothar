@@ -33,8 +33,10 @@ export type TabEntry = {
   open?: () => void
   keys?: Binding | null
   movable?: boolean
-  // A count shown on the icon (the Inbox's cards); the label should say it too.
+  // A count shown on the icon or row (the Inbox's cards); `name` should say it too.
   badge?: number
+  // The accessible name, when it says more than the label (the Inbox's "Inbox, 3 waiting").
+  name?: string
 }
 
 // The open tab is lit and underlined in the accent, on the header's bottom edge, as the website's nav marks its page.
@@ -231,7 +233,7 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
         role={launcher ? undefined : 'tab'}
         aria-selected={launcher ? undefined : t.id === active}
         aria-haspopup={launcher ? 'dialog' : undefined}
-        aria-label={t.label}
+        aria-label={t.name ?? t.label}
         aria-keyshortcuts={canDrag ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
         tabIndex={t.id === stop ? 0 : -1}
         data-roving={t.id}

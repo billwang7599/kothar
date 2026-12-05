@@ -9,7 +9,6 @@ import { Waits } from './chat/above-composer.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
 import { INBOX_ID, INBOX_TARGET, inboxEntries, inboxLabel, openNotice, setWaiting, toggleInbox } from './inbox.ts'
-import { InboxButton } from './inbox-badge.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { deliver } from './notifications.ts'
 import { reloadSides } from './panel-sides.ts'
@@ -232,16 +231,21 @@ test('the Inbox is no launcher row, even with a saved order from before; a saved
   // The old Context tab's id is ignored: Spaces alone needs no tab bar.
   expect(host.querySelector('header [role="toolbar"]')).toBeNull()
   const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-launcher-rows] button')]
-  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Notes'])
+  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Inbox', 'Notes'])
 })
 
-test('the top bar Inbox button shows the count and opens the Inbox', () => {
+test("the left sidebar's Inbox row, first above the launchers, shows the count and its keys and opens the Inbox", () => {
   const chats = [waiting('a', 'r1'), waiting('b', 'r2')]
   act(() => setWaiting(inboxEntries(chats).length))
-  act(() => root.render(wrap(<InboxButton />)))
-  const inbox = host.querySelector<HTMLButtonElement>('[data-inbox-button] button')!
+  const panels: PanelTab[] = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true }]
+  act(() => root.render(wrap(<LeftSidebar panels={panels} nav={(l) => <nav>{l}</nav>} footer={null} />)))
+  const inbox = host.querySelector<HTMLButtonElement>(`[data-nav-row="${INBOX_ID}"]`)!
+  expect(inbox).toBe(host.querySelector('[data-launcher-rows] button'))
   expect(inbox.getAttribute('aria-label')).toBe(inboxLabel(2))
-  expect(host.querySelector('[data-inbox-count]')!.textContent).toBe('2')
+  expect(inbox.querySelector('[data-launcher-name]')!.textContent).toBe('Inbox')
+  // The count is in view, not only on hover, and the keys are shown as the other rows show theirs.
+  expect(inbox.querySelector('[data-badge]')!.textContent).toBe('2')
+  expect(inbox.querySelector('kbd')).not.toBeNull()
   act(() => inbox.click())
   expect(currentPopup()).toBe(INBOX_ID)
   act(() => inbox.click())
