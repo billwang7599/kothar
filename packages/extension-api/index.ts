@@ -1475,6 +1475,7 @@ export type PanelIcon =
   | 'star'
   | 'gauge'
   | 'tree'
+  | 'brain'
   | 'refresh'
   | 'check'
   | 'collapse'

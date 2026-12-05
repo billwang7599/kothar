@@ -85,6 +85,7 @@ export const PANEL_ICONS = [
   'star',
   'gauge',
   'tree',
+  'brain',
   'refresh',
   'check',
   'collapse',
