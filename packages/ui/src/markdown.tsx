@@ -1,4 +1,4 @@
-import { memo, useState, type ComponentProps } from 'react'
+import { Fragment, memo, useState, type ComponentProps } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
@@ -8,6 +8,7 @@ import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
+import { draftBlocks } from './markdown-blocks.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
 import { onTaskKey, REPLY_ACTION, shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
@@ -286,8 +287,30 @@ function parsedText(text: string) {
   return tree
 }
 
-const parse = (text: string) =>
-  ReactMarkdown({ remarkPlugins, rehypePlugins, components, urlTransform, children: mathText(imagePathText(text)) })
+/** The text as the parser should see it: math and picture paths rewritten (math.ts, image-paths.ts). */
+const shown = (text: string) => mathText(imagePathText(text))
+const parseShown = (text: string) => ReactMarkdown({ remarkPlugins, rehypePlugins, components, urlTransform, children: text })
+const parse = (text: string) => parseShown(shown(text))
+
+/**
+ * A reply still streaming, cut into blocks (markdown-blocks.ts): the finished ones keep their parse while it grows, so
+ * each frame parses only the last. Rewriting math reads a block's paragraphs, so it's done per block, except where
+ * display math may run across blank lines ($$, \[), where the whole text is rewritten first.
+ */
+function Draft({ text }: { text: string }) {
+  const whole = text.includes('$$') || text.includes('\\[')
+  const blocks = draftBlocks(whole ? shown(text) : text)
+  // The parser puts a line break between top-level blocks; one goes between the blocks here too.
+  return blocks.map((block, i) => (
+    <Fragment key={i}>
+      {i > 0 && '\n'}
+      <DraftBlock text={block} rewritten={whole} />
+    </Fragment>
+  ))
+}
+const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean }) {
+  return rewritten ? parseShown(text) : parse(text)
+})
 
 /** How many parsed texts are kept now (tests). */
 export const parsedCount = () => parsed.size
@@ -298,5 +321,5 @@ export const parsedCount = () => parsed.size
  * `draft` (a reply still streaming) is never kept: each of its states is seen once.
  */
 export const Markdown = memo(function Markdown({ text, className, draft }: { text: string; className: string; draft?: boolean }) {
-  return <div className={`markdown ${className}`}>{draft ? parse(text) : parsedText(text)}</div>
+  return <div className={`markdown ${className}`}>{draft ? <Draft text={text} /> : parsedText(text)}</div>
 })
