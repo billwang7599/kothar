@@ -1,10 +1,9 @@
 // Settings → Agents: how agents work. About you (the global AGENTS.md, as in every chat's Context), Workers (part of Kothar, not an extension: whether agents may start them, how many
 // one chat runs at once, extensions' workers too), the models they use, and Setups; then, under Advanced, what a chat takes from the chats
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
-import { CONTEXT_SECTIONS, type ClientMessage, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
-import { SECTIONS } from '../context-panel.tsx'
-import { Button, CHAT_NOUN, Switch } from '../controls.tsx'
-import { SetupsPage } from '../setups-page.tsx'
+import { type ClientMessage, type ContextItem, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
+import { ABOUT_YOU, AboutYouEditor } from '../context-panel.tsx'
+import { Button, Hint, Switch } from '../controls.tsx'
 import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
@@ -26,6 +25,9 @@ const LIMIT = {
 } as const
 
 export const LIMIT_HINT = 'More at once uses more disk space and more of your usage limits. New installs start at 2.'
+
+export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first.`
+const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
 
 type Props = { workers?: WorkersSettings; connected: boolean; send: (m: ClientMessage) => void }
 
@@ -73,15 +75,8 @@ function WorkersSection({ workers, connected, send }: Props) {
   )
 }
 
-const SETUPS_HINT =
-  `A setup is a saved model, thinking level, extensions and instructions for a kind of job. Pick one for a ${CHAT_NOUN.one} ` +
-  'in its General tab; a lead can also start a worker with one by name. What a setup leaves out follows Settings.'
-
-const CONTEXT_HINT =
-  `What a ${CHAT_NOUN.one} uses from the global AGENTS.md and the chats above it, unless you switch it in its Context ` +
-  'panel. Its own AGENTS.md, folders and files always start on.'
-
 export const CORE_PROMPTS_INTRO = 'Kothar’s own prompts, sent with every message of the chats they apply to.'
+const CORE_PROMPTS_MORE = 'Your edit is sent instead of the default; the Inspector shows where each is sent.'
 
 const WORKER_MODELS_HINT = 'The models subagents run, first that can run first. Empty, they use the Chat list.'
 const WORKER_MODELS_MORE = 'Every list is in Engines › Models.'
@@ -119,34 +114,52 @@ function WorkerModels({ engines, modelLists, extensions, connected, send, openPa
   )
 }
 
+/** A linked file's home-relative path, such as ~/.claude/CLAUDE.md. */
+const homeName = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')
+export const LINKED_TITLE = 'Also from your other apps'
+
+/**
+ * Instruction files linked from other apps by Import from your setup (~/.claude/CLAUDE.md and the like): every agent
+ * gets them after About you, read fresh each message. Kothar never changes them, so each is edited where it lives;
+ * Unlink stops sending it.
+ */
+function LinkedFiles({ files, disabled, send }: { files: ContextItem[]; disabled: boolean; send: (m: ClientMessage) => void }) {
+  if (!files.length) return null
+  return (
+    <section className="flex flex-col gap-4 pt-4" aria-label={LINKED_TITLE}>
+      <h3 className="text-sm font-medium text-muted">{LINKED_TITLE}</h3>
+      <ul className="flex flex-col">
+        {files.map((file) => (
+          <li key={file.path} className="flex min-h-26 min-w-0 items-center gap-8" data-linked-file>
+            <Hint text={file.path} whenCut>
+              <span className="min-w-0 flex-1 truncate font-mono text-sm">{homeName(file.path)}</span>
+            </Hint>
+            {file.missing && <span className="shrink-0 rounded-full bg-amber/10 px-8 py-2 text-xs text-amber">Not found</span>}
+            <Button size="small" variant="ghost" disabled={disabled} onClick={() => send({ type: 'instructions.unlink', path: file.path })}>
+              Unlink
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function AgentsPage(props: PageProps) {
   const { workers, setups = [], setupSave, engines, extensions, contextDefaults, corePrompts = [], connected, send } = props
   return (
     <>
+      <Section id={ANCHORS.aboutYou} title="About you" hint={ABOUT_YOU_HINT} more={ABOUT_YOU_MORE} plain>
+        <AboutYouEditor item={props.aboutYou} disabled={!connected} send={send} />
+        <LinkedFiles files={props.linked ?? []} disabled={!connected} send={send} />
+      </Section>
       <WorkersSection workers={workers} connected={connected} send={send} />
       <WorkerModels {...props} />
       <Section id={ANCHORS.setups} title="Setups" hint={SETUPS_HINT} plain>
         <SetupsPage setups={setups} engines={engines} extensions={extensions} connected={connected} send={send} saved={setupSave} />
       </Section>
       <Advanced page="agents">
-        <Section id={ANCHORS.context} title="Context from above" hint={CONTEXT_HINT}>
-          {CONTEXT_SECTIONS.map((section) => (
-            <SettingRow
-              key={section}
-              id={settingAnchor('context', section)}
-              name={SECTIONS[section].label}
-              hint={SECTIONS[section].inherited}
-            >
-              <Switch
-                label={`${SECTIONS[section].label} from above on by default`}
-                checked={contextDefaults[section]}
-                disabled={!connected}
-                onChange={(enabled) => send({ type: 'context.setDefault', section, enabled })}
-              />
-            </SettingRow>
-          ))}
-        </Section>
-        <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} plain>
+        <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} more={CORE_PROMPTS_MORE} plain>
           {workers && (
             <PromptRow
               prompt={workers.instructions}

@@ -54,16 +54,20 @@ describe('old log entries', () => {
 })
 
 describe('chat files', () => {
-  it('writes chat.json with context only when a switch is set, and reads it back', () => {
+  it('writes chat.json and reads it back', () => {
     const dir = tempDir()
-    saveChatFile(dir, fallback('c1'), {})
-    expect(JSON.parse(readFileSync(join(dir, 'chat.json'), 'utf8'))).not.toHaveProperty('context')
-
-    saveChatFile(dir, { ...fallback('c1'), name: 'Renamed' }, { 'files:/a.md': false })
+    saveChatFile(dir, { ...fallback('c1'), name: 'Renamed' })
     const read = readChat(dir, fallback('c1'))
     expect(read.info.name).toBe('Renamed')
-    expect(read.context).toEqual({ 'files:/a.md': false })
     expect(read.resave).toBe(false)
+  })
+
+  it('drops the old per-chat switches from a chat.json, asking for it to be written again', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ ...fallback('c1'), context: { '/a.md': false } }))
+    const read = readChat(dir, fallback('c1'))
+    expect(read.info).not.toHaveProperty('context')
+    expect(read.resave).toBe(true)
   })
 
   it('makes a missing chat’s folder and asks for its chat.json to be written', () => {
@@ -71,12 +75,12 @@ describe('chat files', () => {
     const read = readChat(dir, fallback('new'))
 
     expect(existsSync(dir)).toBe(true)
-    expect(read).toEqual({ info: fallback('new'), context: {}, entries: [], resave: true })
+    expect(read).toEqual({ info: fallback('new'), entries: [], resave: true })
   })
 
   it('reads the log in order', () => {
     const dir = tempDir()
-    saveChatFile(dir, fallback('c1'), {})
+    saveChatFile(dir, fallback('c1'))
     const entries: ChatEntry[] = [
       { at, type: 'user.message', text: 'hi' } as ChatEntry,
       { at, type: 'turn.completed' } as ChatEntry,
@@ -88,7 +92,7 @@ describe('chat files', () => {
 
   it('gives an extension’s own chat its declared name and no folders or files', () => {
     const dir = tempDir()
-    saveChatFile(dir, { ...fallback('main'), name: 'Old', folders: ['/x'] }, {})
+    saveChatFile(dir, { ...fallback('main'), name: 'Old', folders: ['/x'] })
 
     const { info, resave } = readChat(dir, fallback('main'), { name: 'Home', extension: 'home' })
 

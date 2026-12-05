@@ -31,8 +31,8 @@ after it cover each group in detail.
 | `instructions` | Text added to each session's instructions | [Tools, MCP servers, instructions and memory](agents.md#instructions) |
 | `panels` | Tabs in the right sidebar | [Panels and commands](panels.md#panels) |
 | `fileOpener` | Opens file links in a chat in one of its popups, such as Changes | [Panels and commands](panels.md#opening-file-links) |
-| `commands` | Actions in a chat's General tab | [Panels and commands](panels.md#commands) |
-| `statusLine` | One line about the chat in its General tab, such as Memory's mode | [Panels and commands](panels.md#status-line) |
+| `commands` | Actions for the open chat in the command palette (⌘K) | [Panels and commands](panels.md#commands) |
+| `statusLine` | One line about the chat, such as Memory's mode; not shown at the moment | [Panels and commands](panels.md#status-line) |
 | `messageActions` | Buttons on each message in the transcript, such as Pin | [Panels and commands](panels.md#message-actions) |
 | `messageDetails` | Folded rows under messages in the transcript, drawn when opened, such as What was sent | [Panels and commands](panels.md#message-details) |
 | `marketplace` | A tab of the Marketplace it fills, Tools or Skills: what it lists, and each row's pane | [Panels and commands](panels.md#a-marketplace-tab) |

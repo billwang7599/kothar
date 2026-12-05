@@ -56,19 +56,18 @@ function render(engineTools: EngineToolsSettings, engines = [engine('claude-code
           <Tooltip.Provider>
             <SettingsDialog
               open
-              page="engines"
+              page="tools"
               openPage={() => {}}
               close={() => {}}
               engines={engines}
               engineTools={engineTools}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[]}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               chooseWorkFolder={() => {}}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -258,7 +257,7 @@ test('All, On and Off show every tool, just the ones on, or just the ones off', 
   expect(switchOf('CronCreate on')).not.toBeNull()
 })
 
-test('search finds a single tool, and going to it opens Advanced, its engine and its group without remembering', async () => {
+test('search finds a single tool on Tools and context, and going to it opens its engine and its group without remembering', async () => {
   const settings = settingsOf({}, MANY)
   localStorage.setItem('kothar.settings.engineTools.claude-code.outside', 'false')
   render(settings)

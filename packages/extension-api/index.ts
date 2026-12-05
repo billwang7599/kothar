@@ -483,15 +483,26 @@ export type ExtensionHost = {
   // Opens a file in the user's editor (the one picked in Settings), at line where the editor can. Only inside chatId's
   // folders, work folder and checkouts. Rejects with a short message for the user otherwise, or when it's not there.
   openInEditor(chatId: string, path: string, line?: number): Promise<void>
-  // Adds a file to the chat's context (Context → Files), as the user adding it there does: it's pasted into the
+  // Adds a file to the chat's space (its folders and files), as the user adding it there does: it's pasted into the
   // instructions of the chat's next sessions and its workers'. A worker's goes to its space. Throws with a short message
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
   // such as Home).
   addContextFile(chatId: string, path: string): void
+  // Adds a line to the end of the user's global instructions (the global AGENTS.md, Settings → Agents → About you),
+  // which every chat gets. Kothar writes "- text" on a line of its own. The file is the user's: only in answer to the
+  // user's own click in one of this extension's panels, such as "Move to About you"; never on the extension's own.
+  // chatId is no longer used: a space keeps no instructions of its own (its memory keeps what the user said there), so
+  // the line always goes to the global ones.
+  addInstruction(text: string, chatId?: string): void
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
-  // core's own files there (chat.json, log.jsonl, AGENTS.md, parent-view.md, attachments/) are out of reach. Once the
+  // core's own files there (chat.json, log.jsonl, parent-view.md, attachments/) are out of reach. Once the
   // chat is gone, writes and appends are dropped.
   chatStorage(chatId: string): ExtensionStorage
+  // Roughly how many tokens text adds to a message, by the one estimate every count in Kothar uses (characters / 4), so
+  // a count an extension shows matches Settings → Tools and context. label: the count as Kothar writes it, "≈840" or
+  // "≈1.2k". undefined while the user has Show token counts off (the default): show no count then. Each panel draws
+  // again when the setting changes.
+  estimateTokens(text: string): { tokens: number; label: string } | undefined
   // The chatStorage of every chat Kothar keeps, by chat id: spaces, workers, archived chats, and an extension's own chat
   // (Home) even while that extension is off and its chat isn't shown. For housekeeping across chats, such as how much
   // disk an extension's files take, or removing them; not for reading chats the user can't see.
@@ -781,6 +792,9 @@ export type ExtensionTool = {
   result?: 'mcp'
   // A page shown under the call's row in the chat, such as an MCP App's: see ToolFrameSource.
   frame?: ToolFrameSource
+  // Where Settings → Tools and context lists it, under the extension: such as the MCP server it's relayed from. None:
+  // straight under the extension.
+  group?: string
 }
 
 // How a tool's call gets a page under its row in the chat: render runs once run has returned (not for an MCP result
@@ -1464,7 +1478,7 @@ export type ExtensionMarketSection = {
   empty?: string
 }
 
-// An action listed in the chat's General tab.
+// An action for the open chat, in the command palette (⌘K).
 export type ExtensionCommand = {
   id: string
   label: string
@@ -1473,8 +1487,8 @@ export type ExtensionCommand = {
   run(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
-// One short line about what the extension does for a chat, shown in the chat's General tab after the extension's name,
-// which opens its page in Settings: such as "Rolling summary · 32 older messages summarised". hint shows on hover.
+// One short line about what the extension does for a chat, such as "Rolling summary · 32 older messages summarised".
+// hint shows on hover. Not shown anywhere since the Context tab went: kept so extensions that return one still load.
 export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: string }
 
 // Text an extension sends to agents that the user can read and change: in Settings, on the extension's page (Prompts),
@@ -1609,8 +1623,12 @@ export type Extension = {
   tools?: ExtensionTool[]
   // More tools, made for each chat as its session lists them (each turn's session asks once, as it starts), such as
   // tools relayed from another MCP server. Keep it quick and synchronous; an error shows and offers none. offered still
-  // counts. host.callTool reaches them too.
-  toolsFor?(caller: ChatSummary, context: ExtensionContext): ExtensionTool[]
+  // counts. host.callTool reaches them too. listing: Kothar is only counting the tools (Settings → Tools and context),
+  // no session is starting, so start nothing (no server, no download) just to list them.
+  toolsFor?(caller: ChatSummary, context: ExtensionContext, options?: { listing?: boolean }): ExtensionTool[]
+  // While listing (above): what toolsFor will add tools from once it has them, but hasn't listed yet, such as an MCP
+  // server that hasn't started. Settings shows each name as "not counted yet".
+  toolsPending?(caller: ChatSummary, context: ExtensionContext): string[]
   mcpServers?(session: ExtensionSession): McpServer[]
   // Text for every session's instructions, after where the chat may write and before its memory. Return nothing to add
   // none. Extensions are joined in load order.
@@ -1628,7 +1646,7 @@ export type Extension = {
   // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
   fileOpener?: ExtensionFileOpener
   commands?: ExtensionCommand[]
-  // Its line in the chat's General tab (ExtensionStatusLine), or nothing for none. Asked whenever the chat's commands
+  // Its line about the chat (ExtensionStatusLine), or nothing for none; not shown at the moment. Asked whenever the chat's commands
   // are, so call host.refresh(chatId) when it changes. Keep it quick and synchronous.
   statusLine?(chat: ChatDetail, context: ExtensionContext): ExtensionStatusLine | undefined
   messageActions?: ExtensionMessageAction[]

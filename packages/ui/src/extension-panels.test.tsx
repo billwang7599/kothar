@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
+import { NO_TABS, RightSidebar } from './right-sidebar.tsx'
 import { initialState, panelKey, reduce, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -26,7 +26,10 @@ const space: ChatView = {
 }
 const extensionUi: State['extensionUi'] = {
   chatId: 'space',
-  panels: [{ extension: 'git', id: 'changes', title: 'Changes' }],
+  panels: [
+    { extension: 'memory', id: 'memory', title: 'Memory', icon: 'book' },
+    { extension: 'git', id: 'changes', title: 'Changes' },
+  ],
   commands: [{ extension: 'git', id: 'refresh', label: 'Refresh', hint: 'Looks again' }],
 }
 const view: ExtensionView = {
@@ -80,14 +83,14 @@ function render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
-            <ContextPanel
+            <RightSidebar
               chatId="space"
               items={[]}
               chats={[space]}
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               readOnly={false}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
               extensionUi={ui}
               extensions={extensions}
               panelViews={panelViews}
@@ -103,14 +106,12 @@ const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t
 const button = (name: string) =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name)) as HTMLButtonElement
 
-test("an extension's panel is a tab beside Kothar's own, and asks the core for its view when opened", () => {
+test("an extension's panel is a tab in the right sidebar, and asks the core for its view when opened", () => {
   render()
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual([
-    'General',
-    'Context',
-    'Changes',
-  ])
-  expect(sent).toEqual([])
+  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Memory', 'Changes'])
+  // The first tab shows out of the box, and asks for its view.
+  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'memory' }])
+  sent = []
   act(() => tab('Changes').click())
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
   expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'git', panel: 'changes' }])
@@ -136,16 +137,16 @@ test('the view is drawn with Kothar controls, and its actions go back to the ext
   ])
 })
 
-test("a render error shows in the panel; a tab the chat doesn't have falls back to Context", () => {
+test("a render error shows in the panel; a tab the chat doesn't have falls back to the first tab", () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
   render({ [panelKey('space', 'git', 'changes')]: { error: 'git is missing' } })
   expect(host.querySelector('[role="tabpanel"]')!.textContent).toBe('ChangesCouldn’t show Changes.Detailsgit is missingRetry')
   localStorage.setItem('kothar.panelTab', 'extension:gone/panel')
   render()
-  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
+  expect(tab('Memory').getAttribute('aria-selected')).toBe('true')
 })
 
-test("an extension the chat's setup leaves out loses its tab and commands there, and an open tab falls back to Context", () => {
+test("an extension the chat's setup leaves out loses its tab and commands there, and the sidebar says it has none", () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
   render({ [panelKey('space', 'git', 'changes')]: { view } })
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
@@ -157,47 +158,15 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
     commands: [],
   }).extensionUi
   render({}, leftOut)
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
-  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
-  act(() => tab('General').click())
+  // No tab at all: no tab bar, and a line saying so.
+  expect([...host.querySelectorAll('[role="tab"]')]).toEqual([])
+  expect(host.querySelector('aside')!.textContent).toContain(NO_TABS)
   expect(button('Refresh')).toBeUndefined()
   // Put back, the tab comes back too.
   render({}, extensionUi)
   expect(tab('Changes')).toBeDefined()
 })
 
-test("extensions' commands are listed in General and run on click", () => {
-  localStorage.setItem('kothar.panelTab', 'general')
-  render()
-  act(() => button('Refresh').click())
-  expect(sent).toContainEqual({ type: 'extension.command', chatId: 'space', extension: 'git', command: 'refresh' })
-})
-
-test("commands are grouped under the name of the extension that added them, with no generic heading", () => {
-  localStorage.setItem('kothar.panelTab', 'general')
-  render({}, {
-    chatId: 'space',
-    panels: [],
-    commands: [
-      { extension: 'browser', id: 'show-browser', label: 'Show browser', hint: 'Show the tabs' },
-      { extension: 'git', id: 'refresh', label: 'Refresh' },
-      { extension: 'browser', id: 'clear', label: 'Clear tabs' },
-      { extension: 'unknown', id: 'go', label: 'Go' },
-    ],
-  }, [extension('git', 'Git'), extension('browser', 'Browser')])
-  const groups = [...host.querySelectorAll('section')]
-    .filter((s) => s.querySelector('button') && ['Browser', 'Git', 'unknown'].includes(s.getAttribute('aria-label') ?? ''))
-    .map((s) => [s.querySelector('h3')?.textContent, [...s.querySelectorAll('button')].map((b) => b.textContent)])
-  // In the order the core lists them; an extension not in the list is headed by its id.
-  expect(groups).toEqual([
-    ['Browser', ['Show browser', 'Clear tabs']],
-    ['Git', ['Refresh']],
-    ['unknown', ['Go']],
-  ])
-  expect([...host.querySelectorAll('h3')].map((h) => h.textContent)).not.toContain('Commands')
-  act(() => button('Clear tabs').click())
-  expect(sent).toContainEqual({ type: 'extension.command', chatId: 'space', extension: 'browser', command: 'clear' })
-})
 
 test("the state keeps each chat's extension tabs and panel views, and shows the other chat's at once on a switch", () => {
   let state = reduce({ ...initialState, chats: [space], selectedId: 'space' }, { type: 'chat.extensions', ...extensionUi! })

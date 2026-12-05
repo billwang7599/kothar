@@ -53,6 +53,7 @@ export default extension
 | `run(input, { caller, values, host })` | Does the work. `caller` is the chat whose agent called it. Return text, or anything else, which is sent as JSON. Throw to send the agent an error with your message. It may be async. |
 | `result` | Optional. `'mcp'`: `run` returns an `McpToolResult` (`{ content, isError? }`, as the MCP spec's tool result), passed to the agent as it is, pictures and all, instead of as text. For an extension that relays another MCP server's tools. A value that isn't one is sent as text. |
 | `frame` | Optional. A page shown under each call's row in the chat, such as an MCP App's chart or form. See [Pages under a tool call](#pages-under-a-tool-call). |
+| `group` | Optional. A heading it's listed under, below your extension, where Kothar lists the tools with their token counts, such as the MCP server a relayed tool comes from. |
 
 - Engines run the tools on Kothar's MCP server without asking the user, so yours runs as soon as an agent calls it. If it changes
   something the user should approve, ask with [`host.requestPermission`](host.md#asking-the-users-leave-requestpermission) first.
@@ -114,6 +115,11 @@ session starts. Use it for tools you only know at run time, such as tools relaye
 up. They join your `tools`, and `offered` still counts. Keep it quick and synchronous. If it throws, its error shows as a
 notice in Kothar's window, and the chat gets only your `tools`.
 
+Kothar also calls it just to count tools, with a third argument `{ listing: true }`: no
+session is starting, so don't start a server or download anything just to answer. Return what you already know, and
+name what you'll have tools from but haven't listed yet in `toolsPending(caller, context)`, which returns names (such
+as an MCP server's). Kothar shows each as "not counted yet".
+
 ```ts
 import type { Extension, ExtensionTool } from '@kothar/extension-api'
 
@@ -121,6 +127,7 @@ const relayed = new Map<string, ExtensionTool[]>()
 
 export default {
   toolsFor: (caller) => relayed.get(caller.id) ?? [],
+  toolsPending: (caller) => (relayed.has(caller.id) ? [] : ['My server']),
 } satisfies Partial<Extension>
 ```
 
@@ -195,8 +202,8 @@ export default {
 - `place`, optional: `'after-agents'` (the default) puts the block right after the user's instructions (About you and
   files linked from other apps), before the space's folders and files, so the user's own instructions come first.
   `'before-agents'` puts it before the first context item.
-- `counted`, optional: `'context'` (the default) counts the block among the chat's context
-  instructions. `'own'` says a panel of your own shows it too; Settings then lists it by its title under **In every
+- `counted`, optional: `'context'` (the default) counts the block among the instructions in Settings → **Tools and
+  context**. `'own'` says a panel of your own shows it too; Settings then lists it by its title under **In every
   message**.
 - Blocks go in the order the extensions load, and yours in the order you return them. Each is trimmed, and an empty
   one is dropped. If the hook throws or returns something else, its error shows and nothing is added.

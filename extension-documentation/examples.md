@@ -149,7 +149,7 @@ through a Chrome extension of Kothar's, a tab group per space. Parts worth copyi
   space queue, so the user is asked one thing at a time.
 - **A settings page that walks through setup.** `settingsView` shows whether the Chrome extension is connected, the
   steps to load it and the pairing code; `migrateSettings` drops settings that no longer exist.
-- **Commands.** **Show browser** in the General tab, `shown` only while Chrome is connected.
+- **Commands.** **Show browser** in the command palette (⌘K), `shown` only while Chrome is connected.
 
 **The pattern:** keep what the agent needs running in the extension, not in the session, so it outlives each turn; and
 hand the user the page with a wait when the agent can't go on alone.

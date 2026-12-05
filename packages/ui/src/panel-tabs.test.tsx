@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatView, State } from './state.ts'
-import { ContextPanel, opensWith } from './context-panel.tsx'
+import { RightSidebar, opensWith } from './right-sidebar.tsx'
 import { NAV_LABEL, SECTION_LABEL } from './controls.tsx'
 import { fitTabs, moveKeys, withoutTabHeading } from './panel-tabs.tsx'
 
@@ -46,6 +46,7 @@ const space: ChatView = {
 const extensionUi: State['extensionUi'] = {
   chatId: 'space',
   panels: [
+    { extension: 'memory', id: 'memory', title: 'Memory', icon: 'book' },
     { extension: 'git', id: 'changes', title: 'Changes', icon: 'diff' },
     // No icon: the tab shows a letter.
     { extension: 'processes', id: 'processes', title: 'Processes' },
@@ -96,7 +97,7 @@ function render() {
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
-            <ContextPanel
+            <RightSidebar
               chatId="space"
               items={[]}
               chats={[space]}
@@ -116,7 +117,8 @@ function render() {
 const tabs = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))
 const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.getAttribute('aria-label') === name) as HTMLElement
 // The panel heading: the open tab's name, the first line of the panel body.
-const heading = () => host.querySelector<HTMLElement>('[role="tabpanel"] > h2')
+// The tab's heading: on its own, or on a title line with the tab's actions (the Context tab's ⋯ menu).
+const heading = () => host.querySelector<HTMLElement>('[role="tabpanel"] > h2, [role="tabpanel"] > [data-panel-heading] > h2')
 // Each tab's spot in the row, by name, as an order of what's there.
 const rowOrder = () => tabs().join(',')
 const more = () => host.querySelector<HTMLElement>('[aria-label^="More tabs"]')
@@ -135,45 +137,45 @@ function openMore() {
 
 test('the tabs sit in one row with no More menu when they fit', () => {
   render()
-  expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+  expect(tabs()).toEqual(['Memory', 'Changes', 'Processes'])
   expect(more()).toBeNull()
   expect(host.querySelector('[role="tablist"]')!.className).not.toContain('overflow-x-auto')
 })
 
 test("tabs that don't fit go into the More menu, in order", () => {
-  room = 80
+  room = 54
   render()
-  // More 24 + Context 26 + General 26 = 76; Changes would need 26 more.
-  expect(tabs()).toEqual(['General', 'Context'])
+  // More 24 + Context 26 = 50; Changes would need 26 more.
+  expect(tabs()).toEqual(['Memory'])
   expect(more()!.getAttribute('aria-label')).toBe('More tabs: Changes, Processes')
   expect(openMore().map(nameOf)).toEqual(['Changes', 'Processes'])
 })
 
 test('the open tab stays in the row even when later tabs fold away', () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
-  room = 80
+  room = 54
   render()
-  expect(tabs()).toEqual(['General', 'Changes'])
+  expect(tabs()).toEqual(['Changes'])
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
 })
 
 test('choosing a tab from More opens it and brings it into the row', () => {
-  room = 80
+  room = 54
   render()
   const processes = openMore().find((i) => nameOf(i) === 'Processes')!
   act(() => processes.click())
   expect(tab('Processes').getAttribute('aria-selected')).toBe('true')
-  expect(tabs()).toEqual(['General', 'Processes'])
+  expect(tabs()).toEqual(['Processes'])
   expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('Processes')
 })
 
 test('widening the panel brings folded tabs back', () => {
-  room = 80
+  room = 54
   render()
   expect(more()).not.toBeNull()
   room = 120
   resize()
-  expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+  expect(tabs()).toEqual(['Memory', 'Changes', 'Processes'])
   expect(more()).toBeNull()
 })
 
@@ -184,7 +186,7 @@ test('every tab is an icon (or a letter) named for its panel', () => {
     // What the eye sees is hidden from screen readers; the name comes from aria-label alone.
     expect(t.querySelector('svg, span')!.getAttribute('aria-hidden')).toBe('true')
   }
-  expect(tab('General').querySelector('svg')).not.toBeNull()
+  expect(tab('Memory').querySelector('svg')).not.toBeNull()
   expect(tab('Changes').querySelector('svg')).not.toBeNull()
   // Processes declares no icon, so it wears its first letter.
   expect(tab('Processes').querySelector('svg')).toBeNull()
@@ -212,7 +214,7 @@ test("a tab's name shows in a tooltip on hover", async () => {
 
 test("the panel body opens with the open tab's name as its heading", () => {
   render()
-  expect(heading()!.textContent).toBe('Context')
+  expect(heading()!.textContent).toBe('Memory')
   act(() => tab('Processes').click())
   expect(heading()!.textContent).toBe('Processes')
 })
@@ -220,30 +222,30 @@ test("the panel body opens with the open tab's name as its heading", () => {
 test("the heading is the panel body's first line, in the left sidebar's section-label style, not in the tab row", () => {
   render()
   const h = heading()!
-  expect(host.querySelector('[role="tabpanel"]')!.firstElementChild).toBe(h)
+  expect(host.querySelector('[role="tabpanel"]')!.firstElementChild).toBe(h.closest('[data-panel-heading]') ?? h)
   expect(host.querySelector('header')!.contains(h)).toBe(false)
   // The same look as the sidebar's Pinned and group labels (NAV_LABEL is SECTION_LABEL plus their spacing).
   expect(NAV_LABEL).toContain(SECTION_LABEL)
   for (const c of SECTION_LABEL.split(' ')) expect(h.className.split(' ')).toContain(c)
   // It truncates rather than wrapping on an extremely narrow panel.
-  expect(h.querySelector('.truncate')!.textContent).toBe('Context')
+  expect(h.querySelector('.truncate')!.textContent).toBe('Memory')
 })
 
 test('the tab row holds only icons: no name slot, and a narrow panel folds no icon for a heading', () => {
   // 102 for the icons: exactly room for all four and nothing else.
   room = 102
   render()
-  expect(tabs()).toEqual(['General', 'Context', 'Changes', 'Processes'])
+  expect(tabs()).toEqual(['Memory', 'Changes', 'Processes'])
   expect(more()).toBeNull()
   expect(host.querySelector('header .label-k')).toBeNull()
-  expect(heading()!.textContent).toBe('Context')
+  expect(heading()!.textContent).toBe('Memory')
 })
 
 test("a panel that already opens with a heading of its own name doesn't show it twice", () => {
   expect(opensWith({ type: 'heading', text: 'Changes' }, 'Changes')).toBe(true)
   expect(opensWith({ type: 'stack', children: [{ type: 'section', title: 'changes', children: [] }] }, 'Changes')).toBe(true)
   expect(opensWith({ type: 'stack', children: [{ type: 'heading', text: 'This space' }] }, 'Artifacts')).toBe(false)
-  expect(opensWith(undefined, 'Context')).toBe(false)
+  expect(opensWith(undefined, 'Memory')).toBe(false)
 })
 
 test("an extension's own heading of the tab's name gives way to the chrome's, so every tab's heading looks the same", () => {
@@ -269,13 +271,13 @@ test('switching tabs changes only the heading text; no icon moves', () => {
   // The same buttons, in the same places.
   expect([...host.querySelectorAll('[role="tab"]')]).toEqual(nodes)
   expect(heading()!.textContent).toBe('Changes')
-  act(() => tab('General').click())
+  act(() => tab('Memory').click())
   expect(rowOrder()).toBe(before)
-  expect(heading()!.textContent).toBe('General')
+  expect(heading()!.textContent).toBe('Memory')
 })
 
 test('the More menu lists each folded tab with its icon and name', () => {
-  room = 80
+  room = 54
   render()
   const items = openMore()
   expect(items.map(nameOf)).toEqual(['Changes', 'Processes'])
@@ -287,13 +289,13 @@ describe('switching to a chat whose panels are on their way', () => {
   const views = (stale?: true): State['panelViews'] => ({
     'space/git/changes': { view: { type: 'text', text: 'Last chat changes' } as never, ...(stale && { stale }) },
   })
-  function show(props: Partial<Parameters<typeof ContextPanel>[0]>) {
+  function show(props: Partial<Parameters<typeof RightSidebar>[0]>) {
     act(() =>
       root.render(
         <LazyMotion features={domAnimation} strict>
           <MotionConfig transition={{ duration: 0 }}>
             <Tooltip.Provider delayDuration={0}>
-              <ContextPanel
+              <RightSidebar
                 chatId="space"
                 chats={[space]}
                 workFolder={{ defaultPath: '/w', canSandbox: true }}
@@ -310,7 +312,7 @@ describe('switching to a chat whose panels are on their way', () => {
   }
   const panel = () => host.querySelector<HTMLElement>('[role="tabpanel"]')!
 
-  test("keeps the open extension tab and the last chat's view, inert, instead of falling back to Context or Loading", () => {
+  test("keeps the open extension tab and the last chat's view, inert, instead of falling back to the first tab or Loading", () => {
     localStorage.setItem('kothar.panelTab', 'extension:git/changes')
     show({ extensionUi: borrowed, panelViews: views(true) })
     expect(panel().getAttribute('aria-label')).toBe('Changes')
@@ -323,10 +325,4 @@ describe('switching to a chat whose panels are on their way', () => {
     expect(panel().hasAttribute('inert')).toBe(false)
   })
 
-  test("marks the Context tab busy while its items are the last chat's", () => {
-    show({ items: [], itemsStale: true, extensionUi })
-    expect(panel().hasAttribute('inert')).toBe(true)
-    show({ items: [], extensionUi })
-    expect(panel().hasAttribute('inert')).toBe(false)
-  })
 })

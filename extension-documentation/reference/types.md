@@ -23,7 +23,7 @@ All of these come from the extension API's types. The full source is
 | `status` | `idle`, `running`, `waiting` (on the user) or `stopping`. |
 | `archived` | Whether it's archived. |
 | `extension` | Set on an extension's own chat, such as Home: the extension's id. It says who owns the chat, not what it can do: don't check it for that. |
-| `keepsContext` | Whether the chat keeps context of its own: folders, files, its own `AGENTS.md` and a work folder. True for spaces and their workers, false for an extension's own chat (Home) and its workers. Check this before offering anything that needs a space. |
+| `keepsContext` | Whether the chat keeps context of its own: folders, files and a work folder. True for spaces and their subagents, false for an extension's own chat (Home) and its subagents. Check this before offering anything that needs a space. |
 | `folders` | The folders in its context. |
 | `files` | The files in its context. |
 | `createdAt` | When it was made (ISO time). |

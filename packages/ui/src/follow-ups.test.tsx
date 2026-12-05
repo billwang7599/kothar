@@ -6,7 +6,8 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ContextItem, ExtensionInfo, SpaceGroup } from '@kothar/core/shared'
 import { EngineBanner } from './banners.tsx'
-import { AGENTS_EMPTY, ContextPanel } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
+import { RightSidebar } from './right-sidebar.tsx'
 import { Switch } from './controls.tsx'
 import { CopyRow, receiveCopyChanges } from './folder-copies.tsx'
 import { Markdown } from './markdown.tsx'
@@ -173,7 +174,6 @@ describe('Settings › Community extensions', () => {
         close={() => {}}
         engines={[]}
         accounts={[]}
-        contextDefaults={{ agents: true, folders: true, files: true }}
         extensions={[extension]}
         modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
         workFolder={{ defaultPath: '/garage/work', canSandbox: true }}
@@ -208,7 +208,7 @@ describe('a dropped connection', () => {
   })
 })
 
-describe('the Context panel', () => {
+describe('the right sidebar', () => {
   const base: Omit<ChatView, 'id' | 'name'> = chat({})
   const space: ChatView = {
     ...base,
@@ -223,8 +223,10 @@ describe('the Context panel', () => {
   const agents = (from: string): ContextItem => ({ section: 'agents', path: `/garage/chats/${from}/AGENTS.md`, from, enabled: true, text: '' })
   const panel = (tab: string, chatId = 'space', items: ContextItem[] = [app], hide?: () => void) => {
     localStorage.setItem('kothar.panelTab', tab)
+    // Folder rows start closed; open them, as a click would, so their checkout shows.
+    localStorage.setItem('kothar.contextOpen', JSON.stringify(items.filter((i) => i.section !== 'agents').map((i) => i.path)))
     render(
-      <ContextPanel
+      <RightSidebar
         chatId={chatId}
         items={items}
         chats={[space, sub]}
@@ -238,40 +240,21 @@ describe('the Context panel', () => {
   }
 
   test("a narrow sheet's close toggle is called Right sidebar, as in the chat header", () => {
-    panel('context', 'space', [app], () => {})
+    panel('', 'space', [app], () => {})
     expect(container.querySelector('button[aria-label="Right sidebar"]')).not.toBeNull()
     expect(container.querySelector('button[aria-label="Context panel"]')).toBeNull()
   })
 
   test("Open the checkout keeps its 24 px width in a narrow row", () => {
-    panel('context')
+    localStorage.setItem('kothar.contextOpen', JSON.stringify([app.path]))
+    render(<FoldersBody chat={space} items={[app]} chats={[space, sub]} readOnly={false} connected send={() => {}} />)
     const button = container.querySelector<HTMLButtonElement>('button[aria-label^="Open the checkout"]')!
     expect(button.className.split(' ')).toEqual(expect.arrayContaining(['size-24', 'shrink-0']))
   })
 
-  test("a worker's own AGENTS.md says it reaches that worker only", () => {
-    panel('context', 'sub', [agents('space'), agents('sub')])
-    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Sub"]')!.placeholder).toBe(AGENTS_EMPTY.worker)
-    panel('context', 'space', [agents('space')])
-    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="AGENTS.md of Space"]')!.placeholder).toBe(AGENTS_EMPTY.own)
-  })
-
-  test("Setup's fold sits under its row and says it's about setups", () => {
-    panel('general')
-    const setup = container.querySelector('section[aria-label="Setup"]')!
-    const fold = setup.querySelector('details')!
-    expect(fold.querySelector('summary')!.textContent).toBe('How setups work')
-    expect(setup.lastElementChild).toBe(fold)
-  })
-
-  test('Change… shows General through the opener, so the sidebar holding it opens', () => {
-    const opened: string[] = []
-    setSideOpener((side) => opened.push(side))
-    panel('context')
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-    expect(opened).toEqual(['right'])
-    expect(localStorage.getItem('kothar.panelTab')).toBe('general')
-    setSideOpener(() => {})
+  test('the sidebar has no Setup row: setups are picked from the model menu in the message box', () => {
+    panel('')
+    expect(container.querySelector('section[aria-label="Setup"]')).toBeNull()
   })
 })
 
@@ -279,12 +262,12 @@ describe('showPanelTab', () => {
   test('opens whichever sidebar holds the tab', () => {
     const opened: string[] = []
     setSideOpener((side) => opened.push(side))
-    localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['context'], right: [] }))
+    localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['extension:plan/plan'], right: [] }))
     reloadSides()
-    showPanelTab('general')
-    showPanelTab('context')
+    showPanelTab('extension:git/changes')
+    showPanelTab('extension:plan/plan')
     expect(opened).toEqual(['right', 'left'])
-    expect([localStorage.getItem('kothar.panelTab'), localStorage.getItem('kothar.leftPanelTab')]).toEqual(['general', 'context'])
+    expect([localStorage.getItem('kothar.panelTab'), localStorage.getItem('kothar.leftPanelTab')]).toEqual(['extension:git/changes', 'extension:plan/plan'])
     setSideOpener(() => {})
   })
 })

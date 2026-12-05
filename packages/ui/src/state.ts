@@ -1,7 +1,7 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
-import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
+import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
   RestartState,
   Answers,
@@ -23,7 +23,6 @@ import type {
   NoteViewInfo,
   ComposerToggleInfo,
   ContextItem,
-  ContextSection,
   CoreMessage,
   EngineAccounts,
   EngineInfo,
@@ -148,7 +147,6 @@ export type State = {
   accounts: EngineAccounts[]
   chats: ChatView[]
   selectedId: string
-  contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
   // Which model writes memory summaries (Settings → Engines → Models → Summaries); empty for the cheapest.
@@ -190,6 +188,8 @@ export type State = {
   extensionUi?: ExtensionUi
   // Every chat's context and extension UI as the core last sent them, so switching back to a chat draws it at once.
   contexts: Record<string, ContextItem[]>
+  // The global AGENTS.md (About you), from the snapshot and kept current by context.file, for Settings → Agents.
+  aboutYou?: ContextItem
   extensionUis: Record<string, ExtensionUi>
   // The views of the panels chats have opened (panelKey). Stale: borrowed from the last chat until this chat's arrives.
   panelViews: Record<string, PanelView>
@@ -234,7 +234,6 @@ export const initialState: State = {
   accounts: [],
   chats: [],
   selectedId: '',
-  contextDefaults: { agents: true, folders: true, files: true },
   extensions: [],
   modelLists: NO_LISTS,
   memory: {},
@@ -722,6 +721,16 @@ function forget(state: State): State {
   }
 }
 
+/** The global AGENTS.md as Settings → Agents → About you edits it: always on, counted as every count is. */
+const aboutYouItem = (path: string, text: string): ContextItem => ({
+  section: 'agents',
+  path,
+  from: GLOBAL_CONTEXT,
+  enabled: true,
+  text,
+  tokens: estimateTokens(text.trim()),
+})
+
 function reduceAll(state: State, action: Action): State {
   switch (action.type) {
     case 'snapshot':
@@ -731,7 +740,6 @@ function reduceAll(state: State, action: Action): State {
         engines: action.engines,
         accounts: action.accounts,
         chats: action.chats.map(toView),
-        contextDefaults: action.contextDefaults,
         extensions: action.extensions,
         modelLists: action.modelLists,
         memory: action.memory ?? {},
@@ -746,6 +754,7 @@ function reduceAll(state: State, action: Action): State {
         communityExtensions: action.communityExtensions,
         marketplace: action.marketplace ?? true,
         restart: action.restart,
+        ...(action.instructions && { aboutYou: aboutYouItem(action.instructions.path, action.instructions.text) }),
       })
     case 'engine.updated':
       return { ...state, engines: state.engines.map((e) => (e.id === action.engine.id ? action.engine : e)) }
@@ -892,11 +901,14 @@ function reduceAll(state: State, action: Action): State {
     case 'context.file': {
       const withText = (items: ContextItem[]) => items.map((i) => (i.path === action.path ? { ...i, text: action.text } : i))
       const contexts = Object.fromEntries(Object.entries(state.contexts).map(([id, items]) => [id, withText(items)]))
-      const { context } = state
-      return { ...state, contexts, ...(context && { context: { ...context, items: withText(context.items) } }) }
+      const { context, aboutYou } = state
+      return {
+        ...state,
+        contexts,
+        ...(context && { context: { ...context, items: withText(context.items) } }),
+        ...(aboutYou?.path === action.path && { aboutYou: aboutYouItem(action.path, action.text) }),
+      }
     }
-    case 'context.defaults':
-      return { ...state, contextDefaults: action.defaults }
     case 'extension.updated': {
       const known = state.extensions.some((m) => m.id === action.extension.id)
       const extensions = known ? state.extensions.map((m) => (m.id === action.extension.id ? action.extension : m)) : [...state.extensions, action.extension]

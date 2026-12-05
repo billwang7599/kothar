@@ -2,7 +2,7 @@
 
 ## Panels
 
-`panels` adds tabs to the right sidebar, beside **General** and **Context**, or popups over the chat. Each sidebar has a row of icons: its tabs, which show a panel in the sidebar, then a hairline, then its launchers, which open a popup or a dock. The first icon is fixed (**Spaces** on the left, **General** on the right), and so is the left row's **Inbox**, first among its launchers. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
+`panels` adds tabs to the right sidebar, or popups over the chat. Each sidebar has its tabs, which show a panel in the sidebar, and its launchers, which open a popup or a dock. The left sidebar's launchers sit right below **Home**; its tab bar (**Spaces** first, and fixed) shows only when a tab has been moved there, since a bar with one tab has nothing to pick. The right sidebar's tab bar hides the same way when it has one tab. Each sidebar shows them as a list or a row of icons, as the user picks in **Settings → Appearance → Sidebar navigation**. The Inbox isn't a launcher: it's a button in the chat's top bar. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
 in the window. It returns its UI as data, a **view**, and Kothar draws it with its own controls. So a panel looks like
 the rest of Kothar in every theme, and runs no code in the window.
 
@@ -787,7 +787,7 @@ export default {
 
 ## Commands
 
-`commands` adds actions to a chat's **General** tab. A command is a button with a label. It runs your code and shows
+`commands` adds actions for the open chat to the command palette (⌘K). A command is an entry with a label. It runs your code and shows
 nothing of its own.
 
 ```ts
@@ -817,18 +817,18 @@ export default summarize
 | Field | What it is |
 |---|---|
 | `id` | Unique within the extension. |
-| `label` | The button's text. |
+| `label` | Its name in the command palette. |
 | `hint` | Optional. Shown on hover. |
 | `shown(chat, context)` | Optional. Whether this chat gets the command. Asked again on [`host.refresh`](host.md#refresh). |
-| `run(chat, context)` | Runs when the user clicks it. A throw or rejection shows as an error. |
+| `run(chat, context)` | Runs when the user picks it. A throw or rejection shows as an error. |
 
 List `commands` in the manifest's `uses`. This example also calls `host.send`, so it lists `sendMessages` too.
 
 ## Status line
 
-`statusLine` puts one short line about what your extension does for a chat in the chat's **General** tab. The line
-starts with your extension's name, which opens its page in Settings. Memory uses it to say which mode a chat's memory
-is in and how many older messages are summarized.
+`statusLine` returns one short line about what your extension does for a chat. Memory uses it to say which mode a
+chat's memory is in and how many older messages are summarized. Kothar doesn't show it anywhere at the moment: it was
+shown in the chat's Context tab, which is gone. Returning one still works.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

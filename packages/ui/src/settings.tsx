@@ -17,6 +17,7 @@ import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
+import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
 import { More } from './settings/rows.tsx'
 
@@ -37,6 +38,12 @@ const PAGES = [
     title: 'Agents',
     intro: 'Workers and the models they use, saved setups, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
+  },
+  {
+    id: 'tools',
+    title: 'Tools and context',
+    intro: TOOLS_PAGE_INTRO,
+    body: (props: PageProps) => <ToolsPage {...props} />,
   },
   {
     id: 'permissions',
@@ -105,7 +112,8 @@ export const MOVED_PAGES = {
   workers: { page: 'agents', anchor: 'section-workers' },
   setups: { page: 'agents', anchor: 'section-setups' },
   prompts: { page: 'agents', anchor: 'section-prompts' },
-  context: { page: 'agents', anchor: 'section-context' },
+  // Context from above (per-chat switch defaults) is gone with the switches: its old link opens Agents.
+  context: { page: 'agents' },
 } as const satisfies Record<string, { page: (typeof PAGES)[number]['id']; anchor?: string }>
 
 type PageId = (typeof PAGES)[number]['id'] | keyof typeof MOVED_PAGES | `extension:${string}`
@@ -116,6 +124,8 @@ export type SettingsPage = PageId | `${PageId}#${string}`
 export const pageOf = (link: string): { page: string; anchor?: string } => {
   const [page = '', anchor] = link.split(/#(.*)/s)
   // Shortcuts was the end of General; old general#…shortcut… links land on its own page.
+  // Engine tools moved from Engines' Advanced to Tools and context.
+  if (page === 'engines' && anchor && /^(section-engine-tools|setting-engine-tool-)/.test(anchor)) return { page: 'tools', anchor }
   if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved

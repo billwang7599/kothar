@@ -98,7 +98,7 @@ const extension = {
 
 While your extension is on for a chat, every engine's tools for those capabilities are off in that chat's sessions,
 on every engine Kothar can switch tools for (Claude Code's `Monitor` and `TaskStop` here). The user still decides: a
-tool they turned back on in Settings → Engines → Advanced stays on, and Settings shows "<your extension> instead" next to
+tool they turned back on in Settings → Tools and context stays on, and Settings shows "<your extension> instead" next to
 the tools you replace.
 
 The built-in extensions use it this way:

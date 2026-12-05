@@ -76,7 +76,6 @@ const space = { id: 'shop', name: 'shop', folders: [], files: [] } as unknown as
 const props = {
   engines: [engine],
   accounts: [{ engine: 'claude-code', accounts: [], active: 'default', apiKeys: true }],
-  contextDefaults: { agents: true, folders: true, files: true },
   extensions: [browser, git, plain, rotation],
   modelLists: { chat: [{ engine: 'claude-code', model: 'opus' }], workers: [{ engine: 'claude-code', model: 'opus' }] },
   workers,

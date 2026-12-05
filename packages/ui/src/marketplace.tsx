@@ -354,7 +354,7 @@ type LocalInstall = ReturnType<typeof useLocalInstall>
 export type FolderMode = 'pick' | 'type'
 
 // The ⋯ in the Marketplace's header. In the desktop app the system picker comes first and typing is the fallback, as in
-// the Context panel; a browser tab can only type.
+// a space's folders panel; a browser tab can only type.
 function MoreActions({ connected, pickFolder, open }: { connected: boolean; pickFolder?: Props['pickFolder']; open: (mode: FolderMode) => void }) {
   return (
     <DropdownMenu.Root modal={false}>

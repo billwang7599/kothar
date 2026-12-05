@@ -542,7 +542,6 @@ function App() {
             <Settings
               engines={state.engines}
               accounts={state.accounts}
-              contextDefaults={state.contextDefaults}
               extensions={state.extensions}
               modelLists={state.modelLists}
               setups={state.setups}
@@ -595,7 +594,6 @@ function App() {
                 panelViews={state.panelViews}
                 detailViews={state.detailViews}
                 terminalErrors={state.terminalErrors}
-                contextDefaults={state.contextDefaults}
                 modelLists={state.modelLists}
                 setups={state.setups}
                 select={select}

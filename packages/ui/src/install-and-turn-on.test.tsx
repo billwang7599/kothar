@@ -88,7 +88,6 @@ function settings(extensions: ExtensionInfo[], sent: ClientMessage[], communityE
       close={() => {}}
       engines={[]}
       accounts={[]}
-      contextDefaults={{ agents: true, folders: true, files: true }}
       extensions={extensions}
       modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
       workFolder={{ defaultPath: '/garage/work', canSandbox: true }}

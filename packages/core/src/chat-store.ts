@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import type { AcpAgent, ChatEntry, ChatInfo, ContextSection, PermissionProfile, PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
 
@@ -40,12 +40,20 @@ export type Settings = PermissionSwitches &
     // Settings → Permissions → Profiles (profiles.ts): the user's own, and the one new spaces start on.
     permissionProfiles?: PermissionProfile[]
     defaultProfile?: string
+    // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
+    gitMode?: GitMode
+    // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
+    // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
+    showTokens?: boolean
   }
 
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */
 export function openSettings(garage: string) {
   const file = join(garage, 'settings.json')
-  const settings: Settings = { engines: {}, ...readJson(file) }
+  const existed = existsSync(file)
+  // context: Settings' "Context from above" defaults, gone with the per-chat switches; dropped with the next save.
+  const { context: _defaults, ...saved } = readJson(file)
+  const settings: Settings = { engines: {}, ...saved }
   const save = () => writeFileSync(file, JSON.stringify(settings, null, 2) + '\n')
   if (moveWorkersSettings(settings)) save()
   return { settings, save }
@@ -86,7 +94,9 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'chat.json')
   const raw = readJson(file)
-  const { context = {}, title, parentId, extension, ...saved } = raw
+  // context: the per-chat on/off switches of the Context tab, gone with it; everything is on, and chat.json is written
+  // again without them (docs/decisions.md).
+  const { context, title, parentId, extension, ...saved } = raw
   const info: ChatInfo = {
     ...fallback,
     ...(title !== undefined && { name: title }),
@@ -101,8 +111,8 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
     .split('\n')
     .filter(Boolean)
     .map((line) => renameEntry(JSON.parse(line)))
-  const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId)
-  return { info, context: context as Record<string, boolean>, entries, resave }
+  const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
+  return { info, entries, resave }
 }
 
 /**

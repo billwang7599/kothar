@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { initialState, reduce, terminalKey, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -49,21 +49,21 @@ afterEach(() => {
   host.remove()
 })
 
-function render(tab: 'context' | 'general', chatId = 'space', terminalErrors: State['terminalErrors'] = {}) {
-  localStorage.setItem('kothar.panelTab', tab)
+function render(chatId = 'space', terminalErrors: State['terminalErrors'] = {}) {
+  // Rows start closed; open them, as a click would, so what they hold shows.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify([folder].map((i) => i.path)))
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
-            <ContextPanel
-              chatId={chatId}
+            <FoldersBody
+              chat={chatId === 'sub' ? sub : space}
               items={[folder]}
               chats={[space, sub]}
-              workFolder={{ defaultPath: '/w', canSandbox: true }}
               readOnly={false}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
               terminalErrors={terminalErrors}
             />
           </Tooltip.Provider>
@@ -76,7 +76,7 @@ function render(tab: 'context' | 'general', chatId = 'space', terminalErrors: St
 const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
 
 test('a folder card opens the terminal at the folder, and at its checkout', () => {
-  render('context')
+  render()
   act(() => button('Open /code/app in Terminal')!.click())
   act(() => button('Open the checkout /work/space/app in Terminal')!.click())
   expect(sent).toEqual([
@@ -85,11 +85,16 @@ test('a folder card opens the terminal at the folder, and at its checkout', () =
   ])
 })
 
-test('the General tab opens the space’s work folder, from a worker too', () => {
-  render('general', 'sub')
-  expect(host.querySelector('section[aria-label="Work folder"]')!.textContent).toContain('/work/space')
+test('the folders panel opens the space’s work folder, from a subagent too', () => {
+  render('sub')
+  // Its path is Kothar's own folder name, so the row says only Work folder, with Show in Finder and Open in Terminal.
+  expect(host.querySelector('section[aria-label="Work folder"]')!.textContent).toBe('Work folder')
+  act(() => button('Show the work folder in Finder')!.click())
   act(() => button('Open the work folder in Terminal')!.click())
-  expect(sent).toEqual([{ type: 'terminal.open', chatId: 'sub', path: '/work/space' }])
+  expect(sent).toEqual([
+    { type: 'reveal', path: '/work/space' },
+    { type: 'terminal.open', chatId: 'sub', path: '/work/space' },
+  ])
 })
 
 test('a failure shows inline under what failed, and a later success clears it', () => {
@@ -100,7 +105,7 @@ test('a failure shows inline under what failed, and a later success clears it', 
     error: "Couldn't open Ghostty. Is it installed?",
   })
   expect(state.terminalErrors).toEqual({ [terminalKey('space', '/code/app')]: "Couldn't open Ghostty. Is it installed?" })
-  render('context', 'space', state.terminalErrors)
+  render('space', state.terminalErrors)
   expect(host.textContent).toContain("Couldn't open Ghostty. Is it installed?")
   // Not a toast.
   expect(state.toasts).toEqual([])

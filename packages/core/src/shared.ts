@@ -224,6 +224,54 @@ export type EngineToolRow = {
   replacedBy?: string
 }
 
+// ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, a space's folders panel), so
+// they all match. Characters / 4, rounded up: no tokenizer, since each engine's model splits text its own way and this
+// only needs to be close enough to compare (docs/decisions.md, "Token estimates").
+export const CHARS_PER_TOKEN = 4
+export const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN)
+// A tool as the model sees it: its name, description and JSON input schema.
+export const toolTokens = (tool: { name: string; description: string; schema: unknown }) =>
+  estimateTokens(`${tool.name}\n${tool.description}\n${JSON.stringify(tool.schema ?? {})}`)
+// "≈840", "≈1.2k", "≈12k".
+export const formatTokens = (tokens: number) =>
+  `≈${tokens < 1000 ? tokens : tokens < 10_000 ? `${(tokens / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${Math.round(tokens / 1000)}k`}`
+
+// What a chat's sessions get before its first message, with ≈tokens (tool-cost.ts): Settings → Tools and context.
+// An item without tokens isn't counted: an engine's built-in tools (the engine's own text, which Kothar can't see).
+// block: an extension's block among the context items (Extension.contextInstructions), with its title and where it's
+// counted: 'context' among the instructions, 'own' in a panel of the extension's own too, so Settings → Tools and
+// context lists it by title. from: the extension's name.
+export type ToolCostItem = {
+  name: string
+  description?: string
+  tokens?: number
+  group?: string
+  block?: { title: string; counted: 'context' | 'own'; from: string }
+  // An instruction part's author (Instructions section only): Kothar's core rules, the user's context items, or an
+  // extension's text. Lets Settings → Tools and context sum Kothar's rules directly instead of by subtraction.
+  source?: 'core' | 'context' | 'extension'
+}
+// source: context: the instructions Kothar joins (instructions.ts), item by item; kothar: Kothar's own tools; extension:
+// one extension's tools (group: an MCP server's, say); engine: the engine's built-in tools, not counted.
+// pending: what an extension will add tools from but hasn't listed yet (an MCP server not started): "not counted yet".
+export type ToolCostSection = {
+  id: string
+  source: 'context' | 'kothar' | 'extension' | 'engine'
+  label: string
+  extension?: string
+  tokens: number
+  items: ToolCostItem[]
+  pending?: string[]
+}
+// chat: whose sessions these are (the newest space, else Home); none when there's no chat yet. declared: every
+// extension's own tools, on or off (its fixed ones, and for one that's on, those it makes for this chat).
+export type ToolCost = {
+  chat?: { id: string; name: string; engine: string; engineName: string }
+  tokens: number
+  sections: ToolCostSection[]
+  declared: Record<string, ToolCostItem[]>
+}
+
 // Settings → Engines → Tools. enabled: the master switch for every engine. Per engine whose tools can be switched: its
 // own master switch and its tools; the per-tool choices stay as saved while a master is off.
 export type EngineToolsSettings = {
@@ -505,7 +553,7 @@ export const MAX_SETUP_INSTRUCTIONS = 20_000
 export type SpaceGroup = { id: string; name: string }
 
 /** A removed folder or file brought back by Undo: its place in the chat's list, its switch and a folder's mode. */
-export type ContextRestore = { index?: number; enabled?: boolean; mode?: FolderMode }
+export type ContextRestore = { index?: number; mode?: FolderMode }
 export const MAX_GROUP_NAME = 80
 
 /** Finished since the user last saw it; chats from before read state existed have no doneAt until their next turn. */
@@ -777,6 +825,7 @@ export type ContextItem = {
   section: ContextSection
   path: string
   from: string
+  // Always true: every item reaches every session (no per-chat switches since the Context tab went).
   enabled: boolean
   text: string
   binary?: boolean
@@ -792,6 +841,32 @@ export type ContextItem = {
   copy?: string
   // Folders and files: gone from disk, or no longer the kind it was added as, so agents don't get it.
   missing?: true
+  // An instructions file of another app's (~/.claude/CLAUDE.md), linked for every chat by Import from your setup: read
+  // live and read-only (Settings.linkedInstructions).
+  linked?: true
+  // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order) that exist,
+  // each read-only and read fresh every session. Unset on an item built
+  // before these existed: then text is the folder's AGENTS.md.
+  instructions?: FolderInstruction[]
+  // ≈tokens it adds to every message (estimateTokens, of the text the session gets).
+  tokens?: number
+}
+
+/** The instruction files a folder's root may hold, in the order agents get them. Kothar reads each; engines don't. */
+export const FOLDER_INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'] as const
+
+/**
+ * One instruction file at a folder's root. sameAs: the name of an earlier file it's a link to or a byte-for-byte copy
+ * of, so agents get that one only (its text is then empty).
+ */
+export type FolderInstruction = {
+  name: (typeof FOLDER_INSTRUCTION_FILES)[number]
+  path: string
+  text: string
+  enabled: boolean
+  sameAs?: string
+  // ≈tokens it adds to every message (estimateTokens), whether it's on or not; none for one that's sameAs another.
+  tokens?: number
 }
 
 /** A file the agents changed in a folder's copy. conflict: the original changed since the copy was made. */
@@ -1055,16 +1130,14 @@ export type ClientMessage =
   // requestId: answered with context.reply.
   | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
-  | { type: 'context.set'; chatId: string; path: string; enabled: boolean }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
   // A folder set to Work on a copy: what changed in its copy (replies context.copyChanges), and copying the picked
   // files back into the folder (replies context.copyChanges again, or with error). overwrite: the user confirmed
   // overwriting originals that changed since the copy was made.
   | { type: 'context.copyChanges'; chatId: string; path: string }
   | { type: 'context.copyBack'; chatId: string; path: string; files: string[]; overwrite?: boolean }
-  // requestId: answered with context.reply once written. base: the text the edit began from; refused if the file differs.
-  | { type: 'context.write'; chatId: string; text: string; requestId?: string; base?: string }
-  | { type: 'context.setDefault'; section: ContextSection; enabled: boolean }
+  // The global AGENTS.md (Settings → Agents → About you). requestId: answered with context.reply once written. base: the
+  // text the edit began from; refused if the file differs.
   | { type: 'instructions.write'; text: string; requestId?: string; base?: string }
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
@@ -1150,6 +1223,8 @@ export type ClientMessage =
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
   | { type: 'attachmentLimit.set'; bytes: number }
+  // Settings → Appearance → Show token counts.
+  | { type: 'tokens.show'; shown: boolean }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
 // earlier messages in the same chat that match too.
@@ -1172,12 +1247,14 @@ export type CoreMessage =
       engines: EngineInfo[]
       chats: ChatState[]
       accounts: EngineAccounts[]
-      contextDefaults: Record<ContextSection, boolean>
       extensions: ExtensionInfo[]
       modelLists: ModelLists
       setups: Setup[]
       // Absent from an older core.
       groups?: SpaceGroup[]
+      // The global AGENTS.md, edited in Settings → Agents → About you (kept current by context.file). Absent from an
+      // older core.
+      instructions?: { path: string; text: string }
       memory: MemorySettings
       workers: WorkersSettings
       // Absent from an older core.
@@ -1201,6 +1278,8 @@ export type CoreMessage =
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }
   // The answer to chat.history: the log's entries from `from` up to `before`; `after` as asked, for a page asked by it.
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[]; after?: number }
+  // for: the chat asked about, if one was (none: the latest space).
+  | { type: 'toolCost'; cost: ToolCost; for?: string }
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
@@ -1245,7 +1324,6 @@ export type CoreMessage =
   // The answer to a context change that carried a requestId, to its sender only.
   // current: what the file says now, when a write was refused because it changed.
   | { type: 'context.reply'; requestId: string; error?: string; current?: string }
-  | { type: 'context.defaults'; defaults: Record<ContextSection, boolean> }
   // An extension that's new to the list (a community extension just installed) is added.
   | { type: 'extension.updated'; extension: ExtensionInfo }
   | { type: 'extension.removed'; extensionId: string }

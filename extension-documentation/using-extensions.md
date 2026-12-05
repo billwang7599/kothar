@@ -82,7 +82,7 @@ closes it.
 - **New note** makes an `Untitled` note in this space (**New global** for every space) and asks for its name.
   **Rename…** changes its name and its one-line description. **Delete** deletes it at once and offers **Undo**, naming
   any notes that still link to it, until you do something else or close the popup.
-- **Add to context** puts the open note in this space's **Context → Files**, so the space's agents get it in full
+- **Add to context** adds the open note to this space's files (its folders panel, from the folder button at the top of the chat), so the space's agents get it in full
   from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
 - **Global notes** are in `<main folder>/extensions/notes/<name>.md`. **A space's notes** are in
   `<main folder>/chats/<space id>/notes/<name>.md`, so they go when the space is deleted. Home keeps no notes of its
@@ -323,7 +323,7 @@ disconnects the extension until you paste the new one.
 this). Its own tab comes to the front in your Chrome, and the chat shows **Show tab** and **Done** (with a notification
 if you're away from Kothar). Sign in there yourself, as you always would; agents never ask for passwords or codes.
 Click **Done** and the agent carries on, signed in. One chat at a time per space asks you; the next waits its turn.
-**Show browser** in a chat's General tab brings the space's group forward at any time.
+**Show browser**, in the command palette (⌘K), brings the space's group forward at any time.
 
 **What agents get.** Seven tools of Kothar's own, about 2,900 characters (roughly 800 tokens) in each session that
 has the browser: `browser_open` (a URL, or back, forward, reload), `browser_snapshot` (the page as short lines with

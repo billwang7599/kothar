@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { PanelTab } from '@kothar/core/shared'
 import { CHAT_NOUN, PanelToggle } from './controls.tsx'
-import { PanelBody, type ContextPanelProps } from './context-panel.tsx'
+import { PanelBody, type SidebarProps } from './right-sidebar.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, FIXED, movePanel, sideItems, useSides } from './panel-sides.ts'
@@ -21,9 +21,7 @@ type LeftSidebarProps = {
   // Settings: always under whichever tab is open.
   footer: ReactNode
   // The open chat, for a tab moved here from the right sidebar; without one, only Spaces shows.
-  body?: ContextPanelProps
-  // How many cards wait in the Inbox.
-  waiting?: number
+  body?: SidebarProps
   // Closes the sidebar while it's shown over the chat; docked, it has no close button of its own.
   hide?: () => void
 }

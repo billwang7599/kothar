@@ -13,8 +13,9 @@ import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
 import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
-import type { ToolCapability } from './shared.ts'
+import type { ToolCapability, ToolCost } from './shared.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
+import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
 import { type Fetch, openMarketplace } from './marketplace.ts'
@@ -87,8 +88,11 @@ import { openAcpAgents } from './acp-agents.ts'
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
-// A chat's own files, which extensions' chat storage can't touch.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', 'AGENTS.md', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+// How long gh may take to say which pull request a worker's branch is up for.
+const GH_TIMEOUT_MS = 15_000
+// A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
+// instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -362,6 +366,7 @@ function assembleCore(options: {
     setTerminal,
     setEditor,
     setAttachmentLimit,
+    setShowTokens,
   } = openAppSettings({
     garage,
     home,
@@ -377,6 +382,9 @@ function assembleCore(options: {
     models,
     followModels: () => followModels(),
     startExtensions: () => startExtensions(),
+    tokensShownChanged: () => {
+      for (const extension of extensions) refreshExtension(extension)
+    },
   })
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
   const chats = new Map<string, Chat>()
@@ -459,7 +467,7 @@ function assembleCore(options: {
     switchedOn,
     marketListed: (kind) => marketplace.listedFor(kind),
   })
-  const saveChat = ({ info, dir, context }: Chat) => saveChatFile(dir, info, context)
+  const saveChat = ({ info, dir }: Chat) => saveChatFile(dir, info)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
   const withRun = (chat: Chat) => {
     const run = models.runOf(choosesOf(chat))
@@ -797,7 +805,7 @@ function assembleCore(options: {
     },
     roleOwnerOf: (chat) => extensionChatOf(chat)?.extension.id,
     workerInstructions: (chat) => workerInstructionsFor(chat, workers, setupOf(chat)),
-    toolbox: (chat) => toolboxOf(chat),
+    toolbox: (chat, listing) => toolboxOf(chat, listing),
     detailOf: (chat) => detailOf(chat),
     memoryExtension,
     watchersOf: (hook, chat) => watchersOf(hook, chat),
@@ -826,6 +834,7 @@ function assembleCore(options: {
     askQuestions,
     startWaitingWorkers,
     resumeQueues,
+    previewSections,
   } = openTurns({
     frameOf: (chat, toolId) => toolFrames.take(chat.info.id, toolId),
     liveRole: modelRoles.live,
@@ -904,6 +913,7 @@ function assembleCore(options: {
         other === from ? undefined : other.onProcessesChanged!(spaceId, context),
       ),
     refresh: (extension, chatId) => refreshExtension(extension, chatId),
+    tokensShown: () => settings.showTokens === true,
     chat: (chatId) => chats.get(chatId),
     chatFor,
     shown,
@@ -929,6 +939,7 @@ function assembleCore(options: {
     requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
     askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
+    addInstruction: (text) => addInstruction(text),
     accounts,
     run: () => runFor(),
     complete: completeFor,
@@ -1105,11 +1116,9 @@ function assembleCore(options: {
 
   const copies = openFolderCopies<Chat>({ now })
   const {
-    contextDefaults,
     contextItems,
     addContext,
     removeContext,
-    setContext,
     setFolderMode,
     copyChanges,
     copyBack,
@@ -1123,11 +1132,9 @@ function assembleCore(options: {
     settings,
     saveSettings,
     broadcast,
-    parentOf,
     chainOf,
     familyOf,
     checkActive,
-    saveChat,
     updateChat,
     extensionsOf,
     copies,
@@ -1337,11 +1344,11 @@ function assembleCore(options: {
       const chat = chats.get(chatId)
       return { enabled: !!chat && agentStartsWorkers(chat, workers, setupOf(chat)), limit: workers.limit() }
     },
-    extensionTools: (chatId: string) =>
+    extensionTools: (chatId: string, listing?: boolean) =>
       extensions
         .filter((extension) => isOnFor(extension, chats.get(chatId)))
         .flatMap((extension) =>
-          toolsOf(extension, chatFor(chatId)).map((tool) => ({
+          toolsOf(extension, chatFor(chatId), listing === true).map((tool) => ({
             tool: prompts.toolAsSent(extension, tool),
             values: extensionValues(extension),
             host: hostFor(extension),
@@ -1353,8 +1360,8 @@ function assembleCore(options: {
   // "What you can use" (core-prompts.ts): the tools the chat's session is offered over Kothar's MCP server, grouped by
   // Kothar's own and each extension's, with what each extension is for, after the nudge to combine them. Made from
   // extensions' names and descriptions, so a community extension is listed like a built-in one.
-  const toolboxOf = (chat: Chat) => {
-    const offered: { name: string; extension?: string }[] = mcp.toolsFor(chat.info.id)
+  const toolboxOf = (chat: Chat, listing = false) => {
+    const offered: { name: string; extension?: string }[] = mcp.toolsFor(chat.info.id, { listing })
     const own = offered.filter((tool) => !tool.extension).map((tool) => tool.name)
     const groups: ToolboxGroup[] = []
     const starts = own.includes('spawn_worker')
@@ -1411,6 +1418,70 @@ function assembleCore(options: {
     note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }),
   })
 
+  // Settings → Tools and context (tool-cost.ts): what a chat's sessions get before its first message, with ≈tokens.
+  // Without a chat: the space with the newest activity, else Home. Lists tools without starting anything for them.
+  const toolCost = (chatId?: string): ToolCost => {
+    const spaces = shownChats().filter((c) => !c.info.parentId && !c.info.worker && !c.info.archived && !extensionChatOf(c))
+    const newest = spaces.sort((a, b) => (b.info.doneAt ?? b.info.createdAt).localeCompare(a.info.doneAt ?? a.info.createdAt))[0]
+    const chat = (chatId === undefined ? undefined : chats.get(chatId)) ?? newest ?? shownChats().find((c) => !!extensionChatOf(c))
+    const nameOf = (id: string) => extensions.find((e) => e.id === id)?.name ?? id
+    const declaredOf = (extension: Extension) =>
+      (chat && isOnFor(extension, chat) ? toolsOf(extension, chat, true) : (extension.tools ?? [])).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        schema: tool.inputSchema,
+      }))
+    const declared = extensions.map((extension) => ({ id: extension.id, tools: declaredOf(extension) }))
+    if (!chat) return toolCostOf({ instructions: [], tools: [], pending: {}, extensionName: nameOf, declared })
+    const engine = chat.info.engine
+    const pending: Record<string, string[]> = {}
+    for (const extension of extensions) {
+      if (!extension.toolsPending || !isOnFor(extension, chat) || !takesMcp(engine)) continue
+      try {
+        const names = extension.toolsPending(summaryOf(chat.info), contextOf(extension))
+        if (Array.isArray(names) && names.length) pending[extension.id] = names.map(String)
+      } catch (error) {
+        extensionError(extension, error)
+      }
+    }
+    const { tools: engineOn, noTools } = engineTools.sessionFor(engine, providedFor(chat))
+    return toolCostOf({
+      chat: { id: chat.info.id, name: chat.info.name, engine, engineName: adapterFor(engine)?.name ?? engine },
+      instructions: previewSections(chat),
+      tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true, aliases: true }) : [],
+      pending,
+      ...(engineOn && !noTools && { engineTools: engineOn.on }),
+      extensionName: nameOf,
+      declared,
+    })
+  }
+
+  // Import projects: where the engines worked lately, offered as new spaces, and what the engines and the apps extensions
+  // know (Extension.findSetup) have set up.
+  const importProjects = openImportProjects({
+    adapters: () => adapters,
+    machine,
+    home,
+    kothar: () => [garage, settings.workFolder],
+    spaceFolders: () => [...chats.values()].filter((c) => !c.info.parentId && !c.info.worker).flatMap((c) => c.info.folders),
+    found: () => watchersOf('findSetup').map((extension) => () => extension.findSetup!(contextOf(extension))),
+  })
+
+  // Import from your setup: the picks applied in one go (import-setup.ts).
+  const contextChangedEverywhere = () => [...chats.values()].filter((c) => !c.info.parentId && shown(c)).forEach((c) => broadcastContext(c))
+  const importSetup = openImportSetup({
+    createChat,
+    linkInstructions,
+    appendInstructions,
+    importers: () =>
+      watchersOf('importSetup').map((extension) => ({ name: extension.name, run: (picked) => extension.importSetup!(picked, contextOf(extension)) })),
+    contextChanged: contextChangedEverywhere,
+    projectCommands: async (folders) => {
+      const found = await Promise.all(adapters.map((adapter) => adapter.commandsIn?.(machine, folders).catch(() => []) ?? []))
+      return found.flat()
+    },
+  })
+
   const handle = openProtocol({
     broadcast,
     now,
@@ -1441,14 +1512,11 @@ function assembleCore(options: {
     contextItems,
     addContext,
     removeContext,
-    setContext,
     setFolderMode,
     copyChanges,
     copyBack,
     reviewWorker,
-    writeContext,
     writeInstructions,
-    setContextDefault,
     setEngineEnabled,
     detectEngines,
     acpAgents,
@@ -1510,6 +1578,7 @@ function assembleCore(options: {
     fileLinks,
     setEditor,
     setAttachmentLimit,
+    setShowTokens,
   })
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)
@@ -1522,7 +1591,7 @@ function assembleCore(options: {
       startExtensions()
     },
     setEngineEnabled,
-    contextDefaults,
+    instructions: globalInstructions,
     extensions: (): ExtensionInfo[] => [
       ...extensions.map(extensionInfo),
       ...brokenExtensions.map(({ id, loadError }) => ({

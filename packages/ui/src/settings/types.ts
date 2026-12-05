@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import type {
   ClientMessage,
-  ContextSection,
+  ContextItem,
   EngineAccounts,
   EngineInfo,
   EngineToolsSettings,
@@ -21,7 +21,6 @@ import type { ChatView } from '../state.ts'
 export type PageProps = {
   engines: EngineInfo[]
   accounts: EngineAccounts[]
-  contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
   // Which model writes memory summaries; absent until the core's snapshot arrives.

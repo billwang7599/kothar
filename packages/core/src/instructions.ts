@@ -1,7 +1,7 @@
 // Joins a session's instructions from plain data, in the README's order (Instructions). The core gathers each part
 // (asking extensions, reading files) and this only orders and formats them, so it can be tested alone.
 import { folderLines, type FolderPlace } from './folder-modes.ts'
-import type { ContextItem } from './shared.ts'
+import { estimateTokens, type ContextItem } from './shared.ts'
 import { WORKERS_PROMPT } from './workers.ts'
 import { corePromptLink } from './core-prompts.ts'
 
@@ -15,8 +15,9 @@ export const BROWSER_LAUNCH_RULES =
   'yourself (Playwright, Puppeteer, `--headless --screenshot`), always pass `--use-mock-keychain ' +
   '--password-store=basic`, so it never touches the macOS keychain.'
 export const FOLDER_RULES =
-  "The user sets how you may write in each attached folder that isn't a git repo, as its mode in the chat's " +
-  "Context panel. To write in one you can't, ask them to change its mode there:"
+  "The user sets how you may write in each attached folder that isn't a git repo, as its mode in the space's " +
+  'folders panel (the folder button at the top of the chat). To write in one you can\'t, ask them to change its mode ' +
+  'there:'
 export const CHECKOUT_RULES =
   'Each git folder in your context is checked out in your work folder on a branch of its own, from its last ' +
   "commit, so changes the user hasn't committed aren't in it. Work and commit in the checkout:"
@@ -87,13 +88,36 @@ export type InstructionParts = {
   sources?: { extensions: string[]; memory?: string; role?: string }
 }
 
-// A context item as the session sees it: a file pasted in full and tagged, other items as they are.
-export const contextTextOf = (items: ContextItem[]) =>
-  items.flatMap(({ enabled, section, path, text, binary }) => {
+// A context item as the session sees it: a file pasted in full and tagged, a folder as its instruction files that
+// are on (each once), other items as they are.
+export const contextTextOf = (items: ContextItem[]) => contextPartsOf(items).map((part) => part.text)
+
+// Each item's ≈tokens as a session gets it (a folder: its instruction files), and each instruction file's own, for the
+// folders panel. The same text and estimate as Settings → Tools and context.
+export const withTokens = (items: ContextItem[]): ContextItem[] =>
+  items.map((item) => {
+    if (item.instructions) {
+      const instructions = item.instructions.map((file) => (file.sameAs ? file : { ...file, tokens: estimateTokens(file.text.trim()) }))
+      const tokens = instructions.reduce((sum, file) => sum + (file.enabled ? (file.tokens ?? 0) : 0), 0)
+      return { ...item, instructions, tokens }
+    }
+    const tokens = contextPartsOf([{ ...item, enabled: true }]).reduce((sum, part) => sum + estimateTokens(part.text), 0)
+    return { ...item, tokens }
+  })
+
+// Each piece of text an item gives the session, with the file it comes from.
+const contextPartsOf = (items: ContextItem[]) =>
+  items.flatMap(({ enabled, section, path, text, binary, instructions }): { path: string; label: string; text: string }[] => {
     if (!enabled) return []
-    if (binary) return [`The file ${path} is not text, so it isn't pasted here. Open it with your tools when you need it.`]
+    if (instructions) {
+      return instructions.flatMap((file) =>
+        file.enabled && !file.sameAs && file.text.trim() ? [{ path: file.path, label: CONTEXT_LABELS.agents, text: file.text.trim() }] : [],
+      )
+    }
+    const label = CONTEXT_LABELS[section] ?? 'Context'
+    if (binary) return [{ path, label, text: `The file ${path} is not text, so it isn't pasted here. Open it with your tools when you need it.` }]
     if (!text.trim()) return []
-    return [section === 'files' ? `<file path="${path}">\n${text.trimEnd()}\n</file>` : text.trim()]
+    return [{ path, label, text: section === 'files' ? `<file path="${path}">\n${text.trimEnd()}\n</file>` : text.trim() }]
   })
 
 // One labelled part of a session's instructions, for the Inspector: joined with a blank line they make the
@@ -145,7 +169,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...memory.map((text) => from(parts.sources?.memory, 'How to read the memory', text)),
     ...(worker ? [core('When your turn ends', WORKER_END_RULES)] : []),
     ...(parentView ? [core("Parent chat's memory at launch", `Your parent chat's memory when it started you:\n\n${parentView}`)] : []),
-    // The setup's instructions come just before the context items, so the user's own AGENTS.md files read last.
+    // The setup's instructions come just before the context items, so the user's own instruction files read last.
     ...(setup?.instructions
       ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
       : []),

@@ -1,5 +1,5 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
-// the Context panel beside it. The transcript items, cards and message box live in chat/.
+// the right sidebar (right-sidebar.tsx) beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
@@ -12,7 +12,6 @@ import {
   type ThinkingLevel,
   type ClientMessage,
   type ContextItem,
-  type ContextSection,
   type MessageActionInfo,
   type EngineAccounts,
   type EngineInfo,
@@ -21,7 +20,8 @@ import {
   type Setup,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
+import { RightSidebar } from './right-sidebar.tsx'
+import { openFoldersPanel } from './chat/space-folders.tsx'
 import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './panel-tab.ts'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
@@ -217,7 +217,6 @@ type ChatProps = {
   panelViews?: State['panelViews']
   detailViews?: State['detailViews']
   terminalErrors?: State['terminalErrors']
-  contextDefaults?: Record<ContextSection, boolean>
   modelLists?: ModelLists
   setups?: Setup[]
   columnPx: number
@@ -808,7 +807,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
 
   useEffect(() => {
     if (connected) send({ type: 'context.get', chatId: chat.id })
-  }, [chat.id, connected, props.contextDefaults, send])
+  }, [chat.id, connected, send])
 
   const archived = chat.archived
   const canChange = connected && chat.status === 'idle' && !archived
@@ -998,16 +997,14 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
 
   const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0
-  // The desktop app's folder picker, else the Context tab, where a path can be typed.
+  // The desktop app's folder picker, else the space's folders panel, where a path can be typed.
   const addFolder = async () => {
     if (window.kothar) {
       const picked = await window.kothar.pickFolder('Add a folder')
       if (picked && connected) send({ type: 'context.add', chatId: chat.id, section: 'folders', path: picked })
       return
     }
-    if (choosePanelTab('context') === 'left') {
-      if (!props.sidebarOpen) props.toggleSidebar()
-    } else if (!props.contextOpen) props.toggleContext()
+    openFoldersPanel()
   }
 
   return (
@@ -1036,6 +1033,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
           chat={quiet}
           line={line}
           folder={folder}
+          chats={props.chats}
+          items={props.contextStale ? undefined : props.contextItems}
+          readOnly={archived}
+          terminalErrors={props.terminalErrors}
+          pickers={window.kothar}
           workFolder={workFolder}
           accounts={accounts}
           engineOff={engineOff}
@@ -1267,7 +1269,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       <AnimatePresence initial={false}>
         {props.contextOpen && (
           <SidePanel key="context" side="right" overlay={props.contextOverlay}>
-            <ContextPanel
+            <RightSidebar
               chatId={chat.id}
               items={props.contextItems}
               itemsStale={props.contextStale}

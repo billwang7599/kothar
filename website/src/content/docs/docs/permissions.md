@@ -38,7 +38,8 @@ folder, asking first**, and then commands ask before they run.
 
 ## Folder modes
 
-Each attached folder that isn't a git repo has a mode, picked in the **Context** tab:
+Each attached folder that isn't a git repo has a mode, picked in the space's folders panel (the folder button at the
+top of the chat):
 
 | Mode | What agents can do |
 |---|---|
@@ -126,6 +127,7 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | **Allow edits outside the work folder, asking first** | No sandbox. Edits outside the work folder ask you first, instead of being denied. |
 | **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
 | **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
+| **Read in the space without asking** | Reads and searches in the space's work folder, checkouts and attached folders run without asking; reads elsewhere ask. Logins and keys still ask. Only matters while Read anywhere is off. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Agents read web pages and search without asking. |

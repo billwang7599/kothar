@@ -48,7 +48,7 @@ function render(props: Partial<Parameters<typeof WorkFolderDialog>[0]> = {}, sen
               open
               workFolder={workFolder}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
               toasts={[]}
               {...props}
             />
@@ -120,13 +120,12 @@ function renderSettings(
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[]}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -310,13 +309,12 @@ function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent:
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={extensions}
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -504,13 +502,12 @@ test('Settings → Models lists each role once across engines, each model with i
               close={() => {}}
               engines={[cc, pi]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={extensions}
               modelLists={lists}
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
               connected
-              send={(m) => sent.push(m)}
+              send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -736,7 +733,6 @@ test('a community extension with settings gets a page too, with its version and 
               close={() => {}}
               engines={[]}
               accounts={[]}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               extensions={[community]}
               communityExtensions
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}

@@ -27,6 +27,7 @@ import { sideOf, useSides, type Side } from '../panel-sides.ts'
 import { NAV_STYLE_CHOICES, setNavStyle, useNavStyle, type NavStyle } from '../sidebar-nav.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
+import { showTokenCounts, useTokenCountsShown } from '../token-counts.ts'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
 import { Appearance } from '../themes.tsx'
 import { Section, SettingRow } from './rows.tsx'
@@ -266,8 +267,20 @@ function ShownPaths() {
       <SettingRow id={settingAnchor('paths', 'header')} name="At the top of a space">
         <Switch label="Show paths at the top of a space" checked={paths.header} onChange={(on) => showPaths('header', on)} />
       </SettingRow>
-      <SettingRow id={settingAnchor('paths', 'context')} name="In the Context panel">
-        <Switch label="Show paths in the Context panel" checked={paths.context} onChange={(on) => showPaths('context', on)} />
+      <SettingRow id={settingAnchor('paths', 'context')} name="In a space’s folders panel">
+        <Switch label="Show paths in a space’s folders panel" checked={paths.context} onChange={(on) => showPaths('context', on)} />
+      </SettingRow>
+    </Section>
+  )
+}
+
+/** Whether ≈token counts show, in a space's folders panel and in Settings → Tools and context (token-counts.ts). */
+function TokenCounts() {
+  const shown = useTokenCountsShown()
+  return (
+    <Section id={ANCHORS.tokenCounts} title="Token counts">
+      <SettingRow id={settingAnchor('tokens', 'shown')} name="Show token counts" description="How much each part of the context adds to every message, as an estimate">
+        <Switch label="Show token counts" checked={shown} onChange={showTokenCounts} />
       </SettingRow>
     </Section>
   )
@@ -341,6 +354,7 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
       <SidebarNavigation />
       <Icons extensions={extensions} />
       <ShownPaths />
+      <TokenCounts />
     </>
   )
 }

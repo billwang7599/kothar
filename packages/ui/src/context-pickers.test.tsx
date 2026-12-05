@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
+// Adding to a space's folders panel (opened from the folder button in its top bar): pickers, a typed path, drops.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
-import { ContextPanel, droppedPaths, type Pickers } from './context-panel.tsx'
+import { droppedPaths, type Pickers } from './context-panel.tsx'
+import { SpaceFolders } from './chat/space-folders.tsx'
 import { contextReplied } from './context-saves.ts'
 import type { ChatView } from './state.ts'
 
@@ -31,7 +33,6 @@ let sent: ClientMessage[]
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem('kothar.panelTab', 'context')
   sent = []
   host = document.createElement('div')
   document.body.append(host)
@@ -41,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  document.body.innerHTML = ''
 })
 
 function pickers(over: Partial<Pickers> = {}): Pickers {
@@ -53,6 +55,7 @@ function pickers(over: Partial<Pickers> = {}): Pickers {
 }
 
 function answer(message: ClientMessage) {
+  if (message.type === 'toolCost.get') return
   const { requestId, ...asked } = message as ClientMessage & { requestId?: string }
   sent.push(asked as ClientMessage)
   if (requestId) contextReplied({ type: 'context.reply', requestId })
@@ -64,27 +67,25 @@ function render(given?: Pickers, readOnly = false) {
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
-            <ContextPanel
-              chatId="space"
-              items={[]}
-              chats={[space]}
-              workFolder={{ defaultPath: '/w', canSandbox: true }}
-              readOnly={readOnly}
-              connected
-              send={answer}
-              pickers={given}
-            />
+            <SpaceFolders chat={space} chats={[space]} items={[]} readOnly={readOnly} connected send={answer} pickers={given} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
     ),
   )
+  // Open its panel, as a click on the folder button does.
+  const trigger = host.querySelector<HTMLButtonElement>('[data-space-folders-button]')!
+  act(() => {
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    trigger.click()
+  })
 }
 
 const button = (name: string) =>
-  [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name)
-const input = (what: 'folder' | 'file') => host.querySelector<HTMLInputElement>(`[aria-label="Add a ${what} by path"]`)
-const section = (label: string) => host.querySelector<HTMLElement>(`section[aria-label="${label}"]`)!
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name)
+// One box for both: Enter takes a path with an extension for a file, else a folder; its buttons say which.
+const input = (_what?: 'folder' | 'file') => document.querySelector<HTMLInputElement>('[aria-label="Add a folder or file by path"]')
+const panel = () => document.querySelector<HTMLElement>('[data-space-folders]')!
 
 async function click(target: HTMLElement | undefined) {
   await act(async () => target!.click())
@@ -126,8 +127,7 @@ test('Add files… opens the system file picker and adds every file picked', asy
 
 test('Type a path opens a box for a copied path, which closes once added or on Escape', async () => {
   render(pickers())
-  const folders = section('Folders')
-  const toggle = [...folders.querySelectorAll('button')].find((b) => b.textContent === 'Type a path')!
+  const toggle = [...panel().querySelectorAll('button')].find((b) => b.textContent === 'Type a path')!
   await click(toggle)
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
   type(input('folder')!, ' /typed/folder ')
@@ -188,16 +188,15 @@ function drop(target: Element, data: DataTransfer, type = 'drop') {
   return event
 }
 
-test('dropping folders and files on the Context tab adds each to its own section', () => {
+test('dropping folders and files on the folders panel adds each to its own section', () => {
   render(pickers())
-  const panel = host.querySelector('aside')!
   const data = transfer([
     { kind: 'file', name: 'repo', directory: true },
     { kind: 'file', name: 'notes.md' },
   ])
-  drop(panel, data, 'dragenter')
-  expect(host.textContent).toContain('Drop to add folders and files')
-  const event = drop(panel, data)
+  drop(panel(), data, 'dragenter')
+  expect(panel().textContent).toContain('Drop to add folders and files')
+  const event = drop(panel(), data)
   expect(event.defaultPrevented).toBe(true)
   expect(sent).toEqual([
     { type: 'context.add', chatId: 'space', section: 'folders', path: '/dropped/repo' },
@@ -208,8 +207,25 @@ test('dropping folders and files on the Context tab adds each to its own section
 test('drops are ignored in a browser tab and in a read-only chat', () => {
   const data = transfer([{ kind: 'file', name: 'notes.md' }])
   render(undefined)
-  expect(drop(host.querySelector('aside')!, data).defaultPrevented).toBe(false)
+  expect(drop(panel(), data).defaultPrevented).toBe(false)
+  act(() => root.render(<></>))
+  document.body.querySelectorAll('[data-space-folders]').forEach((el) => el.remove())
   render(pickers(), true)
-  expect(drop(host.querySelector('aside')!, data).defaultPrevented).toBe(false)
+  expect(drop(panel(), data).defaultPrevented).toBe(false)
   expect(sent).toEqual([])
+})
+
+test('a drop on the folder button itself adds too, without opening the panel first', () => {
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <Tooltip.Provider delayDuration={0}>
+          <SpaceFolders chat={space} chats={[space]} items={[]} readOnly={false} connected send={answer} pickers={pickers()} />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  const trigger = host.querySelector<HTMLButtonElement>('[data-space-folders-button]')!
+  expect(drop(trigger, transfer([{ kind: 'file', name: 'repo', directory: true }])).defaultPrevented).toBe(true)
+  expect(sent).toEqual([{ type: 'context.add', chatId: 'space', section: 'folders', path: '/dropped/repo' }])
 })

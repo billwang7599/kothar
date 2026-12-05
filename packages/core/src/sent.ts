@@ -96,7 +96,7 @@ export function sentTurnOf(chat: ChatSummary, at: string, id: string, input: Sen
         ? `Engine tools were off (Settings → Engines), so ${engine} had none of its built-in tools: it couldn't run ` +
           "commands, edit or read files itself. Only MCP tools were left: Kothar's and extensions'."
         : `Turned off in Settings → Engines → Tools, or by default: ${engineTools.off.join(', ')}.`,
-      settings: 'engines',
+      settings: 'tools#section-engine-tools',
     })
   }
   sections.push({

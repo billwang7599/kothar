@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import type { Chat } from './chat.ts'
+import { withTokens } from './instructions.ts'
 import { readJson } from './chat-store.ts'
 import { pageAfter, pageOf } from './history.ts'
 import type { openMarketplace } from './marketplace.ts'
@@ -12,14 +13,12 @@ import type { openFileLinks } from './file-links.ts'
 import type { openModels } from './models.ts'
 import { searchChats } from './search.ts'
 import {
-  CONTEXT_SECTIONS,
   isUnread,
   MAX_SETUP_SCRIPT,
   type ChatInfo,
   type ClientMessage,
   type ContextItem,
   type ContextRestore,
-  type ContextSection,
   type CopyChange,
   type CoreMessage,
   type MarketKind,
@@ -84,15 +83,12 @@ export type ProtocolDeps = {
   contextItems: (chat: Chat) => ContextItem[]
   addContext: (chat: Chat, section: 'folders' | 'files', path: unknown, restore?: ContextRestore) => void
   removeContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
-  setContext: (chat: Chat, path: unknown, enabled: boolean) => void
   setFolderMode: (chat: Chat, path: unknown, mode: unknown) => void
   copyChanges: (chat: Chat, path: unknown) => Promise<CopyChange[]>
   copyBack: (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => Promise<number>
   // A worker's changes, waiting on its space: Merge, Squash, Discard or Keep (worker-checkouts.ts).
   reviewWorker: (space: Chat, workerId: string, action: ReviewAction) => Promise<string>
-  writeContext: (chat: Chat, text: string, base?: string) => void
   writeInstructions: (text: string, base?: string) => void
-  setContextDefault: (section: ContextSection, enabled: boolean) => void
 
   // Settings
   setEngineEnabled: (engine: string, enabled: boolean) => void
@@ -164,6 +160,7 @@ export type ProtocolDeps = {
   fileLinks: ReturnType<typeof openFileLinks>
   setEditor: (editor: unknown, command?: unknown) => void
   setAttachmentLimit: (bytes: unknown) => void
+  setShowTokens: (shown: unknown) => void
 }
 
 type Handlers = {
@@ -309,13 +306,12 @@ export function openProtocol(deps: ProtocolDeps) {
     // Context
     'context.get': (message, reply) => {
       const chat = chatFor(message.chatId)
-      reply({ type: 'chat.context', chatId: chat.info.id, items: deps.contextItems(chat) })
+      reply({ type: 'chat.context', chatId: chat.info.id, items: withTokens(deps.contextItems(chat)) })
       return reply(deps.extensionsOf(chat))
     },
     'context.add': (message, reply) =>
       answered(message.requestId, reply, () => deps.addContext(chatFor(message.chatId), addable(message.section), message.path, message.restore)),
     'context.remove': (message) => deps.removeContext(chatFor(message.chatId), addable(message.section), message.path),
-    'context.set': (message) => deps.setContext(chatFor(message.chatId), message.path, message.enabled === true),
     'context.folderMode': (message) => deps.setFolderMode(chatFor(message.chatId), message.path, message.mode),
     'context.copyChanges': (message, reply) => {
       const chat = chatFor(message.chatId)
@@ -337,22 +333,11 @@ export function openProtocol(deps: ProtocolDeps) {
         },
       )
     },
-    'context.write': (message, reply) =>
-      answered(message.requestId, reply, () => {
-        if (typeof message.text !== 'string') throw new Error('Context text is missing')
-        deps.writeContext(chatFor(message.chatId), message.text, optionalString(message.base))
-      }),
     'instructions.write': (message, reply) =>
       answered(message.requestId, reply, () => {
         if (typeof message.text !== 'string') throw new Error('Instructions text is missing')
         deps.writeInstructions(message.text, optionalString(message.base))
       }),
-    'context.setDefault': (message) => {
-      if (!CONTEXT_SECTIONS.includes(message.section)) {
-        throw new Error(`Unknown context section "${message.section}"`)
-      }
-      return deps.setContextDefault(message.section, message.enabled === true)
-    },
 
     // Extensions in a chat
     'extension.panel.get': (message) => deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true),
@@ -423,6 +408,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'terminal.set': (message) => deps.setTerminal(message.terminal),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
+    'tokens.show': (message) => deps.setShowTokens(message.shown),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
     'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts }),
     'workers.prompt.set': (message) => deps.workers.setInstructions(typeof message.text === 'string' ? message.text : undefined),
