@@ -50,6 +50,10 @@ export function openAppSettings(deps: SettingsDeps) {
     ),
     ...(settings.sshHosts?.length && { sshHosts: settings.sshHosts }),
     ...(settings.attachmentLimit !== undefined && { attachmentLimit: settings.attachmentLimit }),
+    ...(settings.permissionProfiles?.length && { profiles: settings.permissionProfiles }),
+    ...(settings.defaultProfile && { defaultProfile: settings.defaultProfile }),
+    gitMode: settings.gitMode ?? EARLIER_GIT_MODE,
+    ...(settings.showTokens === true && { showTokens: true as const }),
   })
   const setEngineEnabled = (engine: string, enabled: boolean) => {
     checkEngine(engine)

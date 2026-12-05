@@ -337,6 +337,12 @@ export const PERMISSION_DEFAULTS = {
   autoNetworkCommands: false,
   autoEnvCommands: false,
   autoFetch: true,
+  // MCP tools from servers other than Kothar's own (which never ask) run without asking. Off by default, so chats
+  // from before it behave as they did.
+  autoMcp: false,
+  // Reads and searches inside the space (its work folder, checkouts and context folders) run without asking. Only
+  // matters while autoRead is off. Off by default, so chats from before it behave as they did.
+  autoReadInSpace: false,
   autoRead: true,
 }
 
@@ -367,11 +373,59 @@ export const sshHostsOf = (...layers: PermissionSwitches[]): SshHost[] => {
 export const switchedOn = (name: PermissionSwitch, ...layers: PermissionSwitches[]) =>
   layers.find((layer) => layer[name] !== undefined)?.[name] ?? PERMISSION_DEFAULTS[name]
 
+// A permission profile: a named set of every permission switch, plus allowed SSH hosts, that a chat can be put on in
+// one pick (the composer's chip, Settings' default for new spaces). Picking one writes its values
+// onto the chat as the chat's own switches; it's not a separate permission engine. The built-in ones can't be edited;
+// the user's own are kept in settings.json (permissionProfiles).
+export type PermissionProfile = { id: string; name: string; switches: Record<PermissionSwitch, boolean>; sshHosts?: SshHost[] }
+export type BuiltInProfileId = 'always-ask' | 'read-only' | 'allow-within-space' | 'allow-all'
+
+const EVERY_SWITCH_OFF = Object.fromEntries(Object.keys(PERMISSION_DEFAULTS).map((name) => [name, false])) as Record<PermissionSwitch, boolean>
+
+/** The built-in profiles, in the order menus list them. Allow all sets only its own switch: the others are kept. */
+export const BUILT_IN_PROFILES: readonly { id: BuiltInProfileId; name: string; about: string; switches: Partial<Record<PermissionSwitch, boolean>> }[] = [
+  {
+    id: 'always-ask',
+    name: 'Always ask',
+    about: 'Every request asks you first: commands, reads outside the work folder, web pages. Sandboxed.',
+    switches: EVERY_SWITCH_OFF,
+  },
+  {
+    id: 'read-only',
+    name: 'Read only',
+    about: 'Reads, searches and web pages run without asking. Edits outside, commands and MCP tools ask. Sandboxed.',
+    switches: { ...EVERY_SWITCH_OFF, autoRead: true, autoFetch: true },
+  },
+  {
+    id: 'allow-within-space',
+    name: 'Allow within space',
+    about:
+      'Reads, searches and edits in the space, commands, web pages and MCP tools run without asking. Anything outside ' +
+      'the space and network commands ask. Sandboxed.',
+    switches: { ...EVERY_SWITCH_OFF, autoReadInSpace: true, autoRunCommands: true, autoFetch: true, autoMcp: true },
+  },
+  {
+    id: 'allow-all',
+    name: 'Allow all',
+    about: 'No sandbox, and every request is approved without asking, logins and keys included.',
+    switches: { allowAll: true },
+  },
+]
+export const isBuiltInProfile = (id: string): id is BuiltInProfileId => BUILT_IN_PROFILES.some((p) => p.id === id)
+
+/** A profile by id, built in or the user's; undefined once the user deleted it. */
+export const profileOf = (id: string | undefined, custom: readonly PermissionProfile[] = []) =>
+  id === undefined ? undefined : (BUILT_IN_PROFILES.find((p) => p.id === id) ?? custom.find((p) => p.id === id))
+
 export const ASK_FIRST_COMMANDS = ['git push', 'npm publish', 'gh', 'curl', 'wget', 'ssh', 'scp', 'rsync']
 
 export type ChatInfo = PermissionSwitches & {
   id: string
   name: string
+  // The permission profile last picked for this chat (PermissionProfile id); absent once a switch is changed by hand.
+  profile?: string
+  // Why the chat is on Always ask: its profile was deleted. Shown until the user picks a profile or dismisses it.
+  profileNotice?: string
   extension?: string
   parentId?: string
   worker?: boolean
@@ -543,6 +597,17 @@ export const NO_LISTS: ModelLists = { chat: [], workers: [] }
 /** The thinking levels a model takes: its own list if its engine gives one, else the engine's. */
 export const levelsOf = (engine: EngineInfo | undefined, model?: string): ThinkingLevel[] =>
   engine?.models?.find((m) => m.id === model)?.thinking ?? engine?.thinking ?? []
+
+/** The level among `levels` nearest to `level`, the cheaper one on a tie; undefined when there are none. */
+export function snapLevel(level: ThinkingLevel, levels: readonly ThinkingLevel[]): ThinkingLevel | undefined {
+  const at = THINKING_LEVELS.indexOf(level)
+  const distance = (l: ThinkingLevel) => Math.abs(THINKING_LEVELS.indexOf(l) - at)
+  return [...levels].sort((a, b) => distance(a) - distance(b) || THINKING_LEVELS.indexOf(a) - THINKING_LEVELS.indexOf(b))[0]
+}
+
+/** The level a model runs at when nothing names one: what its engine runs with no flag, else medium, snapped. */
+export const defaultLevel = (engine: EngineInfo | undefined, model?: string) =>
+  snapLevel(engine?.defaultThinking ?? 'medium', levelsOf(engine, model))
 
 // What a chat runs now: the engine, model and thinking level the core picked for it (models.ts). The core sends it
 // with every chat and never saves it; it's absent when nothing can run.
@@ -899,12 +964,17 @@ export type ClientMessage =
   | { type: 'chat.setPermission'; chatId: string; name: PermissionSwitch; enabled?: boolean }
   // The chat's own allowed SSH hosts, or none to take its space's or Settings' again.
   | { type: 'chat.setSshHosts'; chatId: string; hosts?: SshHost[] }
+  // Puts a chat on a permission profile (built in or the user's): its switches and SSH hosts become the chat's own.
+  | { type: 'chat.setProfile'; chatId: string; profile: string }
+  | { type: 'chat.dismissProfileNotice'; chatId: string }
   // A worker's changes waiting on its space (ChatInfo.workerBranches): chatId is the space, workerId the worker's.
   | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' }
   // A space's setup script for its workers' own worktrees; empty or absent: none.
   | { type: 'chat.setSetupScript'; chatId: string; script?: string }
   // steer: hand it to the running turn if its engine can steer; otherwise, or without it, it waits for the turn to end.
-  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean }
+  // draft: the composer's own message. If the core refuses it, the sender hears chat.refused with the message back,
+  // instead of a thrown error, so nothing typed is lost.
+  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean }
   | { type: 'chat.unqueue'; chatId: string; id: string }
   // Deletes the message at entry in the chat's log: the user's, a worker's report, or the agent's reply with the tool
   // calls and thinking around it. Not while its turn runs.
@@ -959,6 +1029,10 @@ export type ClientMessage =
   | { type: 'workFolder.set'; path: string }
   | { type: 'permission.setDefault'; name: PermissionSwitch; enabled: boolean }
   | { type: 'permission.setSshHosts'; hosts: SshHost[] }
+  // The user's own profiles, the whole list: chats on a changed one take its new values, chats on a deleted one go to
+  // Always ask with a notice. setDefault: the profile new spaces start on; absent, they follow the switches as before.
+  | { type: 'profiles.set'; profiles: PermissionProfile[] }
+  | { type: 'profiles.setDefault'; profile?: string }
   | { type: 'extension.setEnabled'; extensionId: string; enabled: boolean }
   | { type: 'extension.setValue'; extensionId: string; key: string; value: string | number | boolean }
   // Saves the user's edit of one of an extension's prompts; without text (or with the default), back to the default.
@@ -1091,6 +1165,8 @@ export type CoreMessage =
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
   | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[] }
+  // The answer to a chat.send with draft the core refused, to its sender: why, and the message to put back in the composer.
+  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string }
   | { type: 'chat.delta'; chatId: string; text: string }
   | { type: 'chat.thinking'; chatId: string; text: string }
   // steers: see ChatState. Sent again when the turn's session opens or closes.

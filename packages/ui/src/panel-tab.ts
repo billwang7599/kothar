@@ -55,24 +55,24 @@ export function useSideTab(side: Side) {
 }
 
 /**
- * A permission row to bring into view in General (its switch's name, or 'first' for the first row), set by a header chip
- * or the Context summary's Change…, and cleared by the row once it has focused itself.
+ * Asks the message box's permission chip to open its menu: the one place a chat's profile is picked. Set by a header
+ * chip; each call bumps the count, and the chip opens when it changes.
  */
-let permissionShown: string | null = null
-const permissionListeners = new Set<() => void>()
+let permissionMenuAsks = 0
+const permissionMenuListeners = new Set<() => void>()
 
-export function showPermission(name: string | null) {
-  permissionShown = name
-  for (const listener of permissionListeners) listener()
+export function openPermissionMenu() {
+  permissionMenuAsks++
+  for (const listener of permissionMenuListeners) listener()
 }
 
-export function usePermissionShown() {
+export function usePermissionMenuAsks() {
   return useSyncExternalStore(
     (listener) => {
-      permissionListeners.add(listener)
-      return () => permissionListeners.delete(listener)
+      permissionMenuListeners.add(listener)
+      return () => permissionMenuListeners.delete(listener)
     },
-    () => permissionShown,
+    () => permissionMenuAsks,
   )
 }
 

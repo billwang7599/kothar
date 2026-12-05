@@ -340,7 +340,7 @@ function draftOnly(before: ChatView, after: ChatView) {
 export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
-  // An undone message comes back to the composer: its text before anything already typed, its files with the others.
+  // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
   const restored = chat.restored
   const [composerKey, setComposerKey] = useState(0)
@@ -836,7 +836,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     }
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
     const steering = steer && steers
-    send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }) })
+    // draft: a refused message comes back (chat.refused), so nothing typed is lost.
+    send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true })
+    // Sending goes back to the latest output: a window far back is let go of.
+    if (windowPart && windowEnd !== undefined) props.unload?.(chat.id, windowPart.from, windowEnd)
     if (chat.status === 'idle') {
       const users = listRef.current?.querySelectorAll('[data-part="tail"][data-item-kind="user"]').length ?? 0
       pin.current = { users, held: true }
@@ -869,6 +872,14 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const unarchive = () => send({ type: 'chat.archive', chatId: chat.id, archived: false })
   // The composer is memoized: its handlers keep their identity across draws (quiet.ts), and run the latest version.
   const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach })
+  const permissions = useMemo(
+    () => ({
+      above: line.slice(1),
+      workFolder,
+      manage: (profile: string) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`),
+    }),
+    [line, workFolder, openSettings],
+  )
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
   const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
@@ -1231,6 +1242,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               submit={steady.submit}
               interrupt={steady.interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
+              permissions={permissions}
               send={send}
             />
           )}
@@ -1269,8 +1281,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
               panelViews={props.panelViews}
               terminalErrors={props.terminalErrors}
               pickers={window.kothar}
-              setups={props.setups}
-              openSetups={() => openSettings('setups')}
             />
           </SidePanel>
         )}

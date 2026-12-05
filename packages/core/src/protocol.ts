@@ -68,6 +68,8 @@ export type ProtocolDeps = {
 
   // Turns
   sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean) => void
+  /** Whether a streamed file is still staged (uploads.ts), so a refused message can hand it back. */
+  uploadStaged: (id: string) => boolean
   retryFailed: (chat: Chat, entry: number) => void
   deleteMessage: (chat: Chat, entry: unknown) => void
   editMessage: (chat: Chat, entry: unknown, text: unknown) => void
@@ -98,6 +100,12 @@ export type ProtocolDeps = {
   setWorkFolder: (path: unknown) => void
   setPermissionDefault: (name: unknown, enabled: boolean) => void
   setSshHostsDefault: (hosts: unknown) => void
+  profiles: {
+    setChatProfile: (chat: Chat, profile: unknown) => void
+    dismissNotice: (chat: Chat) => void
+    setProfiles: (profiles: unknown) => void
+    setDefault: (profile: unknown) => void
+  }
   setTerminal: (terminal: unknown) => void
   setMemory: (engine?: string, model?: string) => void
   workers: Pick<Workers, 'set' | 'setInstructions'>
@@ -214,13 +222,24 @@ export function openProtocol(deps: ProtocolDeps) {
       const chat = chatFor(message.chatId)
       const name = checkSwitch(message.name)
       deps.checkActive(chat)
-      return deps.updateChat(chat, { [name]: typeof message.enabled === 'boolean' ? message.enabled : undefined })
+      // A switch changed by hand: the chat is no longer on its profile.
+      return deps.updateChat(chat, {
+        [name]: typeof message.enabled === 'boolean' ? message.enabled : undefined,
+        profile: undefined,
+        profileNotice: undefined,
+      })
     },
+    'chat.setProfile': (message) => {
+      const chat = chatFor(message.chatId)
+      deps.checkActive(chat)
+      return deps.profiles.setChatProfile(chat, message.profile)
+    },
+    'chat.dismissProfileNotice': (message) => deps.profiles.dismissNotice(chatFor(message.chatId)),
     'chat.setSshHosts': (message) => {
       const chat = chatFor(message.chatId)
       const hosts = message.hosts === undefined ? undefined : checkSshHosts(message.hosts)
       deps.checkActive(chat)
-      return deps.updateChat(chat, { sshHosts: hosts })
+      return deps.updateChat(chat, { sshHosts: hosts, profile: undefined, profileNotice: undefined })
     },
     'worker.review': (message, reply) => {
       const chat = chatFor(message.chatId)
@@ -249,8 +268,22 @@ export function openProtocol(deps: ProtocolDeps) {
     },
 
     // Turns
-    'chat.send': (message) =>
-      deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true),
+    // A refused draft goes back to its sender, text and files, to put back in the composer; any other send that's
+    // refused throws, as before.
+    'chat.send': (message, reply) => {
+      if (message.draft !== true) return deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true)
+      try {
+        deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true)
+      } catch (error) {
+        reply({
+          type: 'chat.refused',
+          chatId: String(message.chatId),
+          text: typeof message.text === 'string' ? message.text : '',
+          attachments: keptUploads(message.attachments, deps.uploadStaged),
+          error: messageOf(error),
+        })
+      }
+    },
     'chat.unqueue': (message) => {
       const chat = chatFor(message.chatId)
       const removed = chat.queue.find((q) => q.id === message.id)
@@ -384,6 +417,8 @@ export function openProtocol(deps: ProtocolDeps) {
     },
     'permission.setDefault': (message) => deps.setPermissionDefault(message.name, message.enabled === true),
     'permission.setSshHosts': (message) => deps.setSshHostsDefault(message.hosts),
+    'profiles.set': (message) => deps.profiles.setProfiles(message.profiles),
+    'profiles.setDefault': (message) => deps.profiles.setDefault(message.profile),
     'terminal.set': (message) => deps.setTerminal(message.terminal),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
@@ -569,6 +604,18 @@ export function openProtocol(deps: ProtocolDeps) {
 }
 
 const wholeFrom1 = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined)
+// The files of a refused message that can be sent again: inline ones, and streamed ones still staged.
+function keptUploads(attachments: unknown, staged: (id: string) => boolean): Upload[] {
+  if (!Array.isArray(attachments)) return []
+  return attachments.flatMap((a: Record<string, unknown> | undefined): Upload[] => {
+    const { name, mimeType, base64, uploadId, size } = a ?? {}
+    if (typeof name !== 'string' || typeof mimeType !== 'string') return []
+    if (typeof base64 === 'string') return [{ name, mimeType, base64 }]
+    if (typeof uploadId === 'string' && staged(uploadId)) return [{ name, mimeType, uploadId, size: typeof size === 'number' ? size : 0 }]
+    return []
+  })
+}
+
 const optionalText = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
 const optionalString = (value: unknown) => (typeof value === 'string' ? value : undefined)
 

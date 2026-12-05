@@ -53,9 +53,12 @@ The checklist closes itself, and the new space opens with **Start working in** a
 
 ## 5. Pick the engine and model
 
-The message box at the bottom shows the model, then the thinking level. Click the model to see every model of every
-engine that's on, grouped under each engine's name. Picking a model picks its engine too. The default is fine for a
-first message.
+The message box at the bottom shows the model's name, with the thinking level beside it only when you've changed it
+from the model's default. Click the model to see every model of every engine that's on, grouped under each engine's
+name, and the thinking level in a row under them. Picking a model picks its engine too. The default is fine for a
+first message. A long list scrolls, and with more than eight models a search box sits on top: type part of a model's or
+an engine's name, use the arrow keys or press Enter for the first match, and Escape clears the search, then closes the
+menu. Settings → Engines → Models' Add model menu works the same way.
 
 ![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-light.webp)
 ![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-dark.webp)
@@ -65,7 +68,10 @@ first message.
 Type a message, such as "What does this project do?", and press **Enter**. Your message shows on the right, and the
 reply streams in under it: a folded **Thought**, the reply's text, and a row for each tool the agent calls.
 
-## 7. Approve the first card
+If Kothar can't send it, for example because no engine is set up yet, a message at the bottom of the window says why.
+What you typed stays in the message box, with its files, so you can fix the problem and send it again.
+
+## 6. Approve the first card
 
 When the agent wants to do something that needs your OK, such as running a command, its row reads **Waiting for
 approval** and a card shows under it. The card's first line says what the agent wants to do and where, such as "Run

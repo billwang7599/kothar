@@ -386,7 +386,8 @@ test('sending scrolls your message to the top once, and it stays there while the
   render({ items: [USER, REPLY] }, send)
   await layoutChanged()
   type('Next')
-  expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next' })
+  await layoutChanged()
+  expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next', draft: true })
   // Where the new message sits in the transcript's content, by layout.
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
     configurable: true,
@@ -470,73 +471,21 @@ test('the header warns while a chat may edit anywhere, and where nothing is sand
   expect(header()).not.toContain('Allow all')
 })
 
-test('while Allow all is on, the Permissions section folds the other switches away and keeps them', () => {
+test('the message box’s chip shows the chat’s profile; the sidebar has no picker and no switch per permission', () => {
   localStorage.setItem('kothar.panelTab', 'general')
-  const shown = () =>
-    PERMISSION_SWITCHES.filter((name) => container.querySelector(`aside button[aria-label="${PERMISSIONS[name].label}"]`))
-  const section = () => container.querySelector('aside section[aria-label="Permissions"]')!.textContent
+  const chip = () => container.querySelector<HTMLButtonElement>('[data-permission-chip]')!
+  const switches = () => PERMISSION_SWITCHES.filter((name) => container.querySelector(`aside button[aria-label="${PERMISSIONS[name].label}"]`))
   render({}, () => {}, { contextOpen: true })
-  expect(shown()).toEqual(PERMISSION_SWITCHES)
-  render({ allowAll: true, autoNetworkCommands: true }, () => {}, { contextOpen: true })
-  expect(shown()).toEqual(['allowAll'])
-  expect(section()).toContain(FOLDED_SWITCHES)
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Custom')
+  expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
+  expect(switches()).toEqual([])
   expect(container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]')).toBeNull()
-  render({ allowAll: false, autoNetworkCommands: true }, () => {}, { contextOpen: true })
-  expect(shown()).toEqual(PERMISSION_SWITCHES)
-  expect(section()).not.toContain('not used while Allow all is on')
-  expect(container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]')).not.toBeNull()
+  render({ allowAll: true, autoNetworkCommands: true }, () => {}, { contextOpen: true })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Allow all')
+  localStorage.clear()
 })
 
-test("the Permissions section adds and removes a chat's own SSH hosts, with Settings' and its space's shown read only", () => {
-  localStorage.setItem('kothar.panelTab', 'general')
-  const sent: ClientMessage[] = []
-  const group = () => container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]') as HTMLElement
-  const input = (label: string) => group().querySelector(`input[aria-label="${label}"]`) as HTMLInputElement
-  const buttonOf = (text: string) => [...group().querySelectorAll('button')].find((b) => b.textContent === text)
-  const inherited = () => [...group().querySelectorAll('li[data-inherited]')].map((li) => li.textContent)
-  const typeInto = (target: HTMLInputElement, value: string) =>
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, value)
-      target.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-  const settings = [{ host: 'build.example.com' }]
-  render({}, (m) => sent.push(m), { contextOpen: true, workFolder: { sshHosts: settings } })
-  expect(inherited()).toEqual(['build.example.comFrom Settings'])
-  // Read only: no × for a host set in Settings, and no Reset (a chat's list adds; it never replaces).
-  expect(group().querySelector('button[aria-label="Remove build.example.com"]')).toBeNull()
-  expect(buttonOf('Reset')).toBeUndefined()
-  typeInto(input('SSH host'), ' b36wang@linux.student.cs.uwaterloo.ca ')
-  typeInto(input('SSH key (optional)'), '~/.ssh/keys/uwstudent')
-  act(() => buttonOf('Add')!.click())
-  // Only the chat's own list is sent: Settings' isn't copied in.
-  expect(sent.at(-1)).toEqual({
-    type: 'chat.setSshHosts',
-    chatId: 'c1',
-    hosts: [{ host: 'b36wang@linux.student.cs.uwaterloo.ca', key: '~/.ssh/keys/uwstudent' }],
-  })
-  const own = [{ host: 'a.example.com' }, { host: 'build.example.com' }]
-  render({ sshHosts: own }, (m) => sent.push(m), { contextOpen: true, workFolder: { sshHosts: settings } })
-  // Set in both places, it shows once, as the chat's own.
-  expect(inherited()).toEqual([])
-  expect(group().textContent).toContain('a.example.com')
-  act(() => (group().querySelector('button[aria-label="Remove a.example.com"]') as HTMLButtonElement).click())
-  expect(sent.at(-1)).toEqual({ type: 'chat.setSshHosts', chatId: 'c1', hosts: [own[1]] })
-  // The last one removed drops the chat's own list.
-  render({ sshHosts: [own[0]!] }, (m) => sent.push(m), { contextOpen: true })
-  act(() => (group().querySelector('button[aria-label="Remove a.example.com"]') as HTMLButtonElement).click())
-  expect(sent.at(-1)).toEqual({ type: 'chat.setSshHosts', chatId: 'c1' })
-})
 
-test("a worker's Permissions section shows its space's SSH hosts as from its space", () => {
-  localStorage.setItem('kothar.panelTab', 'general')
-  const space = viewOf({ id: 's1', name: 'Space', sshHosts: [{ host: 'space.example.com' }] })
-  render({ id: 'w1', parentId: 's1' }, () => {}, { contextOpen: true, chats: [space], workFolder: { sshHosts: [{ host: 'build.example.com' }] } })
-  const group = container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]') as HTMLElement
-  expect([...group.querySelectorAll('li[data-inherited]')].map((li) => li.textContent)).toEqual([
-    'space.example.comFrom its space',
-    'build.example.comFrom Settings',
-  ])
-})
 
 const hintOf = async (element: Element) => {
   await act(async () => {
@@ -1018,50 +967,31 @@ test('file paths stay hidden at the top of a space and in the Context panel unti
   })
 })
 
-test('every chat, Home too, overrides each permission default in its Context panel', () => {
+test('every chat, Home too, picks its permission profile from the chip in its message box', () => {
   Element.prototype.scrollIntoView = vi.fn()
-  localStorage.setItem('kothar.panelTab', 'general')
-  const choose = (select: HTMLButtonElement, option: (text: string) => boolean) => {
-    act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    const item = [...document.querySelectorAll('[role="option"]')].find((o) => option(o.textContent ?? ''))!
-    act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  }
-  for (const name of PERMISSION_SWITCHES.filter((name) => name !== 'allowAll')) {
-    const select = () =>
-      container.querySelector<HTMLButtonElement>(`aside button[aria-label="${PERMISSIONS[name].label}"]`)!
-    const [fallback, flipped] = PERMISSION_DEFAULTS[name] ? ['On', 'Off'] : ['Off', 'On']
-    for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
+  const chip = () => container.querySelector<HTMLButtonElement>('[data-permission-chip]')!
+  for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
+    for (const profile of ['always-ask', 'read-only'] as const) {
       const sent: ClientMessage[] = []
-      render(chat, (m) => sent.push(m), { contextOpen: true })
-      expect(select().textContent).toBe(fallback)
-      choose(select(), (text) => text.startsWith(flipped))
+      render(chat, (m) => sent.push(m))
+      act(() => void chip().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+      act(() => document.querySelector<HTMLElement>(`[data-permission-profile="${profile}"]`)!.click())
       const chatId = 'id' in chat ? chat.id : 'c1'
-      expect(sent.at(-1)).toEqual({ type: 'chat.setPermission', chatId, name, enabled: !PERMISSION_DEFAULTS[name] })
+      expect(sent.at(-1)).toEqual({ type: 'chat.setProfile', chatId, profile })
     }
-
-    render({}, () => {}, { contextOpen: true, workFolder: { [name]: !PERMISSION_DEFAULTS[name] } })
-    expect(select().textContent).toBe(flipped)
-    render({ [name]: true }, () => {}, { contextOpen: true, workFolder: { [name]: false } })
-    expect(select().textContent).toBe('On')
-    act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual(['On', 'Off'])
-    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   }
-  localStorage.clear()
+  // Settings' defaults decide what a chat with no switches of its own reads as.
+  render({}, () => {}, { workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Always ask')
+  render({ autoRead: true, autoFetch: true }, () => {}, { workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Read only')
 })
 
-test('a chat turns edits anywhere off while Settings turns it on by default, its label amber only while on', () => {
-  const { label } = PERMISSIONS.editAnywhere
-  const select = () => container.querySelector<HTMLButtonElement>(`aside button[aria-label="${label}"]`)!
-  const amber = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === label)!.className
-  localStorage.setItem('kothar.panelTab', 'general')
+test('the Context tab has no permissions summary: the message box’s shield is the one place for permissions', () => {
+  localStorage.setItem('kothar.panelTab', 'context')
   render({}, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(select().textContent).toBe('On')
-  expect(amber()).toContain('text-amber')
-  render({ editAnywhere: false }, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(select().textContent).toBe('Off')
-  expect(select().disabled).toBe(false)
-  expect(amber()).not.toContain('text-amber')
+  expect(container.querySelector('aside section[aria-label="What agents here may do"]')).toBeNull()
+  expect(container.querySelector('aside button[aria-label="Change permissions"]')).toBeNull()
   localStorage.clear()
 })
 
@@ -1457,7 +1387,7 @@ test('an unsent message stays in its chat across a switch and a reload, and is c
   const sent: ClientMessage[] = []
   reopen('c1', (m) => sent.push(m))
   act(() => box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'half a thought' }])
+  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'half a thought', draft: true }])
   expect(box().value).toBe('')
   reopen('c1')
   expect(box().value).toBe('')
@@ -1496,10 +1426,10 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   render({ status: 'idle', items: [USER] }, (m) => sent.push(m), { steering: true })
   type('fresh')
   expect(sent.filter((m) => m.type === 'chat.send')).toEqual([
-    { type: 'chat.send', chatId: 'c1', text: 'use y', steer: true },
-    { type: 'chat.send', chatId: 'c1', text: 'then z' },
-    { type: 'chat.send', chatId: 'c1', text: 'plain' },
-    { type: 'chat.send', chatId: 'c1', text: 'fresh' },
+    { type: 'chat.send', chatId: 'c1', text: 'use y', steer: true, draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'then z', draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'plain', draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'fresh', draft: true },
   ])
 })
 
@@ -1530,15 +1460,19 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   const run = { engine: 'cc', model: 'opus', thinking: 'high' as const }
   render({ engine: 'cc', thinking: 'high', run }, (m) => sent.push(m), { engines })
   const select = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
-  expect(select('Model').textContent).toBe('Opus · Claude Code')
-  expect(select('Thinking').textContent).toBe('High')
+  // Only the model's own name; the engine is in the hint and the menu's headings. High isn't Claude Code's default level
+  // (none given: medium, snapped to the cheaper of low and high), so the chip names it.
+  expect(select('Model').textContent).toBe('Opus · High')
+  expect(container.querySelector('button[aria-label="Thinking"]')).toBeNull()
   expect(container.querySelector('button[aria-label="Engine"]')).toBeNull()
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual([
     'Claude Code',
     'pi',
   ])
-  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.endsWith('One · pi'))!
+  act(() => levels[0]!.click())
+  expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'cc', model: 'opus', thinking: 'low' })
+  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === 'One')!
   act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   // The chat's own level carries over, since pi's model takes it too.
   expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'pi', model: 'p/one', thinking: 'high' })
@@ -1677,10 +1611,8 @@ describe('the mode picker', () => {
     const shout = { extension: 'shouty', id: 'shout', label: 'Shout', on: false }
     show([research, plan, shout])
     expect(container.querySelectorAll('[data-composer-toggle]')).toHaveLength(0)
-    const toolbar = container.querySelector<HTMLElement>('[data-composer-toolbar]')!
-    const [left, right] = [...toolbar.children] as HTMLElement[]
-    expect(left!.contains(trigger())).toBe(false)
-    expect(right!.contains(trigger())).toBe(true)
+    const right = container.querySelector<HTMLElement>('[data-composer-toolbar] [data-composer-right]')!
+    expect(right.contains(trigger())).toBe(true)
     expect(trigger()!.textContent).toContain('Mode')
     open()
     expect(items().map((i) => i.textContent)).toEqual([
@@ -1732,27 +1664,43 @@ describe('the mode picker', () => {
     expect(trigger()).toBeNull()
   })
 
-  test('in a narrow composer shows only the icon, keeping its name for screen readers and the hint', () => {
+  test('shows only its icon, with no box, keeping its name for screen readers and the hint; a picked mode is tinted', () => {
+    show([research])
+    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
+    expect(trigger()!.className.split(' ')).not.toContain('border')
+    expect(trigger()!.className).not.toContain('text-accent')
     show([{ ...research, on: true, activeHint: 'Your next message starts deep research' }])
-    const label = trigger()!.querySelector('span')!
-    expect(label.className).toContain('@max-[600px]:sr-only')
+    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
     expect(trigger()!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(trigger()!.hasAttribute('data-hint')).toBe(true)
+    expect(trigger()!.className).toContain('text-accent')
+  })
+
+  test('in a narrow composer, it and Attach move into one ⋯ menu that lists the modes', () => {
+    const sent: ClientMessage[] = []
+    show([research, plan], (m) => sent.push(m))
+    expect(trigger()!.className).toContain('@max-[380px]:hidden')
+    expect(container.querySelector('button[aria-label="Attach files"]')!.className).toContain('@max-[380px]:hidden')
+    const more = container.querySelector<HTMLButtonElement>('[data-composer-more]')!
+    expect(more.className).toContain('@max-[380px]:grid')
+    act(() => {
+      more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(document.body.textContent).toContain('Attach files…')
+    act(() => item('deep-research\nresearch').click())
+    expect(sent.at(-1)).toEqual({ type: 'extension.toggle', chatId: 'c1', extension: 'deep-research', toggle: 'research', on: true })
   })
 })
 
-test("the composer's toolbar wraps instead of letting its two groups overlap", () => {
+test("the composer's toolbar wraps its right-hand group whole instead of squeezing or cutting anything", () => {
   const toggles = [{ extension: 'plan', id: 'plan', label: 'Plan first', icon: 'book' as const, on: false }]
   render({}, () => {}, { extensionUi: { chatId: 'c1', panels: [], commands: [], toggles } })
   const toolbar = container.querySelector<HTMLElement>('[data-composer-toolbar]')!
   expect(toolbar.className.split(' ')).toContain('flex-wrap')
-  const [left, right] = [...toolbar.children] as HTMLElement[]
-  // The chips' group may only shrink when it is alone on its line, and then wraps its chips.
-  expect(left!.className.split(' ')).toContain('flex-wrap')
-  expect(left!.className.split(' ')).not.toContain('flex-1')
-  // The pickers and Send keep a floor, below which they move to a line of their own.
-  expect(right!.className).toMatch(/\bbasis-\d+\b/)
-  expect(right!.className.split(' ')).toContain('grow')
+  const right = toolbar.querySelector<HTMLElement>('[data-composer-right]')!
+  expect(right.className.split(' ')).toContain('shrink-0')
+  // Nothing in the row is cut short with an ellipsis.
+  expect(toolbar.querySelectorAll('.truncate')).toHaveLength(0)
 })
 
 describe('one right-hand column at a time', () => {
@@ -1859,6 +1807,22 @@ test('an undone message comes back to the composer once, before what was typed, 
   render({ restored, draft: '' })
   expect(area().value).toBe('oops, wrong chat\n\ntyped meanwhile')
   expect(container.querySelectorAll('[aria-label="Attachments"] li')).toHaveLength(1)
+  localStorage.clear()
+})
+
+test('the composer sends its message as a draft, clears the box, and takes a refused one back with its files', () => {
+  localStorage.clear()
+  const sent: ClientMessage[] = []
+  render({}, (m) => sent.push(m))
+  const area = () => container.querySelector('textarea')!
+  type('my long message')
+  expect(sent.find((m) => m.type === 'chat.send')).toMatchObject({ text: 'my long message', draft: true })
+  expect(area().value).toBe('')
+  // The core refused it (state.ts turns chat.refused into restored): it's back, with its file.
+  const file = { name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }
+  render({ restored: { text: 'my long message', attachments: [file], nonce: 101 } }, (m) => sent.push(m))
+  expect(area().value).toBe('my long message')
+  expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
   localStorage.clear()
 })
 

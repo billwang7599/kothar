@@ -85,8 +85,10 @@ edits outside the work folder, asking first**. See [Permissions](/docs/permissio
 
 ### On Linux: "Kothar can't sandbox engines on this system yet"
 
-The sandbox is macOS only. To run an engine without it, turn on **Allow edits outside the work folder, asking first**
-in the chat's **General** tab, or for every chat in **Settings → Permissions**.
+The sandbox is macOS only. To run an engine without it, pick **Allow all** from the shield in the chat's message box,
+or a profile of your own with **Allow edits outside the work folder, asking first** on. You can make either the default
+in **Settings → Permissions**. The message you tried to send stays in the message box, so send it again once you've
+picked.
 
 ### A bar says "Restart Kothar to apply community extension changes"
 

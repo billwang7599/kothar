@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PermissionRequest } from '@kothar/extension-api'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ALLOW_ALL_RULE, ASKS_FIRST, decide, OUTSIDE_EDIT_ADVICE, type PermissionContext, verdictOf } from './permissions.ts'
-import { editsAnywhere, switchedOn, type PermissionSwitches } from './shared.ts'
+import type { FolderPlace } from './folder-modes.ts'
+import { ALLOW_ALL_RULE, ASKS_FIRST, decide, inSpace, OUTSIDE_EDIT_ADVICE, type PermissionContext, verdictOf } from './permissions.ts'
+import { BUILT_IN_PROFILES, editsAnywhere, PERMISSION_SWITCHES, switchedOn, type PermissionSwitches } from './shared.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-permissions-')))
 const home = join(root, 'home')
@@ -114,6 +115,23 @@ describe('autoFetch', () => {
 
   it('asks when off', () => {
     expect(verdictOf(request('fetch'), contextOf({ autoFetch: false }))).toBeUndefined()
+  })
+})
+
+describe('autoMcp', () => {
+  it('asks for MCP tools by default, sandboxed or not', () => {
+    expect(switchedOn('autoMcp')).toBe(false)
+    expect(verdictOf(request('mcp'), contextOf())).toBeUndefined()
+    expect(verdictOf(request('mcp'), contextOf({}, false))).toBeUndefined()
+  })
+
+  it('allows them when on', () => {
+    expect(decide(request('mcp'), contextOf({ autoMcp: true }))).toEqual({ allow: true, rule: 'Switch: Use MCP tools without asking' })
+  })
+
+  it('is on only in Allow within space and Allow all', () => {
+    const on = BUILT_IN_PROFILES.filter((p) => verdictOf(request('mcp'), contextOf(p.switches))?.allow).map((p) => p.id)
+    expect(on).toEqual(['allow-within-space', 'allow-all'])
   })
 })
 
@@ -296,5 +314,95 @@ describe('Allow all', () => {
     const folders = [{ path: docs, mode: 'readOnly' as const }]
     expect(verdictOf(request('edit', { path: join(docs, 'a.md') }), { ...contextOf(all, false), folders })?.allow).toBe(false)
     expect(verdictOf(shell('rm -rf x'), { ...contextOf(all, false), readOnly: {} })?.allow).toBe(false)
+  })
+})
+
+describe('Allow within space', () => {
+  const within = BUILT_IN_PROFILES.find((p) => p.id === 'allow-within-space')!.switches
+  const docs = join(home, 'docs')
+  const checkoutOf = join(workDir, 'app')
+  const outside = join(home, 'elsewhere')
+  mkdirSync(join(docs, 'notes'), { recursive: true })
+  mkdirSync(checkoutOf, { recursive: true })
+  mkdirSync(outside, { recursive: true })
+  // A symlink in the work folder that leads out of the space.
+  symlinkSync(outside, join(workDir, 'escape'))
+  const places: FolderPlace[] = [
+    { path: docs, mode: 'readOnly' },
+    { path: project, mode: 'checkout', where: checkoutOf },
+  ]
+  const spaceContext = (sandboxed = true, cwd = checkoutOf): PermissionContext => ({ ...contextOf(within, sandboxed), cwd, folders: places })
+
+  it('is built in, between Read only and Allow all, and sets only switches that exist', () => {
+    expect(BUILT_IN_PROFILES.map((p) => p.name)).toEqual(['Always ask', 'Read only', 'Allow within space', 'Allow all'])
+    expect(Object.keys(within).sort()).toEqual([...PERMISSION_SWITCHES].sort())
+    expect(within).toMatchObject({ allowAll: false, editAnywhere: false, autoRead: false, autoReadInSpace: true, autoRunCommands: true, autoFetch: true, autoMcp: true })
+  })
+
+  it('reads and searches in the work folder, its checkouts and its context folders without asking', () => {
+    for (const path of [join(workDir, 'a.ts'), 'src/b.ts', join(checkoutOf, 'c.ts'), join(docs, 'notes', 'd.md'), join(project, 'README.md')])
+      expect(decide(request('read', { path }), spaceContext()), path).toEqual({ allow: true, rule: 'Switch: Read in the space without asking' })
+    expect(verdictOf(request('search', { path: docs }), spaceContext())).toEqual(ALLOW)
+    // A search without a path searches where the session runs: the checkout, in the space.
+    expect(verdictOf(request('search'), spaceContext())).toEqual(ALLOW)
+  })
+
+  it('asks for reads and searches outside the space, through .., or through a symlink that leads out', () => {
+    for (const path of [join(outside, 'a.ts'), join(home, 'notes.md'), '../../../../elsewhere/a.ts', join(workDir, '..', 'other', 'a.ts'), join(workDir, 'escape', 'a.ts')])
+      expect(verdictOf(request('read', { path }), spaceContext()), path).toBeUndefined()
+    expect(verdictOf(request('search', { path: home }), spaceContext())).toBeUndefined()
+    expect(verdictOf(request('search', { path: join(workDir, 'escape') }), spaceContext())).toBeUndefined()
+    // A search from a folder outside the space, without a path, asks too.
+    expect(verdictOf(request('search'), spaceContext(true, outside))).toBeUndefined()
+  })
+
+  it('asks for a read with no path, and for logins and keys even inside the space', () => {
+    expect(verdictOf(request('read'), spaceContext())).toBeUndefined()
+    expect(verdictOf(request('read', { path: join(workDir, '.env') }), spaceContext())).toBeUndefined()
+    expect(verdictOf(request('read', { path: join(home, '.ssh', 'id_rsa') }), { ...spaceContext(), folders: [{ path: home, mode: 'readOnly' }] })).toBeUndefined()
+  })
+
+  it('edits in the space without asking; elsewhere the sandbox refuses, and a Read only folder stays read only', () => {
+    expect(verdictOf(request('edit', { path: join(checkoutOf, 'a.ts') }), spaceContext())).toEqual(ALLOW)
+    expect(verdictOf(request('edit', { path: join(workDir, 'escape', 'a.ts') }), spaceContext())?.allow).toBe(false)
+    expect(verdictOf(request('edit', { path: join(docs, 'a.md') }), spaceContext())?.allow).toBe(false)
+    expect(verdictOf(request('edit', { path: join(outside, 'a.ts') }), spaceContext())?.allow).toBe(false)
+    // An edit with no path can't be placed: it asks.
+    expect(verdictOf(request('edit'), spaceContext())).toBeUndefined()
+  })
+
+  it('runs commands without asking only while sandboxed; network commands, logins and keys still ask', () => {
+    expect(verdictOf(shell('npm test'), spaceContext())).toEqual(ALLOW)
+    expect(verdictOf(shell('ls'), spaceContext())).toEqual(ALLOW)
+    expect(verdictOf(shell('npm test'), spaceContext(false))).toBeUndefined()
+    expect(verdictOf(shell('ls'), spaceContext(false))).toBeUndefined()
+    expect(verdictOf(shell('curl https://example.com'), spaceContext())).toBeUndefined()
+    expect(verdictOf(shell('git push'), spaceContext())).toBeUndefined()
+    expect(verdictOf(shell('cat ~/.ssh/id_rsa'), spaceContext())).toBeUndefined()
+    expect(verdictOf(shell('cat .env'), spaceContext())).toBeUndefined()
+  })
+
+  it('fetches web pages and uses MCP tools without asking, sandboxed or not; anything else asks', () => {
+    for (const sandboxed of [true, false]) {
+      expect(decide(request('fetch'), spaceContext(sandboxed))).toEqual({ allow: true, rule: 'Switch: Fetch web pages without asking' })
+      expect(decide(request('mcp'), spaceContext(sandboxed))).toEqual({ allow: true, rule: 'Switch: Use MCP tools without asking' })
+    }
+    expect(verdictOf(request('other', { path: join(workDir, 'a') }), spaceContext())).toBeUndefined()
+  })
+
+  it('reads anywhere once Read anywhere is on; changes nothing on its own for Always ask or Read only', () => {
+    expect(verdictOf(request('read', { path: join(outside, 'a.ts') }), contextOf({ ...within, autoRead: true }))).toEqual(ALLOW)
+    const asks = BUILT_IN_PROFILES[0]!.switches
+    expect(verdictOf(request('read', { path: join(workDir, 'a.ts') }), { ...contextOf(asks), folders: places })).toBeUndefined()
+    expect(switchedOn('autoReadInSpace')).toBe(false)
+  })
+
+  it('inSpace resolves .. and symlinks to real paths', () => {
+    const context = { cwd: workDir, workDir, folders: places }
+    expect(inSpace('a/../b.ts', context)).toBe(true)
+    expect(inSpace('../b.ts', context)).toBe(false)
+    expect(inSpace('escape/a.ts', context)).toBe(false)
+    expect(inSpace(join(checkoutOf, 'x'), context)).toBe(true)
+    expect(inSpace(join(project, 'x'), context)).toBe(true)
   })
 })

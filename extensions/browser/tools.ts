@@ -242,7 +242,7 @@ export function createBrowserTools(options: ToolsOptions) {
   // Asks the user first when the settings say so, as an engine's own tool would.
   const allowed = async (host: ExtensionHost, chatId: string, values: ExtensionValues, name: string, summary: string, input: unknown, changes = true) => {
     if (!values.askEachAction) return
-    const answer = await host.requestPermission(chatId, { name, summary, input }, { changes })
+    const answer = await host.requestPermission(chatId, { name, summary, kind: 'other', input }, { changes })
     if (!answer.allow) throw new Error(answer.message ?? 'The user said no')
   }
 
@@ -383,7 +383,7 @@ export function createBrowserTools(options: ToolsOptions) {
             const files = Array.isArray(input.files) ? input.files.map(String) : []
             if (!files.length || files.some((f) => !f.startsWith('/'))) throw new Error('Give files as absolute paths')
             // A file leaves the computer for the site: the user says yes to each upload.
-            const answer = await host.requestPermission(caller.id, { name: 'browser_upload', summary: `Browser: upload ${files.join(', ')} to ${page.url}`, input: { files, page: page.url } })
+            const answer = await host.requestPermission(caller.id, { name: 'browser_upload', summary: `Browser: upload ${files.join(', ')} to ${page.url}`, kind: 'other', input: { files, page: page.url } })
             if (!answer.allow) throw new Error(answer.message ?? 'The user said no to the upload')
             return client.send('DOM.setFileInputFiles', { files, backendNodeId: at.backendNodeId }, at.session)
           }
@@ -533,7 +533,7 @@ export function createBrowserTools(options: ToolsOptions) {
         }
         const params = input.params && typeof input.params === 'object' ? input.params : {}
         if (verdict.verdict === 'ask') {
-          const answer = await host.requestPermission(caller.id, { name: 'browser_cdp', summary: `Browser: DevTools ${method}`, input: { method, params } })
+          const answer = await host.requestPermission(caller.id, { name: 'browser_cdp', summary: `Browser: DevTools ${method}`, kind: 'other', input: { method, params } })
           if (!answer.allow) throw new Error(answer.message ?? `The user said no to ${method}`)
         }
         const events: { method: string; params: unknown }[] = []

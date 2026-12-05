@@ -523,6 +523,8 @@ export function Button({ variant = 'default', size = 'normal', className = '', .
 
 const SELECT_TRIGGERS = {
   field: `h-control gap-8 rounded border bg-bg px-8 enabled:hover:bg-raised ${PRESSABLE}`,
+  // A borderless chip that never clips its text: a soft fill on hover and while open (the composer's model chip).
+  quiet: 'h-26 shrink-0 gap-6 rounded px-8 text-sm text-muted enabled:hover:bg-raised enabled:hover:text-text disabled:text-faint data-[state=open]:bg-raised data-[state=open]:text-text',
   chip: 'h-26 max-w-220 gap-6 rounded border border-transparent pr-6 pl-8 text-sm text-muted enabled:hover:border-border enabled:hover:text-text enabled:hover:shadow-raised disabled:text-faint data-[state=open]:border-border data-[state=open]:text-text max-[900px]:max-w-150',
 }
 
@@ -556,6 +558,11 @@ type SelectProps = {
   /** Called as the menu opens, such as to fetch rows only once someone looks (the installed fonts). */
   onOpen?: () => void
   /**
+   * What the trigger shows in place of the picked option's label, never cut short (the composer's model chip: the model's
+   * name, and its thinking level when not the default).
+   */
+  face?: ReactNode
+  /**
    * Controls under the rows, outside their scroll, so they stay in view (the model menu's thinking level). Tab moves
    * between the rows (or search box) and the footer; inside it, its own keys work.
    */
@@ -572,7 +579,7 @@ export function optionMatches(option: SelectOption, query: string) {
 }
 
 export function Select(props: SelectProps) {
-  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, footer } = props
+  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, face, footer } = props
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -651,13 +658,17 @@ export function Select(props: SelectProps) {
           <button
             className={`flex min-w-0 items-center whitespace-nowrap transition-[background-color,border-color,color,box-shadow] data-placeholder:text-muted ${SELECT_TRIGGERS[variant]} ${className}`}
           >
-            <span className="min-w-0 truncate">
-              {/* A search can hide the checked row, which would take its text off the trigger, so it's given here; so is
-                  the full label when the row shows a shorter one. */}
-              <SelectPrimitive.Value placeholder={placeholder}>
-                {search || options.some((o) => o.rowLabel) ? options.find((o) => o.value === value)?.label : undefined}
-              </SelectPrimitive.Value>
-            </span>
+            {face !== undefined ? (
+              <SelectPrimitive.Value placeholder={placeholder}>{face}</SelectPrimitive.Value>
+            ) : (
+              <span className="min-w-0 truncate">
+                {/* A search can hide the checked row, which would take its text off the trigger, so it's given here; so is
+                    the full label when the row shows a shorter one. */}
+                <SelectPrimitive.Value placeholder={placeholder}>
+                  {search || options.some((o) => o.rowLabel) ? options.find((o) => o.value === value)?.label : undefined}
+                </SelectPrimitive.Value>
+              </span>
+            )}
             <SelectPrimitive.Icon className="shrink-0 text-faint">
               <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true">
                 <path d="M1 1l4 4 4-4" strokeWidth="1.5" />
@@ -726,6 +737,11 @@ export function Select(props: SelectProps) {
               ),
             )}
           </SelectPrimitive.Viewport>
+          {footer && (
+            <div data-select-footer className="shrink-0 border-t p-4">
+              {footer}
+            </div>
+          )}
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     </SelectPrimitive.Root>

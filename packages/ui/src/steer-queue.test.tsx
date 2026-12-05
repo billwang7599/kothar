@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatStatus, ClientMessage, QueuedMessage } from '@kothar/core/shared'
 import { QueuedMessages } from './chat/above-composer.tsx'
-import { Composer, composerWords } from './chat/composer.tsx'
+import { Composer, composerWords, stopHint } from './chat/composer.tsx'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -48,6 +48,7 @@ type Options = { status?: ChatStatus; steers?: boolean; questionWaits?: boolean;
 function renderComposer({ status = 'idle', steers = false, questionWaits = false, queue = [] }: Options = {}) {
   const submit = vi.fn((_text: string, _steer?: boolean) => true)
   const interrupt = vi.fn()
+  const stop = vi.fn()
   const busy = status !== 'idle'
   act(() =>
     root.render(
@@ -67,7 +68,7 @@ function renderComposer({ status = 'idle', steers = false, questionWaits = false
               questionWaits={questionWaits}
               menu={MENU}
               setModel={() => {}}
-              stop={() => {}}
+              stop={stop}
               submit={submit}
               interrupt={interrupt}
             />
@@ -76,12 +77,11 @@ function renderComposer({ status = 'idle', steers = false, questionWaits = false
       </LazyMotion>,
     ),
   )
-  return { submit, interrupt }
+  return { submit, interrupt, stop }
 }
 
 const box = () => container.querySelector<HTMLTextAreaElement>('textarea')!
 const placeholder = () => box().placeholder || box().getAttribute('aria-placeholder')
-const teach = () => container.querySelector('[data-composer-teach]')?.textContent ?? null
 const buttonNamed = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)
 function type(text: string) {
   act(() => {
@@ -93,57 +93,130 @@ function type(text: string) {
 function press(init: KeyboardEventInit) {
   act(() => void box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init })))
 }
+function escape() {
+  act(() => void box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+}
 
 describe('composerWords', () => {
-  test('say what Enter does in each state, on a Mac and elsewhere', () => {
-    expect(composerWords({ status: 'idle', steers: true, questionWaits: false })).toEqual({ placeholder: 'Message', button: 'Send' })
+  test("say what Enter and Send do in each state, on a Mac and elsewhere", () => {
+    expect(composerWords({ status: 'idle', steers: true, questionWaits: false })).toEqual({
+      placeholder: 'Message',
+      hint: 'Enter to send · Shift+Enter for a new line',
+    })
     expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true)).toEqual({
       placeholder: 'Working… Enter steers it in at the next step',
-      button: 'Steer',
-      teach: '⌥↩\uFE0E to queue it for after this turn instead',
+      hint: 'Steers it in · ⌥↩\uFE0E queues · Esc stops',
     })
-    expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toMatchObject({
+    expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toEqual({
       placeholder: 'Waiting for your answer… Enter steers it in at the next step',
-      teach: 'The turn is paused until you answer the question above',
+      hint: 'Steers it in once you answer the question · Alt+Enter queues · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true)).toEqual({
       placeholder: 'Waiting for your approval… Enter queues it for after this turn',
-      button: 'Queue',
-      teach: '⌘↩\uFE0E to interrupt and send instead',
+      hint: 'Sends it after this turn · ⌘↩\uFE0E sends now · Esc stops',
     })
     expect(composerWords({ status: 'stopping', steers: false, questionWaits: false })).toEqual({
       placeholder: 'Stopping… Enter queues it for the next turn',
-      button: 'Queue',
+      hint: 'Queues it for the next turn',
     })
   })
 
-  test("teach that Enter in an empty box sends what's queued now", () => {
-    expect(composerWords({ status: 'running', steers: true, questionWaits: false, queued: 1 }).teach).toBe(
-      "Enter in the empty box stops the turn and sends what's queued",
-    )
-    expect(composerWords({ status: 'running', steers: true, questionWaits: false, queued: 1, typed: true }, true).teach).toBe(
-      '⌥↩\uFE0E to queue it for after this turn instead',
-    )
+  test("Stop's hint says Enter in an empty box sends what's queued, only when it would", () => {
+    expect(stopHint(true)).toBe("Stops the turn · Esc · Enter sends what's queued")
+    expect(stopHint()).toBe('Stops the turn · Esc')
   })
 })
 
+/** The toolbar's buttons, by visible label (icon buttons by aria-label), in order. */
+const buttons = () =>
+  [...container.querySelectorAll('[data-composer-toolbar] button')].map((b) => b.textContent || b.getAttribute('aria-label'))
+const disabled = (name: string) => buttonNamed(name)!.disabled
+
 describe('the composer', () => {
-  test('idle: Send, a plain placeholder and no teaching line', () => {
+  test('idle: Send, a plain placeholder and no extra line of text', () => {
     renderComposer()
     expect(placeholder()).toBe('Message')
-    expect(teach()).toBeNull()
+    expect(container.querySelector('[data-composer-teach]')).toBeNull()
+    // More stands in for Attach (and the modes) only in a narrow box; CSS hides one or the other.
+    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
     type('hi')
-    expect(buttonNamed('Send')).toBeDefined()
+    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
     expect(container.querySelector('[data-send-menu]')).toBeNull()
   })
 
-  test('running on a steering engine: the button says Steer and steers, like Enter; ⌥Enter queues', () => {
+  test.each([
+    ['running', true],
+    ['running', false],
+    ['waiting', true],
+    ['stopping', false],
+  ] as const)('%s (steers: %s): one round button, Stop while the box is empty and Send once something is typed', (status, steers) => {
+    renderComposer({ status, steers })
+    const stopName = status === 'stopping' ? 'Stopping…' : 'Stop'
+    expect(buttons()).toEqual(['Attach files', 'More', stopName])
+    expect(disabled(stopName)).toBe(false)
+    const slot = container.querySelector('[data-send-or-stop]')!
+    type('more')
+    expect(buttons()).toEqual(['Attach files', 'More', 'Send'])
+    expect(disabled('Send')).toBe(false)
+    // The same button: focus and its place in the row stay; only its face and name change.
+    expect(container.querySelector('[data-send-or-stop]')).toBe(slot)
+    expect(slot.getAttribute('data-send-or-stop')).toBe('send')
+    type('   ')
+    expect(buttons()).toEqual(['Attach files', 'More', stopName])
+    expect(container.querySelector('[data-composer-teach]')).toBeNull()
+    expect(buttonNamed('Steer')).toBeUndefined()
+    expect(buttonNamed('Queue')).toBeUndefined()
+  })
+
+  test('Esc in the box stops a running turn, typed text or not; not while stopping or when idle', () => {
+    const { stop, submit } = renderComposer({ status: 'running', steers: true })
+    type('half a thought')
+    escape()
+    expect(stop).toHaveBeenCalledOnce()
+    expect(box().value).toBe('half a thought')
+    expect(submit).not.toHaveBeenCalled()
+    const stopping = renderComposer({ status: 'stopping' })
+    escape()
+    expect(stopping.stop).not.toHaveBeenCalled()
+    const idle = renderComposer()
+    escape()
+    expect(idle.stop).not.toHaveBeenCalled()
+  })
+
+  test('Esc leaves an open menu or dialog alone', () => {
+    const { stop } = renderComposer({ status: 'running' })
+    const menu = document.body.appendChild(document.createElement('div'))
+    menu.setAttribute('role', 'menu')
+    escape()
+    expect(stop).not.toHaveBeenCalled()
+    menu.remove()
+    escape()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  test('clicking Stop stops; after a click on Send, Send stays (greyed) so a second click never stops', () => {
+    const { stop, submit } = renderComposer({ status: 'running', steers: true })
+    act(() => buttonNamed('Stop')!.click())
+    expect(stop).toHaveBeenCalledOnce()
+    type('use y')
+    act(() => buttonNamed('Send')!.click())
+    // The test's submit doesn't clear the box; type it empty, as a real send does.
+    type('')
+    expect(buttons().at(-1)).toBe('Send')
+    expect(disabled('Send')).toBe(true)
+    // React makes pointerleave from pointerout to somewhere outside.
+    const slotBox = container.querySelector('[data-send-or-stop]')!.parentElement!
+    act(() => void slotBox.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })))
+    expect(buttons().at(-1)).toBe('Stop')
+    expect(submit).toHaveBeenCalledWith('use y', true)
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  test('running on a steering engine: Send steers, like Enter; ⌥Enter queues', () => {
     const { submit } = renderComposer({ status: 'running', steers: true })
     expect(placeholder()).toBe('Working… Enter steers it in at the next step')
-    expect(teach()).toMatch(/to queue it for after this turn instead$/)
     type('use y')
-    expect(buttonNamed('Queue')).toBeUndefined()
-    act(() => buttonNamed('Steer')!.click())
+    act(() => buttonNamed('Send')!.click())
     type('then z')
     press({ altKey: true })
     type('and w')
@@ -155,12 +228,11 @@ describe('the composer', () => {
     ])
   })
 
-  test('running on an engine that cannot steer: Queue, and the line teaches interrupt and send', () => {
+  test('running on an engine that cannot steer: Send queues, like Enter', () => {
     const { submit } = renderComposer({ status: 'running' })
     expect(placeholder()).toBe('Working… Enter queues it for after this turn')
-    expect(teach()).toMatch(/to interrupt and send instead$/)
     type('later')
-    act(() => buttonNamed('Queue')!.click())
+    act(() => buttonNamed('Send')!.click())
     expect(submit.mock.calls).toEqual([['later', false]])
   })
 
@@ -171,31 +243,30 @@ describe('the composer', () => {
     expect(placeholder()).toBe('Waiting for your answer… Enter queues it for after this turn')
   })
 
-  test('stopping: Enter queues and there is no teaching line', () => {
+  test('stopping: Enter queues', () => {
     renderComposer({ status: 'stopping', steers: true })
     expect(placeholder()).toBe('Stopping… Enter queues it for the next turn')
-    expect(teach()).toBeNull()
   })
 
-  test('the ⋯ beside Stop offers Interrupt and send with its keys, greyed out until there is something to send', () => {
-    const { submit, interrupt } = renderComposer({ status: 'running', steers: true })
-    const trigger = container.querySelector<HTMLButtonElement>('[data-send-menu]')!
-    expect(trigger.getAttribute('aria-label')).toBe('More ways to send')
-    expect(trigger.className).toContain('size-24')
-    const open = () => act(() => void trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    open()
-    let item = document.querySelector('[role="menuitem"]')!
-    expect(item.textContent).toMatch(/^Interrupt and send/)
-    expect(item.querySelector('kbd')?.textContent).toMatch(/↩|Enter/)
-    expect(item.hasAttribute('data-disabled')).toBe(true)
-    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  test('⌘Enter with nothing to send, or only spaces, neither sends nor interrupts', () => {
+    const { submit, interrupt } = renderComposer({ status: 'running' })
+    press({ metaKey: true, ctrlKey: true })
+    type('   \n  ')
+    press({ metaKey: true, ctrlKey: true })
+    expect(submit).not.toHaveBeenCalled()
+    expect(interrupt).not.toHaveBeenCalled()
     type('now please')
-    open()
-    item = document.querySelector('[role="menuitem"]')!
-    expect(item.hasAttribute('data-disabled')).toBe(false)
-    act(() => (item as HTMLElement).click())
+    press({ metaKey: true, ctrlKey: true })
     expect(submit).toHaveBeenCalledWith('now please', false)
     expect(interrupt).toHaveBeenCalledOnce()
+  })
+
+  test('there is no ⋯ beside Stop, and its hint is short', () => {
+    renderComposer({ status: 'running', steers: true })
+    expect(container.querySelector('[data-send-menu]')).toBeNull()
+    expect(container.querySelector('[aria-label="More ways to send"]')).toBeNull()
+    const stop = buttonNamed('Stop')!
+    expect(stop.closest('[data-hint]') ?? stop.hasAttribute('data-hint')).toBeTruthy()
   })
 })
 
