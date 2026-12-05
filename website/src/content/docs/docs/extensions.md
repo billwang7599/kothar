@@ -36,6 +36,8 @@ from the total.
 
 ## Built-in extensions
 
+Each extension's page in Settings has a **Docs ↗** link to its page here.
+
 | Extension | Starts | What it does |
 |---|---|---|
 | [**Artifacts**](/docs/extensions/artifacts/) | On | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A) that opens on this space, and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. PDFs the space's agents write (with an edit tool, or a command such as pandoc or LaTeX in the space's work folder) show in the same lists and open in the library's PDF viewer, where they are: nothing is copied, and **Remove from Artifacts** leaves the file alone. |
