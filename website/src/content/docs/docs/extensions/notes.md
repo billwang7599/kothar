@@ -11,6 +11,8 @@ description: Your Markdown notes, global or per space, with search, pins, tags a
 - Notes are Markdown files, **global** (every space sees them) or **per space**.
 - Search, pin, tag and link notes with `[[links]]`. The editor previews as you type.
 - **Import folder…**, under the **⋯** menu, brings in a folder of Markdown notes.
+- **Text width** and **Text size**, in Notes' settings, set how a note reads: a Narrow, Medium (the default) or Full
+  column of text, and Small, Default or Large text. A change shows at once in an open note.
 
 See [Other spaces' notes, artifacts and research](/docs/extensions/#other-spaces-notes-artifacts-and-research) for
 moving between spaces.

@@ -152,7 +152,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
-| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
+| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?`, `width?`, `size?` | A Markdown editor with live preview. See below. |
 | `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
 | `file` | `chat`, `path`, `label` | A file on disk shown as it is, filling the room it's given: today a PDF, in the window's own PDF viewer. See [Files](#files). |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
@@ -459,6 +459,11 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   `{ name: links, value: target }`, where the target is the part before any `|` or `#`. With `tags`, clicking a tag
   sends `{ name: tags, value: tag }`, without the `#`. On the line being edited, ⌘-click (Ctrl-click elsewhere)
   follows them, so a plain click still places the cursor.
+- **Width and size:** `width` sets how wide the text runs, as Obsidian's readable line length: `'narrow'` and
+  `'medium'` keep it to a centred column of about 560 and 720 px, and `'full'` (or leaving it out) uses the whole
+  width. `size` sets the text's size: `'small'`, `'normal'` or `'large'`, about 14, 15 and 17 px, scaled with the app's
+  text size; headings grow with it. Without `size`, the editor uses the app's body size. Notes offers both as its
+  Text width and Text size settings.
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'

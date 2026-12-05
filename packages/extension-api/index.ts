@@ -1328,6 +1328,12 @@ export type ExtensionView =
       // of letters, digits and dashes), data the picture's bytes in base64. The extension saves it there; until it does,
       // the editor shows its own copy. Pictures over 10 MB are refused.
       paste?: string
+      // How wide the text runs, as Obsidian's readable line length: narrow and medium keep it to a centred column of
+      // about 560 and 720 px; full (or leaving it out) lets it take the whole width.
+      width?: 'narrow' | 'medium' | 'full'
+      // The text's size: small, normal or large, about 14, 15 and 17 px (scaled with Settings' text size). Without it,
+      // the app's body size.
+      size?: 'small' | 'normal' | 'large'
     }
   // A page of HTML, such as a chart or a mockup an agent made, drawn in a sandboxed frame. Its scripts run, but in an
   // origin of their own: they can't reach Kothar's window, storage, token or core, open windows or popups, submit forms

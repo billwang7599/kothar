@@ -1150,3 +1150,35 @@ describe('note folders', () => {
     expect(list(view, 'This space').map((i) => i.label)).toEqual(['Deploys'])
   })
 })
+
+describe('how a note reads', () => {
+  const editorIn = (view: ExtensionView | undefined) => {
+    let found: Extract<ExtensionView, { type: 'editor' }> | undefined
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object') return
+      if ((node as { type?: string }).type === 'editor') found = node as typeof found
+      for (const child of Object.values(node)) walk(child)
+    }
+    walk(view)
+    return found
+  }
+
+  it('draws the note at Medium width and the Default size, and a settings change shows at once in an open popup', async () => {
+    const { create, tool, panel, handle, views } = await start()
+    const app = create('App')
+    await tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays' })
+    // The popup is open (drawn once), on the note.
+    await panel(app)
+    const view = await panel(app, { name: 'open', value: `${app}:deploys.md` })
+    expect(editorIn(view)).toMatchObject({ width: 'medium', size: 'normal' })
+
+    handle({ type: 'extension.setValue', extensionId: 'notes', key: 'lineWidth', value: 'narrow' })
+    handle({ type: 'extension.setValue', extensionId: 'notes', key: 'textSize', value: 'large' })
+    const latest = () => {
+      const last = views(app).at(-1)
+      return last?.type === 'extension.panel' ? editorIn(last.view) : undefined
+    }
+    await until(() => latest()?.width === 'narrow' && latest()?.size === 'large')
+    expect(latest()).toMatchObject({ label: 'Deploys', width: 'narrow', size: 'large' })
+  })
+})

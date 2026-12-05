@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
+import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionValues, ExtensionView } from '@kothar/extension-api'
 import {
   backlinksOf,
   bodyOf,
@@ -198,6 +198,10 @@ type PopupState = {
 type Work = { place: string; as: string; spaceNotes: boolean; name: string; shows: (note: Note) => boolean }
 
 // The folders: 'global' or a space's id, by a note.
+// The editor's width and size from Notes' settings; anything unknown reads as the default (Medium, Default).
+const lineWidthOf = (values: ExtensionValues) => (values.lineWidth === 'narrow' || values.lineWidth === 'full' ? values.lineWidth : 'medium')
+const textSizeOf = (values: ExtensionValues) => (values.textSize === 'small' || values.textSize === 'large' ? values.textSize : 'normal')
+
 const placeOfNote = (note: Note) => (note.scope === 'global' ? 'global' : note.spaceId!)
 
 const listedNote = (note: Note) => ({ name: note.name, description: note.description, scope: note.scope, path: note.path, tags: tagsOf(note) })
@@ -628,7 +632,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     return space!.files.map(real).includes(real(note.path))
   }
 
-  const main = (host: ExtensionHost, chat: ChatDetail, note: Note | undefined, state: PopupState, notes: Note[], work: Work): ExtensionView => {
+  const main = (host: ExtensionHost, chat: ChatDetail, note: Note | undefined, state: PopupState, notes: Note[], work: Work, values: ExtensionValues): ExtensionView => {
     if (!note) {
       // The popup's one empty state: what's here, and New note for a folder with none.
       const here = work.place === 'all' ? notes : notes.filter(work.shows)
@@ -759,6 +763,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           // Pictures sit beside the note, in attachments/; pasted ones are saved there.
           files: dirname(note.path),
           paste: 'picture',
+          width: lineWidthOf(values),
+          size: textSizeOf(values),
           ...(state.jump && { jump: state.jump }),
         },
         // Links to the note, folded under the text so it comes first, and only when there are any.
@@ -855,6 +861,36 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       'with search, pins, tags, [[links]] and a live-preview editor. Agents read and write them with tools when you ' +
       'ask; nothing goes into their prompts.',
     enabledByDefault: true,
+    // How an open note reads, as Obsidian's readable line length and font size. A change shows at once in an open popup.
+    settings: [
+      {
+        key: 'lineWidth',
+        label: 'Text width',
+        description: 'How wide a note’s text runs: a narrow or medium column in the middle, or the full width.',
+        type: 'select',
+        options: [
+          { value: 'narrow', label: 'Narrow' },
+          { value: 'medium', label: 'Medium' },
+          { value: 'full', label: 'Full' },
+        ],
+        default: 'medium',
+      },
+      {
+        key: 'textSize',
+        label: 'Text size',
+        description: 'How large a note’s text is.',
+        type: 'select',
+        options: [
+          { value: 'small', label: 'Small' },
+          { value: 'normal', label: 'Default' },
+          { value: 'large', label: 'Large' },
+        ],
+        default: 'normal',
+      },
+    ],
+    onSettingsChanged(_changed, { host }) {
+      host.refresh()
+    },
     tools: [
       {
         name: 'list_notes',
@@ -980,7 +1016,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         placement: 'popup',
         shortcut: 'Mod+Shift+N',
         launcher: true,
-        render(chat, { host }) {
+        render(chat, { host, values }) {
           watchFor(host, chat)
           const state = stateOf(chat.id)
           const work = workOf(host, chat, state)
@@ -1011,7 +1047,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           return {
             type: 'split',
             side: side(chat, host, notes, state, work),
-            main: main(host, chat, open, state, notes, work),
+            main: main(host, chat, open, state, notes, work, values),
             // A note the popup reopened by itself (quiet) leaves the list first when narrow.
             open: !!open && !state.quiet,
           }
