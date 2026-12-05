@@ -99,6 +99,35 @@ test('on a file chip, the size under the buttons never takes their clicks, and h
   expect(actions.classList).toContain('group-focus-within/file:pointer-events-auto')
 })
 
+// Bill's chip read "5f767441-841a-4e70-…" with the extension gone; the cut now falls in the middle.
+test('a long file name keeps its end and extension in sight, and its text stays whole', () => {
+  const zip: Attachment = {
+    name: '5f767441-841a-4e70-a1f9-4728-84fe-6e962f8344c1.zip',
+    size: 2_000,
+    mimeType: 'application/zip',
+    path: 'attachments/5f767441.zip',
+  }
+  render(zip)
+  const end = [...document.querySelectorAll('span.shrink-0')].find((e) => e.textContent === '4c1.zip')!
+  expect(end).toBeDefined()
+  const start = end.previousElementSibling!
+  expect(start.classList).toContain('truncate')
+  expect(start.textContent + end.textContent).toBe(zip.name)
+  // A short name isn't split.
+  render({ ...zip, name: 'notes.zip', path: 'attachments/notes.zip' })
+  expect([...document.querySelectorAll('span.shrink-0')].some((e) => e.textContent?.endsWith('.zip'))).toBe(false)
+})
+
+test('a file chip has room to breathe: padded, growing with its lines, and its buttons a real size', () => {
+  render(video)
+  const chip = button(`Open ${video.name}`).closest('.rounded-lg')!
+  expect(chip.classList).toContain('px-12')
+  expect(chip.classList).toContain('py-8')
+  expect([...chip.classList].some((c) => /^h-\d+$/.test(c))).toBe(false)
+  expect(button(`Open ${video.name}`).classList).toContain('h-20')
+  expect(button(`Open ${video.name}`).parentElement!.classList).toContain('gap-4')
+})
+
 test('clicking an image opens it full size; its only hover action adds it to the context', () => {
   render(image)
   expect(button(`Open ${image.name}`)).toBeNull()
