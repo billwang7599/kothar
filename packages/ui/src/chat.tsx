@@ -2,6 +2,7 @@
 // the right sidebar (right-sidebar.tsx) beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
 import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
@@ -317,7 +318,12 @@ function draftOnly(before: ChatView, after: ChatView) {
   return keys.length === Object.keys(before).length && keys.every((key) => key === 'draft' || Object.is(before[key], after[key]))
 }
 
-export function Chat(props: ChatProps) {
+/**
+ * A chat's view. Memoized, so a reply streaming in another chat (a subagent's) doesn't draw it again. Its header and
+ * composer are given the chat as it was until more than its streaming reply changes (quiet.ts), so a streamed word
+ * draws only the transcript.
+ */
+export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
@@ -370,8 +376,10 @@ export function Chat(props: ChatProps) {
   const shownCard = useRef<HTMLElement | null>(null)
   const [jumpShown, setJumpShown] = useState(false)
   const reduceMotion = useReducedMotion()
-  const line = lineOf(props.chats, chat)
-  const usage = useMemo(() => usageFor(props.chats, chat), [props.chats, chat])
+  // The chat for the header and composer: the same object while only its streaming reply changes.
+  const quiet = useQuiet(chat, sameButDraft)
+  const line = useMemo(() => lineOf(props.chats, quiet), [props.chats, quiet])
+  const usage = useMemo(() => usageFor(props.chats, quiet), [props.chats, quiet])
   const space = line.at(-1)!
   const stepsShown = useStepsShown(chat.id, ...line.slice(1).map((c) => c.id))
   const reportsShown = useReportsShown(chat.id, ...line.slice(1).map((c) => c.id))
@@ -744,7 +752,7 @@ export function Chat(props: ChatProps) {
   const archived = chat.archived
   const canChange = connected && chat.status === 'idle' && !archived
   const offers = engines.find((e) => e.id === chat.engine)
-  const menu = modelMenu(chat, engines)
+  const menu = useMemo(() => modelMenu(quiet, engines), [quiet, engines])
   const engineOff = !menu.runnable
   const noEngineOn = !engines.some((e) => e.enabled)
   const canSend = canChange && !engineOff
@@ -802,6 +810,16 @@ export function Chat(props: ChatProps) {
     send({ type: 'chat.setModel', chatId: chat.id, engine, model, thinking: key === menu.value ? thinking : pinned })
   }
   const unarchive = () => send({ type: 'chat.archive', chatId: chat.id, archived: false })
+  // The composer is memoized: its handlers keep their identity across draws (quiet.ts), and run the latest version.
+  const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach })
+  const permissions = useMemo(
+    () => ({
+      above: line.slice(1),
+      workFolder,
+      manage: (profile: string) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`),
+    }),
+    [line, workFolder, openSettings],
+  )
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
   const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
@@ -939,7 +957,7 @@ export function Chat(props: ChatProps) {
           )}
         </AnimatePresence>
         <ChatHeader
-          chat={chat}
+          chat={quiet}
           line={line}
           folder={folder}
           chats={props.chats}
@@ -1138,23 +1156,23 @@ export function Chat(props: ChatProps) {
             <Composer
               quoteRef={quoteRef}
               key={`${chat.id}:${composerKey}:${offered}`}
-              chat={chat}
+              chat={quiet}
               connected={connected}
               pending={pending}
-              unattach={unattach}
-              attach={attach}
+              unattach={steady.unattach}
+              attach={steady.attach}
               canSend={canSend}
               canQueue={canQueue}
               canChange={canChange}
               steers={steers}
               questionWaits={questionWaits}
               menu={menu}
-              setModel={setModel}
-              stop={stop}
-              submit={submit}
-              interrupt={interrupt}
+              setModel={steady.setModel}
+              stop={steady.stop}
+              submit={steady.submit}
+              interrupt={steady.interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
-              permissions={{ above: line.slice(1), workFolder, manage: (profile) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`) }}
+              permissions={permissions}
               send={send}
             />
           )}
@@ -1199,4 +1217,4 @@ export function Chat(props: ChatProps) {
       </AnimatePresence>
     </div>
   )
-}
+})

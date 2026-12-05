@@ -1,6 +1,7 @@
 // The bar across the top of a chat: the panel toggles, its name and its folders button (space-folders.tsx), a sandbox warning, what its engines used
 // and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
 import { allowsAll, editsAnywhere, type AccountLimits, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { memo } from 'react'
 import { Hint, PanelToggle } from '../controls.tsx'
 import { InboxButton } from '../inbox-badge.tsx'
 import { useNow } from '../inbox.ts'
@@ -75,7 +76,8 @@ function AccountUsage(props: { usage?: ReturnType<typeof usageFor>; accounts?: E
   )
 }
 
-export function ChatHeader(props: ChatHeaderProps) {
+// Memoized: the chat it gets stays the same object while a reply streams (quiet.ts).
+export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   // The usage limits are the account's, so only the chat's own engine's accounts count.
@@ -166,4 +168,4 @@ export function ChatHeader(props: ChatHeaderProps) {
       />
     </header>
   )
-}
+})
