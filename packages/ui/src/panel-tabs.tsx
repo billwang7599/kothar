@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { ContextMenu, DropdownMenu } from 'radix-ui'
-import { Button, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
+import { Button, CountBadge, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
 import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
@@ -263,15 +263,7 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
         }
       >
         <PanelIcon icon={t.icon} title={t.label} />
-        {!!t.badge && (
-          <span
-            aria-hidden="true"
-            data-badge
-            className="absolute -top-2 -right-4 min-w-14 rounded-full bg-amber px-3 text-center text-[10px] leading-[14px] font-semibold text-bg tabular-nums"
-          >
-            {t.badge > 99 ? '99+' : t.badge}
-          </span>
-        )}
+        <CountBadge count={t.badge ?? 0} on="panel" data-badge />
       </button>
     )
     const name = t.keys ? (

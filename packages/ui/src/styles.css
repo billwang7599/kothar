@@ -291,6 +291,10 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+  /* Focus put back after a click (returnFocus in controls.tsx) shows no ring until a key is pressed there. */
+  [data-quiet-focus]:focus-visible {
+    outline: none;
+  }
 
   /* The page itself never scrolls: only the app's own panes do. A fixed, clipped #root leaves the document nothing to
      scroll, so neither the wheel nor scrollIntoView or focus() can move the whole app. It's #root, not body, because
