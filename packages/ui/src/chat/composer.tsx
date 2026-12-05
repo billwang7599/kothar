@@ -513,7 +513,7 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
               </Hint>
             ) : (
               <Hint text={p.name} whenCut>
-                <div className={`${FILE_CHIP} min-h-48 bg-bg py-6 pr-20 shadow-raised`}>
+                <div className={`${FILE_CHIP} min-h-48 bg-bg py-4 pr-20 shadow-raised`}>
                   <span className="flex min-w-0 flex-1 flex-col gap-2 leading-[1.35]">
                     <FileName name={p.name} className="text-ui" />
                     <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>

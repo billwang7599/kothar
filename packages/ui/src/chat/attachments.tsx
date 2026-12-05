@@ -12,11 +12,11 @@ import { formatBytes } from '../format.ts'
 
 /**
  * A file's box, sent or waiting: 12 at the sides, growing with its two lines rather than held to a fixed height. A
- * sent one adds 8 above and below; one waiting in the message box 6, to match the 48 px pictures beside it. Never
- * narrower than 128, so a long name keeps a readable start, nor wider than 240. Its edge darkens a little on hover.
+ * sent one adds 8 above and below; one waiting in the message box 4, and at least 48 tall like the pictures beside
+ * it. Never narrower than 128, so a long name keeps a readable start, nor wider than 240. Its edge darkens on hover.
  */
 export const FILE_CHIP =
-  'flex max-w-240 min-w-128 items-center rounded-lg border px-12 transition-[border-color] duration-(--base) ease-(--ease) hover:border-faint'
+  'flex max-w-240 min-w-128 items-center rounded-lg border px-12 transition-[border-color] duration-(--base) ease-(--ease) hover:border-[color-mix(in_srgb,var(--faint)_50%,var(--border))]'
 /**
  * A small text button on a file: 20 tall with 6 at the sides, a wash under the pointer and a 98% press (`--fast`), as
  * main buttons press. The ::after stretches the hit area to 28 tall without changing the look.
