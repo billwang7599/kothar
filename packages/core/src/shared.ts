@@ -1716,6 +1716,13 @@ export const EXTENSION_USES: Record<ExtensionUse, string> = {
   settings: 'Has settings',
 }
 
+// A stock extension's own words for a use, where EXTENSION_USES' would describe another feature, by extension id. MCP
+// servers answers only its own tools' permission requests, as each server's Ask before calls says, so its page says
+// that rather than that it approves agents' requests in general. Shown muted: it reaches nothing past the setting.
+export const STOCK_USE_TEXT: Record<string, Partial<Record<ExtensionUse, string>>> = {
+  mcp: { permissions: 'Lets the servers you choose run tools without asking' },
+}
+
 export const isExtensionUse = (use: unknown): use is ExtensionUse => typeof use === 'string' && Object.hasOwn(EXTENSION_USES, use)
 
 // In EXTENSION_USES order, so lists read the same everywhere.

@@ -5,8 +5,10 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
+  EXTENSION_USES,
   PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
+  STOCK_USE_TEXT,
   type ClientMessage,
   type EngineInfo,
   type ModelLists,
@@ -646,6 +648,16 @@ test('an extension with nothing to set gets no page; one with settings gets the 
   expect(toggle.getAttribute('aria-checked')).toBe('true')
   act(() => toggle.click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'plain', enabled: false }])
+})
+
+test("MCP servers' page says what it does in its own words, not that it approves agents' requests in general", () => {
+  const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
+  const mcp: ExtensionInfo = { id: 'mcp', name: 'MCP servers', description: 'Tools.', enabled: true, settings: [setting], values: { n: 1 }, uses: ['tools', 'permissions'] }
+  renderExtensions([mcp], 'extension:mcp')
+  const uses = dialog().querySelector('[aria-label="Uses"]')!
+  expect(uses.textContent).not.toContain(EXTENSION_USES.permissions)
+  const own = [...uses.querySelectorAll('li')].find((li) => li.textContent === STOCK_USE_TEXT.mcp!.permissions)
+  expect(own?.className).toContain('text-muted')
 })
 
 test('an extension with docs links to them beside its kind on its page, never on its row', () => {

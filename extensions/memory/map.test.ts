@@ -151,7 +151,8 @@ describe('treeOutline', () => {
 })
 
 describe('the panels', () => {
-  const setup = (mode: 'tree' | 'rolling', messages: MemoryMessage[], rolling?: Rolling) => {
+  // counts: Show token counts on (the host gives an estimate); off by default, as in Settings.
+  const setup = (mode: 'tree' | 'rolling', messages: MemoryMessage[], rolling?: Rolling, counts = false) => {
     const summaries = fullTree(messages, (id, n) => n === 1 && id < 2)
     const panels = createMemoryPanels({
       mode: () => mode,
@@ -161,14 +162,15 @@ describe('the panels', () => {
     })
     const [tab, map] = panels.panels
     const chatOf = { id: 'c1' } as ChatDetail
-    const context = {} as ExtensionContext
+    const estimateTokens = (text: string) => (counts ? { tokens: Math.ceil(text.length / 4), label: '≈0' } : undefined)
+    const context = { host: { estimateTokens } } as unknown as ExtensionContext
     return { tab: tab!, map: map!, chat: chatOf, context, panels }
   }
   const json = (view: unknown) => JSON.stringify(view)
 
   it('the stats around the rows explain themselves on hover: the mode, the message count, Next session, summaries still to write', async () => {
     // Messages 0 and 1 have no summary yet (setup skips them), so some are still to write.
-    const { tab, chat: c, context } = setup('tree', chat(200))
+    const { tab, chat: c, context } = setup('tree', chat(200), undefined, true)
     const text = json(await tab.render(c, context))
     const hinted = (pattern: RegExp, hint: string) => {
       const found = [...text.matchAll(/\{"type":"(?:text|badge)"[^{}]*\}/g)].map((m) => JSON.parse(m[0]) as { text: string; hint?: string })
@@ -178,7 +180,7 @@ describe('the panels', () => {
     }
     hinted(/^Summary tree$/, STATS_HINT.mode.tree)
     hinted(/^200 messages$/, STATS_HINT.messages)
-    hinted(/^Next session: ~/, STATS_HINT.total)
+    hinted(/^Next session: ≈[\d.k]+ tokens of memory$/, STATS_HINT.total)
     hinted(/summar(y|ies) still to write$/, STATS_HINT.waiting)
 
     const rolling = setup('rolling', chat(200))
@@ -186,6 +188,18 @@ describe('the panels', () => {
     // A few words each, as every tooltip.
     for (const hint of [STATS_HINT.mode.tree, STATS_HINT.mode.rolling, STATS_HINT.messages, STATS_HINT.total, STATS_HINT.waiting]) {
       expect(hint.split(/\s+/).length).toBeLessThanOrEqual(8)
+    }
+  })
+
+  it('shows no ≈tokens or character counts while Show token counts is off (the default), and sizes once it’s on', async () => {
+    for (const mode of ['tree', 'rolling'] as const) {
+      const off = setup(mode, chat(200))
+      const offText = json(await off.tab.render(off.chat, off.context)) + json(await off.map.render(off.chat, off.context))
+      expect(offText, mode).not.toMatch(/tokens|chars|Next session:/)
+      const on = setup(mode, chat(200), undefined, true)
+      const onText = json(await on.tab.render(on.chat, on.context))
+      expect(onText, mode).toMatch(/Next session: ≈[\d.k]+ tokens of memory"/)
+      expect(onText, mode).toMatch(/chars, sent as ≈[\d.k]+ tokens/)
     }
   })
 
