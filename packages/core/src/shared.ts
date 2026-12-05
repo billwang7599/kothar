@@ -789,7 +789,7 @@ export function failedTurn(entries: readonly ChatEntry[], from = 0): FailedTurn 
   return undefined
 }
 
-// An extension's tab in the right sidebar, and an extension's action in the General tab, for one chat.
+// An extension's tab in the right sidebar, and an extension's action under Context's Advanced, for one chat.
 // placement, shortcut and launcher as the panel declares them (ExtensionPanel).
 export type PanelTab = {
   extension: string
@@ -809,7 +809,7 @@ export type FileOpenerInfo = { extension: string; panel: string; label: string }
 // One of an extension's live transcript cards (ExtensionNoteView) the chat can draw now.
 export type NoteViewInfo = { extension: string; id: string }
 export type CommandInfo = { extension: string; id: string; label: string; hint?: string }
-// An extension's line in the chat's General tab (Extension.statusLine).
+// An extension's line under Context's Advanced (Extension.statusLine).
 export type StatusLineInfo = { extension: string; text: string; tone?: ExtensionTone; hint?: string }
 // An extension's button on the chat's messages (ExtensionMessageAction), and the entries it marks.
 export type MessageActionInfo = {

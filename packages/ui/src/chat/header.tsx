@@ -1,10 +1,10 @@
-// The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used
-// and the account picker.
-import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+// The bar across the top of a chat: the panel toggles, its name and its folders button (space-folders.tsx), a sandbox warning, what its engines used
+// and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
+import { allowsAll, editsAnywhere, type AccountLimits, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { memo } from 'react'
 import { Hint, PanelToggle } from '../controls.tsx'
-import { usePathsShown } from '../paths.ts'
-import { InboxCountBadge } from '../inbox-badge.tsx'
-import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
+import { InboxButton } from '../inbox-badge.tsx'
+import { useNow } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
 import { showPanelTab, showPermission } from '../panel-tab.ts'
@@ -63,18 +63,8 @@ export function ChatHeader(props: ChatHeaderProps) {
   }
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
-      <span className="relative flex shrink-0">
-        <PanelToggle
-          side="left"
-          label={sidebarToggleLabel('Left sidebar', sidebarOpen, waiting)}
-          noun="left sidebar"
-          open={sidebarOpen}
-          toggle={toggleSidebar}
-          action="toggleSidebar"
-        />
-        {!sidebarOpen && <InboxCountBadge waiting={waiting} />}
-      </span>
-      <div className="flex min-w-64 flex-1 items-baseline gap-10 pl-2 whitespace-nowrap">
+      <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
+      <div className="flex min-w-64 flex-1 items-center gap-10 pl-2 whitespace-nowrap">
         <Hint
           text={
             <span className="flex flex-col gap-2" data-header-hint>
@@ -132,6 +122,7 @@ export function ChatHeader(props: ChatHeaderProps) {
           send={send}
         />
       ))}
+      <InboxButton />
       <PanelToggle
         side="right"
         label="Right sidebar"

@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
-import { INBOX_ID, INBOX_TARGET, inboxEntries, inboxLabel, openNotice, toggleInbox } from './inbox.ts'
+import { INBOX_ID, INBOX_TARGET, inboxEntries, inboxLabel, openNotice, setWaiting, toggleInbox } from './inbox.ts'
+import { InboxButton } from './inbox-badge.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { deliver } from './notifications.ts'
 import { reloadSides } from './panel-sides.ts'
@@ -188,17 +189,25 @@ test('the Inbox icon sits fixed under Spaces with its count, even with a saved o
   localStorage.setItem('kothar.panelSides', JSON.stringify({ left: ['extension:notes/notes', 'context'], right: [] }))
   reloadSides()
   const panels: PanelTab[] = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true }]
+  act(() => root.render(wrap(<LeftSidebar panels={panels} nav={(l) => <nav>{l}</nav>} footer={null} />)))
+  // The old Context tab's id is ignored: Spaces alone needs no tab bar.
+  expect(host.querySelector('header [role="toolbar"]')).toBeNull()
+  const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-launcher-rows] button')]
+  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Notes'])
+})
+
+test('the top bar Inbox button shows the count and opens the Inbox', () => {
   const chats = [waiting('a', 'r1'), waiting('b', 'r2')]
-  const count = inboxEntries(chats).length
-  act(() => root.render(wrap(<LeftSidebar panels={panels} nav={<nav />} footer={null} waiting={count} />)))
-  const row = [...host.querySelectorAll('header [role="toolbar"] button')]
-  expect(row.map((b) => b.getAttribute('aria-label'))).toEqual(['Spaces', 'Context', inboxLabel(2), 'Notes'])
-  const inbox = row[2] as HTMLButtonElement
-  expect(inbox.getAttribute('aria-label')).toBe('Inbox, 2 waiting')
-  expect(inbox.hasAttribute('data-movable')).toBe(false)
-  expect(inbox.querySelector('[data-badge]')!.textContent).toBe('2')
+  act(() => setWaiting(inboxEntries(chats).length))
+  act(() => root.render(wrap(<InboxButton />)))
+  const inbox = host.querySelector<HTMLButtonElement>('[data-inbox-button] button')!
+  expect(inbox.getAttribute('aria-label')).toBe(inboxLabel(2))
+  expect(host.querySelector('[data-inbox-count]')!.textContent).toBe('2')
   act(() => inbox.click())
   expect(currentPopup()).toBe(INBOX_ID)
+  act(() => inbox.click())
+  expect(currentPopup()).toBeNull()
+  act(() => setWaiting(0))
 })
 
 test('the live region speaks when a card arrives, not when one leaves', () => {

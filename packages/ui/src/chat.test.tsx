@@ -583,7 +583,7 @@ test('a turn that ended without a reply keeps its last line below the fold, and 
   expect(rowButtons().map((b) => b.textContent)).toEqual([expect.stringContaining('Bash')])
 })
 
-test('thinking and tool calls show unfolded by default from Settings, and each chat overrides that in its panel', () => {
+test('thinking and tool calls show unfolded by default from Settings, the one place that chooses it, for every chat', () => {
   Element.prototype.scrollIntoView = vi.fn()
   localStorage.clear()
   reloadSteps()
@@ -602,25 +602,12 @@ test('thinking and tool calls show unfolded by default from Settings, and each c
   act(() => rowButtons()[1]!.click())
   expect(open()).toEqual(['true', 'false'])
 
+  // No per-chat choice in the sidebar: Settings → Appearance is the one place.
   expect(container.querySelector('aside button[aria-label="Thinking and tool calls"]')).toBeNull()
-  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
-  act(() => general.click())
-  const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Thinking and tool calls"]')!
-  expect(select().textContent).toBe('Unfolded')
-  act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  const options = [...document.querySelectorAll('[role="option"]')]
-  expect(options.map((o) => o.textContent?.replace('✓', ''))).toEqual(['Unfolded', 'Folded'])
-  const folded = options.find((o) => o.textContent === 'Folded')!
-  act(() => folded.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(select().textContent).toBe('Folded')
-  expect(foldButton()?.textContent).toBe('2 steps')
-  act(() => showStepsByDefault(true))
-  expect(select().textContent).toBe('Folded')
   render({ id: 'c2', items }, () => {}, { contextOpen: true })
   expect(foldButton()).toBeUndefined()
-  expect(select().textContent).toBe('Unfolded')
-
   act(() => showStepsByDefault(false))
+  expect(foldButton()?.textContent).toBe('2 steps')
   localStorage.clear()
   reloadSteps()
 })
@@ -985,33 +972,16 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
-test('the right panel has two tabs, General with the permissions and Context, remembering the last one', () => {
-  localStorage.clear()
-  const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
-  const tab = (name: string) => tabs().find((t) => t.getAttribute('aria-label') === name)!
-  const permission = () => container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)
-  render({}, () => {}, { contextOpen: true })
-  expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
-  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
-  expect(permission()).toBeNull()
-  expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
-  act(() => tab('General').click())
-  expect(container.querySelector('aside section[aria-label="Permissions"] h3')!.textContent).toBe('Permissions')
-  expect(container.querySelector('aside section[aria-label="View"]')).not.toBeNull()
-  expect(permission()).not.toBeNull()
-  expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).toBeNull()
-  act(() => root.render(<></>))
-  render({}, () => {}, { contextOpen: true })
-  expect(tab('General').getAttribute('aria-selected')).toBe('true')
-  localStorage.clear()
-})
 
-test('a panel saved on the old Permissions tab opens General, where the switches now are', () => {
-  localStorage.setItem('kothar.panelTab', 'permissions')
-  render({}, () => {}, { contextOpen: true })
-  const selected = container.querySelector('aside [role="tab"][aria-selected="true"]')!
-  expect(selected.getAttribute('aria-label')).toBe('General')
-  expect(container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)).not.toBeNull()
+test('the right sidebar has no Context tab: with no extension panel it says so, and an old saved Context tab is ignored', () => {
+  for (const old of ['context', 'permissions', 'general']) {
+    localStorage.setItem('kothar.panelTab', old)
+    render({}, () => {}, { contextOpen: true })
+    const aside = container.querySelector('aside[aria-label="Right sidebar"]')!
+    expect(aside.textContent).toContain(NO_TABS)
+    expect(aside.querySelector('[data-instruction-card]')).toBeNull()
+    expect(container.querySelector('aside[aria-label="Context"]')).toBeNull()
+  }
   localStorage.clear()
 })
 
@@ -1277,15 +1247,15 @@ test("a subagent's own view shows where its question waits, with a way to the sp
   expect(select).toHaveBeenCalledWith('p1')
 })
 
-test("a worker without its own choice shows thinking and tool calls the way its space does", () => {
+test("a subagent shows thinking and tool calls as Settings says, like every chat; old per-chat choices aren't read", () => {
   const steps: Item[] = [tool('done', 'a.txt'), tool('done', 'b.txt', { toolId: 't3' }), tool('done', '', { toolId: 't2' })]
   const sub = worker({ status: 'idle', items: [USER, ...steps, { kind: 'text', text: 'All set' }] })
   render(sub, () => {}, { chats: [SPACE] })
   expect(foldButton()?.textContent).toBe('3 steps')
   act(() => showStepsIn('p1', true))
-  expect(foldButton()).toBeUndefined()
-  act(() => showStepsIn('s1', false))
   expect(foldButton()?.textContent).toBe('3 steps')
+  act(() => showStepsByDefault(true))
+  expect(foldButton()).toBeUndefined()
   localStorage.clear()
   act(() => reloadSteps())
 })
@@ -1410,7 +1380,7 @@ test('a report card folds and unfolds on click, and remembers it', () => {
   reloadSteps()
 })
 
-test('worker reports fold by default from Settings, and each chat overrides that in its General tab', () => {
+test('subagent reports fold by default from Settings, the one place that chooses it', () => {
   Element.prototype.scrollIntoView = vi.fn()
   localStorage.clear()
   reloadSteps()
@@ -1425,24 +1395,9 @@ test('worker reports fold by default from Settings, and each chat overrides that
   act(() => showReportsByDefault(false))
   expect(expanded()).toBe('false')
 
-  const general = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
-  act(() => general.click())
-  const select = () => container.querySelector<HTMLButtonElement>('aside button[aria-label="Worker reports"]')!
-  expect(select().textContent).toBe('Folded')
-  act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  const options = [...document.querySelectorAll('[role="option"]')]
-  expect(options.map((o) => o.textContent?.replace('✓', ''))).toEqual(['Unfolded', 'Folded'])
-  const unfolded = options.find((o) => o.textContent?.replace('✓', '') === 'Unfolded')!
-  act(() => unfolded.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(select().textContent).toBe('Unfolded')
-  expect(expanded()).toBe('true')
-
-  // Another chat still follows Settings.
-  render({ id: 'c2', items }, () => {}, { contextOpen: true })
-  expect(expanded()).toBe('false')
-  expect(select().textContent).toBe('Folded')
-
+  expect(container.querySelector('aside button[aria-label="Subagent reports"]')).toBeNull()
   act(() => showReportsByDefault(true))
+  expect(expanded()).toBe('true')
   localStorage.clear()
   reloadSteps()
 })

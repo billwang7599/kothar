@@ -141,34 +141,34 @@ test('the tabs sit in one row with no More menu when they fit', () => {
 })
 
 test("tabs that don't fit go into the More menu, in order", () => {
-  room = 80
+  room = 54
   render()
-  // More 24 + Context 26 + General 26 = 76; Changes would need 26 more.
-  expect(tabs()).toEqual(['General', 'Context'])
+  // More 24 + Context 26 = 50; Changes would need 26 more.
+  expect(tabs()).toEqual(['Memory'])
   expect(more()!.getAttribute('aria-label')).toBe('More tabs: Changes, Processes')
   expect(openMore().map(nameOf)).toEqual(['Changes', 'Processes'])
 })
 
 test('the open tab stays in the row even when later tabs fold away', () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
-  room = 80
+  room = 54
   render()
-  expect(tabs()).toEqual(['General', 'Changes'])
+  expect(tabs()).toEqual(['Changes'])
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
 })
 
 test('choosing a tab from More opens it and brings it into the row', () => {
-  room = 80
+  room = 54
   render()
   const processes = openMore().find((i) => nameOf(i) === 'Processes')!
   act(() => processes.click())
   expect(tab('Processes').getAttribute('aria-selected')).toBe('true')
-  expect(tabs()).toEqual(['General', 'Processes'])
+  expect(tabs()).toEqual(['Processes'])
   expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('Processes')
 })
 
 test('widening the panel brings folded tabs back', () => {
-  room = 80
+  room = 54
   render()
   expect(more()).not.toBeNull()
   room = 120
@@ -275,7 +275,7 @@ test('switching tabs changes only the heading text; no icon moves', () => {
 })
 
 test('the More menu lists each folded tab with its icon and name', () => {
-  room = 80
+  room = 54
   render()
   const items = openMore()
   expect(items.map(nameOf)).toEqual(['Changes', 'Processes'])

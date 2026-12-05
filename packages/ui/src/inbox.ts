@@ -3,7 +3,7 @@ import type { ChatWait } from '@kothar/core/shared'
 import { currentPopup, openPopup } from './panel-tab.ts'
 import { lineOf, pendingIn, type ChatView, type Item, type Permission } from './state.ts'
 
-/** The Inbox's id in the popup slot and the left icon row, where it sits fixed under Spaces. */
+/** The Inbox's id in the popup slot (it opens from its button in the top bar). */
 export const INBOX_ID = 'inbox'
 /** What a notification opens to show the Inbox rather than a chat; no chat id has a colon. */
 export const INBOX_TARGET = ':inbox'
@@ -159,16 +159,12 @@ export const NOTHING_WAITS = 'Nothing needs you.'
 let waitingNow = 0
 const waitingListeners = new Set<() => void>()
 
-/** The Inbox's count, for the controls that show it while the sidebar holding the Inbox is hidden. */
+/** The Inbox's count, for its button in the top bar (inbox-badge.tsx). */
 export function setWaiting(count: number) {
   if (count === waitingNow) return
   waitingNow = count
   waitingListeners.forEach((listener) => listener())
 }
-
-/** The left sidebar button's name, with the Inbox's count while the sidebar is hidden. */
-export const sidebarToggleLabel = (label: string, open: boolean, waiting: number) =>
-  !open && waiting ? `${label}, ${waiting} waiting in the Inbox` : label
 
 export const useWaiting = () =>
   useSyncExternalStore(

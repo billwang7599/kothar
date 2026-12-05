@@ -121,12 +121,8 @@ test('the summary warns when the chat runs without the sandbox, or with Allow al
 test('Context opens with the summary, and Change… opens General at Permissions with its first row focused', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/a', { mode: 'edit' })] })
-  const summary = host.querySelector('section[aria-label="What agents here may do"]')!
-  expect(summary.textContent).toContain('Sandboxed · writes in work folder + 1 folder · network asks')
-  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Change permissions"]')!.click())
-  expect(localStorage.getItem('kothar.panelTab')).toBe('general')
-  expect(document.activeElement).toBe(select('editAnywhere'))
-  expect(row('editAnywhere').dataset.lit).toBeDefined()
+  expect(host.querySelector('section[aria-label="What agents here may do"]')).toBeNull()
+  expect(host.querySelector('button[aria-label="Change permissions"]')).toBeNull()
 })
 
 test('General puts Permissions first and folds the work folder and setup script under Advanced', () => {

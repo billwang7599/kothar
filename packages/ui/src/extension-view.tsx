@@ -542,7 +542,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 {item.action ? (
                   <button
                     data-row
-                    className={`${row} hover:bg-hover aria-pressed:bg-hover`}
+                    className={`${row} ${ROW_PRESSABLE}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
                     onClick={() => {
@@ -1022,7 +1022,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       )
     case 'row':
       return (
-        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']}`}>
+        // A search box in a row (beside a sort) takes the room the rest leave.
+        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>input[type=search]]:min-w-160 [&>input[type=search]]:flex-1`}>
           {node.children.map((child, i) => (
             <Node key={i} node={child} act={act} />
           ))}
@@ -1107,6 +1108,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       )
     case 'segmented':
       return <Segmented node={node} act={act} />
+    case 'sort':
+      return <SortControl node={node} act={act} />
     case 'form':
       return <Form node={node} act={act} />
     case 'switch':

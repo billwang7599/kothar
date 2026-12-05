@@ -157,9 +157,9 @@ test("an extension the chat's setup leaves out loses its tab and commands there,
     commands: [],
   }).extensionUi
   render({}, leftOut)
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
-  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
-  act(() => tab('General').click())
+  // No tab at all: no tab bar, and a line saying so.
+  expect([...host.querySelectorAll('[role="tab"]')]).toEqual([])
+  expect(host.querySelector('aside')!.textContent).toContain(NO_TABS)
   expect(button('Refresh')).toBeUndefined()
   // Put back, the tab comes back too.
   render({}, extensionUi)

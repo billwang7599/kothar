@@ -3,7 +3,8 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { wantComposerFocus } from './composer-focus.ts'
-import { Button, escapeClaimed, Hint, MOTION } from './controls.tsx'
+import { Button, escapeClaimed, Hint, MOTION, returnFocus } from './controls.tsx'
+import { PanelIcon } from './panel-icons.tsx'
 import { revealLater } from './search.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, usePopup } from './panel-tab.ts'
@@ -12,7 +13,7 @@ import { conflictsOf, normalize, parseBinding, refusal, registerShortcut, shortc
 import type { TabEntry } from './panel-tabs.tsx'
 import type { Side, SideItem } from './panel-sides.ts'
 import { panelKey, type State } from './state.ts'
-import { PanelIcon, rememberExtensionIcons } from './panel-icons.tsx'
+import { rememberExtensionIcons } from './panel-icons.tsx'
 import { rememberPanelIcons } from './icon-visibility.ts'
 
 /**
@@ -229,7 +230,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 e.preventDefault()
                 if (focusTaken?.()) return
                 const back = opener.current
-                if (back?.isConnected && back !== document.body) back.focus()
+                if (back?.isConnected && back !== document.body) returnFocus(back)
                 else if (chatId) wantComposerFocus(chatId)
               }}
               onEscapeKeyDown={(e) => {

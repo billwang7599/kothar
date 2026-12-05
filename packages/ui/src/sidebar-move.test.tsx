@@ -73,7 +73,7 @@ function render() {
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
             <div data-testid="left">
-              <LeftSidebar panels={PANELS} nav={<nav>the spaces list</nav>} footer={<footer>Settings</footer>} body={props} />
+              <LeftSidebar panels={PANELS} nav={(l) => <><nav>the spaces list</nav>{l}</>} footer={<footer>Settings</footer>} body={props} />
             </div>
             <div data-testid="right">
               <ContextPanel {...props} />
@@ -132,8 +132,8 @@ function drag(el: HTMLElement, x: number, y = 13) {
   release(el, x, y)
 }
 // The pointer's x that drops an icon into slot `n` of a row (after the fixed icon): the icon's left edge on the slot.
-// The left row starts with two fixed icons (Spaces, Inbox), the right with one (General).
-const slotX = (s: 'left' | 'right', n: number) => BASE[s] + (s === 'left' ? 56 : 28) + n * 28 + 13
+// The left row starts with one fixed icon (Spaces; the Inbox and launchers are rows under the list); the right has none.
+const slotX = (s: 'left' | 'right', n: number) => BASE[s] + (s === 'left' ? 28 : 0) + n * 28 + 13
 const lifted = () => document.querySelector('[data-lifted]')
 const offset = (s: 'left' | 'right', name: string) => Number(icon(s, name).closest<HTMLElement>('[data-slot]')!.dataset.offset)
 
@@ -160,11 +160,11 @@ describe('arranging', () => {
   })
 })
 
-test('the left row starts with Spaces, which shows the spaces list with no heading of its own', () => {
+test('with Spaces its only tab, the left sidebar has no tab bar and shows the spaces list with no heading of its own', () => {
   render()
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
-  expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Plan'])
-  expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
+  expect(row('left')).toEqual([])
+  expect(side('left').querySelector('header')).toBeNull()
+  expect(row('right')).toEqual(['Memory', 'Changes', 'Plan'])
   expect(side('left').textContent).toContain('the spaces list')
   expect(heading('left')).toBeNull()
   expect(side('left').querySelector('footer')).not.toBeNull()
@@ -178,25 +178,24 @@ test('the gap a dragged icon opens is the slot nearest its left edge, never befo
   expect(slotAt(900, 28, 3)).toBe(3)
 })
 
-test('Spaces and General can’t be dragged, and nothing lands in front of them; the others can', () => {
+test('Spaces can’t be dragged, and nothing lands in front of it; the others can', () => {
+  localStorage.setItem('kothar.panelSides', JSON.stringify({ left: [CHANGES], right: [] }))
+  reloadSides()
   layOut()
   render()
-  for (const [s, name] of [['left', 'Spaces'], ['right', 'General']] as const) {
+  for (const [s, name] of [['left', 'Spaces']] as const) {
     expect(icon(s, name).hasAttribute('data-movable')).toBe(false)
     const at = grab(icon(s, name))
     moveTo(at.x + 40, at.y)
     expect(lifted()).toBeNull()
     release(icon(s, name), at.x + 40)
   }
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
-  expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Plan'])
-  expect(icon('right', 'Changes').hasAttribute('data-movable')).toBe(true)
-  expect(icon('left', 'Notes').hasAttribute('data-movable')).toBe(true)
-  // Dropped right on top of General (and further left still), Plan lands just after it.
+  expect(row('left')).toEqual(['Spaces', 'Changes'])
+  expect(row('right')).toEqual(['Memory', 'Plan'])
+  expect(icon('left', 'Changes').hasAttribute('data-movable')).toBe(true)
+  // Dropped at the right row's start (and further left still), Plan lands first; a launcher still goes after the tabs.
   drag(icon('right', 'Plan'), BASE.right + 5)
-  expect(row('right')).toEqual(['General', 'Plan', 'Context', 'Changes'])
-  drag(icon('left', 'Notes'), BASE.right + 2)
-  expect(row('right')).toEqual(['General', 'Plan', 'Context', 'Changes', 'Notes'])
+  expect(row('right')).toEqual(['Plan', 'Memory'])
 })
 
 test('while dragging, the icon is lifted off its row and the other row opens a gap where it would land', () => {
@@ -208,10 +207,9 @@ test('while dragging, the icon is lifted off its row and the other row opens a g
   // Lifted: a copy follows the pointer, and its place in the row is a hole.
   expect(lifted()!.getAttribute('data-lifted')).toBe('extension:plan/plan')
   expect(plan.className).toContain('opacity-0')
-  // Over the left row's first slot: Notes slides one slot right to make room.
+  // Over the left row's first slot after Spaces, then back over its own row, before Memory: Memory and Changes slide
+  // right into Plan's hole.
   moveTo(slotX('left', 0))
-  expect(offset('left', 'Notes')).toBe(28)
-  // Back over its own row, before Context: Context and Changes slide right into Plan's hole; Notes slides back.
   moveTo(slotX('right', 0))
   expect(offset('left', 'Notes')).toBe(0)
   expect(offset('right', 'Context')).toBe(28)
@@ -229,8 +227,8 @@ test('dragging a tab onto the other sidebar puts it there, where it shows its pa
   layOut()
   render()
   drag(icon('right', 'Changes'), slotX('left', 1))
-  expect(row('left')).toEqual(['Spaces', 'Changes', 'Inbox', 'Notes'])
-  expect(row('right')).toEqual(['General', 'Context', 'Plan'])
+  expect(row('left')).toEqual(['Spaces', 'Changes'])
+  expect(row('right')).toEqual(['Memory', 'Plan'])
   // The drop didn't count as a click on anything.
   expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
   act(() => icon('left', 'Changes').click())
@@ -241,17 +239,33 @@ test('dragging a tab onto the other sidebar puts it there, where it shows its pa
   expect(side('left').textContent).not.toContain('the spaces list')
   // And back, to the end of the right row.
   drag(icon('left', 'Changes'), slotX('right', 2))
-  expect(row('right')).toEqual(['General', 'Context', 'Plan', 'Changes'])
-  // The left falls back to Spaces.
-  expect(icon('left', 'Spaces').getAttribute('aria-selected')).toBe('true')
+  expect(row('right')).toEqual(['Memory', 'Plan', 'Changes'])
+  // The left falls back to Spaces, alone again, so its tab bar goes.
+  expect(row('left')).toEqual([])
+  expect(side('left').textContent).toContain('the spaces list')
 })
 
-test('a launcher dragged to the right still opens its popup', () => {
+test('the hidden left tab bar shows while a tab is dragged from the right, so it has somewhere to land', () => {
   layOut()
   render()
-  drag(icon('left', 'Notes'), slotX('right', 3))
-  expect(row('left')).toEqual(['Spaces', 'Inbox'])
-  expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Plan', 'Notes'])
+  expect(row('left')).toEqual([])
+  const changes = icon('right', 'Changes')
+  const at = grab(changes)
+  moveTo(at.x + 6, at.y)
+  expect(row('left')).toEqual(['Spaces'])
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  release(changes, at.x + 6)
+  expect(row('left')).toEqual([])
+})
+
+test('a launcher placed on the right is an icon there and still opens its popup; on the left it is a row', () => {
+  localStorage.setItem('kothar.panelSides', JSON.stringify({ left: [], right: [NOTES] }))
+  reloadSides()
+  layOut()
+  render()
+  expect(row('left')).toEqual([])
+  expect(side('left').querySelector('[data-launcher-rows] [data-launcher="extension:notes/notes"]')).toBeNull()
+  expect(row('right')).toEqual(['Memory', 'Changes', 'Plan', 'Notes'])
   expect(currentPopup()).toBeNull()
   act(() => icon('right', 'Notes').click())
   expect(currentPopup()).toBe(NOTES)
@@ -287,10 +301,9 @@ test('Esc, or letting go away from both rows, puts the icon back', () => {
   moveTo(slotX('left', 0))
   act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
   expect(lifted()).toBeNull()
-  expect(offset('left', 'Notes')).toBe(0)
   release(changes, slotX('left', 0))
-  expect(row('left')).toEqual(['Spaces', 'Inbox', 'Notes'])
-  expect(row('right')).toEqual(['General', 'Context', 'Changes', 'Plan'])
+  expect(row('left')).toEqual([])
+  expect(row('right')).toEqual(['Memory', 'Changes', 'Plan'])
   // The release after Esc isn't a click either.
   expect(changes.getAttribute('aria-selected')).toBe('false')
   // Away from both rows: the hole stays where it came from, and it goes back there.
@@ -334,8 +347,8 @@ test('placement survives a reload', () => {
   reloadSides()
   root = createRoot(host)
   render()
-  expect(row('left')).toEqual(['Spaces', 'Changes', 'Inbox', 'Notes'])
-  expect(row('right')).toEqual(['General', 'Context', 'Plan'])
+  expect(row('left')).toEqual(['Spaces', 'Changes'])
+  expect(row('right')).toEqual(['Memory', 'Plan'])
   // The left remembers its open tab, as the right does.
   expect(icon('left', 'Changes').getAttribute('aria-selected')).toBe('true')
 })
@@ -345,11 +358,12 @@ test('saved panels this chat doesn’t have are ignored, and kept for when it do
   reloadSides()
   layOut()
   render()
-  expect(row('left')).toEqual(['Spaces', 'Context', 'Inbox', 'Notes'])
-  expect(row('right')).toEqual(['General', 'Changes', 'Plan'])
-  drag(icon('right', 'Plan'), slotX('left', 2))
+  expect(row('left')).toEqual(['Spaces', 'Memory'])
+  expect(row('right')).toEqual(['Changes', 'Plan'])
+  drag(icon('right', 'Plan'), slotX('left', 1))
   const saved = JSON.parse(localStorage.getItem('kothar.panelSides')!)
-  expect(saved.left).toEqual(['context', 'extension:plan/plan', NOTES, 'extension:gone/panel'])
+  // The old General id is kept like any id this chat lacks.
+  expect(saved.left).toEqual([MEMORY, 'extension:plan/plan', NOTES, 'extension:gone/panel', 'general'])
 })
 
 test('a shortcut or a note opening a tab shows it in the sidebar it sits in', () => {

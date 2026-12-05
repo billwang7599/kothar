@@ -13,7 +13,7 @@ export const extensionTabId = (extension: string, panel: string) => `extension:$
 
 /** Shows a tab in the sidebar it sits in, and returns which one that is (so the caller can open that sidebar). */
 export function choosePanelTab(id: string): Side {
-  const side = id === 'general' ? 'right' : sideOf(id)
+  const side = sideOf(id)
   chooseSideTab(side, id)
   return side
 }

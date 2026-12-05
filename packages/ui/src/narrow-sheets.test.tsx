@@ -50,7 +50,7 @@ function Frame({ docked }: { docked: boolean }) {
         {(docked || overlay === 'left') && (
           <SidePanel key="left" side="left" overlay={!docked}>
             <aside>
-              <LeftSidebar panels={[]} nav={<button>storefront</button>} footer={null} hide={docked ? undefined : close} />
+              <LeftSidebar panels={[]} nav={(l) => <><button>storefront</button>{l}</>} footer={null} hide={docked ? undefined : close} />
             </aside>
           </SidePanel>
         )}
@@ -110,17 +110,18 @@ async function openBy(how: 'toggle' | 'shortcut', side: Side) {
   return opener
 }
 
+// The left sheet's only tab is Spaces, so it has no tab bar: focus goes to its first control, the close button.
 test.each([
-  ['toggle', 'left', 'Spaces'],
-  ['shortcut', 'left', 'Spaces'],
+  ['toggle', 'left', 'Left sidebar'],
+  ['shortcut', 'left', 'Left sidebar'],
   ['toggle', 'right', 'Context'],
   ['shortcut', 'right', 'Context'],
-] as const)('opened by its %s, the %s sheet takes focus on its open tab', async (how, side, tab) => {
+] as const)('opened by its %s, the %s sheet takes focus on its open tab, or its first control', async (how, side, tab) => {
   render()
   await openBy(how, side)
   expect(sheet(side)?.getAttribute('role')).toBe('dialog')
   expect(sheet(side)?.getAttribute('aria-modal')).toBe('true')
-  expect(focused().getAttribute('role')).toBe('tab')
+  expect(focused().getAttribute('role')).toBe(side === 'left' ? null : 'tab')
   expect(focused().getAttribute('aria-label') ?? focused().textContent).toContain(tab)
   expect(sheet(side)!.contains(focused())).toBe(true)
 })

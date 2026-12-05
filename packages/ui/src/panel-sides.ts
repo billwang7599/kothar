@@ -18,7 +18,7 @@ export type Side = 'left' | 'right'
 
 export const FIXED: Record<Side, string> = { left: 'spaces', right: 'general' }
 // Icons no saved order holds and no drag moves.
-const UNMOVABLE = new Set([FIXED.left, FIXED.right, INBOX_ID])
+const UNMOVABLE = new Set([FIXED.left, INBOX_ID])
 export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /**

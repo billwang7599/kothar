@@ -91,6 +91,44 @@ if (typeof document !== 'undefined') {
   document.addEventListener('pointerdown', () => (typing = false), true)
 }
 
+/**
+ * Puts focus back on `el` once a popup or dialog closes. Browsers ring an element focused from code whenever focus was
+ * in a text field before, so after a click the Inbox button came back wearing a heavy ring. After a click the focus
+ * comes back quiet (no ring) until a key is pressed on it; after a key it rings as usual (styles.css, data-quiet-focus).
+ */
+export function returnFocus(el: HTMLElement | null | undefined) {
+  if (!el) return
+  if (!typing) {
+    el.dataset.quietFocus = ''
+    const clear = () => {
+      delete el.dataset.quietFocus
+      el.removeEventListener('blur', clear)
+      el.removeEventListener('keydown', clear)
+    }
+    el.addEventListener('blur', clear)
+    el.addEventListener('keydown', clear)
+  }
+  el.focus()
+}
+
+/**
+ * A count on an icon button's top-right corner, such as the Inbox's cards waiting or a tab's. It's the button's last
+ * child or its sibling inside a `relative` box, and is drawn above the button and its focus ring, never under them. Its
+ * ring is the colour of the surface behind the button (`on`), so it reads as cut out of the corner.
+ */
+export function CountBadge({ count, on = 'bg', ...rest }: { count: number; on?: 'bg' | 'panel' } & ComponentProps<'span'>) {
+  if (!count) return null
+  return (
+    <span
+      aria-hidden="true"
+      {...rest}
+      className={`pointer-events-none absolute -top-4 -right-4 z-10 min-w-14 rounded-full bg-amber px-3 text-center text-[10px] leading-[14px] font-semibold text-bg tabular-nums ring-2 ${on === 'panel' ? 'ring-panel' : 'ring-bg'}`}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  )
+}
+
 type HintProps = Omit<ComponentProps<typeof Tooltip.Trigger>, 'asChild'> & {
   text?: ReactNode
   side?: 'top' | 'right' | 'bottom' | 'left'
@@ -897,7 +935,7 @@ export function useReturnFocus() {
     },
     restore: (e: Event) => {
       e.preventDefault()
-      opener.current?.focus()
+      returnFocus(opener.current)
     },
   }
 }
