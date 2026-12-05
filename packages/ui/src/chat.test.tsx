@@ -1953,7 +1953,7 @@ describe('the usage meter in the top bar, beside the cost', () => {
     const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.6, resetsAt: hours(90) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(limits), openSettings: (p) => opened.push(p) })
     expect(meter()!.dataset.usageMeter).toBe('fine')
-    expect(meter()!.getAttribute('aria-label')).toBe('Usage, weekly, all models 60% used')
+    expect(meter()!.getAttribute('aria-label')).toBe('60% used, weekly, all models')
     expect(meter()!.textContent).toBe('')
     // It's in the top bar only, not the message box, and stays at every width (the cost beside it hides when narrow).
     expect(container.querySelector('[data-composer-right] [data-usage-meter]')).toBeNull()
@@ -1970,7 +1970,20 @@ describe('the usage meter in the top bar, beside the cost', () => {
     const reached = { at: hours(0), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(2) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(reached) })
     expect(meter()!.dataset.usageMeter).toBe('reached')
-    expect(meter()!.getAttribute('aria-label')).toMatch(/^Usage, current session reached, resets /)
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Reached, current session, resets /)
+  })
+
+  test('hovering the ring says how much is used, in a tooltip, and the same to VoiceOver', async () => {
+    const used = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.62, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(used) })
+    expect(meter()!.hasAttribute('data-hint')).toBe(true)
+    expect(await hintOf(meter()!)).toBe('62% used · Current session')
+    expect(meter()!.getAttribute('aria-label')).toBe('62% used, current session')
+    act(() => meter()!.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
+    // Claude Code says only a status: a fine account has no percent to give, so it says so.
+    const fine = { at: hours(0), windows: [{ kind: 'short' as const, status: 'ok' as const, resetsAt: hours(2) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(fine) })
+    expect(meter()!.getAttribute('aria-label')).toBe('Usage unknown, current session')
   })
 
   test("a limit whose reset has passed shows no meter, and another engine's accounts aren't used", () => {
