@@ -1292,8 +1292,24 @@ export type ExtensionView =
   // again. submit: Enter sends this action with value: the text, at once (such as opening the best match). ArrowDown
   // moves to the first list below it, and the arrows move along a list. autofocus: in a popup, the box takes the keyboard
   // when the popup opens (unless something else in it, such as an editor's autofocus, took it first); a tab or a dock
-  // never takes focus by itself.
-  | { type: 'search'; key?: string; value?: string; placeholder?: string; label?: string; action: string; submit?: string; autofocus?: boolean }
+  // never takes focus by itself. Esc clears what's typed; in an empty box it's left to the popup.
+  // suggest: filters typed as words, as Raycast and Spotlight have them. Typing a word that starts with one's prefix
+  // (such as # or in:) opens a small list of its options under the box, those matching what follows first, each with
+  // its count; ↑/↓ move, Enter or Tab puts the option in as prefix + value. A word that is a whole prefix + value (picked
+  // or typed out) sits in the box as a quiet chip, and Backspace at the start of the text takes the last one off. The
+  // text the actions get is the chips and the typed words joined by spaces, so the extension reads one string either
+  // way. Values hold no spaces; label is what the list and the chip show (a space's name, say).
+  | {
+      type: 'search'
+      key?: string
+      value?: string
+      placeholder?: string
+      label?: string
+      action: string
+      submit?: string
+      autofocus?: boolean
+      suggest?: { prefix: string; options: { value: string; label?: string; count?: number }[] }[]
+    }
   // A Markdown editor with live preview, as in Obsidian: the text stays plain Markdown, but outside the line being
   // edited its marks are hidden and it's drawn as it reads (headings, bold, italics, code, quotes, lists, links). It
   // sends the action named change with value: the whole text, a moment after the user stops typing and when the
