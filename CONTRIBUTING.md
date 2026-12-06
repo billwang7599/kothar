@@ -176,8 +176,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 ## Pull requests
 
 - Keep PRs small and about one thing. Run the [checks](#checks) first.
-- From a fork, base your PR on `main`. The maintainer's own PRs form a stack (each based on the one below, linked with
-  `gh stack link`); if your change builds on one, say so and it will be stacked.
+- Base your PR on `main`.
 - Change an open PR with a new PR on top rather than amending it, unless it's needed to pass CI.
 - [Sign off](#sign-off-dco) every commit.
 

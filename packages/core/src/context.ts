@@ -1,7 +1,7 @@
 // A chat's context items: the global AGENTS.md (and instruction files linked from other apps), then each chat's
 // folders (with their AGENTS.md, CLAUDE.md and GEMINI.md) and files from its space down. Every item is always on: a
 // space keeps no instructions of its own (its memory keeps what the user said there), and nothing is switched off per
-// chat (docs/decisions.md). The core passes in the chats' tree and how to save them.
+// chat. The core passes in the chats' tree and how to save them.
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
