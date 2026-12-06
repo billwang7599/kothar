@@ -217,8 +217,6 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
       body: ({ connected, send }: PageProps) => <ExtensionPage extension={extension} connected={connected} send={send} />,
     }))
 
-const TAB_NAMES = { tool: 'Tools', skill: 'Skills' } as const
-
 // Learn more: the extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
 export function DocsLink({ extension }: { extension: ExtensionInfo }) {
   return (
@@ -235,7 +233,7 @@ export function DocsLink({ extension }: { extension: ExtensionInfo }) {
   )
 }
 
-function ExtensionPage({ extension, connected, send, openMarketplace }: SetupProps & { openMarketplace?: PageProps['openMarketplace'] }) {
+function ExtensionPage({ extension, connected, send }: SetupProps) {
   const { enabled, community, alwaysOn } = extension
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community

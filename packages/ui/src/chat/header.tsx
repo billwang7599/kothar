@@ -7,11 +7,7 @@ import { InboxCountBadge } from '../inbox-badge.tsx'
 import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
-import { openPermissionMenu } from '../panel-tab.ts'
-import { AccountMenu } from './account-menu.tsx'
 import { HeaderPanelButton } from './header-panels.tsx'
-import { SpaceFolders } from './space-folders.tsx'
-import type { Pickers } from '../context-panel.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
 const MANAGE_ACCOUNTS = '__manage'
@@ -150,7 +146,6 @@ export function ChatHeader(props: ChatHeaderProps) {
           send={send}
         />
       ))}
-      <InboxButton />
       <PanelToggle
         side="right"
         label="Right sidebar"

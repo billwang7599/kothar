@@ -572,33 +572,6 @@ label.
 - A `switch` needs a `boolean` setting and a `picker` a `select` one. Naming anything else shows an error in place of
   the panel.
 
-### On/off switches
-
-A `button` view, or a list row's `button`, with `switch: true` is drawn as the on/off switch Settings uses. Use it to
-turn something on or off for the extension's own reasons (a per-chat choice, one server), where a `switch` view's
-space setting doesn't fit.
-
-- `pressed` is on (absent counts as off), `label` names it for screen readers, and `hint` is its tooltip.
-- A click (or Space) sends `action`, after `confirm` if given. Draw the panel again with the new `pressed`.
-- Only the switch toggles. Put it at the end of a row or in a section's `buttons`, and let a click on the row itself do
-  something else, such as opening the thing's options or folding the section. The switch's clicks never reach the row.
-- `icon`, `variant`, `pick` and `popup` are ignored.
-
-```ts
-import type { ExtensionView } from '@kothar/extension-api'
-
-const on = true
-export const learned: ExtensionView = {
-  type: 'section',
-  title: 'Learned',
-  buttons: [
-    { type: 'button', label: 'Learned', switch: true, pressed: on, hint: 'Send Learned to this chat', action: { name: 'learned-switch', value: !on } },
-  ],
-  // Past 240 px, the rules scroll inside the section.
-  children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'Always run the tests' }] }],
-}
-```
-
 ### List rows
 
 Each item in a `list` has:

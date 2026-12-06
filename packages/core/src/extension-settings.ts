@@ -85,7 +85,6 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     const view = settingsViewOf(extension)
     const docs = docsOf(extension)
     const summary = extensionSummary(extension)
-    const missing = needsOf(extension)
     const market = marketOf(extension)
     const prompts = deps.promptsOf(extension)
     const fixedInstructions =

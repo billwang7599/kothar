@@ -195,8 +195,8 @@ export default {
 - `place`, optional: `'after-agents'` (the default) puts the block right after the user's instructions (About you and
   files linked from other apps), before the space's folders and files, so the user's own instructions come first.
   `'before-agents'` puts it before the first context item.
-- `counted`, optional: `'context'` (the default) counts the block among the instructions in Settings → **Tools and
-  context**. `'own'` says a panel of your own shows it too; Settings then lists it by its title under **In every
+- `counted`, optional: `'context'` (the default) counts the block among the chat's context
+  instructions. `'own'` says a panel of your own shows it too; Settings then lists it by its title under **In every
   message**.
 - Blocks go in the order the extensions load, and yours in the order you return them. Each is trimmed, and an empty
   one is dropped. If the hook throws or returns something else, its error shows and nothing is added.
