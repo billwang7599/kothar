@@ -6,6 +6,7 @@ import type { Account, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/c
 import { GROUP } from '../controls.tsx'
 import { accountLabel, listedAccounts } from '../accounts.ts'
 import { ago } from '../search.tsx'
+import { useNow } from '../elapsed.ts'
 import { engineName } from '../state.ts'
 import { fractionOf, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
 import { Section } from './rows.tsx'
@@ -131,7 +132,9 @@ function EngineUsage({ engine, accounts, now }: { engine: EngineInfo; accounts: 
   )
 }
 
-export function UsagePage({ engines, accounts, now = new Date() }: { engines: EngineInfo[]; accounts: EngineAccounts[]; now?: Date }) {
+export function UsagePage({ engines, accounts, now: given }: { engines: EngineInfo[]; accounts: EngineAccounts[]; now?: Date }) {
+  const ticking = useNow()
+  const now = given ?? new Date(ticking)
   const shown = engines.flatMap((engine) => {
     const own = accounts.find((a) => a.engine === engine.id)
     return engine.enabled && engine.limits && own ? [{ engine, accounts: own }] : []
