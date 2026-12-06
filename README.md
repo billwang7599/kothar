@@ -74,7 +74,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Extension | What it does | On by default |
 |---|---|---|
 | Artifacts | Pages, small apps, diagrams and documents agents make, kept per space with every version | Yes |
-| Bookmarks | Bookmark any message and jump back to it from the chat's header; agents never see them | Yes |
+| Bookmarks | Bookmark any message and jump back to it from the right sidebar; agents never see them | Yes |
 | Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
 | Research | Long, multi-source research that ends in a cited report | Yes |
 | Git | A Git tab with each checkout's branch, diffs and pull request | Yes |
