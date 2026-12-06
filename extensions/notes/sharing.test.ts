@@ -76,7 +76,7 @@ it('leaves a deleted space’s notes unshared, and takes it out of the notes it 
   expect(readFileSync(both, 'utf8')).toContain(`spaces: [${other}]`)
 })
 
-it('shares a note from its Shared with list, in place of its text, and keeps an unshared one in Not shared', async () => {
+it('shares a note from its Shared with list, in place of its text, and lists an unshared one as Not shared', async () => {
   const { chatId, create, act, panel, notesDir } = await startNotes()
   const other = create('Other')
   await panel({ opened: true })
@@ -101,25 +101,22 @@ it('shares a note from its Shared with list, in place of its text, and keeps an 
   view = await act('share', chatId)
   expect(switches()).toEqual(['All spaces: off', 'Shop: off', 'Other: off'])
   expect(readFileSync(join(notesDir, 'plan.md'), 'utf8')).toContain('spaces: []')
-  // Done: the note goes where it is now, Not shared, which shows at All as a folder of its own.
+  // Done: the note's text shows again, and its row and button say Not shared.
   view = await act('shared')
   expect(editorIn(view)).toMatchObject({ label: 'Plan' })
   expect(buttonsIn(view).map((b) => b.label)).toContain('Not shared')
-  view = await act('place', 'all')
-  expect(rowsOf(view, 'Folders').map((f) => f.label)).toEqual(['All spaces', 'Shop', 'Other', 'Not shared'])
-  view = await act('place', 'unshared')
+  expect(rowsOf(view, 'Notes').find((r) => r.label === 'Plan')?.detail?.split(' · ')[0]).toBe('Not shared')
+  // Sorted by space, it's under Not shared, last.
+  view = await act('sort-notes', { by: 'spaces', direction: 'asc' })
   expect(rowsOf(view, 'Not shared').map((r) => r.label)).toEqual(['Plan'])
-  // A new note made there is shared with no space.
-  await act('create', { name: 'Loose', scope: 'global' })
-  expect(readFileSync(join(notesDir, 'loose.md'), 'utf8')).toContain('spaces: []')
 })
 
-it('says on each row where a note is shared beyond its folder', async () => {
+it('says on each row every space a note is shared with', async () => {
   const { chatId, create, global, panel } = await startNotes()
   const other = create('Other')
   global('both.md', `---\nname: Both\nspaces: [${chatId}, ${other}]\n---\n\nx\n`)
   global('mine.md', `---\nname: Mine\nspaces: [${chatId}]\n---\n\nx\n`)
   const view = await panel({ opened: true })
-  const details = rowsOf(view, 'This space').map((r) => `${r.label}: ${r.detail?.split(' · ')[0]}`)
-  expect(details.sort()).toEqual(['Both: Shared with 2 spaces', expect.stringMatching(/^Mine: (just now|\d+m)$/)])
+  const details = rowsOf(view, 'Notes').map((r) => r.detail)
+  expect(details.sort()).toEqual([expect.stringMatching(/^Other · Shop · (just now|\d+m)$/), expect.stringMatching(/^Shop · (just now|\d+m)$/)])
 })
