@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Account, AccountChoice, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
+import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
 const LIMITS_FILE = 'usage.json'
@@ -29,7 +29,9 @@ const MAX_NAME_CHARS = 60
 type Engine = {
   adapter: Adapter & { accounts: NonNullable<Adapter['accounts']> }
   state: EngineAccounts
-  login?: { flow?: LoginFlow; dir: string }
+  // dir: the folder the sign-in writes to, removed if it fails; none when signing an account in again, as its folder
+  // is kept whatever happens.
+  login?: { flow?: LoginFlow; dir?: string }
 }
 
 export function openAccounts(options: {
@@ -51,9 +53,11 @@ export function openAccounts(options: {
     const file = savedFile(adapter.id)
     const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { active: DEFAULT_ID, accounts: [] }
     const listed: Account[] = [{ id: DEFAULT_ID, name: 'Default', kind: 'login' }, ...saved.accounts]
+    const expired = new Set<string>(Array.isArray(saved.expired) ? saved.expired : [])
     const accounts = listed.map((account) => {
       const limits = readLimits(join(dirOf(adapter.id, account.id), LIMITS_FILE))
-      return limits ? { ...account, limits } : account
+      const signedOut = expired.has(account.id) && { expired: true as const, signedIn: false }
+      return { ...account, ...(limits && { limits }), ...signedOut }
     })
     const active = accounts.some((a) => a.id === saved.active) ? saved.active : DEFAULT_ID
     const keysOnly = !adapter.accounts.login && { keysOnly: true as const }
@@ -68,7 +72,8 @@ export function openAccounts(options: {
       const accounts = engine.state.accounts
         .filter((a) => a.id !== DEFAULT_ID)
         .map(({ id, name, kind, label, provider }) => ({ id, name, kind, label, provider }))
-      const saved = { active: engine.state.active, accounts }
+      const expired = engine.state.accounts.filter((a) => a.expired).map((a) => a.id)
+      const saved = { active: engine.state.active, accounts, ...(expired.length && { expired }) }
       writeFileSync(savedFile(engine.state.engine), JSON.stringify(saved, null, 2) + '\n')
     }
     broadcast({ type: 'accounts.updated', accounts: engine.state })
@@ -128,25 +133,70 @@ export function openAccounts(options: {
     return { id, name, dir }
   }
 
-  const login = (engine: Engine, rawName: string, provider?: string, method?: string) => {
-    if (!rawName.trim()) throw new Error('Give the account a name')
+  const canSignIn = (engine: Engine) => {
     const engineName = engine.adapter.name ?? engine.state.engine
     if (!engine.adapter.accounts.login) throw new Error(`Kothar can't sign in to ${engineName}: add an API key instead`)
     if (engine.login?.flow) throw new Error('A sign-in is already running for this engine')
+  }
+
+  const login = (engine: Engine, rawName: string, provider?: string, method?: string) => {
+    if (!rawName.trim()) throw new Error('Give the account a name')
+    canSignIn(engine)
     const choice = choiceOf(engine, 'login', provider, method)
     if (engine.login) cancelLogin(engine)
     const { id, name, dir } = newAccountDir(engine, rawName)
+    runLogin(engine, { name }, dir, choice, (status) => {
+      const label = status.label && { label: status.label }
+      const account: Account = { id, name, kind: 'login', ...label, signedIn: true, ...providerOf(choice) }
+      update(engine, { accounts: [...engine.state.accounts, account], login: undefined }, true)
+    })
+  }
 
-    const attempt: NonNullable<Engine['login']> = { dir }
+  // The same sign-in, into an account already saved (its login expired, say): its folder, id, name, settings and usage
+  // history stay; only the login inside is replaced. The Default account signs in where the engine keeps its own.
+  const signInAgain = (engine: Engine, id: string) => {
+    const account = accountFor(engine, id)
+    if (account.kind !== 'login') throw new Error(`${account.name} uses an API key: remove it and add the new key`)
+    canSignIn(engine)
+    const choice = account.provider ? againChoice(engine, account.provider) : undefined
+    if (engine.login) cancelLogin(engine)
+    const dir = id === DEFAULT_ID ? undefined : dirOf(engine.state.engine, id)
+    if (dir) mkdirSync(dir, { recursive: true, mode: 0o700 })
+    runLogin(engine, { name: account.name, accountId: id }, undefined, choice, (status) => {
+      const signedIn = (a: Account): Account => {
+        const { expired: _, note: __, ...rest } = a
+        return { ...rest, signedIn: true, ...(status.label && { label: status.label }) }
+      }
+      update(engine, { accounts: engine.state.accounts.map((a) => (a.id === id ? signedIn(a) : a)), login: undefined }, true)
+    }, dir)
+  }
+
+  // An account on a provider signs in again the first browser way that provider offers.
+  const againChoice = (engine: Engine, provider: string): AccountChoice | undefined => {
+    const way = engine.state.providers?.find((p) => p.id === provider)?.methods.find((m) => m.kind === 'login')
+    return way && { provider, method: way.id }
+  }
+
+  // Runs the engine's sign-in and shows it in the login slot. owned: a new account's folder, removed if it fails;
+  // into: where the engine signs in, when that's a folder kept either way (signing in again).
+  const runLogin = (
+    engine: Engine,
+    slot: { name: string; accountId?: string },
+    owned: string | undefined,
+    choice: AccountChoice | undefined,
+    done: (status: { label?: string }) => void,
+    into: string | undefined = owned,
+  ) => {
+    const attempt: NonNullable<Engine['login']> = owned ? { dir: owned } : {}
     const current = () => engine.login === attempt && attempt.flow !== undefined
     const fail = (error: string) => {
       attempt.flow = undefined
-      rmSync(dir, { recursive: true, force: true })
+      if (owned) rmSync(owned, { recursive: true, force: true })
       update(engine, { login: { ...engine.state.login!, error } })
     }
     engine.login = attempt
-    update(engine, { login: { name } })
-    attempt.flow = engine.adapter.accounts.login(machine, dir, (event) => {
+    update(engine, { login: slot })
+    attempt.flow = engine.adapter.accounts.login!(machine, into, (event) => {
       if (!current()) return
       if (event.type === 'url') {
         const noCode = event.noCode && { noCode: true }
@@ -155,15 +205,13 @@ export function openAccounts(options: {
       }
       if (event.type === 'failed') return fail(event.error)
       void engine.adapter.accounts
-        .status(machine, dir)
-        .catch(() => ({ signedIn: false }) as const)
+        .status(machine, into)
+        .catch(() => ({ signedIn: false }) as AccountStatus)
         .then((status) => {
           if (!current()) return
           if (!status.signedIn) return fail('The sign-in finished, but the account is not signed in')
           engine.login = undefined
-          const label = status.label && { label: status.label }
-          const account: Account = { id, name, kind: 'login', ...label, signedIn: true, ...providerOf(choice) }
-          update(engine, { accounts: [...engine.state.accounts, account], login: undefined }, true)
+          done(status)
         })
     }, choice)
   }
@@ -217,7 +265,7 @@ export function openAccounts(options: {
     if (!attempt) return
     engine.login = undefined
     attempt.flow?.cancel()
-    rmSync(attempt.dir, { recursive: true, force: true })
+    if (attempt.dir) rmSync(attempt.dir, { recursive: true, force: true })
     update(engine, { login: undefined })
   }
 
@@ -253,9 +301,21 @@ export function openAccounts(options: {
     update(engine, { accounts: engine.state.accounts.map((a) => (a.id === account.id ? { ...a, limits } : a)) })
   }
 
+  // A turn on the account failed for its login (TurnErrorKind auth): it reads as signed out until it's signed in again,
+  // whatever the engine's own status says, since an expired login can still look signed in there. Never switches to
+  // another account by itself.
+  const markExpired = (engineId: string, id: string | undefined) => {
+    const engine = engines.get(engineId)
+    const account = engine?.state.accounts.find((a) => a.id === (id ?? engine.state.active))
+    if (!engine || !account || account.kind !== 'login' || account.expired) return
+    const expired = (a: Account): Account => ({ ...a, expired: true, signedIn: false })
+    update(engine, { accounts: engine.state.accounts.map((a) => (a.id === account.id ? expired(a) : a)) }, true)
+  }
+
   return {
     list: () => [...engines.values()].map((engine) => engine.state),
     recordLimits,
+    markExpired,
     activeOf: (engine: string) => engines.get(engine)?.state.active,
     sessionFor(engine: string): { accountDir?: string; apiKey?: string } {
       const state = engines.get(engine)?.state
@@ -279,9 +339,11 @@ export function openAccounts(options: {
               }),
             ),
           )
+          // An expired login stays signed out until it's signed in again, though its status may still say otherwise.
           const fresh = (a: Account) => {
             const { note: _, ...rest } = a
-            return { ...rest, ...statuses.get(a.id) }
+            const status = statuses.get(a.id)
+            return { ...rest, ...status, ...(a.expired && { signedIn: false, ...(status?.label && { label: status.label }) }) }
           }
           const providers = await providersOf(engine)
           update(engine, { accounts: engine.state.accounts.map(fresh), ...(providers && { providers }) })
@@ -298,6 +360,7 @@ export function openAccounts(options: {
     },
     addApiKey: (engine: string, name: string, key: string, provider?: string, method?: string) =>
       addApiKey(engineFor(engine), name, key, provider, method),
+    signInAgain: (engine: string, id: string) => signInAgain(engineFor(engine), id),
     cancelLogin: (engine: string) => cancelLogin(engineFor(engine)),
     // whileBusy: turns already running keep the account they started on.
     use(engineId: string, id: string, whileBusy = false) {

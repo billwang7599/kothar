@@ -10,11 +10,16 @@ export type EngineErrors = {
   overloaded?: RegExp
   // The engine's own words for a usage limit or a used-up quota.
   limit?: RegExp
+  // The engine's own words for a login that expired, was revoked, or was never there.
+  auth?: RegExp
   // Words that would read as a usage limit, or as the connection, but aren't.
   notLimit?: RegExp
   notNetwork?: RegExp
 }
 
+// A login the provider refused: expired or revoked OAuth tokens, a bad API key, HTTP 401.
+const AUTH =
+  /failed to authenticate|authentication(?:_error| failed| required)|not (?:logged|signed) in|please (?:run \/login|log ?in|sign ?in)|(?:log|sign) ?in again|oauth token (?:has )?(?:expired|been revoked)|invalid (?:api[ _-]?key|x-api-key|bearer token)|credentials? (?:expired|invalid|missing)|\b401\b/i
 const LIMIT = /usage limit|hit your (?:[\w-]+ )?limit|rate[_ ]?limit|out of (?:extra )?usage|too many requests|\b429\b/i
 const NETWORK = new RegExp(
   [
@@ -37,6 +42,7 @@ const OVERLOADED =
 export function errorKindOf(error: string, engine: EngineErrors = {}): TurnErrorKind {
   if (error === 'Interrupted') return 'interrupted'
   if (engine.notNetwork?.test(error)) return 'other'
+  if (AUTH.test(error) || engine.auth?.test(error)) return 'auth'
   if ((LIMIT.test(error) || engine.limit?.test(error)) && !engine.notLimit?.test(error)) return 'rate_limit'
   if (NETWORK.test(error) || engine.network?.test(error)) return 'network'
   if (OVERLOADED.test(error) || engine.overloaded?.test(error)) return 'overloaded'

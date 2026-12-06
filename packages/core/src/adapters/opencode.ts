@@ -421,7 +421,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
       login(machine, accountDir, emit, choice) {
         const { provider, method } = choice ?? { provider: 'openai', method: 'ChatGPT Pro/Plus (browser)' }
         const env = launch(BASE_CONFIG, { accountDir, merge: true, signIn: true })
-        const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, ...loginArgs(provider, method)], { cwd: accountDir, env })
+        const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, ...loginArgs(provider, method)], { cwd: accountDir ?? '/', env })
         let output = ''
         let sent = ''
         let answered = false

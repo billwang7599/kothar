@@ -454,7 +454,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       // LaunchServices, which no flag or variable turns off (codex-cli 0.167), so Kothar only shows the link as a fallback.
       login(machine, accountDir, emit) {
         const command = 'exec codex login -c cli_auth_credentials_store=\'"file"\' 2>&1'
-        const proc = machine.spawn('/bin/sh', ['-c', command], { cwd: accountDir, env: { CODEX_HOME: accountDir } })
+        const proc = machine.spawn('/bin/sh', ['-c', command], { cwd: accountDir ?? '/', env: { CODEX_HOME: loginDir(user, accountDir) } })
         let output = ''
         let sentUrl = false
         proc.onStdout((chunk) => {
