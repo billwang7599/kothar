@@ -464,7 +464,6 @@ export function PathRow({
   const own = item.from === chatId
   const { open, toggle } = useOpen(item.path)
   const paths = usePathsShown()
-  const dim = item.enabled ? '' : 'opacity-55'
   // A space's own items need no source; a subagent's and inherited ones say where they're from.
   const from = !(own && ownLabel === OWN_SOURCE.space) ? sourceWords(item, chatId, source, ownLabel) : undefined
   return (
@@ -473,7 +472,7 @@ export function PathRow({
         {/* The name and its chips share one wrapping line: the name takes the room first and wraps only between words,
             and the chips move under it when they don't fit beside it, so nothing ever draws over the name. */}
         {/* The chevron hangs in the line's 16 px indent, so chips that wrap start under the name, not the chevron. */}
-        <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-4 pl-16 ${dim}`}>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-4 pl-16">
           <button
             type="button"
             className="group -ml-16 flex max-w-[calc(100%+16px)] min-w-0 items-center gap-6 text-left text-ui after:absolute after:inset-0 after:rounded-md"
@@ -504,7 +503,7 @@ export function PathRow({
           <Tokens
             tokens={item.tokens}
             tone="muted"
-            className={`relative ${dim}`}
+            className="relative"
             hint={folder ? `Its instruction files. ${ESTIMATE_HINT}` : ESTIMATE_HINT}
           />
         )}
@@ -512,14 +511,14 @@ export function PathRow({
       {/* What stays on the row, open or not: the instruction files agents read from it, its path when Settings shows
           paths, and its warnings. */}
       {folder && !item.missing && <ReadFiles item={item} chatId={chatId} connected={connected} send={send} />}
-      {paths.context && <span className={`pl-16 font-mono text-xs leading-[1.45] break-all text-faint ${dim}`}>{item.path}</span>}
+      {paths.context && <span className="pl-16 font-mono text-xs leading-[1.45] break-all text-faint">{item.path}</span>}
       {folder && !item.missing && item.blocked && (
-        <p className={`pt-4 pl-16 text-xs text-muted ${dim}`} data-blocked>
+        <p className="pt-4 pl-16 text-xs text-muted" data-blocked>
           {blockedText(item.blocked)}
         </p>
       )}
       {folder && !item.blocked && item.mode === 'edit' && !item.gitMode && (
-        <p className={`pt-4 pl-16 text-xs text-amber ${dim}`}>{EDIT_IN_PLACE_WARNING}</p>
+        <p className="pt-4 pl-16 text-xs text-amber">{EDIT_IN_PLACE_WARNING}</p>
       )}
       {folder && <TerminalError chatId={chatId} path={item.path} errors={terminalErrors} />}
       <CardBody collapsed={!open} className="relative gap-8 pt-8 pl-16">
@@ -530,7 +529,7 @@ export function PathRow({
           <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} warn={false} />
         )}
         {folder && item.unborn && (
-          <span className={`text-xs text-muted ${dim}`}>Git repo with no commits yet: checked out from the first message after its first commit</span>
+          <span className="text-xs text-muted">Git repo with no commits yet: checked out from the first message after its first commit</span>
         )}
         {folder && item.mode === 'copy' && !item.blocked && (
           <CopyRow chatId={chatId} path={item.path} copy={item.copy} disabled={readOnly} send={send} />
@@ -587,7 +586,7 @@ export function FolderModeRow({ item, mode, chatId, disabled, send, warn = true 
   warn?: boolean
 }) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm">
       {/* The label never shrinks, so a long reason wraps beside it instead of drawing over it. */}
       <span className={`shrink-0 text-muted ${item.blocked ? '' : 'flex-1'}`}>Mode</span>
       {item.blocked ? (
@@ -620,7 +619,7 @@ export function GitModeRow({ item, mode, chatId, disabled, send }: {
   send: (m: ClientMessage) => void
 }) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 text-sm ${item.enabled ? '' : 'opacity-55'}`}>
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-4 text-sm">
       <span className="flex-1 shrink-0 text-muted">Agents edit</span>
       <Select
         variant="chip"
@@ -800,11 +799,11 @@ export function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) =>
   return { over, handlers }
 }
 
-/** What agents in a chat may do, in one line, from what its switches and enabled folders resolve to. */
+/** What agents in a chat may do, in one line, from what its switches and folders resolve to. */
 export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFolder, items: ContextItem[] = []) {
   const on = (name: PermissionSwitch) => switchedOn(name, ...layers, workFolder)
   if (allowsAll(...layers, workFolder)) return { parts: ['Allow all', 'no sandbox', 'nothing asks'], warn: true }
-  const inPlace = items.filter((i) => i.section === 'folders' && i.enabled && i.mode === 'edit' && !i.git && !i.blocked && !i.missing).length
+  const inPlace = items.filter((i) => i.section === 'folders' && i.mode === 'edit' && !i.git && !i.blocked && !i.missing).length
   const writes = `writes in work folder${inPlace ? ` + ${inPlace} folder${inPlace === 1 ? '' : 's'}` : ''}`
   const reads = on('autoRead') ? [] : [on('autoReadInSpace') ? 'reads outside the space ask' : 'reads outside ask']
   const asks = [...reads, ...(on('autoFetch') ? [] : ['web pages ask'])]

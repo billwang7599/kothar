@@ -42,7 +42,7 @@ describe('context items gone from disk', () => {
   it('are marked missing, with no mode and no text, while the rest read as before', () => {
     expect(of(here, 'folders')).toMatchObject({ text: 'RULES', mode: 'edit' })
     expect(of(here, 'folders').missing).toBeUndefined()
-    expect(of(join(projects, 'gone'), 'folders')).toEqual({ section: 'folders', path: join(projects, 'gone'), from: 'c1', enabled: true, text: '', missing: true })
+    expect(of(join(projects, 'gone'), 'folders')).toEqual({ section: 'folders', path: join(projects, 'gone'), from: 'c1', text: '', missing: true })
     expect(of(fileNotFolder, 'folders')).toMatchObject({ missing: true })
     expect(of(notes, 'files')).toMatchObject({ text: 'NOTES' })
     expect(of(join(projects, 'gone.md'), 'files')).toMatchObject({ missing: true, text: '' })

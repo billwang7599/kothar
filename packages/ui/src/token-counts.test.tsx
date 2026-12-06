@@ -48,11 +48,10 @@ const folder: ContextItem = {
   section: 'folders',
   path: '/p/csc343 concurrency',
   from: 'c1',
-  enabled: true,
   text: '',
   mode: 'edit',
   tokens: 2200,
-  instructions: [{ name: 'AGENTS.md', path: '/p/csc343 concurrency/AGENTS.md', text: 'Rules', enabled: true, tokens: 2200 }],
+  instructions: [{ name: 'AGENTS.md', path: '/p/csc343 concurrency/AGENTS.md', text: 'Rules', tokens: 2200 }],
 }
 const cost: ToolCost = {
   chat: { id: 'c1', name: 'cs343 concurrency', engine: 'fake', engineName: 'Fake' },
