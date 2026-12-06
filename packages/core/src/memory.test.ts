@@ -9,6 +9,27 @@ const chat = (count: number, textOf = (id: number) => `message ${id}`): MemoryMe
 const shownIds = (view: string) => [...view.matchAll(/^<message id="(\d+)"/gm)].map(([, id]) => Number(id))
 
 describe('messagesOf', () => {
+  it('numbers only what a growing log added, and starts over when an entry is replaced in place', () => {
+    const say = (id: number): ChatEntry => ({ at: at(id), type: 'text.completed', text: `reply ${id}` })
+    const entries: ChatEntry[] = [{ at: at(0), type: 'user.message', text: 'go' }, { at: at(1), type: 'turn.started' }, say(2)]
+    const fresh = () => messagesOf([...entries])
+    expect(messagesOf(entries)).toEqual(fresh())
+    entries.push(say(3), { at: at(4), type: 'turn.completed' }, say(5))
+    expect(messagesOf(entries)).toEqual(fresh())
+    expect(messagesOf(entries).map((m) => m.id)).toEqual([0, 1, 2, 3])
+    // A removed message's entry is replaced where it stands: the ids after it move down.
+    entries[2] = { at: at(2), type: 'entry.removed' }
+    expect(messagesOf(entries)).toEqual(fresh())
+    expect(messagesOf(entries).map((m) => m.text)).toEqual(['go', 'reply 3', 'reply 5'])
+    // What a caller gets can't change what's kept.
+    const got = messagesOf(entries)
+    got.pop()
+    expect(() => {
+      ;(got[0] as { text: string }).text = 'changed'
+    }).toThrow()
+    expect(messagesOf(entries)).toEqual(fresh())
+  })
+
   it('numbers the counted log entries from 0 in log order', () => {
     const attachment = { name: 'a.png', path: '/g/a.png', mimeType: 'image/png', size: 3 }
     const tool = { toolId: 't1', name: 'Bash', kind: 'shell' as const, summary: 'ls', input: { command: 'ls' } }

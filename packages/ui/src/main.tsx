@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
@@ -38,6 +38,7 @@ import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
 import { panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
 import { setInstalledThemes, startAppearance } from './themes.tsx'
+import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
@@ -46,15 +47,66 @@ import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
+import { followWindowFocus } from './window-focus.ts'
 import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
+import { quietWhileClosed, sameChatsButDrafts, useQuiet } from './quiet.ts'
 import './styles.css'
+
+followWindowFocus()
 
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
+
+// Dialogs that don't draw while they stay closed (quiet.ts): the window draws once a frame while a reply streams.
+const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
+const GetStarted = quietWhileClosed(GetStartedDialog, (p) => p.open)
+const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
+const Search = quietWhileClosed(SearchPalette, (p) => p.open)
+const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
+
+type SidebarProps = {
+  hide?: () => void
+  panels: PanelTab[]
+  nav: ComponentProps<typeof ChatNav>
+  settingsKeys: ComponentProps<typeof SidebarFooter>['settingsKeys']
+  openSettings: (page?: SettingsPage) => void
+  body: ComponentProps<typeof LeftSidebar>['body']
+}
+
+/**
+ * The left sidebar, memoized: given chats that change only when more than a streaming reply's words do (quiet.ts),
+ * it doesn't draw again for each frame of a reply.
+ */
+const Sidebar = memo(function Sidebar({ hide, panels, nav, settingsKeys, openSettings, body }: SidebarProps) {
+  return (
+    <LeftSidebar
+      hide={hide}
+      panels={panels}
+      nav={<ChatNav {...nav} />}
+      footer={<SidebarFooter settingsKeys={settingsKeys} openSettings={() => openSettings()} />}
+      body={body}
+    />
+  )
+}, sameSidebar)
+
+/** Props compared one level into `nav` and `body`, which are built fresh each draw from values that mostly aren't. */
+function sameSidebar(a: SidebarProps, b: SidebarProps) {
+  const shallow = (x: object | false | undefined, y: object | false | undefined) =>
+    x === y ||
+    (!!x && !!y && Object.keys(x).length === Object.keys(y).length && Object.entries(x).every(([k, v]) => (y as Record<string, unknown>)[k] === v))
+  return (
+    a.hide === b.hide &&
+    a.panels === b.panels &&
+    a.settingsKeys === b.settingsKeys &&
+    a.openSettings === b.openSettings &&
+    shallow(a.nav, b.nav) &&
+    shallow(a.body, b.body)
+  )
+}
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
 const HINT_DELAY_MS = 600
 
@@ -99,17 +151,18 @@ function App() {
     ...s,
     selectedId: localStorage.getItem(SELECTED_KEY) ?? '',
   }))
+  // The chats for everything but the open chat's transcript: the same list while only a streaming reply's words change.
+  const listed = useQuiet(state.chats, sameChatsButDrafts)
   // Notifications see each message with what the user saw before it (notifications.ts).
   const seenRef = useRef({ chats: state.chats, selectedId: state.selectedId })
-  useLayoutEffect(() => {
-    seenRef.current = { chats: state.chats, selectedId: state.selectedId }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  seenRef.current = { chats: state.chats, selectedId: state.selectedId }
   const openRef = useRef((_chatId: string) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
     (action: Action) => {
-      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast') {
+      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload') {
         notifier.observe(action, { ...seenRef.current, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
@@ -161,13 +214,15 @@ function App() {
     return () => setToastSink()
   }, [])
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
+  // The chat view lets go of the part of a long chat far from where it's scrolled (state.ts unloaded).
+  const unload = useCallback((chatId: string, from: number, to: number) => dispatch({ type: 'chat.unload', chatId, from, to }), [])
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
     if (!state.loaded) return
-    pruneDrafts(state.chats.map((c) => c.id))
-    letGo(prunePending(state.chats.map((c) => c.id)), true)
-  }, [state.loaded, state.chats])
+    pruneDrafts(listed.map((c) => c.id))
+    letGo(prunePending(listed.map((c) => c.id)), true)
+  }, [state.loaded, listed])
   const [nameRequest, setNameRequest] = useState<NameRequest | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('general')
@@ -239,12 +294,11 @@ function App() {
     setOverlay((open) => (open === 'sidebar' ? null : open))
   }, [])
   // A notification clicked: its chat opens, if it's still there.
-  useEffect(() => {
-    openRef.current = (target) =>
-      openNotice(target, (chatId) => {
-        if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
-      })
-  }, [select])
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  openRef.current = (target) =>
+    openNotice(target, (chatId) => {
+      if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
+    })
   useEffect(() => window.kothar?.onOpenChat?.((chatId) => openRef.current(chatId)), [])
   const engine = state.engines.find((e) => e.id === selected?.engine)
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
@@ -306,10 +360,9 @@ function App() {
   }
   const openGetStarted = useCallback(() => setGetStarted(true), [])
   const selectedIdRef = useRef(state.selectedId)
-  // A layout effect, so it's current before Get started's own effect closes it in the same update.
-  useLayoutEffect(() => {
-    selectedIdRef.current = state.selectedId
-  }, [state.selectedId])
+  // Assigned as this renders, so it's current before Get started's own effect closes it in the same update.
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  selectedIdRef.current = state.selectedId
   const closeGetStarted = useCallback((finished?: boolean) => {
     dismissGetStarted()
     setGetStarted(false)
@@ -322,11 +375,11 @@ function App() {
   useEffect(() => {
     if (!state.loaded) return
     const known = knownChats.current
-    knownChats.current = new Set(state.chats.map((c) => c.id))
+    knownChats.current = new Set(listed.map((c) => c.id))
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
     if (getStarted) spaceMadeInGetStarted.current = true
-  }, [state.loaded, state.chats, state.selectedId, getStarted, select])
+  }, [state.loaded, listed, state.selectedId, getStarted, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).
@@ -336,7 +389,7 @@ function App() {
   }, [state.selectedId])
   const navGroups = () => ({ groups: state.groups, collapsed: collapsedGroups() })
   // The open chat's extension panels: popups, their keys and left-sidebar launchers.
-  const panels = (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.panels) || []
+  const panels = (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.panels) || NO_PANELS
   const showContext = useCallback(() => {
     if (!contextDocks) setOverlay('context')
     else if (swaps) panelOverDock(true, selectedId)
@@ -351,9 +404,8 @@ function App() {
     },
     [showContext, sidebarDocks],
   )
-  useLayoutEffect(() => {
-    setSideOpener(showTab)
-  })
+  // How a side panel is opened from outside React (side-opener), always this render's.
+  setSideOpener(showTab)
   const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {
     previousSpace: () => goTo(stepSpace(state.chats, state.selectedId, -1, navGroups())),
@@ -379,7 +431,7 @@ function App() {
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
-  const waiting = useMemo(() => inboxEntries(state.chats).length, [state.chats])
+  const waiting = useMemo(() => inboxEntries(listed).length, [listed])
   useEffect(() => {
     setWaiting(waiting)
     window.kothar?.setBadge?.(waiting)
@@ -391,7 +443,6 @@ function App() {
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
-    <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
@@ -413,35 +464,28 @@ function App() {
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }}>
                   <ResizeHandle panel="sidebar" />
-                  <LeftSidebar
+                  <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
-                    waiting={waiting}
-                    nav={
-                      <ChatNav
-                        chats={state.chats}
-                        selectedId={state.selectedId}
-                        looking={looking}
-                        connected={connected}
-                        send={send}
-                        select={select}
-                        askName={setNameRequest}
-                        newSpaceKeys={keys.newSpace}
-                        groups={state.groups}
-                      />
-                    }
-                    footer={
-                      <SidebarFooter
-                        settingsKeys={keys.settings}
-                        openSettings={() => openSettings()}
-                      />
-                    }
+                    nav={{
+                      chats: listed,
+                      selectedId: state.selectedId,
+                      looking,
+                      connected,
+                      send,
+                      select,
+                      askName: setNameRequest,
+                      newSpaceKeys: keys.newSpace,
+                      groups: state.groups,
+                    }}
+                    settingsKeys={keys.settings}
+                    openSettings={openSettings}
                     body={
                       selected && {
                         chatId: selected.id,
                         items: state.context?.chatId === selected.id ? state.context.items : undefined,
                         itemsStale: state.context?.stale,
-                        chats: state.chats,
+                        chats: listed,
                         workFolder: state.workFolder,
                         readOnly: selected.archived,
                         connected,
@@ -497,7 +541,7 @@ function App() {
             {engine?.enabled && (!engine.installed || !signedIn) && (
               <EngineBanner engine={engine} account={activeAccount} openEngines={() => openSettings('engines')} />
             )}
-            <SettingsDialog
+            <Settings
               engines={state.engines}
               accounts={state.accounts}
               contextDefaults={state.contextDefaults}
@@ -529,8 +573,9 @@ function App() {
             {selected ? (
               <Chat
                 key={selected.id}
+                unload={unload}
                 chat={selected}
-                chats={state.chats}
+                chats={listed}
                 folder={folderOf(state.chats, selected)}
                 workFolder={state.workFolder}
                 engines={state.engines}
@@ -590,12 +635,12 @@ function App() {
             )}
           </div>
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
-          <GetStartedDialog
+          <GetStarted
             open={getStarted && !firstRun}
             close={closeGetStarted}
             engines={state.engines}
             accounts={state.accounts}
-            chats={state.chats}
+            chats={listed}
             connected={connected}
             send={send}
             openSettings={openSettingsLink}
@@ -604,7 +649,7 @@ function App() {
             extensions={state.extensions}
             marketplace={marketplaceOn}
           />
-          <MarketplaceDialog
+          <Marketplace
             open={marketplace}
             startKind={marketKind}
             close={closeMarketplace}
@@ -624,11 +669,11 @@ function App() {
               send={send}
             />
           )}
-          <InboxPopup chats={state.chats} selectedId={state.selectedId} connected={connected} send={send} select={select} />
-          <SearchPalette
+          <InboxPopup chats={listed} selectedId={state.selectedId} connected={connected} send={send} select={select} />
+          <Search
             open={searching}
             close={() => setSearching(false)}
-            chats={state.chats}
+            chats={listed}
             selectedId={state.selectedId}
             search={state.search}
             connected={connected}
@@ -637,9 +682,9 @@ function App() {
             openMarketplace={openMarketplace}
             openIssue={(kind) => void openIssue(kind, selected, state.engines)}
           />
-          <NameDialog
+          <Naming
             request={nameRequest}
-            chats={state.chats}
+            chats={listed}
             toasts={state.toasts}
             pickFolder={window.kothar?.pickFolder}
             connected={connected}
@@ -658,14 +703,18 @@ function App() {
           <ConfirmDialog />
         </div>
       </MotionConfig>
-    </LazyMotion>
     </SettingsLinkContext.Provider>
   )
 }
 
 startAppearance()
+startFonts()
+// LazyMotion sits out here, where nothing re-renders it: it hands its context a new object each time it renders, which
+// makes every motion element in the app render again, memoized or not. Inside App that was every streamed chunk.
 createRoot(document.getElementById('root')!).render(
   <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
-    <App />
+    <LazyMotion features={domAnimation} strict>
+      <App />
+    </LazyMotion>
   </Tooltip.Provider>,
 )

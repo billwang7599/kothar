@@ -141,9 +141,8 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
 
   // What a drag needs to know about this row, kept current every render.
   const live = useRef({ inRow, movable, icons, split })
-  useLayoutEffect(() => {
-    live.current = { inRow, movable, icons, split }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  live.current = { inRow, movable, icons, split }
   useEffect(() => {
     if (!move || !row.current) return
     const el = row.current

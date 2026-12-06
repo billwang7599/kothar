@@ -63,6 +63,41 @@ describe('Memory’s line in the General tab', () => {
     expect(createMemoryExtension().statusLine!(chat, context)?.text).toBe('Summary tree · 2 of 10 messages summarized')
   })
 
+  it('keeps its count up to date as messages and summaries arrive, the same as counting the whole chat', async () => {
+    const messages = messagesOf(6)
+    const { files, context } = hostWith(messages, { mode: 'tree' })
+    // The summaries model: a short summary for every item it's sent.
+    const complete = async ({ prompt }: { prompt: string }) =>
+      JSON.stringify({ summaries: [...prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => ({ key, text: `summary ${key}` })) })
+    Object.assign(context.host, { complete })
+    const memory = createMemoryExtension({ debounceMs: 0, minChars: 0 })
+    const line = () => memory.statusLine!(chat, context)?.text
+    // The whole walk, from the file: one-message summaries that match their message's time.
+    const walk = () => {
+      const lines = (files.get(SUMMARIES_FILE) ?? '').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+      const matched = new Set(lines.filter((l) => l.n === 1 && messages[l.id]?.at === l.at).map((l) => l.id))
+      return statusLineOf('tree', matched.size, messages.length).text
+    }
+    files.set(SUMMARIES_FILE, JSON.stringify({ id: 0, n: 1, text: 's0', at: at(0) }) + '\n')
+    expect(line()).toBe(walk())
+    expect(line()).toBe('Summary tree · 1 of 6 messages summarized')
+    // New messages: counted without the summaries changing.
+    messages.push(...messagesOf(9).slice(6))
+    expect(line()).toBe(walk())
+    expect(line()).toBe('Summary tree · 1 of 9 messages summarized')
+    // The compactor writes summaries: the count starts over and matches.
+    await memory.onStart!(context)
+    await memory.whenIdle()
+    await memory.onStop!(context)
+    expect(line()).toBe(walk())
+    expect(line()).toBe('Summary tree · 9 of 9 messages summarized')
+    // Messages removed: the summaries past them go, and the count follows.
+    messages.splice(5)
+    await memory.onMessagesRemoved!({ chat, firstMessage: 5 } as never, context)
+    expect(line()).toBe(walk())
+    expect(line()).toBe('Summary tree · 5 of 5 messages summarized')
+  })
+
   it('draws the line again when a summary is written', async () => {
     const memory = createMemoryExtension({ debounceMs: 0, minChars: 0 })
     const { files, refreshed, context } = hostWith(messagesOf(300))

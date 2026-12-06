@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClientMessage, ToolFramePage, ToolFrameRef } from '@kothar/core/shared'
 import { Button, ErrorText } from '../controls.tsx'
 import { appCsp, frameLinkOf, LinkRequest, sandboxedDocument, SendRequest } from '../html-frame.tsx'
@@ -82,9 +82,8 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
   const ready = useRef(false)
   const dark = useAppearance().dark
   const live = useRef({ running, connected, large, dark })
-  useLayoutEffect(() => {
-    live.current = { running, connected, large, dark }
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  live.current = { running, connected, large, dark }
 
   useEffect(() => {
     let gone = false

@@ -231,9 +231,8 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
   )
   const dark = useAppearance().dark
   const report = useRef(onError)
-  useLayoutEffect(() => {
-    report.current = onError
-  })
+  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
+  report.current = onError
   const errors = !!onError
   const send = !!onSend
   const [request, setRequest] = useState<{ doc: string; text: string }>()

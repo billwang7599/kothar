@@ -233,3 +233,25 @@ test("the header name's Hint shows the full name first, then the folder", async 
   const hint = document.querySelector('[data-header-hint]')!
   expect([...hint.children].map((line) => line.textContent)).toEqual([name, '~/code/refunds'])
 })
+
+test('a code block growing as a reply streams measures its width at most once a frame, after it is drawn, not on every chunk', async () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  const fence = (n: number) => '```\n' + 'x'.repeat(n) + '\n```'
+  render(<Markdown className="assistant" text={fence(10)} />)
+  const pre = host.querySelector('pre')!
+  let reads = 0
+  Object.defineProperty(pre, 'scrollWidth', { configurable: true, get: () => (reads++, 2000) })
+  Object.defineProperty(pre, 'clientWidth', { configurable: true, value: 300 })
+  for (const n of [20, 30, 40, 50]) await act(async () => root.render(wrapped(<Markdown className="assistant" text={fence(n)} />)))
+  expect(reads).toBe(0)
+  expect(frames).toHaveLength(1)
+  act(() => frames.shift()!(0))
+  // Read just after the frame is drawn, when its layout is done, not inside it.
+  expect(reads).toBe(0)
+  await act(async () => await new Promise((resolve) => setTimeout(resolve, 0)))
+  expect(reads).toBe(1)
+  expect(pre.hasAttribute('data-fade-end')).toBe(true)
+  expect(host.querySelector('button[aria-label="Wrap lines"]')).not.toBeNull()
+})

@@ -1,4 +1,5 @@
 import { createContext, useSyncExternalStore } from 'react'
+import { forgetFolds } from './chat/folds.ts'
 
 /**
  * Whether a chat shows something unfolded: a default set in Settings, and a choice per chat set in its panel's General
@@ -80,14 +81,16 @@ export const showReportsIn = reports.setIn
 export const useReportsDefault = reports.useDefault
 export const useReportsShown = reports.useShown
 
-// Each card's own choice, keyed by `<chat id>/<item index>`; the store's default is unused.
+// Each card's own choice, keyed by `<chat id>/e<log entry>`, which stays the same however much of the chat is loaded,
+// or `<chat id>/<item index>` for a card with no entry; the store's default is unused.
 const reportCards = shownStore('kothar.reportCards', true)
-export const reportCardKey = (chatId: string, at: number) => `${chatId}/${at}`
+export const reportCardKey = (chatId: string, id: string) => `${chatId}/${id}`
 export const openReportCard = reportCards.setIn
 export const useReportCardChoice = reportCards.useChoice
 
-/** Rereads every saved choice, for tests that clear storage. */
+/** Rereads every saved choice, for tests that clear storage, and forgets the rows' own (folds.ts). */
 export function reloadSteps() {
+  forgetFolds()
   steps.reload()
   reports.reload()
   reportCards.reload()

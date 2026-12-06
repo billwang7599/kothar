@@ -1,5 +1,6 @@
-// The message box: typing (with its draft kept), attachments, model and thinking pickers, and Send, Steer, Queue or Stop.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+// The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { DropdownMenu } from 'radix-ui'
 import { AnimatePresence, m } from 'motion/react'
 import { THINKING_LABELS, type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel } from '@kothar/core/shared'
@@ -107,43 +108,45 @@ export function Composer(props: ComposerProps) {
   }
   useEffect(() => flushDrafts, [])
   const box = useRef<HTMLTextAreaElement>(null)
-  // Where the caret goes once a quote put in has rendered.
-  const caret = useRef<number | undefined>(undefined)
   const touched = useRef(false)
-  useLayoutEffect(() => {
+  /** Puts in a quote or a skill: the text renders at once (flushSync), then the caret goes after what went in. */
+  const put = (next: { value: string; caret: number }) => {
+    flushSync(() => setText(next.value))
     const node = box.current
-    if (caret.current === undefined || !node) return
+    if (!node) return
     node.focus()
-    node.setSelectionRange(caret.current, caret.current)
-    caret.current = undefined
-  }, [text])
+    node.setSelectionRange(next.caret, next.caret)
+  }
   // After a chat switch, the cursor goes in here (composer-focus.ts).
   useEffect(() => takeComposerFocus(chat.id, () => box.current, () => touched.current), [chat.id])
-  useLayoutEffect(() => {
-    const ref = props.quoteRef
-    if (!ref) return
-    ref.current = (quote: string) => {
-      const node = box.current
-      if (!node) return
-      const value = node.value
-      // The caret stays put when the box loses focus, so a quote goes where it was left; a box never focused has its
-      // caret at the start, so the quote goes after what's typed.
-      const used = touched.current
-      const start = used ? node.selectionStart : value.length
-      const end = used ? node.selectionEnd : value.length
-      const next = withQuote(value, start, end, quote)
-      caret.current = next.caret
-      setText(next.value)
-    }
-    return () => {
-      ref.current = null
-    }
-  })
+  // oxlint-disable-next-line react/refs -- the latest put, for Quote's click after this render
+  const latestPut = useRef(put)
+  // oxlint-disable-next-line react/refs -- see above
+  latestPut.current = put
+  // The box, and how the chat's Quote puts text in it, handed over once as the box mounts.
+  const { quoteRef } = props
+  const attachBox = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      box.current = node
+      if (!node || !quoteRef) return
+      quoteRef.current = (quote: string) => {
+        const value = node.value
+        // The caret stays put when the box loses focus, so a quote goes where it was left; a box never focused has
+        // its caret at the start, so the quote goes after what's typed.
+        const used = touched.current
+        const start = used ? node.selectionStart : value.length
+        const end = used ? node.selectionEnd : value.length
+        latestPut.current(withQuote(value, start, end, quote))
+      }
+      return () => {
+        quoteRef.current = null
+        box.current = null
+      }
+    },
+    [quoteRef],
+  )
   const fileInput = useRef<HTMLInputElement>(null)
-  const slash = useSlashPicker(text, (next) => {
-    caret.current = next.caret
-    setText(next.value)
-  })
+  const slash = useSlashPicker(text, put)
   const archived = chat.archived
   const busy = chat.status !== 'idle'
   const working = busy && !archived && !text
@@ -191,7 +194,7 @@ export function Composer(props: ComposerProps) {
           )}
           {slash.open && <SlashPicker {...slash.picker} />}
           <textarea
-            ref={box}
+            ref={attachBox}
             aria-label="Message"
             {...slash.boxProps}
             onFocus={() => {
