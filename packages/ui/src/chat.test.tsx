@@ -386,7 +386,8 @@ test('sending scrolls your message to the top once, and it stays there while the
   render({ items: [USER, REPLY] }, send)
   await layoutChanged()
   type('Next')
-  expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next' })
+  await layoutChanged()
+  expect(send).toHaveBeenCalledWith({ type: 'chat.send', chatId: 'c1', text: 'Next', draft: true })
   // Where the new message sits in the transcript's content, by layout.
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
     configurable: true,
@@ -1457,7 +1458,7 @@ test('an unsent message stays in its chat across a switch and a reload, and is c
   const sent: ClientMessage[] = []
   reopen('c1', (m) => sent.push(m))
   act(() => box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'half a thought' }])
+  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'half a thought', draft: true }])
   expect(box().value).toBe('')
   reopen('c1')
   expect(box().value).toBe('')
@@ -1496,10 +1497,10 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   render({ status: 'idle', items: [USER] }, (m) => sent.push(m), { steering: true })
   type('fresh')
   expect(sent.filter((m) => m.type === 'chat.send')).toEqual([
-    { type: 'chat.send', chatId: 'c1', text: 'use y', steer: true },
-    { type: 'chat.send', chatId: 'c1', text: 'then z' },
-    { type: 'chat.send', chatId: 'c1', text: 'plain' },
-    { type: 'chat.send', chatId: 'c1', text: 'fresh' },
+    { type: 'chat.send', chatId: 'c1', text: 'use y', steer: true, draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'then z', draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'plain', draft: true },
+    { type: 'chat.send', chatId: 'c1', text: 'fresh', draft: true },
   ])
 })
 
@@ -1530,18 +1531,59 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   const run = { engine: 'cc', model: 'opus', thinking: 'high' as const }
   render({ engine: 'cc', thinking: 'high', run }, (m) => sent.push(m), { engines })
   const select = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
-  expect(select('Model').textContent).toBe('Opus · Claude Code')
-  expect(select('Thinking').textContent).toBe('High')
+  // Only the model's own name; the engine is in the hint and the menu's headings. High isn't Claude Code's default level
+  // (none given: medium, snapped to the cheaper of low and high), so the chip names it.
+  expect(select('Model').textContent).toBe('Opus · High')
+  expect(container.querySelector('button[aria-label="Thinking"]')).toBeNull()
   expect(container.querySelector('button[aria-label="Engine"]')).toBeNull()
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual([
     'Claude Code',
     'pi',
   ])
-  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.endsWith('One · pi'))!
+  // The thinking level is picked in the same menu, under the models.
+  const levels = [...document.querySelectorAll<HTMLButtonElement>('[data-select-footer] [role="radio"]')]
+  expect(levels.map((l) => [l.textContent, l.getAttribute('aria-checked')])).toEqual([
+    ['Low', 'false'],
+    ['High', 'true'],
+  ])
+  act(() => levels[0]!.click())
+  expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'cc', model: 'opus', thinking: 'low' })
+  const item = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.replace('✓', '') === 'One')!
   act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   // The chat's own level carries over, since pi's model takes it too.
   expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'pi', model: 'p/one', thinking: 'high' })
+})
+
+test("the Model chip names the thinking level only when it isn't the model's default, and never cuts its text", () => {
+  const engines: EngineInfo[] = [
+    { id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, thinking: ['low', 'high'], defaultThinking: 'high', models: [{ id: 'opus', label: 'Opus' }] },
+  ]
+  render({ engine: 'cc', run: { engine: 'cc', model: 'opus', thinking: 'high' } }, () => {}, { engines })
+  const chip = () => container.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!
+  expect(chip().textContent).toBe('Opus')
+  expect(chip().querySelector('.truncate')).toBeNull()
+  render({ engine: 'cc', run: { engine: 'cc', model: 'opus', thinking: 'low' } }, () => {}, { engines })
+  expect(chip().textContent).toBe('Opus · Low')
+})
+
+test("the composer's Model chip searches a long list of models (model-search.test.tsx has the rest)", () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  const models = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, label: `Model ${i}` }))
+  const engines: EngineInfo[] = [{ id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models }]
+  const sent: ClientMessage[] = []
+  render({ engine: 'cc', run: { engine: 'cc', model: 'm0' } }, (m) => sent.push(m), { engines })
+  const chip = container.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!
+  act(() => chip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  const box = document.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  act(() => {
+    set.call(box, '11')
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Model 11'])
+  act(() => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+  expect(sent.at(-1)).toMatchObject({ type: 'chat.setModel', chatId: 'c1', engine: 'cc', model: 'm11' })
 })
 
 test("a chat whose own model can't run says so and offers to go back to Settings' models", () => {
@@ -1677,10 +1719,8 @@ describe('the mode picker', () => {
     const shout = { extension: 'shouty', id: 'shout', label: 'Shout', on: false }
     show([research, plan, shout])
     expect(container.querySelectorAll('[data-composer-toggle]')).toHaveLength(0)
-    const toolbar = container.querySelector<HTMLElement>('[data-composer-toolbar]')!
-    const [left, right] = [...toolbar.children] as HTMLElement[]
-    expect(left!.contains(trigger())).toBe(false)
-    expect(right!.contains(trigger())).toBe(true)
+    const right = container.querySelector<HTMLElement>('[data-composer-toolbar] [data-composer-right]')!
+    expect(right.contains(trigger())).toBe(true)
     expect(trigger()!.textContent).toContain('Mode')
     open()
     expect(items().map((i) => i.textContent)).toEqual([
@@ -1732,27 +1772,43 @@ describe('the mode picker', () => {
     expect(trigger()).toBeNull()
   })
 
-  test('in a narrow composer shows only the icon, keeping its name for screen readers and the hint', () => {
+  test('shows only its icon, with no box, keeping its name for screen readers and the hint; a picked mode is tinted', () => {
+    show([research])
+    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
+    expect(trigger()!.className.split(' ')).not.toContain('border')
+    expect(trigger()!.className).not.toContain('text-accent')
     show([{ ...research, on: true, activeHint: 'Your next message starts deep research' }])
-    const label = trigger()!.querySelector('span')!
-    expect(label.className).toContain('@max-[600px]:sr-only')
+    expect(trigger()!.querySelector('span')!.className).toContain('sr-only')
     expect(trigger()!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(trigger()!.hasAttribute('data-hint')).toBe(true)
+    expect(trigger()!.className).toContain('text-accent')
+  })
+
+  test('in a narrow composer, it and Attach move into one ⋯ menu that lists the modes', () => {
+    const sent: ClientMessage[] = []
+    show([research, plan], (m) => sent.push(m))
+    expect(trigger()!.className).toContain('@max-[380px]:hidden')
+    expect(container.querySelector('button[aria-label="Attach files"]')!.className).toContain('@max-[380px]:hidden')
+    const more = container.querySelector<HTMLButtonElement>('[data-composer-more]')!
+    expect(more.className).toContain('@max-[380px]:grid')
+    act(() => {
+      more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(document.body.textContent).toContain('Attach files…')
+    act(() => item('deep-research\nresearch').click())
+    expect(sent.at(-1)).toEqual({ type: 'extension.toggle', chatId: 'c1', extension: 'deep-research', toggle: 'research', on: true })
   })
 })
 
-test("the composer's toolbar wraps instead of letting its two groups overlap", () => {
+test("the composer's toolbar wraps its right-hand group whole instead of squeezing or cutting anything", () => {
   const toggles = [{ extension: 'plan', id: 'plan', label: 'Plan first', icon: 'book' as const, on: false }]
   render({}, () => {}, { extensionUi: { chatId: 'c1', panels: [], commands: [], toggles } })
   const toolbar = container.querySelector<HTMLElement>('[data-composer-toolbar]')!
   expect(toolbar.className.split(' ')).toContain('flex-wrap')
-  const [left, right] = [...toolbar.children] as HTMLElement[]
-  // The chips' group may only shrink when it is alone on its line, and then wraps its chips.
-  expect(left!.className.split(' ')).toContain('flex-wrap')
-  expect(left!.className.split(' ')).not.toContain('flex-1')
-  // The pickers and Send keep a floor, below which they move to a line of their own.
-  expect(right!.className).toMatch(/\bbasis-\d+\b/)
-  expect(right!.className.split(' ')).toContain('grow')
+  const right = toolbar.querySelector<HTMLElement>('[data-composer-right]')!
+  expect(right.className.split(' ')).toContain('shrink-0')
+  // Nothing in the row is cut short with an ellipsis.
+  expect(toolbar.querySelectorAll('.truncate')).toHaveLength(0)
 })
 
 describe('one right-hand column at a time', () => {
@@ -1859,6 +1915,22 @@ test('an undone message comes back to the composer once, before what was typed, 
   render({ restored, draft: '' })
   expect(area().value).toBe('oops, wrong chat\n\ntyped meanwhile')
   expect(container.querySelectorAll('[aria-label="Attachments"] li')).toHaveLength(1)
+  localStorage.clear()
+})
+
+test('the composer sends its message as a draft, clears the box, and takes a refused one back with its files', () => {
+  localStorage.clear()
+  const sent: ClientMessage[] = []
+  render({}, (m) => sent.push(m))
+  const area = () => container.querySelector('textarea')!
+  type('my long message')
+  expect(sent.find((m) => m.type === 'chat.send')).toMatchObject({ text: 'my long message', draft: true })
+  expect(area().value).toBe('')
+  // The core refused it (state.ts turns chat.refused into restored): it's back, with its file.
+  const file = { name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }
+  render({ restored: { text: 'my long message', attachments: [file], nonce: 101 } }, (m) => sent.push(m))
+  expect(area().value).toBe('my long message')
+  expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
   localStorage.clear()
 })
 

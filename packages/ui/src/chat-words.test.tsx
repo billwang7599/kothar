@@ -198,14 +198,13 @@ test('an empty AGENTS.md says who gets what is written there', () => {
   expect(placeholders.join(' ')).not.toContain('engine')
 })
 
-test('hints that send you to Permissions name the General tab and Settings → Permissions, which both exist', () => {
+test('hints that send you to permissions name the message box’s shield or Settings → Permissions, never the General tab', () => {
   const hints = [REMOVE_HOST, EDITS_ANYWHERE_HINT, EDITS_ANYWHERE_ALL_HINT, ALLOW_ALL_HINT, NOT_SANDBOXED_HINT]
   for (const hint of hints) {
-    expect(hint).not.toMatch(/Permissions tab/)
-    expect(hint).toMatch(/under Permissions in (the space’s|the chat’s|its) General tab|Settings → Permissions/)
+    expect(hint).not.toMatch(/Permissions tab|General tab/)
+    expect(hint).toMatch(/shield in (the chat’s|its) message box|Settings → Permissions/)
   }
-  showPanel([docs], 'general')
-  expect(host.querySelector('[role="tab"][aria-label="General"]')).not.toBeNull()
-  expect(host.querySelector('section[aria-label="Permissions"] h3')!.textContent).toBe('Permissions')
+  showPanel([docs])
+  expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()
 })
 

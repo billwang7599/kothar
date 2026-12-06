@@ -23,7 +23,7 @@ steps, each with a screenshot of what you'll see.
 | **Lead** | The agent behind a space. It does small tasks itself and hands bigger ones to subagents. |
 | **Subagent** | A chat an agent starts to handle one task beside it. Its report comes back to the agent that started it. |
 | **Worktree** | A git checkout of its own, on its own branch, in your work folder. Agents work in one, so your own checkout stays untouched. |
-| **Setup** | A saved model, thinking level, extensions and instructions for a kind of job. Pick one for a space in its **General** tab. |
+| **Setup** | A saved model, thinking level, extensions and instructions for a kind of job. Pick one for a space from the model menu in its message box. |
 | **MCP** | The [Model Context Protocol](https://modelcontextprotocol.io): how agents reach outside tools and services, such as GitHub or Linear, through an MCP server. |
 | **Extension** | Adds panels, commands, tools or rules to Kothar, for every engine at once. |
 | **Main folder** | The folder where Kothar keeps settings, accounts and every chat, as plain files: `~/Library/Application Support/Kothar/`. |

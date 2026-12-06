@@ -169,7 +169,7 @@ type AlwaysAllowProps = {
 }
 
 /** Where a host added by Always allow is taken off again. */
-export const REMOVE_HOST = 'Remove it under Permissions in the space’s General tab, or in Settings → Permissions.'
+export const REMOVE_HOST = 'Remove it on its profile in Settings → Permissions. A space’s own list goes once it’s put on a profile from the shield in its message box.'
 
 // Approves the request and adds its SSH server (with its key) to Allowed SSH hosts, in this space or in Settings, so
 // later commands to it run without asking.

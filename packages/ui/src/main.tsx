@@ -496,8 +496,6 @@ function App() {
                         panelViews: state.panelViews,
                         terminalErrors: state.terminalErrors,
                         pickers: window.kothar,
-                        setups: state.setups,
-                        openSetups: () => openSettings('setups'),
                       }
                     }
                   />

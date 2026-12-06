@@ -1,8 +1,9 @@
 import {
   CORE_MODEL_ROLES,
+  defaultLevel,
   isThinkingLevel,
   levelsOf,
-  THINKING_LEVELS,
+  snapLevel,
   type ChatInfo,
   type CoreMessage,
   type EngineInfo,
@@ -13,7 +14,6 @@ import {
   type ModelRow,
   type Run,
   type Setup,
-  type ThinkingLevel,
 } from './shared.ts'
 import type { Chat } from './chat.ts'
 import { CORE_ROLES, type ModelRoles } from './model-roles.ts'
@@ -239,16 +239,10 @@ const listFor = (lists: ModelLists, role: ModelRole = 'chat') => (lists[role]?.l
 const canRun = (engine: EngineInfo | undefined, model?: string) =>
   engine?.enabled === true && model !== undefined && (engine.models?.some((m) => m.id === model) ?? false)
 
-/** The level among `levels` nearest to `level`, the cheaper one on a tie; undefined when there are none. */
-export function snapLevel(level: ThinkingLevel, levels: readonly ThinkingLevel[]): ThinkingLevel | undefined {
-  const at = THINKING_LEVELS.indexOf(level)
-  const distance = (l: ThinkingLevel) => Math.abs(THINKING_LEVELS.indexOf(l) - at)
-  return [...levels].sort((a, b) => distance(a) - distance(b) || THINKING_LEVELS.indexOf(a) - THINKING_LEVELS.indexOf(b))[0]
-}
-
-// The level a model runs at when nothing names one: what its engine runs with no flag, else medium, snapped.
-const fallbackLevel = (engine: EngineInfo | undefined, model?: string) =>
-  snapLevel(engine?.defaultThinking ?? 'medium', levelsOf(engine, model))
+// snapLevel and the level a model runs at when nothing names one live in shared.ts, so the composer can tell a picked
+// level from the default.
+export { snapLevel }
+const fallbackLevel = defaultLevel
 
 const summaryModelOf = (engine?: EngineInfo) =>
   SUMMARY_MODELS.map((id) => engine?.models?.find((m) => m.id === id || m.id.endsWith(`/${id}`))?.id).find(Boolean)

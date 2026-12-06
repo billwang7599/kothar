@@ -121,6 +121,14 @@ describe('deleted messages', () => {
     expect(state.chats.find((c) => c.id === 'a')!.restored).toEqual({ text: 'oops', attachments: [], nonce: 2 })
   })
 
+  it('puts a refused message back for the composer and says why in a toast', () => {
+    const file = { name: 'a.txt', mimeType: 'text/plain', base64: 'eA==' }
+    const refused: Action = { type: 'chat.refused', chatId: 'a', text: 'hello', attachments: [file], error: "Kothar can't sandbox engines" }
+    const state = run(snapshot([chat('a', [])]), refused)
+    expect(state.chats.find((c) => c.id === 'a')!.restored).toEqual({ text: 'hello', attachments: [file], nonce: 1 })
+    expect(state.toasts.map((t) => [t.message, t.kind])).toEqual([["Kothar can't sandbox engines", 'error']])
+  })
+
   it('takes the latest page in place of every page loaded before', () => {
     const page = (_from: number, texts: string[]) => texts.map((text): ChatEntry => ({ at, type: 'user.message', text }))
     const state = run(snapshot([chat('a', page(40, ['forty', 'forty-one']), { from: 40 })]), {

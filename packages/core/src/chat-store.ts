@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import type { AcpAgent, ChatEntry, ChatInfo, ContextSection, PermissionSwitches } from './shared.ts'
+import type { AcpAgent, ChatEntry, ChatInfo, ContextSection, PermissionProfile, PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
 
@@ -37,6 +37,9 @@ export type Settings = PermissionSwitches &
     engineTools?: SavedEngineTools
     // Settings → Engines → Add ACP agent (acp-agents.ts).
     acpAgents?: AcpAgent[]
+    // Settings → Permissions → Profiles (profiles.ts): the user's own, and the one new spaces start on.
+    permissionProfiles?: PermissionProfile[]
+    defaultProfile?: string
   }
 
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */

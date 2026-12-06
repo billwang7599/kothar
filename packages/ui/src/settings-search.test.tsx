@@ -170,7 +170,7 @@ test('Advanced is closed at first and remembers being opened, per page', () => {
     advanced()!.dispatchEvent(new Event('toggle'))
   })
   expect(localStorage.getItem('kothar.settings.advanced.general')).toBe('true')
-  render('permissions')
+  render('agents')
   expect(advanced()!.open).toBe(false)
   act(() => root.render(<></>))
   render('general')

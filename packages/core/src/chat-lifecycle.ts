@@ -45,6 +45,8 @@ export type ChatSpec = NewChat & {
 }
 
 export type ChatLifecycleDeps = {
+  /** A new space's permission switches: the default profile's, if Settings names one (profiles.ts). */
+  newSpacePermissions?: () => Partial<ChatInfo>
   chats: Map<string, Chat>
   chatsDir: string
   home: string
@@ -246,6 +248,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       createdAt: now().toISOString(),
       ...pin,
       ...(!parent && setup && { setup: setup.id }),
+      ...(!parent && deps.newSpacePermissions?.()),
     }
     const chat = loadChat(join(chatsDir, id), info)
     if (parent && parentMessages?.length) {
