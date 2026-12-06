@@ -14,7 +14,6 @@ import {
   type ModelRole,
   type ModelRow,
   type Run,
-  type Setup,
 } from './shared.ts'
 import type { Chat } from './chat.ts'
 import { CORE_ROLES, type ModelRoles } from './model-roles.ts'
@@ -26,17 +25,11 @@ import { CORE_ROLES, type ModelRoles } from './model-roles.ts'
 
 export { SUMMARY_MODELS } from './shared.ts'
 
-// setup: the setup the chat uses, if any. Its model comes after the chat's own pick and before the list; its thinking
-// level after the chat's own and before the row's.
-type Chooses = Pick<ChatInfo, 'engine' | 'model' | 'thinking' | 'role'> & { setup?: SetupChoice }
-export type SetupChoice = Pick<Setup, 'name' | 'engine' | 'model' | 'thinking'>
+type Chooses = Pick<ChatInfo, 'engine' | 'model' | 'thinking' | 'role'>
 
 export type ModelSettings = {
   engines: Record<string, boolean>
-  // Older Kothars saved one set of lists per engine, plus a default thinking level per engine (`defaultThinking`);
-  // opening migrates them (migrateModels).
   models?: Partial<ModelLists>
-  defaultThinking?: Record<string, string>
   memory?: MemorySettings
 }
 
@@ -65,17 +58,6 @@ export function openModels({
   const lists = (): ModelLists => listsOf(settings.models)
   // The list a chat on `role` runs on: its role's, if the role is live and its list has models, else Chat's.
   const listOf = (role?: ModelRole) => listFor(lists(), role !== undefined && roles.live(role) ? role : undefined)
-  const ids = engines().map((e) => e.id)
-  const migrated = migrateModels(settings.models, settings.defaultThinking, [
-    ...(settings.engines[defaultEngine] ? [defaultEngine] : []),
-    ...ids.filter((id) => settings.engines[id]),
-    ...ids,
-  ])
-  if (migrated) {
-    settings.models = migrated
-    delete settings.defaultThinking
-    save()
-  }
   const setLists = (next: ModelLists) => {
     settings.models = next
     save()
@@ -86,26 +68,13 @@ export function openModels({
     engineOf(defaultEngine)?.enabled ? defaultEngine : (engines().find((e) => e.enabled)?.id ?? defaultEngine)
 
   /**
-   * The model a setup pins, if it names an engine: its own model there, else the first of the list's rows on that
-   * engine that can run, else the engine's default model.
-   */
-  const setupRow = (setup: SetupChoice | undefined, list: ModelRow[]) => {
-    if (setup?.engine === undefined) return undefined
-    if (setup.model !== undefined) return { engine: setup.engine, model: setup.model }
-    const engine = engineOf(setup.engine)
-    const row = list.find((r) => r.engine === setup.engine && canRun(engine, r.model))
-    const model = row?.model ?? engine?.defaultModel ?? engine?.models?.[0]?.id
-    return model === undefined ? undefined : { engine: setup.engine, model }
-  }
-
-  /**
-   * What a chat runs: its own model if it picked one (on its engine), else its setup's, else the first row in its
-   * role's list (or the Chat list) that can run, even on another engine. The thinking level is the chat's own, else
-   * the setup's, else the row's, else the fallback, snapped to one the model takes. Undefined when nothing can run; a
-   * chat's own pick or a setup's that can't run doesn't fall back to the list.
+   * What a chat runs: its own model if it picked one (on its engine), else the first row in its role's list (or the
+   * Chat list) that can run, even on another engine. The thinking level is the chat's own, else the row's, else the
+   * fallback, snapped to one the model takes. Undefined when nothing can run; a chat's own pick that can't run doesn't
+   * fall back to the list.
    */
   // Engines skipped until a time (ms), such as one whose every account is used up (skip): while skipped, a chat's own
-  // pick or its setup's on it gives way to the list, and the list's rows on it are passed over. When nothing else can
+  // pick on it gives way to the list, and the list's rows on it are passed over. When nothing else can
   // run, the skip is ignored, so the chat runs as it would have and shows its engine's own error.
   const skips = new Map<string, number>()
   const skipped = () => {
@@ -121,14 +90,14 @@ export function openModels({
 
   const pick = (chat: Chooses, skip: Set<string>): Run | undefined => {
     const list = listOf(chat.role)
-    const own = chat.model !== undefined ? { engine: chat.engine, model: chat.model } : setupRow(chat.setup, list)
+    const own = chat.model !== undefined ? { engine: chat.engine, model: chat.model } : undefined
     const pinned = own && !skip.has(own.engine) ? own : undefined
     const row = pinned
       ? { ...pinned, ...list.find((r) => r.engine === pinned.engine && r.model === pinned.model) }
       : list.find((r) => !skip.has(r.engine) && canRun(engineOf(r.engine), r.model))
     if (!row || !canRun(engineOf(row.engine), row.model)) return undefined
     const engine = engineOf(row.engine)
-    const wanted = chat.thinking ?? chat.setup?.thinking ?? row.thinking
+    const wanted = chat.thinking ?? row.thinking
     const thinking = wanted ? snapLevel(wanted, levelsOf(engine, row.model)) : fallbackLevel(engine, row.model)
     return { engine: row.engine, model: row.model, ...(thinking && { thinking }) }
   }
@@ -146,8 +115,7 @@ export function openModels({
     skips: () => (skipped(), new Map(skips)),
 
     /** The engine a new chat sits on: the one its list (a worker's role list, else Chat's) runs first. */
-    engineFor: (role?: ModelRole, setup?: SetupChoice) =>
-      runOf({ engine: firstOn(), role, setup })?.engine ?? setup?.engine ?? firstOn(),
+    engineFor: (role?: ModelRole) => runOf({ engine: firstOn(), role })?.engine ?? firstOn(),
 
     /** The engine of the first row in `role`'s list (or the Chat list) that can run and isn't on `engine`, if any. */
     engineOtherThan: (engine: string, role?: ModelRole) =>
@@ -163,9 +131,8 @@ export function openModels({
     },
 
     /**
-     * What a chat saves when the user picks `model` on `engine` (none: follow its setup or list again) and `thinking`
-     * (none: the setup's or list's). Picking what the setup or list runs anyway, or the level it would run at, follows
-     * them again, so the chat keeps up with Settings. The caller checks the engine exists and is on.
+     * What a chat saves when the user picks `model` on `engine` (none: follow its list again) and `thinking`
+     * (none: the list's). Picking what the list runs anyway, or the level it would run at, follows it again, so the chat keeps up with Settings. The caller checks the engine exists and is on.
      */
     choose(chat: Chooses, engine?: string, model?: string, thinking?: string): Pick<ChatInfo, 'engine' | 'model' | 'thinking'> {
       const on = model === undefined ? undefined : (engine ?? chat.engine)
@@ -173,13 +140,13 @@ export function openModels({
         throw new Error(`Engine "${on}" offers no model "${model}"`)
       }
       if (thinking !== undefined && !isThinkingLevel(thinking)) throw new Error(`Unknown thinking level "${thinking}"`)
-      const listed = runOf({ engine: chat.engine, role: chat.role, setup: chat.setup })
+      const listed = runOf({ engine: chat.engine, role: chat.role })
       const own = on !== undefined && !(listed?.engine === on && listed.model === model)
-      const runs = own ? runOf({ engine: on!, model, role: chat.role, setup: chat.setup }) : listed
+      const runs = own ? runOf({ engine: on!, model, role: chat.role }) : listed
       if (thinking && runs && !levelsOf(engineOf(runs.engine), runs.model).includes(thinking)) {
         throw new Error(`Model "${runs.model}" offers no thinking level "${thinking}"`)
       }
-      const listLevel = runs && runOf({ engine: runs.engine, model: runs.model, role: chat.role, setup: chat.setup })?.thinking
+      const listLevel = runs && runOf({ engine: runs.engine, model: runs.model, role: chat.role })?.thinking
       return {
         engine: own ? on! : (listed?.engine ?? chat.engine),
         model: own ? model : undefined,
@@ -192,18 +159,6 @@ export function openModels({
      * and runs as is, with no model named.
      */
     whyNot(chat: Chooses): string | undefined {
-      const setup = chat.model === undefined && chat.setup?.engine !== undefined ? chat.setup : undefined
-      if (setup) {
-        const engine = engineOf(setup.engine!)
-        const name = `The setup "${setup.name}"`
-        if (!engine) return `${name} runs on engine "${setup.engine}", which is not available. Pick another model in the setup or for this chat.`
-        if (!engine.enabled) return `${name} runs on engine "${setup.engine}", which is off. Turn it on in Settings.`
-        if (!engine.models?.length) return undefined
-        if (setup.model !== undefined) {
-          return `Engine "${setup.engine}" no longer offers "${setup.model}", which the setup "${setup.name}" runs. Pick another model in Settings → Agents → Setups.`
-        }
-        return `${name} runs on engine "${setup.engine}", which offers no model now.`
-      }
       const engine = engineOf(chat.engine)
       if (!engine) return `Engine "${chat.engine}" is not available. Pick another model for this chat.`
       if (!engine.enabled) return `Engine "${chat.engine}" is off. Turn it on in Settings.`
@@ -297,39 +252,6 @@ function settledRow(engine: EngineInfo | undefined, row: ModelRow): ModelRow {
   const levels = levelsOf(engine, row.model)
   const thinking = row.thinking ? snapLevel(row.thinking, levels) : fallbackLevel(engine, row.model)
   return { engine: row.engine, model: row.model, ...(thinking && { thinking }) }
-}
-
-type OldLists = Partial<Record<ModelRole, unknown[]>>
-
-/**
- * Settings saved per engine (`models: { <engine>: { <role>: [id or {model, thinking}] } }` plus `defaultThinking:
- * { <engine>: level }`) as the one set of lists: each role's rows from every engine, in `engineOrder` (the default
- * engine first), each at its own level, else its engine's old default. Undefined when there's nothing to migrate.
- */
-export function migrateModels(
-  saved: unknown,
-  defaultThinking: Record<string, string> | undefined,
-  engineOrder: string[],
-): ModelLists | undefined {
-  const old = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {}
-  const perEngine = Object.values(old).some((value) => typeof value === 'object' && value !== null && !Array.isArray(value))
-  if (!perEngine && defaultThinking === undefined) return undefined
-  if (!perEngine) return listsOf(old)
-  const engines = [...new Set([...engineOrder, ...Object.keys(old)])].filter((id) => id in old)
-  const level = (value: unknown) => (isThinkingLevel(value) ? value : undefined)
-  const rowsFor = (role: ModelRole) =>
-    engines.flatMap((engine) =>
-      ((old[engine] as OldLists)?.[role] ?? []).flatMap((entry) => {
-        const { model, thinking } = typeof entry === 'string' ? { model: entry, thinking: undefined } : (entry as any)
-        const runsAt = level(thinking) ?? level(defaultThinking?.[engine])
-        return typeof model === 'string' && model ? [{ engine, model, ...(runsAt && { thinking: runsAt }) }] : []
-      }),
-    )
-  // Every role any engine saved a list for, Plan's and Deep Research's among them, keeps its id.
-  const roles = [
-    ...new Set([...CORE_MODEL_ROLES, ...engines.flatMap((engine) => Object.entries((old[engine] as OldLists) ?? {}).flatMap(([role, rows]) => (Array.isArray(rows) ? [role] : [])))]),
-  ]
-  return Object.fromEntries(roles.map((role) => [role, rowsOf(rowsFor(role))])) as ModelLists
 }
 
 // A chat that follows its model list sits on the engine the list picks, so its engine, accounts and notes are right;

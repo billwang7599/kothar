@@ -24,7 +24,6 @@ import {
   type MarketKind,
   type NewChat,
   type QueuedMessage,
-  type Setup,
   type SuggestedFolder,
   type DetectedSetup,
   type SetupImported,
@@ -119,9 +118,6 @@ export type ProtocolDeps = {
   corePrompts: Pick<CorePrompts, 'set'>
   models: Pick<ReturnType<typeof openModels>, 'setList'>
   followModels: () => void
-  saveSetup: (input: unknown) => Setup
-  removeSetup: (id: unknown) => void
-  setChatSetup: (chat: Chat, name: unknown) => void
   accounts: Pick<Accounts, 'login' | 'addApiKey' | 'submitCode' | 'cancelLogin' | 'use' | 'remove'>
 
   // Extensions
@@ -157,7 +153,7 @@ export type ProtocolDeps = {
   setMarketplace: (enabled: boolean) => void
 
   // Marketplace
-  marketplace: Pick<Marketplace, 'listing' | 'themes' | 'install' | 'installLocal' | 'uninstall'>
+  marketplace: Pick<Marketplace, 'listing' | 'install' | 'installLocal' | 'uninstall'>
   builtInIds: ReadonlySet<string>
   communityChanged: (id: string, added: ExtensionUse[]) => void
   marketChanged: (kind: MarketKind) => void
@@ -246,7 +242,6 @@ export function openProtocol(deps: ProtocolDeps) {
       const page = pageOf(entries, Number(message.before), message.to === undefined ? undefined : Number(message.to))
       return reply({ type: 'chat.history', chatId, before: page.from + page.entries.length, ...page })
     },
-    'chat.setSetup': (message) => deps.setChatSetup(chatFor(message.chatId), message.setup),
     'chat.setModel': (message) =>
       deps.setModel(
         chatFor(message.chatId),
@@ -467,18 +462,6 @@ export function openProtocol(deps: ProtocolDeps) {
       return deps.restart()
     },
 
-    // Setups
-    'setup.save': (message, reply) => {
-      let answer: CoreMessage
-      try {
-        answer = { type: 'setup.saved', setup: deps.saveSetup(message.setup) }
-      } catch (error) {
-        answer = { type: 'setup.refused', error: messageOf(error) }
-      }
-      return reply(answer)
-    },
-    'setup.remove': (message) => deps.removeSetup(message.id),
-
     // Extensions in Settings
     'extension.setEnabled': (message) =>
       deps.setExtensionEnabled(deps.extensionFor(String(message.extensionId)), message.enabled === true),
@@ -538,7 +521,6 @@ export function openProtocol(deps: ProtocolDeps) {
         (error) => reply({ type: 'marketplace.catalog', error: messageOf(error) }),
       )
     },
-    'themes.get': (_message, reply) => reply({ type: 'themes.updated', themes: marketplace.themes() }),
     'market.install': (message, reply) => {
       const { kind } = message
       const id = String(message.id)

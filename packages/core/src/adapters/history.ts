@@ -26,9 +26,9 @@ find "$1" -type f -name "$3" 2>/dev/null | sort -r | head -n "$2" | while IFS= r
 done
 true`
 
-export const HISTORY_TIMEOUT_MS = 10_000
+const HISTORY_TIMEOUT_MS = 10_000
 // Codex keeps a file per session: only this many of the newest are looked at.
-export const NEWEST_SESSIONS = 400
+const NEWEST_SESSIONS = 400
 
 export type HistoryLayout = { root: string } & ({ kind: 'perProject' } | { kind: 'newestFiles'; pattern: string })
 

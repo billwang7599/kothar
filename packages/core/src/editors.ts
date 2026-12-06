@@ -31,7 +31,7 @@ export const EDITORS: Editor[] = [
 const appFolders = (home: string) => ['/Applications', join(home, 'Applications')]
 
 // Where an editor's command-line tool is, if its app is installed.
-export const editorCli = (editor: Editor, home: string, exists: (path: string) => boolean = existsSync) =>
+const editorCli = (editor: Editor, home: string, exists: (path: string) => boolean = existsSync) =>
   appFolders(home)
     .map((folder) => join(folder, editor.app, editor.cli))
     .find((cli) => exists(cli))
@@ -41,8 +41,6 @@ export const installedEditors = (platform: NodeJS.Platform, home: string, exists
   platform === 'darwin'
     ? EDITORS.filter((editor) => editorCli(editor, home, exists)).map(({ id, name }) => ({ id, name }))
     : []
-
-export const editorName = (id: string | undefined) => EDITORS.find((e) => e.id === id)?.name
 
 // A command line split into words the way a shell would for plain words and quotes, without running a shell: no
 // variables, globs or pipes.

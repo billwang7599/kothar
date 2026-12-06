@@ -8,10 +8,10 @@ import type { Machine, SetupInstructions, SetupServer, SetupSkills } from '../sh
 
 export const SETUP_TIMEOUT_MS = 10_000
 // Config files past this aren't read (a ~/.claude.json with a long history can be large, but not this large).
-export const MAX_CONFIG_BYTES = 8_000_000
+const MAX_CONFIG_BYTES = 8_000_000
 // Commands folders: at most this many .md files, each read only up to this size.
-export const MAX_COMMANDS = 200
-export const MAX_COMMAND_BYTES = 256_000
+const MAX_COMMANDS = 200
+const MAX_COMMAND_BYTES = 256_000
 
 // Each argument is a kind and a path: C: a config file to read, I: an instruction file to measure, S: a skills
 // folder to count, M: a commands folder whose .md files (below it too) to read. Each answer starts with the record separator (\036), its kind, a number, a tab and the path.

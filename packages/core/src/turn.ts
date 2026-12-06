@@ -101,18 +101,16 @@ export type TurnDeps = {
   // Extensions
   extensions: readonly Extension[]
   isOn: (extension: Extension) => boolean
-  isOnFor: (extension: Extension, chat: Chat | undefined) => boolean
   contextOf: (extension: Extension) => ExtensionContext
   callExtension: (extension: Extension, run: () => unknown) => void
   callExtensions: (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => void
-  watchersOf: (hook: ExtensionHook, chat?: Chat) => Extension[]
+  watchersOf: (hook: ExtensionHook) => Extension[]
   extensionError: (extension: Extension, error: unknown) => void
   answerWait: (chat: Chat, extensionId: string, answer: ExtensionWaitAnswer) => void
 
   // Engines and sessions
   adapterFor: (engine: string) => Adapter | undefined
   models: Pick<ReturnType<typeof openModels>, 'runOf' | 'whyNot' | 'lists'>
-  choosesOf: (chat: Chat) => Parameters<ReturnType<typeof openModels>['runOf']>[0]
   accounts: Pick<ReturnType<typeof openAccounts>, 'sessionFor' | 'activeOf'>
   takesMcp: (engine: string) => boolean
   mcpUrl: () => string | undefined
@@ -282,7 +280,6 @@ export function openTurns(deps: TurnDeps) {
     answerWait,
     adapterFor,
     models,
-    choosesOf,
     accounts,
     takesMcp,
     mcpUrl,
@@ -543,7 +540,7 @@ export function openTurns(deps: TurnDeps) {
   const recordTurnChanges = (chat: Chat, sent: NonNullable<TurnPlan['sent']>, readOnly: TurnPlan['readOnly']) => {
     const activity = deps.activity
     if (!activity?.listening(chat.info.id)) return
-    const extensionOf = (id: string) => watchersOf('turnOptions', chat).find((extension) => extension.id === id)
+    const extensionOf = (id: string) => watchersOf('turnOptions').find((extension) => extension.id === id)
     if (readOnly && sent.readOnlyBy) {
       activity.emit(chat.info.id, () => ({
         kind: 'turn',
@@ -560,7 +557,7 @@ export function openTurns(deps: TurnDeps) {
         title: used ? `Ran this turn on the ${role} model list` : `Asked for the ${role} model list, which is empty, so the chat’s own model ran`,
       }))
     }
-    for (const extension of deps.extensions.filter((e) => e.composerToggles?.length && deps.isOnFor(e, chat))) {
+    for (const extension of deps.extensions.filter((e) => e.composerToggles?.length && deps.isOn(e))) {
       const on = extension.composerToggles!.filter((toggle) => isLive(chat, extension, toggle))
       if (!on.length) continue
       activity.emit(chat.info.id, () => ({
@@ -631,7 +628,7 @@ export function openTurns(deps: TurnDeps) {
   }
 
   const transformed = (hook: 'transformMessage' | 'transformOutput', chat: Chat, text: string) =>
-    watchersOf(hook, chat).reduce((current, extension) => {
+    watchersOf(hook).reduce((current, extension) => {
       try {
         const next = extension[hook]!(current, detailOf(chat), contextOf(extension))
         if (typeof next !== 'string') throw new Error(`${hook} must return text`)
@@ -665,7 +662,7 @@ export function openTurns(deps: TurnDeps) {
     let readOnly: { reason?: string } | undefined
     let role: ModelRole | undefined
     const by: { readOnly?: string; role?: string } = {}
-    for (const extension of watchersOf('turnOptions', chat)) {
+    for (const extension of watchersOf('turnOptions')) {
       try {
         const options = extension.turnOptions!(detailOf(chat), contextOf(extension))
         if (options === undefined || options === null) continue
@@ -691,7 +688,7 @@ export function openTurns(deps: TurnDeps) {
     request: PermissionRequest,
     chat: Chat,
   ): RuledVerdict | undefined | Promise<RuledVerdict | undefined> => {
-    const watchers = watchersOf('onPermissionRequested', chat)
+    const watchers = watchersOf('onPermissionRequested')
     const checked = (extension: Extension, verdict: PermissionVerdict | undefined) => {
       if (verdict === undefined || verdict === null) return undefined
       if (typeof verdict.allow === 'boolean') return { ...verdict, rule: `Extension: ${extension.name}` }
@@ -789,11 +786,11 @@ export function openTurns(deps: TurnDeps) {
     if (chat.status !== 'idle') throw new Error('A turn is already running in this chat')
     checkActive(chat)
     const roleRun = role && models.lists()[role]?.length ? models.runOf({ engine: chat.info.engine, role }) : undefined
-    const run = roleRun ?? models.runOf(choosesOf(chat))
+    const run = roleRun ?? models.runOf(chat.info)
     // A chat that follows its list moves to the engine it picks; one whose own pick is on a skipped engine
     // (host.skipEngine) runs this turn on its list and keeps its pick for later.
     if (run && !roleRun && run.engine !== chat.info.engine && chat.info.model === undefined) updateChat(chat, { engine: run.engine })
-    const cant = run ? undefined : models.whyNot(choosesOf(chat))
+    const cant = run ? undefined : models.whyNot(chat.info)
     if (cant) throw new Error(cant)
     const adapter = adapterFor(run?.engine ?? chat.info.engine)!
     const editAnywhere = editsAnywhere(...switchesOf(chat))
@@ -1261,7 +1258,7 @@ export function openTurns(deps: TurnDeps) {
     // is off stays picked.
     const picked = pickedModes(
       chat.info,
-      deps.extensions.filter((e) => e.composerToggles?.length && deps.isOn(e) && deps.isOnFor(e, chat)),
+      deps.extensions.filter((e) => e.composerToggles?.length && deps.isOn(e)),
     )
     const modes = picked.map(({ extension, toggle }) => modeKey(extension.id, toggle.id))
     // Taken before the turn starts, so the composer is already back to no mode while it runs; put back if the message

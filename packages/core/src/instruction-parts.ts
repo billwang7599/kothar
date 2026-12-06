@@ -1,5 +1,5 @@
-// What a session is told, gathered as its turn starts: the chat's context items, its role, its parent's view, its
-// setup, Settings → Workers' instructions, and what the memory extension and every other extension add (their
+// What a session is told, gathered as its turn starts: the chat's context items, its role, its parent's view,
+// Settings → Workers' instructions, and what the memory extension and every other extension add (their
 // instructions and their blocks among the context items). This module asks the
 // extensions and reads the files; instructions.ts only orders and formats the parts it returns.
 import { join } from 'node:path'
@@ -7,7 +7,7 @@ import type { ChatDetail, Extension, ExtensionContext, ExtensionContextInstructi
 import type { Chat } from './chat.ts'
 import type { ExtensionHook } from './extensions.ts'
 import type { ContextBlock } from './instructions.ts'
-import type { ContextItem, Setup } from './shared.ts'
+import type { ContextItem } from './shared.ts'
 import type { SessionParts } from './turn.ts'
 import { readBytes } from './util.ts'
 
@@ -16,7 +16,6 @@ export const PARENT_VIEW_FILE = 'parent-view.md'
 
 export type InstructionPartsDeps = {
   contextItems: (chat: Chat) => ContextItem[]
-  setupOf: (chat: Chat) => Setup | undefined
   // The role instructions of the extension that owns this chat (Home's), if one does.
   roleOf: (chat: Chat) => string | undefined
   // The id of the extension that owns this chat, if one does.
@@ -28,8 +27,8 @@ export type InstructionPartsDeps = {
   toolbox?: (chat: Chat, listing?: boolean) => string | undefined
   detailOf: (chat: Chat) => ChatDetail
   // The extension that provides memory for this chat, if any.
-  memoryExtension: (chat: Chat) => Extension | undefined
-  watchersOf: (hook: ExtensionHook, chat?: Chat) => Extension[]
+  memoryExtension: () => Extension | undefined
+  watchersOf: (hook: ExtensionHook) => Extension[]
   contextOf: (extension: Extension) => ExtensionContext
   extensionError: (extension: Extension, error: unknown) => void
 }
@@ -49,15 +48,15 @@ function textFrom(extension: Extension, what: string, run: () => unknown, extens
 }
 
 export function openInstructionParts(deps: InstructionPartsDeps) {
-  const memoryInstructions = (forSession: ExtensionInstructionsFor, chat: Chat) => {
-    const extension = deps.memoryExtension(chat)
+  const memoryInstructions = (forSession: ExtensionInstructionsFor) => {
+    const extension = deps.memoryExtension()
     if (!extension?.memory?.instructions) return []
     return textFrom(extension, 'memory.instructions', () => extension.memory!.instructions!(forSession, deps.contextOf(extension)), deps.extensionError)
   }
   // Each extension's blocks for among the chat's context items (Extension.contextInstructions), checked and trimmed:
   // a throw, or something that isn't a list of { title, text }, shows as that extension's error and adds none.
-  const contextBlocksOf = (forSession: ExtensionInstructionsFor, chat: Chat): ContextBlock[] =>
-    deps.watchersOf('contextInstructions', chat).flatMap((extension) => {
+  const contextBlocksOf = (forSession: ExtensionInstructionsFor): ContextBlock[] =>
+    deps.watchersOf('contextInstructions').flatMap((extension) => {
       try {
         const blocks = extension.contextInstructions!(forSession, deps.contextOf(extension))
         if (blocks === undefined || blocks === null) return []
@@ -87,25 +86,24 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
   // zoomable: the session gets the Kothar MCP server's tools (zoom, workers and the rest).
   // listing: for Settings → Tools and context, not a session starting.
   const instructionPartsOf = (chat: Chat, zoomable: boolean, listing = false): SessionParts => {
-    const items = deps.contextItems(chat).filter((item) => item.enabled && !item.missing)
-    const setup = deps.setupOf(chat)
+    const items = deps.contextItems(chat).filter((item) => !item.missing)
     const role = deps.roleOf(chat)
     const parentView = readBytes(join(chat.dir, PARENT_VIEW_FILE)).toString('utf8')
     const forSession = { chat: deps.detailOf(chat), tools: zoomable }
     const workers = zoomable ? deps.workerInstructions(chat) : undefined
     const toolbox = zoomable ? (listing ? deps.toolbox?.(chat, true) : deps.toolbox?.(chat)) : undefined
-    const memory = memoryInstructions(forSession, chat)
-    const blocks = contextBlocksOf(forSession, chat)
+    const memory = memoryInstructions(forSession)
+    const blocks = contextBlocksOf(forSession)
     const ids: string[] = []
-    const extensions = deps.watchersOf('instructions', chat).flatMap((extension) => {
+    const extensions = deps.watchersOf('instructions').flatMap((extension) => {
       const text = textFrom(extension, 'instructions', () => extension.instructions!(forSession, deps.contextOf(extension)), deps.extensionError)
       for (const _ of text) ids.push(extension.id)
       return text
     })
-    const memoryId = memory.length ? deps.memoryExtension(chat)?.id : undefined
+    const memoryId = memory.length ? deps.memoryExtension()?.id : undefined
     const roleId = role ? deps.roleOwnerOf?.(chat) : undefined
     const sources = { extensions: ids, ...(memoryId && { memory: memoryId }), ...(roleId && { role: roleId }) }
-    return { role, ...(toolbox && { toolbox }), extensions, workers, memory, ...(blocks.length > 0 && { blocks }), parentView, ...(chat.info.worker && { worker: true }), setup, items, sources }
+    return { role, ...(toolbox && { toolbox }), extensions, workers, memory, ...(blocks.length > 0 && { blocks }), parentView, ...(chat.info.worker && { worker: true }), items, sources }
   }
 
   return { instructionPartsOf }

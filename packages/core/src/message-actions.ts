@@ -6,7 +6,7 @@ import type { ChatEntry, MessageActionInfo, MessageDetailInfo } from './shared.t
 
 const KINDS: readonly ExtensionMessage['kind'][] = ['user', 'work', 'talk']
 // More marks than this in one chat are left off, so a runaway list can't swamp the UI.
-export const MAX_MARKS = 1000
+const MAX_MARKS = 1000
 
 /** The message at `entry` in a chat's log, if one is there: the user's, a worker's report or the agent's reply. */
 export function messageAt(entries: readonly ChatEntry[], entry: number): ExtensionMessage | undefined {

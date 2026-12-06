@@ -1,5 +1,5 @@
 // Settings → Agents: how agents work. About you (the global AGENTS.md, as in every chat's Context), Workers (part of Kothar, not an extension: whether agents may start them, how many
-// one chat runs at once, extensions' workers too), the models they use, and Setups; then, under Advanced, what a chat takes from the chats
+// one chat runs at once, extensions' workers too), and the models they use; then, under Advanced, what a chat takes from the chats
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
 import { type ClientMessage, type ContextItem, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
 import { ABOUT_YOU, AboutYouEditor } from '../context-panel.tsx'

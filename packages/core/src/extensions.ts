@@ -227,7 +227,7 @@ const NODE_CALLS: [RegExp, ExtensionUse[]][] = [
 // The source without its comments (code), and without the text inside its strings too (bare). Escapes are skipped, so
 // a regex like /https?:\/\// isn't read as a comment; a regex holding a quote can blank a little code, which only
 // misses a use.
-export function codeOf(source: string): { code: string; bare: string } {
+function codeOf(source: string): { code: string; bare: string } {
   let code = ''
   let bare = ''
   let quote = ''

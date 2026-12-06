@@ -335,8 +335,6 @@ describe('the core', () => {
       { type: 'market.installed', items: [expect.objectContaining({ id: 'nord', source: 'marketplace' })] },
     ])
     expect(t.core.themes()).toEqual([nord])
-    t.handle({ type: 'themes.get' })
-    expect(t.replies.at(-1)).toEqual({ type: 'themes.updated', themes: [nord] })
 
     t.handle({ type: 'market.uninstall', kind: 'theme', id: 'nord' })
     expect(t.messages.slice(-2)).toEqual([

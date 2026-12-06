@@ -14,7 +14,7 @@ import type { Settings } from './chat-store.ts'
 import type { Chat } from './chat.ts'
 import type { PromptEdit } from './prompts.ts'
 import { MAX_PROMPT_CHARS } from './prompts.ts'
-import type { CoreMessage, Setup, WorkersSettings } from './shared.ts'
+import type { CoreMessage, WorkersSettings } from './shared.ts'
 
 export const WORKER_INSTRUCTIONS =
   'Do the work yourself by default. Start a subagent with spawn_subagent only for a task that runs long or can run in ' +
@@ -34,37 +34,6 @@ export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/**
- * Moves what the Workers extension saved (settings.extensions.workers: its switch, limit and instructions) to the
- * core's `workers`, in place. A Workers switch left off becomes start: false; a limit of 0 (which let no agent start
- * one) does too, with the default limit, since the limit now counts extensions' workers as well. Returns whether
- * anything changed.
- */
-export function moveWorkersSettings(settings: Settings): boolean {
-  const saved = settings.extensions?.workers
-  if (!isRecord(saved)) return false
-  const workers: SavedWorkers = { ...(isRecord(settings.workers) ? settings.workers : {}) }
-  if (saved.enabled === false) workers.start = false
-  if (typeof saved.limit === 'number' && Number.isInteger(saved.limit)) {
-    if (saved.limit === 0) workers.start = false
-    else if (saved.limit >= -1) workers.limit = saved.limit
-  }
-  if (typeof saved.instructions === 'string' && saved.instructions !== WORKER_INSTRUCTIONS && saved.instructions.trim()) {
-    workers.instructions = { text: saved.instructions, base: WORKER_INSTRUCTIONS }
-  }
-  const { workers: _, ...others } = settings.extensions!
-  settings.extensions = others
-  if (settings.prompts?.workers) {
-    const { workers: __, ...prompts } = settings.prompts
-    settings.prompts = prompts
-  }
-  if (Object.keys(workers).length) settings.workers = workers
-  return true
-}
-
-/** A setup that says `workers: false`, or one an older Kothar saved with Workers in extensionsOff. */
-export const setupStopsWorkers = (setup: Setup | undefined) => setup?.workers === false
 
 export type WorkersDeps = {
   settings: Settings
@@ -149,14 +118,12 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
 
 export type Workers = ReturnType<typeof openWorkers>
 
-// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Workers), it isn't a worker, and its
-// setup doesn't leave workers out.
-export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>, setup: Setup | undefined) =>
-  !chat.info.worker && workers.start() && !setupStopsWorkers(setup)
+// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Workers) and it isn't a worker.
+export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>) => !chat.info.worker && workers.start()
 
 // What a chat that may start workers is told about them: undefined for a chat that may not.
-export const workerInstructionsFor = (chat: Chat, workers: Pick<Workers, 'start' | 'instructions'>, setup: Setup | undefined) =>
-  agentStartsWorkers(chat, workers, setup) ? workers.instructions() : undefined
+export const workerInstructionsFor = (chat: Chat, workers: Pick<Workers, 'start' | 'instructions'>) =>
+  agentStartsWorkers(chat, workers) ? workers.instructions() : undefined
 
 // How many of a chat's children run now (any worker, quiet or not, spawn_subagent's or an extension's): what the limit
 // counts.

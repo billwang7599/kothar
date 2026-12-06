@@ -10,7 +10,6 @@ import type {
   MemorySettings,
   ModelLists,
   RestartState,
-  Setup,
   PromptInfo,
   WorkersSettings,
   WorkFolder,
@@ -25,8 +24,6 @@ export type PageProps = {
   modelLists: ModelLists
   // Which model writes memory summaries; absent until the core's snapshot arrives.
   memory?: MemorySettings
-  setups?: Setup[]
-  setupSave?: { count: number; id?: string; error?: string }
   // Settings → Workers; absent until the core's snapshot arrives.
   workers?: WorkersSettings
   // Settings → Engines → Tools; absent until the core's snapshot arrives (or from an older core).

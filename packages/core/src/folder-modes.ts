@@ -18,7 +18,7 @@ import {
 } from './shared.ts'
 import { within } from './util.ts'
 
-export const MODE_SETTING = "its mode in the space's folders panel (the folder button at the top of the chat)"
+const MODE_SETTING = "its mode in the space's folders panel (the folder button at the top of the chat)"
 
 /**
  * A folder of a turn as its session sees it: a mode, or a git folder's checkout. where: the checkout's or copy's path.
@@ -61,12 +61,12 @@ export const checkMode = (mode: unknown): FolderMode => {
 }
 
 /**
- * The turn's folders that aren't checked out, from its context items that are on: those that aren't git repos with
+ * The turn's folders that aren't checked out, from its context items: those that aren't git repos with
  * their modes, and git folders edited in place. A blocked folder is read only.
  */
 export const placesOf = (items: ContextItem[]): FolderPlace[] =>
-  items.flatMap(({ section, enabled, git, missing, path, mode = DEFAULT_FOLDER_MODE, blocked, unborn, gitMode }) =>
-    section !== 'folders' || !enabled || git || missing
+  items.flatMap(({ section, git, missing, path, mode = DEFAULT_FOLDER_MODE, blocked, unborn, gitMode }) =>
+    section !== 'folders' || git || missing
       ? []
       : [
           {

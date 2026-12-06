@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Context panel picks no permissions and no setup: the message box's chip and model menu do (Bill: keep it in the
+// The Context panel picks no permissions: the message box's chip does (Bill: keep it in the
 // composer). What the General tab's Permissions block said moved into the chip's hint.
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -76,15 +76,13 @@ const READ_ONLY = BUILT_IN_PROFILES[1]!.switches
 const buttonText = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)
 
 test.each([
-  ['a space', [space({ setup: 'aa11' })], 'space'],
+  ['a space', [space()], 'space'],
   ['a worker', [space(), worker()], 'sub'],
-] as const)('the sidebar of %s has no permissions select, no Setup select and no Permissions heading', (_, chats, id) => {
+] as const)('the sidebar of %s has no permissions select and no Permissions heading', (_, chats, id) => {
   panel([...chats], id)
   expect(host.querySelector('button[aria-label="Permission profile"]')).toBeNull()
-  expect(host.querySelector('button[aria-label="Setup"]')).toBeNull()
   expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()
-  expect(host.querySelector('section[aria-label="Setup"]')).toBeNull()
-  for (const text of ['Edit profiles in Settings', 'Edit setups…', 'Make a setup…', 'About permissions', 'How setups work'])
+  for (const text of ['Edit profiles in Settings', 'About permissions'])
     expect(host.textContent, text).not.toContain(text)
   // View choices are Settings → Appearance's alone now.
   expect(host.querySelector('section[aria-label="View"]')).toBeNull()

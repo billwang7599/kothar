@@ -6,7 +6,6 @@ const item = (section: ContextItem['section'], path: string, text: string, more:
   section,
   path,
   from: 'chat',
-  enabled: true,
   text,
   ...more,
 })
@@ -31,7 +30,6 @@ describe('buildInstructions', () => {
       workers: 'WORKERS',
       memory: ['MEMORY'],
       parentView: 'PARENT VIEW',
-      setup: { name: 'Review', instructions: 'SETUP' },
       items: [item('agents', '/garage/AGENTS.md', 'GLOBAL\n'), item('files', '/code/a/notes.md', 'FILE\n\n')],
     })
     expect(instructions.split('\n\n')).toEqual([
@@ -47,8 +45,6 @@ describe('buildInstructions', () => {
       'MEMORY',
       "Your parent chat's memory when it started you:",
       'PARENT VIEW',
-      'Instructions from the setup "Review":',
-      'SETUP',
       'GLOBAL',
       '<file path="/code/a/notes.md">\nFILE\n</file>',
     ])
@@ -71,7 +67,7 @@ describe('buildInstructions', () => {
 
   it('leaves out what is absent', () => {
     expect(buildInstructions(EMPTY)).toBe(FILE_RULES)
-    expect(buildInstructions({ ...EMPTY, role: '', parentView: '', setup: { name: 'Plain' } })).toBe(FILE_RULES)
+    expect(buildInstructions({ ...EMPTY, role: '', parentView: '' })).toBe(FILE_RULES)
     expect(buildInstructions({ ...EMPTY, items: [item('agents', '/c/AGENTS.md', 'RULES')] })).toBe(`${FILE_RULES}\n\nRULES`)
   })
 
@@ -111,11 +107,10 @@ describe('buildInstructions', () => {
 })
 
 describe('contextTextOf', () => {
-  it('skips switched-off and blank items, notes binary files and tags pasted files', () => {
+  it('skips blank items, notes binary files and tags pasted files', () => {
     expect(
       contextTextOf([
         item('agents', '/c/AGENTS.md', '  RULES  '),
-        item('agents', '/c/off.md', 'OFF', { enabled: false }),
         item('files', '/c/blank.md', '  \n'),
         item('files', '/c/logo.png', '', { binary: true }),
       ]),

@@ -59,7 +59,7 @@ const space: ChatView = {
 } as unknown as ChatView
 // The global AGENTS.md, edited in Settings → Agents → About you.
 const OWN = '/garage/AGENTS.md'
-const agents = (text: string): ContextItem => ({ section: 'agents', path: OWN, from: 'global', enabled: true, text })
+const agents = (text: string): ContextItem => ({ section: 'agents', path: OWN, from: 'global', text })
 const renderAbout = (item: ContextItem) =>
   act(() => root.render(wrap(<AboutYouEditor item={item} disabled={false} send={(m) => sent.push(m)} />)))
 

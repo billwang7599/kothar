@@ -69,7 +69,6 @@ const snapshot = (chats: ChatState[]): Action =>
     chats,
     extensions,
     modelLists,
-    setups: [],
     memory: {},
     workers,
     corePrompts: [],
@@ -301,7 +300,7 @@ describe('reduce', () => {
 
   it('clears any field the core cleared, since JSON drops it: an unpinned space is no longer pinned', () => {
     const { status, entries, draft, queue, ...info } = chat('c')
-    const state = run(snapshot([chat(MAIN_CHAT_ID), chat('c', [], { pinned: true, order: 3, setup: 's', workDir: '/w' })]))
+    const state = run(snapshot([chat(MAIN_CHAT_ID), chat('c', [], { pinned: true, order: 3, workDir: '/w' })]))
     const wire = JSON.parse(JSON.stringify({ ...info, pinned: undefined, order: 0 }))
     const unpinned = reduce({ ...state, chats: state.chats.map((c) => (c.id === 'c' ? { ...c, draft: 'typing' } : c)) }, {
       type: 'chat.updated',
@@ -309,7 +308,6 @@ describe('reduce', () => {
     })
     const c = unpinned.chats[1]!
     expect(c).not.toHaveProperty('pinned')
-    expect(c).not.toHaveProperty('setup')
     expect(c).not.toHaveProperty('workDir')
     expect(c).toMatchObject({ order: 0, draft: 'typing', status: 'idle' })
     expect(reduce(unpinned, { type: 'chat.updated', chat: { ...wire, pinned: true } }).chats[1]?.pinned).toBe(true)
@@ -628,7 +626,7 @@ describe('reduce', () => {
 
   it('keeps the context of the selected chat and follows file and default changes', () => {
     const item = (section: ContextItem['section'], path: string, from: string, text = ''): ContextItem =>
-      ({ section, path, from, enabled: true, text })
+      ({ section, path, from, text })
     const items = [
       item('agents', '/g/AGENTS.md', MAIN_CHAT_ID),
       item('folders', '/code/app', 'a', 'REPO'),
@@ -651,7 +649,7 @@ describe('reduce', () => {
   it('About you comes with the snapshot, with no chat open, and follows its file', () => {
     expect(run(snapshot([])).aboutYou).toBeUndefined()
     const loaded = run({ ...snapshot([]), instructions: { path: '/g/AGENTS.md', text: 'Be brief.' } } as Action)
-    expect(loaded.aboutYou).toEqual({ section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'Be brief.', tokens: 3 })
+    expect(loaded.aboutYou).toEqual({ section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, text: 'Be brief.', tokens: 3 })
     expect(reduce(loaded, { type: 'context.file', path: '/g/AGENTS.md', text: 'Be very brief.' }).aboutYou?.text).toBe('Be very brief.')
     expect(reduce(loaded, { type: 'context.file', path: '/other/AGENTS.md', text: 'x' }).aboutYou?.text).toBe('Be brief.')
   })
@@ -1106,7 +1104,7 @@ describe('attachments', () => {
     reduce(initialState, snapshot([chat(id, [], change)])).chats[0]!
   const path = '/g/chats/a/attachments/shot.png'
   const file = (from: string, filePath = path): ContextItem =>
-    ({ section: 'files', path: filePath, from, enabled: false, text: '', binary: true })
+    ({ section: 'files', path: filePath, from, text: '', binary: true })
 
   it('offers a pin outside Home and archived chats, pinned while the chat itself lists the file', () => {
     expect(pinState(view('a'), [file('a')], path)).toBe('pinned')

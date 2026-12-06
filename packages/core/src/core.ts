@@ -5,7 +5,6 @@ import type { Readable } from 'node:stream'
 import type { ChatDetail, ChatUsage, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage, UsageRecord } from '@kothar/extension-api'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
-import { openChatSetups, openSetups } from './setups.ts'
 import { openGroupActions, openGroups } from './groups.ts'
 import { openChatLifecycle } from './chat-lifecycle.ts'
 import { openActivity } from './activity.ts'
@@ -38,7 +37,6 @@ import {
   type MarketKind,
   type MemoryMessage,
   type ExtensionInfo,
-  type Setup,
   changesSummary,
 } from './shared.ts'
 import { followModels as followChatModels, nameModels, openModels } from './models.ts'
@@ -331,33 +329,6 @@ function assembleCore(options: {
   }
   // Sidebar groups of spaces (groups.json).
   const spaceGroups = openGroups({ garage, broadcast })
-  // Saved setups, read from their files each time so a hand edit applies on the next message too.
-  const jobSetups = openSetups({
-    garage,
-    broadcast,
-    check(setup) {
-      if (setup.engine !== undefined) checkEngine(setup.engine)
-      const offered = setup.engine === undefined ? undefined : detected.get(setup.engine)?.models
-      if (setup.model !== undefined && offered?.length && !offered.some((m) => m.id === setup.model)) {
-        throw new Error(`Engine "${setup.engine}" offers no model "${setup.model}"`)
-      }
-      const known = [...extensions.map((e) => e.id), ...(options.brokenExtensions ?? []).map((e) => e.id)]
-      const unknown = setup.extensionsOff?.find((id) => !known.includes(id))
-      if (unknown !== undefined) throw new Error(`Unknown extension "${unknown}"`)
-    },
-  })
-  // Setups are dropped for now (fewer things for a new user to learn): saved ones stay in <garage>/setups/ and a chat
-  // keeps the id it had, but nothing reads them, so every chat runs on its own model, thinking, profile and mode.
-  const setupOf = (_chat: Chat): Setup | undefined => undefined
-  // What model choice needs about a chat: its own picks, its role and its setup's.
-  const choosesOf = (chat: Chat) => ({ ...chat.info, setup: setupOf(chat) })
-  // Whether an extension shapes this chat's sessions: on in Settings, and not left out by the chat's setup. An
-  // extension's own chat (Home) always gets it: its role instructions need its tools.
-  const ownsChat = (extension: Extension, chat: Chat) =>
-    extensionChats.some((declared) => declared.id === chat.info.id && declared.extension === extension)
-  const isOnFor = (extension: Extension, chat: Chat | undefined) =>
-    isOn(extension) &&
-    !(chat && setupOf(chat)?.extensionsOff?.includes(extension.id) && !ownsChat(extension, chat))
   const chatsDir = join(garage, 'chats')
   mkdirSync(chatsDir, { recursive: true })
   const {
@@ -413,7 +384,7 @@ function assembleCore(options: {
   // See models.ts followModels.
   const followModels = () =>
     followChatModels(chats.values(), {
-      runOf: (chat) => models.runOf(choosesOf(chat)),
+      runOf: (chat) => models.runOf(chat.info),
       setEngine: (chat, engine) => updateChat(chat, { engine }),
       showRun: (chat) => broadcast({ type: 'chat.updated', chat: withRun(chat) }),
     })
@@ -422,13 +393,12 @@ function assembleCore(options: {
   // Settings → Workers: part of the core (workers.ts).
   const workers = openWorkers({ settings, saveSettings, broadcast, changed: () => startWaitingWorkers() })
   // Settings → Engines → Tools: engines' own tools, switched from Kothar (engine-tools.ts).
-  // What Kothar has its own version of, for a chat (or, for Settings, anywhere): workers stand in for engines'
-  // subagents everywhere, since extensions start workers even where agents may not; then each extension that's on and
-  // declares what it replaces.
-  const providedFor = (chat?: Chat): Provided => {
+  // What Kothar has its own version of: workers stand in for engines' subagents everywhere, since extensions start
+  // workers even where agents may not; then each extension that's on and declares what it replaces.
+  const providedFor = (): Provided => {
     const provided = new Map<ToolCapability, string>([['subagents', 'Subagents']])
     for (const extension of extensions) {
-      if (!extension.replaces?.length || !(chat ? isOnFor(extension, chat) : isOn(extension))) continue
+      if (!extension.replaces?.length || !isOn(extension)) continue
       for (const capability of extension.replaces) if (!provided.has(capability)) provided.set(capability, extension.name)
     }
     return provided
@@ -439,7 +409,7 @@ function assembleCore(options: {
     saveSettings,
     adapterFor,
     adapters: () => adapters,
-    provided: () => providedFor(),
+    provided: providedFor,
     broadcast,
   })
   const prompts = openPrompts({
@@ -491,7 +461,7 @@ function assembleCore(options: {
   const saveChat = ({ info, dir }: Chat) => saveChatFile(dir, info)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
   const withRun = (chat: Chat) => {
-    const run = models.runOf(choosesOf(chat))
+    const run = models.runOf(chat.info)
     chat.shownRun = JSON.stringify(run)
     return { ...chat.info, ...(run && { run }) }
   }
@@ -533,7 +503,7 @@ function assembleCore(options: {
   const extensionServers = (chat: Chat, workDir: string, sandboxed: boolean) => {
     const session = { chat: summaryOf(chat.info), workDir, sandboxed }
     const servers = extensions
-      .filter((extension) => isOnFor(extension, chat) && (!extension.setup || setupReady(extension)))
+      .filter((extension) => isOn(extension) && (!extension.setup || setupReady(extension)))
       .flatMap((extension) => extension.mcpServers?.({ ...session, values: extensionValues(extension) }) ?? [])
     const names = ['kothar', ...servers.map((server) => server.name)]
     const twin = names.find((name, i) => names.indexOf(name) !== i)
@@ -610,10 +580,10 @@ function assembleCore(options: {
     dropProvided(extension)
   }
   // The extension that provides memory: the first that's on with one. Without it, the core's window.
-  const memoryExtension = (chat?: Chat) => extensions.find((extension) => isOnFor(extension, chat) && extension.memory)
+  const memoryExtension = () => extensions.find((extension) => isOn(extension) && extension.memory)
   const viewOf = (chat: Chat, messages: MemoryMessage[], tools: boolean) => {
     if (!messages.length) return ''
-    const extension = memoryExtension(chat)
+    const extension = memoryExtension()
     if (extension) {
       try {
         const view = extension.memory!.view({ chat: detailOf(chat), messages, tools }, contextOf(extension))
@@ -660,7 +630,7 @@ function assembleCore(options: {
   // its engine: a chat busy with a turn when its model list moves stays on its engine until its next message starts
   // (send), and a chat's own pick on a skipped engine (host.skipEngine) runs on its list meanwhile.
   const detailOf = (chat: Chat): ChatDetail => {
-    const run = models.runOf(choosesOf(chat))
+    const run = models.runOf(chat.info)
     return {
       ...summaryOf(chat.info),
       ...(run && { model: run.model }),
@@ -717,8 +687,7 @@ function assembleCore(options: {
     }
   }
 
-  // With a chat: only the extensions that shape its sessions (see isOnFor).
-  const watchersOf = (hook: ExtensionHook, chat?: Chat) => extensions.filter((extension) => isOnFor(extension, chat) && extension[hook])
+  const watchersOf = (hook: ExtensionHook) => extensions.filter((extension) => isOn(extension) && extension[hook])
 
   // Usage (usage.ts): a chat's totals, read from its usage.jsonl once and kept up to date as reports come in.
   const usageOf = (chat: Chat) => (chat.usage ??= usageTotalsOf(chat.dir, chat.info.id))
@@ -750,7 +719,7 @@ function assembleCore(options: {
     }
     if (quitting) return
     const report = { usage: record, ...(chat && { chat: detailOf(chat) }) }
-    for (const extension of watchersOf('onUsage', chat)) callExtension(extension, () => extension.onUsage!(report, contextOf(extension)))
+    for (const extension of watchersOf('onUsage')) callExtension(extension, () => extension.onUsage!(report, contextOf(extension)))
   }
   // A chat's usage, its workers' (running and removed) and its space's: the top chat and every chat below it.
   const chatUsage = (chat: Chat): ChatUsage => {
@@ -784,7 +753,7 @@ function assembleCore(options: {
       const chat = chats.get(chatId)
       return chat && shown(chat) ? chat : undefined
     },
-    watchers: (chat) => (quitting ? [] : watchersOf('onActivity', chat)),
+    watchers: () => (quitting ? [] : watchersOf('onActivity')),
     deliver: (extension, event) => callExtension(extension, () => extension.onActivity!(event, contextOf(extension))),
   })
   const callExtensions = (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => {
@@ -822,7 +791,6 @@ function assembleCore(options: {
 
   const { instructionPartsOf } = openInstructionParts({
     contextItems: (chat) => contextItems(chat),
-    setupOf,
     // The user's edit of the chat's role prompt (ExtensionChat.prompt), else its instructions.
     roleOf: (chat) => {
       const declared = extensionChatOf(chat)
@@ -834,11 +802,11 @@ function assembleCore(options: {
       }
     },
     roleOwnerOf: (chat) => extensionChatOf(chat)?.extension.id,
-    workerInstructions: (chat) => workerInstructionsFor(chat, workers, setupOf(chat)),
+    workerInstructions: (chat) => workerInstructionsFor(chat, workers),
     toolbox: (chat, listing) => toolboxOf(chat, listing),
     detailOf: (chat) => detailOf(chat),
     memoryExtension,
-    watchersOf: (hook, chat) => watchersOf(hook, chat),
+    watchersOf,
     contextOf: (extension) => contextOf(extension),
     extensionError: (extension, error) => extensionError(extension, error),
   })
@@ -887,7 +855,6 @@ function assembleCore(options: {
     removeChats: (family) => removeChats(family),
     extensions,
     isOn,
-    isOnFor,
     contextOf: (extension) => contextOf(extension),
     callExtension,
     callExtensions,
@@ -896,7 +863,6 @@ function assembleCore(options: {
     answerWait: (chat, extensionId, answer) => answerWait(chat, extensionId, answer),
     adapterFor,
     models,
-    choosesOf,
     accounts,
     takesMcp,
     mcpUrl: () => mcpUrl,
@@ -917,7 +883,7 @@ function assembleCore(options: {
     turnSent: (chat, input) => turnSent(chat, input),
     activity,
     workerLimit: () => workers.limit(),
-    engineToolsFor: (chat, engine) => engineTools.sessionFor(engine, providedFor(chat)),
+    engineToolsFor: (chat, engine) => engineTools.sessionFor(engine, providedFor()),
     toolsListed: (engine, names) => engineTools.record(engine, names),
     usage: (chat, usage, engine, turn) => recordUsage(chat, usage, { engine, source: 'turn', turn }),
     limits: (engine, account, windows) => accounts.recordLimits(engine, account, windows, now().toISOString()),
@@ -965,7 +931,6 @@ function assembleCore(options: {
     spaceValuesOf,
     setSpaceValue,
     updateChat: (chat, change) => updateChat(chat, change),
-    isOnFor: (extension, chat) => isOnFor(extension, chat),
     commandPlaceOf: (chat) => commandPlaceOf(chat),
     requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
     askUser: (chat, questions) => askQuestions(chat, questions),
@@ -992,7 +957,6 @@ function assembleCore(options: {
       extensions,
       extensionFor,
       isOn,
-      isOnFor,
       contextOf,
       extensionError,
       callExtension,
@@ -1023,8 +987,6 @@ function assembleCore(options: {
     parentOf,
     familyOf,
     checkActive: (chat) => checkActive(chat),
-    setupOf,
-    setupNamed: (name) => setupNamed(name),
     saveChat,
     updateChat: (chat, change) => updateChat(chat, change),
     append,
@@ -1052,17 +1014,6 @@ function assembleCore(options: {
   })
 
   migrateExtensionSettings({ extensions, settings, saveSettings, chats: () => chats.values(), saveChat, settingsErrors, extensionError })
-
-  const { setupNamed, setChatSetup, saveSetup, removeSetup } = openChatSetups({
-    setups: jobSetups,
-    chats,
-    broadcast,
-    updateChat: (chat, change) => updateChat(chat, change),
-    familyOf,
-    setupOf,
-    followModels,
-    extensionsOf,
-  })
 
   const updateChat = (chat: Chat, change: Partial<ChatInfo>) => {
     const merged = Object.entries({ ...chat.info, ...change }).filter(([, value]) => value !== undefined)
@@ -1120,7 +1071,7 @@ function assembleCore(options: {
       checkEngine(engine ?? chat.info.engine)
       checkEnabled(engine ?? chat.info.engine)
     }
-    updateChat(chat, models.choose(choosesOf(chat), engine, model, thinking))
+    updateChat(chat, models.choose(chat.info, engine, model, thinking))
   }
 
   // Approves or denies a request; with trust, first adds the SSH server its card offered (sshHostAsked) to Allowed SSH
@@ -1387,7 +1338,7 @@ function assembleCore(options: {
     summaryOf: (chat) => summaryOf(chat.info),
     toolOf: (chat, extensionId, name) => {
       const extension = extensions.find((e) => e.id === extensionId)
-      if (!extension || !isOnFor(extension, chat)) return undefined
+      if (!extension || !isOn(extension)) return undefined
       const tool = toolsOf(extension, chat).find((t) => t.name === name)
       return tool && { tool, extension: extension.id, values: extensionValues(extension), host: hostFor(extension) }
     },
@@ -1410,21 +1361,21 @@ function assembleCore(options: {
       return idle ? 'sent' : steers ? 'steered' : 'queued'
     },
     stop: (chatId) => interrupt(chatFor(chatId), false),
-    roles: (chatId) => modelRoles.for((extension) => isOnFor(extension, chats.get(chatId))),
+    roles: () => modelRoles.for(isOn),
     forget: (chatId, ids) => forget(chatFor(chatId), ids),
     ask: (chatId, questions) => askQuestions(chatFor(chatId), questions),
     asksItself: (chatId) => {
       const chat = chats.get(chatId)
-      return !!chat && engineTools.asksItself(chat.info.engine, providedFor(chat))
+      return !!chat && engineTools.asksItself(chat.info.engine, providedFor())
     },
     reviewWorker: (chatId, workerId, action) => reviewWorkerFor(chatFor(chatId), workerId, action),
     workers: (chatId: string) => {
       const chat = chats.get(chatId)
-      return { enabled: !!chat && agentStartsWorkers(chat, workers, setupOf(chat)), limit: workers.limit() }
+      return { enabled: !!chat && agentStartsWorkers(chat, workers), limit: workers.limit() }
     },
     extensionTools: (chatId: string, listing?: boolean) =>
       extensions
-        .filter((extension) => isOnFor(extension, chats.get(chatId)))
+        .filter(isOn)
         .flatMap((extension) =>
           toolsOf(extension, chatFor(chatId), listing === true).map((tool) => ({
             tool: prompts.toolAsSent(extension, tool),
@@ -1463,7 +1414,7 @@ function assembleCore(options: {
   // one does, so a turn costs nothing extra otherwise.
   const turnSent = (chat: Chat, input: SentInput) => {
     if (chats.get(chat.info.id) !== chat) return
-    const watchers = watchersOf('onTurnSent', chat)
+    const watchers = watchersOf('onTurnSent')
     if (!watchers.length) return
     let sent: SentTurn
     try {
@@ -1471,7 +1422,7 @@ function assembleCore(options: {
         extension: (id) => extensions.find((extension) => extension.id === id),
         promptsOf: prompts.infoOf,
         engineName: (engine) => adapterFor(engine)?.name ?? engine,
-        memoryOf: () => memoryExtension(chat)?.id,
+        memoryOf: () => memoryExtension()?.id,
         toolsOf: (chatId) => mcp.toolsFor(chatId),
       })
     } catch (error) {
@@ -1504,7 +1455,7 @@ function assembleCore(options: {
     const chat = (chatId === undefined ? undefined : chats.get(chatId)) ?? newest ?? shownChats().find((c) => !!extensionChatOf(c))
     const nameOf = (id: string) => extensions.find((e) => e.id === id)?.name ?? id
     const declaredOf = (extension: Extension) =>
-      (chat && isOnFor(extension, chat) ? toolsOf(extension, chat, true) : (extension.tools ?? [])).map((tool) => ({
+      (chat && isOn(extension) ? toolsOf(extension, chat, true) : (extension.tools ?? [])).map((tool) => ({
         name: tool.name,
         description: tool.description,
         schema: tool.inputSchema,
@@ -1514,7 +1465,7 @@ function assembleCore(options: {
     const engine = chat.info.engine
     const pending: Record<string, string[]> = {}
     for (const extension of extensions) {
-      if (!extension.toolsPending || !isOnFor(extension, chat) || !takesMcp(engine)) continue
+      if (!extension.toolsPending || !isOn(extension) || !takesMcp(engine)) continue
       try {
         const names = extension.toolsPending(summaryOf(chat.info), contextOf(extension))
         if (Array.isArray(names) && names.length) pending[extension.id] = names.map(String)
@@ -1522,7 +1473,7 @@ function assembleCore(options: {
         extensionError(extension, error)
       }
     }
-    const { tools: engineOn, noTools } = engineTools.sessionFor(engine, providedFor(chat))
+    const { tools: engineOn, noTools } = engineTools.sessionFor(engine, providedFor())
     return toolCostOf({
       chat: { id: chat.info.id, name: chat.info.name, engine, engineName: adapterFor(engine)?.name ?? engine },
       instructions: previewSections(chat),
@@ -1625,9 +1576,6 @@ function assembleCore(options: {
     corePrompts,
     models,
     followModels,
-    saveSetup,
-    removeSetup,
-    setChatSetup,
     accounts,
     extensionFor,
     extensionsOf,
@@ -1703,7 +1651,6 @@ function assembleCore(options: {
       })),
     ],
     modelLists: models.lists,
-    setups: jobSetups.list,
     groups: spaceGroups.list,
     memory: () => settings.memory ?? {},
     workers: workers.info,
