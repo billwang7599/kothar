@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
+import { type AcpAgent, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
 
@@ -40,8 +40,6 @@ export type Settings = PermissionSwitches &
     // Settings → Permissions → Profiles (profiles.ts): the user's own, and the one new spaces start on.
     permissionProfiles?: PermissionProfile[]
     defaultProfile?: string
-    // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
-    gitMode?: GitMode
     // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
     // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
     showTokens?: boolean
@@ -58,10 +56,9 @@ export function openSettings(garage: string) {
   return { settings, save }
 }
 
-/** Writes a chat's chat.json: its info, and its context switches if any are set. */
-export const saveChatFile = (dir: string, info: ChatInfo, context: Record<string, boolean>) => {
-  const file = { ...info, ...(Object.keys(context).length ? { context } : {}) }
-  writeFileSync(join(dir, 'chat.json'), JSON.stringify(file, null, 2) + '\n')
+/** Writes a chat's chat.json: its info. */
+export const saveChatFile = (dir: string, info: ChatInfo) => {
+  writeFileSync(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
 }
 
 /** Adds one entry to a chat's log.jsonl. */

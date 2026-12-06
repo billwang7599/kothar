@@ -6,7 +6,6 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ContextItem, ExtensionInfo, SpaceGroup } from '@kothar/core/shared'
 import { EngineBanner } from './banners.tsx'
-import { FoldersBody } from './chat/space-folders.tsx'
 import { RightSidebar } from './right-sidebar.tsx'
 import { Switch } from './controls.tsx'
 import { CopyRow, receiveCopyChanges } from './folder-copies.tsx'
@@ -242,13 +241,6 @@ describe('the right sidebar', () => {
     panel('', 'space', [app], () => {})
     expect(container.querySelector('button[aria-label="Right sidebar"]')).not.toBeNull()
     expect(container.querySelector('button[aria-label="Context panel"]')).toBeNull()
-  })
-
-  test("Open the checkout keeps its 24 px width in a narrow row", () => {
-    localStorage.setItem('kothar.contextOpen', JSON.stringify([app.path]))
-    render(<FoldersBody chat={space} items={[app]} chats={[space, sub]} readOnly={false} connected send={() => {}} />)
-    const button = container.querySelector<HTMLButtonElement>('button[aria-label^="Open the checkout"]')!
-    expect(button.className.split(' ')).toEqual(expect.arrayContaining(['size-24', 'shrink-0']))
   })
 
   test('the sidebar has no Setup row: setups are picked from the model menu in the message box', () => {

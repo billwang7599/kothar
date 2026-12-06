@@ -34,6 +34,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     now: () => new Date('2026-01-02T03:04:05.000Z'),
     machine: { spawn: unused },
     chatOwnFiles: ['chat.json', 'log.jsonl'],
+    addInstruction: unused,
     isQuitting: () => false,
     activity: { emit: () => {}, listening: () => false },
     requestPermission: unused,

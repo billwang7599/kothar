@@ -111,7 +111,7 @@ const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
 test('the nav has the five pages and one Extensions entry, and no entry per extension', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
   for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -182,7 +182,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
+const tabsWide = ['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
@@ -234,7 +234,7 @@ test.each([
   ['allow commands', 'setting-permission-autoRunCommands'],
   ['work folder', 'setting-work-folder'],
   ['show thinking', 'setting-steps'],
-  ['worker limit', 'setting-workers-limit'],
+  ['subagent limit', 'setting-workers-limit'],
   ['browser settings', 'setting-extension-page-browser'],
   ['usage limit', 'setting-account-rotation'],
   ['keyboard', 'section-shortcuts'],

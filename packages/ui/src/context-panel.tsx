@@ -132,7 +132,7 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
   },
   readOnly: { label: 'Read only', about: 'Agents read this folder but never write in it.' },
 }
-export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
+export const EDIT_IN_PLACE_WARNING = 'No git here, so edits can’t be undone.'
 const FOLDER_MODE_HINT ='A pick here is for this chat and the workers it starts. From the chat’s next message.'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
 
@@ -511,12 +511,12 @@ export function PathRow({
           {blockedText(item.blocked)}
         </p>
       )}
-      {folder && !item.blocked && item.mode === 'edit' && !item.gitMode && (
+      {folder && !item.blocked && item.mode === 'edit' && (
         <p className={`pt-4 pl-16 text-xs text-amber ${dim}`}>{EDIT_IN_PLACE_WARNING}</p>
       )}
       {folder && <TerminalError chatId={chatId} path={item.path} errors={terminalErrors} />}
       <CardBody collapsed={!open} className="relative gap-8 pt-8 pl-16">
-        {folder && item.mode && !item.blocked && !item.gitMode && (
+        {folder && item.mode && !item.blocked && (
           <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} />
         )}
         {folder && item.unborn && (

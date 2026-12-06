@@ -75,16 +75,6 @@ function render(chatId = 'space', terminalErrors: State['terminalErrors'] = {}) 
 
 const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
 
-test('a folder card opens the terminal at the folder, and at its checkout', () => {
-  render()
-  act(() => button('Open /code/app in Terminal')!.click())
-  act(() => button('Open the checkout /work/space/app in Terminal')!.click())
-  expect(sent).toEqual([
-    { type: 'terminal.open', chatId: 'space', path: '/code/app' },
-    { type: 'terminal.open', chatId: 'space', path: '/work/space/app' },
-  ])
-})
-
 test('the folders panel opens the space’s work folder, from a subagent too', () => {
   render('sub')
   // Its path is Kothar's own folder name, so the row says only Work folder, with Show in Finder and Open in Terminal.

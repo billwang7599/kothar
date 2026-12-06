@@ -13,7 +13,8 @@ import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
 import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
-import type { ToolCapability } from './shared.ts'
+import type { ToolCapability, ToolCost } from './shared.ts'
+import { toolCostOf } from './tool-cost.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
@@ -831,6 +832,7 @@ function assembleCore(options: {
     askQuestions,
     startWaitingWorkers,
     resumeQueues,
+    previewSections,
   } = openTurns({
     frameOf: (chat, toolId) => toolFrames.take(chat.info.id, toolId),
     liveRole: modelRoles.live,
@@ -1119,7 +1121,9 @@ function assembleCore(options: {
     copyChanges,
     copyBack,
     broadcastContext,
+    addInstruction,
     writeInstructions,
+    globalInstructions,
   } = openContext({
     garage,
     home,
@@ -1412,8 +1416,47 @@ function assembleCore(options: {
     note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }),
   })
 
+  // Settings → Tools and context (tool-cost.ts): what a chat's sessions get before its first message, with ≈tokens.
+  // Without a chat: the space with the newest activity, else Home. Lists tools without starting anything for them.
+  const toolCost = (chatId?: string): ToolCost => {
+    const spaces = shownChats().filter((c) => !c.info.parentId && !c.info.worker && !c.info.archived && !extensionChatOf(c))
+    const newest = spaces.sort((a, b) => (b.info.doneAt ?? b.info.createdAt).localeCompare(a.info.doneAt ?? a.info.createdAt))[0]
+    const chat = (chatId === undefined ? undefined : chats.get(chatId)) ?? newest ?? shownChats().find((c) => !!extensionChatOf(c))
+    const nameOf = (id: string) => extensions.find((e) => e.id === id)?.name ?? id
+    const declaredOf = (extension: Extension) =>
+      (chat && isOnFor(extension, chat) ? toolsOf(extension, chat, true) : (extension.tools ?? [])).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        schema: tool.inputSchema,
+      }))
+    const declared = extensions.map((extension) => ({ id: extension.id, tools: declaredOf(extension) }))
+    if (!chat) return toolCostOf({ instructions: [], tools: [], pending: {}, extensionName: nameOf, declared })
+    const engine = chat.info.engine
+    const pending: Record<string, string[]> = {}
+    for (const extension of extensions) {
+      if (!extension.toolsPending || !isOnFor(extension, chat) || !takesMcp(engine)) continue
+      try {
+        const names = extension.toolsPending(summaryOf(chat.info), contextOf(extension))
+        if (Array.isArray(names) && names.length) pending[extension.id] = names.map(String)
+      } catch (error) {
+        extensionError(extension, error)
+      }
+    }
+    const { tools: engineOn, noTools } = engineTools.sessionFor(engine, providedFor(chat))
+    return toolCostOf({
+      chat: { id: chat.info.id, name: chat.info.name, engine, engineName: adapterFor(engine)?.name ?? engine },
+      instructions: previewSections(chat),
+      tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true, aliases: true }) : [],
+      pending,
+      ...(engineOn && !noTools && { engineTools: engineOn.on }),
+      extensionName: nameOf,
+      declared,
+    })
+  }
+
   const handle = openProtocol({
     broadcast,
+    toolCost,
     now,
     isQuitting: () => quitting,
     restart: options.restart,

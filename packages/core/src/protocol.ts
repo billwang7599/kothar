@@ -25,6 +25,7 @@ import {
   type NewChat,
   type QueuedMessage,
   type Setup,
+  type ToolCost,
   type Upload,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
@@ -49,6 +50,8 @@ export type ProtocolDeps = {
   /** The time, for when a chat was read. */
   now: () => Date
   isQuitting: () => boolean
+  // Settings → Tools and context (tool-cost.ts).
+  toolCost: (chatId?: string) => ToolCost
   /** Restarts Kothar; without it, the user restarts it themselves. */
   restart?: () => void
 
@@ -172,6 +175,14 @@ export function openProtocol(deps: ProtocolDeps) {
 
   const handlers = {
     // Chats
+    'toolCost.get': (message, reply) => {
+      try {
+        const chatId = typeof message.chatId === 'string' ? message.chatId : undefined
+        reply({ type: 'toolCost', cost: deps.toolCost(chatId), ...(chatId && { for: chatId }) })
+      } catch (error) {
+        reply({ type: 'error', message: messageOf(error) })
+      }
+    },
     'chat.create': (message) =>
       void deps.createChat({
         name: message.name,

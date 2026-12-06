@@ -318,18 +318,10 @@ export function openKotharMcp(hub: Hub) {
     toolsFor(chatId: string, options: { listing?: boolean; aliases?: boolean } = {}) {
       const chat = hub.chats().find((c) => c.id === chatId)
       if (!chat) return []
-      const aliases = options.aliases
-        ? Object.entries(TOOL_ALIASES).flatMap(([alias, name]) => {
-            const tool = TOOLS[name]
-            if (!tool || !offers(chat, tool)) return []
-            return [{ name: alias, description: `The old name of ${name}, which works the same. Use ${name}.`, schema: z.toJSONSchema(inputOf(tool, chat)) }]
-          })
-        : []
       return [
         ...Object.entries(TOOLS)
           .filter(([, tool]) => offers(chat, tool))
           .map(([name, tool]) => ({ name, description: tool.description, schema: z.toJSONSchema(inputOf(tool, chat)) })),
-        ...aliases,
         ...extensionToolsFor(chat, options.listing === true).map(({ tool, extension }) => ({
           name: tool.name,
           description: tool.description,

@@ -985,6 +985,8 @@ function reduceAll(state: State, action: Action): State {
     case 'file.shown':
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
+    // Kept by Settings → Tools and context (tool-cost.tsx), which asks for it.
+    case 'toolCost':
     case 'context.reply':
     case 'toolFrame':
     case 'toolFrame.reply':

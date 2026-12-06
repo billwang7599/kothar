@@ -613,6 +613,8 @@ export type WorkFolder = PermissionSwitches & {
   // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
   profiles?: PermissionProfile[]
   defaultProfile?: string
+  // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
+  showTokens?: true
 }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
@@ -1073,6 +1075,7 @@ export type ClientMessage =
   // the page from entry `after` on (from the start of its turn), for a view that holds only part of a long chat.
   | { type: 'chat.history'; chatId: string; before: number; to?: number }
   | { type: 'chat.history'; chatId: string; after: number }
+  | { type: 'toolCost.get'; chatId?: string }
   // A model of the chat's own (on `engine`, else its current one), or none to follow its model list again; and a
   // thinking level of its own, or none to take the list's.
   | { type: 'chat.setModel'; chatId: string; engine?: string; model?: string; thinking?: ThinkingLevel }

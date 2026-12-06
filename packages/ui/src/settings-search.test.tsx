@@ -94,7 +94,7 @@ const typeSearch = (text: string) => {
 
 test('Settings has five pages of its own, then one Extensions entry', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {
@@ -104,7 +104,7 @@ test('search finds a setting by its name, its explanation or its section, the be
   expect(labels('ssh')[0]).toBe('Allowed SSH hosts')
   // Words from its explanation find it too, and every word must match.
   expect(labels('upload limit')).toContain('Largest attachment')
-  expect(labels('worktree branch')).toEqual(['Own worktree per worker'])
+  expect(labels('worktree branch')).toEqual(['Own copy per subagent'])
   expect(labels('Claude')).toEqual(expect.arrayContaining(['Claude Code', 'Claude Code accounts']))
   expect(labels('headless window')).toEqual(['Hide the browser window'])
   expect(labels('no such setting')).toEqual([])

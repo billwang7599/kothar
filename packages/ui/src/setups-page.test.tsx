@@ -5,10 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineInfo, ExtensionInfo, Setup } from '@kothar/core/shared'
-import type { ChatView } from './state.ts'
 import { SetupsPage, summaryOf } from './setups-page.tsx'
-import { ContextPanel } from './context-panel.tsx'
-import { choosePanelTab } from './panel-tab.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -165,55 +162,4 @@ test("doesn't list an extension with a chat of its own (Home) to leave out", () 
   click('Edit')
   const labels = [...host.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'))
   expect(labels).toEqual(['Agents start workers in this setup', 'Browser in this setup', 'Notes in this setup'])
-})
-
-const space: ChatView = {
-  id: 'space',
-  name: 'Space',
-  folders: [],
-  files: [],
-  engine: 'cc',
-  archived: false,
-  createdAt: '2026-01-01T00:00:00.000Z',
-  status: 'idle',
-  items: [],
-  draft: '',
-  queue: [],
-}
-
-function renderPanel(chat: ChatView, setups: Setup[], openSetups = () => {}) {
-  choosePanelTab('general')
-  act(() =>
-    root.render(
-      wrap(
-        <ContextPanel
-          chatId={chat.id}
-          items={[]}
-          chats={[chat]}
-          workFolder={{ defaultPath: '/w', canSandbox: true }}
-          readOnly={false}
-          connected
-          send={() => {}}
-          setups={setups}
-          openSetups={openSetups}
-        />,
-      ),
-    ),
-  )
-}
-
-test("shows the chat's setup in its General tab, with a way to Settings → Setups", () => {
-  const openSetups = vi.fn()
-  renderPanel({ ...space, setup: 'aa11' }, [reviewer], openSetups)
-  expect(host.querySelector('button[aria-label="Setup"]')!.textContent).toBe('Reviewer')
-  click('Edit setups…')
-  expect(openSetups).toHaveBeenCalled()
-  renderPanel(space, [])
-  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Setup"]')!.disabled).toBe(true)
-  expect(button('Make a setup…')).toBeDefined()
-})
-
-test('shows no setup picker for a worker, which uses its space’s setup', () => {
-  renderPanel({ ...space, id: 'w1', name: 'Worker', parentId: 'space', worker: true }, [reviewer])
-  expect(host.querySelector('button[aria-label="Setup"]')).toBeNull()
 })

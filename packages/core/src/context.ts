@@ -49,7 +49,7 @@ export class AgentsChanged extends Error {
 }
 
 export function openContext(deps: ContextDeps) {
-  const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
+  const { garage, home, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
   // Every item is on: there are no per-chat switches any more.
   const enabled = true
@@ -67,7 +67,6 @@ export function openContext(deps: ContextDeps) {
     return [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...owned].flatMap((item): ContextItem[] => {
       if (seen.has(item.path)) return []
       seen.add(item.path)
-      const enabled = switchOf(chat, item)
       if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, enabled, text: '', missing: true }]
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
@@ -186,9 +185,15 @@ export function openContext(deps: ContextDeps) {
   }
 
 
-  const setContextDefault = (section: ContextSection, enabled: boolean) => {
-    settings.context = { ...settings.context, [section]: enabled }
-    saveSettings()
+  // One line at the end of the global AGENTS.md (an extension's host.addInstruction, at the user's click). A space keeps
+  // no instructions of its own, so there's no other file to add it to.
+  const addInstruction = (rawText: unknown) => {
+    const text = String(rawText ?? '').replace(/\s+/g, ' ').trim()
+    if (!text) throw new Error('There is nothing to add')
+    const path = globalAgentsFile
+    const current = readBytes(path).toString('utf8')
+    const line = text.startsWith('- ') ? text : `- ${text}`
+    writeAgentsFile(path, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
   }
 
   return {
@@ -199,8 +204,7 @@ export function openContext(deps: ContextDeps) {
     copyChanges,
     copyBack,
     broadcastContext,
-    writeContext,
-    setContextDefault,
+    addInstruction,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
     // The global AGENTS.md (Settings → Agents → About you), for the snapshot: Settings edits it with no chat open.
     globalInstructions: () => ({ path: globalAgentsFile, text: readBytes(globalAgentsFile).toString('utf8') }),
