@@ -682,7 +682,7 @@ test('a setting that needs an extension that is off is greyed out and says which
   renderExtensions([{ ...extension, enabled: false, blocked: 'Needs the Workers extension', blockedSettings: undefined }], 'extensions')
   const main = dialog().querySelector('[aria-label="Research"]') as HTMLButtonElement
   expect(main.disabled).toBe(true)
-  expect(dialog().textContent).toContain('Needs the Subagents extension')
+  expect(dialog().textContent).toContain('Needs the Workers extension')
 })
 
 test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {

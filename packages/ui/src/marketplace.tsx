@@ -693,7 +693,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                 {...MOTION.pop}
               >
                 <header className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-8 border-b py-10 pr-48 pl-16">
-                  <Dialog.Title className="display text-[16px] leading-[1.2]">Marketplace</Dialog.Title>
+                  <Dialog.Title className="display text-title leading-[1.2]">Marketplace</Dialog.Title>
                   <input
                     type="search"
                     className="h-control min-w-160 flex-1 rounded border bg-panel px-8"

@@ -12,6 +12,7 @@ import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF, EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, NavRow, Section, SettingRow } from './rows.tsx'
+import { optionsId } from './extensions.tsx'
 import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 

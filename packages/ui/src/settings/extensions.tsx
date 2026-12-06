@@ -12,6 +12,7 @@ import { Advanced, linked, NavRow, SettingRow } from './rows.tsx'
 import { rememberExtensionTab } from './extension-tabs.tsx'
 import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
+import { DIALOG_PAD } from './pad.ts'
 
 /**
  * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up

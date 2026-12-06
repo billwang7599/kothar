@@ -409,8 +409,7 @@ export function Chat(props: ChatProps) {
   useLayoutEffect(() => {
     const list = listRef.current
     if (!list || !contentRef.current) return
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) if (entry.target === list) setPaneColumnPx(entry.contentRect.width)
+    const observer = new ResizeObserver(() => {
       follow()
       // A page too short to scroll can't be scrolled up to load more.
       if (list.scrollHeight <= list.clientHeight) latest.current.loadOlder()

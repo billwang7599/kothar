@@ -39,9 +39,6 @@ own space.
 The left sidebar starts with **Home**, then the launchers, such as **Artifacts**, **Research** and **Notes**, each
 opening its popup, then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory Tree**.
 
-- **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
-  with its keys) or **Icons** (a compact row of icons, names and keys on hover). The left starts as a list and the
-  right as icons.
 - A sidebar shows its tab bar only when there are two tabs or more to pick from. The left sidebar's only tab is
   usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
   first.

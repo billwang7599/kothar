@@ -32,6 +32,7 @@ import { ANCHORS, settingAnchor } from './search.ts'
 import { SSH_HOSTS_ABOUT, SshHostsEditor } from '../ssh-hosts.tsx'
 import type { PageProps } from './types.ts'
 import { FullDiskAccessSection } from './full-disk-access.tsx'
+import { DIALOG_PAD } from './pad.ts'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT = `Agents and subagents do all their work here, each ${CHAT_NOUN.one} in a folder of its own.`

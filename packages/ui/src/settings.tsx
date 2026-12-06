@@ -113,6 +113,8 @@ export type SettingsPage = PageId | `${PageId}#${string}`
 /** The page a link to page opens, and where on it to go: the anchor it names, else where a moved page went. */
 export const pageOf = (link: string): { page: string; anchor?: string } => {
   const [page = '', anchor] = link.split(/#(.*)/s)
+  // Shortcuts was the end of General; old general#…shortcut… links land on its own page.
+  if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved
 }

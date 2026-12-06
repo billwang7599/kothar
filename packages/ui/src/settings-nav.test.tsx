@@ -112,7 +112,7 @@ const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
 test('the nav has the five pages and one Extensions entry, and no entry per extension', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
   for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -183,7 +183,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions']
+const tabsWide = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
@@ -253,11 +253,11 @@ test('worker models show in Agents', () => {
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 
-test('Engines › Accounts says whether Account rotation is on, with its Options…', () => {
+test('Engines › Accounts says whether Account rotation is on, and its row opens its page', () => {
   render('engines')
   const row = document.getElementById('setting-account-rotation')!
   expect(row.textContent).toContain('Off.')
-  click(row.querySelector('[aria-label="Account rotation options"]'))
+  click(row.querySelector('[data-row-chevron]'))
   expect(heading()).toBe('Account rotation')
 })
 
