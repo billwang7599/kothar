@@ -347,7 +347,6 @@ test('groups come with the snapshot and follow groups.updated', () => {
     engines: [],
     chats: [],
     accounts: [],
-    contextDefaults: { agents: true, folders: true, files: true },
     extensions: [],
     modelLists: initialState.modelLists,
     setups: [],

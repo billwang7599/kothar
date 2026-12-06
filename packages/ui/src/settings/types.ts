@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import type {
   ClientMessage,
-  ContextSection,
+  ContextItem,
   EngineAccounts,
   EngineInfo,
   EngineToolsSettings,
@@ -21,7 +21,6 @@ import type { ChatView } from '../state.ts'
 export type PageProps = {
   engines: EngineInfo[]
   accounts: EngineAccounts[]
-  contextDefaults: Record<ContextSection, boolean>
   extensions: ExtensionInfo[]
   modelLists: ModelLists
   // Which model writes memory summaries; absent until the core's snapshot arrives.
@@ -54,6 +53,11 @@ export type PageProps = {
   chats?: ChatView[]
   // Opens the Marketplace window over Settings, showing one kind first.
   openMarketplace?: () => void
+  // The global AGENTS.md (About you and your rules), from Kothar's snapshot; absent until it's connected.
+  aboutYou?: ContextItem
+  // Instruction files linked from other apps by Import from your setup, every chat gets them; from the open chat's
+  // context items.
+  linked?: ContextItem[]
   /** Another Settings page, as in a kothar:settings/<page>#<anchor> link. */
   openPage?: (page: string) => void
 }

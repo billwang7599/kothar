@@ -6,7 +6,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
-import { AGENTS_SAVE_MS, FOLDED_SWITCHES, PERMISSIONS } from './context-panel.tsx'
+import { PERMISSIONS } from './context-panel.tsx'
+import { NO_TABS } from './right-sidebar.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
@@ -17,8 +18,6 @@ import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
 import {
-  GLOBAL_CONTEXT,
-  PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
   type ChatEntry,
   type ClientMessage,
@@ -148,7 +147,6 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               contextItems={options.contextItems}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true, ...options.workFolder }}
@@ -471,73 +469,21 @@ test('the header warns while a chat may edit anywhere, and where nothing is sand
   expect(header()).not.toContain('Allow all')
 })
 
-test('while Allow all is on, the Permissions section folds the other switches away and keeps them', () => {
+test('the message box’s chip shows the chat’s profile; the sidebar has no picker and no switch per permission', () => {
   localStorage.setItem('kothar.panelTab', 'general')
-  const shown = () =>
-    PERMISSION_SWITCHES.filter((name) => container.querySelector(`aside button[aria-label="${PERMISSIONS[name].label}"]`))
-  const section = () => container.querySelector('aside section[aria-label="Permissions"]')!.textContent
+  const chip = () => container.querySelector<HTMLButtonElement>('[data-permission-chip]')!
+  const switches = () => PERMISSION_SWITCHES.filter((name) => container.querySelector(`aside button[aria-label="${PERMISSIONS[name].label}"]`))
   render({}, () => {}, { contextOpen: true })
-  expect(shown()).toEqual(PERMISSION_SWITCHES)
-  render({ allowAll: true, autoNetworkCommands: true }, () => {}, { contextOpen: true })
-  expect(shown()).toEqual(['allowAll'])
-  expect(section()).toContain(FOLDED_SWITCHES)
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Custom')
+  expect(container.querySelector('aside button[aria-label="Permission profile"]')).toBeNull()
+  expect(switches()).toEqual([])
   expect(container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]')).toBeNull()
-  render({ allowAll: false, autoNetworkCommands: true }, () => {}, { contextOpen: true })
-  expect(shown()).toEqual(PERMISSION_SWITCHES)
-  expect(section()).not.toContain('not used while Allow all is on')
-  expect(container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]')).not.toBeNull()
+  render({ allowAll: true, autoNetworkCommands: true }, () => {}, { contextOpen: true })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Allow all')
+  localStorage.clear()
 })
 
-test("the Permissions section adds and removes a chat's own SSH hosts, with Settings' and its space's shown read only", () => {
-  localStorage.setItem('kothar.panelTab', 'general')
-  const sent: ClientMessage[] = []
-  const group = () => container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]') as HTMLElement
-  const input = (label: string) => group().querySelector(`input[aria-label="${label}"]`) as HTMLInputElement
-  const buttonOf = (text: string) => [...group().querySelectorAll('button')].find((b) => b.textContent === text)
-  const inherited = () => [...group().querySelectorAll('li[data-inherited]')].map((li) => li.textContent)
-  const typeInto = (target: HTMLInputElement, value: string) =>
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, value)
-      target.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-  const settings = [{ host: 'build.example.com' }]
-  render({}, (m) => sent.push(m), { contextOpen: true, workFolder: { sshHosts: settings } })
-  expect(inherited()).toEqual(['build.example.comFrom Settings'])
-  // Read only: no × for a host set in Settings, and no Reset (a chat's list adds; it never replaces).
-  expect(group().querySelector('button[aria-label="Remove build.example.com"]')).toBeNull()
-  expect(buttonOf('Reset')).toBeUndefined()
-  typeInto(input('SSH host'), ' b36wang@linux.student.cs.uwaterloo.ca ')
-  typeInto(input('SSH key (optional)'), '~/.ssh/keys/uwstudent')
-  act(() => buttonOf('Add')!.click())
-  // Only the chat's own list is sent: Settings' isn't copied in.
-  expect(sent.at(-1)).toEqual({
-    type: 'chat.setSshHosts',
-    chatId: 'c1',
-    hosts: [{ host: 'b36wang@linux.student.cs.uwaterloo.ca', key: '~/.ssh/keys/uwstudent' }],
-  })
-  const own = [{ host: 'a.example.com' }, { host: 'build.example.com' }]
-  render({ sshHosts: own }, (m) => sent.push(m), { contextOpen: true, workFolder: { sshHosts: settings } })
-  // Set in both places, it shows once, as the chat's own.
-  expect(inherited()).toEqual([])
-  expect(group().textContent).toContain('a.example.com')
-  act(() => (group().querySelector('button[aria-label="Remove a.example.com"]') as HTMLButtonElement).click())
-  expect(sent.at(-1)).toEqual({ type: 'chat.setSshHosts', chatId: 'c1', hosts: [own[1]] })
-  // The last one removed drops the chat's own list.
-  render({ sshHosts: [own[0]!] }, (m) => sent.push(m), { contextOpen: true })
-  act(() => (group().querySelector('button[aria-label="Remove a.example.com"]') as HTMLButtonElement).click())
-  expect(sent.at(-1)).toEqual({ type: 'chat.setSshHosts', chatId: 'c1' })
-})
 
-test("a worker's Permissions section shows its space's SSH hosts as from its space", () => {
-  localStorage.setItem('kothar.panelTab', 'general')
-  const space = viewOf({ id: 's1', name: 'Space', sshHosts: [{ host: 'space.example.com' }] })
-  render({ id: 'w1', parentId: 's1' }, () => {}, { contextOpen: true, chats: [space], workFolder: { sshHosts: [{ host: 'build.example.com' }] } })
-  const group = container.querySelector('aside [role="group"][aria-label="Allowed SSH hosts"]') as HTMLElement
-  expect([...group.querySelectorAll('li[data-inherited]')].map((li) => li.textContent)).toEqual([
-    'space.example.comFrom its space',
-    'build.example.comFrom Settings',
-  ])
-})
 
 const hintOf = async (element: Element) => {
   await act(async () => {
@@ -908,43 +854,7 @@ test('the down button points at a question waiting below', async () => {
   expect(asking.className).toContain('text-amber')
 })
 
-test('the global AGENTS.md is editable in every chat, Home too, and saves as the global instructions', async () => {
-  const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'OLD' }
-  const box = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]') as HTMLTextAreaElement
-  for (const [chat, typed] of [[{}, 'NEW'], [{ id: 'main', name: 'Home', extension: 'home' }, 'NEWER']] as const) {
-    const sent: ClientMessage[] = []
-    localStorage.clear()
-    render(chat, (m) => sent.push(m), { contextOpen: true, contextItems: [global] })
-    expect(box().readOnly).toBe(false)
-    vi.useFakeTimers()
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), typed)
-      box().dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    act(() => vi.advanceTimersByTime(AGENTS_SAVE_MS))
-    vi.useRealTimers()
-    expect(sent.at(-1)).toEqual({ type: 'instructions.write', text: typed, base: 'OLD', requestId: expect.any(String) })
-  }
-  localStorage.clear()
-  const pill = [...container.querySelectorAll('aside[aria-label="Context"] button span')].find((s) => s.textContent === 'Global')!
-  expect(await hintOf(pill)).toContain('changes it everywhere')
-})
 
-test("each panel tab folds its explanations under How this works, not in tooltips", () => {
-  localStorage.clear()
-  render({}, () => {}, { contextOpen: true })
-  const about = () => container.querySelector<HTMLDetailsElement>('aside details')!
-  expect(about().open).toBe(false)
-  expect(about().querySelector('summary')!.textContent).toBe('How this works')
-  expect(about().textContent).toContain('Folders:')
-  const tab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.getAttribute('aria-label') === 'General')!
-  act(() => tab.click())
-  const permissions = container.querySelector('aside section[aria-label="Permissions"] details')!
-  expect(permissions.textContent).toContain(`${PERMISSIONS.editAnywhere.label}:`)
-  // Explanations stay out of tooltips; only the icon tabs' names are hints.
-  expect(container.querySelectorAll('aside [role="tabpanel"] [data-hint]').length).toBe(0)
-  localStorage.clear()
-})
 
 test('a subagent is view only: no composer, just a Stop button while it runs', () => {
   const sent: ClientMessage[] = []
@@ -973,132 +883,72 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
-test('the right panel has two tabs, General with the permissions and Context, remembering the last one', () => {
-  localStorage.clear()
-  const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
-  const tab = (name: string) => tabs().find((t) => t.getAttribute('aria-label') === name)!
-  const permission = () => container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)
-  render({}, () => {}, { contextOpen: true })
-  expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
-  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
-  expect(permission()).toBeNull()
-  expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
-  act(() => tab('General').click())
-  expect(container.querySelector('aside section[aria-label="Permissions"] h3')!.textContent).toBe('Permissions')
-  expect(container.querySelector('aside section[aria-label="View"]')).not.toBeNull()
-  expect(permission()).not.toBeNull()
-  expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).toBeNull()
-  act(() => root.render(<></>))
-  render({}, () => {}, { contextOpen: true })
-  expect(tab('General').getAttribute('aria-selected')).toBe('true')
+
+test('the right sidebar has no Context tab: with no extension panel it says so, and an old saved Context tab is ignored', () => {
+  for (const old of ['context', 'permissions', 'general']) {
+    localStorage.setItem('kothar.panelTab', old)
+    render({}, () => {}, { contextOpen: true })
+    const aside = container.querySelector('aside[aria-label="Right sidebar"]')!
+    expect(aside.textContent).toContain(NO_TABS)
+    expect(aside.querySelector('[data-instruction-card]')).toBeNull()
+    expect(container.querySelector('aside[aria-label="Context"]')).toBeNull()
+  }
   localStorage.clear()
 })
 
-test('a panel saved on the old Permissions tab opens General, where the switches now are', () => {
-  localStorage.setItem('kothar.panelTab', 'permissions')
-  render({}, () => {}, { contextOpen: true })
-  const selected = container.querySelector('aside [role="tab"][aria-selected="true"]')!
-  expect(selected.getAttribute('aria-label')).toBe('General')
-  expect(container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)).not.toBeNull()
-  localStorage.clear()
-})
-
-test('file paths stay hidden at the top of a space and in the Context panel until Settings shows them', () => {
+test('file paths stay hidden at the top of a space and in its folders panel until Settings shows them', () => {
   const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: '' }
   const shows = (path: string) => [...container.querySelectorAll('span')].some((s) => s.textContent === path)
   render({}, () => {}, { contextOpen: true, contextItems: [item], folder: '/repo/app' })
   expect(shows('/repo/app')).toBe(false)
+  // The folder button names the folder; with paths shown, its whole path.
+  expect(container.querySelector('[data-space-folders-button]')!.textContent).toBe('app')
   act(() => showPaths('header', true))
   expect(container.querySelector('header')!.textContent).toContain('/repo/app')
-  expect(container.querySelector('aside')!.textContent).not.toContain('/repo/app')
+  act(() => showPaths('header', false))
+  const trigger = container.querySelector<HTMLButtonElement>('[data-space-folders-button]')!
+  act(() => {
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    trigger.click()
+  })
+  const panel = () => document.querySelector('[data-space-folders]')!
+  expect(panel().textContent).not.toContain('/repo/app')
   act(() => showPaths('context', true))
-  expect(container.querySelector('aside')!.textContent).toContain('/repo/app')
+  expect(panel().textContent).toContain('/repo/app')
   act(() => {
     showPaths('header', false)
     showPaths('context', false)
   })
 })
 
-test('every chat, Home too, overrides each permission default in its Context panel', () => {
+test('every chat, Home too, picks its permission profile from the chip in its message box', () => {
   Element.prototype.scrollIntoView = vi.fn()
-  localStorage.setItem('kothar.panelTab', 'general')
-  const choose = (select: HTMLButtonElement, option: (text: string) => boolean) => {
-    act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    const item = [...document.querySelectorAll('[role="option"]')].find((o) => option(o.textContent ?? ''))!
-    act(() => item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  }
-  for (const name of PERMISSION_SWITCHES.filter((name) => name !== 'allowAll')) {
-    const select = () =>
-      container.querySelector<HTMLButtonElement>(`aside button[aria-label="${PERMISSIONS[name].label}"]`)!
-    const [fallback, flipped] = PERMISSION_DEFAULTS[name] ? ['On', 'Off'] : ['Off', 'On']
-    for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
+  const chip = () => container.querySelector<HTMLButtonElement>('[data-permission-chip]')!
+  for (const chat of [{}, { id: 'main', name: 'Home', extension: 'home' }]) {
+    for (const profile of ['always-ask', 'read-only'] as const) {
       const sent: ClientMessage[] = []
-      render(chat, (m) => sent.push(m), { contextOpen: true })
-      expect(select().textContent).toBe(fallback)
-      choose(select(), (text) => text.startsWith(flipped))
+      render(chat, (m) => sent.push(m))
+      act(() => void chip().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+      act(() => document.querySelector<HTMLElement>(`[data-permission-profile="${profile}"]`)!.click())
       const chatId = 'id' in chat ? chat.id : 'c1'
-      expect(sent.at(-1)).toEqual({ type: 'chat.setPermission', chatId, name, enabled: !PERMISSION_DEFAULTS[name] })
+      expect(sent.at(-1)).toEqual({ type: 'chat.setProfile', chatId, profile })
     }
-
-    render({}, () => {}, { contextOpen: true, workFolder: { [name]: !PERMISSION_DEFAULTS[name] } })
-    expect(select().textContent).toBe(flipped)
-    render({ [name]: true }, () => {}, { contextOpen: true, workFolder: { [name]: false } })
-    expect(select().textContent).toBe('On')
-    act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual(['On', 'Off'])
-    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   }
-  localStorage.clear()
+  // Settings' defaults decide what a chat with no switches of its own reads as.
+  render({}, () => {}, { workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Always ask')
+  render({ autoRead: true, autoFetch: true }, () => {}, { workFolder: Object.fromEntries(PERMISSION_SWITCHES.map((n) => [n, false])) })
+  expect(chip().getAttribute('aria-label')).toBe('Permissions: Read only')
 })
 
-test('a chat turns edits anywhere off while Settings turns it on by default, its label amber only while on', () => {
-  const { label } = PERMISSIONS.editAnywhere
-  const select = () => container.querySelector<HTMLButtonElement>(`aside button[aria-label="${label}"]`)!
-  const amber = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === label)!.className
-  localStorage.setItem('kothar.panelTab', 'general')
+test('the Context tab has no permissions summary: the message box’s shield is the one place for permissions', () => {
+  localStorage.setItem('kothar.panelTab', 'context')
   render({}, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(select().textContent).toBe('On')
-  expect(amber()).toContain('text-amber')
-  render({ editAnywhere: false }, () => {}, { contextOpen: true, workFolder: { editAnywhere: true } })
-  expect(select().textContent).toBe('Off')
-  expect(select().disabled).toBe(false)
-  expect(amber()).not.toContain('text-amber')
+  expect(container.querySelector('aside section[aria-label="What agents here may do"]')).toBeNull()
+  expect(container.querySelector('aside button[aria-label="Change permissions"]')).toBeNull()
   localStorage.clear()
 })
 
-test('each context card collapses to its header, its switch still working, and stays so after a remount', async () => {
-  localStorage.clear()
-  const global: ContextItem = { section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: '' }
-  const folder: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: 'F' }
-  const sent: ClientMessage[] = []
-  const show = () => render({}, (m) => sent.push(m), { contextOpen: true, contextItems: [global, folder] })
-  const toggle = (name: string) =>
-    container.querySelector<HTMLButtonElement>(`aside button[aria-expanded][aria-label$=" ${name}"]`)!
-  const globalBox = () => container.querySelector('textarea[aria-label="AGENTS.md of Global"]')
-  const folderPath = () => [...container.querySelectorAll('aside span')].find((s) => s.textContent === folder.path)
-  showPaths('context', true)
-  show()
-  expect(toggle('Global').getAttribute('aria-expanded')).toBe('true')
-  act(() => toggle('Global').click())
-  await vi.waitFor(() => expect(globalBox()).toBeNull())
-  expect(toggle('Global').getAttribute('aria-expanded')).toBe('false')
-  expect(folderPath()).toBeDefined()
-  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Use the AGENTS.md of Global"]')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'context.set', chatId: 'c1', path: global.path, enabled: false })
-
-  const names = [...container.querySelectorAll<HTMLElement>('aside button span')]
-  act(() => names.find((s) => s.textContent === 'app')!.click())
-  await vi.waitFor(() => expect(folderPath()).toBeUndefined())
-
-  act(() => root.render(<></>))
-  show()
-  expect(globalBox()).toBeNull()
-  expect(folderPath()).toBeUndefined()
-  act(() => toggle('Global').click())
-  await vi.waitFor(() => expect(globalBox()).not.toBeNull())
-  showPaths('context', false)
-  localStorage.clear()
-})
 
 const SPACE = viewOf({ id: 'p1', name: 'Space' })
 const pendingTool = (outcome: 'pending' | 'allowed') =>
@@ -1815,7 +1665,7 @@ describe('one right-hand column at a time', () => {
   const panels = [{ extension: 'artifacts', id: 'artifacts', title: 'Artifacts', placement: 'dock' as const }]
   const extensionUi = { chatId: 'c1', panels, commands: [] }
   const dock = () => container.querySelector('[data-dock]') as HTMLElement | null
-  const sidebar = () => container.querySelector('aside[aria-label="Context"]') as HTMLElement | null
+  const sidebar = () => container.querySelector('aside[aria-label="Right sidebar"]') as HTMLElement | null
   // What main.tsx passes as contextOpen, with the user's own open/closed choice for the right sidebar.
   const show = (sidebarOpen: boolean, chat: Partial<ChatView> = {}) => {
     const d = currentDock(chat.id ?? 'c1')

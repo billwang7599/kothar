@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
-import { ContextPanel } from './context-panel.tsx'
+import { RightSidebar } from './right-sidebar.tsx'
 import { ExtensionViewer, SEARCH_VIEW_MS } from './extension-view.tsx'
 import { ConfirmDialog } from './controls.tsx'
 import { ExtensionPopup, panelDefaultKeys, sideEntries, usePanelShortcuts } from './extension-popups.tsx'
@@ -94,7 +94,7 @@ test("a popup panel isn't a tab in the right sidebar", () => {
   act(() =>
     root.render(
       wrap(
-        <ContextPanel
+        <RightSidebar
           chatId="space"
           items={[]}
           chats={[space]}
@@ -109,7 +109,9 @@ test("a popup panel isn't a tab in the right sidebar", () => {
       ),
     ),
   )
-  expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context', 'Changes'])
+  // Changes alone: one tab is nothing to pick from, so there's no tab bar, and Notes isn't in it either way.
+  expect([...host.querySelectorAll('[role="tab"]')]).toEqual([])
+  expect(host.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('Changes')
 })
 
 test("a sidebar row that stands for something long opens it in a popup, never under the row, and Esc closes it", () => {
@@ -125,7 +127,7 @@ test("a sidebar row that stands for something long opens it in a popup, never un
       root.render(
         wrap(
           <>
-            <ContextPanel
+            <RightSidebar
               chatId="space"
               items={[]}
               chats={[space]}

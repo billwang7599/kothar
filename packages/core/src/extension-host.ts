@@ -32,6 +32,7 @@ import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
 import type { Answers, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
+import { estimateTokens, formatTokens } from './shared.ts'
 import { within } from './util.ts'
 
 // A note in the transcript (host.note) and its card, cut to what a line shows; its action is kept to what a click
@@ -104,6 +105,8 @@ export type HostDeps<C extends HostChat> = {
   /** Tells every other extension a space's processes changed (onProcessesChanged). */
   processesChanged: (from: Extension, spaceId: string) => void
   refresh: (extension: Extension, chatId?: string) => void
+  /** Show token counts: while off, estimateTokens gives undefined, so extensions show no ≈count. */
+  tokensShown: () => boolean
 
   // Chats
   chat: (chatId: string) => C | undefined
@@ -132,8 +135,10 @@ export type HostDeps<C extends HostChat> = {
   updateChat: (chat: C, change: Partial<ChatInfo>) => void
   /** Whether the extension shapes the chat's sessions: on, and not left out by the chat's setup. */
   isOnFor: (extension: Extension, chat: C) => boolean
-  /** Adds a file to the chat's own context (Context → Files), as the user adding it there does. */
+  /** Adds a file to the chat's own context (the space's files, in its folders panel), as the user adding it there does. */
   addContextFile: (chat: C, path: string) => void
+  /** Adds a line to the global AGENTS.md (host.addInstruction): a space keeps no instructions of its own. */
+  addInstruction: (text: string) => void
   /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn.ts). */
   requestPermission: (chat: C, request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean) => Promise<ExtensionPermissionAnswer>
   /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn.ts). */
@@ -227,12 +232,14 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
   }
 
   // The extension's tools for a chat: its fixed ones, then those it makes for the chat (toolsFor). A toolsFor that
-  // throws shows its error and adds none.
-  const toolsOf = (extension: Extension, chat: C): ExtensionTool[] => {
+  // throws shows its error and adds none. listing: only counting them (Extension.toolsFor), no session starting.
+  const toolsOf = (extension: Extension, chat: C, listing = false): ExtensionTool[] => {
     const fixed = extension.tools ?? []
     if (!extension.toolsFor) return fixed
     try {
-      const made = extension.toolsFor(summaryOf(chat.info), contextOf(extension))
+      const made = listing
+        ? extension.toolsFor(summaryOf(chat.info), contextOf(extension), { listing: true })
+        : extension.toolsFor(summaryOf(chat.info), contextOf(extension))
       if (!Array.isArray(made)) throw new Error('toolsFor must return a list of tools')
       return [...fixed, ...made]
     } catch (error) {
@@ -399,6 +406,11 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       spawn: spawnFor(extension),
       storage: storageAt(dir, `${extension.name}'s storage`),
       chatStorage: (chatId) => chatStorageOf(chatFor(chatId)),
+      estimateTokens: (text) => {
+        if (!deps.tokensShown()) return undefined
+        const tokens = estimateTokens(String(text ?? ''))
+        return { tokens, label: formatTokens(tokens) }
+      },
       everyChatStorage: () => deps.allChats().map((chat) => ({ chatId: chat.info.id, storage: chatStorageOf(chat) })),
       home: deps.home,
       now: () => deps.now(),
@@ -580,6 +592,8 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         }
       },
       addContextFile: (chatId, path) => deps.addContextFile(chatFor(deps.spaceOf(chatFor(String(chatId))).id), String(path)),
+      // chatId is no longer used: a space keeps no instructions of its own, so every line goes to the global ones.
+      addInstruction: (text) => deps.addInstruction(String(text)),
     }
     const uses = deps.usesOf(extension)
     const given = uses ? guardHost(host, extension, uses) : host

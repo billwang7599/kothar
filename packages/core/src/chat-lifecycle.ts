@@ -127,7 +127,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
 
   const loadChat = (dir: string, fallback: ChatInfo) => {
     const declared = deps.extensionChats.find((chat) => chat.id === fallback.id)
-    const { info, context, entries, resave } = readChat(
+    const { info, entries, resave } = readChat(
       dir,
       fallback,
       declared && { name: declared.name, extension: declared.extension.id },
@@ -135,7 +135,6 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     const chat: Chat = {
       info,
       dir,
-      context,
       entries,
       status: 'idle',
       unsavedText: '',

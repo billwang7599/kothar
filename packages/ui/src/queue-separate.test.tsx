@@ -89,7 +89,6 @@ test('shows queued messages as three bubbles in order, with the reply after the 
               contextOpen={false}
               contextOverlay={false}
               toggleContext={() => {}}
-              contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}

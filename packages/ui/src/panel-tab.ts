@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { type Side, sideOf } from './panel-sides.ts'
 
 /**
- * Which tab each sidebar shows. The right: general, context, or an extension's panel as
- * `extension:<extension>/<panel>`; the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in
+ * Which tab each sidebar shows. The right: an extension's panel as `extension:<extension>/<panel>`, or none saved yet
+ * (its first tab); the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in
  * localStorage, and shared so a note in the chat can open its extension's panel.
  */
 const KEYS: Record<Side, string> = { right: 'kothar.panelTab', left: 'kothar.leftPanelTab' }
@@ -47,9 +47,9 @@ export function useSideTab(side: Side) {
     () => {
       const saved = localStorage.getItem(KEYS[side])
       if (side === 'left') return saved ?? 'spaces'
-      // Permissions was a tab of its own; its switches now live in General.
-      if (saved === 'permissions') return 'general'
-      return saved ?? 'context'
+      // Permissions, General and Context were Kothar's own tabs, all gone: the sidebar shows its first tab instead.
+      if (saved === 'permissions' || saved === 'general' || saved === 'context') return ''
+      return saved ?? ''
     },
   )
 }
@@ -73,28 +73,6 @@ export function usePermissionMenuAsks() {
       return () => permissionMenuListeners.delete(listener)
     },
     () => permissionMenuAsks,
-  )
-}
-
-/**
- * A permission row to bring into view in General (its switch's name, or 'first' for the first row), set by the Context
- * summary's Change…, and cleared by the row once it has focused itself.
- */
-let permissionShown: string | null = null
-const permissionListeners = new Set<() => void>()
-
-export function showPermission(name: string | null) {
-  permissionShown = name
-  for (const listener of permissionListeners) listener()
-}
-
-export function usePermissionShown() {
-  return useSyncExternalStore(
-    (listener) => {
-      permissionListeners.add(listener)
-      return () => permissionListeners.delete(listener)
-    },
-    () => permissionShown,
   )
 }
 

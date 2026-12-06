@@ -31,6 +31,8 @@ export type SettingsDeps = {
   followModels: () => void
   /** Extensions' background work starts once there's a work folder. */
   startExtensions: () => void
+  /** Show token counts changed: extensions' panels draw again. */
+  tokensShownChanged: () => void
 }
 
 export function openAppSettings(deps: SettingsDeps) {
@@ -52,6 +54,7 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(settings.attachmentLimit !== undefined && { attachmentLimit: settings.attachmentLimit }),
     ...(settings.permissionProfiles?.length && { profiles: settings.permissionProfiles }),
     ...(settings.defaultProfile && { defaultProfile: settings.defaultProfile }),
+    ...(settings.showTokens === true && { showTokens: true as const }),
   })
   const setEngineEnabled = (engine: string, enabled: boolean) => {
     checkEngine(engine)
@@ -148,8 +151,20 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
+  // Show token counts: hidden isn't saved. Extensions' panels draw again, so their ≈counts come and go at once.
+  const setShowTokens = (shown: unknown) => {
+    if (typeof shown !== 'boolean') throw new Error('Show token counts is on or off')
+    if (shown === (settings.showTokens === true)) return
+    if (shown) settings.showTokens = true
+    else delete settings.showTokens
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+    deps.tokensShownChanged()
+  }
+
   return {
     workFolder,
+    setShowTokens,
     setWorkFolder,
     setEngineEnabled,
     setMemory,

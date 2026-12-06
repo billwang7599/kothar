@@ -128,18 +128,34 @@ messages are saved and sent when Kothar starts again.
   **Space** ticks and Tab goes on to the next one.
 - Change any of these keys in **Settings → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
-## Context
+## Folders, files and what agents read
+
+A space's **folders and files** open from the folder button at the top of the chat, next to its name. The button names
+the space's first folder (**+2** if there are more), or says **Add a folder** in an empty space. Its panel holds:
+
+1. The space's **folders**. Click a folder to see where agents edit it, its checkout, **Open in Terminal** and
+   **Remove**. Under each folder, a quiet line names the instruction files agents read from it, such as **Agents also
+   read AGENTS.md, CLAUDE.md**. Each name opens the file. Kothar reads a folder's own `AGENTS.md`, `CLAUDE.md` and
+   `GEMINI.md`, in that order, fresh for every message, so a repo set up for Claude Code or Gemini works as it is. A file
+   that's a link to, or a copy of, one above it is read once. Only the folder's top level counts. Edit them in the
+   folder.
+2. Its **files**. Text files are pasted in full; other files go by path.
+3. **Add folder…** and **Add files…** (or a typed path in a browser tab). You can also drop folders and files on the
+   button or the panel.
+4. The **work folder** and the **install command** for subagents' own copies.
 
 Everything here reaches every message; nothing is switched off for one chat. Changes apply from the next message.
 
-1. The global `AGENTS.md`. Every chat gets it, and you can edit it from any chat.
-2. The space's own `AGENTS.md`.
-3. Its **folders**. Each folder's own `AGENTS.md` is read in.
-4. Its **files**. Text files are pasted in full; other files go by path.
+A space has no instructions of its own: what you tell it, it remembers through its [memory](/docs/memory/) (its
+**Learned** list keeps the rules every message gets). Your instructions for every chat are **About you**, in
+**Settings → Agents**, along with any instruction files linked from another app by Import from your setup, such as
+`~/.claude/CLAUDE.md`, each with **Unlink**. What agents may do is the shield chip's in the message box, the one place a
+chat's permission profile is picked.
 
-Each card's header says where its item comes from: **This chat**, **From** the space above it, or **Global**, even
-while the card is folded. Click anywhere on the header to fold or unfold it. Cards from above are drawn flat. You can
-turn any item off for one chat. Changes apply from the next message.
+**Settings → Tools and context** shows what every message of a space starts with: Kothar's rules, the tools, About you,
+the instruction files read from each folder, attached files and Learned. Token counts are hidden unless you turn on
+**Show token counts** in **Settings → Appearance → Token counts**; then each line shows roughly how many tokens it adds
+(≈, about 4 characters a token), and a folder in the folders panel shows what its instruction files add.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
 be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows

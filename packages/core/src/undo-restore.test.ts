@@ -14,7 +14,6 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 const chatOf = (info: Partial<ChatInfo>, parent?: Chat) =>
   ({
     info: { id: 'c', name: 'C', folders: [], files: [], createdAt: '2026-01-01T00:00:00.000Z', engine: 'fake', ...info },
-    context: {},
     dir: join(root, info.id ?? 'c'),
     parent,
   }) as unknown as Chat & { parent?: Chat }
@@ -27,11 +26,9 @@ function contextFor() {
     settings: {},
     saveSettings: () => {},
     broadcast: () => {},
-    parentOf: (c: Chat & { parent?: Chat }) => c.parent,
     chainOf,
     familyOf: (c: Chat) => [c],
     checkActive: () => {},
-    saveChat: () => {},
     updateChat: (c: Chat, change: Partial<ChatInfo>) => Object.assign(c.info, change),
     extensionsOf: () => ({ type: 'extensions.updated', extensions: [] }),
     copies: { savedCopy: () => undefined },
@@ -44,28 +41,26 @@ describe('context.add with restore', () => {
   const three = join(root, 'three')
   for (const dir of [one, two, three]) mkdirSync(dir, { recursive: true })
 
-  it('puts a removed folder back at its place with its switch and mode', () => {
+  it('puts a removed folder back at its place with its mode', () => {
     const chat = chatOf({ id: 's1', folders: [one, two, three], folderModes: { [two]: 'readOnly' } })
     const context = contextFor()
-    context.setContext(chat, two, false)
     context.removeContext(chat, 'folders', two)
     expect(chat.info.folders).toEqual([one, three])
     expect(chat.info.folderModes).toEqual({})
-    context.addContext(chat, 'folders', two, { index: 1, enabled: false, mode: 'readOnly' })
+    context.addContext(chat, 'folders', two, { index: 1, mode: 'readOnly' })
     expect(chat.info.folders).toEqual([one, two, three])
     expect(chat.info.folderModes).toEqual({ [two]: 'readOnly' })
     const item = context.contextItems(chat).find((i) => i.path === two)!
-    expect(item).toMatchObject({ enabled: false, mode: 'readOnly' })
+    expect(item).toMatchObject({ enabled: true, mode: 'readOnly' })
   })
 
-  it('stores no switch or mode of its own when they match what the chat would take anyway', () => {
+  it('stores no mode of its own when it matches what the chat would take anyway', () => {
     const space = chatOf({ id: 's2', folderModes: { [one]: 'readOnly' } })
     const chat = chatOf({ id: 'w2', folders: [one] }, space)
     const context = contextFor()
     context.removeContext(chat, 'folders', one)
-    context.addContext(chat, 'folders', one, { index: 0, enabled: true, mode: 'readOnly' })
+    context.addContext(chat, 'folders', one, { index: 0, mode: 'readOnly' })
     expect(chat.info.folderModes).toBeUndefined()
-    expect(chat.context).toEqual({})
   })
 
   it('refuses a mode that isn’t one', () => {

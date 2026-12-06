@@ -4,19 +4,19 @@ import { INBOX_ID } from './inbox.ts'
 import { extensionTabId } from './panel-tab.ts'
 
 /**
- * Which sidebar each panel's icon sits in, and in what order. Each sidebar's icon row starts with a fixed icon that
- * never moves: Spaces on the left, General on the right; the left row's Inbox is fixed too, first among its launchers.
+ * Which sidebar each panel's icon sits in, and in what order. The left icon row starts with a fixed icon that never
+ * moves, Spaces; its Inbox is fixed too, first among its launchers. The right holds only movable extension tabs.
  * Every row holds its tabs, then its launchers. Everything else can be moved along its row, within its kind, or dragged
  * onto the other side's (panel-drag.ts).
  *
- * Out of the box a panel sits where it always has: tabs (Context and extension tabs) on the right, launchers (panels
+ * Out of the box a panel sits where it always has: tabs (extension tabs) on the right, launchers (panels
  * with `launcher: true`, such as Notes) on the left. What the user moved is kept in this window's localStorage, like
  * the other panel preferences, as each side's order of ids. Ids of panels this chat doesn't have (another space's, or
  * a removed extension's) are kept but ignored, so they come back where they were if the panel does.
  */
 export type Side = 'left' | 'right'
 
-export const FIXED: Record<Side, string> = { left: 'spaces', right: 'general' }
+export const FIXED = { left: 'spaces' } as const
 // Icons no saved order holds and no drag moves.
 const UNMOVABLE = new Set([FIXED.left, INBOX_ID])
 export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
@@ -83,16 +83,15 @@ export function useSides(): Saved {
 export const sideOf = (id: string, home: Side = 'right', saved: Saved = current): Side =>
   saved.left.includes(id) ? 'left' : saved.right.includes(id) ? 'right' : home
 
-/**
- * The movable icons of the open chat: Context, its extension tabs (as the right sidebar has always shown them), and
- * its launchers.
- */
+/** The movable icons of the open chat: its extension tabs (on the right out of the box) and its launchers. */
 export function sideItems(panels: PanelTab[], hasChat: boolean): SideItem[] {
-  const items: SideItem[] = [{ id: 'context', label: 'Context', icon: 'book', kind: 'tab', home: 'right' }]
+  const items: SideItem[] = []
   for (const p of panels) {
     const id = extensionTabId(p.extension, p.id)
     // A popup isn't a tab; it opens from its launcher (and its keys). A panel that asks for no tab has none. Tabs need
     // a chat to show in.
+    // A header button (placement 'header') has no icon here: it's in the chat's header.
+    if (p.placement === 'header') continue
     if (p.placement !== 'popup' && p.tab !== false) {
       if (hasChat) items.push({ id, label: p.title, icon: p.icon, kind: 'tab', home: 'right' })
     }

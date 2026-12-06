@@ -1,7 +1,7 @@
 // Settings search: every setting with the page it's on and the anchor its row carries, matched against what's typed,
 // and revealSetting, which shows one (opening its page's Advanced if it's in there) and flashes it.
-import { CONTEXT_SECTIONS, PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo, type ToolGroup } from '@kothar/core/shared'
-import { PERMISSIONS, SECTIONS } from '../context-panel.tsx'
+import { PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo, type ToolGroup } from '@kothar/core/shared'
+import { PERMISSIONS } from '../context-panel.tsx'
 import { SSH_HOSTS_ABOUT } from '../ssh-hosts.tsx'
 import { shortcutActions } from '../shortcuts.ts'
 import { engineName, modelRolesOf } from '../state.ts'
@@ -35,9 +35,12 @@ export const ANCHORS = {
   accounts: 'section-accounts',
   models: 'section-models',
   engineTools: 'section-engine-tools',
+  toolsSummary: 'section-tools-total',
+  toolsSections: 'section-tools-sources',
+  toolsEvery: 'section-tools-every',
+  aboutYou: 'section-about-you',
   workers: 'section-workers',
   setups: 'section-setups',
-  context: 'section-context',
   prompts: 'section-prompts',
   permissions: 'section-permissions',
   profiles: 'section-profiles',
@@ -46,6 +49,7 @@ export const ANCHORS = {
   theme: 'section-theme',
   display: 'section-display',
   icons: 'section-icons',
+  tokenCounts: 'section-token-counts',
   sidebarNav: 'section-sidebar-navigation',
   shortcuts: 'section-shortcuts',
   workerModels: 'section-worker-models',
@@ -90,22 +94,17 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
   { page: 'engines', anchor: ANCHORS.accounts, section: 'Accounts', label: 'Accounts', aliases: ['Sign in', 'API key'], text: 'sign in log in api key active account login' },
   { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', aliases: ['Default model'], text: 'model list thinking level order' },
-  { page: 'engines', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore', advanced: true },
+  { page: 'engines', anchor: settingAnchor('models', 'summaries'), section: 'Models', label: 'Summaries', aliases: ['Summary model', 'Memory model'], text: 'model that writes memory summaries cheapest' },
+  { page: 'tools', anchor: ANCHORS.engineTools, section: 'Engine tools', label: 'Engine tools', text: 'built-in tools bash edit read off reset to defaults restore' },
+  { page: 'tools', anchor: ANCHORS.toolsSummary, label: 'Tools and context', aliases: ['Tokens', 'Context size', 'Tool cost'], text: 'tokens context window cost how much before first message instructions tools mcp extension' },
+  { page: 'tools', anchor: ANCHORS.toolsEvery, section: 'Tools and context', label: 'In every message', aliases: ['Instruction files read', 'What agents read'], text: 'about you rules tools learned folder instructions AGENTS.md CLAUDE.md GEMINI.md read every message' },
+  { page: 'tools', anchor: ANCHORS.toolsSections, section: 'Tools and context', label: 'Tools by source', text: 'kothar extension mcp server instructions tokens each tool' },
   // Agents
-  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Workers', label: 'Let agents start workers', aliases: ['Subagents'], text: 'spawn_worker subagents' },
-  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Workers', label: 'Own worktree per worker', text: 'branch checkout git' },
-  { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Workers', label: 'Max running per chat', aliases: ['Worker limit', 'Max workers'], text: 'workers limit parallel at once' },
-  { page: 'agents', anchor: ANCHORS.workerModels, section: 'Workers', label: 'Worker models', aliases: ['Default worker model', 'Default model for workers'], text: 'model workers use subagents list' },
-  { page: 'agents', anchor: ANCHORS.setups, section: 'Setups', label: 'Setups', text: 'saved model thinking extensions instructions profile tune' },
-  { page: 'agents', anchor: ANCHORS.context, section: 'Context', label: 'Context from above', text: 'context defaults inherited', advanced: true },
-  ...CONTEXT_SECTIONS.map((section) => ({
-    page: 'agents',
-    anchor: settingAnchor('context', section),
-    section: 'Context',
-    label: `${SECTIONS[section].label} from above`,
-    text: SECTIONS[section].inherited,
-    advanced: true,
-  })),
+  { page: 'agents', anchor: ANCHORS.aboutYou, section: 'About you', label: 'About you and your rules', aliases: ['About you', 'Global AGENTS.md', 'Profile'], text: 'global instructions AGENTS.md rules preferences every chat' },
+  { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Subagents', label: 'Let agents start subagents', aliases: ['Subagents'], text: 'spawn_subagent subagents' },
+  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own copy per subagent', text: 'branch checkout git worktree' },
+  { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Subagents', label: 'Max running per chat', aliases: ['Subagent limit', 'Max subagents'], text: 'subagents limit parallel at once' },
+  { page: 'agents', anchor: ANCHORS.workerModels, section: 'Subagents', label: 'Subagent models', aliases: ['Default subagent model', 'Default model for subagents'], text: 'model subagents use subagents list' },
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },
   { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start subagents', text: 'subagents prompt instructions', advanced: true },
   // Permissions
@@ -132,6 +131,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('chat-width'), section: 'Display', label: 'Chat width', text: 'column narrow wide messages' },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header' },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
+  { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
   // Extensions
   { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods core extensions' },
   { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run' },
@@ -175,7 +175,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   for (const engine of engineTools?.engines ?? []) {
     if (!on.has(engine.engine)) continue
     for (const tool of engine.tools) {
-      entries.push({ page: 'engines', anchor: engineToolAnchor(engine.engine, tool.name), section: `${engine.name} tools`, label: tool.name, text: `engine tool ${tool.capability ?? ''} ${TOOL_GROUP_LABELS[tool.group]}`, advanced: true })
+      entries.push({ page: 'tools', anchor: engineToolAnchor(engine.engine, tool.name), section: `${engine.name} tools`, label: tool.name, text: `engine tool ${tool.capability ?? ''} ${TOOL_GROUP_LABELS[tool.group]}` })
     }
   }
   for (const role of modelRolesOf(extensions)) {

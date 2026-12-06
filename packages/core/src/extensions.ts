@@ -169,6 +169,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   reveal: 'run',
   openInEditor: 'run',
   addContextFile: 'sendMessages',
+  addInstruction: 'sendMessages',
   wait: 'panels',
   showPanel: 'panels',
   closePanel: 'panels',
@@ -198,6 +199,7 @@ export const FREE_HOST_CALLS: readonly (keyof ExtensionHost)[] = [
   'extensionEnabled',
   'provide',
   'use',
+  'estimateTokens',
 ]
 
 // What Node's own APIs in a community extension's main.mjs need listed, read from its text before it's imported. This

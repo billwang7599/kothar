@@ -7,7 +7,7 @@ import { secretPathsOf } from './read-only.ts'
 import { DEFAULT_FOLDER_MODE, FOLDER_MODES, type ChatInfo, type ContextItem, type FolderMode } from './shared.ts'
 import { within } from './util.ts'
 
-export const MODE_SETTING = "its mode in the chat's Context panel"
+export const MODE_SETTING = "its mode in the space's folders panel (the folder button at the top of the chat)"
 
 /** A folder of a turn as its session sees it: a mode, or a git folder's checkout. where: the checkout's or copy's path. */
 export type FolderPlace = { path: string; mode: FolderMode | 'checkout'; where?: string; blocked?: string; unborn?: true }

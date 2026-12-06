@@ -11,7 +11,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ContextItem } from '@kothar/core/shared'
 import { ChatHeader } from './chat/header.tsx'
 import { briefPlaceholder } from './chat/composer.tsx'
-import { ContextPanel, distinctNames } from './context-panel.tsx'
+import { distinctNames } from './context-panel.tsx'
+import { FoldersBody } from './chat/space-folders.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import { Markdown } from './markdown.tsx'
 import type { ChatView } from './state.ts'
@@ -159,29 +160,20 @@ const folder = (path: string, extra: Partial<ContextItem> = {}): ContextItem => 
   ...extra,
 })
 const panel = (chatId: string, items: ContextItem[]) => {
-  localStorage.setItem('kothar.panelTab', 'context')
-  render(
-    <ContextPanel
-      chatId={chatId}
-      items={items}
-      chats={[space, worker]}
-      workFolder={{ defaultPath: '/w', canSandbox: true }}
-      readOnly={false}
-      connected
-      send={() => {}}
-    />,
-  )
+  // Rows start closed; open them, as a click would, so what they hold shows.
+  localStorage.setItem('kothar.contextOpen', JSON.stringify(items.map((i) => i.path)))
+  render(<FoldersBody chat={chatId === 'sub' ? worker : space} items={items} chats={[space, worker]} readOnly={false} connected send={() => {}} />)
 }
 
-test('the Context panel titles twin folders with their parents', () => {
+test('the folders panel titles twin folders with their parents', () => {
   panel('space', [folder('/code/web/src', { mode: 'edit' }), folder('/code/api/src', { mode: 'edit' })])
   expect(host.textContent).toContain('web/src')
   expect(host.textContent).toContain('api/src')
 })
 
-test("an inherited item's pill row wraps, and its source pill truncates instead of overflowing a worker's card", () => {
+test("an inherited item's chips wrap under its name, and its source pill truncates instead of overflowing a worker's row", () => {
   panel('sub', [folder('/code/web/src', { mode: 'edit' })])
-  expect(host.querySelector('[data-pill-row]')!.className).toContain('flex-wrap')
+  expect(host.querySelector('[data-row-chips]')!.parentElement!.className).toContain('flex-wrap')
   const source = host.querySelector('[data-source-pill]')!
   expect(source.textContent).toBe('From Space')
   expect(source.className).toContain('truncate')

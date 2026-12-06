@@ -85,7 +85,6 @@ function render(options: { items?: Item[]; status?: ChatView['status']; from?: n
           contextOpen={false}
           contextOverlay={false}
           toggleContext={() => {}}
-          contextDefaults={{ agents: true, folders: true, files: true }}
           columnPx={720}
           notify={() => {}}
           workFolder={{ defaultPath: '/work', canSandbox: true }}

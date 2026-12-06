@@ -1,6 +1,6 @@
 // The bar across the top of a chat: the panel toggles, its name and its folders button (space-folders.tsx), a sandbox warning, what its engines used
 // and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
-import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { allowsAll, editsAnywhere, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
 import { Hint, PanelToggle } from '../controls.tsx'
 import { InboxButton } from '../inbox-badge.tsx'
 import type { SettingsPage } from '../settings.tsx'
@@ -8,7 +8,8 @@ import { type ChatView, type State } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
 import { AccountMenu } from './account-menu.tsx'
 import { HeaderPanelButton } from './header-panels.tsx'
-import { usePathsShown } from '../paths.ts'
+import { SpaceFolders } from './space-folders.tsx'
+import type { Pickers } from '../context-panel.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
 const WARNING_CHIP =
@@ -32,6 +33,12 @@ type ChatHeaderProps = {
   // The chat and the chats above it, up to its space.
   line: ChatView[]
   folder?: string
+  // Every chat, and this one's context items, for its folders panel (space-folders.tsx).
+  chats?: ChatView[]
+  items?: ContextItem[]
+  readOnly?: boolean
+  terminalErrors?: State['terminalErrors']
+  pickers?: Pickers
   workFolder: WorkFolder
   accounts?: EngineAccounts
   // The account picker shows only while the chat's model can run, and works only while a message could be sent.
@@ -54,7 +61,6 @@ type ChatHeaderProps = {
 export function ChatHeader(props: ChatHeaderProps) {
   const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
-  const paths = usePathsShown()
   return (
     <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
@@ -71,9 +77,18 @@ export function ChatHeader(props: ChatHeaderProps) {
         >
           <span className="max-w-[50%] shrink-0 truncate font-semibold max-[900px]:max-w-full">{chat.name}</span>
         </Hint>
-        {!chat.extension && paths.header && (
-          <span className="min-w-0 truncate font-mono text-sm leading-[normal] text-faint max-[900px]:hidden">
-            {folder ?? 'Not tied to a folder'}
+        {!chat.extension && (
+          <span className="flex min-w-0 self-center max-[640px]:hidden">
+            <SpaceFolders
+              chat={chat}
+              chats={props.chats ?? line}
+              items={props.items}
+              readOnly={props.readOnly ?? !!chat.archived}
+              connected={!!props.connected}
+              send={send}
+              terminalErrors={props.terminalErrors}
+              pickers={props.pickers}
+            />
           </span>
         )}
       </div>

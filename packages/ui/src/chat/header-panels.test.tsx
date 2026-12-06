@@ -10,6 +10,8 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { panelKey, type ChatView, type State } from '../state.ts'
+import { panelIcon } from '../icon-visibility.ts'
+import { sideItems } from '../panel-sides.ts'
 import { revealLater, takeReveal } from '../search.tsx'
 import { ChatHeader } from './header.tsx'
 
@@ -121,4 +123,9 @@ test("offline, it opens without asking for the view, and shows it's loading", ()
   act(() => button()!.click())
   expect(sent).toEqual([])
   expect(popover()).not.toBeNull()
+})
+
+test('a header panel has no tab, sidebar icon or launcher', () => {
+  expect(panelIcon(panel)).toBeUndefined()
+  expect(sideItems([panel], true).map((i) => i.id)).toEqual([])
 })
