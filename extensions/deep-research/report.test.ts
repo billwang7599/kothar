@@ -212,3 +212,18 @@ describe('plans and limits', () => {
     expect(parseJson('Sure:\n```json\n{"a":1}\n```')).toEqual({ a: 1 })
   })
 })
+
+describe('the report’s title', () => {
+  it('is a short title with the whole question under it', () => {
+    const question = 'How do heat pumps compare with gas boilers on running cost in the UK, for a three-bedroom house?'
+    const { markdown } = writeReport({
+      question,
+      synthesis: { summary: [], sections: [], disagreements: [], confidence: { level: 'low', why: '' }, openQuestions: [] },
+      findings: [],
+      sources: {},
+      droppedPoints: 0,
+      droppedFindings: 0,
+    })
+    expect(markdown.split('\n').slice(0, 3)).toEqual(['# How do heat pumps compare with gas boilers', '', `_${question}_`])
+  })
+})

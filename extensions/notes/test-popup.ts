@@ -78,7 +78,12 @@ export async function startNotes(options: { now?: () => number } = {}) {
     handle({ type: 'chat.interrupt', chatId })
     return { isError: result.isError === true, text: result.content[0].text as string }
   }
-  return { garage, chatId, global, space, panel, act, tool, notesDir: join(garage, 'chats', chatId, 'notes') }
+  // Another space, by name: its id.
+  const create = (name: string) => {
+    handle({ type: 'chat.create', name })
+    return core.chats().findLast((c) => c.name === name)!.id
+  }
+  return { garage, chatId, global, space, panel, act, tool, handle, create, notesDir: join(garage, 'extensions', 'notes') }
 }
 
 /** Every node in a view, the view first. */

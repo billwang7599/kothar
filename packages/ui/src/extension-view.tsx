@@ -6,17 +6,19 @@ import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, M
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
+import { Icicle } from './extension-icicle.tsx'
+import { Breadcrumb } from './extension-breadcrumb.tsx'
+import { SortControl } from './extension-sort.tsx'
 import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
-import { windowExtensionFileUrl } from './connection.ts'
+import { windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
 import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
-import { SortControl } from './extension-sort.tsx'
-import { Icicle } from './extension-icicle.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
+import { ActionsView } from './actions-list.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -975,17 +977,17 @@ function Split({ node, act }: { node: SplitNode; act: Act }) {
   useKeptScroll(main, useContext(ExtensionIdContext), node.main, pane !== 'side')
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:flex-row" data-split data-pane={pane}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-20 @min-[560px]:flex-row" data-split data-pane={pane}>
         <div
           data-split-side
-          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-12 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
+          className={`flex min-h-0 min-w-0 flex-col gap-8 @min-[560px]:w-240 @min-[560px]:shrink-0 @min-[560px]:overflow-y-auto @min-[560px]:border-r @min-[560px]:pr-16 ${pane === 'main' ? narrowHidden : ''} ${pane === 'side' ? 'overflow-y-auto' : ''}`}
           onClickCapture={(e) => {
             if ((e.target as Element).closest?.('button[data-row]')) setList({ open: node.open, shown: false })
           }}
         >
           <Node node={node.side} act={act} />
         </div>
-        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-8 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
+        <div ref={main} className={`flex min-h-0 min-w-0 flex-1 flex-col gap-12 @min-[560px]:overflow-y-auto ${pane === 'side' ? narrowHidden : ''}`} data-split-main>
           {pane === 'main' && (
             <Button
               type="button"
@@ -1200,9 +1202,17 @@ export function downloadText(text: string, filename: string, mimeType = 'text/pl
 const fills = (node: ExtensionView): boolean =>
   node.type === 'html'
     ? node.height === undefined
-    : node.type === 'code' || node.type === 'diff'
+    : node.type === 'file'
+      ? true
+      : node.type === 'code' || node.type === 'diff'
       ? node.fill === true
       : (node.type === 'stack' || node.type === 'section') && node.children.some(fills)
+
+// A file shown as it is (a PDF in the window's own viewer), served from its chat's places; other kinds have no preview.
+function FileView({ node }: { node: Extract<ExtensionView, { type: 'file' }> }) {
+  if (!/\.pdf$/i.test(node.path)) return <p className="py-16 text-center text-muted">No preview for this kind of file.</p>
+  return <iframe src={windowChatFileUrl(node.chat, node.path)} title={node.label} className="min-h-320 w-full flex-1 rounded border bg-white" />
+}
 
 function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
   switch (node.type) {
@@ -1330,12 +1340,18 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           onSend={node.send ? (text) => act({ name: node.send!, value: text }) : undefined}
         />
       )
+    case 'file':
+      return <FileView node={node} />
     case 'icicle':
       return <Icicle node={node} act={act} />
+    case 'breadcrumb':
+      return <Breadcrumb node={node} act={act} />
     case 'message':
       return <QuotedMessage node={node} act={act} />
     case 'menu':
       return <ViewMenu node={node} act={act} />
+    case 'actions':
+      return <ActionsView node={node} act={act} />
     case 'copy':
       return <CopyText node={node} />
     case 'download': {
@@ -1444,6 +1460,8 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
       onChange={(text) => act({ name: node.change, value: text })}
       onLink={node.links ? (target) => act({ name: node.links!, value: target }) : undefined}
       onTag={node.tags ? (tag) => act({ name: node.tags!, value: tag }) : undefined}
+      width={node.width}
+      size={node.size}
     />
   )
 }

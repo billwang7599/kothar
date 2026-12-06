@@ -13,12 +13,12 @@ it('swaps a passage found once and appends on a new line', () => {
 })
 
 it('edit_note appends to a note and changes one passage, keeping its front matter and the rest byte for byte', async () => {
-  const { space, tool, notesDir } = await startNotes()
+  const { space, tool, notesDir, chatId } = await startNotes()
   space('log.md', '---\nname: Log\ndescription: Work log\nowner: priya\n---\n\n# Log\n\n- [ ] ship   coupons\n')
   expect((await tool('edit_note', { name: 'log', append: '- Paired with Sam' })).isError).toBe(false)
   expect((await tool('edit_note', { name: 'Log', old: '- [ ] ship', new: '- [x] ship' })).isError).toBe(false)
   expect(readFileSync(join(notesDir, 'log.md'), 'utf8')).toBe(
-    '---\nname: Log\ndescription: Work log\nowner: priya\n---\n\n# Log\n\n- [x] ship   coupons\n- Paired with Sam\n',
+    `---\nname: Log\ndescription: Work log\nspaces: [${chatId}]\nowner: priya\n---\n\n# Log\n\n- [x] ship   coupons\n- Paired with Sam\n`,
   )
   const missing = await tool('edit_note', { name: 'Log', old: 'nothing like this', new: 'x' })
   expect(missing).toMatchObject({ isError: true })

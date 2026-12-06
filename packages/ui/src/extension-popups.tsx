@@ -6,6 +6,7 @@ import { wantComposerFocus } from './composer-focus.ts'
 import { Button, escapeClaimed, Hint, MOTION, returnFocus } from './controls.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { revealLater } from './search.tsx'
+import { ActionsScope } from './actions-list.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, usePopup } from './panel-tab.ts'
 import { clampPopup, type PopupSize, POPUP_DEFAULT_WIDTH, POPUP_MIN, POPUP_MARGIN, POPUP_STEP, POPUP_TOP, resetPopupSize, setPopupSize, usePopupSize } from './popup-size.ts'
@@ -151,27 +152,30 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
     if (active !== root && active !== document.body && active !== null) return
     root.querySelector<HTMLElement>('[data-autofocus]')?.focus()
   }, [view, tabId])
+  // ⌘K and the Actions' own keys work while focus is anywhere in the popup: its keys reach the scope through the portal.
   return (
-    <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
-      {panel && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" {...whileStale(shown?.stale)}>
-          <ExtensionViewer
-            extension={panel.extension}
-            view={view}
-            error={shown?.error}
-            name={panel.title}
-            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
-            act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
-            set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
-            reveal={(path) => send({ type: 'reveal', path })}
-            showMessage={(entry) => {
-              revealLater({ chatId, entry })
-              openPopup(null)
-            }}
-          />
-        </div>
-      )}
-    </PopupFrame>
+    <ActionsScope>
+      <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
+        {panel && (
+          <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
+            <ExtensionViewer
+              extension={panel.extension}
+              view={view}
+              error={shown?.error}
+              name={panel.title}
+              retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
+              act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
+              set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
+              reveal={(path) => send({ type: 'reveal', path })}
+              showMessage={(entry) => {
+                revealLater({ chatId, entry })
+                openPopup(null)
+              }}
+            />
+          </div>
+        )}
+      </PopupFrame>
+    </ActionsScope>
   )
 }
 

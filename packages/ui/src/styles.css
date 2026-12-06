@@ -800,8 +800,30 @@
   line-height: 1.6;
 }
 .markdown-editor .cm-content {
-  padding: 4px 0 40vh;
+  padding: 12px 4px 40vh;
   caret-color: var(--accent);
+}
+/* An editor's width and size (the editor node's width and size): a readable column, centred, and the text's size. */
+.markdown-editor[data-width='narrow'] .cm-content,
+.markdown-editor[data-width='medium'] .cm-content {
+  box-sizing: border-box;
+  width: 100%;
+  margin-inline: auto;
+}
+.markdown-editor[data-width='narrow'] .cm-content {
+  max-width: 560px;
+}
+.markdown-editor[data-width='medium'] .cm-content {
+  max-width: 720px;
+}
+.markdown-editor[data-size='small'] .cm-editor {
+  font-size: calc(14px * var(--text-scale));
+}
+.markdown-editor[data-size='normal'] .cm-editor {
+  font-size: calc(15px * var(--text-scale));
+}
+.markdown-editor[data-size='large'] .cm-editor {
+  font-size: calc(17px * var(--text-scale));
 }
 .markdown-editor .cm-placeholder {
   color: var(--faint);
@@ -822,7 +844,17 @@
   padding-top: 4px;
 }
 .markdown-editor .cm-md-h3 {
+  font-size: var(--text-ui);
+}
+/* With a size of its own, headings grow with the text, so a heading never reads smaller than the lines under it. */
+.markdown-editor[data-size] .cm-md-h1 {
+  font-size: 1.3em;
+}
+.markdown-editor[data-size] .cm-md-h2 {
   font-size: 1.15em;
+}
+.markdown-editor[data-size] .cm-md-h3 {
+  font-size: 1.05em;
 }
 .markdown-editor .cm-md-strong {
   font-weight: var(--weight-semibold);

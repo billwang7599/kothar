@@ -740,13 +740,17 @@ type EditorProps = {
   files?: { folder: string; url: (path: string) => string }
   /** A picture pasted or dropped: its path in the files folder (attachments/<name>), type and base64 bytes, to save. */
   onPaste?: (picture: { path: string; mimeType: string; data: string }) => void
+  /** How wide the text runs: a centred column of about 560 (narrow) or 720 px (medium), or the whole width (full, or left out). */
+  width?: 'narrow' | 'medium' | 'full'
+  /** The text's size, about 14, 15 or 17 px; left out, the app's body size. */
+  size?: 'small' | 'normal' | 'large'
 }
 
 export const EDITOR_SAVE_MS = 400
 
 type Suggest = { from: number; items: string[]; index: number; left: number; top: number }
 
-export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, completions, onChange, onLink, onTag, onKeep, jump, files, onPaste }: EditorProps) {
+export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, completions, onChange, onLink, onTag, onKeep, jump, files, onPaste, width, size }: EditorProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -1096,7 +1100,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
           </span>
         </div>
       )}
-      <div ref={host} className="markdown-editor min-h-0 min-w-0 flex-1" />
+      <div ref={host} className="markdown-editor min-h-0 min-w-0 flex-1" data-width={width} data-size={size} />
       {suggest && (
         <ul
           role="listbox"
