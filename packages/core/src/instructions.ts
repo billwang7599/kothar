@@ -89,7 +89,6 @@ export type InstructionParts = {
   parentView?: string
   // A chat below another, for one task.
   worker?: boolean
-  setup?: { name: string; instructions?: string }
   // The chat's context items, in order.
   items: ContextItem[]
   // Whose text each part is, for the Inspector: the extension id of each of extensions (in order), of memory, and of
@@ -143,7 +142,7 @@ export type InstructionSection = {
 }
 
 export const instructionSections = (parts: InstructionParts): InstructionSection[] => {
-  const { role, workDir, checkouts, folders, toolbox, extensions, workers, memory, parentView, worker, setup, items } = parts
+  const { role, workDir, checkouts, folders, toolbox, extensions, workers, memory, parentView, worker, items } = parts
   const core = (label: string, text: string): InstructionSection => ({ source: 'core', label, text })
   const from = (extension: string | undefined, label: string, text: string): InstructionSection =>
     extension ? { source: 'extension', label, text, extension } : core(label, text)
@@ -182,10 +181,6 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...memory.map((text) => from(parts.sources?.memory, 'How to read the memory', text)),
     ...(worker ? [core('When your turn ends', WORKER_END_RULES)] : []),
     ...(parentView ? [core("Parent chat's memory at launch", `Your parent chat's memory when it started you:\n\n${parentView}`)] : []),
-    // The setup's instructions come just before the context items, so the user's own instruction files read last.
-    ...(setup?.instructions
-      ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
-      : []),
     ...contextSectionsOf(items, parts.blocks ?? []),
   ]
 }

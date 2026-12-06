@@ -117,8 +117,6 @@ export const MOVED_PAGES = {
   accounts: { page: 'engines', anchor: 'section-accounts' },
   models: { page: 'engines', anchor: 'section-models' },
   workers: { page: 'agents', anchor: 'section-workers' },
-  // Setups are dropped for now; an old link lands on Agents.
-  setups: { page: 'agents', anchor: 'section-workers' },
   prompts: { page: 'agents', anchor: 'section-prompts' },
   // Context from above (per-chat switch defaults) is gone with the switches: its old link opens Agents.
   context: { page: 'agents' },

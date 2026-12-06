@@ -231,7 +231,6 @@ remove them, and don't use the old names in new code.
 - `chat-store.ts` `renameEntry`: old log entries `subagent.report` and `mod.note`.
 - `catalog-check.ts`: catalog entries with `kind: 'mod'`.
 - `memory.ts`, `message-edits.ts`, `ui/src/state.ts`: subagent reports starting `[subagent "…"]`.
-- `setups.ts`: setups saved while subagents were an extension (`workers` in `extensionsOff`).
 
 ## Releasing
 

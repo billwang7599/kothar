@@ -68,7 +68,7 @@ export function phaseText(run: Run): string {
 const sourceCount = (run: Run) => Object.keys(run.sources).length
 
 const SETTINGS_PAGES = ['General', 'Engines', 'Agents', 'Permissions', 'Appearance', 'Extensions', 'Community extensions']
-const SETTINGS_SECTIONS = ['Models', 'Accounts', 'Subagents', 'Setups', 'Prompts', 'Context', 'Shortcuts', 'Tools']
+const SETTINGS_SECTIONS = ['Models', 'Accounts', 'Subagents', 'Prompts', 'Context', 'Shortcuts', 'Tools']
 const slug = (name: string) => name.toLowerCase().replace(/\s+/g, '-')
 
 /** A link to the place in Settings an error names ("… in Settings → Engines → Models."), if it names one. */

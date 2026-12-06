@@ -30,7 +30,6 @@ describe('buildInstructions', () => {
       workers: 'WORKERS',
       memory: ['MEMORY'],
       parentView: 'PARENT VIEW',
-      setup: { name: 'Review', instructions: 'SETUP' },
       items: [item('agents', '/garage/AGENTS.md', 'GLOBAL\n'), item('files', '/code/a/notes.md', 'FILE\n\n')],
     })
     expect(instructions.split('\n\n')).toEqual([
@@ -46,8 +45,6 @@ describe('buildInstructions', () => {
       'MEMORY',
       "Your parent chat's memory when it started you:",
       'PARENT VIEW',
-      'Instructions from the setup "Review":',
-      'SETUP',
       'GLOBAL',
       '<file path="/code/a/notes.md">\nFILE\n</file>',
     ])
@@ -70,7 +67,7 @@ describe('buildInstructions', () => {
 
   it('leaves out what is absent', () => {
     expect(buildInstructions(EMPTY)).toBe(FILE_RULES)
-    expect(buildInstructions({ ...EMPTY, role: '', parentView: '', setup: { name: 'Plain' } })).toBe(FILE_RULES)
+    expect(buildInstructions({ ...EMPTY, role: '', parentView: '' })).toBe(FILE_RULES)
     expect(buildInstructions({ ...EMPTY, items: [item('agents', '/c/AGENTS.md', 'RULES')] })).toBe(`${FILE_RULES}\n\nRULES`)
   })
 

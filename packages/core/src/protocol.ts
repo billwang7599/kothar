@@ -24,7 +24,6 @@ import {
   type MarketKind,
   type NewChat,
   type QueuedMessage,
-  type Setup,
   type SuggestedFolder,
   type DetectedSetup,
   type SetupImported,
@@ -119,9 +118,6 @@ export type ProtocolDeps = {
   corePrompts: Pick<CorePrompts, 'set'>
   models: Pick<ReturnType<typeof openModels>, 'setList'>
   followModels: () => void
-  saveSetup: (input: unknown) => Setup
-  removeSetup: (id: unknown) => void
-  setChatSetup: (chat: Chat, name: unknown) => void
   accounts: Pick<Accounts, 'login' | 'addApiKey' | 'submitCode' | 'cancelLogin' | 'use' | 'remove'>
 
   // Extensions
@@ -246,7 +242,6 @@ export function openProtocol(deps: ProtocolDeps) {
       const page = pageOf(entries, Number(message.before), message.to === undefined ? undefined : Number(message.to))
       return reply({ type: 'chat.history', chatId, before: page.from + page.entries.length, ...page })
     },
-    'chat.setSetup': (message) => deps.setChatSetup(chatFor(message.chatId), message.setup),
     'chat.setModel': (message) =>
       deps.setModel(
         chatFor(message.chatId),
@@ -466,18 +461,6 @@ export function openProtocol(deps: ProtocolDeps) {
       if (deps.isQuitting()) return
       return deps.restart()
     },
-
-    // Setups
-    'setup.save': (message, reply) => {
-      let answer: CoreMessage
-      try {
-        answer = { type: 'setup.saved', setup: deps.saveSetup(message.setup) }
-      } catch (error) {
-        answer = { type: 'setup.refused', error: messageOf(error) }
-      }
-      return reply(answer)
-    },
-    'setup.remove': (message) => deps.removeSetup(message.id),
 
     // Extensions in Settings
     'extension.setEnabled': (message) =>

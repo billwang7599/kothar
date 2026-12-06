@@ -134,7 +134,6 @@ export type HostDeps<C extends HostChat> = {
   /** Saves a change to the chat's info (chat.json) and tells the UI. */
   updateChat: (chat: C, change: Partial<ChatInfo>) => void
   /** Whether the extension shapes the chat's sessions: on, and not left out by the chat's setup. */
-  isOnFor: (extension: Extension, chat: C) => boolean
   /** Adds a file to the chat's own context (the space's files, in its folders panel), as the user adding it there does. */
   addContextFile: (chat: C, path: string) => void
   /** Adds a line to the global AGENTS.md (host.addInstruction): a space keeps no instructions of its own. */
@@ -523,7 +522,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         const caller = summaryOf(chat.info)
         let tool: ExtensionTool | undefined
         const owner = deps.extensions.find((other) => {
-          if (!deps.isOnFor(other, chat)) return false
+          if (!deps.isOn(other)) return false
           tool = toolsOf(other, chat).find((t) => t.name === name && t.offered(caller))
           return tool !== undefined
         })
@@ -573,10 +572,9 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           return Promise.reject(error)
         }
       },
-      extensionEnabled(id, chatId) {
+      extensionEnabled(id) {
         const other = deps.extensions.find((m) => m.id === String(id))
-        if (!other || !deps.isOn(other)) return false
-        return chatId === undefined ? true : deps.isOnFor(other, chatFor(String(chatId)))
+        return !!other && deps.isOn(other)
       },
       provide(name, api) {
         const capability = String(name)

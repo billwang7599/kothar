@@ -103,7 +103,6 @@ export type PanelDeps = {
   extensions: readonly Extension[]
   extensionFor: (id: string) => Extension
   isOn: (extension: Extension) => boolean
-  isOnFor: (extension: Extension, chat: Chat | undefined) => boolean
   contextOf: (extension: Extension) => ExtensionContext
   extensionError: (extension: Extension, error: unknown) => void
   callExtension: (extension: Extension, run: () => unknown) => void
@@ -126,7 +125,6 @@ export function openPanels(deps: PanelDeps) {
     extensions,
     extensionFor,
     isOn,
-    isOnFor,
     contextOf,
     extensionError,
     callExtension,
@@ -154,7 +152,7 @@ export function openPanels(deps: PanelDeps) {
   const fileOpenerOf = (chat: Chat) => {
     for (const extension of extensions) {
       const opener = extension.fileOpener
-      if (!opener || !isOnFor(extension, chat) || typeof opener.label !== 'string' || typeof opener.open !== 'function') continue
+      if (!opener || !isOn(extension) || typeof opener.label !== 'string' || typeof opener.open !== 'function') continue
       const panel = extension.panels?.find((p) => p.id === opener.panel && p.placement === 'popup')
       if (panel && offeredBy(extension, opener, chat) && offeredBy(extension, panel, chat)) return { extension, panel, opener, label: opener.label }
     }
@@ -174,9 +172,9 @@ export function openPanels(deps: PanelDeps) {
     if (openPanels.get(chat.info.id)?.has(`${extension.id}\n${panel.id}`)) await renderPanel(chat, extension, panel)
     return { extension: extension.id, panel: panel.id }
   }
-  // Only the extensions on for this chat (isOnFor): one its setup leaves out shows no panels or commands there.
+  // Only the extensions that are on: one that's off shows no panels or commands.
   const extensionsOf = (chat: Chat): Extract<CoreMessage, { type: 'chat.extensions' }> => {
-    const on = extensions.filter((extension) => isOnFor(extension, chat))
+    const on = extensions.filter(isOn)
     const panels = on.flatMap((extension) =>
       (extension.panels ?? []).flatMap((p): PanelTab[] =>
         offeredBy(extension, p, chat) ? [panelTabOf(extension, p, extension.name)] : [],
@@ -256,7 +254,6 @@ export function openPanels(deps: PanelDeps) {
   const panelOf = (chat: Chat, extensionId: unknown, panelId: unknown) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
-    if (!isOnFor(extension, chat)) throw new Error(`${extension.name} is left out of this chat by its setup`)
     const panel = extension.panels?.find((p) => p.id === panelId)
     if (!panel) throw new Error(`${extension.name} has no panel "${panelId}"`)
     return { extension, panel }
@@ -331,7 +328,6 @@ export function openPanels(deps: PanelDeps) {
     const targets = chatId === undefined ? shownChats() : [chatFor(chatId)]
     for (const chat of targets) {
       broadcast(extensionsOf(chat))
-      if (!isOnFor(extension, chat)) continue
       for (const panel of extension.panels ?? []) {
         if (openPanels.get(chat.info.id)?.has(`${extension.id}\n${panel.id}`)) void renderPanel(chat, extension, panel)
       }
@@ -384,7 +380,6 @@ export function openPanels(deps: PanelDeps) {
   const runCommand = (chat: Chat, extensionId: unknown, commandId: unknown) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
-    if (!isOnFor(extension, chat)) throw new Error(`${extension.name} is left out of this chat by its setup`)
     const command = extension.commands?.find((c) => c.id === commandId)
     if (!command || !offeredBy(extension, command, chat)) throw new Error(`${extension.name} has no command "${commandId}" here`)
     callExtension(extension, () => command.run(detailOf(chat), contextOf(extension)))
@@ -394,7 +389,6 @@ export function openPanels(deps: PanelDeps) {
   const runMessageAction = async (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
-    if (!isOnFor(extension, chat)) throw new Error(`${extension.name} is left out of this chat by its setup`)
     const action = extension.messageActions?.find((a) => a.id === actionId)
     if (!action || !offeredBy(extension, action, chat)) throw new Error(`${extension.name} has no message action "${actionId}" here`)
     const message = messageAt(chat.entries, Number(entry))
@@ -414,7 +408,6 @@ export function openPanels(deps: PanelDeps) {
     const base = { type: 'extension.detail' as const, chatId: chat.info.id, extension: extension.id, detail: String(detailId), entry: Number(entry) }
     try {
       if (!isOn(extension)) throw new Error(`${extension.name} is off`)
-      if (!isOnFor(extension, chat)) throw new Error(`${extension.name} is left out of this chat by its setup`)
       const detail = extension.messageDetails?.find((d) => d.id === detailId)
       if (!detail || !offeredBy(extension, detail, chat)) throw new Error(`${extension.name} has no message detail "${detailId}" here`)
       const message = messageAt(chat.entries, Number(entry))
@@ -429,7 +422,6 @@ export function openPanels(deps: PanelDeps) {
   const noteViewOf = (chat: Chat, extensionId: unknown, viewId: unknown) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
-    if (!isOnFor(extension, chat)) throw new Error(`${extension.name} is left out of this chat by its setup`)
     const view = extension.noteViews?.find((v) => v.id === viewId)
     if (!view) throw new Error(`${extension.name} has no note view "${String(viewId)}"`)
     return { extension, view }
@@ -483,7 +475,6 @@ export function openPanels(deps: PanelDeps) {
   const flipToggle = async (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
-    if (!isOnFor(extension, chat)) throw new Error(`${extension.name} is left out of this chat by its setup`)
     const toggle = toggleOf(extension, toggleId)
     if (!offeredBy(extension, toggle, chat)) throw new Error(`${extension.name} has no composer toggle "${toggleId}" here`)
     if (typeof on !== 'boolean') throw new Error('A composer toggle is on or off')
