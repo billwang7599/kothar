@@ -13,6 +13,8 @@ import { Dots } from './chat/parts.tsx'
 import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
+import { SortControl } from './extension-sort.tsx'
+import { ROW_PRESSABLE } from './row-states.ts'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -542,7 +544,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 {item.action ? (
                   <button
                     data-row
-                    className={`${row} hover:bg-hover aria-pressed:bg-hover`}
+                    className={`${row} ${ROW_PRESSABLE}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
                     onClick={() => {
@@ -1022,7 +1024,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       )
     case 'row':
       return (
-        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']}`}>
+        // A search box in a row (beside a sort) takes the room the rest leave.
+        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>input[type=search]]:min-w-160 [&>input[type=search]]:flex-1`}>
           {node.children.map((child, i) => (
             <Node key={i} node={child} act={act} />
           ))}
@@ -1107,6 +1110,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       )
     case 'segmented':
       return <Segmented node={node} act={act} />
+    case 'sort':
+      return <SortControl node={node} act={act} />
     case 'form':
       return <Form node={node} act={act} />
     case 'switch':

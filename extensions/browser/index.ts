@@ -349,7 +349,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       handOffTool(SHOW_TOOL, SHOW_DESCRIPTION, '"The chart on this page is empty"'),
     ],
 
-    // From the chat's General tab, at any time: the space's tabs in front in Chrome.
+    // From Context's Advanced, at any time: the space's tabs in front in Chrome.
     commands: [
       {
         id: 'show-browser',

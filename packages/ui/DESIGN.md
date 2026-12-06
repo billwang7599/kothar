@@ -76,7 +76,15 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
   scrollbar thumbs are square too.
 - **Elevation** (`ELEVATION` in themes.tsx): a hairline and a short, hard drop, like paper on a desk. Dark shadows
   are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink at 6–34%.
-- **The open chat** in the sidebar has a 2 px accent edge on its left (`ROW_SELECTED`).
+- **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
+  memory tree's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
+  hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
+  keeps the accent outline from styles.css, so open, hovered and focused never look alike.
+- **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
+  never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)
+  options a search box tops the menu, focused as it opens; it matches every typed word anywhere in a row's label or
+  group, hides empty groups, says `No models match`, and Enter picks the first match. Letters typed on a row go to the
+  box rather than the menu's jump-to-letter, Up from the first row returns to it, and Escape clears it before closing.
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
 - **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
 - **Icons** are one set, drawn by one renderer (`Icon` in panel-icons.tsx): 16 × 16 outlines, 1.4 px lines with round
@@ -160,7 +168,11 @@ opens something gets no tooltip: what it is and what it does are on it, and the 
 Give a control a tooltip only for one of these:
 
 - **No visible label:** an icon-only control gets its name, plus its shortcut if it has one. A text control whose
-  only tooltip is its shortcut (New space, Settings, the sidebar's launchers) keeps it.
+  only tooltip is its shortcut (New space, Settings) keeps it. A list row that shows its keys inline (the launchers
+  and tabs in a sidebar set to **List**) needs no tooltip.
+- **Sidebar navigation** is one component for both sidebars (`sidebar-nav.tsx`): **List** rows (icon, name, keys) or
+  the **Icons** row (names and keys in hints), as Settings → Appearance picks per side. A tab bar with one tab is
+  hidden (`useTabBarShown`), so a lone tab's view fills the sidebar under its own heading.
 - **Text cut off:** truncated or line-clamped text gets its full value, with `Hint whenCut`, so the tooltip shows only
   while the text really is cut.
 - **Disabled with no visible reason:** the reason. If the reason is already beside it (a switch, a line of status),

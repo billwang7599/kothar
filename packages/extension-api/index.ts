@@ -1128,6 +1128,26 @@ export type ExtensionView =
       action: string
       options: { value: string; label: string; hint?: string; disabled?: boolean }[]
     }
+  // How the list under it is ordered: a "Sort by" select of options and, beside it, a button that flips the direction
+  // (an arrow; the direction's name, such as "Newest first" or "A to Z", is its hint). Every library popup's side list
+  // has one, beside its search box (a row holding a search box and a sort gives the box the room). Picking an option or
+  // flipping sends the action named action with value: { by, direction }. A newly picked option starts in its own first
+  // direction (Name from A to Z, a date from newest), so the extension sorts and remembers the choice itself
+  // (ExtensionHost.storage), and keeps whatever always leads (such as "This space") on top whatever the order.
+  | {
+      type: 'sort'
+      value: string
+      direction: 'asc' | 'desc'
+      action: string
+      // asc and desc: each direction's name for this option, shown on hover. first: the direction it starts in.
+      options: { value: string; label: string; asc: string; desc: string; first: 'asc' | 'desc' }[]
+    }
+  // Where a view is, as a folder path: "All › Research", top first. The last item is where the view is now (read as the
+  // current page by screen readers); the others are links that send their action, such as going back up to All. up:
+  // the action for one level up, sent by a ← button before the path and, in a popup, by Backspace or ⌘↑ while the
+  // keyboard isn't in a text field (⌘↑ then doesn't switch space). Leave it out at the top. label names the path for
+  // screen readers ("Notes folders").
+  | { type: 'breadcrumb'; label: string; items: { label: string; action?: ExtensionAction; hint?: string }[]; up?: ExtensionAction }
   // A search box. As the user types it sends the action named action with value: the text (after a short pause), so the
   // panel can draw what matches. key: a new key starts over at value; otherwise what's typed stays as the panel draws
   // again. submit: Enter sends this action with value: the text, at once (such as opening the best match). ArrowDown
@@ -1294,9 +1314,12 @@ export type ExtensionIconName = BuiltinIcon | (string & {})
 // A tab beside General and Context in the right sidebar, or a popup over the chat.
 export type ExtensionPanel = {
   id: string
-  title: string
-  // The tab's icon in the right sidebar, whose tabs are icons with their title on hover. Without one (or with a name
-  // Kothar doesn't know), the tab shows the title's first letter.
+  // The heading of a popup or dock that has no tab or launcher, such as 'Branches'. A tab, a
+  // dock shown as a tab and a launcher are always called by the extension's name (Extension.name), so the sidebar
+  // and Settings → Extensions never disagree; there a title is ignored. Without one, the extension's name.
+  title?: string
+  // The tab's icon in the right sidebar, whose tabs are icons with their name on hover. Without one (or with a name
+  // Kothar doesn't know), the tab shows the name's first letter.
   icon?: ExtensionIconName
   // 'tab' (the default): a tab in the right sidebar. 'popup': a large window over the chat, for work that wants room,
   // such as notes; Esc closes it. 'dock': a column beside the chat, for something to look at while the chat goes on,

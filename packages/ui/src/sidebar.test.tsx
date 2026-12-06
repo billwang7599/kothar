@@ -154,23 +154,23 @@ const PANELS: PanelTab[] = [
 ]
 
 // The sidebar as main.tsx puts it together: the icon row, with the launchers, then the chats, then the footer.
-function WithLaunchers() {
+function WithLaunchers({ chats = [SPACE, HOME], panels = PANELS }: { chats?: ChatView[]; panels?: PanelTab[] }) {
   return (
     <LeftSidebar
-      panels={PANELS}
-      nav={<ChatNav chats={[SPACE, HOME]} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} />}
+      panels={panels}
+      nav={(l) => <ChatNav chats={chats} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} launchers={l} />}
       footer={<SidebarFooter openSettings={() => {}} />}
     />
   )
 }
 
-function renderLaunchers() {
+function renderLaunchers(props: Parameters<typeof WithLaunchers>[0] = {}) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider delayDuration={0}>
-            <WithLaunchers />
+            <WithLaunchers {...props} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -178,27 +178,32 @@ function renderLaunchers() {
   )
 }
 
-const launcherButton = (label: string) =>
-  [...container.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined
 const launcherIcon = (label: string) => container.querySelector<HTMLButtonElement>(`header button[aria-label="${label}"]`)
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-test('launchers are icons in the row after Spaces, apart from Settings; they open their popup', () => {
+test('launchers are labelled rows at the top, a hairline, then Home, then the spaces; they open their popup', () => {
   localStorage.clear()
   reloadSides()
   openPopup(null)
   renderLaunchers()
-  const notes = launcherIcon('Notes')!
-  const artifacts = launcherIcon('Artifacts')!
-  const row = [...container.querySelectorAll('header [role="toolbar"] button')].map((b) => b.getAttribute('aria-label'))
-  expect(row).toEqual(['Spaces', 'Inbox', 'Notes', 'Artifacts'])
-  expect(follows(notes, rowOf('Home'))).toBe(true)
-  // No text rows for them in the list, and Settings is alone at the bottom.
-  expect(launcherButton('Notes')).toBeUndefined()
-  const footer = buttonsEnding('Settings')[0]!.parentElement!.closest('div.flex-col')!
-  expect([...footer.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['⚙Settings'])
-  // Each has its name (and keys, where it has them) on hover; they open popups, so they're never a selected tab.
-  expect(notes.hasAttribute('data-hint')).toBe(true)
+  const rowNamed = (name: string) => container.querySelector<HTMLButtonElement>(`[data-launcher-rows] button[aria-label="${name}"]`)!
+  const notes = rowNamed('Notes')
+  const artifacts = rowNamed('Artifacts')
+  // No tab bar (Spaces is the only tab); the launchers are rows with their names, first in the list, then one hairline,
+  // then Home (the overall space), then the Spaces heading. The Inbox isn't one: it's in the chat's top bar.
+  expect(container.querySelector('header [role="toolbar"]')).toBeNull()
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Notes', 'Artifacts'])
+  const rules = container.querySelectorAll('[data-home-rule]')
+  expect(rules).toHaveLength(1)
+  expect(rules[0]!.getAttribute('role')).toBe('separator')
+  expect(follows(artifacts, rules[0]!)).toBe(true)
+  expect(follows(rules[0]!, rowOf('Home'))).toBe(true)
+  expect(follows(rowOf('Home'), container.querySelector('#spaces-label')!)).toBe(true)
+  // Nothing sits above the launchers.
+  const nav = container.querySelector('nav')!
+  expect([...nav.querySelectorAll('button, [role="separator"], h2')][0]).toBe(notes)
+  expect(launcherIcon('Notes')).toBeNull()
+  // They open popups, so they're never a selected tab.
   expect(notes.getAttribute('aria-haspopup')).toBe('dialog')
   expect(notes.getAttribute('role')).toBeNull()
   act(() => notes.click())
@@ -206,4 +211,23 @@ test('launchers are icons in the row after Spaces, apart from Settings; they ope
   act(() => artifacts.click())
   expect(currentPopup()).toBe('extension:artifacts/library')
   openPopup(null)
+})
+
+test('with Home off, the launchers lead straight into the spaces: no hairline left dangling', () => {
+  localStorage.clear()
+  reloadSides()
+  renderLaunchers({ chats: [SPACE] })
+  expect(container.querySelector('[data-launcher-rows]')).not.toBeNull()
+  expect(container.querySelector('[data-home-rule]')).toBeNull()
+  expect(container.querySelector('[role="separator"]')).toBeNull()
+})
+
+test('with every launcher hidden, Home is first and no hairline sits above it', () => {
+  localStorage.clear()
+  reloadSides()
+  renderLaunchers({ panels: [] })
+  expect(container.querySelector('[data-launcher-rows]')).toBeNull()
+  expect(container.querySelector('[data-home-rule]')).toBeNull()
+  const nav = container.querySelector('nav')!
+  expect([...nav.querySelectorAll('button, [role="separator"], h2')][0]).toBe(rowOf('Home'))
 })

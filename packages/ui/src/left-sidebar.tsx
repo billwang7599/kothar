@@ -3,20 +3,21 @@ import type { PanelTab } from '@kothar/core/shared'
 import { CHAT_NOUN, PanelToggle } from './controls.tsx'
 import { PanelBody, type ContextPanelProps } from './context-panel.tsx'
 import { sideEntries } from './extension-popups.tsx'
-import { INBOX_ID, inboxLabel, openInbox } from './inbox.ts'
+import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, FIXED, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, useSideTab } from './panel-tab.ts'
-import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
+import type { TabEntry } from './panel-tabs.tsx'
+import { SidebarNav, SidebarTabBar, useTabBarShown } from './sidebar-nav.tsx'
 import { useBindings } from './shortcuts.ts'
 
-// The first icon's name, capitalised as a tab's name is.
+// The first tab's name, capitalised as a tab's name is.
 const SPACES = CHAT_NOUN.many[0]!.toUpperCase() + CHAT_NOUN.many.slice(1)
 
 type LeftSidebarProps = {
-  // The open chat's extension panels, for the icons that sit on this side.
+  // The open chat's extension panels, for their launchers and any tab moved to this side.
   panels: PanelTab[]
-  // The Spaces list (ChatNav): the first icon's view, fixed in place.
-  nav: ReactNode
+  // The Spaces list (ChatNav), given the launchers to show first, above Home.
+  nav: (launchers: ReactNode) => ReactNode
   // Settings: always under whichever tab is open.
   footer: ReactNode
   // The open chat, for a tab moved here from the right sidebar; without one, only Spaces shows.
@@ -28,13 +29,13 @@ type LeftSidebarProps = {
 }
 
 /**
- * The left sidebar: an icon row like the right sidebar's, then the open tab, then the footer. Its first icon is always
- * Spaces (Home, Pinned, the spaces and groups), which can't move, followed by any tab the user moved here from the
- * right (panel-sides.ts), which shows here, headed by its name, as it would there. After the hairline come the Inbox,
- * which opens its popup and can't move either, and the launchers (Notes, Artifacts, Research). Spaces has its own
- * section labels, so it gets no heading.
+ * The left sidebar: the launchers (Artifacts, Research, Notes, …) as a list or a row of icons (Settings →
+ * Appearance → Sidebar navigation), then Home, then the spaces and groups, then Settings. Spaces is its first tab, which can't move;
+ * a tab dragged here from the right sidebar (panel-sides.ts) joins it. Its tab bar shows only while there are two tabs
+ * or more to pick from (or a tab is being dragged from the right, so there's somewhere to drop it): with Spaces alone,
+ * the bar would hold one icon, so it's hidden. The Inbox is a button in the chat's top bar.
  */
-export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: LeftSidebarProps) {
+export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProps) {
   const tab = useSideTab('left')
   const items = sideItems(panels, !!body)
   const arranged = arrange(items, useSides())
@@ -42,26 +43,37 @@ export function LeftSidebar({ panels, nav, footer, body, waiting = 0, hide }: Le
   const here = arranged.left.filter((i) => i.kind === 'tab').map((i) => i.id)
   // A tab moved back to the right (or gone with its chat) leaves this side on Spaces.
   const shown = body && here.includes(tab) ? tab : FIXED.left
-  const tabs: TabEntry[] = [
-    { id: FIXED.left, label: SPACES, icon: 'chat' },
-    { id: INBOX_ID, label: inboxLabel(waiting), icon: 'inbox', open: openInbox, keys: keys.inbox ?? null, badge: waiting },
-    ...sideEntries(arranged.left, panels, keys),
-  ]
+  // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
+  const choices = useIconChoices()
+  const entries = sideEntries(arranged.left, panels, keys)
+  const tabs: TabEntry[] = rowEntries([{ id: FIXED.left, label: SPACES, icon: 'chat' }, ...entries.filter((e) => !e.open)], shown, choices)
+  const launchers = rowEntries(entries.filter((e) => e.open), '', choices)
+  const movable = useRowItems(items)
+  const move = (id: string, side: 'left' | 'right', index: number) => movePanel(movable, id, side, index)
+  const bar = useTabBarShown('left', tabs)
   return (
     <>
-      <header className="flex h-44 shrink-0 items-center justify-between gap-8 border-b px-12">
-        <PanelTabs
+      {(bar || hide) && (
+        <SidebarTabBar
+          side="left"
+          bar={bar}
           tabs={tabs}
           active={shown}
           choose={(id) => chooseSideTab('left', id)}
-          side="left"
-          move={(id, side, index) => movePanel(items, id, side, index)}
+          move={move}
+          hide={(id) => showIcon(id, false)}
+          toggle={hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
         />
-        {hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
-      </header>
+      )}
       {shown === FIXED.left || !body ? (
-        <div role="tabpanel" aria-label={SPACES} className="flex min-h-0 flex-1 flex-col">
-          {nav}
+        <div role={bar ? 'tabpanel' : undefined} aria-label={SPACES} className="flex min-h-0 flex-1 flex-col">
+          {nav(
+            launchers.length ? (
+              <div className="flex shrink-0 flex-col pr-8" data-launcher-rows>
+                <SidebarNav side="left" entries={launchers} move={move} hide={(id) => showIcon(id, false)} />
+              </div>
+            ) : null,
+          )}
         </div>
       ) : (
         <PanelBody {...body} tab={shown} />

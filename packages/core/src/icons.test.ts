@@ -20,7 +20,7 @@ const action = (icon: string): ExtensionMessageAction => ({ id: 'a', label: 'A',
 
 describe('one icon list', () => {
   it.each(ICONS)('takes %s on a panel, a composer mode and a message action', (icon) => {
-    expect(panelTabOf('x', panel(icon)).icon).toBe(icon)
+    expect(panelTabOf('x', panel(icon), 'X').icon).toBe(icon)
     expect(toggleInfo('x', toggle(icon), false).icon).toBe(icon)
     expect(messageActionInfo('x', action(icon), []).icon).toBe(icon)
   })
@@ -28,7 +28,7 @@ describe('one icon list', () => {
   it("names an icon that's neither Kothar's nor the extension's", () => {
     expect(() => toggleInfo('x', toggle('rocket'), false)).toThrow(`A composer toggle's icon "rocket" is neither Kothar's nor one of the extension's own`)
     expect(() => messageActionInfo('x', action('rocket'), [])).toThrow(`A message action's icon "rocket" is neither`)
-    expect(panelTabOf('x', panel('rocket')).icon).toBeUndefined()
+    expect(panelTabOf('x', panel('rocket'), 'X').icon).toBeUndefined()
   })
 })
 
@@ -39,7 +39,7 @@ describe("an extension's own icons", () => {
     const url = svgDataUrl(ROCKET)
     expect(url.startsWith('data:image/svg+xml,%3Csvg')).toBe(true)
     expect(decodeURIComponent(url.slice('data:image/svg+xml,'.length))).toBe(ROCKET)
-    expect(panelTabOf(rockets, panel('rocket'))).toEqual({ extension: 'rockets', id: 'p', title: 'P', icon: url })
+    expect(panelTabOf(rockets, panel('rocket'), 'Rockets')).toEqual({ extension: 'rockets', id: 'p', title: 'Rockets', icon: url })
     expect(toggleInfo(rockets, toggle('rocket'), true)).toMatchObject({ extension: 'rockets', icon: url })
     expect(messageActionInfo(rockets, action('rocket'), [])).toMatchObject({ extension: 'rockets', icon: url })
   })

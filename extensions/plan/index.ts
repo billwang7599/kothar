@@ -338,7 +338,7 @@ export function createPlanExtension(): Extension {
     const owner = ownerOf(chat)
     const plan = store(host, owner).read()
     if (!plan) {
-      if (chat.worker) return { type: 'empty', text: 'Your lead has no plan.' }
+      if (chat.worker) return { type: 'empty', title: 'No plan yet', text: 'The chat that started this subagent has no plan.' }
       return host.toggled(chat.id, TOGGLE)
         ? { type: 'empty', title: 'No plan yet', text: 'Plan first is on: ask for a change, and the agent proposes a plan for you to approve.' }
         : {

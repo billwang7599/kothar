@@ -26,8 +26,8 @@ import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater, SearchPalette } from './search.tsx'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
-import { inboxEntries, openNotice, setWaiting, sidebarToggleLabel, toggleInbox } from './inbox.ts'
-import { InboxCountBadge } from './inbox-badge.tsx'
+import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
+import { InboxButton } from './inbox-badge.tsx'
 import { waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
@@ -71,7 +71,7 @@ const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
 type SidebarProps = {
   hide?: () => void
   panels: PanelTab[]
-  nav: ComponentProps<typeof ChatNav>
+  nav: Omit<ComponentProps<typeof ChatNav>, 'launchers'>
   settingsKeys: ComponentProps<typeof SidebarFooter>['settingsKeys']
   openSettings: (page?: SettingsPage) => void
   body: ComponentProps<typeof LeftSidebar>['body']
@@ -86,7 +86,7 @@ const Sidebar = memo(function Sidebar({ hide, panels, nav, settingsKeys, openSet
     <LeftSidebar
       hide={hide}
       panels={panels}
-      nav={<ChatNav {...nav} />}
+      nav={(launchers) => <ChatNav {...nav} launchers={launchers} />}
       footer={<SidebarFooter settingsKeys={settingsKeys} openSettings={() => openSettings()} />}
       body={body}
     />
@@ -604,18 +604,9 @@ function App() {
               />
             ) : (
               <>
-                <header className="flex h-44 shrink-0 items-center border-b px-12">
-                  <span className="relative flex shrink-0">
-                    <PanelToggle
-                      side="left"
-                      label={sidebarToggleLabel('Sidebar', sidebarShown, waiting)}
-                      noun="sidebar"
-                      open={sidebarShown}
-                      toggle={toggleSidebar}
-                      action="toggleSidebar"
-                    />
-                    {!sidebarShown && <InboxCountBadge waiting={waiting} />}
-                  </span>
+                <header className="flex h-44 shrink-0 items-center justify-between border-b px-12">
+                  <PanelToggle side="left" label="Sidebar" noun="sidebar" open={sidebarShown} toggle={toggleSidebar} action="toggleSidebar" />
+                  <InboxButton />
                 </header>
                 <div className="m-auto flex max-w-420 flex-col items-center gap-12 p-24 text-center text-muted">
                   <strong className="text-body font-semibold text-text">

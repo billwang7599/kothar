@@ -427,7 +427,7 @@ describe('the Processes tab', () => {
     await t.panel({ name: 'clear' })
     expect(t.tabs()).toEqual(['Processes'])
     await until(() => t.tabs().length === 0)
-    expect(await t.panel()).toEqual({ type: 'empty', text: 'No processes' })
+    expect(await t.panel()).toMatchObject({ type: 'empty', title: 'No processes' })
   })
 
   it('clears ended processes with an Undo that puts them back, in order, with their logs', async () => {

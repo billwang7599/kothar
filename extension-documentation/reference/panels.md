@@ -63,7 +63,7 @@ A `ExtensionPanel` has:
 | `placement` | Optional. `'tab'` (the default), `'popup'`: a large window over the chat, for work that wants room, such as notes (Esc closes it), or `'dock'`: a column beside the chat, for something to look at while the chat goes on, such as an artifact. Only one right-hand column shows at a time: while a dock is open, the right sidebar hides, and the right sidebar's toggle swaps the two (the dock keeps its scroll and drafts). Closing the dock brings the right sidebar back as the user left it. A dock is kept per chat. Whichever, it draws for the chat that's open, as a tab does. |
 | `tab` | Optional, docks only. `false` keeps the dock out of the right sidebar's tabs, so it shows only when something opens it: [`host.showPanel`](host.md), a note, or a button in a [live card](#live-cards). For a document view, such as a report, that would only crowd the sidebar. |
 | `shortcut` | Optional. Keys that open the panel out of the box, such as `'Mod+Shift+N'` (`Mod` is ⌘ on macOS, Ctrl elsewhere). A popup opens or closes; a tab shows in the sidebar it sits in, which opens. The user can change them in **Settings → Shortcuts**. Keys another shortcut already has, or that aren't a shortcut (no ⌘, ⌃ or ⌥), are left off. |
-| `launcher` | Optional. `true` gives a popup or a tab-less dock an icon in the left sidebar's row, among the launchers after the hairline, that opens it. (A tab already has an icon.) The user can drag it along the row or onto the right sidebar's. |
+| `launcher` | Optional. `true` gives a popup or a tab-less dock a launcher in the left sidebar, right below **Home** (a named row, or an icon if the user picked **Icons**), that opens it. (A tab already has one.) In the Icons style the user can drag it along the row or onto the right sidebar's. |
 
 When the panel redraws:
 
@@ -224,9 +224,40 @@ import type { ExtensionView } from '@kothar/extension-api'
 
 const noNotes: ExtensionView = {
   type: 'empty',
-  title: 'No plan yet',
-  text: 'Ask for a change with Plan first on, and the agent proposes a plan for you to approve.',
-  action: { type: 'button', label: 'Use Plan first', action: { name: 'planFirst' } },
+  title: 'No notes here yet',
+  text: 'Write one, or import a folder of Markdown notes from Actions.',
+  action: { type: 'button', label: 'New note', action: { name: 'new' } },
+}
+```
+
+### Sort controls
+
+Every library popup's side list (Research, Notes, Artifacts) has one `sort` view beside its search box, so a list
+that can be ordered is ordered the same way everywhere. It draws **Sort by** with a select of `options`, and an arrow
+whose hint names the direction (`asc` or `desc`, such as **Newest first** or **A to Z**). Picking an option or
+flipping sends `{ name: action, value: { by, direction } }`; a newly picked option starts in its own `first`
+direction. The extension sorts the rows itself and keeps the choice (in `host.storage`), so it can keep rows that always
+lead, such as **This space**, on top, and sort a list it shows only part of. Put it in a `row` with the `search` view;
+the box takes the room the sort leaves.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const sort: ExtensionView = {
+  type: 'row',
+  children: [
+    { type: 'search', action: 'search', placeholder: 'Search all research' },
+    {
+      type: 'sort',
+      value: 'activity',
+      direction: 'desc',
+      action: 'sort-folders',
+      options: [
+        { value: 'activity', label: 'Last activity', asc: 'Oldest first', desc: 'Newest first', first: 'desc' },
+        { value: 'name', label: 'Name', asc: 'A to Z', desc: 'Z to A', first: 'asc' },
+      ],
+    },
+  ],
 }
 ```
 
@@ -587,7 +618,8 @@ Each item in a `list` has:
 | `badges` | `{ text, tone?, hint? }[]` |
 | `dot` | A status dot before the label, in a tone. |
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
-| `selected` | Show the row as selected. |
+| `button` | `{ label, action, hint?, icon?, pressed?, switch? }`: a small button at the end of the row, apart from its action. `icon`, `pressed` and `switch` work as on a `button` view: an icon alone, a toggle that's faint when off and accent when on, or the standard on/off switch. |
+| `selected` | Show the row as the open one: raised, with an accent edge on its left. Hovered rows only get a lighter wash. |
 | `action` | Clicking the row sends this action. |
 | `hint` | Shown on hover. When the row's label, detail or description is cut short, its tooltip starts with them, whole, with or without a hint. |
 

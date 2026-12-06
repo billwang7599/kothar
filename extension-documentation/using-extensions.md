@@ -68,7 +68,11 @@ closes it.
 - **The popup** lists the notes on the left, this space's and global ones, with a search box that searches names,
   descriptions and text. The open note is on the right in a live-preview editor: the Markdown is drawn as it reads, and
   its marks show only on the line you're editing. It saves as you type. Opening the popup from its icon or keys starts
-  with an empty search, with the note you edited last beside the list.
+  with an empty search, with the note you edited last beside the list. **Sort by** beside the search box orders the
+  list by **Last edited**, **Created** or **Title**, and the arrow beside it flips the direction (hover it for the
+  direction's name, such as **Newest first** or **A to Z**). At **All** it orders the folders by **Last activity**,
+  **Name**, **Notes** or **Created**, with All spaces and this space always on top. While you search, the best matches
+  lead, so it hides. Your choice is kept for every chat.
 - **Links:** `[[Another note]]` links to a note by name (`[[Name|shown text]]` shows other text). Click it to open
   that note, or to make it if there's none yet; on the line you're editing, ⌘-click. A note in this space wins over a
   global one of the same name. Under the editor, **Linked from** lists the notes that link to the open one.
@@ -108,7 +112,10 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
   which keeps none, it opens on all spaces. The heading says which. **⋯** beside it picks **All spaces** or any one
   space; search finds one by title, description or type. Opened from its icon or keys, it always starts on this space's list.
-  Click one to see it there, and **Open beside chat** moves it into the panel beside the chat you're in.
+  Click one to see it there, and **Open beside chat** moves it into the panel beside the chat you're in. **Sort by**
+  beside the search box orders the list by **Last changed**, **Name** or **Created**, and at **All** the spaces by
+  **Last activity**, **Name**, **Artifacts** or **Created** (this space always on top); the arrow beside it flips the
+  direction. Your choice is kept for every chat.
 - **One artifact:** **Preview** draws it, **Code** shows its source, **Changes** what its latest version changed.
   **Copy** and **Download** take it out. Its **⋯** has **Open in browser**, **Rename…** and **Delete** (every version,
   after asking).
@@ -210,7 +217,10 @@ Research answers a question from many web sources and writes a report with numbe
   always shows them all. Click a finished one to read its report beside the list, and **Beside chat** keeps it open
   next to the chat while you go on. A running, failed or stopped one opens its chat at its card. Opened from its icon
   or keys, it always starts on this space's list; a report you open again comes back where you were reading. Hover a row for its whole question. In a narrow window the popup shows the list, then the report with
-  **‹** and the list's name (**‹ All research**) above it to go back.
+  **‹** and the list's name (**‹ All research**) above it to go back. **Sort by** beside the search box orders a
+  space's research by **Started** or **Question**, and at **All** the spaces by **Last activity**, **Name**, **Runs**
+  or **Created** (this space always on top, spaces with no research last); the arrow beside it flips the direction.
+  Your choice is kept for every chat.
 - **New research** says which chat it runs in, where its card shows. Each one starts at the depth set in its settings
   (**Default in Settings**), as the chip and the agent's tool do; pick another for this one beside it.
 - **Its card** in the chat follows a run: the plan, then its phase ("Researching 2 of 5"), sources read and time so far.

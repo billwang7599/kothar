@@ -802,7 +802,8 @@ export function createProcessesExtension(
           },
         ]
       : []
-    if (!list.length && !extensionRows.length && !held) return { type: 'empty', text: 'No processes' }
+    if (!list.length && !extensionRows.length && !held)
+      return { type: 'empty', title: 'No processes', text: 'Dev servers and watchers agents start show here, and keep running between messages.' }
     const open = selected.get(chatId)
     const failed = actionErrors.get(chatId)
     const missing: ExtensionView[] = failed?.proc === '' ? [{ type: 'text', text: failed.error, tone: 'muted', small: true }] : []
@@ -825,7 +826,7 @@ export function createProcessesExtension(
   // The output popup: the process its row opened, with its command, buttons and log.
   const outputView = (spaceId: string, chatId: string): ExtensionView => {
     const proc = listOf(spaceId).find((p) => p.id === selected.get(chatId))
-    if (!proc) return { type: 'empty', text: 'Pick a process in the Processes tab to see its output.' }
+    if (!proc) return { type: 'empty', title: 'No process open', text: 'A row in the Processes tab opens its output here.' }
     return { type: 'stack', gap: 'normal', children: [{ type: 'stack', gap: 'tight', children: [{ type: 'heading', text: proc.name }, statusOf(proc)] }, detailOf(proc, chatId)] }
   }
 

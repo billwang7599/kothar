@@ -23,7 +23,8 @@ import {
 import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
 import { PanelIcon } from '../panel-icons.tsx'
-import { sideOf, useSides } from '../panel-sides.ts'
+import { sideOf, useSides, type Side } from '../panel-sides.ts'
+import { NAV_STYLE_CHOICES, setNavStyle, useNavStyle, type NavStyle } from '../sidebar-nav.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
@@ -39,15 +40,15 @@ function Display() {
       <SettingRow
         id={settingAnchor('steps')}
         name="Thinking and tool calls unfolded"
-        hint={`Instead of folding them into "N steps". Each ${CHAT_NOUN.one} can override this in its General tab.`}
+        hint={`Instead of folding them into "N steps", in every ${CHAT_NOUN.one}.`}
         description="Thinking shows only while a turn runs. Kothar doesn't save it, so it's gone once the turn ends."
       >
         <Switch label="Show thinking and tool calls unfolded" checked={steps} onChange={showStepsByDefault} />
       </SettingRow>
       <SettingRow
         id={settingAnchor('reports')}
-        name="Worker reports unfolded"
-        hint={`Folded, a report shows one line until opened. Each ${CHAT_NOUN.one} can override this in its General tab.`}
+        name="Subagent reports unfolded"
+        hint={`Folded, a report shows one line until opened. Each report card keeps your own open or close.`}
       >
         <Switch label="Show subagent reports unfolded" checked={reports} onChange={showReportsByDefault} />
       </SettingRow>
@@ -225,6 +226,39 @@ function ChatWidthRow() {
   )
 }
 
+const NAV_ROWS: Record<Side, { name: string; hint: string; more: string }> = {
+  left: {
+    name: 'Left sidebar',
+    hint: 'How the launchers under Home show: named rows, or a row of icons',
+    more: 'Launchers are Artifacts, Research, Notes and the like. Named rows show their keys.',
+  },
+  right: {
+    name: 'Right sidebar',
+    hint: 'How the panel tabs show: named rows, or a row of icons',
+    more: 'Panel tabs are Git, Plan, Memory Tree and the like. With one tab, none show.',
+  },
+}
+
+// How each sidebar shows its way around (sidebar-nav.tsx): a list of named rows, or a row of icons.
+function SidebarNavigation() {
+  const left = useNavStyle('left')
+  const right = useNavStyle('right')
+  return (
+    <Section id={ANCHORS.sidebarNav} title="Sidebar navigation">
+      {(['left', 'right'] as const).map((side) => (
+        <SettingRow key={side} id={settingAnchor('sidebar-nav', side)} name={NAV_ROWS[side].name} hint={NAV_ROWS[side].hint} more={NAV_ROWS[side].more}>
+          <Select
+            label={`${NAV_ROWS[side].name} navigation`}
+            value={side === 'left' ? left : right}
+            options={NAV_STYLE_CHOICES}
+            onChange={(value) => setNavStyle(side, value as NavStyle)}
+          />
+        </SettingRow>
+      ))}
+    </Section>
+  )
+}
+
 function ShownPaths() {
   const paths = usePathsShown()
   return (
@@ -304,6 +338,7 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
         <Appearance browse={openMarketplace} />
       </div>
       <Display />
+      <SidebarNavigation />
       <Icons extensions={extensions} />
       <ShownPaths />
     </>

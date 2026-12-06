@@ -1,14 +1,16 @@
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
-import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, SPRING, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
 import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
@@ -29,40 +31,31 @@ const BUSIEST: ChatStatus[] = ['waiting', 'stopping', 'running', 'idle']
 // Each level puts a worker's dot under its parent's name; deeper levels stop there, so a long chain of workers never
 // pushes the row sideways.
 const INDENTS = ['pl-8', 'pl-22', 'pl-36', 'pl-50']
-// Selected rows are filled; hovered ones get a lighter wash, so the open chat stays distinct under the pointer.
-// The open chat: a raised row with the accent down its left edge, like the website's selected Wiki page.
-const ROW_SELECTED = 'bg-raised text-text shadow-[inset_2px_0_0_var(--accent)]'
-const ROW_HOVER = 'hover:bg-raised/50 has-data-[state=open]:bg-raised/50 has-data-[state=open]:text-text'
 // A row's ⋯: shown on hover, on keyboard focus and while its menu is open. Its place is always kept (never display:
 // none), so nothing in the row moves when the pointer comes in: the workers chevron beside it stays put under the click.
+// Keyboard focus only (:focus-visible, not focus-within): a mouse click focuses the row's button, and the menu hands
+// focus back to its ⋯ on close, so focus-within kept the ⋯ up after the pointer left.
 const ROW_ACTION =
-  'pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 ' +
-  'group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 ' +
+  'transition-opacity duration-120 ease-out motion-reduce:transition-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 ' +
+  'group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 ' +
   'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
+// A group row's right side is three fixed slots, kept on every group row whatever its state (folded or not, hovered,
+// with a dot or none), so each is one column down the list: the count (right-aligned, tabular, so 4 and 12 end at one
+// edge), the status dot (an empty slot when there's none), and the ⋯ (its place kept at rest, as on every row). They
+// share the space rows' grid: a group's count ends where a space's folded-subagent count does, its dot sits where
+// that row's chevron is, and its ⋯ over theirs. The dot slot is centred on the chevron: change both together.
+const GROUP_COUNT_SLOT = 'w-[19px] shrink-0 text-right text-xs text-faint tabular-nums'
+const GROUP_DOT_SLOT = 'flex w-[19px] shrink-0 justify-center'
 // The Spaces label's New group button: the same, shown on hover or focus with its place kept.
 const LABEL_ACTION =
   'pointer-events-none opacity-0 group-hover/label:pointer-events-auto group-hover/label:opacity-100 ' +
   'focus-visible:pointer-events-auto focus-visible:opacity-100'
-// Below a 240 px sidebar (its list's content is then under 216 px) an engine's name squeezes the chat's, so it shrinks
-// to a two-letter mark. Measured at 180 to 320 px sidebars: narrower, "claude-code" fit only as "clau…" while a nested
-// worker's name dropped under 70 px. In px, not rem: the app's root font is 13px. Tailwind needs the classes in full.
-const ENGINE_LABEL_WIDE = 'hidden @min-[216px]:inline'
-const ENGINE_MARK_WIDE = '@min-[216px]:hidden'
-// While labels show, every row keeps the same room at its end for the fold chevron and the ⋯, whether it has them or
-// not, so every engine label ends at one right edge. The fold's room fits the chevron and a one-digit count of folded
-// workers; ten or more widens that row alone, by a digit. Narrower, the room goes to names.
+// While the sidebar is wide enough (its list's content at 216 px or more), every row keeps the same room at its end for
+// the fold chevron and the ⋯, whether it has them or not, so folded-worker counts line up. The fold's room fits the
+// chevron and a one-digit count; ten or more widens that row alone, by a digit. Narrower, the room goes to names. In
+// px, not rem: the app's root font is 13px. Tailwind needs the classes in full.
 const FOLD_SLOT_WIDE = '@min-[216px]:min-w-[33px]'
 const MENU_SLOT_WIDE = 'hidden @min-[216px]:block w-[26px] shrink-0'
-// Two letters an engine is known by in a narrow sidebar; any other engine gets its own name's initials.
-const ENGINE_MARKS: Record<string, string> = { 'claude-code': 'CC', codex: 'CX', opencode: 'OC', pi: 'PI' }
-
-/** An engine's two-letter mark: "CC" for claude-code, the initials of a two-word id, else its first two letters. */
-export function engineMark(engine: string) {
-  if (ENGINE_MARKS[engine]) return ENGINE_MARKS[engine]
-  const words = engine.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-  const mark = words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0] ?? engine).slice(0, 2)
-  return mark.toUpperCase()
-}
 
 // After a keyboard move, the row is focused again for this long, while the core's updates reorder the list.
 const REFOCUS_MS = 1000
@@ -142,10 +135,13 @@ function RowMenu({
 
 type Reorder = {
   dragging: boolean
+  // The dragged space (or one of its subagents) while it's over a new place: its row folds away as that place opens.
+  lifted?: boolean
   drop?: 'before' | 'after'
   start: (e: DragEvent) => void
   over: (e: DragEvent) => void
-  land: (e: DragEvent) => void
+  // after: where it lands beside this row, when the drop wasn't on the row itself (the gap opened beside it).
+  land: (e: DragEvent, after?: boolean) => void
   end: () => void
   key: (e: KeyboardEvent) => void
 }
@@ -159,9 +155,8 @@ type RowProps = {
   status: ChatStatus
   // Bold: a space or Home whose own lead finished a turn the user hasn't seen.
   unread: boolean
-  showEngine: boolean
-  // In the sidebar list, the engine label gives way to a two-letter mark when the sidebar is narrow. The group popup
-  // sizes itself to its rows, so there the label always shows in full.
+  // In the sidebar list, rows keep room for the fold and ⋯ when the sidebar is wide. The group popup sizes itself to its
+  // rows, so there they don't.
   narrowable?: boolean
   select: () => void
   menu?: MenuItem[]
@@ -172,20 +167,33 @@ type RowProps = {
 }
 
 function ChatRow(props: RowProps) {
-  const { row, animate, title, selected, status: own, unread, showEngine, narrowable = true, select, menu, fold, reorder, inGroup } = props
+  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, fold, reorder, inGroup } = props
+  const reduce = useReducedMotionConfig()
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
-  const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_HOVER}` : `text-muted hover:text-text ${ROW_HOVER}`
+  const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_GLIDE}` : `text-muted hover:text-text ${ROW_GLIDE}`
   const words = statusWords(status, unread)
   const described = `${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`
+  // While a space is dragged, the place it would land opens (DropGap) and its own row folds away, both on the layout
+  // spring, so the rows slide apart instead of a line marking the spot (INTERACTIONS.md [19]).
+  const layout = reduce ? { duration: 0 } : SPRING.layout
+  const gap = (side: 'before' | 'after') => (
+    <AnimatePresence initial={false}>{reorder?.drop === side && <DropGap key={side} side={side} reorder={reorder} layout={layout} />}</AnimatePresence>
+  )
   return (
+    <>
+    {gap('before')}
     <m.div
-      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight} ${reorder?.dragging ? 'opacity-50' : ''}`}
+      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight} ${reorder?.dragging && !reorder.lifted ? 'opacity-50' : ''}`}
+      {...GLIDE_ROW}
       {...MOTION.collapse}
       initial={animate && MOTION.collapse.initial}
+      animate={reorder?.lifted ? LIFTED : MOTION.collapse.animate}
+      {...(reorder?.lifted !== undefined && { transition: layout })}
+      data-lifted={reorder?.lifted || undefined}
     >
-      <Hint text={described} whenCut align="start">
+      <Hint text={chat.name} whenCut align="start">
         <button
           className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-8 text-left whitespace-nowrap ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`}
           aria-description={described}
@@ -200,7 +208,7 @@ function ChatRow(props: RowProps) {
         >
           <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
           {chat.extension === 'home' && <HouseIcon />}
-          {/* The name takes what the engine label (at most a third of the row) or mark leaves, and keeps a few letters. */}
+          {/* The name takes the rest of the row and keeps a few letters. */}
           <span
             className={`min-w-[2.5em] flex-1 truncate ${unread ? 'font-semibold' : ''}`}
             data-unread={unread || undefined}
@@ -208,35 +216,16 @@ function ChatRow(props: RowProps) {
             {chat.name}
           </span>
           {words && <span className="sr-only" data-status-words>, {words}</span>}
-          {/* Always shown: the ⋯ has its own place, so nothing needs to make room for it on hover. */}
-          {showEngine && (
-            <span
-              className={`max-w-[33%] min-w-0 truncate text-xs text-faint ${narrowable ? ENGINE_LABEL_WIDE : ''}`}
-              data-engine
-            >
-              {chat.engine}
-            </span>
-          )}
-          {/* A narrow sidebar's engine mark: muted letters at the row's end, apart from the round status dot at its start. */}
-          {showEngine && narrowable && (
-            <span
-              aria-hidden
-              className={`shrink-0 font-mono text-[10px] leading-none tracking-wide text-faint ${ENGINE_MARK_WIDE}`}
-              data-engine-mark
-            >
-              {engineMark(chat.engine)}
-            </span>
-          )}
         </button>
       </Hint>
       <span className={`flex shrink-0 justify-end ${narrowable ? FOLD_SLOT_WIDE : ''}`}>
         {fold && (
-          <Hint text={fold.folded ? 'Show workers' : 'Hide workers'}>
+          <Hint text={fold.folded ? 'Show subagents' : 'Hide subagents'}>
             <Button
               variant="ghost"
               size="none"
               className="group mr-2 flex h-22 items-center gap-4 px-4 text-xs text-faint"
-              aria-label={fold.folded ? 'Show workers' : 'Hide workers'}
+              aria-label={fold.folded ? 'Show subagents' : 'Hide subagents'}
               aria-expanded={!fold.folded}
               data-open={fold.folded ? undefined : ''}
               onClick={fold.toggle}
@@ -248,13 +237,44 @@ function ChatRow(props: RowProps) {
         )}
       </span>
       {menu ? <RowMenu label={chat.name} items={menu} /> : narrowable && <span aria-hidden className={MENU_SLOT_WIDE} />}
-      {reorder?.drop && (
-        <span
-          aria-hidden
-          data-drop={reorder.drop}
-          className={`pointer-events-none absolute inset-x-4 h-2 rounded-full bg-accent ${reorder.drop === 'before' ? '-top-2' : '-bottom-2'}`}
-        />
-      )}
+    </m.div>
+    {gap('after')}
+    </>
+  )
+}
+
+const LIFTED = { height: 0, opacity: 0, overflow: 'hidden' } as const
+const LANDING_MS = 1_000
+
+type Drag = {
+  id: string
+  kind: 'space' | 'group'
+  over?: { id: string; after: boolean } | { into: string }
+  // Dropped: the chats as they were, so the gap stays until they change.
+  landed?: ChatView[]
+}
+
+/**
+ * The room a dragged space would take where it's about to land: a row's height, opening and closing on the layout
+ * spring, with a faint accent slot so it reads as "here". Dropping on it lands the space there.
+ */
+function DropGap({ side, reorder, layout }: { side: 'before' | 'after'; reorder: Reorder; layout: object }) {
+  return (
+    <m.div
+      aria-hidden
+      data-drop={side}
+      className="shrink-0 overflow-hidden"
+      initial={{ height: 0 }}
+      animate={{ height: 'auto' }}
+      exit={{ height: 0 }}
+      transition={layout}
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+      }}
+      onDrop={(e) => reorder.land(e, side === 'after')}
+    >
+      <div className="h-control rounded bg-accent/10 ring-1 ring-accent/30 ring-inset" />
     </m.div>
   )
 }
@@ -282,6 +302,8 @@ type SidebarProps = {
   newSpaceKeys?: Binding | null
   // The user's groups of spaces, top to bottom (groups.json).
   groups?: SpaceGroup[]
+  // The launchers (left-sidebar.tsx), first, above Home (a hairline between them).
+  launchers?: ReactNode
 }
 
 export function ChatNav({
@@ -294,6 +316,7 @@ export function ChatNav({
   askName,
   newSpaceKeys,
   groups = [],
+  launchers,
 }: SidebarProps) {
   const offline = connected ? undefined : 'Disconnected from the core'
   const settled = useSettled(chats.length > 0)
@@ -309,7 +332,6 @@ export function ChatNav({
     return parent ? [parent, ...ancestors(parent)] : []
   }
   const shown = (row: TreeRow) => row.chat.id === selectedId || !ancestors(row.chat).some((c) => folded.has(c.id))
-  const mixedEngines = new Set(chats.map((c) => c.engine)).size > 1
   const rootOf = (chat: ChatView) => ancestors(chat).at(-1) ?? chat
   const spaceRows = tree.active.slice(split)
   // Where a space sits: Pinned, a group (by id), or the ungrouped spaces ('').
@@ -339,11 +361,10 @@ export function ChatNav({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- on a new open chat only, not on every move or collapse
   }, [selectedId])
 
-  const [drag, setDrag] = useState<{
-    id: string
-    kind: 'space' | 'group'
-    over?: { id: string; after: boolean } | { into: string }
-  } | null>(null)
+  const [dragState, setDrag] = useState<Drag | null>(null)
+  // A dropped space keeps its gap open until the sidebar's new order arrives (chats change), so it settles into the
+  // gap rather than popping back to where it was first.
+  const drag = dragState?.landed && dragState.landed !== chats ? null : dragState
   // Naming a group inline: a new one (with the space that goes in it, from a space's menu) or a rename.
   const [naming, setNaming] = useState<{ kind: 'new'; chatId?: string } | { kind: 'rename'; groupId: string } | null>(
     null,
@@ -385,19 +406,33 @@ export function ChatNav({
     const box = e.currentTarget.getBoundingClientRect()
     return e.clientY > box.top + box.height / 2
   }
+  // Where a dragged space would land, if that moves it: over a row of another space, and not right beside where it
+  // already is (that drop changes nothing, so nothing opens and its row stays).
+  const landsBeside = (drag: Drag) => {
+    const over = drag.over && 'id' in drag.over ? drag.over : undefined
+    const dragged = chats.find((c) => c.id === drag.id)
+    const overChat = over && chats.find((c) => c.id === over.id)
+    if (!over || !dragged || !overChat) return undefined
+    const space = rootOf(overChat)
+    if (space.id === dragged.id) return undefined
+    if (placeOf(space) === placeOf(dragged)) {
+      const place = spacesIn(placeOf(space))
+      const gap = place.findIndex((c) => c.id === space.id) + (over.after ? 1 : 0)
+      const at = place.findIndex((c) => c.id === dragged.id)
+      if (gap === at || gap === at + 1) return undefined
+    }
+    return over
+  }
   const reorder = (row: TreeRow): Reorder | undefined => {
     if (!connected || row.chat.archived || row.chat.extension) return undefined
     const space = rootOf(row.chat)
     const isAfter = (e: DragEvent) => row.depth > 0 || after(e)
     const over = drag?.over && 'id' in drag.over ? drag.over : undefined
+    const target = drag?.kind === 'space' ? landsBeside(drag) : undefined
     return {
       dragging: drag?.id === row.chat.id,
-      drop:
-        drag?.kind === 'space' && drag.id !== space.id && over?.id === row.chat.id
-          ? over.after
-            ? 'after'
-            : 'before'
-          : undefined,
+      ...(drag?.kind === 'space' && space.id === drag.id && { lifted: !!target }),
+      drop: target && over?.id === row.chat.id ? (over.after ? 'after' : 'before') : undefined,
       start: (e) => {
         if (row.depth > 0) return e.preventDefault()
         e.dataTransfer?.setData('text/plain', row.chat.name)
@@ -405,7 +440,7 @@ export function ChatNav({
         setDrag({ id: row.chat.id, kind: 'space' })
       },
       over: (e) => {
-        if (drag?.kind !== 'space') return
+        if (drag?.kind !== 'space' || drag.landed) return
         e.preventDefault()
         if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
         const below = isAfter(e)
@@ -414,20 +449,23 @@ export function ChatNav({
         const id = below ? family.at(-1)!.chat.id : space.id
         if (over?.id !== id || over.after !== below) setDrag({ ...drag, over: { id, after: below } })
       },
-      land: (e) => {
-        if (drag?.kind !== 'space') return
+      land: (e, below = isAfter(e)) => {
+        if (drag?.kind !== 'space' || drag.landed) return
         e.preventDefault()
         const dragged = chats.find((c) => c.id === drag.id)
-        setDrag(null)
-        if (!dragged || dragged.id === space.id) return
+        if (!dragged || dragged.id === space.id || !landsBeside(drag)) return setDrag(null)
+        // Held open until the new order arrives, or a second at most (offline, or the core said no).
+        const landing = { ...drag, landed: chats }
+        setDrag(landing)
+        setTimeout(() => setDrag((now) => (now === landing ? null : now)), LANDING_MS)
         const pinned = !!space.pinned
         const place = spacesIn(placeOf(space)).filter((c) => c.id !== dragged.id)
-        const index = place.findIndex((c) => c.id === space.id) + (isAfter(e) ? 1 : 0)
+        const index = place.findIndex((c) => c.id === space.id) + (below ? 1 : 0)
         // Dropped among unpinned spaces, it joins their group (or none); in Pinned, it keeps its own.
         const target = groupOf(space, groups)?.id ?? null
         move(dragged, pinned, index, pinned || target === (groupOf(dragged, groups)?.id ?? null) ? undefined : target)
       },
-      end: () => setDrag(null),
+      end: () => setDrag((now) => (now?.landed ? now : null)),
       key: (e) => {
         if (!e.altKey || row.depth > 0 || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
         e.preventDefault()
@@ -441,7 +479,7 @@ export function ChatNav({
     const disabledReason = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
     const remove = async () => {
       const workers = family.length - 1
-      const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'worker' : 'workers'},` : 'Its messages and memory'
+      const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'subagent' : 'subagents'},` : 'Its messages and memory'
       const body = [
         `${whose} are deleted from Kothar. This can't be undone.`,
         ...(chat.workDir ? [`Its work folder goes too (${chat.workDir}); its git branches stay.`] : []),
@@ -524,8 +562,6 @@ export function ChatNav({
         selected={chat.id === selectedId}
         status={asksBelow ? 'waiting' : chat.status}
         unread={showsUnread(chat, looking && chat.id === selectedId)}
-        // A worker usually runs on its parent's engine, so only a different one is worth a label.
-        showEngine={mixedEngines && chats.find((c) => c.id === chat.parentId)?.engine !== chat.engine}
         select={() => select(chat.id)}
         menu={chat.extension || chat.worker ? undefined : chatMenu(chat)}
         fold={below.length ? { folded: isFolded, hidden: below, toggle: () => foldChat(chat.id, !isFolded) } : undefined}
@@ -592,7 +628,6 @@ export function ChatNav({
           }
         }),
       blocked: !!drag,
-      showEngine: mixedEngines,
       select: (chatId) => {
         // Picked from the popup, the group stays folded: the user chose to keep it that way.
         keepFolded.current = chatId
@@ -682,7 +717,17 @@ export function ChatNav({
   const overUngrouped = !!drag?.over && 'into' in drag.over && drag.over.into === ''
 
   return (
-    <nav className="@container flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8">
+    <nav className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8">
+      {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
+      <HoverGlide />
+      {launchers}
+      {/* Home covers every space, so a hairline sets it apart from the launchers above it. Only between the two: with
+          either gone (Home off, or every launcher hidden), the list starts on what's left, with no line dangling. */}
+      <AnimatePresence initial={false}>
+        {launchers && split > 0 && (
+          <m.div key="home-rule" role="separator" data-home-rule className="mx-8 my-12 h-px shrink-0 bg-border" {...MOTION.fade} />
+        )}
+      </AnimatePresence>
       <AnimatePresence>{tree.active.slice(0, split).filter(shown).map(row)}</AnimatePresence>
       {pinnedRows.length > 0 && (
         <>
@@ -759,7 +804,6 @@ type PeekSpace = { chat: ChatView; title: string; status: ChatStatus; unread: bo
 type Peek = {
   spaces: PeekSpace[]
   blocked: boolean
-  showEngine: boolean
   select: (chatId: string) => void
 }
 
@@ -785,10 +829,8 @@ type GroupRowProps = {
   peek?: Peek
 }
 
-/** A folded group's count takes its dot's colour, so it reads as part of the dot, not a second total. */
-const NEEDING_TEXT: Record<ChatStatus, string> = { idle: 'text-text', running: 'text-green', waiting: 'text-amber', stopping: 'text-muted' }
 const NEEDING: Record<ChatStatus, string> = { waiting: 'waiting', stopping: 'stopping', running: 'running', idle: 'unread' }
-/** What a folded group's count says: "2 waiting", "3 unread". */
+/** What a folded group's dot says to screen readers, from two up: "2 waiting", "3 unread". */
 export const needingLabel = (count: number, status: ChatStatus) => `${count} ${NEEDING[status]}`
 
 /**
@@ -846,14 +888,15 @@ function GroupRow(props: GroupRowProps) {
     >
       <HoverCard.Trigger asChild>
         <m.div
-          className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_HOVER} ${dragging ? 'opacity-50' : ''} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
+          className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_GLIDE} ${dragging ? 'opacity-50' : ''} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
+          {...GLIDE_ROW}
           {...MOTION.collapse}
           initial={animate && MOTION.collapse.initial}
         >
           <Hint text={group.name} whenCut align="start">
             <button
               ref={button}
-              className="group flex h-control min-w-0 flex-1 items-center gap-8 pr-8 pl-6 text-left whitespace-nowrap"
+              className="group flex h-control min-w-0 flex-1 items-center gap-8 pr-2 pl-6 text-left whitespace-nowrap"
               aria-expanded={!collapsed}
               data-open={collapsed ? undefined : ''}
               data-group-id={group.id}
@@ -869,21 +912,23 @@ function GroupRow(props: GroupRowProps) {
               <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
                 {group.name}
               </span>
-              {collapsed && (
-                <span className="shrink-0 text-xs text-faint tabular-nums" data-count>
-                  {count}
+              {/* Three fixed slots: count, dot, then the ⋯ after the button. Only a folded group fills the first two. */}
+              <span className="flex shrink-0 items-center" data-slots>
+                <span className={GROUP_COUNT_SLOT} data-count-slot>
+                  {collapsed && <span data-count>{count}</span>}
                 </span>
-              )}
-              {dot && (
-                <span className="flex shrink-0 items-center gap-3" role="img" aria-label={dotLabel}>
-                  {props.needing > 1 && (
-                    <span className={`text-xs font-medium tabular-nums ${NEEDING_TEXT[status]}`} aria-hidden data-group-needing>
-                      {props.needing}
-                    </span>
+                <span className={GROUP_DOT_SLOT} data-dot-slot>
+                  {dot && (
+                    <span
+                      role="img"
+                      aria-label={dotLabel}
+                      className={`size-7 shrink-0 rounded-full ${dot}`}
+                      data-status={status}
+                      data-group-dot
+                    />
                   )}
-                  <span aria-hidden className={`size-7 shrink-0 rounded-full ${dot}`} data-status={status} data-group-dot />
                 </span>
-              )}
+              </span>
             </button>
           </Hint>
           <RowMenu
@@ -927,7 +972,6 @@ function GroupRow(props: GroupRowProps) {
                     selected={space.selected}
                     status={space.status}
                     unread={space.unread}
-                    showEngine={peek.showEngine}
                     narrowable={false}
                     select={() => {
                       setPeeking(false)

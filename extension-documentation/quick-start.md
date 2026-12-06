@@ -214,8 +214,8 @@ build bundles any npm packages you use into it.
 ## 6. Try it
 
 - Open a space and the right sidebar, pick your tab's icon (its title's first letter), and click **Say hello**. You can
-  drag the icon to the left sidebar's row to keep it there, among the tabs there.
-- In the right sidebar's **General** tab, run **Say hello**.
+  drag the icon onto the left sidebar to keep it there: its tab bar shows, with Spaces first.
+- Press ⌘K (Ctrl+K off the Mac) and run **Say hello**.
 - Change the greeting on your extension's page in Settings, under **Extensions**, and say hello again.
 - Ask the agent: "Call hello_stats and tell me what it says."
 

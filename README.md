@@ -76,8 +76,8 @@ Built in (in [`extensions/`](extensions/README.md)):
 |---|---|---|
 | Artifacts | Pages, small apps, diagrams and documents agents make, kept per space with every version | Yes |
 | Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
-| Deep Research | Long, multi-source research that ends in a cited report | Yes |
-| Git | A Changes tab with each checkout's branch, diffs and pull request | Yes |
+| Research | Long, multi-source research that ends in a cited report | Yes |
+| Git | A Git tab with each checkout's branch, diffs and pull request | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
 | Memory | Summaries that let every chat remember its whole conversation | Yes |
