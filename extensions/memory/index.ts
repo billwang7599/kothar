@@ -11,6 +11,7 @@ import {
   type Rolling,
 } from './rolling.ts'
 import { deleteSummaries, storageView } from './storage.ts'
+import { MEMORY_NAME } from './name.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
   dateOf,
@@ -41,17 +42,6 @@ export const PROMPTS = [
   { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'parent-zoom', label: 'Reading the memory of the chat that started it (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
-  { id: 'learned-pin', label: 'When to note (Learned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
-  {
-    id: 'learned-notice',
-    label: 'What counts as a rule',
-    text: PIN_RULE,
-    where: 'background',
-    setting: 'learnedNotice',
-    description:
-      'Sent after each turn, with the kinds ticked above, to the model that writes memory summaries (a small one, such ' +
-      'as Claude Haiku). Your edit is used from the next turn.',
-  },
   {
     id: 'summarizer-rolling',
     label: 'The summarizer’s instructions (Rolling summary)',
@@ -286,12 +276,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       'Off, a fresh session sees only the latest messages that fit.',
     enabledByDefault: true,
     prompts: [...PROMPTS],
-    // 1: Notice rules starts off for new installs; a garage from before keeps it on unless it was turned off.
-    settingsVersion: 1,
-    migrateSettings(saved, from, where) {
-      if (from >= 1 || where.spaceId !== undefined || 'learnedNotice' in saved) return saved
-      return { ...saved, learnedNotice: true }
-    },
     settings: [
       {
         key: 'mode',
@@ -320,34 +304,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         max: 8,
         integer: true,
       },
-      {
-        key: 'learned',
-        label: 'Learned',
-        description:
-          'Rules and facts the agent notes itself, such as "always run the tests", sent to every session right after its ' +
-          'AGENTS.md, so they last after old messages are summarized. This is the default for each chat; switch one ' +
-          'chat in its Memory tab. Subagents take the setting of the chat that started them.',
-        type: 'boolean',
-        default: true,
-      },
-      {
-        key: LEARNED_OPEN_KEY,
-        label: 'Show Learned open',
-        description: 'Learned starts unfolded in a chat’s Memory tab. Folding or unfolding it in a chat is remembered for that chat.',
-        type: 'boolean',
-        default: false,
-      },
-      {
-        key: 'learnedNotice',
-        label: 'Notice rules in new messages',
-        description: 'After each turn, one small model call on your own login reads your new messages and notes the rules it finds in Learned.',
-        hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
-        type: 'boolean',
-        default: false,
-      },
-      { key: 'noticeRules', label: 'Rules and preferences', under: 'learnedNotice', type: 'boolean', default: true },
-      { key: 'noticeCorrections', label: 'Corrections', under: 'learnedNotice', type: 'boolean', default: true },
-      { key: 'noticeFacts', label: 'Facts about you and the project', under: 'learnedNotice', type: 'boolean', default: true },
     ],
     tools: [
       {
@@ -410,38 +366,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       if (mode === 'rolling') return statusLineOf(mode, readRolling(host.chatStorage(chat.id), messages)?.upTo ?? 0, messages.length)
       return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), messages.length)
     },
-    panels: view.panels,
-    // The card under a reply that saved to Learned: a row opens Learned at its item, Undo takes the save back.
-    noteViews: [
-      {
-        id: SAVED_VIEW,
-        render(key, chat, context) {
-          const host = remember(context)
-          return savedCard(savesOf(host.chatStorage(chat.id), key), linesOf(host, chat.id))
-        },
-        onAction(action, key, chat, context) {
-          const host = remember(context)
-          const save = savesOf(host.chatStorage(chat.id), key)[typeof action.value === 'number' ? action.value : -1]
-          if (!save) return
-          const storage = learnedStorage(host, chat.id)
-          const lines = readLines(storage)
-          if (action.name === 'open') {
-            // Learned unfolds (it starts folded) with the saved line picked, as if the user clicked it there.
-            writeState(storage, { ...readState(storage), open: true })
-            learnedSection.reveal(chat.id, lineOf(save, lines))
-            host.showPanel(chat.id, TAB_ID)
-            redraw(host, chat.id)
-          } else if (action.name === 'undo') {
-            const next = undo(save, lines)
-            if (!next) return
-            writeLines(storage, next.lines)
-            // What the user took back isn't noted again by the background pass.
-            if (next.undone) dismiss(storage, next.undone)
-            afterChange(host, chat.id)
-          }
-        },
-      },
-    ],
     settingsView: {
       render(context) {
         remember(context)
@@ -474,11 +398,10 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       rollingChecked.clear()
     },
     onSessionEnded({ chat }, context) {
-      postSaves(remember(context), chat.id)
+      remember(context)
       touch(chat.id)
     },
     onChatRemoved(chat) {
-      saves.delete(chat.id)
       compactors?.tree.forget(chat.id)
       compactors?.rolling.forget(chat.id)
       trees.delete(chat.id)

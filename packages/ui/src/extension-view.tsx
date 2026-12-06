@@ -14,6 +14,7 @@ import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { SortControl } from './extension-sort.tsx'
+import { Icicle } from './extension-icicle.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
 
 /**
@@ -340,8 +341,7 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
   )
 }
 
-// A flat part of a narrow panel: a header row that folds (its title wrapping, never cut), with its badges (such as a count and its ≈tokens) on the
-// same line while they fit and under the title when they don't, then its children, with a line above.
+// A flat part of a narrow panel: a header row that folds, its badges under it, then its children, with a line above.
 function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
   const [open, setOpen] = useState(node.open ?? true)
   const title = (
@@ -360,20 +360,9 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
   return (
     <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
       <div className="flex min-w-0 items-center gap-4">
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
-          {fresh(node.hint, node.title) ? (
-            <Hint text={node.hint} align="start">
-              {title}
-            </Hint>
-          ) : (
-            title
-          )}
-          {node.badges?.length ? (
-            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
-              <Badges badges={node.badges} />
-            </span>
-          ) : null}
-        </span>
+        <Hint text={node.hint ?? node.title} whenCut={!node.hint} align="start">
+          {title}
+        </Hint>
         {node.buttons?.length ? (
           <span className="flex shrink-0 items-center gap-2" data-section-buttons>
             {node.buttons.map((child, i) => (
@@ -382,6 +371,11 @@ function Section({ node, act }: { node: Extract<ExtensionView, { type: 'section'
           </span>
         ) : null}
       </div>
+      {node.badges?.length ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-4 pl-18" data-badges>
+          <Badges badges={node.badges} />
+        </div>
+      ) : null}
       {open && (
         <div className={`flex min-w-0 flex-col gap-6 pt-4 ${fills(node) ? 'min-h-0 flex-1' : ''}`}>
           {node.children.map((child, i) => (
@@ -1144,6 +1138,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           onSend={node.send ? (text) => act({ name: node.send!, value: text }) : undefined}
         />
       )
+    case 'icicle':
+      return <Icicle node={node} act={act} />
     case 'message':
       return <QuotedMessage node={node} act={act} />
     case 'menu':

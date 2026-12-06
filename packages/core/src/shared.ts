@@ -173,6 +173,8 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   acp?: AcpAgent
   // The adapter's command that installs the engine (Adapter.install), shown while it isn't installed.
   install?: string
+  // The engine can make one-shot calls (Adapter.complete), so it can write memory summaries.
+  completes?: boolean
 }
 
 export type SessionOptions = {

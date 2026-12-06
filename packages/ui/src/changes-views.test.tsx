@@ -82,10 +82,6 @@ test('a section is a flat header that folds, cuts its title and long badges, and
   const badge = [...section.querySelectorAll('[data-badges] span')].find((s) => s.textContent === branch)!
   expect(badge.className).toContain('truncate')
   expect(badge.className).toContain('max-w-full')
-  // Badges share the title's line while they fit, and wrap under it when they don't.
-  const line = badge.closest('[data-badges]')!.parentElement!
-  expect(line.contains(title)).toBe(true)
-  expect(line.className).toContain('flex-wrap')
   expect(host.textContent).toContain('Inside')
   // The pop-out button sends its action, then opens the extension's popup.
   const popout = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Pop out')!

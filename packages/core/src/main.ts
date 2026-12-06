@@ -65,7 +65,6 @@ export async function startCore(
   const garage = envVar(env, 'GARAGE') ?? defaultGarage(home)
   const uiUrl = uiDir ? `http://127.0.0.1:${port}` : (envVar(env, 'UI_ORIGIN') ?? 'http://localhost:4318')
   const token = envVar(env, 'TOKEN') || randomBytes(32).toString('base64url')
-  if (options.startProfile !== null) seedNewInstall(garage, options.startProfile ?? NEW_INSTALL_PROFILE, extensions)
 
   const engine = envVar(env, 'ENGINE')
   const defaultEngine = engine ?? adapters[0]?.id ?? ''
