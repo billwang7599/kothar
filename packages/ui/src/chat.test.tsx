@@ -1923,7 +1923,7 @@ describe('Try again', () => {
     expect(button('Use a reset')).toBeUndefined()
   })
 
-  test('an expired login offers Sign in again for that account right in the chat, then Try again once it is back', () => {
+  test('an expired login offers Sign in again for that account right in the chat, then just says Signed in!', () => {
     const sent: ClientMessage[] = []
     const expired = 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login`'
     const work = { id: 'work', name: 'Work', kind: 'login', signedIn: false, expired: true } as const
@@ -1943,8 +1943,19 @@ describe('Try again', () => {
     act(() => button('Cancel')!.click())
     expect(sent.at(-1)).toEqual({ type: 'account.cancelLogin', engine: 'fake' })
 
+    // Signed in again: the note turns into a quiet Signed in!, with no Try again; the user writes again themselves.
     render(chat, () => {}, { accounts: { ...accounts, accounts: [accounts.accounts[0]!, { ...work, signedIn: true, expired: undefined }] } })
     expect(button('Sign in again')).toBeUndefined()
+    expect(button('Try again')).toBeUndefined()
+    expect(container.textContent).toContain('Signed in!')
+    expect(container.textContent).not.toContain('Sign in again to keep going')
+    expect(container.querySelector('.text-red')).toBeNull()
+  })
+
+  test('an API key that is refused keeps Try again, and never says Signed in!', () => {
+    const key = { id: 'k', name: 'Key', kind: 'apiKey', signedIn: true } as const
+    render(failedChat('Invalid API key', { errorKind: 'auth' }), () => {}, { accounts: { engine: 'fake', active: 'k', apiKeys: true, accounts: [key] } })
+    expect(container.textContent).not.toContain('Signed in!')
     expect(button('Try again')).toBeDefined()
   })
 

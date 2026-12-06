@@ -79,7 +79,7 @@ in **Settings → Engines → Accounts**.
 
 - **Sign in again** runs the same sign-in as **Add account**, into the same account, so its name, settings and usage
   history stay. Finish in the browser; paste the code there if the engine asks for one.
-- Once it's signed in, **Try again** sends the failed message again.
+- Once it's signed in, the message's note just says **Signed in!**. Send your message again to keep going.
 - Kothar never switches to another account by itself. API key accounts can't sign in again: remove the key and add a
   new one.
 
