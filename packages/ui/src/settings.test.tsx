@@ -648,6 +648,13 @@ test('an extension with docs links to them beside its kind on its page, never on
   renderExtensions([paged], 'extensions')
   expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
 
+  // One with nothing to set has a page too, with the link there.
+  const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Nothing to set.', docs, enabled: true, settings: [], values: {} }
+  renderExtensions([plain], 'extensions')
+  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
+  renderExtensions([plain], 'extension:plain')
+  expect((dialog().querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe(docs)
+
   // None set, no link.
   renderExtensions([{ ...paged, docs: undefined }], 'extension:paged')
   expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
