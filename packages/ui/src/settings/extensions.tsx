@@ -243,7 +243,6 @@ function ExtensionPage({ extension, connected, send }: SetupProps) {
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community
   const uses = community?.uses ?? extension.uses
-  const cost = useToolCost(send, connected, [extension])
   // ‹ Extensions comes back to the tab this extension's row is on.
   useEffect(() => {
     if (!alwaysOn) rememberExtensionTab(community ? 'community' : 'built-in')
@@ -447,7 +446,7 @@ export function firstSentence(text?: string): [string | undefined, string | unde
 }
 const HINT_SHORT = 90
 
-export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hint, more: moreRow, save, below: belowRow }: ExtensionSettingProps) {
+export function ExtensionSettingRow({ id, setting, value, disabled, blocked, save }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
   if (value !== was) {
@@ -458,15 +457,16 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hin
   const show = (t: string) => (HAS_LINK.test(t) ? linked(t) : t)
   const shownText = text && show(text)
   // The rest of a long description, then the extension's own hint, under ⓘ.
-  const more = [rest, setting.hint, moreRow].filter(Boolean).join(' ')
+  const more = [rest, setting.hint].filter(Boolean).join(' ')
   const row = (control: ReactNode, below?: ReactNode) => (
     <SettingRow
       id={id}
       name={setting.label}
+      more={more ? show(more) : undefined}
       description={
         (text || blocked) && (
           <>
-            {withLink ? linked(text) : text}
+            {shownText}
             {blocked && <BlockedLine text={blocked} />}
           </>
         )

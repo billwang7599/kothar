@@ -407,20 +407,14 @@ function AgentsCard({ item, chatId, source, readOnly, send, worker }: ItemProps 
   const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable, send })
   const dim = item.enabled ? '' : 'opacity-55'
   return (
-    <div className="flex flex-col gap-6 py-8">
-      <textarea
-        className="min-h-128 resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:text-muted"
-        value={text}
-        rows={8}
-        spellCheck={false}
-        readOnly={disabled}
-        aria-label={ABOUT_YOU}
-        placeholder={AGENTS_EMPTY.global}
-        onChange={(e) => edit(e.target.value)}
-      />
-      <span className="flex items-center gap-8">
-        <span className="min-w-0 flex-1">
-          <SaveStatus save={save} theirs={theirs} keepMine={keepMine} useTheirs={useTheirs} />
+    <div className={`mb-8 flex flex-col rounded-lg border p-10 ${item.enabled && (own || global) ? 'bg-bg shadow-raised' : ''}`}>
+      <div className="relative flex min-h-28 items-center justify-between gap-8">
+        <span className={`flex min-w-0 items-center gap-6 ${dim}`}>
+          <Hint text={global && GLOBAL_HINT} align="start">
+            <span className="flex min-w-0">
+              <CardToggle name={sourceWords(item, chatId, source)} collapsed={collapsed} toggle={toggle} />
+            </span>
+          </Hint>
         </span>
         <Switch
           label={`Use the AGENTS.md of ${source}`}

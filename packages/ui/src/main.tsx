@@ -56,7 +56,6 @@ const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
-const COLUMN_KEY = 'kothar.columnWidth'
 const HINT_DELAY_MS = 400
 
 type Overlay = 'sidebar' | 'context' | null

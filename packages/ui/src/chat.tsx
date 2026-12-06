@@ -39,7 +39,6 @@ import {
   waitsBelow,
   workerRequests,
 } from './state.ts'
-import { columnSlider } from './layout.ts'
 import { localNth, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'

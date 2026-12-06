@@ -62,7 +62,7 @@ a copy button and **Show in Finder**, and how much disk each mode's summaries ta
 ### Notes
 
 Notes are yours, as in Obsidian: Markdown files you write and keep, global or per space. They open in a popup over the
-chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → General → Shortcuts**) or **Notes** in the sidebar. Esc
+chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → Shortcuts**) or **Notes** in the sidebar. Esc
 closes it.
 
 - **The popup** lists the notes on the left, this space's and global ones, with a search box that searches names,

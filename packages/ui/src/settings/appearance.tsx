@@ -341,7 +341,6 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
       <SidebarNavigation />
       <Icons extensions={extensions} />
       <ShownPaths />
-      <TokenCounts />
     </>
   )
 }

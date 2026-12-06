@@ -117,7 +117,7 @@ messages are saved and sent when Kothar starts again.
   whichever happened.
 - **⌘⇧K** (**Alt+Shift+K** on Windows and Linux) goes to the newest reply's first Run button or task. **Enter** runs,
   **Space** ticks and Tab goes on to the next one.
-- Change any of these keys in **Settings → General → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
+- Change any of these keys in **Settings → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
 ## Context
 
