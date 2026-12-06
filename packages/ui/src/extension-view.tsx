@@ -132,6 +132,41 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
   return <Hinted hint={fresh(node.hint, label)}>{row}</Hinted>
 }
 
+// A button drawn as an on/off switch (a button view's or a list row's, with switch): the one thing that toggles. Its
+// clicks stay its own, so a row or header it sits in never opens or folds from it.
+function ActionSwitch({
+  label,
+  on,
+  hint,
+  disabled,
+  ask,
+  toggle,
+}: {
+  label: string
+  on: boolean
+  hint?: string
+  disabled?: boolean
+  ask?: Parameters<typeof confirm>[0]
+  toggle: () => void
+}) {
+  const control = (
+    <span className="inline-flex shrink-0 items-center" data-action-switch onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Switch
+        label={label}
+        checked={on}
+        disabled={disabled}
+        onChange={async () => {
+          if (ask && !(await confirm(ask))) return
+          toggle()
+        }}
+      />
+    </span>
+  )
+  // It sits beside the row's or section's name, which is its label, so only a hint of its own shows on hover.
+  const own = fresh(hint, label)
+  return own ? <Hint text={own}>{control}</Hint> : control
+}
+
 // A stack with maxHeight: it scrolls inside past that height, fading at the top and bottom where there's more.
 function ScrollStack({ node, act }: { node: Extract<ExtensionView, { type: 'stack' }>; act: Act }) {
   const [fade] = useEdgeFade<HTMLDivElement>('y')
@@ -457,7 +492,12 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
     </button>
   )
   return (
-    <section className={`flex min-w-0 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`} aria-label={node.title} data-section>
+    <section
+      ref={goTo}
+      className={`flex min-w-0 scroll-mt-8 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`}
+      aria-label={node.title}
+      data-section
+    >
       <div className="flex min-w-0 items-center gap-4">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
           {fresh(node.hint, node.title) ? (
@@ -500,6 +540,10 @@ export const NEEDS_DESKTOP = 'Needs the desktop app'
 function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
   const extension = useContext(ExtensionIdContext)
   const pick = node.pick && pickerFor(node.pick.kind)
+  if (node.switch)
+    return (
+      <ActionSwitch label={node.label} on={node.pressed === true} hint={node.hint} disabled={node.disabled} ask={node.confirm} toggle={() => act(node.action)} />
+    )
   // A disabled button gets no pointer events, so a span takes the hover.
   if (node.pick && !pick) {
     return (
