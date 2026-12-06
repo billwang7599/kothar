@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import type { Extension } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import bookmarks, { EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, labelOf, whenOf } from './index.ts'
+import bookmarks, { BOOKMARKS_SHORTCUT, EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, labelOf, whenOf } from './index.ts'
 import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -48,7 +48,7 @@ async function start(extensions: Extension[] = [bookmarks]) {
   const kothar = await startCore({ env, adapters: [engine], extensions, machine: sandboxingMachine })
   kothar.core.onMessage((m) => messages.push(m))
   cleanups.push(() => kothar.close(true))
-  const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
+  const handle = (message: Parameters<typeof kothar.core.handle>[0], reply: (m: CoreMessage) => void = () => {}) => kothar.core.handle(message, reply)
   const send = (chatId: string, text: string) => {
     handle({ type: 'chat.send', chatId, text })
     return sessions.at(-1)!
@@ -246,7 +246,7 @@ describe('the bookmarks file', () => {
   })
 })
 
-describe('the list in the chat header', () => {
+describe('the list in the right sidebar', () => {
   type Item = { key: string; label: string; detail?: string; action: { name: string; value: number }; button: { label: string; icon: string; pressed: boolean } }
   const view = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
     t.handle({ type: 'extension.panel.get', chatId, extension: 'bookmarks', panel: 'list' } as never)
@@ -259,8 +259,22 @@ describe('the list in the chat header', () => {
     await tick()
   }
 
-  it('is a header button with the bookmark icon', () => {
-    expect(bookmarks.panels).toEqual([expect.objectContaining({ id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header' })])
+  it('is a right sidebar tab with the bookmark icon and ⌘⇧B, not a header button', () => {
+    expect(bookmarks.panels).toEqual([expect.objectContaining({ id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'tab', shortcut: 'Mod+Shift+B' })])
+    expect(BOOKMARKS_SHORTCUT).toBe('Mod+Shift+B')
+    expect(bookmarks.panels!.some((p) => p.placement === 'header')).toBe(false)
+  })
+
+  it('reaches the window as a sidebar tab named Bookmarks, keys and all', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const replies: CoreMessage[] = []
+    t.handle({ type: 'context.get', chatId }, (m) => replies.push(m))
+    await until(() => replies.some((m) => m.type === 'chat.extensions'))
+    const shown = replies.find((m) => m.type === 'chat.extensions') as Extract<CoreMessage, { type: 'chat.extensions' }>
+    expect(shown.panels.filter((p) => p.extension === 'bookmarks')).toEqual([
+      { extension: 'bookmarks', id: 'list', title: 'Bookmarks', icon: 'bookmark', shortcut: 'Mod+Shift+B' },
+    ])
   })
 
   it('says how to add one while there are none', async () => {

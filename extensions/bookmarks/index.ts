@@ -1,6 +1,6 @@
 // Bookmarks: places in a chat to jump back to. The bookmark beside a message's Copy marks it, on any message the
-// transcript draws (yours, the agent's, a subagent's report), and the bookmark in the chat's header lists them: a
-// click jumps to the message, loading it if it's far back. Nothing about bookmarks is ever sent to an agent: no
+// transcript draws (yours, the agent's, a subagent's report), and the Bookmarks tab in the right sidebar (⌘⇧B) lists
+// them: a click jumps to the message, loading it if it's far back. Nothing about bookmarks is ever sent to an agent: no
 // instructions, no context, no tools. Built only on the public extension API.
 import type { ChatDetail, Extension, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionMessage, ExtensionView } from '@kothar/extension-api'
 import { messageEntries, migratePins, readBookmarks, toggleBookmark, writeBookmarks, type Bookmark } from './store.ts'
@@ -40,6 +40,8 @@ const redraw = (host: ExtensionHost, chatId?: string) => {
 }
 
 export const BOOKMARKS_PANEL_ID = 'list'
+/** Shows the Bookmarks tab in the right sidebar, opening the sidebar if it's closed. ⌘⇧B on macOS, Ctrl+Shift+B elsewhere. */
+export const BOOKMARKS_SHORTCUT = 'Mod+Shift+B'
 /** How long a bookmark's label gets, cut at a word, with …; the whole message is a click away. */
 export const LABEL_MAX_CHARS = 90
 export const EMPTY_TITLE = 'No bookmarks yet'
@@ -64,7 +66,7 @@ export function whenOf(at: string, now: Date): string {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
 }
 
-// The header's list: each bookmark by its message's first words, who sent it and when, in chat order. A click jumps
+// The tab's list: each bookmark by its message's first words, who sent it and when, in chat order. A click jumps
 // there; the filled bookmark at its end takes it away.
 function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const host = context.host
@@ -94,20 +96,22 @@ const extension: Extension = {
   docs: 'https://kothar.sh/docs/extensions/bookmarks/',
   description: 'Bookmark any message to jump back to it later. Bookmarks are only for you: agents never see them.',
   enabledByDefault: true,
-  // The bookmark in the chat's header: this chat's bookmarks, in a popover.
+  // A tab in the right sidebar: this chat's bookmarks, beside the chat while you read it. The arrows move along the
+  // rows and Enter jumps; the keys show the tab as other tabs' keys do.
   panels: [
     {
       id: BOOKMARKS_PANEL_ID,
       title: 'Bookmarks',
       icon: 'bookmark',
-      placement: 'header',
+      placement: 'tab',
+      shortcut: BOOKMARKS_SHORTCUT,
       render,
       onAction(action, chat, context) {
         const host = context.host
         const entry = Number(action.value)
         if (!Number.isInteger(entry)) return
         if (action.name === 'go') {
-          // Opens the chat scrolled to the message (loading it if it's far back) and flashes it; the popover closes.
+          // Scrolls the chat to the message (loading it if it's far back) and flashes it; the tab stays open.
           if (host.message(chat.id, entry)) host.openChat(chat.id, { entry })
           return
         }
