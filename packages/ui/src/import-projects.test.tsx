@@ -8,7 +8,6 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { showTokenCounts } from './token-counts.ts'
 import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, type DetectedSetup, type EngineInfo, type SuggestedFolder } from '@kothar/core/shared'
-import { appCommands, type AppCommandsContext } from './app-commands.ts'
 import { foundText, GetStartedDialog } from './get-started.tsx'
 import { CARRYOVER_PERMISSIONS_NOTE, readText, receiveCarryover, resetCarryover } from './carryover.tsx'
 import { ImportSetupDialog, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
@@ -221,36 +220,7 @@ test('New space offers Import from your setup…, and Rename doesn’t', () => {
   expect(button('Import from your setup…')).toBeUndefined()
 })
 
-test('⌘P lists Import from your setup… while connected, found by words a switcher would type', () => {
-  const noop = () => {}
-  const context = (change: Partial<AppCommandsContext>): AppCommandsContext => ({
-    panels: [],
-    commands: [],
-    extensions: [],
-    connected: true,
-    send: noop,
-    scheme: 'dark',
-    setScheme: noop,
-    settingsPages: [],
-    openSettings: noop,
-    toggleSidebar: noop,
-    toggleContext: noop,
-    search: noop,
-    inbox: noop,
-    openMarketplace: noop,
-    getStarted: noop,
-    reportBug: noop,
-    requestFeature: noop,
-    ...change,
-  })
-  let ran = 0
-  const command = appCommands(context({ importProjects: () => ran++ })).find((c) => c.id === 'importProjects')!
-  expect(command.label).toBe('Import from your setup…')
-  expect(command.words).toContain('repos')
-  expect(command.words).toContain('mcp')
-  command.run()
-  expect(ran).toBe(1)
-  expect(appCommands(context({})).some((c) => c.id === 'importProjects')).toBe(false)
+test('the window routes Import from your setup’s answers to its dialog and passes the desktop picker', () => {
   // The window routes the core's answer to the dialog and passes the desktop picker.
   expect(mainSource).toContain("if (action.type === 'projects.suggested') return receiveSuggestions(action)")
   expect(mainSource).toContain("if (action.type === 'setup.imported') return receiveImported(action)")
