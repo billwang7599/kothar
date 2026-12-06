@@ -106,9 +106,9 @@ it('shares a note from its Shared with list, in place of its text, and lists an 
   expect(editorIn(view)).toMatchObject({ label: 'Plan' })
   expect(buttonsIn(view).map((b) => b.label)).toContain('Not shared')
   expect(rowsOf(view, 'Notes').find((r) => r.label === 'Plan')?.detail?.split(' · ')[0]).toBe('Not shared')
-  // Sorted by space, it's under Not shared, last.
-  view = await act('sort-notes', { by: 'spaces', direction: 'asc' })
-  expect(rowsOf(view, 'Not shared').map((r) => r.label)).toEqual(['Plan'])
+  // in:none in the search finds it.
+  view = await act('search', 'in:none')
+  expect(rowsOf(view, 'Notes').map((r) => r.label)).toEqual(['Plan'])
 })
 
 it('says on each row every space a note is shared with', async () => {

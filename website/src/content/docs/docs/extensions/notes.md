@@ -11,11 +11,14 @@ description: Your Markdown notes, shared with every space, some or none, with se
 - The list on the left is every note you have, with no folders. Each row says where the note shows: **All spaces**,
   the names of the spaces it's shared with (such as **kothar · glory**), or **Not shared**.
 - **Sort by**, beside the search box, orders the list by **Name**, **Created** or **Last changed** (the default,
-  newest first). The arrow beside it flips the order. **Tags** puts the notes under a heading per tag, A to Z, with
-  **Untagged** last. **Spaces** puts them under a heading per space: **All spaces** first, then each space that has
-  notes, then **Not shared**. A note with several tags or spaces shows under each one, and inside a heading the note
-  changed last comes first. Notes remembers the order you pick.
-- Pinned notes stay on top, whatever the order. Search looks through every note; `tag:` and `path:` narrow it.
+  newest first). The arrow beside it flips the order. Notes remembers the order you pick.
+- The search box narrows the list. Words find notes by name, text, tags and the spaces they show in. Type `#` for a
+  list of your tags, or `in:` for a list of places (**All spaces**, each space, **Not shared**), each with how many
+  notes it has. ↑ and ↓ move through the list, and Enter or Tab picks one. A picked filter sits in the box as a small
+  chip; Backspace at the start of the box takes the last one off. Filters and words combine: `#ops in:kothar deploy`
+  finds notes tagged ops that show in kothar and mention deploy. `in:kothar` includes notes shared with all spaces.
+  Esc clears the search. Clicking a `#tag` in a note puts it in the search.
+- Pinned notes stay on top while nothing is typed in the search. `path:` narrows by folder too.
 - Notes are Markdown files. Each one shows in the spaces you share it with. The button beside a note's name says where
   it shows: **All spaces**, **This space**, a space's name, **Shared with 3 spaces** or **Not shared**. Click it for a
   list of switches, one for **All spaces** (new spaces too) and one per space. Switch them, then click **Done**. It's
