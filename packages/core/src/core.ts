@@ -61,6 +61,7 @@ import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
+import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
 import { openCheckouts, type Checkout } from './checkouts.ts'
 import {
   changesText,
@@ -809,6 +810,7 @@ function assembleCore(options: {
     now,
     chainOf,
     terminalRoots,
+    extensionWorkDir: () => join(chosenWorkFolder(), 'home'),
     openTerminalAt,
     editor: () => ({ choice: settings.editor, command: settings.editorCommand }),
   })
@@ -910,6 +912,9 @@ function assembleCore(options: {
     attachmentLimit: () => attachmentLimitOf(settings),
     checkoutOf: (space, folder, workDir, sandboxed, chat) => checkoutOf(space, folder, workDir, sandboxed, chat),
     workerChanges: (chat) => workerChanges(chat),
+    // Every chat in a space keeps the pictures its replies link in the space's own folder; Home in chats/main.
+    keepPictures: (chat, text) =>
+      keepPictures(text, { locate: (path) => fileLinks.locate(chat, path), into: join(chainOf(chat)[0]!.dir, PICTURES_DIR), home }),
     copyOf: (space, folder, workDir) =>
       copies.copyOf(space, folder, workDir).finally(() => broadcastContext(space)),
     viewOf,

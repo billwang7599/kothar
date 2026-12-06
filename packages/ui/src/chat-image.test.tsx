@@ -85,17 +85,22 @@ test('a relative path and a file:// URL go to the core as written, for it to fin
   expect(images().map(pathOf)).toEqual(['out/chart.png', '/Users/me/shot.png', 'my plots/c.png'])
 })
 
-test('a missing or too big file says so inline instead of a broken image', async () => {
-  const statuses = [404, 413]
+test("a missing, too big or cleaned-up file says so inline instead of a broken image", async () => {
+  const statuses = [404, 413, 410]
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: statuses.shift() })))
-  render('![gone](/work/gone.png)\n\n![huge](/work/huge.png)')
-  const [gone, huge] = images()
+  render('![gone](/work/gone.png)\n\n![huge](/work/huge.png)\n\n![old](/work/workers/ab12/app/shot.png)')
+  const [gone, huge, old] = images()
   await act(async () => {
     gone!.dispatchEvent(new Event('error'))
     huge!.dispatchEvent(new Event('error'))
+    old!.dispatchEvent(new Event('error'))
   })
   const notes = [...host.querySelectorAll('[data-image-failure]')].map((n) => n.textContent)
-  expect(notes).toEqual(['Image not found: /work/gone.png', 'Image too big to show (over 25 MB): /work/huge.png'])
+  expect(notes).toEqual([
+    'Image not found: /work/gone.png',
+    'Image too big to show (over 25 MB): /work/huge.png',
+    "This picture was in a subagent's copy that's been cleaned up: /work/workers/ab12/app/shot.png",
+  ])
   expect(images()).toEqual([])
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/chats/space/image'), { method: 'HEAD' })
 })
@@ -149,7 +154,8 @@ test('a click opens the image full size, with Open and Show in Finder; Esc close
   expect(dialog()?.getAttribute('data-state') ?? 'closed').toBe('closed')
 })
 
-test("a tool result's pictures show as thumbnails that open full size", () => {
+test("a tool result's pictures show as thumbnails that open full size", async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
   const paths = ['/g/chats/space/tool-images/a-t1-0.png', '/g/chats/space/tool-images/a-t1-1.png']
   act(() =>
     root.render(
@@ -165,6 +171,6 @@ test("a tool result's pictures show as thumbnails that open full size", () => {
   expect(images().map(pathOf)).toEqual(paths)
   act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Open a-t1-1.png full size"]')!.click())
   expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('a-t1-1.png')
-  act(() => images()[0]!.dispatchEvent(new Event('error')))
+  await act(async () => void images()[0]!.dispatchEvent(new Event('error')))
   expect(host.textContent).toContain('Image not found: a-t1-0.png')
 })

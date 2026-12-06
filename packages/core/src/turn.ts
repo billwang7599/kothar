@@ -134,6 +134,8 @@ export type TurnDeps = {
   // promise) for a worker with no checkouts of its own, whose report then goes at once.
   workerChanges?: (chat: Chat) => Promise<Pick<WorkerReport, 'changes' | 'summary'> | undefined> | undefined
   copyOf: (space: Chat, folder: string, workDir: string) => Promise<{ path: string }>
+  // A reply's text with the pictures it links copied into its space's folder and linked there (chat-pictures.ts).
+  keepPictures?: (chat: Chat, text: string) => string
 
   // What a session is told
   viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => string
@@ -654,7 +656,11 @@ export function openTurns(deps: TurnDeps) {
     }, text)
 
   const completeText = (chat: Chat, at: string, text: string) => {
-    const done = transformed('transformOutput', chat, text)
+    const shown = transformed('transformOutput', chat, text)
+    let done = shown
+    try {
+      done = deps.keepPictures?.(chat, shown) ?? shown
+    } catch {}
     if (chat.turn) chat.turn.text = done
     append(chat, { at, type: 'text.completed', text: done })
   }
