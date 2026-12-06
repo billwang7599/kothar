@@ -157,7 +157,7 @@ export type ProtocolDeps = {
   setMarketplace: (enabled: boolean) => void
 
   // Marketplace
-  marketplace: Pick<Marketplace, 'listing' | 'themes' | 'install' | 'installLocal' | 'uninstall'>
+  marketplace: Pick<Marketplace, 'listing' | 'install' | 'installLocal' | 'uninstall'>
   builtInIds: ReadonlySet<string>
   communityChanged: (id: string, added: ExtensionUse[]) => void
   marketChanged: (kind: MarketKind) => void
@@ -538,7 +538,6 @@ export function openProtocol(deps: ProtocolDeps) {
         (error) => reply({ type: 'marketplace.catalog', error: messageOf(error) }),
       )
     },
-    'themes.get': (_message, reply) => reply({ type: 'themes.updated', themes: marketplace.themes() }),
     'market.install': (message, reply) => {
       const { kind } = message
       const id = String(message.id)

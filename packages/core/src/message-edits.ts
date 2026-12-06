@@ -79,7 +79,6 @@ export function runningFrom(chat: Pick<Chat, 'entries' | 'status' | 'held'>): nu
 // forget: an agent removing messages from its own chat, with the user's leave each time (see CONTRIBUTING.md,
 // Decisions). It takes what Delete takes per message, through the same removal.
 
-export const FORGET_TOOL = 'forget'
 // The most ids one call may name, ranges counted out, and the most lines its card lists.
 export const FORGET_MAX_IDS = 5000
 export const FORGET_CARD_LINES = 20
