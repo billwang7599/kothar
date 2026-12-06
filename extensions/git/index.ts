@@ -978,12 +978,7 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
       startChecks(host, chat.id, values, typeof only === 'string' ? only : undefined)
       return
     }
-    if (name === 'whitespace') {
-      host.setSpaceValue(chat.id, 'hideWhitespace', action.value === true)
-      host.refresh(chat.id)
-      return
-    }
-    if (name === 'stop-checks') {
+    if (action.name === 'stop-checks') {
       const spaceId = spaceIdOf(host, chat.id)
       if (spaceId) checkRuns.get(spaceId)?.stop()
       return

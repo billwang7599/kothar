@@ -210,7 +210,7 @@ describe('the sidebar', () => {
     await act(async () => pick('Delete…'))
     const text = dialog()!.textContent!
     expect(text).toContain('Delete “Gamma”?')
-    expect(text).toContain('its 1 subagent')
+    expect(text).toContain('its 1 worker')
     expect(text).toContain("can't be undone")
     expect(text).toContain('/w/c')
     expect(button('Delete', dialog()!)!.className).toContain('text-red')

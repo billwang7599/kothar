@@ -74,10 +74,10 @@ const shiftingClasses = (row: Element) =>
     [...el.classList].filter((c) => c.includes(':') && DISPLAY.test(c) && /hover|focus|state=open/.test(c)),
   )
 
-test('a space row with subagents keeps its ⋯ laid out, so the subagents chevron never moves on hover', () => {
+test('a space row with workers keeps its ⋯ laid out, so the workers chevron never moves on hover', () => {
   render()
   const row = container.querySelector('button[data-chat-id="s"]')!.parentElement!
-  const fold = row.querySelector('[aria-label="Hide subagents"]')!
+  const fold = row.querySelector('[aria-label="Hide workers"]')!
   const more = row.querySelector('[data-row-action]')!
   expect(more.contains(row.querySelector('[aria-label="More for Space"]'))).toBe(true)
   // Laid out while the row isn't hovered: hidden by opacity only, and not clickable.
@@ -85,7 +85,7 @@ test('a space row with subagents keeps its ⋯ laid out, so the subagents chevro
   expect(more.classList).toContain('opacity-0')
   expect(more.classList).toContain('pointer-events-none')
   // Still shown for the keyboard and while its menu is open.
-  expect(more.classList).toContain('group-has-[:focus-visible]/row:opacity-100')
+  expect(more.classList).toContain('group-focus-within/row:opacity-100')
   expect(more.classList).toContain('has-data-[state=open]:opacity-100')
   // The ⋯ comes after the chevron, and nothing in the row changes its layout on hover.
   expect(fold.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -102,19 +102,4 @@ test('the engine label stays put on hover, and so does a group row’s ⋯', () 
   expect(shiftingClasses(group)).toEqual([])
   // The New group button on the Spaces label too.
   expect(shiftingClasses(container.querySelector('#spaces-label')!.parentElement!)).toEqual([])
-})
-
-test('a mouse click leaves no row’s ⋯ shown: only keyboard focus, hover or an open menu reveal it', () => {
-  render()
-  const actions = [...container.querySelectorAll('[data-row-action]')]
-  // The group row's ⋯ and the space row's.
-  expect(container.querySelector('button[data-group-id="g1"]')!.parentElement!.querySelector('[data-row-action]')).not.toBeNull()
-  expect(actions.length).toBeGreaterThanOrEqual(2)
-  for (const action of actions) {
-    const reveals = [...action.classList].filter((c) => c.endsWith(':opacity-100'))
-    // A click focuses the row's button (and closing the menu hands focus back to the ⋯), so any plain focus variant
-    // would keep the ⋯ up after the pointer leaves.
-    expect(reveals.filter((c) => /focus(-within)?[/:\]]/.test(c) && !c.includes('focus-visible'))).toEqual([])
-    expect(reveals).toContain('group-has-[:focus-visible]/row:opacity-100')
-  }
 })

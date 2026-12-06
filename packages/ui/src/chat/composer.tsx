@@ -7,7 +7,7 @@ import { Button, Hint, MOTION, Select } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
-import { type ChatView, type modelMenu } from '../state.ts'
+import { modelKey, type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
@@ -323,7 +323,7 @@ export function Composer(props: ComposerProps) {
                 <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
                   <Button
                     variant="danger"
-                    className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
+                    className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}`}
                     disabled={!connected}
                     onClick={stop}
                   >

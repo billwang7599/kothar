@@ -1215,7 +1215,7 @@ function assembleCore(options: {
     const entry = space.info.workerBranches?.[workerId]
     if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
     if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
-    if (action !== 'keep' && action !== 'done') {
+    if (action !== 'keep') {
       const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
       const { uncommitted } = totalsOf(entry.changes)
       const lines = changesText(entry)
@@ -1337,7 +1337,7 @@ function assembleCore(options: {
     const starts = own.includes('spawn_worker')
     if (starts) {
       groups.push({
-        name: 'Subagents',
+        name: 'Workers',
         about: 'hand a whole task to a new chat below this one, which works while you talk and reports back.',
         tools: ['spawn_worker', ...['review_worker', 'stop_chat'].filter((name) => own.includes(name))],
       })

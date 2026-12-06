@@ -130,10 +130,7 @@ it('hides whitespace changes when the space says so, keeping the file listed as 
   const dir = repo()
   const { draw, act, spaceValues } = setup(dir)
   let view = await draw()
-  // In the side list's ⋯, as a ticked item, not a switch at the top.
-  const menu = views(view.side).find((v) => v.type === 'menu') as Extract<ExtensionView, { type: 'menu' }>
-  expect(menu.items).toContainEqual(expect.objectContaining({ label: 'Hide whitespace-only changes', checked: false, action: { name: 'whitespace', value: true } }))
-  expect(views(view.side).find((v) => v.type === 'switch')).toBeUndefined()
+  expect(views(view.side).find((v) => v.type === 'switch')).toMatchObject({ setting: 'hideWhitespace' })
   expect(row(view, 'style.css').detail).toBe('+1 −1')
   await act('open', pick(dir, 'style.css'))
   await draw()

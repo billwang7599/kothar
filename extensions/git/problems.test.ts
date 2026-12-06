@@ -166,7 +166,7 @@ it('once files change, keeps the results as “from before the latest change” 
   writeFileSync(join(dir, 'a.ts'), 'const a = 1\nconst b: number = "2"\nconst c = 4\n')
   await act('refresh')
   const view = await draw()
-  expect(texts(view)).toContain('From before the latest change')
+  expect(texts(view)).toContain('From before the latest change, so lines may have moved')
   expect(buttons(view)).toContain('Run again')
   expect(buttons(view)).not.toContain('Add the problem as a comment')
   expect(diffOf(view)!.annotations).toBeUndefined()

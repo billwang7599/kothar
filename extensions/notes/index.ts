@@ -508,15 +508,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
 
   const main = (host: ExtensionHost, chat: ChatDetail, note: Note | undefined, state: PopupState, notes: Note[]): ExtensionView => {
     if (!note) {
-      // The popup's one empty state: what's here, and New note for a folder with none.
-      const here = work.place === 'all' ? notes : notes.filter(work.shows)
-      if (here.length) return { type: 'empty', title: 'Pick a note', text: 'Or make a new one with New note.' }
-      return {
-        type: 'empty',
-        title: work.place === 'global' ? 'No notes for all spaces yet' : 'No notes here yet',
-        text: 'Write one, or import a folder of Markdown notes from Actions.',
-        action: { type: 'button', label: 'New note', action: { name: 'new', value: work.spaceNotes ? 'space' : 'global' } },
-      }
+      return { type: 'empty', text: notes.length ? 'Pick a note, or make a new one' : 'No notes yet' }
     }
     const context = inContext(host, chat, note)
     const spaceNotes = hasSpaceNotes(chainOf(host, chat.id)[0])

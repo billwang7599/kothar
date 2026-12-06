@@ -422,20 +422,8 @@ it('never deletes a note whose name only shares the file of the name asked for',
 
   // The exact name still deletes, from the scope that has it.
   expect((await tool(app, 'delete_note', { name: 'c# tests' })).isError).toBe(false)
-  expect(existsSync(join(dir, 'c-tests-2.md'))).toBe(false)
-  expect(existsSync(join(dir, 'c-tests.md'))).toBe(true)
-})
-
-it('says a folder has no notes once, in the main pane with New note, and keeps the search and an empty list', async () => {
-  const { create, panel } = await start()
-  const app = create('App')
-  const view = await panel(app)
-  const text = JSON.stringify(view)
-  expect(text.split('No notes here yet').length - 1).toBe(1)
-  expect(text).not.toContain('"empty":"No notes here yet"')
-  const split = view as Extract<ExtensionView, { type: 'split' }>
-  expect(split.main).toMatchObject({ type: 'empty', title: 'No notes here yet', action: { label: 'New note', action: { name: 'new', value: 'space' } } })
-  expect(JSON.stringify(split.side)).toContain('"type":"search"')
+  expect(existsSync(join(spaceDir, 'c-tests.md'))).toBe(false)
+  expect(existsSync(join(globalDir, 'c-tests.md'))).toBe(true)
 })
 
 it('shows notes changed outside Kothar in an open popup', async () => {

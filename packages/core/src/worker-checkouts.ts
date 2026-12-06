@@ -219,7 +219,8 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       const entry = branchesOf(space)[workerId]
       if (!entry) throw new Error('That subagent has no changes waiting')
       if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
-      // Every repo is checked before any is merged, so a refusal leaves them all as they were.
+      const result: MergeResult = { merged: [], conflicts: [], unchanged: [] }
+      const left: WorkerRepo[] = []
       for (const repo of entry.repos) {
         const target = space.info.worktrees?.[repo.folder]
         if (!target || !existsSync(target.path)) {
@@ -300,7 +301,6 @@ const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Sq
 export function reviewText(name: string, action: ReviewAction, into: string[], result?: MergeResult) {
   if (action === 'discard') return `Discarded subagent "${name}"'s changes, with its worktrees and branches.`
   if (action === 'keep') return `Kept subagent "${name}"'s branches as they are, for later.`
-  if (action === 'done') return `Removed subagent "${name}"'s copy. The work it sent for review stays where it sent it.`
   const lines: string[] = []
   // Folders by name: their paths are in the Changes tab, and a note is read at a glance.
   const names = (folders: string[]) => folders.map((f) => basename(f)).join(', ')

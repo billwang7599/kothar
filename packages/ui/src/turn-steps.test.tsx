@@ -153,9 +153,9 @@ test('unfolded steps are quiet one-line rows with human names, and no MCP id in 
     expect(row.textContent).not.toMatch(/mcp__/)
   }
   expect(steps.map((r) => r.textContent)).toEqual(
-    expect.arrayContaining([expect.stringContaining('Get pull request'), expect.stringContaining('Started subagent')]),
+    expect.arrayContaining([expect.stringContaining('Get pull request'), expect.stringContaining('Started worker')]),
   )
-  const worker = steps.find((r) => r.textContent!.includes('Started subagent'))!
+  const worker = steps.find((r) => r.textContent!.includes('Started worker'))!
   act(() => worker.click())
   expect(container.querySelector('[data-testid="tool-real-name"]')?.textContent).toBe('mcp__kothar__spawn_worker')
 })

@@ -518,7 +518,7 @@ function PathCard({
             </span>
           </Hint>
           {item.missing && (
-            <Hint text="Kothar can't find this path. Agents don't get it until it's back.">
+            <Hint text="Agents don't get it until it's back">
               <span className={`relative ${NOT_FOUND}`}>Not found</span>
             </Hint>
           )}

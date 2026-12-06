@@ -393,7 +393,7 @@ describe('Kothar MCP server', () => {
         (await rpc(grant(chatId), 'tools/list')).body.result.tools.find((t: { name: string }) => t.name === 'spawn_worker').inputSchema
       const offered = await spawnSchema('aaaa0001')
       expect(offered.properties.role.enum).toEqual(['planning', 'searching'])
-      expect(offered.properties.role.description).toContain('searching: Searching (Research workers.)')
+      expect(offered.properties.role.description).toContain('searching: Searching (Research subagents.)')
       expect(mcp.toolsFor('aaaa0001').find((t) => t.name === 'spawn_worker')?.schema).toMatchObject({
         properties: { role: { enum: ['planning', 'searching'] } },
       })

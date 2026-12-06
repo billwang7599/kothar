@@ -235,7 +235,7 @@ test.each([
   ['allow commands', 'setting-permission-autoRunCommands'],
   ['work folder', 'setting-work-folder'],
   ['show thinking', 'setting-steps'],
-  ['subagent limit', 'setting-workers-limit'],
+  ['worker limit', 'setting-workers-limit'],
   ['browser settings', 'setting-extension-page-browser'],
   ['usage limit', 'setting-account-rotation'],
   ['keyboard', 'section-shortcuts'],

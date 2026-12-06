@@ -87,7 +87,7 @@ it('says a space has none yet, and offers all spaces when others have some', asy
   const empty = create('Empty')
   let view = await library(empty)
   expect(heading(view)).toBe('Empty')
-  expect(nodeOf(view, 'list')).toMatchObject({ items: [] })
+  expect(nodeOf(view, 'list')).toBeUndefined()
   const none = nodeOf(view, 'empty')!
   expect(none).toMatchObject({ title: 'No artifacts in this space yet', action: { label: 'Show all spaces', action: { name: 'space', value: null } } })
   view = await library(empty, none.action!.action)

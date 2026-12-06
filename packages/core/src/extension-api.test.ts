@@ -463,7 +463,7 @@ describe('start a worker', () => {
     const t = withHost()
     const space = t.create()
     expect(() => t.host().createChat({ name: 'Odd', task: 'Go' })).toThrow('Only a subagent (with parentId) takes a task')
-    expect(() => t.host().createChat({ parentId: space, task: '  ' })).toThrow('A subagent’s task is text')
+    expect(() => t.host().createChat({ parentId: space, task: '  ' })).toThrow('A worker’s task is text')
   })
 
   it('counts its subagents against Settings → Subagents, queuing the rest until a slot frees', async () => {

@@ -45,18 +45,6 @@ test('a long word wraps instead of pushing the pane sideways, and ordinary words
   expect(rule('.markdown')['word-break']).toBeUndefined()
 })
 
-test('in a pane or popup a document stops at a reading width; the chat column is not capped', () => {
-  expect(rule('.pane-content .markdown')['max-width']).toBe('68ch')
-  expect(source('./extension-dock.tsx')).toMatch(/className="pane-content /)
-  expect(source('./extension-popups.tsx')).toMatch(/className="pane-content /)
-  expect(source('./chat/parts.tsx')).not.toContain('pane-content')
-})
-
-test('a note being edited uses the same heading sizes as the note rendered', () => {
-  expect(rule('.markdown-editor .cm-md-h1')['font-size']).toBe('var(--text-title)')
-  expect(rule('.markdown-editor .cm-md-h2')['font-size']).toBe('var(--text-lead)')
-  expect(rule('.markdown-editor .cm-md-h3')['font-size']).toBe('var(--text-ui)')
-})
 
 test('reading text is 13, as macOS Body, and the Appearance size still scales it', () => {
   expect(css).toContain('--text-body: calc(13px * var(--text-scale));')

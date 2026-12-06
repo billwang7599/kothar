@@ -679,10 +679,10 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
     // its header, the search and filters in the row under it.
     <PopupFrame
       id={open ? MARKET_POPUP : undefined}
-      title={catalogOn ? 'Marketplace' : 'Skills and tools'}
+      title="Marketplace"
       onClose={close}
       actions={
-        catalogOn && (
+        (
           <>
                       <Hint text="Check the marketplace again">
                         <Button
