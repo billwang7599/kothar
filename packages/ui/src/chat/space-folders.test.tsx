@@ -47,14 +47,12 @@ const file = (name: FolderInstruction['name'], more: Partial<FolderInstruction> 
   name,
   path: `/p/api/${name}`,
   text: `${name} rules`,
-  enabled: true,
   ...more,
 })
 const folder = (instructions: FolderInstruction[], more: Partial<ContextItem> = {}): ContextItem => ({
   section: 'folders',
   path: '/p/api',
   from: 'c1',
-  enabled: true,
   text: '',
   instructions,
   ...more,

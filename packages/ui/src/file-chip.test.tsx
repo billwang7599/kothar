@@ -80,7 +80,7 @@ test('Pin on a file chip adds it to the chat context, and Unpin takes it out', (
   act(() => button(`Pin ${video.name}`).click())
   expect(sent).toEqual([{ type: 'context.add', chatId: 'space', section: 'files', path: video.path }])
   sent = []
-  render(video, [{ section: 'files', path: video.path, from: 'space', enabled: true, text: '' }])
+  render(video, [{ section: 'files', path: video.path, from: 'space', text: '' }])
   act(() => button(`Unpin ${video.name}`).click())
   expect(sent).toEqual([{ type: 'context.remove', chatId: 'space', section: 'files', path: video.path }])
 })
@@ -164,7 +164,7 @@ test('clicking an image opens it full size; its only hover action adds it to the
 })
 
 test('a pinned image offers Remove from context, on hover and in the full-size view', () => {
-  render(image, [{ section: 'files', path: image.path, from: 'space', enabled: true, text: '' }])
+  render(image, [{ section: 'files', path: image.path, from: 'space', text: '' }])
   expect(document.querySelector('[aria-label="Pinned to the context"]')).not.toBeNull()
   act(() => button(`Remove from context: ${image.name}`).click())
   expect(sent).toEqual([{ type: 'context.remove', chatId: 'space', section: 'files', path: image.path }])

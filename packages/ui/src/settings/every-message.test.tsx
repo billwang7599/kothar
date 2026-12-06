@@ -134,7 +134,7 @@ test('the Tools and context page shows In every message for the picked space, be
           workFolder={{ defaultPath: '/w', canSandbox: true }}
           chooseWorkFolder={() => {}}
           chats={[space]}
-          aboutYou={{ section: 'agents', path: '/g/AGENTS.md', from: 'global', enabled: true, text: 'x' }}
+          aboutYou={{ section: 'agents', path: '/g/AGENTS.md', from: 'global', text: 'x' }}
           openPage={(page) => opened.push(page)}
           connected
           send={() => {}}

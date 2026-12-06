@@ -898,7 +898,7 @@ test('the right sidebar has no Context tab: with no extension panel it says so, 
 })
 
 test('file paths stay hidden at the top of a space and in its folders panel until Settings shows them', () => {
-  const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: '' }
+  const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', text: '' }
   const shows = (path: string) => [...container.querySelectorAll('span')].some((s) => s.textContent === path)
   render({}, () => {}, { contextOpen: true, contextItems: [item], folder: '/repo/app' })
   expect(shows('/repo/app')).toBe(false)

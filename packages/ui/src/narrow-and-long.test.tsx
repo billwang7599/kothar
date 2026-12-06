@@ -155,7 +155,6 @@ const folder = (path: string, extra: Partial<ContextItem> = {}): ContextItem => 
   section: 'folders',
   path,
   from: 'space',
-  enabled: true,
   text: '',
   ...extra,
 })

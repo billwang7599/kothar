@@ -6,7 +6,6 @@ const item = (section: ContextItem['section'], path: string, text: string, more:
   section,
   path,
   from: 'chat',
-  enabled: true,
   text,
   ...more,
 })
@@ -111,11 +110,10 @@ describe('buildInstructions', () => {
 })
 
 describe('contextTextOf', () => {
-  it('skips switched-off and blank items, notes binary files and tags pasted files', () => {
+  it('skips blank items, notes binary files and tags pasted files', () => {
     expect(
       contextTextOf([
         item('agents', '/c/AGENTS.md', '  RULES  '),
-        item('agents', '/c/off.md', 'OFF', { enabled: false }),
         item('files', '/c/blank.md', '  \n'),
         item('files', '/c/logo.png', '', { binary: true }),
       ]),

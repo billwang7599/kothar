@@ -108,7 +108,7 @@ test('an approval card shows Deny as a default button, not a red one', () => {
 })
 
 test('a plain folder on Edit in place warns inline that its edits can’t be undone', () => {
-  const item = { path: '/projects/assets', enabled: true } as ContextItem
+  const item = { path: '/projects/assets' } as ContextItem
   const row = (mode: 'edit' | 'copy' | 'readOnly', blocked?: string) =>
     show(<FolderModeRow item={{ ...item, ...(blocked && { blocked }) }} mode={mode} chatId="c1" disabled={false} send={() => {}} />)
   row('edit')

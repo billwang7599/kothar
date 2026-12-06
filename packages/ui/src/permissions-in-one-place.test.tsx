@@ -65,7 +65,6 @@ const folder = (path: string, extra: Partial<ContextItem> = {}): ContextItem => 
   section: 'folders',
   path,
   from: 'space',
-  enabled: true,
   text: '',
   ...extra,
 })
@@ -109,7 +108,7 @@ test('the summary says sandboxed, where agents write, and what asks', () => {
     'commands ask',
     'web pages ask',
   ])
-  expect(accessSummary([{}], sandboxed, [folder('/x', { mode: 'readOnly' }), folder('/y', { mode: 'edit', enabled: false })]).parts[1]).toBe(
+  expect(accessSummary([{}], sandboxed, [folder('/x', { mode: 'readOnly' })]).parts[1]).toBe(
     'writes in work folder',
   )
 })

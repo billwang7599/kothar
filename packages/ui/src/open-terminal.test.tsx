@@ -30,7 +30,7 @@ const space: ChatView = {
   worktrees: { '/code/app': { path: '/work/space/app', branch: 'kothar/app' } },
 }
 const sub: ChatView = { ...base, id: 'sub', name: 'Sub', parentId: 'space', worker: true }
-const folder: ContextItem = { section: 'folders', path: '/code/app', from: 'space', enabled: true, text: '', git: true, gitMode: 'worktree' }
+const folder: ContextItem = { section: 'folders', path: '/code/app', from: 'space', text: '', git: true, gitMode: 'worktree' }
 
 let root: Root
 let host: HTMLDivElement

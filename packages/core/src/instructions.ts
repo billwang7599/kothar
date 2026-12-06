@@ -90,15 +90,15 @@ export type InstructionParts = {
   // A chat below another, for one task.
   worker?: boolean
   setup?: { name: string; instructions?: string }
-  // The chat's context items, in order; only enabled ones count.
+  // The chat's context items, in order.
   items: ContextItem[]
   // Whose text each part is, for the Inspector: the extension id of each of extensions (in order), of memory, and of
   // role (the extension whose chat this is).
   sources?: { extensions: string[]; memory?: string; role?: string }
 }
 
-// A context item as the session sees it: a file pasted in full and tagged, a folder as its instruction files that
-// are on (each once), other items as they are.
+// A context item as the session sees it: a file pasted in full and tagged, a folder as its instruction files (each
+// once), other items as they are.
 export const contextTextOf = (items: ContextItem[]) => contextPartsOf(items).map((part) => part.text)
 
 // Each item's ≈tokens as a session gets it (a folder: its instruction files), and each instruction file's own, for the
@@ -107,20 +107,19 @@ export const withTokens = (items: ContextItem[]): ContextItem[] =>
   items.map((item) => {
     if (item.instructions) {
       const instructions = item.instructions.map((file) => (file.sameAs ? file : { ...file, tokens: estimateTokens(file.text.trim()) }))
-      const tokens = instructions.reduce((sum, file) => sum + (file.enabled ? (file.tokens ?? 0) : 0), 0)
+      const tokens = instructions.reduce((sum, file) => sum + (file.tokens ?? 0), 0)
       return { ...item, instructions, tokens }
     }
-    const tokens = contextPartsOf([{ ...item, enabled: true }]).reduce((sum, part) => sum + estimateTokens(part.text), 0)
+    const tokens = contextPartsOf([item]).reduce((sum, part) => sum + estimateTokens(part.text), 0)
     return { ...item, tokens }
   })
 
 // Each piece of text an item gives the session, with the file it comes from.
 const contextPartsOf = (items: ContextItem[]) =>
-  items.flatMap(({ enabled, section, path, text, binary, instructions }): { path: string; label: string; text: string }[] => {
-    if (!enabled) return []
+  items.flatMap(({ section, path, text, binary, instructions }): { path: string; label: string; text: string }[] => {
     if (instructions) {
       return instructions.flatMap((file) =>
-        file.enabled && !file.sameAs && file.text.trim() ? [{ path: file.path, label: CONTEXT_LABELS.agents, text: file.text.trim() }] : [],
+        !file.sameAs && file.text.trim() ? [{ path: file.path, label: CONTEXT_LABELS.agents, text: file.text.trim() }] : [],
       )
     }
     const label = CONTEXT_LABELS[section] ?? 'Context'
@@ -197,9 +196,8 @@ const CONTEXT_LABELS: Record<ContextItem['section'], string> = { agents: 'Instru
 // and those linked from other apps), before the space's folders and files, or with none, before every item;
 // 'before-agents' ones before every item.
 const contextSectionsOf = (items: ContextItem[], blocks: ContextBlock[]): InstructionSection[] => {
-  const on = items.filter((item) => item.enabled)
   let after = -1
-  on.forEach((item, i) => {
+  items.forEach((item, i) => {
     if (item.section === 'agents') after = i
   })
   const sectionsOf = (list: ContextItem[]) =>
@@ -208,7 +206,7 @@ const contextSectionsOf = (items: ContextItem[], blocks: ContextBlock[]): Instru
     blocks
       .filter((block) => block.place === place)
       .map(({ extension, title, text, counted }): InstructionSection => ({ source: 'extension', label: title, text, extension, block: { title, counted } }))
-  return [...blockSections('before-agents'), ...sectionsOf(on.slice(0, after + 1)), ...blockSections('after-agents'), ...sectionsOf(on.slice(after + 1))]
+  return [...blockSections('before-agents'), ...sectionsOf(items.slice(0, after + 1)), ...blockSections('after-agents'), ...sectionsOf(items.slice(after + 1))]
 }
 
 export const buildInstructions = (parts: InstructionParts) =>
