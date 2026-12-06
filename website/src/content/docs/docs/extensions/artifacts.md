@@ -9,6 +9,8 @@ or keep: a page or small app, a React component, an SVG, a diagram, a document o
 ## Where you see them
 
 - **Beside the chat:** an artifact shows next to the chat it was made in.
+- **In the chat:** each new artifact or version leaves a card. Click it to open the library on that artifact, at that
+  version.
 - **The library** (⌘⇧A, or **Artifacts** in the left sidebar) opens on the space you're in. **All** lists every
   space's.
 - **Every version is kept.** Pick an older one to see it, and **Restore this version** to make it current again.
