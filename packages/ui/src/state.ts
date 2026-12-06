@@ -65,8 +65,8 @@ export type Permission = {
   buttons?: { allow: string; deny: string; danger?: boolean }
 }
 
-// entry: where a message (the user's, a report or a reply) is in the chat's log, for extensions' message actions and
-// jumps to it; absent when the view can't tell.
+// entry: where a message (the user's, a report or a reply) or a note is in the chat's log, for extensions' message
+// actions and jumps to it; absent when the view can't tell.
 export type Item =
   | { kind: 'user'; text: string; attachments?: Attachment[]; midTurn?: true; entry?: number }
   // from: an extension's report of its own background work (such as a research run), not a worker's.
@@ -409,6 +409,8 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           ...(extension && panel && { extension, panel, ...(action && { action }) }),
           ...(card && { card }),
           ...(extension && view && { extension, view }),
+          ...(replacesError && { replacesError }),
+          ...at,
         },
       ]
     }

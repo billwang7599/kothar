@@ -9,8 +9,11 @@ import type {
   ChatDetail,
   ChatSummary,
   Extension,
+  ExtensionAction,
   ExtensionContext,
   ExtensionHost,
+  ExtensionListItem,
+  ExtensionPanel,
   ExtensionView,
   TurnOptions,
 } from '@kothar/extension-api'
@@ -18,6 +21,14 @@ import type {
 export const PLAN_FILE = 'plan.json'
 export const TOGGLE = 'plan'
 export const TAB = 'plan'
+// The plan in full (goal, steps, files, risks, tests and its choices), in a popup over the chat. The tab is a menu:
+// one row per plan, which opens this.
+export const POPUP = 'plan-view'
+// The plan's live card in the chat, put there when it's handed in (its key is the plan's createdAt): the plan in full
+// with Approve, Edit, Choose steps and Cancel under it while it waits, then its status and progress.
+export const CARD = 'plan-card'
+// An approved or cancelled plan's card lists its steps only up to this many; a longer one shows its progress.
+const CARD_STEPS = 6
 
 export type StepStatus = 'todo' | 'done' | 'skipped'
 export type PlanStep = { text: string; status: StepStatus; note?: string }
@@ -193,6 +204,24 @@ export function progressText(plan: Plan): string {
   return [`${done} done`, ...(skipped ? [`${skipped} skipped`] : []), ...(todo ? [`${todo} to go`] : [])].join(', ')
 }
 
+/** A plan's short title for the tab: its goal's first line, cut at a word to about max characters, with … when more follows. */
+export function titleOf(goal: string, max = 56): string {
+  const all = goal.trim()
+  const first = all.split('\n').find((line) => line.trim())?.trim() ?? ''
+  const more = first.length < all.length
+  if (first.length <= max) return more ? `${first} …` : first
+  // Up to the last whole word that fits; a single word longer than max is cut where it reaches max.
+  const words = first.slice(0, max + 1).replace(/\s+\S*$/, '')
+  const cut = (words.length <= max ? words : first.slice(0, max)).replace(/[\s,;:.–—-]+$/, '')
+  return `${cut}…`
+}
+
+/** The tab's short count: "3 steps" until work starts, then "2 of 3 done" (skipped steps count as done with). */
+export const shortProgress = (plan: Plan) =>
+  plan.status === 'approved' && doneCount(plan)
+    ? `${doneCount(plan)} of ${plan.steps.length} done`
+    : `${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}`
+
 const GLYPHS: Record<StepStatus, string> = { todo: '○', done: '✓', skipped: '–' }
 const WORDS: Record<StepStatus, string> = { todo: 'To do', done: 'Done', skipped: 'Skipped' }
 const TONES: Record<StepStatus, 'success' | 'muted'> = { todo: 'muted', done: 'success', skipped: 'muted' }
@@ -210,6 +239,44 @@ export function planMarkdown(plan: Plan): string {
   if (plan.tests) parts.push(`## Tests\n${plan.tests}`)
   return parts.join('\n\n')
 }
+
+/** A plan's status as a badge, in its tab row, its popup and the popup's list. */
+const PLAN_BADGES = (plan: Plan): { text: string; tone: 'accent' | 'warning' | 'muted' | 'success' } =>
+  plan.status === 'proposed'
+    ? { text: 'Waiting for you', tone: 'warning' }
+    : plan.status === 'cancelled'
+      ? { text: 'Cancelled', tone: 'muted' }
+      : doneCount(plan) === plan.steps.length
+        ? { text: 'Done', tone: 'success' }
+        : { text: 'Approved', tone: 'accent' }
+
+/** The plan's goal: a short one is a heading; a long one is shown whole as text, not cut and then repeated. */
+const goalView = (plan: Plan): ExtensionView =>
+  titleOf(plan.goal) === plan.goal.trim() ? { type: 'heading', text: plan.goal.trim() } : { type: 'markdown', text: plan.goal }
+
+/** The numbered steps; once the work starts, each with its status and the next one marked. */
+function stepsView(plan: Plan): ExtensionView {
+  const started = plan.status === 'approved'
+  const next = started ? plan.steps.findIndex((step) => step.status === 'todo') : -1
+  return {
+    type: 'list',
+    label: 'Steps',
+    items: plan.steps.map((step, i) => ({
+      key: `${i}`,
+      label: `${GLYPHS[step.status]} ${i + 1}. ${step.text}`,
+      wrap: true,
+      ...(started && { badges: [i === next ? { text: 'Next', tone: 'accent' as const } : { text: WORDS[step.status], tone: TONES[step.status] }] }),
+      ...(step.note && { detail: step.note }),
+    })),
+  }
+}
+
+/** Files, risks and tests, each a card that folds; open says how they start. */
+const detailsView = (plan: Plan, open?: boolean): ExtensionView[] => [
+  ...(plan.files.length ? [{ type: 'card' as const, title: `Files (${plan.files.length})`, ...(open !== undefined && { open }), children: plan.files.map((f): ExtensionView => ({ type: 'text', text: f, mono: true, small: true })) }] : []),
+  ...(plan.risks.length ? [{ type: 'card' as const, title: `Risks (${plan.risks.length})`, ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.risks.map((r) => `- ${r}`).join('\n') }] }] : []),
+  ...(plan.tests ? [{ type: 'card' as const, title: 'Tests', ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
+]
 
 // A worker works on its lead's plan; everyone else on their own.
 const ownerOf = (chat: Pick<ChatSummary, 'id' | 'parentId'>) => chat.parentId ?? chat.id
@@ -237,8 +304,19 @@ const planOn = (host: ExtensionHost, chatId: string) => {
 // Chats with a space to plan changes in, that the user types in: not one that keeps no context (Home), not workers.
 const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.keepsContext && !chat.worker
 
-const waitText = (plan: Plan) =>
-  `Plan ready: ${plan.goal.length > 90 ? plan.goal.slice(0, 89) + '…' : plan.goal} (${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}), in the Plan tab. Approve it?`
+// The amber bar: just that a plan waits. The plan and its choices are on its card in the chat, so they show once, and
+// the bar's one button scrolls up to it.
+export const WAIT_TEXT = 'Plan ready'
+export const SHOW_PLAN = { id: 'show', label: 'Show plan', primary: true, hint: 'Scroll up to it in the chat' }
+// The Inbox's card also offers Approve, the card's own approve, so a plan can start from there; Edit, Choose steps and
+// Cancel stay on the plan's card in the chat, which Show plan opens. The bar above the composer doesn't show it.
+export const APPROVE_FROM_INBOX = { id: 'approve', label: 'Approve', inbox: true, hint: 'Start the work with this plan' }
+
+// The card's note in the chat's log, for scrolling to it.
+const cardEntry = (host: ExtensionHost, chatId: string, key: string) => {
+  const at = host.read(chatId).findLastIndex((e) => e.type === 'extension.note' && e.view?.id === CARD && e.view.key === key)
+  return at < 0 ? undefined : at
+}
 
 /** The steps the user approved and sent back, by number from 1, and their note, for the partly-approved message. */
 export function partlyApprovedText(prompt: string, approved: number[], sentBack: number[], note: string): string {
@@ -263,23 +341,26 @@ export function createPlanExtension(): Extension {
   const handedIn = new Set<string>()
   // Chats whose Plan tab shows the edit form. A waiting plan's bar stays up meanwhile, so the agent keeps waiting.
   const editing = new Set<string>()
-  // Chats held after their turn by the plan's bar, so a saved edit can redraw the bar.
-  const held = new Set<string>()
   // Chats whose Plan tab is choosing which steps to approve: the indexes of the steps it would send back.
   const choosing = new Map<string, Set<number>>()
 
-  const showWait = (host: ExtensionHost, chatId: string, plan: Plan) => {
-    held.add(chatId)
+  const showWait = (host: ExtensionHost, chatId: string) => {
     host.wait(chatId, {
-      text: waitText(plan),
-      buttons: [
-        { id: 'approve', label: 'Approve', primary: true, closes: true, hint: 'Start the work with this plan' },
-        { id: 'edit', label: 'Edit', hint: 'Change the plan in the Plan tab. It keeps waiting until you approve it' },
-        { id: 'choose', label: 'Choose steps', hint: 'Approve some steps in the Plan tab and send the rest back with a note' },
-        { id: 'cancel', label: 'Cancel', closes: true, hint: 'Drop this plan. The agent isn’t told', confirm: CANCEL_CONFIRM },
-      ],
+      text: WAIT_TEXT,
+      buttons: [SHOW_PLAN, APPROVE_FROM_INBOX],
     })
   }
+
+  // The plan's choices, under it on its card while it waits.
+  const choices = (): ExtensionView => ({
+    type: 'row',
+    children: [
+      { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' }, hint: 'Start the work with this plan' },
+      { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'It waits until you approve it' },
+      { type: 'button', label: 'Choose steps', action: { name: 'choose' }, hint: 'Send some back with a note' },
+      { type: 'button', label: 'Cancel', variant: 'ghost', action: { name: 'cancel' }, hint: 'Drop this plan. The agent isn’t told', confirm: CANCEL_CONFIRM },
+    ],
+  })
 
   const approve = (host: ExtensionHost, chatId: string) => {
     const plans = store(host, chatId)
@@ -334,7 +415,9 @@ export function createPlanExtension(): Extension {
     host.refresh(chatId)
   }
 
-  const view = (chat: ChatDetail, { host, values }: ExtensionContext): ExtensionView => {
+  // The tab (where 'tab') or the popup. Both show the edit and Choose steps forms while one is open, as the plan's card
+  // in the chat does; otherwise the tab is one row that opens the popup, plus Approve while the plan waits.
+  const view = (chat: ChatDetail, { host, values }: ExtensionContext, where: 'tab' | 'popup'): ExtensionView => {
     const owner = ownerOf(chat)
     const plan = store(host, owner).read()
     if (!plan) {
@@ -422,16 +505,46 @@ export function createPlanExtension(): Extension {
         ],
       }
     }
-    const statusBadge: Record<PlanStatus, { text: string; tone: 'accent' | 'warning' | 'muted' | 'success' }> = {
-      proposed: { text: 'Waiting for you', tone: 'warning' },
-      approved: { text: doneCount(plan) === plan.steps.length ? 'Done' : 'Approved', tone: doneCount(plan) === plan.steps.length ? 'success' : 'accent' },
-      cancelled: { text: 'Cancelled', tone: 'muted' },
+    const title = titleOf(plan.goal)
+    if (where === 'tab') {
+      const waits = plan.status === 'proposed' && !chat.worker
+      return {
+        type: 'stack',
+        children: [
+          {
+            type: 'list',
+            label: 'Plan',
+            items: [
+              {
+                key: plan.createdAt,
+                label: title,
+                wrap: true,
+                badges: [PLAN_BADGES(plan)],
+                detail: shortProgress(plan),
+                action: { name: 'open' },
+                popup: POPUP,
+                hint: 'Open the plan: its goal, steps, files, risks and tests',
+              },
+            ],
+          },
+          ...(waits
+            ? [
+                {
+                  type: 'row' as const,
+                  children: [
+                    { type: 'button' as const, label: 'Approve', variant: 'primary' as const, action: { name: 'approve' }, hint: 'Start the work with this plan' },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      }
     }
     const header: ExtensionView = {
       type: 'row',
       justify: 'between',
       children: [
-        { type: 'badge', ...statusBadge[plan.status] },
+        { type: 'badge', ...PLAN_BADGES(plan) },
         { type: 'text', text: progressText(plan), tone: 'muted', small: true },
         ...(chat.worker
           ? []
@@ -461,24 +574,8 @@ export function createPlanExtension(): Extension {
             ]),
       ],
     }
-    const started = plan.status === 'approved'
-    const next = started ? plan.steps.findIndex((step) => step.status === 'todo') : -1
-    const steps: ExtensionView = {
-      type: 'list',
-      label: 'Steps',
-      items: plan.steps.map((step, i) => ({
-        key: `${i}`,
-        label: `${GLYPHS[step.status]} ${i + 1}. ${step.text}`,
-        wrap: true,
-        ...(started && { badges: [i === next ? { text: 'Next', tone: 'accent' as const } : { text: WORDS[step.status], tone: TONES[step.status] }] }),
-        ...(step.note && { detail: step.note }),
-      })),
-    }
-    const details: ExtensionView[] = [
-      ...(plan.files.length ? [{ type: 'card' as const, title: `Files (${plan.files.length})`, children: plan.files.map((f): ExtensionView => ({ type: 'text', text: f, mono: true, small: true })) }] : []),
-      ...(plan.risks.length ? [{ type: 'card' as const, title: `Risks (${plan.risks.length})`, children: [{ type: 'markdown' as const, text: plan.risks.map((r) => `- ${r}`).join('\n') }] }] : []),
-      ...(plan.tests ? [{ type: 'card' as const, title: 'Tests', children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
-    ]
+    const steps = stepsView(plan)
+    const details = detailsView(plan)
     // The bar's choices, with Cancel plan in the ⋯ menu.
     const approveButton: ExtensionView[] =
       plan.status === 'proposed' && !chat.worker
@@ -500,7 +597,179 @@ export function createPlanExtension(): Extension {
         : []
     return {
       type: 'stack',
-      children: [header, { type: 'heading', text: plan.goal }, ...approveButton, steps, ...details],
+      children: [
+        header,
+        goalView(plan),
+        ...approveButton,
+        steps,
+        ...details,
+      ],
+    }
+  }
+
+  // The plan's card in the chat, for the plan handed in at `key`. While it waits: the plan in full with its choices
+  // under it, or the edit or Choose steps form in its place while one is open. After: its status and progress, with
+  // its steps when there are few, and the popup for the rest. A plan handed in again, or cleared, leaves a line.
+  const cardView = (chat: ChatDetail, key: string, context: ExtensionContext): ExtensionView => {
+    const plan = store(context.host, chat.id).read()
+    if (!plan) return { type: 'text', text: 'This plan was cleared.', tone: 'muted', small: true }
+    if (plan.createdAt !== key) return { type: 'text', text: 'A newer plan replaced this one.', tone: 'muted', small: true }
+    const waits = plan.status === 'proposed'
+    if (waits && (editing.has(chat.id) || choosing.has(chat.id))) return view(chat, context, 'popup')
+    const header: ExtensionView = {
+      type: 'row',
+      justify: 'between',
+      children: [
+        { type: 'badge', ...PLAN_BADGES(plan) },
+        { type: 'text', text: progressText(plan), tone: 'muted', small: true },
+      ],
+    }
+    if (waits) return { type: 'stack', children: [header, goalView(plan), stepsView(plan), ...detailsView(plan, true), choices()] }
+    const open: ExtensionView = {
+      type: 'button',
+      label: 'Open plan',
+      variant: 'ghost',
+      action: { name: 'open' },
+      popup: POPUP,
+      hint: 'Its goal, steps, files, risks and tests',
+    }
+    return {
+      type: 'stack',
+      children: [
+        header,
+        { type: 'text', text: titleOf(plan.goal, 120) },
+        ...(plan.status === 'approved' && plan.steps.length <= CARD_STEPS ? [stepsView(plan)] : []),
+        { type: 'row', children: [open] },
+      ],
+    }
+  }
+
+  // The popup, as every library popup: a side list (All › this space, one row per chat that has a plan; a chat keeps
+  // one plan, so there's no history) and the picked plan beside it. Per viewer: where the list is and which plan shows.
+  const browsing = new Map<string, { place: 'all' | 'space'; picked?: string }>()
+  const browseOf = (chatId: string) => {
+    let state = browsing.get(chatId)
+    if (!state) browsing.set(chatId, (state = { place: 'space' }))
+    return state
+  }
+  const STATUS_ORDER = (plan: Plan) =>
+    plan.status === 'proposed' ? 0 : plan.status === 'approved' && doneCount(plan) < plan.steps.length ? 1 : plan.status === 'approved' ? 2 : 3
+  const planRow = (host: ExtensionHost, owner: ChatDetail, plan: Plan, picked: string, own: string): ExtensionListItem => ({
+    key: owner.id,
+    label: titleOf(plan.goal),
+    detail: [owner.id === own ? 'This space' : owner.name, shortProgress(plan)].filter(Boolean).join(' · '),
+    badges: [PLAN_BADGES(plan)],
+    selected: owner.id === picked,
+    action: { name: 'pickPlan', value: owner.id },
+    hint: `Show ${owner.id === own ? 'this space' : owner.name}’s plan`,
+  })
+  const popupView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
+    const { host } = context
+    const own = ownerOf(chat)
+    const state = browseOf(chat.id)
+    const owners = host
+      .chats()
+      .filter((c) => c.keepsContext && !c.worker && !c.archived)
+      .flatMap((c) => {
+        const plan = store(host, c.id).read()
+        return plan ? [{ owner: c, plan }] : []
+      })
+      // This space first, then waiting, running, done, cancelled.
+      .sort((a, b) => Number(b.owner.id === own) - Number(a.owner.id === own) || STATUS_ORDER(a.plan) - STATUS_ORDER(b.plan))
+    const listed = state.place === 'all' ? owners : owners.filter((o) => o.owner.id === own)
+    const picked = state.picked && owners.some((o) => o.owner.id === state.picked) ? state.picked : own
+    const ownName = host.chat(own)?.name ?? 'This space'
+    const up: ExtensionAction = { name: 'place', value: 'all' }
+    const side: ExtensionView = {
+      type: 'stack',
+      gap: 'normal',
+      children: [
+        {
+          type: 'breadcrumb',
+          label: 'Plans',
+          items:
+            state.place === 'all'
+              ? [{ label: 'All' }]
+              : [{ label: 'All', action: up, hint: 'Every space’s plan' }, { label: ownName }],
+          ...(state.place !== 'all' && { up }),
+        },
+        { type: 'list', label: 'Plans', items: listed.map(({ owner, plan }) => planRow(host, owner, plan, picked, own)) },
+      ],
+    }
+    const pickedChat = picked === own ? chat : host.chat(picked)
+    const main = pickedChat ? view(pickedChat, context, 'popup') : { type: 'empty' as const, text: 'That plan is gone.' }
+    return { type: 'split', side, main, open: picked !== own }
+  }
+  // The side list's own actions; the rest act on the plan that shows, whichever chat it's in.
+  const popupAction: NonNullable<ExtensionPanel['onAction']> = (action, chat, context) => {
+    const state = browseOf(chat.id)
+    if (action.name === 'place') {
+      state.place = action.value === 'all' ? 'all' : 'space'
+      if (state.place === 'space') delete state.picked
+      return context.host.refresh(chat.id)
+    }
+    if (action.name === 'pickPlan') {
+      state.picked = String(action.value)
+      return context.host.refresh(chat.id)
+    }
+    const target = state.picked && state.picked !== ownerOf(chat) ? context.host.chat(state.picked) : undefined
+    const done = onAction(action, target ?? chat, context)
+    if (target) context.host.refresh(chat.id)
+    return done
+  }
+
+  const onAction: NonNullable<ExtensionPanel['onAction']> = (action, chat, { host, values }) => {
+    if (chat.worker) return
+    const owner = chat.id
+    if (action.name === 'approve') return approve(host, owner)
+    if (action.name === 'cancel') return cancel(host, owner)
+    if (action.name === 'edit') {
+      editing.add(owner)
+      choosing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'choose') {
+      choosing.set(owner, new Set())
+      editing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'toggleStep') {
+      const back = choosing.get(owner)
+      const i = Number(action.value)
+      if (!back || !Number.isInteger(i)) return
+      if (back.has(i)) back.delete(i)
+      else back.add(i)
+      return host.refresh(owner)
+    }
+    if (action.name === 'stopChoosing') {
+      choosing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'approveSome') {
+      const value = (action.value ?? {}) as Record<string, unknown>
+      return approveSome(host, owner, typeof value.note === 'string' ? value.note.trim() : '')
+    }
+    if (action.name === 'stopEditing') {
+      editing.delete(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'clear') {
+      store(host, owner).remove()
+      editing.delete(owner)
+      choosing.delete(owner)
+      host.endWait(owner)
+      return host.refresh(owner)
+    }
+    if (action.name === 'save') {
+      const plans = store(host, owner)
+      const before = plans.read()
+      if (!before) return
+      const value = (action.value ?? {}) as Record<string, unknown>
+      const next = planFrom(value, { requireTests: values.requireTests !== false, now: host.now(), before })
+      if ('error' in next) throw Object.assign(new Error(next.error), { field: next.field })
+      plans.write(next)
+      editing.delete(owner)
+      return host.refresh(owner)
     }
   }
 
@@ -596,7 +865,8 @@ export function createPlanExtension(): Extension {
           handedIn.add(caller.id)
           choosing.delete(caller.id)
           host.refresh(caller.id)
-          host.showPanel(caller.id, TAB)
+          // The plan in full in the chat, with its choices under it once the turn ends.
+          host.note(caller.id, `Plan: ${titleOf(plan.goal)}`, { view: { id: CARD, key: plan.createdAt } })
           return `Plan handed in (${plan.steps.length} steps). The user will approve, edit or cancel it once your turn ends. End your turn now with a short summary.`
         },
       },
@@ -654,66 +924,19 @@ export function createPlanExtension(): Extension {
         title: 'Plan',
         icon: 'checklist',
         shown: (chat) => chat.keepsContext,
-        render: view,
-        onAction(action, chat, { host, values }) {
-          if (chat.worker) return
-          const owner = chat.id
-          if (action.name === 'planFirst') {
-            host.setToggle(chat.id, TOGGLE, true)
-            return host.refresh(chat.id)
-          }
-          if (action.name === 'approve') return approve(host, owner)
-          if (action.name === 'cancel') return cancel(host, owner)
-          if (action.name === 'edit') {
-            editing.add(owner)
-            choosing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'choose') {
-            choosing.set(owner, new Set())
-            editing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'toggleStep') {
-            const back = choosing.get(owner)
-            const i = Number(action.value)
-            if (!back || !Number.isInteger(i)) return
-            if (back.has(i)) back.delete(i)
-            else back.add(i)
-            return host.refresh(owner)
-          }
-          if (action.name === 'stopChoosing') {
-            choosing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'approveSome') {
-            const value = (action.value ?? {}) as Record<string, unknown>
-            return approveSome(host, owner, typeof value.note === 'string' ? value.note.trim() : '')
-          }
-          if (action.name === 'stopEditing') {
-            editing.delete(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'clear') {
-            store(host, owner).remove()
-            editing.delete(owner)
-            choosing.delete(owner)
-            host.endWait(owner)
-            return host.refresh(owner)
-          }
-          if (action.name === 'save') {
-            const plans = store(host, owner)
-            const before = plans.read()
-            if (!before) return
-            const value = (action.value ?? {}) as Record<string, unknown>
-            const next = planFrom(value, { requireTests: values.requireTests !== false, now: host.now(), before })
-            if ('error' in next) throw Object.assign(new Error(next.error), { field: next.field })
-            plans.write(next)
-            editing.delete(owner)
-            if (next.status === 'proposed' && held.has(owner)) showWait(host, owner, next)
-            return host.refresh(owner)
-          }
-        },
+        render: (chat, context) => view(chat, context, 'tab'),
+        onAction,
+      },
+      {
+        id: POPUP,
+        title: 'Plan',
+        icon: 'checklist',
+        placement: 'popup',
+        shown: (chat) => chat.keepsContext,
+        render: (chat, context) => popupView(chat, context),
+        onAction: popupAction,
+        // Opened from its tab or keys: back at this space's plan.
+        onOpen: (chat) => void browsing.delete(chat.id),
       },
     ],
 
@@ -723,7 +946,7 @@ export function createPlanExtension(): Extension {
       const plan = store(host, chatId).read()
       if (!plan || plan.status !== 'proposed' || turn.errorKind === 'interrupted') return
       // Synchronously, so the chat is held after its turn until the user answers.
-      showWait(host, chatId, plan)
+      showWait(host, chatId)
     },
 
     onWaitAction(chat, answer, { host }) {
@@ -732,39 +955,45 @@ export function createPlanExtension(): Extension {
         host.endWait(chat.id)
         return
       }
-      if (answer.button === 'approve') return approve(host, chat.id)
-      if (answer.button === 'cancel') return cancel(host, chat.id)
-      if (answer.button === 'edit') {
-        editing.add(chat.id)
-        choosing.delete(chat.id)
-        host.refresh(chat.id)
-        host.showPanel(chat.id, TAB)
-      }
-      if (answer.button === 'choose') {
-        choosing.set(chat.id, new Set())
-        editing.delete(chat.id)
-        host.refresh(chat.id)
-        host.showPanel(chat.id, TAB)
+      // Approve from the Inbox: the same approve as the plan's card.
+      if (answer.button === APPROVE_FROM_INBOX.id) return approve(host, chat.id)
+      if (answer.button !== SHOW_PLAN.id) return
+      // The bar's one button: to the plan's card, where its choices are.
+      const plan = store(host, chat.id).read()
+      const entry = plan && cardEntry(host, chat.id, plan.createdAt)
+      try {
+        host.openChat(chat.id, entry === undefined ? undefined : { entry })
+      } catch {
+        // The user can't see the chat (gone): nothing to show.
       }
     },
 
-    onStatusChanged(chat, status) {
-      if (status === 'idle') held.delete(chat.id)
-    },
+    noteViews: [
+      {
+        id: CARD,
+        render: (key, chat, context) => cardView(chat, key, context),
+        onAction(action, key, chat, context) {
+          const plan = store(context.host, chat.id).read()
+          // A card for a plan that's gone or was handed in again has no choices left.
+          if (!plan || plan.createdAt !== key) return
+          // Open plan: the popup shows this space's plan.
+          if (action.name === 'open') return void browsing.delete(chat.id)
+          return onAction(action, chat, context)
+        },
+      },
+    ],
 
     onChatRemoved(chat) {
       // Its chat storage (plan.json) went with the chat's folder; only memory is left to forget.
       handedIn.delete(chat.id)
       editing.delete(chat.id)
       choosing.delete(chat.id)
-      held.delete(chat.id)
     },
 
     onStop() {
       handedIn.clear()
       editing.clear()
       choosing.clear()
-      held.clear()
     },
   }
   return extension

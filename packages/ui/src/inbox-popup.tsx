@@ -183,7 +183,7 @@ function InboxCard({ entry, connected, send }: { entry: InboxEntry; connected: b
   return (
     // The bar's list keeps the chat column's width and margins; here it fills the card's width like the others.
     <div className="[&>ul]:mx-0 [&>ul]:mb-0 [&>ul]:max-w-none">
-      <Waits chat={entry.chat} waits={[{ chat: entry.chat, wait: entry.wait }]} connected={connected} send={send} />
+      <Waits chat={entry.chat} waits={[{ chat: entry.chat, wait: entry.wait }]} connected={connected} send={send} inbox />
     </div>
   )
 }

@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { Extension } from '@kothar/extension-api'
+import type { Extension, ExtensionView } from '@kothar/extension-api'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
-import plan, { APPROVED_PROMPT, PLAN_FILE, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
-import { type Agent, PLAN, TRIES, start, textOf } from './plan-test-kit.ts'
+import plan, { APPROVED_PROMPT, CARD, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
+import { type Agent, PLAN, TRIES, buttonsOf, start, textOf } from './plan-test-kit.ts'
 
 describe('Plan', () => {
   it('is on by default, with its two settings', () => {
@@ -66,18 +66,79 @@ describe('Plan', () => {
     expect(t.chatOf(id).engine).toBe('alpha')
   })
 
-  it('shows the plan on the amber bar once the turn that handed it in ends', async () => {
+  it('shows the plan in full on a card in the chat, with its choices under it, and the bar points to it', async () => {
     const t = await start()
     const id = t.create('Space')
     t.flip(id, true)
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
     const [wait] = t.chatOf(id).waits!
-    expect(wait!.text).toContain('Add a dark mode switch to Settings')
-    expect(wait!.buttons.map((b) => [b.label, !!b.closes])).toEqual([['Approve', true], ['Edit', false], ['Choose steps', false], ['Cancel', true]])
-    expect(wait!.buttons.find((b) => b.id === 'cancel')!.confirm).toMatchObject({ text: 'Cancel this plan?', ok: 'Cancel plan', danger: true })
-    expect(wait!.buttons.filter((b) => b.confirm).map((b) => b.id)).toEqual(['cancel'])
+    // The bar is short: the goal, the steps and the choices are on the card.
+    expect(wait!.text).toBe('Plan ready')
+    // The bar's one button goes to the card; the choices show once, on the card. Approve is the Inbox card's only.
+    expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes, !!b.inbox])).toEqual([
+      ['show', 'Show plan', true, false, false],
+      ['approve', 'Approve', false, false, true],
+    ])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
+    expect(t.cardKey(id)).toBe(t.stored(id)!.createdAt)
+    const card = await t.card(id)
+    const words = textOf(card)
+    for (const part of [PLAN.goal, ...PLAN.steps, ...PLAN.files, ...PLAN.risks, PLAN.tests, 'Waiting for you']) expect(words).toContain(part)
+    // Approve, Edit, Choose steps and Cancel, in that order, last in the card: under the plan.
+    const last = (card as { children: ExtensionView[] }).children.at(-1)!
+    expect(buttonsOf(last)).toEqual(['Approve', 'Edit', 'Choose steps', 'Cancel'])
+    expect(JSON.stringify(last)).toContain('Cancel this plan?')
+    // Show plan opens the chat at the card's note in the log (the UI loads older history back to it and highlights
+    // it), and keeps the plan waiting.
+    const entry = t.chatOf(id).entries.findLastIndex((e) => e.type === 'extension.note' && e.view?.id === CARD)
+    const before = t.replies.length
+    t.answerBar(id, 'show')
+    expect(t.replies.slice(before)).toContainEqual(expect.objectContaining({ type: 'extension.chat.open', chatId: id, extension: 'plan', entry }))
+    expect(t.chatOf(id).status).toBe('waiting')
+  })
+
+  it('Edit and Choose steps open their forms in place of the plan on its card, still waiting', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    await t.answer(id, 'edit')
+    expect(textOf(await t.card(id))).toContain('Edit plan')
+    await t.cardAction(id, { name: 'stopEditing' })
+    await t.answer(id, 'choose')
+    expect(textOf(await t.card(id))).toContain('Choose steps')
+    expect(buttonsOf(await t.card(id))).not.toContain('Cancel')
+    await t.cardAction(id, { name: 'stopChoosing' })
+    expect(buttonsOf(await t.card(id))).toEqual(['Approve', 'Edit', 'Choose steps', 'Cancel'])
+    expect(t.chatOf(id).status).toBe('waiting')
+  })
+
+  it('an approved plan’s card keeps its status and progress, without the choices', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    t.answer(id, 'approve')
+    await t.settled(id)
+    const card = await t.card(id)
+    expect(textOf(card)).toContain('Approved')
+    expect(textOf(card)).toContain('Add a theme setting')
+    expect(buttonsOf(card)).toEqual(['Open plan'])
+    // A cancelled one says so too.
+    t.flip(id, true)
+    const first = t.cardKey(id)!
+    t.send(id, 'Add dark mode', t.submit({ ...PLAN, goal: 'Another plan' }))
+    await t.waiting(id)
+    expect(textOf(await t.card(id))).toContain('Another plan')
+    expect(textOf(await t.card(id, first))).toBe(textOf({ type: 'text', text: 'A newer plan replaced this one.', tone: 'muted', small: true }))
+    t.answer(id, 'cancel')
+    await t.settled(id)
+    const cancelled = await t.card(id)
+    expect(textOf(cancelled)).toContain('Cancelled')
+    expect(buttonsOf(cancelled)).toEqual(['Open plan'])
   })
 
   it('is one-shot: the message takes it, the composer goes back to no mode, and the turn stays read only', async () => {
@@ -135,6 +196,29 @@ describe('Plan', () => {
     expect(t.chatOf(id).waits ?? []).toEqual([])
   })
 
+  it('Approve on the Inbox card approves as the plan’s card does, and the wait goes', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    const before = t.sessions.length
+    t.answerBar(id, 'approve')
+    await until(() => t.sessions.length > before)
+    await t.settled(id)
+    expect(t.isOn(id)).toBe(false)
+    const session = t.sessions.at(-1)!
+    expect(session.options.readOnly).toBeUndefined()
+    expect(session.options.instructions).toContain('The user approved this plan')
+    expect(session.prompt).toContain(APPROVED_PROMPT)
+    expect(t.stored(id)?.status).toBe('approved')
+    expect(t.chatOf(id).waits ?? []).toEqual([])
+    // The card in the chat shows it approved, without its choices.
+    const card = await t.card(id)
+    expect(textOf(card)).toContain('Approved')
+    expect(buttonsOf(card)).toEqual(['Open plan'])
+  })
+
   it('Cancel drops the plan, and the chat plans no more', async () => {
     const t = await start()
     const id = t.create('Space')
@@ -184,7 +268,7 @@ describe('Plan', () => {
     t.flip(id, true)
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
-    const list = JSON.stringify(await t.panel(id))
+    const list = JSON.stringify(await t.panel(id, POPUP))
     expect(list).toMatch(/"label":"○ 1\. [^"]*","wrap":true/)
   })
 
@@ -221,10 +305,12 @@ describe('Plan', () => {
     await until(() => t.sessions.length > before)
     await t.settled(id)
     expect(t.stored(id)!.steps.map((s) => s.status)).toEqual(['done', 'todo', 'skipped'])
-    const shown = textOf(await t.panel(id))
+    const shown = textOf(await t.panel(id, POPUP))
     expect(shown).toContain('1 done, 1 skipped, 1 to go')
     expect(shown).toContain('Added theme to settings.json')
     expect(shown).toContain('Skipped')
+    // The tab keeps it to a count.
+    expect(textOf(await t.panel(id))).toContain('2 of 3 done')
   })
 
   it('read_plan gives the plan back in a later session, after the conversation was summarised away', async () => {

@@ -457,8 +457,8 @@ Without a chat, it does so for every chat. Call it when what your panels show ha
 ## Waiting for the user: `wait`
 
 `wait(chatId, { text, buttons })` puts a running chat in **waiting**, as an unanswered permission request does: it
-turns amber in the sidebar, and a bar above the composer shows `text` and the buttons. A worker's bar shows in its
-space too, where the user is. Each button is `{ id, label, primary?, hint?, closes?, confirm? }`.
+turns amber in the sidebar, and a bar above the composer shows `text` and the buttons. A subagent's bar shows in its
+space too, where the user is. Each button is `{ id, label, primary?, hint?, closes?, inbox?, confirm? }`.
 
 `confirm: { text, body?, ok?, danger? }` asks first, in Kothar's own dialog, as a [`button` view's](panels.md#views)
 does. The wait is answered only if the user confirms; Cancel or Esc leaves the bar as it was, a `closes` button
@@ -467,6 +467,10 @@ included. Use it on a button that drops something, such as Plan's Cancel.
 `closes: true` marks a button that answers the wait for good, such as Done. Clicking it ends the wait at once, in the
 bar and in the core, before `onWaitAction` runs. The bar goes on the click even if the extension then does slow work
 (closing a window, say), and a second click finds nothing to answer. Without it, the wait stays until `endWait`.
+
+`inbox: true` shows a button only on the wait's card in the Inbox, not in the bar above the
+composer. Use it for an answer that's handy from afar but has a fuller place in the chat: Plan's bar says **Plan ready**
+with **Show plan**, and its Inbox card adds **Approve**, which approves as the plan's own card does.
 
 When the user clicks a button, Kothar calls the extension's `onWaitAction(chat, { button }, context)`. When they send
 the chat a message instead, it calls `onWaitAction(chat, { message }, context)`, and the message still goes to the
