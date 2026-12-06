@@ -211,9 +211,9 @@ test('the shortcut opens and closes the Inbox, and focus comes back on close', a
   const opener = buttonIn(host, 'Opener')!
   opener.focus()
   // jsdom isn't a Mac, so the default is the one off macOS.
-  expect(shortcutActions().find((a) => a.id === 'inbox')!.defaultKeys).toBe('Alt+Shift+I')
+  expect(shortcutActions().find((a) => a.id === 'inbox')!.defaultKeys).toBe('Mod+Shift+E')
   const press = () =>
-    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'I', code: 'KeyI', altKey: true, shiftKey: true, bubbles: true })))
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'E', code: 'KeyE', ctrlKey: true, shiftKey: true, bubbles: true })))
   press()
   expect(currentPopup()).toBe(INBOX_ID)
   expect(popup()).not.toBeNull()
