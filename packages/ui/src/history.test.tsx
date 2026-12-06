@@ -10,7 +10,7 @@ import { KEEP_VIEWS } from './chat/transcript-window.ts'
 import { revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
-import { foldSteps, initialState, reduce, type ChatView, type State } from './state.ts'
+import { foldSteps, initialState, panelKey, reduce, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -206,7 +206,7 @@ afterEach(() => {
     delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
 })
 
-function render(chat: ChatView, send: (m: ClientMessage) => void) {
+function render(chat: ChatView, send: (m: ClientMessage) => void, extras: { extensionUi?: State['extensionUi']; panelViews?: State['panelViews'] } = {}) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -227,6 +227,7 @@ function render(chat: ChatView, send: (m: ClientMessage) => void) {
               columnPx={720}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}
+              {...extras}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -356,6 +357,49 @@ describe('the chat view', () => {
     const revealed = container.querySelector<HTMLElement>('[data-revealed]')
     expect(revealed?.dataset.entry).toBe(String(entry))
     expect(revealed?.textContent).toContain('answer 3')
+  })
+
+  test("a bookmark in the header's list, older than what is loaded: the list closes, the page about it loads, and it flashes", () => {
+    const log = turns(20)
+    const from = 60
+    let state = opened(log, from)
+    const entry = log.findIndex((e) => e.type === 'user.message' && e.text === 'question 2')
+    const extensionUi: State['extensionUi'] = {
+      chatId: 'c1',
+      panels: [{ extension: 'bookmarks', id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header' }],
+      commands: [],
+    }
+    const panelViews: State['panelViews'] = {
+      [panelKey('c1', 'bookmarks', 'list')]: {
+        view: { type: 'list', label: 'Bookmarks', items: [{ key: `e${entry}`, label: 'question 2', action: { name: 'go', value: entry } }] },
+      },
+    }
+    const sent: ClientMessage[] = []
+    render(chatOf(state), (m) => sent.push(m), { extensionUi, panelViews })
+    act(() => document.querySelector<HTMLButtonElement>('[data-header-panel="bookmarks:list"]')!.click())
+    const popover = () => document.querySelector('[data-header-popover="bookmarks:list"]')
+    const row = [...popover()!.querySelectorAll<HTMLElement>('button, [role="option"], [role="button"]')].find((b) => b.textContent?.includes('question 2'))!
+    act(() => row.click())
+    expect(sent.at(-1)).toEqual({ type: 'extension.panel.action', chatId: 'c1', extension: 'bookmarks', panel: 'list', action: { name: 'go', value: entry } })
+    // The extension calls host.openChat; the window hears extension.chat.open and reveals the entry (main.tsx).
+    act(() => revealLater({ chatId: 'c1', entry }))
+    expect(popover()).toBeNull()
+    expect(sent.filter((m) => m.type === 'chat.history')).toEqual([{ type: 'chat.history', chatId: 'c1', after: entry }])
+
+    state = reduce(state, jumped(log, entry))
+    render(chatOf(state), (m) => sent.push(m), { extensionUi, panelViews })
+    const revealed = container.querySelector<HTMLElement>('[data-revealed]')
+    expect(revealed?.dataset.entry).toBe(String(entry))
+    expect(revealed?.textContent).toContain('question 2')
+  })
+
+  test('a revealed row lights at once with Reduce Motion: its fade is off', () => {
+    const log = turns(2)
+    render(chatOf(opened(log, 0)), () => {})
+    const entry = log.findIndex((e) => e.type === 'text.completed' && e.text === 'answer 1')
+    act(() => revealLater({ chatId: 'c1', entry }))
+    const revealed = container.querySelector<HTMLElement>('[data-revealed]')!
+    expect(revealed.className).toContain('motion-reduce:transition-none')
   })
 
   test('a quoted reply between two folds flashes the reply itself, not a fold', () => {

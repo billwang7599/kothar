@@ -186,16 +186,29 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(setup?.instructions
       ? [{ source: 'context' as const, label: `Setup "${setup.name}"`, text: `Instructions from the setup "${setup.name}":\n\n${setup.instructions}` }]
       : []),
-    ...contextSectionsOf(items),
+    ...contextSectionsOf(items, parts.blocks ?? []),
   ]
 }
 
 const CONTEXT_LABELS: Record<ContextItem['section'], string> = { agents: 'Instructions file', folders: 'Folder', files: 'File' }
 
-const contextSectionsOf = (items: ContextItem[]): InstructionSection[] =>
-  items.flatMap((item) =>
-    contextTextOf([item]).map((text) => ({ source: 'context' as const, label: `${CONTEXT_LABELS[item.section] ?? 'Context'}: ${item.path}`, text })),
-  )
+// Extensions' blocks among the items: 'after-agents' ones right after the last instructions file (the global AGENTS.md
+// and those linked from other apps), before the space's folders and files, or with none, before every item;
+// 'before-agents' ones before every item.
+const contextSectionsOf = (items: ContextItem[], blocks: ContextBlock[]): InstructionSection[] => {
+  const on = items.filter((item) => item.enabled)
+  let after = -1
+  on.forEach((item, i) => {
+    if (item.section === 'agents') after = i
+  })
+  const sectionsOf = (list: ContextItem[]) =>
+    contextPartsOf(list).map(({ path, label, text }) => ({ source: 'context' as const, label: `${label}: ${path}`, text }))
+  const blockSections = (place: ContextBlock['place']) =>
+    blocks
+      .filter((block) => block.place === place)
+      .map(({ extension, title, text, counted }): InstructionSection => ({ source: 'extension', label: title, text, extension, block: { title, counted } }))
+  return [...blockSections('before-agents'), ...sectionsOf(on.slice(0, after + 1)), ...blockSections('after-agents'), ...sectionsOf(on.slice(after + 1))]
+}
 
 export const buildInstructions = (parts: InstructionParts) =>
   instructionSections(parts)

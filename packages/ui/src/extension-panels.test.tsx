@@ -332,3 +332,4 @@ test('followed output shows its last lines and stays at the end as it grows, unl
   render({ [key]: { view: log(8) } })
   expect(scrolls).toEqual([1000, 100, 800, 1000])
 })
+

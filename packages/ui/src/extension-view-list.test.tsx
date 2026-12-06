@@ -108,3 +108,19 @@ test('a catalog row keeps label and badges, its description and its actions apar
   expect(actions.className).toContain('shrink-0')
   expect(li.lastElementChild).toBe(actions)
 })
+
+test('a prose row puts its button under the text in a narrow list; a one-line row keeps it beside', () => {
+  const view: ExtensionView = {
+    type: 'list',
+    label: 'Pinned',
+    items: [
+      { key: 'rule', label: 'Always run the tests before a PR. '.repeat(4), wrap: true, button: { label: '#12', action: { name: 'go' } } },
+      { key: 'pin', label: 'Ship it today …', button: { label: '#40', action: { name: 'go' } } },
+    ],
+  }
+  act(() => root.render(<Tooltip.Provider><ExtensionViewer view={view} act={() => {}} /></Tooltip.Provider>))
+  const [rule, pin] = [...host.querySelectorAll('li')]
+  expect(rule!.className).toContain('@max-[360px]:flex-col')
+  expect(pin!.className).not.toContain('flex-col')
+  expect(rule!.lastElementChild!.textContent).toBe('#12')
+})

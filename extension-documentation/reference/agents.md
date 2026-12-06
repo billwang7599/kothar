@@ -240,6 +240,8 @@ export default {
   the same way by every memory, and change when the user deletes messages ([`onMessagesRemoved`](events.md)).
 - `instructions(request, context)`, optional, returns how to read the view. It goes in the session's instructions after
   the extensions' texts.
+- To keep something in front of every session whether or not the agent thinks to look, such as house rules for the
+  chat, use [`contextInstructions`](#context-instructions); it isn't part of `memory`.
 - If `view` throws or returns something other than text, its error shows and Kothar uses its own window for that
   session.
 - Keep what you work out for a chat in [`host.chatStorage(chatId)`](host.md). It goes when the chat is deleted.

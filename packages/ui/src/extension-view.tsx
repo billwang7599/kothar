@@ -709,7 +709,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         const row = 'flex w-full min-w-0 items-center gap-8 rounded px-6 py-4 text-left'
         const actions = item.button || item.link
         return (
-          <li key={item.key} className="flex min-w-0 items-start gap-8">
+          // A prose row in a narrow list puts its actions under the text instead of beside it, so the text keeps the width.
+          <li
+            key={item.key}
+            className={`flex min-w-0 items-start gap-8 ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''}`}
+          >
             <div className="flex min-w-0 flex-1 flex-col">
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
               <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
@@ -732,7 +736,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
               </RowHint>
             </div>
             {actions && (
-              <span className="flex shrink-0 items-center gap-8 pt-2" data-row-actions>
+              <span className="flex shrink-0 items-center gap-8 pt-2 @max-[360px]:pt-0" data-row-actions>
                 {item.button && <RowButton button={item.button} act={act} />}
                 {item.link && <Link text={item.link.text} url={item.link.url} small />}
               </span>

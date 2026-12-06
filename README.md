@@ -75,12 +75,13 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Extension | What it does | On by default |
 |---|---|---|
 | Artifacts | Pages, small apps, diagrams and documents agents make, kept per space with every version | Yes |
+| Bookmarks | Bookmark any message and jump back to it from the chat's header; agents never see them | Yes |
 | Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
 | Research | Long, multi-source research that ends in a cited report | Yes |
 | Git | A Git tab with each checkout's branch, diffs and pull request | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
-| Memory | Summaries that let every chat remember its whole conversation | Yes |
+| Memory Tree | Summaries that let every chat remember its whole conversation, and Learned: rules every session gets | Yes |
 | Notes | Obsidian-style Markdown notes in a popup (⌘⇧N), with `[[links]]`, tags and search | Yes |
 | Plan | A Plan first mode: the agent only reads until you approve its plan | Yes |
 | Processes | Dev servers and watchers that keep running between messages | Yes |
