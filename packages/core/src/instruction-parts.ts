@@ -87,7 +87,7 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
   // zoomable: the session gets the Kothar MCP server's tools (zoom, workers and the rest).
   // listing: for Settings → Tools and context, not a session starting.
   const instructionPartsOf = (chat: Chat, zoomable: boolean, listing = false): SessionParts => {
-    const items = deps.contextItems(chat).filter((item) => item.enabled && !item.missing)
+    const items = deps.contextItems(chat).filter((item) => !item.missing)
     const setup = deps.setupOf(chat)
     const role = deps.roleOf(chat)
     const parentView = readBytes(join(chat.dir, PARENT_VIEW_FILE)).toString('utf8')

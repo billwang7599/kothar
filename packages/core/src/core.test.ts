@@ -3936,7 +3936,7 @@ describe('context', () => {
     const repo = folderWith('REPO RULES')
     const notes = fileWith('NOTES')
     const chat = createChat(t, { name: 'App', folders: [repo], files: [notes] })
-    const global = { section: 'agents', path: join(t.garage, 'AGENTS.md'), from: GLOBAL_CONTEXT, enabled: true, text: '' }
+    const global = { section: 'agents', path: join(t.garage, 'AGENTS.md'), from: GLOBAL_CONTEXT, text: '' }
 
     expect(itemsOf(t, 'main')).toEqual([global])
     expect(itemsOf(t, chat.id)).toEqual([
@@ -3945,12 +3945,11 @@ describe('context', () => {
         section: 'folders',
         path: repo,
         from: chat.id,
-        enabled: true,
         text: 'REPO RULES',
         mode: 'edit',
-        instructions: [{ name: 'AGENTS.md', path: join(repo, 'AGENTS.md'), text: 'REPO RULES', enabled: true }],
+        instructions: [{ name: 'AGENTS.md', path: join(repo, 'AGENTS.md'), text: 'REPO RULES' }],
       },
-      { section: 'files', path: notes, from: chat.id, enabled: true, text: 'NOTES' },
+      { section: 'files', path: notes, from: chat.id, text: 'NOTES' },
     ])
   })
 
@@ -3967,7 +3966,7 @@ describe('context', () => {
       const t = setup(textScript)
       const repo = folderOf({ 'CLAUDE.md': 'CLAUDE RULES' })
       const chat = createChat(t, { name: 'App', folders: [repo] })
-      expect(filesOf(t, chat.id, repo)).toEqual([{ name: 'CLAUDE.md', path: join(repo, 'CLAUDE.md'), text: 'CLAUDE RULES', enabled: true }])
+      expect(filesOf(t, chat.id, repo)).toEqual([{ name: 'CLAUDE.md', path: join(repo, 'CLAUDE.md'), text: 'CLAUDE RULES' }])
       expect(await instructionsOf(t, chat.id)).toBe('CLAUDE RULES')
     })
 
@@ -3987,7 +3986,7 @@ describe('context', () => {
       symlinkSync('AGENTS.md', join(linked, 'CLAUDE.md'))
       const copied = folderOf({ 'AGENTS.md': 'COPIED RULES', 'CLAUDE.md': 'COPIED RULES', 'GEMINI.md': 'COPIED RULES' })
       const chat = createChat(t, { name: 'App', folders: [linked, copied] })
-      expect(filesOf(t, chat.id, linked)?.[1]).toEqual({ name: 'CLAUDE.md', path: join(linked, 'CLAUDE.md'), text: '', enabled: true, sameAs: 'AGENTS.md' })
+      expect(filesOf(t, chat.id, linked)?.[1]).toEqual({ name: 'CLAUDE.md', path: join(linked, 'CLAUDE.md'), text: '', sameAs: 'AGENTS.md' })
       expect(filesOf(t, chat.id, copied)?.map((f) => f.sameAs)).toEqual([undefined, 'AGENTS.md', 'AGENTS.md'])
       expect(await instructionsOf(t, chat.id)).toBe('SHARED RULES\n\nCOPIED RULES')
     })
@@ -4000,7 +3999,7 @@ describe('context', () => {
       writeFileSync(join(repo, 'CLAUDE.md'), 'NEW CLAUDE RULES')
       expect(await instructionsOf(first, app.id)).toBe('AGENTS RULES\n\nNEW CLAUDE RULES')
       const { t, workerId } = reopenWithWorker(first, app.id)
-      expect(filesOf(t, workerId, repo)?.map((f) => f.enabled)).toEqual([true, true])
+      expect(filesOf(t, workerId, repo)?.map((f) => f.name)).toEqual(['AGENTS.md', 'CLAUDE.md'])
     })
   })
 
@@ -4131,8 +4130,8 @@ describe('context', () => {
     const { t, workerId } = reopenWithWorker(first, chat.id)
 
     expect(itemsOf(t, workerId).filter((item) => item.section === 'files')).toEqual([
-      { section: 'files', path: image, from: chat.id, enabled: true, text: '', binary: true },
-      { section: 'files', path: notes, from: chat.id, enabled: true, text: 'NOTES' },
+      { section: 'files', path: image, from: chat.id, text: '', binary: true },
+      { section: 'files', path: notes, from: chat.id, text: 'NOTES' },
     ])
     const byPath = `The file ${image} is not text, so it isn't pasted here. Open it with your tools when you need it.`
     const own = await sessionOf(t, chat.id)
@@ -4198,9 +4197,9 @@ describe('context', () => {
     writeFileSync(chatFile(first, chat.id), JSON.stringify({ ...saved, context: { [repo]: false, [join(garage, 'AGENTS.md')]: false } }))
 
     const t = setup(textScript, garage)
-    expect(itemsOf(t, chat.id).map((i) => [i.from, i.section, i.enabled])).toEqual([
-      [GLOBAL_CONTEXT, 'agents', true],
-      [chat.id, 'folders', true],
+    expect(itemsOf(t, chat.id).map((i) => [i.from, i.section])).toEqual([
+      [GLOBAL_CONTEXT, 'agents'],
+      [chat.id, 'folders'],
     ])
     expect(await instructionsOf(t, chat.id)).toBe('GLOBAL RULES\n\nREPO RULES')
     expect(JSON.parse(readFileSync(chatFile(t, chat.id), 'utf8'))).not.toHaveProperty('context')

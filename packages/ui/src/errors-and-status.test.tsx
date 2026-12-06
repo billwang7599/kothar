@@ -155,7 +155,6 @@ const path = (section: 'folders' | 'files', p: string, more: Partial<ContextItem
   section,
   path: p,
   from: 'c1',
-  enabled: true,
   text: '',
   ...more,
 })
@@ -242,7 +241,7 @@ describe('a folder or file dropped on the folders panel that the chat refuses', 
     expect(scrolled).toHaveBeenCalledTimes(1)
     expect(scrolled.mock.contexts[0]).toBe(document.querySelector('[data-space-folders] [role="alert"]'))
     expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' })
-    draw([{ section: 'files', path: '/p/a.md', from: 'c1', enabled: true, text: 'a' }])
+    draw([{ section: 'files', path: '/p/a.md', from: 'c1', text: 'a' }])
     expect(document.querySelector('[data-space-folders] [role="alert"]')).not.toBeNull()
     expect(scrolled).toHaveBeenCalledTimes(1)
   })

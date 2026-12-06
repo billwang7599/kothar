@@ -51,7 +51,7 @@ describe('context.add with restore', () => {
     expect(chat.info.folders).toEqual([one, two, three])
     expect(chat.info.folderModes).toEqual({ [two]: 'readOnly' })
     const item = context.contextItems(chat).find((i) => i.path === two)!
-    expect(item).toMatchObject({ enabled: true, mode: 'readOnly' })
+    expect(item).toMatchObject({ mode: 'readOnly' })
   })
 
   it('stores no mode of its own when it matches what the chat would take anyway', () => {

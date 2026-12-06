@@ -911,8 +911,6 @@ export type ContextItem = {
   section: ContextSection
   path: string
   from: string
-  // Always true: every item reaches every session (no per-chat switches since the Context tab went).
-  enabled: boolean
   text: string
   binary?: boolean
   // Folders only: a git repo checked out in the work folder (gitMode 'worktree').
@@ -952,9 +950,8 @@ export type FolderInstruction = {
   name: (typeof FOLDER_INSTRUCTION_FILES)[number]
   path: string
   text: string
-  enabled: boolean
   sameAs?: string
-  // ≈tokens it adds to every message (estimateTokens), whether it's on or not; none for one that's sameAs another.
+  // ≈tokens it adds to every message (estimateTokens); none for one that's sameAs another.
   tokens?: number
 }
 

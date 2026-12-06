@@ -628,7 +628,7 @@ describe('reduce', () => {
 
   it('keeps the context of the selected chat and follows file and default changes', () => {
     const item = (section: ContextItem['section'], path: string, from: string, text = ''): ContextItem =>
-      ({ section, path, from, enabled: true, text })
+      ({ section, path, from, text })
     const items = [
       item('agents', '/g/AGENTS.md', MAIN_CHAT_ID),
       item('folders', '/code/app', 'a', 'REPO'),
@@ -651,7 +651,7 @@ describe('reduce', () => {
   it('About you comes with the snapshot, with no chat open, and follows its file', () => {
     expect(run(snapshot([])).aboutYou).toBeUndefined()
     const loaded = run({ ...snapshot([]), instructions: { path: '/g/AGENTS.md', text: 'Be brief.' } } as Action)
-    expect(loaded.aboutYou).toEqual({ section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'Be brief.', tokens: 3 })
+    expect(loaded.aboutYou).toEqual({ section: 'agents', path: '/g/AGENTS.md', from: GLOBAL_CONTEXT, text: 'Be brief.', tokens: 3 })
     expect(reduce(loaded, { type: 'context.file', path: '/g/AGENTS.md', text: 'Be very brief.' }).aboutYou?.text).toBe('Be very brief.')
     expect(reduce(loaded, { type: 'context.file', path: '/other/AGENTS.md', text: 'x' }).aboutYou?.text).toBe('Be brief.')
   })
@@ -1106,7 +1106,7 @@ describe('attachments', () => {
     reduce(initialState, snapshot([chat(id, [], change)])).chats[0]!
   const path = '/g/chats/a/attachments/shot.png'
   const file = (from: string, filePath = path): ContextItem =>
-    ({ section: 'files', path: filePath, from, enabled: false, text: '', binary: true })
+    ({ section: 'files', path: filePath, from, text: '', binary: true })
 
   it('offers a pin outside Home and archived chats, pinned while the chat itself lists the file', () => {
     expect(pinState(view('a'), [file('a')], path)).toBe('pinned')

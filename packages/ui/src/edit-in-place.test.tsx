@@ -22,7 +22,7 @@ afterEach(() => {
   container.remove()
 })
 
-const item: ContextItem = { section: 'folders', path: '/code/app', from: 'c1', enabled: true, text: '', gitMode: 'folder', mode: 'edit' }
+const item: ContextItem = { section: 'folders', path: '/code/app', from: 'c1', text: '', gitMode: 'folder', mode: 'edit' }
 
 function show(mode: 'folder' | 'worktree', sent: ClientMessage[] = []) {
   act(() =>

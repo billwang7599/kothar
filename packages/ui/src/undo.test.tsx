@@ -243,7 +243,6 @@ test('removing a folder offers an Undo that restores its place and mode', () => 
     section: 'folders',
     path,
     from: 'space',
-    enabled: true,
     text: '',
     mode: 'edit',
     ...more,

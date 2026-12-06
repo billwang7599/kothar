@@ -745,7 +745,6 @@ const aboutYouItem = (path: string, text: string): ContextItem => ({
   section: 'agents',
   path,
   from: GLOBAL_CONTEXT,
-  enabled: true,
   text,
   tokens: estimateTokens(text.trim()),
 })

@@ -144,7 +144,7 @@ test("New space… waits while Kothar isn't connected", () => {
 })
 
 const space: ChatView = view({ folders: ['/docs'] })
-const docs: ContextItem = { section: 'folders', path: '/docs', from: 'space', enabled: true, text: '', mode: 'edit' }
+const docs: ContextItem = { section: 'folders', path: '/docs', from: 'space', text: '', mode: 'edit' }
 
 function showPanel(items: ContextItem[]) {
   show(
