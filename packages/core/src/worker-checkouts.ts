@@ -233,8 +233,8 @@ export function openWorkerCheckouts<S extends Space>(deps: {
    * and every commit of its own on a remote. Undefined when it can; else why not, in plain words.
    */
   const whyNotDone = (name: string, c: WorkerRepoChanges) => {
-    if (c.uncommitted) return `Subagent "${name}" left ${c.uncommitted} change${c.uncommitted === 1 ? '' : 's'} not committed in its copy of ${basename(c.folder)}, so it was kept`
-    if (c.unpushed) return `Subagent "${name}" has ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} in ${basename(c.folder)} not pushed anywhere yet, so its copy was kept`
+    if (c.uncommitted) return `Subagent "${name}" left ${c.uncommitted} change${c.uncommitted === 1 ? '' : 's'} not committed in its worktree of ${basename(c.folder)}, so it was kept`
+    if (c.unpushed) return `Subagent "${name}" has ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} in ${basename(c.folder)} not pushed anywhere yet, so its worktree was kept`
     return undefined
   }
 
@@ -380,7 +380,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         if (work.moved) {
           throw new Error(
             `Subagent "${entry.name}" sent its work in ${name} for review on a branch of its own, so it goes in through that review, ` +
-              'not a merge here. Nothing was merged. Use "Done" to remove its copy, or Keep',
+              'not a merge here. Nothing was merged. Use "Done" to remove its worktree, or Keep',
           )
         }
         await commitLeftovers(repo, `${entry.name}: work left uncommitted`, true)
@@ -455,7 +455,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         if (c.head !== undefined && c.unpushed) {
           throw new Error(
             `Subagent "${entry.name}" has ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} in ${basename(repo.folder)} not pushed anywhere yet. ` +
-              'Nothing was discarded. Push them, or Keep its copy',
+              'Nothing was discarded. Push them, or Keep its worktree',
           )
         }
       }

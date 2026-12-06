@@ -24,7 +24,7 @@ own space.
 - Each space has its own folder inside your work folder, for the agents' scratch files. Where they edit a git
   folder is your choice, in **Settings → General → Where agents edit**:
   - **In the folder** (the default): agents edit and commit in the folder itself, on whatever branch
-    it has checked out, as Claude Code does. Each subagent gets a copy of its own, made from the last commit (so
+    it has checked out, as Claude Code does. Each subagent gets a worktree of its own, made from the last commit (so
     edits you haven't committed aren't in it), and you review its changes before they go into the folder
     ([subagents](/docs/workers/)).
   - **On a separate branch**: Kothar checks the folder out in the space's work folder as a git worktree, on a
@@ -165,7 +165,7 @@ the space's first folder (**+2** if there are more), or says **Add a folder** in
 2. Its **files**. Text files are pasted in full; other files go by path.
 3. **Add folder…** and **Add files…** (or a typed path in a browser tab). You can also drop folders and files on the
    button or the panel.
-4. The **work folder** and the **install command** for subagents' own copies.
+4. The **work folder** and the **install command** for subagents' own worktrees.
 
 Everything here reaches every message; nothing is switched off for one chat. Changes apply from the next message.
 

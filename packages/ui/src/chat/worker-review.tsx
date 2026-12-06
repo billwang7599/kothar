@@ -70,7 +70,7 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
       {confirming ? (
         <span className="flex items-center gap-6">
           <span className="text-red">
-            {sent ? 'Discard its copy' : `Discard ${plural(t.files, 'file')}`}
+            {sent ? 'Discard its worktree' : `Discard ${plural(t.files, 'file')}`}
             {t.uncommitted > 0 && `, ${t.uncommitted} not committed`}?{sent && ' What it sent for review stays.'}
           </span>
           <Button size="small" variant="danger" disabled={disabled} onClick={() => act('discard')}>
@@ -83,7 +83,7 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
       ) : (
         <span className="flex items-center gap-4">
           {sent ? (
-            button('done', 'Done, remove its copy', 'default', holding)
+            button('done', 'Done, remove its worktree', 'default', holding)
           ) : (
             !mixed && (
               <>

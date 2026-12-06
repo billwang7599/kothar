@@ -25,9 +25,9 @@ work, or when you ask for one. To change that, edit what agents are told (see be
 
 - **Let agents start subagents**.
 - **Max running per chat**: every subagent counts, an extension's too. More wait for a slot. New installs start at 2;
-  installs from before keep 4. Each subagent may get its own copy of the repo and runs its own session on your login,
+  installs from before keep 4. Each subagent may get its own worktree of the repo and runs its own session on your login,
   so a higher limit uses more disk space and more of your usage limits at once.
-- **Own copy per subagent** (see below).
+- **Own worktree per subagent** (see below).
 
 **Subagent models**, just below, is the list of models subagents run, the same list as in **Settings → Engines → Models**.
 
@@ -40,21 +40,21 @@ In a space with git folders, each subagent gets its own git worktree, on a branc
 Subagents running side by side never edit the same files.
 
 - In a folder edited **In the folder** (Settings → General → Where agents edit, the default), the lead works in your
-  folder and each subagent's copy is made from its last commit, so edits you haven't committed aren't in it. Merge
+  folder and each subagent's worktree is made from its last commit, so edits you haven't committed aren't in it. Merge
   and Squash put its work onto whatever branch your folder has checked out then. If you have uncommitted edits to a
   file it changed, or staged changes, nothing is merged until you commit or stash them; a conflict undoes the merge.
   Either way its branch waits.
-- On a folder set to **On a separate branch**, its copy is made from the space's checkout and merges back into it.
+- On a folder set to **On a separate branch**, its worktree is made from the space's checkout and merges back into it.
 
-- A space's **Install command** (at the end of its folders panel, from the folder button at the top of the chat) runs in each new copy first, such as `npm ci`. If it
+- A space's **Install command** (at the end of its folders panel, from the folder button at the top of the chat) runs in each new worktree first, such as `npm ci`. If it
   fails, the subagent stops and its lead is told.
 - An agent can start a subagent with a shared checkout for a task that only reads.
-- **Own copy per subagent** in Settings → Agents → Subagents turns this off for every new subagent.
+- **Own worktree per subagent** in Settings → Agents → Subagents turns this off for every new subagent.
 
 ## Review a subagent's changes
 
 When a subagent reports, what it changed comes with the report and waits for your review, right under it, in plain
-words: "Changed 4 files (+25 −22) in its own copy." Only the subagent's own work counts. A subagent that sent its work
+words: "Changed 4 files (+25 −22) in its own worktree." Only the subagent's own work counts. A subagent that sent its work
 for review on a branch of its own, on top of others still waiting, says so: "Changed 4 files (+25 −22). Sent for review
 as “Run checks at the top”, on top of 70 earlier changes still waiting."
 
@@ -66,22 +66,24 @@ as “Run checks at the top”, on top of 70 earlier changes still waiting."
 | **Discard…** | Throws the changes away. It asks first. |
 
 A subagent that sent its work for review on a branch of its own doesn't offer Merge or Squash: its work goes in through
-that review. **Done, remove its copy** removes the subagent's copy and keeps the branch it sent. It waits while
-anything in the copy is uncommitted or not pushed yet, and once that branch is pushed with nothing left behind, the copy
-goes by itself. Merge never brings in anything but the subagent's own work: a branch that also holds others' changes
+that review. **Done, remove its worktree** removes the subagent's worktree and keeps the branch it sent. It waits while
+anything in the worktree is uncommitted or not pushed yet, and once that branch is pushed with nothing left behind, the
+worktree goes by itself. Merge never brings in anything but the subagent's own work: a branch that also holds others' changes
 offers only Keep and Discard, and nothing is merged into the space's copy while it's off its own branch.
 
 The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
 card. A subagent that changed nothing leaves no branch behind.
 
-The **Git** tab shows the space's checkout and then each subagent's, each as a card of
-its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2's changes**, or else its whole
-name; a long name wraps onto a second line rather than being cut. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**,
+The **Git** tab shows the space's checkout and then, under **Subagent worktrees**, each subagent's worktree, each as a
+card of its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2**, or else by its name,
+cut after a whole word when it's long; hover a cut title for the whole name. Beside it, **waiting for your review** means it's done and its changes wait for **Merge**, **Squash**,
 **Keep** or **Discard** under its report; **still working** and **kept for later** say the rest. Under the title, one
 line says what changed and where it stands, only when that matters: "5 files changed · +63 −15 · not pushed". Its pull
 request is the next line while it's open or just merged: "Pull request #763 · open · checks passing". A closed pull
 request isn't shown. Comments you haven't sent and
-problems the checks found are counted beside the title. A clean checkout says **No changes**. A folder that is no
+problems the checks found are counted beside the title. A worktree with no changed files of its own but commits on its branch says how far it's
+ahead, such as "3 commits ahead of main", and one with only a pull request shows just that. A clean checkout with
+neither says **No changes**. A folder that is no
 longer a git repo, such as a subagent's checkout whose worktree was pruned, isn't listed. Hover a card for what the
 lines leave out: a subagent's whole name, the folder, and the git details, such as the branch, what the changes are
 counted against, and commits not pushed or not pulled yet. The round arrow at the top looks at git and the pull

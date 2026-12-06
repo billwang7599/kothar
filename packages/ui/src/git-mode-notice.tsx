@@ -5,7 +5,7 @@ import type { ClientMessage, WorkFolder } from '@kothar/core/shared'
 import { Button } from './controls.tsx'
 import { ANCHORS } from './settings/search.ts'
 
-export const GIT_MODE_NOTICE = 'Agents now edit your git folders directly, and each subagent gets its own copy for you to review.'
+export const GIT_MODE_NOTICE = 'Agents now edit your git folders directly, and each subagent gets its own worktree for you to review.'
 
 /** The clause for spaces left on their copy, or none. */
 export const keptText = (kept: number) =>
