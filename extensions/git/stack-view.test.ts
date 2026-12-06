@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ExtensionHost } from '@kothar/extension-api'
+import type { ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { makeStackRepo } from './fixtures/stack-repo.ts'
 import { branchesView, branchSide, groupCard, groupsOf, groupStatus, groupTitle, SINGLES_SHOWN, standsText } from './stack-view.ts'
@@ -71,10 +71,10 @@ describe('the tab’s branch cards', () => {
 
   it('heads the cards with the repo’s name when a space has several', async () => {
     const { stacks } = await stacksOf({ stack: 2 })
-    const [heading, card] = branchesView(stacks, { repo: 'shop' })
-    expect(heading).toEqual({ type: 'heading', text: 'Branches in shop' })
-    expect(card).toMatchObject({ type: 'section', title: 'Stack step 2: change part 2' })
-    expect(branchesView(stacks)[0]).toEqual({ type: 'heading', text: 'Branches' })
+    const [group] = branchesView(stacks, { repo: 'shop' }) as Extract<ExtensionView, { type: 'stack' }>[]
+    expect(group).toMatchObject({ type: 'stack', group: 'Branches in shop' })
+    expect(group!.children[0]).toMatchObject({ type: 'section', title: 'Stack step 2: change part 2' })
+    expect(branchesView(stacks)[0]).toMatchObject({ type: 'stack', group: 'Branches' })
   })
 })
 

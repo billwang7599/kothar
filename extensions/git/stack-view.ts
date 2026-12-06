@@ -111,15 +111,14 @@ export function groupCard(group: BranchGroup, options: CardOptions = {}): Extrac
   }
 }
 
-// The tab's Branches part for one repo: a heading, then its cards. Nothing at all when there's only main (or only the
-// branch the card above already shows): the checkout's card says what there is, and an empty heading is clutter.
+// The tab's Branches part for one repo: one named group of its cards. Nothing at all when there's only main (or only
+// the branch the card above already shows): the checkout's card says what there is, and an empty group is clutter.
 // repo: the repo's name, given when the space has more than one.
 export function branchesView(stacks: RepoStacks, options: CardOptions & { repo?: string; hidden?: Set<string> } = {}): ExtensionView[] {
   const groups = groupsOf(stacks, options.hidden)
   if (!groups.length) return []
-  const heading: ExtensionView = { type: 'heading', text: options.repo ? `Branches in ${options.repo}` : 'Branches' }
   const cardOptions = { ...options, ...(stacks.baseName && { baseName: stacks.baseName }) }
-  return [heading, ...groups.map((g) => groupCard(g, cardOptions))]
+  return [{ type: 'stack', group: options.repo ? `Branches in ${options.repo}` : 'Branches', children: groups.map((g) => groupCard(g, cardOptions)) }]
 }
 
 // The pop-out a card opens: the group's branches on the left, top first, and the chosen branch on the right.
