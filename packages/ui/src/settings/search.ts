@@ -106,7 +106,7 @@ const fixedEntries = (): SettingEntry[] => [
   // Agents
   { page: 'agents', anchor: ANCHORS.aboutYou, section: 'About you', label: 'About you and your rules', aliases: ['About you', 'Global AGENTS.md', 'Profile'], text: 'global instructions AGENTS.md rules preferences every chat' },
   { page: 'agents', anchor: settingAnchor('workers', 'start'), section: 'Subagents', label: 'Let agents start subagents', aliases: ['Subagents'], text: 'spawn_subagent subagents' },
-  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own copy per subagent', text: 'branch checkout git worktree' },
+  { page: 'agents', anchor: settingAnchor('workers', 'worktree'), section: 'Subagents', label: 'Own worktree per subagent', text: 'branch checkout git worktree' },
   { page: 'agents', anchor: settingAnchor('workers', 'limit'), section: 'Subagents', label: 'Max running per chat', aliases: ['Subagent limit', 'Max subagents'], text: 'subagents limit parallel at once' },
   { page: 'agents', anchor: ANCHORS.workerModels, section: 'Subagents', label: 'Subagent models', aliases: ['Default subagent model', 'Default model for subagents'], text: 'model subagents use subagents list' },
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },

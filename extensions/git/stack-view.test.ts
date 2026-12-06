@@ -41,7 +41,7 @@ describe('the tab’s branch cards', () => {
     expect(groupStatus(groups[4]!)).toBe('2 branches')
     expect([groupTitle(groups[5]!), groupStatus(groups[5]!)]).toEqual(['Only on this Mac', '2 branches never pushed'])
     expect([groupTitle(groups[6]!), groupStatus(groups[6]!)]).toEqual(['Already in main', '3 branches, safe to delete'])
-    expect(groupStatus(groups[0]!, stacks.baseName)).toBe('1 commit on main')
+    expect(groupStatus(groups[0]!, stacks.baseName)).toBe('1 commit ahead of main')
   })
 
   it('marks the card whose branch the space’s folder is on, and says what isn’t pushed', async () => {
@@ -83,10 +83,10 @@ describe('the stack pop-out’s parts', () => {
 
   it('says where a branch stands in one plain line', () => {
     const at = { baseName: 'main' }
-    expect(standsText(branch(), at)).toBe('2 commits on main · pushed, same as origin')
+    expect(standsText(branch(), at)).toBe('2 commits ahead of main · pushed, same as origin')
     expect(standsText(branch({ parent: 'ux/z', ahead: 1, behind: 3 }), at)).toBe('2 commits on ux/z · 1 commit not pushed · 3 commits on origin not here yet')
-    expect(standsText(branch({ pushed: false, here: true }), at)).toBe('2 commits on main · not pushed · checked out here')
-    expect(standsText(branch({ local: false, worktree: '/w/copy' }), at)).toBe('2 commits on main · not on this Mac yet · open in copy')
+    expect(standsText(branch({ pushed: false, here: true }), at)).toBe('2 commits ahead of main · not pushed · checked out here')
+    expect(standsText(branch({ local: false, worktree: '/w/copy' }), at)).toBe('2 commits ahead of main · not on this Mac yet · open in copy')
     expect(standsText(branch({ merged: true, adds: 0 }), at)).toBe('Already in main · pushed, same as origin')
   })
 
