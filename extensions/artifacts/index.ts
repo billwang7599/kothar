@@ -350,7 +350,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         {
           type: 'row',
           justify: 'between',
-          children: [{ type: 'heading', text: artifact.title }, ...pager],
+          children: [{ type: 'heading', text: artifact.title }, ...pager, more],
         },
         ...(artifact.description ? [{ type: 'text', text: artifact.description, small: true, tone: 'muted' } as ExtensionView] : []),
       ],
@@ -531,16 +531,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       if (artifact) library.open = { space: artifact.spaceId, slug: artifact.slug }
       else delete library.open
     }
-    const scope = library.space ? (names.get(library.space) ?? 'This space') : 'All artifacts'
-    const filter: ExtensionView = {
-      type: 'menu',
-      label: 'Show artifacts from',
-      items: [
-        { label: 'All spaces', action: { name: 'space', value: null }, checked: !library.space },
-        ...(all.length ? [{ type: 'divider' as const }] : []),
-        ...all.map((s) => ({ label: s.name, action: { name: 'space', value: s.id }, checked: library.space === s.id })),
-      ],
-    }
     const web = own && library.space === own.id ? [webSwitch(own.name), { type: 'divider' } as ExtensionView] : []
     const none = found.length === 0 && !searching
     const side: ExtensionView = {
@@ -565,7 +555,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                 items: found.map((a) => itemOf(a, library, [!library.space && names.get(a.spaceId), ago(latest(a).at)].filter(Boolean).join(' · '), false)),
                 empty: 'Nothing matches.',
               } as ExtensionView,
-            ]),
+            ],
+        ...web,
       ],
     }
     if (artifact) return { type: 'split', side, main: artifactView(host, chat, artifact, library, { beside: !!own }), open: library.picked === true }

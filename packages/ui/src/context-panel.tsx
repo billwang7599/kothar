@@ -188,8 +188,6 @@ type ItemProps = {
   item: ContextItem
   chatId: string
   source: string
-  /** What the chat's own items are labelled: This space, or This subagent. */
-  ownLabel: string
   readOnly: boolean
   send: (m: ClientMessage) => void
 }
@@ -492,7 +490,6 @@ function PathCard({
   item,
   chatId,
   source,
-  ownLabel,
   readOnly,
   send,
   worktree,

@@ -144,7 +144,7 @@ Kothar, so this needs no other extension:
 - Its parent must not be archived. An extension may start a subagent below a subagent (one level, no deeper), so a subagent
   that runs your tool can hand parts of it out; the agent's own `spawn_subagent` is never offered to subagents.
 
-Every running child counts toward **Settings → Agents → Workers → Max running per chat**, the same limit `spawn_worker` keeps,
+Every running child counts toward **Settings → Agents → Subagents → Max running per chat**, the same limit `spawn_worker` keeps,
 whether it's quiet or not and whichever extension started it. A child started while its parent is at the limit isn't
 refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's subagents is done (the
 parent's Activity says so). So start as many as your work needs; don't keep your own count. The user's **Let agents

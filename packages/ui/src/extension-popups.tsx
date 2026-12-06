@@ -12,7 +12,7 @@ import { conflictsOf, normalize, parseBinding, refusal, registerShortcut, shortc
 import type { TabEntry } from './panel-tabs.tsx'
 import type { Side, SideItem } from './panel-sides.ts'
 import { panelKey, type State } from './state.ts'
-import { rememberExtensionIcons } from './panel-icons.tsx'
+import { PanelIcon, rememberExtensionIcons } from './panel-icons.tsx'
 import { rememberPanelIcons } from './icon-visibility.ts'
 
 /**

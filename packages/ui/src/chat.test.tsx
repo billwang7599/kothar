@@ -1082,7 +1082,6 @@ test("a worker's permission request waits in its space, which answers it and tur
   const sent: ClientMessage[] = []
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY], draft: 'More' }
   render(space, (m) => sent.push(m), { chats: [worker()] })
-  await layoutChanged()
   const card = () => container.querySelector('[aria-label="Subagent requests"] [role="group"]')
   expect(card()!.textContent).toContain('Subagent Fix tests: Run')
   expect(card()!.textContent).toContain('rm -rf build')
@@ -1202,7 +1201,6 @@ test("a worker's question waits in its space, labelled with the worker, and answ
   const space = { ...SPACE, status: 'running' as const, items: [USER, REPLY] }
   const asking = worker({ items: [USER, question({ questions: [QUESTIONS[0]!] })] })
   render(space, (m) => sent.push(m), { chats: [asking] })
-  await layoutChanged()
   const inSpace = () => container.querySelector('[aria-label="Subagent requests"] [data-question]')
   expect(inSpace()!.textContent).toContain(`Subagent Fix tests: ${FORMAT}`)
   scrollTo(0)

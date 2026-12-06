@@ -686,27 +686,6 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           hint: 'The repo’s own linters and type checkers',
         }
 
-  // The Git pop-out's rarer actions: run or stop the checks, and whether whitespace-only changes show.
-  const moreMenu = (running: boolean, hidesWhitespace: boolean): ExtensionView => ({
-    type: 'menu',
-    label: 'More for Git',
-    items: [
-      running
-        ? { label: 'Stop checks', action: { name: 'stop-checks' }, hint: 'Keeps what they found so far' }
-        : {
-            label: 'Run checks',
-            action: { name: 'checks' },
-            hint: 'The repo’s own linters and type checkers',
-          },
-      { type: 'divider' },
-      {
-        label: 'Hide whitespace-only changes',
-        checked: hidesWhitespace,
-        action: { name: 'whitespace', value: !hidesWhitespace },
-        hint: 'Like git diff -w, for this space',
-      },
-    ],
-  })
 
   // Problems become review comments on their lines: one (by its index), a file's, or every changed file's of a repo.
   const commentProblems = async (host: ExtensionHost, chatId: string, key: string, path: string, pickProblem: (p: Problem, index: number) => boolean) => {

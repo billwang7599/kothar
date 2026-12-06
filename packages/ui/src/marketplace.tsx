@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
 import type { ExtensionMarketKind, ExtensionTone, ExtensionUse } from '@kothar/extension-api'
@@ -559,7 +559,6 @@ type DialogProps = Props & {
 // The Marketplace: its own window over the app, like Obsidian's community plugin browser. A searchable list on the
 // left, the picked entry on the right. It always opens on All, wherever it's opened from.
 export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0, startKind = 'all' }: DialogProps) {
-  const focus = useReturnFocus()
   const { catalog } = market
   const { pending, start } = usePending(market)
   const applyOnceInstalled = useThenApply(market)
@@ -735,20 +734,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     )}
                     onChange={(value) => setShow(value as ShowFilter)}
                   />
-                  <Hint text="Check the marketplace again">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Refresh"
-                      className="grid place-items-center"
-                      disabled={!connected || loading}
-                      onClick={list}
-                    >
-                      ↻
-                    </Button>
-                  </Hint>
-                  <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
-                </header>
+                </div>
                 <div className="flex shrink-0 overflow-x-auto border-b px-16 py-6">
                   <div className="flex shrink-0 rounded border bg-panel p-2" role="group" aria-label="Kind">
                     {KIND_FILTERS.map((f) => (
