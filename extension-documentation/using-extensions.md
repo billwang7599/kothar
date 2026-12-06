@@ -62,7 +62,7 @@ a copy button and **Show in Finder**, and how much disk each mode's summaries ta
 ### Notes
 
 Notes are yours, as in Obsidian: Markdown files you write and keep, global or per space. They open in a popup over the
-chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → General → Shortcuts**) or **Notes** in the sidebar. Esc
+chat, with **⌘⇧N** (Ctrl+Shift+N elsewhere; change it in **Settings → Shortcuts**) or **Notes** in the sidebar. Esc
 closes it.
 
 - **The popup** lists the notes on the left, this space's and global ones, with a search box that searches names,
@@ -105,7 +105,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   the chat opens it again. It shows only this space's artifacts (a worker's are its space's); **← This space** goes to
   their list, searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
-  General → Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
+  Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
   which keeps none, it opens on all spaces. The heading says which. **⋯** beside it picks **All spaces** or any one
   space; search finds one by title, description or type. Opened from its icon or keys, it always starts on this space's list.
   Click one to see it there, and **Open beside chat** moves it into the panel beside the chat you're in.
@@ -346,7 +346,7 @@ You can still browse and install extensions while the switch is off. They just w
 
 The **Marketplace** opens in its own window. To open it:
 
-- Press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux). Change it in **Settings → General → Shortcuts**.
+- Press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux). Change it in **Settings → Shortcuts**.
 - Or type "marketplace", "extensions" or "themes" in **⌘O** search and press Enter.
 - Or click **Browse…** in **Settings → Extensions**, beside the Marketplace switch, or in **Settings → Appearance**.
 

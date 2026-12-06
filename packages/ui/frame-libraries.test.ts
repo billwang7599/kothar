@@ -31,7 +31,8 @@ test("the page kit builds offline into one script, with Kothar's fonts written i
   const { frameKit, frameFonts } = await import('./frame-libraries.ts')
   expect(FRAME_KIT).toBe('kothar')
   const fonts = frameFonts()
-  expect(fonts.match(/@font-face/g)).toHaveLength(4)
+  // Archivo and Plex Mono's three weights, then Inter and Atkinson Hyperlegible Next where they're installed.
+  expect(fonts.match(/@font-face/g)!.length).toBeGreaterThanOrEqual(4)
   expect(fonts).toContain("font-family: 'Archivo Variable'")
   expect(fonts).toContain("font-family: 'IBM Plex Mono'")
   for (const weight of ['400', '500', '600']) expect(fonts).toContain(`font-weight: ${weight}`)

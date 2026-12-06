@@ -23,6 +23,42 @@ own space.
 - **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
   archived space, from search for example, opens the fold.
 
+## Search and commands
+
+- **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them.
+- **⌘P** (**Ctrl+P**) opens the command palette: every action in one list. Type to filter it, even with letters
+  skipped ("lft sdbr" finds the left sidebar), then press **Enter** to run one or **Esc** to close it. It lists:
+  - the open space's panels, such as Git, Memory Tree, Notes or Activity, including those of extensions you add
+  - commands the space's extensions offer
+  - each Settings page, and with something typed, the settings that match
+  - the sidebars, new spaces, the light, dark and system themes, the Marketplace, the Inbox and bug reports
+- Each row shows its keys when it has some. With nothing typed, the commands you ran last come first.
+
+## Sidebar navigation
+
+The left sidebar starts with **Home**, then the launchers, such as **Artifacts**, **Research** and **Notes**, each
+opening its popup, then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory Tree**.
+
+- A sidebar shows its tab bar only when there are two tabs or more to pick from. The left sidebar's only tab is
+  usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
+  first.
+- Drag an icon to reorder it, or onto the other sidebar. A launcher moved to the right sidebar sits among its tabs.
+
+- To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
+  which lists every icon with a switch. **Show all** brings them all back.
+- A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
+- Spaces can't be hidden.
+- **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
+  **Settings → Appearance → Icons**.
+- **Settings → Appearance → Font**, **Font size** and **Font weight** set the text for the whole app.
+  - **Font:** a bundled one (**Default** is Archivo, then **System**, **Inter** and **Atkinson Hyperlegible**), any font
+    installed on your computer (listed under **Installed fonts**, each shown in itself), or **Custom…** to type a name.
+    Nothing gets installed into Kothar. Code keeps its monospace font.
+  - **Font size:** 12 to 20 px (13 px is the default), or **Custom…** for 9 to 32 px.
+  - **Font weight:** **Light 300** to **Bold 700**, only the weights the font has. Bold text and headings stay as much
+    heavier as before. If a new font lacks the weight you picked, the nearest one is used.
+  - All three are kept in this window, like the theme.
+
 ## Inbox
 
 The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every worker:
@@ -78,7 +114,7 @@ messages are saved and sent when Kothar starts again.
   whichever happened.
 - **⌘⇧K** (**Alt+Shift+K** on Windows and Linux) goes to the newest reply's first Run button or task. **Enter** runs,
   **Space** ticks and Tab goes on to the next one.
-- Change any of these keys in **Settings → General → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
+- Change any of these keys in **Settings → Shortcuts**, which **⌘/** (**Ctrl+/**) opens.
 
 ## Context
 

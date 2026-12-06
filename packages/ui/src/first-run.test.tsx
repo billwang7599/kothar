@@ -199,10 +199,28 @@ function nameDialog(request: NameRequest, more: { chats?: ChatInfo[]; toasts?: T
   return { sent, close, rerender: (change: typeof more) => render(<NameDialog request={request} connected send={(m) => sent.push(m)} close={close} {...more} {...change} />) }
 }
 
+test('New space asks for the Name first, focused, with the optional Folder below it', () => {
+  nameDialog({ kind: 'new' }, { pickFolder: async () => null })
+  const fields = [...dialog()!.querySelectorAll('input')]
+  expect(fields).toEqual([fieldOf('Name'), fieldOf('Folder')])
+  expect(document.activeElement).toBe(fieldOf('Name'))
+  const text = dialog()!.textContent!
+  expect(text.indexOf('Name')).toBeLessThan(text.indexOf('Folder'))
+  expect(text.indexOf('Folder')).toBeLessThan(text.indexOf('Optional'))
+})
+
+test('a typed folder fills in an untouched name, but never one the user typed', () => {
+  nameDialog({ kind: 'new' })
+  type(fieldOf('Folder'), '~/code/web')
+  expect(fieldOf('Name').value).toBe('web')
+  type(fieldOf('Name'), 'Website')
+  type(fieldOf('Folder'), '~/code/web-app')
+  expect(fieldOf('Name').value).toBe('Website')
+})
+
 test('a typed folder fills in the name, the space is made with it, and the dialog closes once it exists', () => {
   const request: NameRequest = { kind: 'new' }
   const t = nameDialog(request)
-  expect(document.activeElement).toBe(fieldOf('Folder'))
   type(fieldOf('Folder'), '~/code/billing-api/')
   expect(fieldOf('Name').value).toBe('billing-api')
   submit()

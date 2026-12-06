@@ -19,7 +19,7 @@ export const PAGE_DEFAULTS: Record<string, string> = {
   'text-xs': '11px',
   'text-sm': '12px',
   'text-ui': '13px',
-  'text-body': '14px',
+  'text-body': '13px',
   'radius-sm': '2px',
   radius: '3px',
   'radius-lg': '4px',

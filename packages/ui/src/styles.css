@@ -5,14 +5,25 @@
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
 @import '@fontsource/ibm-plex-mono/600.css';
+/* Settings → Appearance → Font (fonts.ts): Inter and Atkinson Hyperlegible Next, both SIL OFL 1.1. A font's files load
+   only once it shows. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 /* KaTeX's own styles and fonts, bundled (nothing loads from the web), in the base layer so the math rules below win. */
 @import 'katex/dist/katex.min.css' layer(base);
 
 :root {
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-ui: 13px;
-  --text-body: 14px;
+  /* Settings → Appearance → Font size (fonts.ts) sets --text-scale on <html>; every text size multiplies it. */
+  --text-scale: 1;
+  --text-2xs: calc(10px * var(--text-scale));
+  --text-xs: calc(11px * var(--text-scale));
+  --text-sm: calc(12px * var(--text-scale));
+  --text-ui: calc(13px * var(--text-scale));
+  /* Reading text (messages, documents) is 13, macOS's Body; 14 is one step up, for a document's h2 and the search field. */
+  --text-body: calc(13px * var(--text-scale));
+  --text-lead: calc(14px * var(--text-scale));
+  --text-title: calc(16px * var(--text-scale));
+  --text-page: calc(18px * var(--text-scale));
   --sans: 'Archivo Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   /* Near-square corners, as on the website's buttons and cards. */
@@ -28,6 +39,14 @@
 
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
+  /* Settings → Appearance → Font weight (fonts.ts) sets --weight on <html>. Body text takes it, and each heavier weight
+     keeps its distance from it (bold = weight + 300, capped at 900), so bold text and headings still stand out. With no
+     --weight set, these are the usual 400, 500, 600, 700 and 800. */
+  --weight-medium: min(900, calc(var(--weight, 400) + 100));
+  --weight-semibold: min(900, calc(var(--weight, 400) + 200));
+  --weight-bold: min(900, calc(var(--weight, 400) + 300));
+  --weight-heavy: min(900, calc(var(--weight, 400) + 400));
+  font-weight: var(--weight, 400);
   font-stretch: 100%;
   font-feature-settings: 'ss01' off;
   color: var(--text);
@@ -87,12 +106,21 @@
   --color-backdrop: rgb(0 0 0 / 0.45);
 
   --text-*: initial;
+  --text-2xs: var(--text-2xs);
   --text-xs: var(--text-xs);
   --text-sm: var(--text-sm);
   --text-ui: var(--text-ui);
   --text-body: var(--text-body);
+  --text-lead: var(--text-lead);
+  --text-title: var(--text-title);
+  --text-page: var(--text-page);
   --font-sans: var(--sans);
   --font-mono: var(--mono);
+  --font-weight-normal: var(--weight, 400);
+  --font-weight-medium: var(--weight-medium);
+  --font-weight-semibold: var(--weight-semibold);
+  --font-weight-bold: var(--weight-bold);
+  --font-weight-extrabold: var(--weight-heavy);
   --radius-*: initial;
   --radius-sm: var(--radius-sm);
   --radius: var(--radius);
@@ -293,7 +321,7 @@
   }
 
   pre {
-    font: var(--text-sm) / 1.5 var(--mono);
+    font: var(--weight, 400) var(--text-sm) / 1.5 var(--mono);
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -316,19 +344,19 @@
   .markdown :is(h1, h2, h3, h4, h5, h6) {
     margin: 20px 0 6px;
     line-height: 1.25;
-    font-weight: 700;
+    font-weight: var(--weight-bold);
     font-stretch: 104%;
     text-wrap: balance;
   }
 
   .markdown h1 {
     font-size: 19px;
-    font-weight: 800;
+    font-weight: var(--weight-heavy);
   }
 
   .markdown h2 {
     font-size: 16px;
-    font-weight: 800;
+    font-weight: var(--weight-heavy);
   }
 
   .markdown :is(h3, h4, h5, h6) {
@@ -425,7 +453,7 @@
   }
 
   .markdown code {
-    font: 0.88em var(--mono);
+    font: var(--weight, 400) 0.88em var(--mono);
     background: var(--raised);
     border-radius: var(--radius-sm);
     padding: 1px 4px;
@@ -529,7 +557,7 @@
   }
 
   .markdown .katex-error {
-    font: 0.89em var(--mono);
+    font: var(--weight, 400) 0.89em var(--mono);
   }
 
   .markdown blockquote {
@@ -554,7 +582,7 @@
 
   .markdown th {
     background: var(--panel);
-    font: 600 var(--text-xs) / 1.4 var(--mono);
+    font: var(--weight-semibold) var(--text-xs) / 1.4 var(--mono);
     letter-spacing: 0.06em;
     text-transform: uppercase;
     text-align: left;
@@ -577,14 +605,14 @@
 
 /* The website's mono label (.k on kothar.sh): section kickers, group headings, tags in brackets. */
 @utility label-k {
-  font: 600 var(--text-xs) / 1.3 var(--mono);
+  font: var(--weight-semibold) var(--text-xs) / 1.3 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 /* The website's display type: Archivo, heavy and a little wide, in capitals. Page and dialog titles. */
 @utility display {
-  font-weight: 800;
+  font-weight: var(--weight-heavy);
   font-stretch: 112%;
   letter-spacing: -0.005em;
   text-transform: uppercase;
@@ -667,7 +695,7 @@
   color: var(--faint);
 }
 .markdown-editor .cm-md-h {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   line-height: 1.3;
 }
 .markdown-editor .cm-md-h1 {
@@ -682,7 +710,7 @@
   font-size: 1.15em;
 }
 .markdown-editor .cm-md-strong {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .markdown-editor .cm-md-em {
   font-style: italic;
@@ -767,7 +795,7 @@
 .tok-namespace,
 .tok-definition {
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .tok-propertyName,
 .tok-variableName,
@@ -844,7 +872,7 @@
   vertical-align: top;
 }
 .markdown-editor .cm-md-table th {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   background: var(--raised);
 }
 /* Math (KaTeX), as in chat: a wide formula scrolls on its own, colours come from the text's. */
@@ -866,7 +894,7 @@
   white-space: nowrap;
 }
 .markdown-editor .cm-md-math .katex-error {
-  font: 0.89em var(--mono);
+  font: var(--weight, 400) 0.89em var(--mono);
 }
 .markdown-editor .cm-md-math-source {
   font-family: var(--mono);

@@ -220,6 +220,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     },
   })
 
+  const NEEDS_CHROME = 'Needs the Chrome extension'
   // Settings → Extensions → Browser: setting up the Kothar extension in the user's Chrome, and whether it's connected.
   const settingsView = (): ExtensionView => {
     const children: ExtensionView[] = [{ type: 'heading', text: 'Your Chrome' }]
@@ -247,7 +248,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     )
     if (!connected) {
       children.push(
-        { type: 'text', text: 'Until it’s connected, agents’ browser calls fail and say so. To set it up:', small: true, tone: 'warning' },
+        { type: 'text', text: `${NEEDS_CHROME}. Until it’s connected, agents can’t browse. To set it up:`, small: true, tone: 'warning' },
         { type: 'text', text: '1. In Chrome, open chrome://extensions and turn on Developer mode.', small: true },
         { type: 'text', text: '2. Click Load unpacked and pick this folder:', small: true },
         { type: 'text', text: EXTENSION_DIR, mono: true, small: true, tone: 'muted', copy: true },
@@ -308,6 +309,10 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       return kept
     },
     settings: BASE_SETTINGS,
+
+    // On by default, but nothing works until the Kothar Chrome extension connects: the list says so (the relay's
+    // onChange refreshes it). While the relay is still starting, nothing is known yet.
+    needs: () => (relay && !relay.connected ? NEEDS_CHROME : undefined),
 
     settingsView: {
       render: () => settingsView(),

@@ -170,14 +170,12 @@ describe('Plan', () => {
     expect(t.stored(id)?.status).toBe('proposed')
   })
 
-  it('with no plan, the tab offers Use Plan first, which turns the mode on', async () => {
+  it('with no plan, the tab points to the Mode menu, the one switch for Plan first, with no button of its own', async () => {
     const t = await start()
     const id = t.create('Space')
-    expect(await t.panel(id)).toMatchObject({ type: 'empty', title: 'No plan yet', action: { label: 'Use Plan first', action: { name: 'planFirst' } } })
-    await t.panelAction(id, { name: 'planFirst' })
-    expect(t.isOn(id)).toBe(true)
-    expect(await t.panel(id)).toMatchObject({ type: 'empty', title: 'No plan yet' })
-    expect(await t.panel(id)).not.toHaveProperty('action')
+    const empty = await t.panel(id)
+    expect(empty).toMatchObject({ type: 'empty', title: 'No plan yet', text: expect.stringContaining('Mode menu') })
+    expect(empty).not.toHaveProperty('action')
   })
 
   it('a plan’s steps wrap instead of being cut', async () => {

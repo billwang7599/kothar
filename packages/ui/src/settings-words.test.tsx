@@ -186,11 +186,13 @@ test('Get started says what each step is for inline, where to reopen it, and no 
   expect(text).not.toContain('Core extensions')
 })
 
-test('the old Community extensions page lands on Extensions’ Community part, and search finds it by either name', () => {
+test('the old Community extensions page lands on Extensions’ Community tab, and search finds it by either name', async () => {
   settings('community-extensions')
-  expect([...dialog().querySelectorAll('h2, h3')].map((h) => h.textContent)).toEqual(expect.arrayContaining(['Extensions', 'Community']))
-  expect(dialog().querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe('Extensions')
-  expect(document.getElementById('section-community-hub')).toBeTruthy()
+  await act(async () => await new Promise((done) => setTimeout(done, 60)))
+  expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('Extensions')
+  const selected = [...dialog().querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent)
+  expect(selected).toEqual(['Extensions', 'Community'])
+  expect(document.getElementById('section-community-hub')!.closest('[role="tabpanel"]')!.hasAttribute('hidden')).toBe(false)
   const index = settingsIndex({ engines: [], extensions: [] })
   const title = (id: string) => id
   for (const query of ['community extensions', 'community hub']) {
@@ -207,12 +209,14 @@ test("a core prompt's description shows once, under its own prompt", () => {
   expect(document.getElementById('prompt-kothar-combine')!.textContent).toContain(combine.description)
 })
 
-test("a built-in extension's row shows its whole description, with no tooltip", () => {
+test("a built-in extension's row shows one short line, with no tooltip, and its page the whole description", () => {
   settings('extensions')
   const row = document.getElementById('setting-extension-notes')!
-  expect(row.textContent).toContain('Your notes, in a popup.')
-  expect(row.textContent).toContain('Agents read and write them')
+  expect(row.querySelector('[data-row-summary]')!.textContent).toBe('Your notes, in a popup')
+  expect(row.textContent).not.toContain('Agents read and write them')
   expect(row.querySelector('[data-hint]')).toBeNull()
+  settings('extension:notes')
+  expect(document.body.textContent).toContain('Your notes, in a popup. Agents read and write them')
 })
 
 test('release notes render as Markdown, with links that open in the browser', () => {

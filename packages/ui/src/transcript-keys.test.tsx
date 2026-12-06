@@ -95,7 +95,6 @@ function render(items: Item[] = ITEMS) {
           toggleContext={() => {}}
           contextDefaults={{ agents: true, folders: true, files: true }}
           columnPx={720}
-          setColumnPx={() => {}}
           notify={() => {}}
           workFolder={{ defaultPath: '/work', canSandbox: true }}
         />,

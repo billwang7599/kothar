@@ -8,26 +8,21 @@ import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
 import { CommunitySection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
+import { ExtensionTabs } from './settings/extension-tabs.tsx'
 import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
-import { Section } from './settings/rows.tsx'
 import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
+import { PAGE_PAD } from './settings/pad.ts'
+import { More } from './settings/rows.tsx'
 
 const PAGES = [
   {
     id: 'general',
     title: 'General',
-    body: (props: PageProps) => (
-      <>
-        <GeneralPage {...props} />
-        <Section id={ANCHORS.shortcuts} title="Shortcuts" hint="Click an action’s keys, then press new ones. Esc cancels, Delete clears." plain>
-          <ShortcutsPage />
-        </Section>
-      </>
-    ),
+    body: (props: PageProps) => <GeneralPage {...props} />,
   },
   {
     id: 'engines',
@@ -50,26 +45,51 @@ const PAGES = [
   {
     id: 'appearance',
     title: 'Appearance',
-    body: ({ openMarketplace }: PageProps) => <AppearancePage openMarketplace={openMarketplace} />,
+    body: ({ openMarketplace, extensions }: PageProps) => <AppearancePage openMarketplace={openMarketplace} extensions={extensions} />,
+  },
+  {
+    // A page of its own, as ⌘/ and search treat it, rather than the end of General.
+    id: 'shortcuts',
+    title: 'Shortcuts',
+    intro: 'Click an action’s keys, then press new ones. Esc cancels, Delete clears.',
+    body: () => (
+      <section id={ANCHORS.shortcuts}>
+        <ShortcutsPage />
+      </section>
+    ),
   },
   {
     id: 'extensions',
     title: 'Extensions',
-    intro: 'Turn extensions on or off. Options… opens one’s settings, whether it’s on or off.',
+    intro: 'Turn extensions on or off. Click one to see what it does and change its settings.',
     body: (props: PageProps) => (
-      <>
-        <MarketplaceRow {...props} />
-        <BuiltInSection {...props} />
-        <Section id="section-community-hub" title="Community" hint={COMMUNITY_HINT} plain>
-          <CommunitySection {...props} />
-        </Section>
-      </>
+      <ExtensionTabs
+        builtIn={<BuiltInSection {...props} />}
+        communityCount={props.extensions.filter((e) => e.community).length}
+        community={
+          <>
+            <section id="section-community-hub" aria-label="Community extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
+              <p className="pb-12 text-sm text-muted">
+                <span data-section-hint>{COMMUNITY_HINT}</span>
+                <More text={COMMUNITY_MORE} />
+              </p>
+              <CommunitySection {...props} />
+            </section>
+            <div className="mt-24">
+              <MarketplaceRow {...props} />
+            </div>
+          </>
+        }
+      />
     ),
   },
 ] as const satisfies readonly Page[]
 
-const COMMUNITY_HINT =
-  'Extensions installed from the Marketplace or a folder. Each stays off until you turn it on, and changes apply when Kothar restarts.'
+/** Each page in Settings' list, by id and title, for the command palette (⌘P). */
+export const SETTINGS_PAGES: readonly { id: string; title: string }[] = PAGES.map(({ id, title }) => ({ id, title }))
+
+const COMMUNITY_HINT = 'Extensions installed from the Marketplace or a folder. Each starts off.'
+const COMMUNITY_MORE = 'Turning one on or off applies when Kothar restarts.'
 
 /**
  * Pages that became sections of another, so links to them (the app's own, kothar:settings/<page> links the core and
@@ -77,7 +97,6 @@ const COMMUNITY_HINT =
  */
 export const MOVED_PAGES = {
   work: { page: 'general' },
-  shortcuts: { page: 'general', anchor: 'section-shortcuts' },
   'community-extensions': { page: 'extensions', anchor: 'section-community-hub' },
   accounts: { page: 'engines', anchor: 'section-accounts' },
   models: { page: 'engines', anchor: 'section-models' },
@@ -94,6 +113,8 @@ export type SettingsPage = PageId | `${PageId}#${string}`
 /** The page a link to page opens, and where on it to go: the anchor it names, else where a moved page went. */
 export const pageOf = (link: string): { page: string; anchor?: string } => {
   const [page = '', anchor] = link.split(/#(.*)/s)
+  // Shortcuts was the end of General; old general#…shortcut… links land on its own page.
+  if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved
 }
@@ -249,7 +270,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                       <Tabs.Content key={tab.id} value={tab.id} asChild>
                         <m.div
                           key={p.id}
-                          className="min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pr-18 pb-32 pl-32 [--scroll-top:48px] focus-visible:-outline-offset-2 max-[600px]:pr-2 max-[600px]:pl-16"
+                          className={`min-h-0 min-w-0 flex-1 scroll-inset overflow-x-hidden overflow-y-auto pt-20 pb-32 [--scroll-top:48px] focus-visible:-outline-offset-2 ${PAGE_PAD}`}
                           initial={MOTION.fade.initial}
                           animate={MOTION.fade.animate}
                         >
@@ -258,7 +279,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                               ‹ Extensions
                             </Button>
                           )}
-                          <h2 className="display pr-24 text-[18px] leading-[1.2]">{p.title}</h2>
+                          <h2 className="display pr-24 text-page leading-[1.2]">{p.title}</h2>
                           {p.intro && <p className="mt-4 max-w-[60ch] pr-24 text-sm text-muted">{p.intro}</p>}
                           <div className="mt-20 flex max-w-[680px] flex-col">{p.body(pageProps)}</div>
                         </m.div>

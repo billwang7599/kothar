@@ -231,3 +231,30 @@ describe('capabilities: provides, host.provide and host.use', () => {
     expect(() => host!.provide('search', 1)).toThrow('without declaring it')
   })
 })
+
+// Not a dependency on another extension, but on something outside Kothar (Extension.needs): the same inline line.
+describe('needs', () => {
+  it('shows what a running extension still needs, updates on host.refresh(), and shows nothing while it is off', async () => {
+    let missing: string | undefined = 'Needs the Chrome extension'
+    let host: ExtensionHost | undefined
+    const t = await start([base('main', { needs: () => missing, onStart: (context) => void (host = context.host) })])
+    await until(() => host !== undefined)
+    expect(t.info('main').needs).toBe('Needs the Chrome extension')
+    missing = undefined
+    host!.refresh()
+    expect(t.info('main').needs).toBeUndefined()
+    // The Extensions page redraws: an update for it follows host.refresh(), now without the line.
+    const update = t.messages.findLast((m) => m.type === 'extension.updated' && m.extension.id === 'main')
+    expect(update).toMatchObject({ extension: { id: 'main' } })
+    expect(update).not.toHaveProperty('extension.needs')
+    missing = 'Needs a token'
+    t.setEnabled('main', false)
+    expect(t.info('main').needs).toBeUndefined()
+  })
+
+  it('treats a needs that throws as nothing needed', async () => {
+    const t = await start([base('main', { needs: () => { throw new Error('boom') } })])
+    expect(t.info('main').needs).toBeUndefined()
+    expect(t.errors).toEqual([])
+  })
+})

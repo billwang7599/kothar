@@ -3,8 +3,9 @@
 // and the extension reads its default instead of the saved value (context.values), so a run that had it on carries on
 // as if it were off. The saved value comes back when the other extension does.
 // description: Settings shows its first sentence under the label and the whole of it on hover, so lead with what the
-// setting does. One with a link (https://…) shows whole.
-export type ExtensionSetting = { key: string; label: string; description?: string; requires?: string } & (
+// setting does. One with a link (https://…) shows whole. hint: the why behind it, shown on hover with the rest of the
+// description, such as what it costs.
+export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
@@ -1547,6 +1548,10 @@ export type Extension = {
   // Extensions' blocks go in load order, each extension's in the order it returns them. Keep it quick and synchronous.
   contextInstructions?(session: ExtensionInstructionsFor, context: ExtensionContext): ExtensionContextInstruction[] | undefined
   setup?: ExtensionSetup
+  // What it still needs from the user before it does anything, while it's on, such as "Needs the Chrome extension":
+  // shown inline under its row in Settings → Extensions and on its page. Return nothing once it works. Keep it quick
+  // and synchronous, and call host.refresh() when the answer changes.
+  needs?(context: ExtensionContext): string | undefined
   panels?: ExtensionPanel[]
   // Opens files linked from a chat in one of its popup panels (see ExtensionFileOpener).
   fileOpener?: ExtensionFileOpener

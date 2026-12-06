@@ -78,7 +78,6 @@ function render(items: Item[], send: (m: ClientMessage) => void = () => {}) {
               toggleContext={() => {}}
               contextDefaults={{ agents: true, folders: true, files: true }}
               columnPx={720}
-              setColumnPx={() => {}}
               notify={() => {}}
               workFolder={{ defaultPath: '/work', canSandbox: true }}
             />

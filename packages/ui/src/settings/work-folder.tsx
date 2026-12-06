@@ -32,22 +32,22 @@ import { ANCHORS, settingAnchor } from './search.ts'
 import { SSH_HOSTS_ABOUT, SshHostsEditor } from '../ssh-hosts.tsx'
 import type { PageProps } from './types.ts'
 import { FullDiskAccessSection } from './full-disk-access.tsx'
+import { DIALOG_PAD } from './pad.ts'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
-const WORK_FOLDER_HINT =
-  'Agents and workers do all their work here, and can write nowhere else unless you allow it, in Permissions or for a ' +
-  `${CHAT_NOUN.one}. Each ${CHAT_NOUN.one} gets a folder of its own inside it.`
+const WORK_FOLDER_HINT = `Agents and subagents do all their work here, each ${CHAT_NOUN.one} in a folder of its own.`
+const WORK_FOLDER_MORE = `They can write nowhere else unless you allow it, in Permissions or for a ${CHAT_NOUN.one}.`
 
-const TERMINAL_ABOUT =
-  'What Open in Terminal opens. Automatic uses the app macOS opens shell scripts with, else Terminal.'
+const TERMINAL_ABOUT = 'What Open in Terminal opens.'
+const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, else Terminal.'
 
 const EDITOR_ABOUT = 'What a file path in a chat opens with when you click it.'
 const COMMAND_HINT =
   'Runs without a shell. {file}, {line} and {col} are filled in; without {file}, the file goes at the end.'
 
-const ATTACHMENT_LIMIT_HINT =
-  'Files bigger than this are refused when you attach them, and the core refuses them too. Under it, files over ' +
-  '20 MB (or 75 MB together) still get a warning by the message box.'
+const ATTACHMENT_LIMIT_HINT = 'Files bigger than this are refused when you attach them.'
+const ATTACHMENT_LIMIT_MORE =
+  'The core refuses them too. Under it, files over 20 MB (or 75 MB together) still get a warning by the message box.'
 
 export const PERMISSIONS_INTRO = `The default for every ${CHAT_NOUN.one} and worker. Each can choose otherwise in its General tab.`
 
@@ -60,6 +60,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
           id={ANCHORS.workFolder}
           name="Work folder"
           hint={WORK_FOLDER_HINT}
+          more={WORK_FOLDER_MORE}
           description={<span className="font-mono">{workFolder.path ?? 'Not chosen'}</span>}
         >
           <Button disabled={!connected} onClick={chooseWorkFolder}>
@@ -68,7 +69,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
         </SettingRow>
         <EditorRow workFolder={workFolder} connected={connected} send={send} />
         {workFolder.terminals && (
-          <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT}>
+          <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT} more={TERMINAL_MORE}>
             <Select
               label="Terminal"
               value={workFolder.terminal ?? 'auto'}
@@ -161,7 +162,7 @@ function AttachmentLimitRow({ workFolder, connected, send }: Pick<PageProps, 'wo
   const choices = ATTACHMENT_LIMITS.includes(bytes) ? ATTACHMENT_LIMITS : [...ATTACHMENT_LIMITS.slice(0, -1), bytes, 0]
   const labelOf = (b: number) => (b === 0 ? 'No limit' : `${formatBytes(b)}${b === DEFAULT_ATTACHMENT_LIMIT ? ' (default)' : ''}`)
   return (
-    <SettingRow id={ANCHORS.attachments} name="Largest attachment" hint={ATTACHMENT_LIMIT_HINT}>
+    <SettingRow id={ANCHORS.attachments} name="Largest attachment" hint={ATTACHMENT_LIMIT_HINT} more={ATTACHMENT_LIMIT_MORE}>
       <Select
         label="Largest attachment"
         value={String(bytes)}
@@ -277,12 +278,12 @@ export function WorkFolderDialog({ open, workFolder, connected, send, toasts, pi
               onCloseAutoFocus={focus.restore}
             >
               <m.form
-                className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
                 {...MOTION.pop}
                 onSubmit={submit}
               >
                 <div className="flex flex-col gap-4">
-                  <Dialog.Title className="display text-[16px] leading-[1.2]">{WORK_FOLDER_TITLE}</Dialog.Title>
+                  <Dialog.Title className="display text-title leading-[1.2]">{WORK_FOLDER_TITLE}</Dialog.Title>
                   <p className="text-sm text-muted">{WORK_FOLDER_HINT}</p>
                 </div>
                 <label className="flex flex-col gap-4">
