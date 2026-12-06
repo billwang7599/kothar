@@ -9,9 +9,7 @@ import {
   attachmentLimitOf,
   DEFAULT_ATTACHMENT_LIMIT,
   formatBytes,
-  GIT_MODES,
   type ClientMessage,
-  type PermissionSwitch,
   type WorkFolder,
 } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, useReturnFocus, type ToastItem } from '../controls.tsx'
@@ -20,6 +18,7 @@ import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
 import { FullDiskAccessSection } from './full-disk-access.tsx'
 import { DIALOG_PAD } from './pad.ts'
+import { ProfilesSection } from './profiles.tsx'
 import { ANCHORS } from './search.ts'
 import type { PageProps } from './types.ts'
 

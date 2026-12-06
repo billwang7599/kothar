@@ -62,7 +62,7 @@ function panel(chats: ChatView[], chatId: string, sent: ClientMessage[] = [], wo
     <LazyMotion features={domAnimation} strict>
       <MotionConfig transition={{ duration: 0 }}>
         <Tooltip.Provider delayDuration={0}>
-          <ContextPanel chatId={chatId} items={[]} chats={chats} workFolder={sandboxed} readOnly={false} connected send={(m) => sent.push(m)} />
+          <RightSidebar chatId={chatId} items={[]} chats={chats} workFolder={workFolder} readOnly={false} connected send={(m) => sent.push(m)} />
           <ConfirmDialog />
         </Tooltip.Provider>
       </MotionConfig>

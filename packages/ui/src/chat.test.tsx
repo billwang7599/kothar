@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
-import { AGENTS_SAVE_MS, FOLDED_SWITCHES, PERMISSIONS } from './context-panel.tsx'
+import { AGENTS_SAVE_MS, PERMISSIONS } from './context-panel.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
@@ -18,7 +18,6 @@ import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } fr
 import { ChatNav } from './sidebar.tsx'
 import {
   GLOBAL_CONTEXT,
-  PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
   type ChatEntry,
   type ClientMessage,

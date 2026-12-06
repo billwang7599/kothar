@@ -4,7 +4,6 @@ import {
   isThinkingLevel,
   levelsOf,
   snapLevel,
-  summaryPick,
   type ChatInfo,
   type CoreMessage,
   type EngineInfo,

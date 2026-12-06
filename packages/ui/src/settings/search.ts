@@ -1,7 +1,7 @@
 // Settings search: every setting with the page it's on and the anchor its row carries, matched against what's typed,
 // and revealSetting, which shows one (opening its page's Advanced if it's in there) and flashes it.
 import { CONTEXT_SECTIONS, PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo, type ToolGroup } from '@kothar/core/shared'
-import { MORE_SWITCHES, PERMISSIONS, SECTIONS } from '../context-panel.tsx'
+import { PERMISSIONS, SECTIONS } from '../context-panel.tsx'
 import { SSH_HOSTS_ABOUT } from '../ssh-hosts.tsx'
 import { shortcutActions } from '../shortcuts.ts'
 import { engineName, modelRolesOf } from '../state.ts'
