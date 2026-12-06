@@ -239,7 +239,7 @@ export type EngineToolRow = {
 
 // ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, a space's folders panel), so
 // they all match. Characters / 4, rounded up: no tokenizer, since each engine's model splits text its own way and this
-// only needs to be close enough to compare (docs/decisions.md, "Token estimates").
+// only needs to be close enough to compare.
 export const CHARS_PER_TOKEN = 4
 export const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN)
 // A tool as the model sees it: its name, description and JSON input schema.
