@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { EngineProcess, Machine, Sandbox, SpawnOptions } from './shared.ts'
 
-export const KILL_GRACE_MS = 5000
+const KILL_GRACE_MS = 5000
 export const RUN_TIMEOUT_MS = 10000
 export const STDERR_TAIL_CHARS = 2000
 const GROUP_POLL_MS = 50
@@ -73,7 +73,7 @@ export function realPath(path: string): string {
 }
 
 // BSD mktemp and Cocoa tools use the per-user temp folder whatever TMPDIR says; allowing it exposes others' temp files.
-export const USER_TEMP_WRITABLE = true
+const USER_TEMP_WRITABLE = true
 let userTempDir: string | undefined
 const userTemp = () =>
   (userTempDir ??= execFileSync('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim())

@@ -96,7 +96,7 @@ export const CUT_OFF_BY_RESTART =
   'Kothar quit or restarted while it worked, so it was cut off. Its chat is kept: send it a message with send_message ' +
   'to carry on where it stopped, or start a new subagent.'
 
-export const checkName = (name: unknown) => {
+const checkName = (name: unknown) => {
   const trimmed = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
   if (!trimmed) throw new Error('A chat needs a name')
   return trimmed
@@ -110,7 +110,7 @@ const checkRemovable = (chat: Chat) => {
 // Where an unpinned space goes back in its place (the spaces it lands among, in order): next to the nearest of its old
 // neighbours still there, closest first and the one above winning a tie; else its old index; with no spot saved (pinned
 // before spots were kept, or a hand-edited chat.json), at the top.
-export function unpinIndex(spot: UnpinSpot | undefined, place: Pick<ChatInfo, 'id'>[]): number {
+function unpinIndex(spot: UnpinSpot | undefined, place: Pick<ChatInfo, 'id'>[]): number {
   if (!spot || typeof spot !== 'object') return 0
   const ids = place.map((c) => c.id)
   const near = (list: unknown) => (Array.isArray(list) ? list.filter((id) => typeof id === 'string') : [])

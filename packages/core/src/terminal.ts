@@ -133,13 +133,13 @@ export async function openTerminal(
 const launchServicesOf = ({ launchServices, home }: { launchServices?: () => Promise<unknown>; home?: string }) =>
   launchServices ?? (home === undefined ? async () => undefined : () => readLaunchServices(launchServicesPlist(home)))
 
-export async function readLaunchServices(file: string): Promise<unknown> {
+async function readLaunchServices(file: string): Promise<unknown> {
   if (!existsSync(file)) return undefined
   const { stdout } = await run({ command: 'plutil', args: ['-convert', 'json', '-o', '-', file], wait: true })
   return JSON.parse(stdout)
 }
 
-export const spawnDetached: Spawner = async (launch) => {
+const spawnDetached: Spawner = async (launch) => {
   await run(launch)
 }
 

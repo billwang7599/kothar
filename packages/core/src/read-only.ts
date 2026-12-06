@@ -88,14 +88,14 @@ export const expandHome = (path: string, home: string) => path.replace(/^~(?=$|\
 
 // Rough checks for commands Kothar runs without parsing (sandboxed auto-run): does the text name a secret? A key, home
 // secret or saved account always counts; a .env file counts unless context.envFiles lets it through.
-export const mentionsKey = (command: string, context: ReadContext) => {
+const mentionsKey = (command: string, context: ReadContext) => {
   const names = HOME_SECRETS.map((path) => path.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
   const home = new RegExp(`(?:~|\\$HOME|\\$\\{HOME\\}|${escape(context.home)})/(?:${names.join('|')})(?=$|[/\\s'"])`)
   const named = /(?:^|[\s'"=/])(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.credentials\.json)(?=$|[\s'"/;|&)])/
   return home.test(command) || named.test(command) || context.secrets.some((secret) => command.includes(secret))
 }
 
-export const mentionsEnvFile = (command: string) =>
+const mentionsEnvFile = (command: string) =>
   /(?:^|[\s'"=/])\.env(?!\.(?:example|sample|template|dist)\b)(?:\.[\w-]+)?(?=$|[\s'"/;|&)])/.test(command)
 
 export const mentionsSecret = (command: string, context: ReadContext) =>

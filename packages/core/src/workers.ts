@@ -36,7 +36,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** A setup that says `workers: false`, or one an older Kothar saved with Workers in extensionsOff. */
-export const setupStopsWorkers = (setup: Setup | undefined) => setup?.workers === false
+const setupStopsWorkers = (setup: Setup | undefined) => setup?.workers === false
 
 export type WorkersDeps = {
   settings: Settings
