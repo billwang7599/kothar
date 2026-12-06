@@ -31,6 +31,7 @@ import { UpdatesSection } from './updates.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 import { SSH_HOSTS_ABOUT, SshHostsEditor } from '../ssh-hosts.tsx'
 import type { PageProps } from './types.ts'
+import { FullDiskAccessSection } from './full-disk-access.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT =

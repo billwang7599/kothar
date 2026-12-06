@@ -1,14 +1,13 @@
 // The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used
 // and the account picker.
 import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
-import { Hint, PanelToggle, Select } from '../controls.tsx'
+import { Hint, PanelToggle } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
 import { InboxCountBadge } from '../inbox-badge.tsx'
 import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
 import { showPanelTab, showPermission } from '../panel-tab.ts'
-import { listedAccounts } from '../accounts.ts'
 import { AccountMenu } from './account-menu.tsx'
 import { HeaderPanelButton } from './header-panels.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
@@ -58,7 +57,6 @@ export function ChatHeader(props: ChatHeaderProps) {
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   const paths = usePathsShown()
   const waiting = useWaiting()
-  const listed = accounts && listedAccounts(accounts)
   const openPermission = (name: 'allowAll' | 'editAnywhere') => {
     showPanelTab('general')
     showPermission(name)
@@ -120,11 +118,7 @@ export function ChatHeader(props: ChatHeaderProps) {
           </button>
         </Hint>
       )}
-      {limits ? (
-        <AccountUsage usage={props.usage} accounts={ownAccounts} limits={limits} open={() => openSettings('usage')} />
-      ) : (
-        <UsageTotal usage={props.usage} />
-      )}
+      <UsageTotal usage={props.usage} />
       {accounts && !engineOff && (
         <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
       )}

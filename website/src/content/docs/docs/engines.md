@@ -56,7 +56,7 @@ Kothar's instructions go at the end of agy's system prompt.
   asking** is on, as in **Allow within space**.
 - **What still loads:** a project's own `AGENTS.md` or `GEMINI.md`, its `.agents/` rules, MCP servers, hooks, plugins
   and skills. agy has no switch to turn those off. Kothar's sandbox applies to them either way.
-- **Engine tools:** agy can't turn off its built-in tools one by one, so **Settings → Tools and context** doesn't list
+- **Engine tools:** agy can't turn off its built-in tools one by one, so **Settings → Engines → Advanced** doesn't list
   them.
 - **Usage limits:** a used-up quota shows as a usage limit, the same as on the other engines.
 

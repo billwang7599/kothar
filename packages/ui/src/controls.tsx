@@ -5,7 +5,6 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
-  type CSSProperties,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
@@ -378,7 +377,7 @@ export function optionMatches(option: SelectOption, query: string) {
 }
 
 export function Select(props: SelectProps) {
-  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, face, footer } = props
+  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, footer } = props
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -510,8 +509,6 @@ export function Select(props: SelectProps) {
           )}
           {/* scroll-pt: a row brought into view with the arrow keys lands below the sticky group heading, not under it. */}
           <SelectPrimitive.Viewport className={`isolate ${searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}`}>
-            {/* The highlighted row's wash, gliding as arrows or the pointer move it. */}
-            <HoverGlide follow="[data-highlighted]" className="rounded-sm bg-raised" />
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
@@ -554,7 +551,7 @@ const selectItem = (o: SelectOption, text: string) => (
     <span className="w-12 shrink-0 text-accent">
       <SelectPrimitive.ItemIndicator>✓</SelectPrimitive.ItemIndicator>
     </span>
-    <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+    <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
   </SelectPrimitive.Item>
 )
 
