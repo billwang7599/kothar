@@ -1,12 +1,14 @@
 // The bar across the top of a chat: the panel toggles, its name and folder, a sandbox warning, what its engines used
 // and the account picker.
-import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type WorkFolder } from '@kothar/core/shared'
+import { allowsAll, editsAnywhere, type ClientMessage, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
 import { Hint, PanelToggle, Select } from '../controls.tsx'
 import { usePathsShown } from '../paths.ts'
 import { InboxCountBadge } from '../inbox-badge.tsx'
 import { sidebarToggleLabel, useWaiting } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
+import { showPanelTab, showPermission } from '../panel-tab.ts'
+import { accountLabel, listedAccounts } from '../accounts.ts'
 import { HeaderPanelButton } from './header-panels.tsx'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 

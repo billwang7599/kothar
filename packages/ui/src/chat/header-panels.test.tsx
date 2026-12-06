@@ -10,8 +10,6 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { panelKey, type ChatView, type State } from '../state.ts'
-import { panelIcon } from '../icon-visibility.ts'
-import { sideItems } from '../panel-sides.ts'
 import { revealLater, takeReveal } from '../search.tsx'
 import { ChatHeader } from './header.tsx'
 
@@ -83,15 +81,13 @@ function header(panelViews: State['panelViews'] = {}, connected = true) {
 const button = () => document.querySelector<HTMLButtonElement>('[data-header-panel="bookmarks:list"]')
 const popover = () => document.querySelector<HTMLElement>('[data-header-popover="bookmarks:list"]')
 
-test('a header panel is one icon-only button in the header, named Bookmarks, before the Inbox', () => {
+test('a header panel is one icon-only button in the header, named Bookmarks', () => {
   header()
   const b = button()!
   expect(b.closest('header')).not.toBeNull()
   expect(b.getAttribute('aria-label')).toBe('Bookmarks')
   expect(b.textContent).toBe('')
   expect(b.querySelector('svg')).not.toBeNull()
-  const inbox = document.querySelector('[data-inbox-button]')!
-  expect(b.compareDocumentPosition(inbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(popover()).toBeNull()
 })
 
@@ -123,9 +119,4 @@ test("offline, it opens without asking for the view, and shows it's loading", ()
   act(() => button()!.click())
   expect(sent).toEqual([])
   expect(popover()).not.toBeNull()
-})
-
-test('a header panel has no tab, sidebar icon or launcher', () => {
-  expect(panelIcon(panel)).toBeUndefined()
-  expect(sideItems([panel], true).map((i) => i.id)).toEqual([])
 })

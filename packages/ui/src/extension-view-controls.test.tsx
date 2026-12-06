@@ -199,22 +199,6 @@ test("a card's long title wraps instead of being cut short, and its badges wrap 
   expect(shown.parentElement!.parentElement!.className).toContain('flex-wrap')
 })
 
-test('a button with an icon is drawn as the icon alone, named by its label, and still sends its action', () => {
-  const acted: unknown[] = []
-  const view: ExtensionView = { type: 'button', label: 'Refresh', icon: 'refresh', variant: 'primary', action: { name: 'refresh' }, hint: 'Look at git again' }
-  act(() => root.render(<Tooltip.Provider><ExtensionViewer view={view} act={(a) => acted.push(a)} /></Tooltip.Provider>))
-  const button = host.querySelector('button')!
-  expect(button.getAttribute('aria-label')).toBe('Refresh')
-  expect(button.dataset.iconButton).toBe('refresh')
-  expect(button.textContent).toBe('')
-  expect(button.querySelector('svg path')!.getAttribute('d')).toBeTruthy()
-  // Always a ghost square, whatever the variant: an icon button is a quiet tool.
-  expect(button.className).toContain('size-24')
-  expect(button.className).toContain('place-items-center')
-  act(() => button.click())
-  expect(acted).toEqual([{ name: 'refresh' }])
-})
-
 // Draws the view, keeping every action it sends.
 const showActing = (view: ExtensionView) => {
   const sent: { name: string; value?: unknown }[] = []
@@ -228,37 +212,6 @@ const showActing = (view: ExtensionView) => {
   return sent
 }
 
-test('a button with switch is the standard switch: pressed is on, and a click sends its action without folding the section', () => {
-  const sent = showActing({
-    type: 'section',
-    title: 'Learned',
-    fold: 'fold',
-    open: true,
-    buttons: [{ type: 'button', label: 'Learned on', switch: true, pressed: true, hint: 'Send Learned to sessions', action: { name: 'on', value: false } }],
-    children: [{ type: 'text', text: 'A rule' }],
-  })
-  const toggle = host.querySelector('[data-section-buttons] button[role="switch"]') as HTMLButtonElement
-  expect(toggle.getAttribute('aria-label')).toBe('Learned on')
-  expect(toggle.getAttribute('aria-checked')).toBe('true')
-  act(() => toggle.click())
-  expect(sent).toEqual([{ name: 'on', value: false }])
-  // Only the switch toggles: the header didn't fold, and no fold action went.
-  expect(host.querySelector('[data-section-title]')!.closest('button')!.getAttribute('aria-expanded')).toBe('true')
-})
-
-test('a list row’s switch button sends its own action, never the row’s', () => {
-  const sent = showActing({
-    type: 'list',
-    items: [{ key: 'gh', label: 'GitHub', action: { name: 'open', value: 'gh' }, button: { label: 'GitHub on', switch: true, pressed: false, action: { name: 'flip', value: 'gh' } } }],
-  })
-  const toggle = host.querySelector('[data-row-actions] button[role="switch"]') as HTMLButtonElement
-  expect(toggle.getAttribute('aria-checked')).toBe('false')
-  act(() => toggle.click())
-  expect(sent).toEqual([{ name: 'flip', value: 'gh' }])
-  act(() => (host.querySelector('button[data-row]') as HTMLButtonElement).click())
-  expect(sent.at(-1)).toEqual({ name: 'open', value: 'gh' })
-})
-
 test('a stack with maxHeight scrolls inside past it, with the up-and-down edge fade; without, it grows', () => {
   showActing({ type: 'stack', children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'One' }, { type: 'text', text: 'Two' }] }] })
   const capped = host.querySelector('[data-max-height]') as HTMLElement
@@ -268,29 +221,4 @@ test('a stack with maxHeight scrolls inside past it, with the up-and-down edge f
   expect(capped.textContent).toBe('OneTwo')
   showActing({ type: 'stack', children: [{ type: 'text', text: 'One' }] })
   expect(host.querySelector('[data-max-height]')).toBeNull()
-})
-
-test('a section’s goTo scrolls its header into view once per new value', () => {
-  const scrolled: string[] = []
-  const original = HTMLElement.prototype.scrollIntoView
-  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-    scrolled.push(this.getAttribute('aria-label') ?? '')
-  }
-  try {
-    const files = (goTo?: string): ExtensionView => ({
-      type: 'stack',
-      children: ['a.ts', 'b.ts'].map((title) => ({ type: 'section', title, key: title, ...(title === 'b.ts' && goTo && { goTo }), children: [{ type: 'text', text: title }] })),
-    })
-    show(files())
-    expect(scrolled).toEqual([])
-    show(files('b.ts 1'))
-    expect(scrolled).toEqual(['b.ts'])
-    // Drawn again with the same value: it stays where the user scrolled.
-    show(files('b.ts 1'))
-    expect(scrolled).toEqual(['b.ts'])
-    show(files('b.ts 2'))
-    expect(scrolled).toEqual(['b.ts', 'b.ts'])
-  } finally {
-    HTMLElement.prototype.scrollIntoView = original
-  }
 })

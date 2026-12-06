@@ -791,7 +791,7 @@ export type PanelTab = {
   title: string
   // Without one the tab shows the title's first letter.
   icon?: IconRef
-  placement?: 'tab' | 'popup' | 'dock'
+  placement?: 'tab' | 'popup' | 'dock' | 'header'
   shortcut?: string
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
