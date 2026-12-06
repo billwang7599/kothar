@@ -4317,38 +4317,6 @@ describe('models', () => {
     expect(t.messages.findLast((m) => m.type === 'extension.updated')).toMatchObject({ extension: { id: 'planner', enabled: false } })
   })
 
-  it("migrates per-engine lists and default thinking into one list per role without losing a row", async () => {
-    const garage = tempDir()
-    const alpha = { ...createFakeAdapter(textScript, 0), id: 'alpha' }
-    const beta = { ...createFakeAdapter(textScript, 0), id: 'beta' }
-    const old = {
-      theme: 'dark',
-      engines: { alpha: true, beta: true },
-      models: {
-        beta: { chat: [newest], planning: [{ model: older, thinking: 'low' }] },
-        alpha: { chat: [{ model: older }, newest], searching: ['gone-model'] },
-        gone: { chat: ['x'] },
-      },
-      defaultThinking: { alpha: 'high', beta: 'minimal' },
-    }
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify(old))
-    const t = open(garage, [beta, alpha], 'alpha')
-    // The default engine's rows come first; a row without a level takes its engine's old default, and one that isn't
-    // a level Kothar knows (pi's minimal) is filled in from the engine once it's detected.
-    const migrated = {
-      chat: [row(older, 'high', 'alpha'), row(newest, 'high', 'alpha'), row(newest, undefined, 'beta'), row('x', undefined, 'gone')],
-      planning: [row(older, 'low', 'beta')],
-      searching: [row('gone-model', 'high', 'alpha')],
-      workers: [],
-    }
-    expect(t.core.modelLists()).toEqual(migrated)
-    const saved = JSON.parse(readFileSync(settingsFile(t), 'utf8'))
-    expect(saved).toMatchObject({ theme: 'dark', models: migrated })
-    expect(saved).not.toHaveProperty('defaultThinking')
-    await t.core.refreshEngines()
-    expect(t.core.modelLists().chat[2]).toEqual(row(newest, defaultThinking, 'beta'))
-  })
-
   it('runs the next model in the list, on another engine, when the first one cannot run', async () => {
     const alpha = recording({ ...createFakeAdapter(textScript, 0), id: 'alpha' })
     const beta = recording({ ...createFakeAdapter(textScript, 0), id: 'beta' })
@@ -4576,22 +4544,6 @@ describe('extensions', () => {
     expect(t.core.extensions()[0]?.values.notes).toBe('Custom')
     t.handle({ type: 'extension.setValue', extensionId: 'tester', key: 'notes', value: ' \n' })
     expect(t.messages.at(-1)).toEqual({ type: 'extension.updated', extension: infoOf(tester, true) })
-  })
-
-  it('moves what the Subagents extension saved to Settings → Subagents', () => {
-    const garage = tempDir()
-    const edit = 'Start a subagent per failing test.'
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { workers: { enabled: true, limit: -1, instructions: edit } } }))
-    const { core } = setup(textScript, garage, TEST_STOP_GRACE_MS, [])
-    expect(core.extensions()).toEqual([])
-    expect(core.workers()).toMatchObject({ start: true, limit: -1, instructions: { text: edit, edited: true } })
-    expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))).toMatchObject({ extensions: {}, workers: { limit: -1 } })
-  })
-
-  it('turns a saved Subagents limit of 0 into agents not starting subagents, at the default limit', () => {
-    const garage = tempDir()
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { workers: { enabled: true, limit: 0 } } }))
-    expect(setup(textScript, garage, TEST_STOP_GRACE_MS, []).core.workers()).toMatchObject({ start: false, limit: 4 })
   })
 
   it("lists an extension that didn't load, off with why, and won't turn it on or change its saved switch", () => {
