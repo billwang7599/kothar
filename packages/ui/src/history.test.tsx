@@ -9,6 +9,7 @@ import { Chat, HELD_ROWS, heldFrames } from './chat.tsx'
 import { KEEP_VIEWS } from './chat/transcript-window.ts'
 import { revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
+import { stubResizeObserver } from './test-layout.ts'
 import { foldSteps, initialState, reduce, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

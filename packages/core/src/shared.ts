@@ -1087,11 +1087,6 @@ export type CoreMessage =
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }
   // The answer to chat.history: the log's entries from `from` up to `before`; `after` as asked, for a page asked by it.
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[]; after?: number }
-  | { type: 'projects.suggested'; folders: SuggestedFolder[]; setup?: DetectedSetup }
-  | ({ type: 'setup.imported' } & SetupImported)
-  | { type: 'carryover.parsed'; carryover: CarryOver }
-  // for: the chat asked about, if one was (none: the latest space).
-  | { type: 'toolCost'; cost: ToolCost; for?: string }
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.

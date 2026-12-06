@@ -152,6 +152,13 @@
   }
 }
 
+/* What runs on and on (a running chat's dot, "Working…", the Marketplace's bar) holds still while the window isn't
+   focused or is hidden (window-focus.ts sets the attribute), so a lead waiting on its subagents costs no CPU while you
+   work elsewhere. One-off enter and exit animations aren't matched, so they always finish. */
+:root[data-unfocused] :is(.shimmer, [class*='animate-blink'], [class*='animate-[blink'], .indeterminate) {
+  animation-play-state: paused;
+}
+
 /* The composer's "Working…" text: a highlight sweeps across it while the chat is busy. */
 .shimmer {
   --shimmer: var(--text);

@@ -38,6 +38,7 @@ import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
 import { panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
 import { setInstalledThemes, startAppearance } from './themes.tsx'
+import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
@@ -65,13 +66,12 @@ const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
 const GetStarted = quietWhileClosed(GetStartedDialog, (p) => p.open)
 const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
 const Search = quietWhileClosed(SearchPalette, (p) => p.open)
-const Commands = quietWhileClosed(CommandPalette, (p) => p.open)
 const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
 
 type SidebarProps = {
   hide?: () => void
   panels: PanelTab[]
-  nav: Omit<ComponentProps<typeof ChatNav>, 'launchers'>
+  nav: ComponentProps<typeof ChatNav>
   settingsKeys: ComponentProps<typeof SidebarFooter>['settingsKeys']
   openSettings: (page?: SettingsPage) => void
   body: ComponentProps<typeof LeftSidebar>['body']
@@ -86,7 +86,7 @@ const Sidebar = memo(function Sidebar({ hide, panels, nav, settingsKeys, openSet
     <LeftSidebar
       hide={hide}
       panels={panels}
-      nav={(launchers) => <ChatNav {...nav} launchers={launchers} />}
+      nav={<ChatNav {...nav} />}
       footer={<SidebarFooter settingsKeys={settingsKeys} openSettings={() => openSettings()} />}
       body={body}
     />
@@ -682,7 +682,6 @@ function App() {
             openMarketplace={openMarketplace}
             openIssue={(kind) => void openIssue(kind, selected, state.engines)}
           />
-          <Commands open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
           <Naming
             request={nameRequest}
             chats={listed}

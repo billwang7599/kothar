@@ -30,6 +30,7 @@ import { cleanupCheckout, cleanupStrayWorktrees } from './cleanup.ts'
 import { repoFileOf, unchangedFileView, type LinkedFile } from './file-links.ts'
 import { annotationsOf, checksView, elsewhereView, fileProblemsView, problemComment, splitProblems, toneOf, type RepoChecks } from './problems.ts'
 import { attributeKinds, DIFF_CONTEXT, fingerprints, generatedKind, loadViewed, saveViewed, staleTicks, viewKey } from './less-noise.ts'
+import { mayChangeRefs, rareKeyOf, refsSignature, type RareCache, type RareReads } from './rare-reads.ts'
 import {
   anchorOf,
   diffRows,
@@ -593,6 +594,8 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
   const rare: RareCache = new Map()
   // Per chat, its running shell commands that call git or gh.
   const gitting = new Map<string, Set<string>>()
+  // Per panel, the lock and generated files the user unfolded, by diffKeyOf.
+  const unfolded = new Map<string, Set<string>>()
   // Per space, its checks running: each repo's tools' progress, and how to stop them all.
   const checkRuns = new Map<string, { stop: () => void; progress: Map<string, RepoChecks['progress']>; names: Map<string, string[]> }>()
   // Comments deleted lately, by id, with where they stood, so Undo can put one back.
@@ -756,14 +759,12 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
     for (const target of targetsOf(host, chatId)) {
       forgetPath(target.path)
       forgetRare(target.path)
-      stackCache.delete(target.path)
-      prLists.forget(target.path)
     }
   }
   const forgetRare = (path: string) => {
     for (const key of rare.keys()) if (key.startsWith(rareKeyOf(path, ''))) rare.delete(key)
   }
-  const readKeyOf = (target: Target, whitespace: boolean) => `${target.path}\n${target.checkout?.from ?? ''}\n${target.checkout?.countFrom ?? ''}\n${whitespace}`
+  const readKeyOf = (target: Target, whitespace: boolean) => `${target.path}\n${target.checkout?.from ?? ''}\n${whitespace}`
   // A repo's state for a panel: the one read lately if there is one, else a new read the next panel shares. Each panel
   // gets its own copy (it marks Read ticks on it), with its own target, whose label and hint are per chat.
   const readRepo = (host: ExtensionHost, target: Target, whitespace: boolean): Promise<RepoState> => {

@@ -45,6 +45,7 @@ import {
 import { localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'
+import { isHeaderPanel } from './chat/header-panels.tsx'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
@@ -215,7 +216,7 @@ type ChatProps = {
   panelViews?: State['panelViews']
   detailViews?: State['detailViews']
   terminalErrors?: State['terminalErrors']
-  contextDefaults: Record<ContextSection, boolean>
+  contextDefaults?: Record<ContextSection, boolean>
   modelLists?: ModelLists
   setups?: Setup[]
   columnPx: number
@@ -868,14 +869,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const unarchive = () => send({ type: 'chat.archive', chatId: chat.id, archived: false })
   // The composer is memoized: its handlers keep their identity across draws (quiet.ts), and run the latest version.
   const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach })
-  const permissions = useMemo(
-    () => ({
-      above: line.slice(1),
-      workFolder,
-      manage: (profile: string) => openSettings(`permissions#${profile === 'custom' ? ANCHORS.profiles : settingAnchor('profile', profile)}`),
-    }),
-    [line, workFolder, openSettings],
-  )
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
   const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
@@ -1238,7 +1231,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
               submit={steady.submit}
               interrupt={steady.interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
-              permissions={permissions}
               send={send}
             />
           )}
