@@ -125,7 +125,7 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
       />
     </label>
   )
-  return <Hinted hint={node.hint}>{row}</Hinted>
+  return <Hinted hint={fresh(node.hint, label)}>{row}</Hinted>
 }
 
 // A stack with maxHeight: it scrolls inside past that height, fading at the top and bottom where there's more.
