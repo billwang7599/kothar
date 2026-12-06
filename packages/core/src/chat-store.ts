@@ -4,13 +4,15 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { EARLIER_GIT_MODE, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
-import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
+import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {
-    context?: Partial<Record<ContextSection, boolean>>
+    // Other apps' global instruction files (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md) linked by
+    // Import from your setup: given to every chat after the global AGENTS.md, read live, never written (context.ts).
+    linkedInstructions?: string[]
     extensions?: Record<string, Record<string, unknown>>
     // The version of each extension's saved settings (Extension.settingsVersion), once one has been migrated.
     extensionVersions?: Record<string, number>
@@ -60,6 +62,25 @@ export function openSettings(garage: string) {
   if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
   if (moveWorkersSettings(settings)) save()
   return { settings, save }
+}
+
+/**
+ * A new install (no settings.json yet) starts on a built-in permission profile, so the message box's shield reads its
+ * name rather than Custom, at the new-install subagent limit (an older garage with none saved keeps running 4), and
+ * edits git folders in place.
+ * Its extensions' settings start at their current version (settingsVersion): a new garage has nothing saved to
+ * migrate, so it gets each setting's default, where an existing one's migrateSettings can keep what it had (such as a
+ * default that changed for new installs only). An existing garage keeps what it has.
+ */
+export function seedNewInstall(garage: string, profile: string, extensions: readonly { id: string; settingsVersion?: number }[] = []) {
+  const file = join(garage, 'settings.json')
+  const builtIn = profileOf(profile)
+  if (existsSync(file) || !builtIn) return
+  mkdirSync(garage, { recursive: true })
+  const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
+  const versions = Object.fromEntries(extensions.flatMap(({ id, settingsVersion }) => (settingsVersion ? [[id, settingsVersion]] : [])))
+  const extensionVersions = Object.keys(versions).length ? { extensionVersions: versions } : {}
+  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, ...extensionVersions }, null, 2) + '\n')
 }
 
 /** Writes a chat's chat.json: its info. */

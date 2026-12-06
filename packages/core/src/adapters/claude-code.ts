@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
+import { recentFoldersIn } from './history.ts'
+import { commandsFrom, jsonOf, readCommands, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
@@ -288,6 +290,35 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     limits: true,
     limitResets: { url: 'https://claude.ai/settings/usage', name: 'Claude' },
     tools: CLAUDE_TOOLS,
+
+    // Its history, MCP servers (its own ~/.claude.json, with each project's, and Claude Desktop's), skills folder and
+    // global CLAUDE.md, and its slash commands (offered as skills).
+    userSetup: async (machine) => {
+      const configDir = user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude')
+      const config = user.env.CLAUDE_CONFIG_DIR ? join(configDir, '.claude.json') : join(user.home, '.claude.json')
+      const desktop = join(user.home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
+      const [recentFolders, files] = await Promise.all([
+        recentFoldersIn(machine, { kind: 'perProject', root: join(configDir, 'projects') }),
+        readSetupFiles(machine, {
+          configs: [config, desktop],
+          instructions: [join(configDir, 'CLAUDE.md')],
+          skills: [join(configDir, 'skills')],
+          commands: [join(configDir, 'commands')],
+        }),
+      ])
+      const own = jsonOf(files.configs.get(config))
+      const projects = own && typeof own === 'object' && 'projects' in own && own.projects && typeof own.projects === 'object' ? Object.values(own.projects) : []
+      const desktopJson = jsonOf(files.configs.get(desktop))
+      const mcpServers = [
+        ...serversFromMap(own && typeof own === 'object' && 'mcpServers' in own ? own.mcpServers : undefined, config),
+        ...projects.flatMap((project: unknown) => serversFromMap(project && typeof project === 'object' && 'mcpServers' in project ? project.mcpServers : undefined, config)),
+        ...serversFromMap(desktopJson && typeof desktopJson === 'object' && 'mcpServers' in desktopJson ? desktopJson.mcpServers : undefined, desktop, 'claude', 'Claude Desktop'),
+      ]
+      const commands = commandsFrom([join(configDir, 'commands')], files.commands)
+      return { recentFolders, mcpServers, skills: files.skills, instructions: files.instructions, commands }
+    },
+    // A project's own commands, in its .claude/commands.
+    commandsIn: (machine, folders) => readCommands(machine, folders.map((folder) => join(folder, '.claude', 'commands'))),
 
     async detect(machine) {
       const options = { cwd: '/' }

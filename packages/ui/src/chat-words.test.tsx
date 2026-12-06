@@ -84,26 +84,33 @@ function showChat(chat: ChatView, folder?: string) {
 
 const empty = () => host.querySelector<HTMLElement>('[data-empty-chat]')!
 
+/** What an empty chat says, without its row of key hints. */
+const said = () => {
+  const copy = empty().cloneNode(true) as HTMLElement
+  copy.querySelector('[data-key-hints]')?.remove()
+  return copy.textContent
+}
+
 test("an empty space names it in the body font, wraps its folder, and says one sentence and one thing to do", () => {
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  expect(empty().textContent).toBe(
-    `Start working in Billing serviceEach message starts Fake in ${folder}.Drop files here to attach them.`,
-  )
+  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.Tour this folderSuggest fixesWrite tests`)
+  // Then a quiet row of key hints, the palette first (key-hints.test.tsx).
+  expect(empty().querySelector('[data-key-hints]')!.textContent).toContain('Commands')
   expect(empty().querySelector('strong')!.querySelector('.font-mono')).toBeNull()
   const path = [...empty().querySelectorAll('span')].find((s) => s.textContent === folder)!
   expect(path.className).toContain('font-mono')
   expect(path.className).toContain('wrap-anywhere')
   expect(empty().textContent).not.toMatch(/\bmods?\b/i)
   act(() => showPaths('header', false))
-  expect(empty().textContent).toContain('Each message starts Fake in a-very-long-folder-name-that-would-otherwise-be-cut-off.')
+  expect(empty().textContent).toContain('Agents work in a-very-long-folder-name-that-would-otherwise-be-cut-off.')
   expect(empty().textContent).not.toContain('/Users/someone')
 })
 
 test('an empty space with no folder says its messages start in a scratch folder', () => {
   showChat(view())
-  expect(empty().textContent).toContain('Each message starts Fake in a scratch folder.')
+  expect(empty().textContent).toContain('Agents work in a scratch folder.')
 })
 
 test('an empty Home says what Home is for, with New space… as its one action', () => {
@@ -115,11 +122,11 @@ test('an empty Home says what Home is for, with New space… as its one action',
   show(
     <>
       <Shortcuts />
-      <EmptyChat name="Home" home engine="Fake" canAttach connected />
+      <EmptyChat chatId="c1" name="Home" home canAttach connected />
     </>,
   )
-  expect(empty().textContent).toBe('Ask Home anything.For work in a project, make a space.New space…')
-  const buttons = empty().querySelectorAll('button')
+  expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…Plan my weekExplain somethingDraft a message')
+  const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]') && !b.hasAttribute('data-starter'))
   expect(buttons).toHaveLength(1)
   act(() => buttons[0]!.click())
   expect(newSpace).toHaveBeenCalledOnce()
@@ -132,7 +139,7 @@ test("Home's empty chat is the one a Home chat shows", () => {
 })
 
 test("New space… waits while Kothar isn't connected", () => {
-  show(<EmptyChat name="Home" home engine="Fake" canAttach connected={false} />)
+  show(<EmptyChat chatId="c1" name="Home" home canAttach connected={false} />)
   expect(empty().querySelector('button')!.disabled).toBe(true)
 })
 

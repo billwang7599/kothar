@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { Button, CopyButton, Hint } from './controls.tsx'
 import { engineName } from './state.ts'
@@ -59,20 +59,20 @@ export function useCheckAgain(engines: EngineInfo[], send: (m: ClientMessage) =>
   }
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const checkAgain = () => {
+  const checkAgain = useCallback(() => {
     setChecking(true)
     send({ type: 'engines.detect' })
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setChecking(false), CHECK_TIMEOUT_MS)
-  }
+  }, [send])
   return { checking, checkAgain }
 }
 
-type CheckAgainProps = { check: ReturnType<typeof useCheckAgain>; connected: boolean; primary?: boolean }
+type CheckAgainProps = { check: ReturnType<typeof useCheckAgain>; connected: boolean; primary?: boolean; quiet?: boolean }
 
-export function CheckAgainButton({ check, connected, primary = false }: CheckAgainProps) {
+export function CheckAgainButton({ check, connected, primary = false, quiet = false }: CheckAgainProps) {
   return (
-    <Button size="small" variant={primary ? 'primary' : 'default'} disabled={!connected || check.checking} onClick={check.checkAgain}>
+    <Button size="small" variant={primary ? 'primary' : quiet ? 'ghost' : 'default'} disabled={!connected || check.checking} onClick={check.checkAgain}>
       {check.checking ? 'Checking…' : 'Check again'}
     </Button>
   )

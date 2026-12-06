@@ -57,6 +57,8 @@ async function core(
     adapters: [wrap(adapter)],
     extensions: [createInspectorExtension(), helper, ...extensions],
     machine: sandboxingMachine,
+    // These read the bare switch defaults, not a new install's Always ask.
+    startProfile: null,
   })
   cleanups.push(async () => {
     await kothar.close(true)

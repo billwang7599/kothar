@@ -1004,6 +1004,10 @@ function reduceAll(state: State, action: Action): State {
     case 'file.shown':
     // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
     case 'context.copyChanges':
+    // Kept by Import from your setup (import-projects.tsx).
+    case 'projects.suggested':
+    case 'setup.imported':
+    case 'carryover.parsed':
     // Kept by Settings → Tools and context (tool-cost.tsx), which asks for it.
     case 'toolCost':
     case 'context.reply':

@@ -49,7 +49,7 @@ export class AgentsChanged extends Error {
 }
 
 export function openContext(deps: ContextDeps) {
-  const { garage, home, settings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
+  const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
   // Every item is on: there are no per-chat switches any more.
   const enabled = true
@@ -64,9 +64,16 @@ export function openContext(deps: ContextDeps) {
           ],
     )
     const seen = new Set<string>()
-    return [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...owned].flatMap((item): ContextItem[] => {
+    const linked = (settings.linkedInstructions ?? []).map((path) => ({ section: 'agents' as const, path, from: GLOBAL_CONTEXT, linked: true as const }))
+    const global = [{ section: 'agents' as const, path: globalAgentsFile, from: GLOBAL_CONTEXT }, ...linked]
+    return [...global, ...owned].flatMap((item): ContextItem[] => {
       if (seen.has(item.path)) return []
       seen.add(item.path)
+      // Another app's instruction file, read live and read-only; gone from disk, agents don't get it.
+      if ('linked' in item) {
+        const linked = { section: 'agents' as const, path: item.path, from: GLOBAL_CONTEXT, linked: true as const, enabled }
+        return [realOf(item.path) ? { ...linked, text: readBytes(item.path).toString('utf8') } : { ...linked, text: '', missing: true as const }]
+      }
       if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, enabled, text: '', missing: true }]
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
@@ -200,7 +207,6 @@ export function openContext(deps: ContextDeps) {
     broadcast({ type: 'context.file', path, text })
   }
 
-
   // One line at the end of the global AGENTS.md (an extension's host.addInstruction, at the user's click). A space keeps
   // no instructions of its own, so there's no other file to add it to.
   const addInstruction = (rawText: unknown) => {
@@ -210,6 +216,22 @@ export function openContext(deps: ContextDeps) {
     const current = readBytes(path).toString('utf8')
     const line = text.startsWith('- ') ? text : `- ${text}`
     writeAgentsFile(path, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
+  }
+
+  // Import from your setup: other apps' global instruction files, linked for every chat (read live, never written).
+  // unlink: drops one. Every chat's context is sent again.
+  const linkInstructions = (rawPaths: unknown[]) => {
+    const paths = rawPaths.map((p) => checkPath(p, 'files', home)).filter((p) => p !== globalAgentsFile && !(settings.linkedInstructions ?? []).includes(p))
+    if (!paths.length) return []
+    settings.linkedInstructions = [...(settings.linkedInstructions ?? []), ...new Set(paths)]
+    saveSettings()
+    return paths
+  }
+  const unlinkInstructions = (path: unknown) => {
+    const list = settings.linkedInstructions ?? []
+    if (!list.includes(String(path))) throw new Error(`${path} isn't a linked instruction file`)
+    settings.linkedInstructions = list.filter((p) => p !== path)
+    saveSettings()
   }
 
   return {
@@ -222,6 +244,8 @@ export function openContext(deps: ContextDeps) {
     copyBack,
     broadcastContext,
     addInstruction,
+    linkInstructions,
+    unlinkInstructions,
     writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
     // The global AGENTS.md (Settings → Agents → About you), for the snapshot: Settings edits it with no chat open.
     globalInstructions: () => ({ path: globalAgentsFile, text: readBytes(globalAgentsFile).toString('utf8') }),

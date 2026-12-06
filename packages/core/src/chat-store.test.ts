@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendEntry, openSettings, quitMidTurn, readChat, saveChatFile, storedChatIds } from './chat-store.ts'
+import { appendEntry, openSettings, quitMidTurn, readChat, saveChatFile, seedNewInstall, storedChatIds } from './chat-store.ts'
 import { DEFAULT_WORKER_LIMIT, NEW_INSTALL_WORKER_LIMIT, openWorkers } from './workers.ts'
 import type { ChatEntry, ChatInfo } from './shared.ts'
 
@@ -42,6 +42,24 @@ describe('openSettings', () => {
       const { settings, save } = openSettings(garage)
       return openWorkers({ settings, saveSettings: save, broadcast: () => {} }).limit()
     }
+
+    it('starts a new install at 2', () => {
+      expect(NEW_INSTALL_WORKER_LIMIT).toBe(2)
+      const garage = tempDir()
+      seedNewInstall(garage, 'always-ask')
+      expect(limitOf(garage)).toBe(2)
+      expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).workers).toEqual({ limit: 2 })
+    })
+
+    it('keeps 4 for an install from before, which saved no limit, without rewriting its settings', () => {
+      const garage = tempDir()
+      const before = JSON.stringify({ engines: {}, workers: { start: false } })
+      writeFileSync(join(garage, 'settings.json'), before)
+      seedNewInstall(garage, 'always-ask')
+      expect(limitOf(garage)).toBe(DEFAULT_WORKER_LIMIT)
+      expect(DEFAULT_WORKER_LIMIT).toBe(4)
+      expect(readFileSync(join(garage, 'settings.json'), 'utf8')).toBe(before)
+    })
 
     it('keeps a limit an install saved, and saves one set to either default', () => {
       const garage = tempDir()

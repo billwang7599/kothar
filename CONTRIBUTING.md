@@ -171,6 +171,9 @@ One file in `packages/core/src/adapters/`, implementing `Adapter` from `shared.t
   and emits common events (`EngineEvent` in `@kothar/extension-api`). Every tool call carries a common kind (`shell`,
   `edit`, `read`, `search`, `fetch`, `mcp`, `other`).
 - Optional: `complete` (one-shot calls, used by Memory) and `accounts`.
+- Optional: `userSetup(machine)`, what the engine knows about the user's setup. Today only `recentFolders`, the folders
+  it worked in lately, for Import projects: read only each session's working folder and time from the engine's own
+  history, with `recentFoldersIn` (`adapters/history.ts`).
 - Wanted: `turn.usage` before `turn.completed` with only what the engine reports, and `options.onUsage` from
   `complete`. For running totals, emit the change since the last turn (see Codex).
 - Wanted: `tools`, each with a capability and group (`core`, `replaced`, `outside`), so Settings can switch them; emit
