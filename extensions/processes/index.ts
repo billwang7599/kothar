@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, cpSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionProcess, ExtensionTone, ExtensionView, SpaceDetail } from '@kothar/extension-api'
 
@@ -6,7 +6,8 @@ import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionCont
 // background shell dies with its session, which ends with every turn; these belong to the space instead, so they keep
 // running between messages, outlive the worker that started them, and stop when someone stops them, the space goes,
 // the extension is turned off or Kothar quits. Each one runs through the Machine (host.spawn), sandboxed as the space's
-// own commands are, with its output in a plain log file in the extension's storage and the space's list beside it, so
+// own commands are, with its output in a plain log file in the space's own folder (<garage>/chats/<space id>/processes/,
+// host.chatStorage) and the space's list beside it, so they go with the space, and
 // after a restart the ones Kothar's quitting stopped are listed with Run again. Nothing starts again on its own. The
 // Processes tab shows them to the user, once a space has one.
 
@@ -48,10 +49,42 @@ export const KEEP_ENDED = 10
 export const SETTLE_MS = 2000
 // How long stop_process waits for it to go; the Machine kills what ignores SIGTERM after its own grace.
 export const STOP_WAIT_MS = 7000
-// Each space's list, in its folder of the extension's storage beside the logs.
+// Each space's list, in its processes folder beside the logs.
 export const LIST_FILE = 'processes.json'
 // How much of a log's end is read back into a listed process's output after a restart.
 const READ_BACK_BYTES = 256 * 1024
+// The space's folder for this extension's files, in its chat folder (host.chatStorage), so deleting the space takes them.
+export const SPACE_DIR = 'processes'
+// Where logs from before they moved into each space's folder are kept, once copied there, in the extension's storage.
+export const MOVED_BACKUP = 'moved-to-space-folders'
+
+// Once: lists and logs kept per space in the extension's own storage (<garage>/extensions/processes/<space id>/, before
+// every space kept its own files in its folder) are copied into the space's folder, and the old folder moves under
+// MOVED_BACKUP rather than being deleted. A space that already has a processes folder, or that Kothar no longer has,
+// is left as it is.
+export function moveToSpaceFolders(host: Pick<ExtensionHost, 'storage' | 'chatStorage' | 'chats'>) {
+  const old = host.storage?.dir
+  if (typeof old !== 'string' || typeof host.chatStorage !== 'function') return
+  let names: string[]
+  try {
+    names = readdirSync(old, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() && entry.name !== MOVED_BACKUP ? [entry.name] : []))
+  } catch {
+    return
+  }
+  const spaces = new Set(host.chats().flatMap((chat) => (chat.parentId === undefined ? [chat.id] : [])))
+  for (const spaceId of names) {
+    if (!spaces.has(spaceId)) continue
+    try {
+      const to = join(host.chatStorage(spaceId).dir, SPACE_DIR)
+      if (existsSync(to)) continue
+      cpSync(join(old, spaceId), to, { recursive: true, errorOnExist: true, force: false })
+      mkdirSync(join(old, MOVED_BACKUP), { recursive: true })
+      renameSync(join(old, spaceId), join(old, MOVED_BACKUP, spaceId))
+    } catch {
+      // Left where it was, to try again next start.
+    }
+  }
+}
 
 export type Status = 'running' | 'exited' | 'stopped'
 
@@ -215,7 +248,7 @@ export function createProcessesExtension(
   }
 
   const listOf = (spaceId: string) => spaces.get(spaceId) ?? []
-  const logDir = (host: ExtensionHost, spaceId: string) => join(host.storage.dir, spaceId)
+  const logDir = (host: ExtensionHost, spaceId: string) => join(host.chatStorage(spaceId).dir, SPACE_DIR)
 
   // Spaces whose list file has been read this run, deleted spaces whose files are going, and per space the names of
   // the processes Kothar's quitting stopped, for the one note onStart adds.
@@ -245,8 +278,8 @@ export function createProcessesExtension(
       halted: p.halted,
       quit: p.quit,
     }))
-    if (!processes.length && !existsSync(logDir(host, spaceId))) return
     try {
+      if (!processes.length && !existsSync(logDir(host, spaceId))) return
       const file = join(logDir(host, spaceId), LIST_FILE)
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(`${file}.tmp`, JSON.stringify({ next: counters.get(spaceId) ?? 0, processes }))
@@ -294,8 +327,8 @@ export function createProcessesExtension(
   const load = (host: ExtensionHost, spaceId: string) => {
     if (loaded.has(spaceId) || gone.has(spaceId)) return
     loaded.add(spaceId)
-    // A host with no storage (a test's) keeps lists in memory only.
-    if (typeof host.storage?.dir !== 'string') return loaded.delete(spaceId), undefined
+    // A host with no chat storage (a test's) keeps lists in memory only.
+    if (typeof host.chatStorage !== 'function') return loaded.delete(spaceId), undefined
     const dir = logDir(host, spaceId)
     let data: { next?: unknown; processes?: unknown } | undefined
     try {
@@ -1032,6 +1065,7 @@ export function createProcessesExtension(
         for (const proc of list) delete proc.halted
         persist(host, spaceId)
       }
+      moveToSpaceFolders(host)
       for (const chat of host.chats()) if (chat.parentId === undefined) load(host, chat.id)
       flushNotes(host)
       for (const spaceId of spaces.keys()) if (listOf(spaceId).length) redraw(host, spaceId)
@@ -1050,7 +1084,7 @@ export function createProcessesExtension(
     onChatArchived(chat, archived) {
       if (archived && chat.parentId === undefined) stopSpace(chat.id)
     },
-    onChatRemoved(chat, { host }) {
+    onChatRemoved(chat) {
       selected.delete(chat.id)
       actionErrors.delete(chat.id)
       if (chat.parentId !== undefined) return
@@ -1060,10 +1094,11 @@ export function createProcessesExtension(
       pending.delete(chat.id)
       forget(chat.id)
       stopSpace(chat.id)
-      // Its logs go once everything in it has ended.
+      // Its logs went with the space's folder; anything a process wrote there since goes once everything in it ended.
       const list = listOf(chat.id)
+      const dirs = new Set(list.map((p) => dirname(p.log)))
       void Promise.all(list.map((p) => p.ended)).then(() => {
-        rmSync(logDir(host, chat.id), { recursive: true, force: true })
+        for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
         spaces.delete(chat.id)
       })
     },

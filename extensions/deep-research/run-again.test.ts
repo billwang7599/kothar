@@ -20,14 +20,14 @@ async function space() {
   }
   const act = (key: string, action: { name: string; value?: unknown }) =>
     core.handle({ type: 'extension.noteView.action', chatId: site, extension: 'deep-research', noteView: 'run', key, action } as ClientMessage)
-  const runs = () => readdirSync(join(core.garage, 'extensions', 'deep-research', 'runs', site)).filter((f) => f.endsWith('.json'))
-  const read = (file: string) => JSON.parse(readFileSync(join(core.garage, 'extensions', 'deep-research', 'runs', site, file), 'utf8'))
+  const runs = () => readdirSync(join(core.garage, 'chats', site, 'deep-research')).filter((f) => f.endsWith('.json'))
+  const read = (file: string) => JSON.parse(readFileSync(join(core.garage, 'chats', site, 'deep-research', file), 'utf8'))
   return { ...core, site, card, act, runs, read }
 }
 
 const seedFailed = (garage: string, spaceId: string, id: string, extra: Record<string, unknown> = {}) => {
   seedRun(garage, { id, spaceId, question: 'Which hosted search fits 20k products?', phase: 'failed', startedAt: '2026-11-28T10:00:00.000Z' })
-  const file = join(garage, 'extensions', 'deep-research', 'runs', spaceId, `${id}.json`)
+  const file = join(garage, 'chats', spaceId, 'deep-research', `${id}.json`)
   const run = JSON.parse(readFileSync(file, 'utf8'))
   writeFileSync(file, JSON.stringify({ ...run, depth: 'thorough', error: MODELS_ERROR, ...extra }))
 }
@@ -110,8 +110,8 @@ it('shows a badge on a report only when itâ€™s partial, and the dock the popupâ€
   expect(nodeOf(view, 'heading')).toMatchObject({ text: 'Cheapest host?' })
   expect(nodeOf(view, 'markdown')!.text).not.toMatch(/^# /)
 
-  const partial = JSON.parse(readFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', t.site, 'full.json'), 'utf8'))
-  writeFileSync(join(t.garage, 'extensions', 'deep-research', 'runs', t.site, 'full.json'), JSON.stringify({ ...partial, partial: 'Stopped early' }))
+  const partial = JSON.parse(readFileSync(join(t.garage, 'chats', t.site, 'deep-research', 'full.json'), 'utf8'))
+  writeFileSync(join(t.garage, 'chats', t.site, 'deep-research', 'full.json'), JSON.stringify({ ...partial, partial: 'Stopped early' }))
   view = await t.dock(t.site)
   expect(nodes(view).filter((n) => n.type === 'badge')).toEqual([expect.objectContaining({ text: 'Partial report', tone: 'warning' })])
 })

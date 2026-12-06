@@ -329,6 +329,15 @@ describe('relayed through Kothar’s MCP server', () => {
     expect((await t.names()).some((n) => n.startsWith('fake__'))).toBe(false)
   })
 
+  it('takes a deleted space out of the servers’ lists of spaces they’re on in, with its off file', async () => {
+    const t = await kotharWith([fakeServer({ spaces: ['keep'] })])
+    t.store.put(fakeServer({ spaces: ['keep', t.chatId] }))
+    t.mcp.setChatOff(t.chatId, ['other'])
+    t.kothar.core.handle({ type: 'chat.delete', chatId: t.chatId }, () => {})
+    await until(() => t.store.server('fake')?.spaces.length === 1)
+    expect(t.store.server('fake')!.spaces).toEqual(['keep'])
+  })
+
   it('lists a server never connected before in the background, for the next message', async () => {
     const t = await kotharWith([fakeServer()])
     await t.turn()

@@ -67,7 +67,7 @@ export async function start() {
 
 /** Writes a run as the store saves one; with report, its report too. */
 export function seedRun(garage: string, run: { id: string; spaceId: string; chatId?: string; question: string; phase: string; startedAt: string; report?: boolean; startedBy?: string }) {
-  const dir = join(garage, 'extensions', 'deep-research', 'runs', run.spaceId)
+  const dir = join(garage, 'chats', run.spaceId, 'deep-research')
   mkdirSync(dir, { recursive: true })
   const { report, ...rest } = run
   const record = {
