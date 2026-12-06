@@ -654,35 +654,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     }
   }
 
-  // The orders the side list can be in: the folders at All, and a folder's runs (or a search's). Today's is the default.
-  const FOLDER_SORTS = [byDate('activity', 'Last activity'), byName(), byCount('count', 'Runs'), byDate('created', 'Created')]
-  const RUN_SORTS = [byDate('started', 'Started'), byName('question', 'Question')]
-  const folderOrder = (h: ExtensionHost): Order => orderOf(h, 'folders', FOLDER_SORTS, { by: 'activity', direction: 'desc' })
-  const runOrder = (h: ExtensionHost): Order => orderOf(h, 'runs', RUN_SORTS, { by: 'started', direction: 'desc' })
-
-  // The folders at All: every space, and Home when it has research, each with its runs and when the newest started.
-  // This space leads whatever the order.
-  const foldersOf = (h: ExtensionHost, runs: RunSummary[], spaceId: string): ExtensionListItem[] => {
-    const ids = h.chats().filter((c) => c.parentId === undefined && c.keepsContext && !c.archived).map((c) => c.id)
-    for (const run of runs) if (!ids.includes(run.spaceId) && h.chat(run.spaceId)) ids.push(run.spaceId)
-    const newest = (id: string) => runs.find((r) => r.spaceId === id)?.startedAt ?? ''
-    const folders = ids.map((id) => ({ id, count: runs.filter((r) => r.spaceId === id).length, at: newest(id) }))
-    return sortRows(
-      folders,
-      folderOrder(h),
-      { activity: (f) => f.at, name: (f) => h.chat(f.id)?.name ?? f.id, count: (f) => f.count, created: (f) => h.chat(f.id)?.createdAt },
-      (f) => f.id === spaceId,
-    ).map(({ id, count, at }) => ({
-      key: id,
-      label: h.chat(id)?.name ?? id,
-      detail: [`${count} ${count === 1 ? 'run' : 'runs'}`, at && whenOf(h, at)].filter(Boolean).join(' · '),
-      ...(id === spaceId && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
-      action: { name: 'folder', value: id },
-    }))
-  }
-
-  // The Research popup: one space's runs (the chat's own, at first), or All: every space as a folder, beside the report
-  // being read or the New research form. A search at All searches every space's.
+  // The Research popup: this space's runs or every space's, newest first, from the store's index, beside the report
+  // being read or the New research form.
   const historyView = (h: ExtensionHost, spaceId: string, settings: Settings): ExtensionView => {
     const shelf = shelfOf(h, spaceId)
     const inSpace = isSpace(h, spaceId)
@@ -729,19 +702,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
           : [
               { type: 'search', key: shelf.here ? spaceId : 'all', value: shelf.query, placeholder: 'Search research', label: 'Search research', action: 'search', autofocus: true } as ExtensionView,
               {
-                type: 'row',
-                children: [
-                  {
-                    type: 'search',
-                    key: folder ?? 'all',
-                    value: shelf.query,
-                    placeholder: folder ? `Search ${folderName}` : 'Search all research',
-                    label: folder ? `Search ${folderName}’s research` : 'Search all research',
-                    action: 'search',
-                    autofocus: true,
-                  },
-                  atFolders ? sortView(FOLDER_SORTS, folderOrder(h), 'sort-folders') : sortView(RUN_SORTS, runOrder(h), 'sort-runs'),
-                ],
+                type: 'list',
+                label: 'Research',
+                items: runs.map((r) => historyRow(h, r, shelf, !shelf.composing && r === shown)),
+                empty: 'No research matches.',
               } as ExtensionView,
             ]),
       ],
@@ -1133,11 +1097,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
             case 'search':
               shelf.query = typeof action.value === 'string' ? action.value : ''
               return
-            case 'sort-folders':
-              saveOrder(h, 'folders', FOLDER_SORTS, action.value)
-              return
-            case 'sort-runs':
-              saveOrder(h, 'runs', RUN_SORTS, action.value)
+            case 'here':
+              shelf.here = action.value === 'here' && isSpace(h, spaceId)
               return
             case 'compose':
               // Each new research starts at Settings' depth, as the message box's chip and the agent's tool do.
