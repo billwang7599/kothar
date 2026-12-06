@@ -30,13 +30,6 @@ describe('openSettings', () => {
     expect(openSettings(garage).settings.workFolder).toBe('/work')
   })
 
-  it('moves what the Workers extension saved to Settings → Workers, and saves it', () => {
-    const garage = tempDir()
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { workers: { enabled: false, limit: 2 } } }))
-    expect(openSettings(garage).settings.workers).toEqual({ start: false, limit: 2 })
-    expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).workers).toEqual({ start: false, limit: 2 })
-  })
-
   describe('the subagent limit', () => {
     const limitOf = (garage: string) => {
       const { settings, save } = openSettings(garage)

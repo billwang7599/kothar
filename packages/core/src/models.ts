@@ -33,10 +33,7 @@ export type SetupChoice = Pick<Setup, 'name' | 'engine' | 'model' | 'thinking'>
 
 export type ModelSettings = {
   engines: Record<string, boolean>
-  // Older Kothars saved one set of lists per engine, plus a default thinking level per engine (`defaultThinking`);
-  // opening migrates them (migrateModels).
   models?: Partial<ModelLists>
-  defaultThinking?: Record<string, string>
   memory?: MemorySettings
 }
 
@@ -65,17 +62,6 @@ export function openModels({
   const lists = (): ModelLists => listsOf(settings.models)
   // The list a chat on `role` runs on: its role's, if the role is live and its list has models, else Chat's.
   const listOf = (role?: ModelRole) => listFor(lists(), role !== undefined && roles.live(role) ? role : undefined)
-  const ids = engines().map((e) => e.id)
-  const migrated = migrateModels(settings.models, settings.defaultThinking, [
-    ...(settings.engines[defaultEngine] ? [defaultEngine] : []),
-    ...ids.filter((id) => settings.engines[id]),
-    ...ids,
-  ])
-  if (migrated) {
-    settings.models = migrated
-    delete settings.defaultThinking
-    save()
-  }
   const setLists = (next: ModelLists) => {
     settings.models = next
     save()
@@ -297,39 +283,6 @@ function settledRow(engine: EngineInfo | undefined, row: ModelRow): ModelRow {
   const levels = levelsOf(engine, row.model)
   const thinking = row.thinking ? snapLevel(row.thinking, levels) : fallbackLevel(engine, row.model)
   return { engine: row.engine, model: row.model, ...(thinking && { thinking }) }
-}
-
-type OldLists = Partial<Record<ModelRole, unknown[]>>
-
-/**
- * Settings saved per engine (`models: { <engine>: { <role>: [id or {model, thinking}] } }` plus `defaultThinking:
- * { <engine>: level }`) as the one set of lists: each role's rows from every engine, in `engineOrder` (the default
- * engine first), each at its own level, else its engine's old default. Undefined when there's nothing to migrate.
- */
-export function migrateModels(
-  saved: unknown,
-  defaultThinking: Record<string, string> | undefined,
-  engineOrder: string[],
-): ModelLists | undefined {
-  const old = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {}
-  const perEngine = Object.values(old).some((value) => typeof value === 'object' && value !== null && !Array.isArray(value))
-  if (!perEngine && defaultThinking === undefined) return undefined
-  if (!perEngine) return listsOf(old)
-  const engines = [...new Set([...engineOrder, ...Object.keys(old)])].filter((id) => id in old)
-  const level = (value: unknown) => (isThinkingLevel(value) ? value : undefined)
-  const rowsFor = (role: ModelRole) =>
-    engines.flatMap((engine) =>
-      ((old[engine] as OldLists)?.[role] ?? []).flatMap((entry) => {
-        const { model, thinking } = typeof entry === 'string' ? { model: entry, thinking: undefined } : (entry as any)
-        const runsAt = level(thinking) ?? level(defaultThinking?.[engine])
-        return typeof model === 'string' && model ? [{ engine, model, ...(runsAt && { thinking: runsAt }) }] : []
-      }),
-    )
-  // Every role any engine saved a list for, Plan's and Deep Research's among them, keeps its id.
-  const roles = [
-    ...new Set([...CORE_MODEL_ROLES, ...engines.flatMap((engine) => Object.entries((old[engine] as OldLists) ?? {}).flatMap(([role, rows]) => (Array.isArray(rows) ? [role] : [])))]),
-  ]
-  return Object.fromEntries(roles.map((role) => [role, rowsOf(rowsFor(role))])) as ModelLists
 }
 
 // A chat that follows its model list sits on the engine the list picks, so its engine, accounts and notes are right;

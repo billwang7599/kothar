@@ -35,34 +35,6 @@ export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/**
- * Moves what the Workers extension saved (settings.extensions.workers: its switch, limit and instructions) to the
- * core's `workers`, in place. A Workers switch left off becomes start: false; a limit of 0 (which let no agent start
- * one) does too, with the default limit, since the limit now counts extensions' workers as well. Returns whether
- * anything changed.
- */
-export function moveWorkersSettings(settings: Settings): boolean {
-  const saved = settings.extensions?.workers
-  if (!isRecord(saved)) return false
-  const workers: SavedWorkers = { ...(isRecord(settings.workers) ? settings.workers : {}) }
-  if (saved.enabled === false) workers.start = false
-  if (typeof saved.limit === 'number' && Number.isInteger(saved.limit)) {
-    if (saved.limit === 0) workers.start = false
-    else if (saved.limit >= -1) workers.limit = saved.limit
-  }
-  if (typeof saved.instructions === 'string' && saved.instructions !== WORKER_INSTRUCTIONS && saved.instructions.trim()) {
-    workers.instructions = { text: saved.instructions, base: WORKER_INSTRUCTIONS }
-  }
-  const { workers: _, ...others } = settings.extensions!
-  settings.extensions = others
-  if (settings.prompts?.workers) {
-    const { workers: __, ...prompts } = settings.prompts
-    settings.prompts = prompts
-  }
-  if (Object.keys(workers).length) settings.workers = workers
-  return true
-}
-
 /** A setup that says `workers: false`, or one an older Kothar saved with Workers in extensionsOff. */
 export const setupStopsWorkers = (setup: Setup | undefined) => setup?.workers === false
 
