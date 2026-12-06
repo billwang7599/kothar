@@ -14,7 +14,7 @@ import type { Settings } from './chat-store.ts'
 import type { Chat } from './chat.ts'
 import type { PromptEdit } from './prompts.ts'
 import { MAX_PROMPT_CHARS } from './prompts.ts'
-import type { CoreMessage, Setup, WorkersSettings } from './shared.ts'
+import type { CoreMessage, WorkersSettings } from './shared.ts'
 
 export const WORKER_INSTRUCTIONS =
   'Do the work yourself by default. Start a subagent with spawn_subagent only for a task that runs long or can run in ' +
@@ -34,9 +34,6 @@ export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** A setup that says `workers: false`, or one an older Kothar saved with Workers in extensionsOff. */
-const setupStopsWorkers = (setup: Setup | undefined) => setup?.workers === false
 
 export type WorkersDeps = {
   settings: Settings
@@ -121,14 +118,12 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
 
 export type Workers = ReturnType<typeof openWorkers>
 
-// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Workers), it isn't a worker, and its
-// setup doesn't leave workers out.
-export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>, setup: Setup | undefined) =>
-  !chat.info.worker && workers.start() && !setupStopsWorkers(setup)
+// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Workers) and it isn't a worker.
+export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>) => !chat.info.worker && workers.start()
 
 // What a chat that may start workers is told about them: undefined for a chat that may not.
-export const workerInstructionsFor = (chat: Chat, workers: Pick<Workers, 'start' | 'instructions'>, setup: Setup | undefined) =>
-  agentStartsWorkers(chat, workers, setup) ? workers.instructions() : undefined
+export const workerInstructionsFor = (chat: Chat, workers: Pick<Workers, 'start' | 'instructions'>) =>
+  agentStartsWorkers(chat, workers) ? workers.instructions() : undefined
 
 // How many of a chat's children run now (any worker, quiet or not, spawn_subagent's or an extension's): what the limit
 // counts.

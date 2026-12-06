@@ -349,7 +349,6 @@ test('groups come with the snapshot and follow groups.updated', () => {
     accounts: [],
     extensions: [],
     modelLists: initialState.modelLists,
-    setups: [],
     groups: GROUPS,
     memory: {},
     workers: {} as never,

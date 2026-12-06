@@ -69,8 +69,8 @@ export function openModelRoles(extensions: readonly Extension[], isOn: (extensio
     // The roles this extension declares, as the UI gets them.
     of: (extension: Extension): ExtensionModelRole[] =>
       roles.filter((r) => r.extension === extension).map(({ extension: _, ...role }) => role),
-    // The roles extensions on for a chat declare (`isOnFor`): what its spawn_subagent may name.
-    for: (isOnFor: (extension: Extension) => boolean): DeclaredRole[] => roles.filter((r) => isOnFor(r.extension)),
+    // The roles the extensions that are on declare: what spawn_subagent may name.
+    for: (isOn: (extension: Extension) => boolean): DeclaredRole[] => roles.filter((r) => isOn(r.extension)),
   }
 }
 

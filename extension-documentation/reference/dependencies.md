@@ -35,13 +35,12 @@ off at any time.
 
 ```ts
 interface ExtensionHost {
-  extensionEnabled(id: string, chatId?: string): boolean
+  extensionEnabled(id: string): boolean
 }
 ```
 
 Whether the extension with this id runs now. That means it's installed and on in Settings (a community extension only
-while community extensions are on too), and everything it `requires` is on. With `chatId`, it also checks the extension
-isn't left out of that chat by the chat's setup. It returns `false` for an id Kothar doesn't know.
+while community extensions are on too), and everything it `requires` is on. It returns `false` for an id Kothar doesn't know.
 
 Any extension can call it; it needs nothing in `uses`.
 
@@ -131,7 +130,7 @@ const clipper: Extension = {
       offered: () => true,
       async run(input, { caller, values, host }) {
         // values.screenshots is already false while Browser is off.
-        const shot = values.screenshots === true && host.extensionEnabled('browser', caller.id)
+        const shot = values.screenshots === true && host.extensionEnabled('browser')
         return shot ? `Clipped ${input.url} with a screenshot` : `Clipped ${input.url}`
       },
     },

@@ -41,7 +41,6 @@ export const ANCHORS = {
   toolsEvery: 'section-tools-every',
   aboutYou: 'section-about-you',
   workers: 'section-workers',
-  setups: 'section-setups',
   prompts: 'section-prompts',
   permissions: 'section-permissions',
   profiles: 'section-profiles',

@@ -556,31 +556,7 @@ export type ChatInfo = PermissionSwitches & {
   extensionValues?: Record<string, Record<string, unknown>>
   // Each extension's composer toggles as the user set them in this chat, by extension id, then toggle id.
   toggles?: Record<string, Record<string, boolean>>
-  // The id of the setup the chat uses (Settings → Setups). A worker uses one only when its spawn names it.
-  setup?: string
 }
-
-/**
- * A saved setup for a kind of job (Settings → Setups), kept as `<garage>/setups/<id>.json`. Everything but the name is
- * optional; what a setup leaves out follows Settings. A chat's own model and thinking picks win over the setup's.
- * `extensionsOff`: extensions that are on in Settings but left out of this setup's sessions (their tools, MCP
- * servers, instructions, message and output transforms, permission answers, memory and workers). A setup can't turn on an
- * extension that's off in Settings, since it hasn't started. `instructions` join each session's instructions just
- * before the context items.
- */
-export type Setup = {
-  id: string
-  name: string
-  engine?: string
-  model?: string
-  thinking?: ThinkingLevel
-  extensionsOff?: string[]
-  // false: chats on this setup can't start workers themselves (no spawn_subagent); absent: they follow Settings → Workers.
-  workers?: false
-  instructions?: string
-}
-
-export const MAX_SETUP_INSTRUCTIONS = 20_000
 
 /** A named folder of spaces in the sidebar (`<garage>/groups.json`, in order). Purely visual. */
 export type SpaceGroup = { id: string; name: string }
@@ -1406,12 +1382,6 @@ export type ClientMessage =
   // Stops every chat as quitting does, then starts Kothar again, so community extension changes apply.
   | { type: 'app.restart' }
   | { type: 'models.setList'; role: ModelRole; models: ModelRow[] }
-  // Saves a setup: a new one without an id, else replaces the one with that id. Everyone gets setups.updated.
-  | { type: 'setup.save'; setup: Omit<Setup, 'id'> & { id?: string } }
-  // Removes a setup; chats that used it go back to Settings.
-  | { type: 'setup.remove'; id: string }
-  // The setup a chat uses, or none; applies from its next message.
-  | { type: 'chat.setSetup'; chatId: string; setup?: string }
   | { type: 'memory.set'; engine?: string; model?: string }
   | { type: 'account.login'; engine: string; name: string; provider?: string; method?: string }
   | { type: 'account.code'; engine: string; code: string }
@@ -1477,7 +1447,6 @@ export type CoreMessage =
       accounts: EngineAccounts[]
       extensions: ExtensionInfo[]
       modelLists: ModelLists
-      setups: Setup[]
       // Absent from an older core.
       groups?: SpaceGroup[]
       // The global AGENTS.md, edited in Settings → Agents → About you (kept current by context.file). Absent from an
@@ -1562,11 +1531,7 @@ export type CoreMessage =
   | { type: 'marketplace.updated'; enabled: boolean }
   | { type: 'restart.updated'; restart: RestartState }
   | { type: 'models.updated'; lists: ModelLists }
-  | { type: 'setups.updated'; setups: Setup[] }
   | { type: 'groups.updated'; groups: SpaceGroup[] }
-  // The answer to setup.save, to its sender only: the setup as saved, or why it was refused.
-  | { type: 'setup.saved'; setup: Setup }
-  | { type: 'setup.refused'; error: string }
   | { type: 'memory.updated'; memory: MemorySettings }
   | { type: 'workers.updated'; workers: WorkersSettings }
   | { type: 'engineTools.updated'; engineTools: EngineToolsSettings }
