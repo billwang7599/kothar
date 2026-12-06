@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import { createNotesExtension, deletedLine, nameFromFile, parseNote, shownTags } from './index.ts'
+import { createNotesExtension, deletedLine, nameFromFile, parseNote } from './index.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -123,28 +123,6 @@ it('keeps Undo through the save an editor sends as its deleted note closes', asy
   expect(viewsIn(back).some((v) => v.type === 'heading' && v.text === 'Refunds')).toBe(true)
 })
 
-it('shows six tags and +N, the picked one always, and all of them on asking', async () => {
-  const { global, panel } = await start()
-  global('a.md', '---\nname: A\n---\n\n#one #two #three #four #five #six #seven #eight #nine')
-  global('b.md', '---\nname: B\n---\n\n#nine #eight #seven #six #five #four')
-  const tags = (view: ExtensionView) => {
-    const s = viewsIn(view).find((v) => v.type === 'segmented')
-    return s?.type === 'segmented' ? s.options.map((o) => o.label) : []
-  }
-  // Global notes are their own folder now, one up from the space's.
-  const first = await panel({ action: { name: 'place', value: 'global' } })
-  expect(tags(first)).toEqual(['All', '#eight', '#five', '#four', '#nine', '#seven', '#six'])
-  expect(buttonsIn(first)).toContain('+3 more')
-  expect(tags(await panel({ action: { name: 'tag', value: 'two' } }))).toContain('#two')
-  const all = await panel({ action: { name: 'tags', value: true } })
-  expect(tags(all)).toHaveLength(10)
-  expect(buttonsIn(all)).toContain('Fewer tags')
-  // A fresh opening starts on the space again, its tags folded; back in Global, the tag picked there still shows.
-  await panel({ opened: true })
-  await panel({ action: { name: 'place', value: 'global' } })
-  expect(buttonsIn(await panel({ action: { name: 'tag', value: 'two' } }))).toContain('+2 more')
-})
-
 it('says Rename… in the menu and Rename on the form', async () => {
   const { global, panel } = await start()
   global('ship.md', '---\nname: Ship\n---\n\nFriday')
@@ -169,10 +147,8 @@ it('names a slug-named file by its first heading, and keeps its file free of a n
   expect(readFileSync(join(garage, 'extensions', 'notes', 'supplier-call.md'), 'utf8')).toBe('# Supplier call notes\n\nTuesdays and Fridays')
 })
 
-it('words the Undo line and picks tags without a core', () => {
+it('words the Undo line without a core', () => {
   expect(deletedLine('A', [])).toBe('Deleted “A”')
   expect(deletedLine('A', ['B', 'C'])).toBe('Deleted “A”. “B” and “C” still link to it')
   expect(deletedLine('A', ['B', 'C', 'D', 'E'])).toBe('Deleted “A”. “B”, “C” and 2 more still link to it')
-  const counts = new Map(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((t) => [t, 1]))
-  expect(shownTags(counts, undefined, false)).toHaveLength(7)
 })

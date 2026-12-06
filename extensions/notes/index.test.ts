@@ -46,6 +46,18 @@ afterEach(async () => {
 
 const until = (check: () => boolean) => waitUntil(check, { tries: 600 })
 
+// The popup's search box.
+const search = (view: ExtensionView) => {
+  let found: Extract<ExtensionView, { type: 'search' }> | undefined
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== 'object') return
+    if ((node as { type?: string }).type === 'search') found = node as typeof found
+    for (const child of Object.values(node)) walk(child)
+  }
+  walk(view)
+  return found!
+}
+
 async function start() {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-notes-')))
   const sessions: { chatId: string; options: SessionOptions; prompt?: string }[] = []
@@ -297,14 +309,13 @@ it('lists notes by search, and opens one in the editor', async () => {
   await tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays' })
   await tool(app, 'write_note', { name: 'Style', body: 'Short words', scope: 'global' })
   const all = JSON.stringify(await panel(app))
-  // The space's own notes; Global is a folder of its own, one up.
+  // Every note, in one list: no folders to go into.
   expect(all).toContain('"label":"Deploys"')
-  expect(all).not.toContain('"label":"Style"')
-  // The first look opens the note edited last in this folder, without taking the keyboard.
-  expect(all).toContain(`"key":"global:deploys.md","label":"Deploys","selected":true`)
+  expect(all).toContain('"label":"Style"')
+  expect(all).not.toContain('"type":"breadcrumb"')
+  // The first look opens the note edited last, without taking the keyboard.
+  expect(all).toContain(`"key":"global:style.md","label":"Style","selected":true`)
   expect(all).toContain('"autofocus":false')
-  expect(JSON.stringify(await panel(app, { name: 'place', value: 'global' }))).toContain('"label":"Style"')
-  await panel(app, { name: 'place', value: app })
   await panel(app, { name: 'open', value: `global:deploys.md` })
   const found = JSON.stringify(await panel(app, { name: 'search', value: 'friday' }))
   expect(found).toContain('"label":"Deploys"')
@@ -433,15 +444,15 @@ it('never deletes a note whose name only shares the file of the name asked for',
   expect(existsSync(join(dir, 'c-tests.md'))).toBe(true)
 })
 
-it('says a folder has no notes once, in the main pane with New note, and keeps the search and an empty list', async () => {
+it('says there are no notes once, in the main pane with New note, and keeps the search and an empty list', async () => {
   const { create, panel } = await start()
   const app = create('App')
   const view = await panel(app)
   const text = JSON.stringify(view)
-  expect(text.split('No notes here yet').length - 1).toBe(1)
-  expect(text).not.toContain('"empty":"No notes here yet"')
+  expect(text.split('No notes yet').length - 1).toBe(1)
+  expect(text).not.toContain('"empty":"No notes yet"')
   const split = view as Extract<ExtensionView, { type: 'split' }>
-  expect(split.main).toMatchObject({ type: 'empty', title: 'No notes here yet', action: { label: 'New note', action: { name: 'new', value: 'space' } } })
+  expect(split.main).toMatchObject({ type: 'empty', title: 'No notes yet', action: { label: 'New note', action: { name: 'new', value: 'space' } } })
   expect(JSON.stringify(split.side)).toContain('"type":"search"')
 })
 
@@ -450,7 +461,7 @@ it('shows notes changed outside Kothar in an open popup', async () => {
   const app = create('App')
   const shows = (text: string) => views(app).some((m) => m.type === 'extension.panel' && JSON.stringify(m.view).includes(text))
   // The space has no notes folder yet: it's waited for.
-  expect(JSON.stringify(await panel(app))).toContain('No notes here yet')
+  expect(JSON.stringify(await panel(app))).toContain('No notes yet')
   const dir = join(garage, 'extensions', 'notes')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'deploys.md'), noteText('Deploys', 'Shipping', 'ship', false, { spaces: [app] }))
@@ -460,13 +471,11 @@ it('shows notes changed outside Kothar in an open popup', async () => {
   writeFileSync(join(dir, 'deploys.md'), noteText('Deploys', 'Shipping', 'ship on Fridays', false, { spaces: [app] }))
   await until(() => shows('ship on Fridays'))
 
-  // A global note shows in the Global folder (and pinned ones in the space's too).
-  await panel(app, { name: 'place', value: 'global' })
+  // A note for all spaces shows in the same list.
   const global = join(garage, 'extensions', 'notes')
   mkdirSync(global, { recursive: true })
   writeFileSync(join(global, 'style.md'), noteText('Style', '', 'short'))
   await until(() => shows('"label":"Style"'))
-  await panel(app, { name: 'place', value: app })
 
   rmSync(join(dir, 'deploys.md'))
   await until(() => {
@@ -548,27 +557,32 @@ it('follows a [[link]] from the editor, making the note if there is none, and li
   expect(readFileSync(join(garage, 'extensions', 'notes', 'inbox.md'), 'utf8')).not.toContain('spaces:')
 })
 
-it('filters the list by tag, from the tag row or a #tag clicked in the editor', async () => {
+it('filters the list by a #tag clicked in the editor, which goes into the search', async () => {
   const { create, tool, panel } = await start()
   const app = create('App')
   await tool(app, 'write_note', { name: 'Deploys', body: 'Ship #ops #todo' })
   await tool(app, 'write_note', { name: 'Style', body: 'Short #writing', scope: 'global' })
-  const all = JSON.stringify(await panel(app))
-  // Each tag is just its name; how many notes have it shows on hover. A folder's tags only: #writing is Global's.
-  for (const tag of ['#ops', '#todo']) expect(all).toContain(`"label":"${tag}"`)
-  expect(all).not.toContain('"label":"#writing"')
-  expect(all).toContain('"type":"segmented","label":"Show notes tagged","value":"","action":"tag","options":[{"value":"","label":"All"},{"value":"ops","label":"#ops","hint":"1 note"}')
+  const all = await panel(app)
+  // No row of tags above the list: typing # in the search offers them, each with its count.
+  expect(JSON.stringify(all)).not.toContain('"type":"segmented"')
+  expect(search(all).suggest?.find((s) => s.prefix === '#')?.options).toEqual([
+    { value: 'ops', count: 1 },
+    { value: 'todo', count: 1 },
+    { value: 'writing', count: 1 },
+  ])
   await panel(app, { name: 'open', value: `global:deploys.md` })
-  const ops = JSON.stringify(await panel(app, { name: 'tag', value: 'ops' }))
-  expect(ops).toContain('"label":"Deploys"')
-  expect(ops).not.toContain('"label":"Style"')
-  expect(ops).toContain('"type":"segmented","label":"Show notes tagged","value":"ops"')
-  expect(JSON.stringify(await panel(app, { name: 'tag', value: '' }))).toContain('"label":"Deploys"')
-  // A tag no note has any more stops filtering.
-  await panel(app, { name: 'place', value: 'global' })
-  await panel(app, { name: 'tag', value: 'writing' })
-  await tool(app, 'write_note', { name: 'Style', body: 'Short', scope: 'global' })
-  expect(JSON.stringify(await panel(app))).toContain('"label":"Style"')
+  const before = search(await panel(app)).key
+  const ops = await panel(app, { name: 'tag', value: 'ops' })
+  expect(JSON.stringify(ops)).toContain('"label":"Deploys"')
+  expect(JSON.stringify(ops)).not.toContain('"label":"Style"')
+  // The search box starts over at the query, with the tag in it.
+  expect(search(ops)).toMatchObject({ value: '#ops' })
+  expect(search(ops).key).not.toBe(before)
+  // A second tag joins the first; the same tag again changes nothing.
+  expect(search(await panel(app, { name: 'tag', value: 'todo' })).value).toBe('#todo #ops')
+  expect(search(await panel(app, { name: 'tag', value: 'ops' })).value).toBe('#todo #ops')
+  // Clearing the search shows every note again.
+  expect(JSON.stringify(await panel(app, { name: 'search', value: '' }))).toContain('"label":"Style"')
 })
 
 it("adds a note to the space's context from the popup, pasted into its next prompts", async () => {
@@ -617,10 +631,10 @@ it('reads notes in sub-folders, and saves a note in its own file and folder', as
   writeFileSync(join(legacy, 'Projects', 'tagged.md'), '---\ntags: [ops]\n---\n\nRun it\n')
   const all = JSON.stringify(await panel(app))
   expect(all).toContain(`"key":"global:Projects/Kothar Plan.md","label":"Kothar Plan"`)
-  // The row shows only a time; its folder shows on hover.
-  expect(all).toMatch(/"label":"Kothar Plan",[^{]*"action":\{[^}]*\},"detail":"[^"·]*","hint":"In Projects"/)
+  // The row shows where the note shows and a time; its folder shows on hover.
+  expect(all).toMatch(/"label":"Kothar Plan",[^{]*"action":\{[^}]*\},"detail":"App · [^"·]*","hint":"In Projects"/)
   // Front matter tags count as tags.
-  expect(all).toContain('"label":"#ops"')
+  expect(all).toContain('"suggest":[{"prefix":"#","options":[{"value":"ops","count":1}]}')
   await panel(app, { name: 'open', value: `global:Projects/Kothar Plan.md` })
   await panel(app, { name: 'write', value: 'Ship notes today\n' })
   // Same file, with only the spaces line it got when it moved: the file still names it.
@@ -679,30 +693,31 @@ it('pins notes on top, sorts by edited, made or title, and moves a note between 
     walk(view)
     return found
   }
-  // Last edited first out of the box.
-  expect(labels(await panel(app), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'])
+  // Last changed first out of the box.
+  expect(labels(await panel(app), 'Notes')).toEqual(['Alpha', 'Note 2', 'Note 10'])
   // The order picked in the ⋯ menu before the sort control still counts until another is picked.
   mkdirSync(join(garage, 'extensions', 'notes'), { recursive: true })
   writeFileSync(join(garage, 'extensions', 'notes', '.prefs.json'), '{"sort":"title"}')
   expect(JSON.stringify(await panel(app))).toContain('"type":"sort","value":"title","direction":"asc"')
-  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } }), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'])
-  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'desc' } }), 'This space')).toEqual(['Note 10', 'Note 2', 'Alpha'])
-  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'edited', direction: 'asc' } }), 'This space')).toEqual(['Note 10', 'Note 2', 'Alpha'])
+  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } }), 'Notes')).toEqual(['Alpha', 'Note 2', 'Note 10'])
+  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'desc' } }), 'Notes')).toEqual(['Note 10', 'Note 2', 'Alpha'])
+  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'edited', direction: 'asc' } }), 'Notes')).toEqual(['Note 10', 'Note 2', 'Alpha'])
   // The order is kept for every chat, in a hidden file that isn't a note.
   expect(JSON.parse(readFileSync(join(garage, 'extensions', 'notes', '.list-sort.json'), 'utf8'))).toEqual({ notes: { by: 'edited', direction: 'asc' } })
   await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } })
   const pinned = await panel(app, { name: 'pin', value: `global:note-10.md` })
   expect(labels(pinned, 'Pinned')).toEqual(['Note 10'])
-  expect(labels(pinned, 'This space')).toEqual(['Alpha', 'Note 2'])
+  expect(labels(pinned, 'Notes')).toEqual(['Alpha', 'Note 2'])
   expect(readFileSync(join(garage, 'extensions', 'notes', 'note-10.md'), 'utf8')).toContain('pinned: true')
 
   await panel(app, { name: 'open', value: `global:alpha.md` })
   await panel(app, { name: 'sharing', value: `global:alpha.md` })
   await panel(app, { name: 'share', value: 'all' })
   const moved = JSON.stringify(await panel(app, { name: 'shared' }))
-  // The same file; only the spaces it shows in changed, and the list follows it to All spaces.
+  // The same file; only the spaces it shows in changed, and its row says so.
   expect(readFileSync(join(garage, 'extensions', 'notes', 'alpha.md'), 'utf8')).not.toContain('spaces:')
   expect(moved).toContain('"label":"All spaces","variant":"ghost","action":{"name":"sharing"')
+  expect(moved).toMatch(/"label":"Alpha"[^}]*\}[^}]*"detail":"All spaces"/)
 })
 
 it('keeps a version changed outside Kothar while the user typed as a note of its own', async () => {
@@ -961,7 +976,7 @@ it('keeps the popup quiet: New note and Today and Actions for the rest, a note h
   const sideViews = side?.type === 'split' ? viewsIn(side.side) : []
   const buttons = sideViews.filter((v) => v.type === 'button').map((v) => v.type === 'button' && v.label)
   expect(buttons).toEqual(['New note', 'Today'])
-  expect(sideViews.filter((v) => v.type === 'segmented')).toHaveLength(1)
+  expect(sideViews.filter((v) => v.type === 'segmented')).toHaveLength(0)
   expect(sideViews.filter((v) => v.type === 'menu')).toHaveLength(0)
   const menus = sideViews.filter((v) => v.type === 'actions')
   expect(menus).toHaveLength(1)
@@ -969,7 +984,7 @@ it('keeps the popup quiet: New note and Today and Actions for the rest, a note h
   expect(labels).toEqual(['New note for all spaces', '—', 'Import folder…', 'Import from path…', 'Show folder'])
   // The order is the sort control's, beside the search box, as in every library popup.
   const sort = sideViews.find((v) => v.type === 'sort')
-  expect(sort?.type === 'sort' && [sort.value, sort.direction, sort.options.map((o) => o.label)]).toEqual(['edited', 'desc', ['Last edited', 'Created', 'Title']])
+  expect(sort?.type === 'sort' && [sort.value, sort.direction, sort.options.map((o) => o.label)]).toEqual(['edited', 'desc', ['Name', 'Created', 'Last changed']])
 
   const open = viewsIn((await panel(app, { name: 'open', value: `global:deploys.md` })) as ExtensionView)
   // No badges or always-on metadata: where it's kept, when edited and how long show on hovering the name.
@@ -989,11 +1004,7 @@ it('keeps the popup quiet: New note and Today and Actions for the rest, a note h
   ])
 })
 
-describe('note folders', () => {
-  const crumbs = (view: ExtensionView) => {
-    const found = JSON.stringify(view).match(/"type":"breadcrumb","label":"Note folders","items":(\[.*?\])(,"up":\{[^}]*\})?\}/)
-    return found ? (JSON.parse(found[1]!) as { label: string }[]).map((i) => i.label) : []
-  }
+describe('the note list', () => {
   const list = (view: ExtensionView, label: string) => {
     const found: { key: string; label: string; detail?: string; badges?: unknown; selected?: boolean }[] = []
     const walk = (node: unknown) => {
@@ -1005,159 +1016,156 @@ describe('note folders', () => {
     walk(view)
     return found
   }
+  // The side list's group headings, in order, as "label count".
+  const groups = (view: ExtensionView) => {
+    if (view.type !== 'split') return []
+    const side = view.side.type === 'stack' ? view.side.children : []
+    return side.flatMap((child) =>
+      child.type === 'row' && child.children.length === 2 && child.children.every((c) => c.type === 'text' && c.tone === 'muted' && c.small)
+        ? [child.children.map((c) => (c.type === 'text' ? c.text : '')).join(' ')]
+        : [],
+    )
+  }
+  const sorted = (view: ExtensionView) => JSON.stringify(view).match(/"type":"sort","value":"(\w+)","direction":"(\w+)"/)?.slice(1)
 
-  async function threeFolders() {
+  async function threeSpaces() {
     const t = await start()
     const app = t.create('App')
     const docs = t.create('Docs')
-    await t.tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays' })
-    await t.tool(docs, 'write_note', { name: 'Glossary', body: 'See [[Tone]]' })
+    t.create('Empty')
+    await t.tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays #ops' })
+    await new Promise((r) => setTimeout(r, 15))
+    await t.tool(docs, 'write_note', { name: 'Glossary', body: 'See [[Tone]] #writing #ops' })
+    await new Promise((r) => setTimeout(r, 15))
     await t.tool(docs, 'write_note', { name: 'Tone', body: 'Plain words' })
-    await t.tool(app, 'write_note', { name: 'Style', body: 'Short words', scope: 'global' })
+    await new Promise((r) => setTimeout(r, 15))
+    await t.tool(app, 'write_note', { name: 'Style', body: 'Short words #writing', scope: 'global' })
     return { ...t, app, docs }
   }
 
-  it('opens on this space, a worker’s too, and in Home at All', async () => {
-    const { app, panel, tool, sessions } = await threeFolders()
+  it('lists every note in one list, with no folders, in a space, a subagent and Home, each row saying where it shows', async () => {
+    const { app, panel, tool, sessions } = await threeSpaces()
     let view = await panel(app)
-    expect(crumbs(view)).toEqual(['All', 'App'])
-    expect(list(view, 'This space').map((i) => i.label)).toEqual(['Deploys'])
-    expect(JSON.stringify(view)).toContain('"up":{"name":"place","value":"all"}')
+    expect(JSON.stringify(view)).not.toContain('"type":"breadcrumb"')
+    expect(list(view, 'Folders')).toEqual([])
+    expect(groups(view)).toEqual([])
+    // Last changed first, out of the box.
+    expect(sorted(view)).toEqual(['edited', 'desc'])
+    expect(list(view, 'Notes').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`)).toEqual(['Style: All spaces', 'Tone: Docs', 'Glossary: Docs', 'Deploys: App'])
 
     const spawned = await tool(app, 'spawn_subagent', { task: 'Look' })
     await until(() => sessions.at(-1)!.prompt === 'Look')
     const worker = JSON.parse(spawned.text).chatId as string
-    expect(crumbs(await panel(worker))).toEqual(['All', 'App'])
-
+    expect(list(await panel(worker), 'Notes')).toHaveLength(4)
     view = await panel('main')
-    expect(crumbs(view)).toEqual(['All'])
-    expect(JSON.stringify(view)).not.toContain('"up":')
+    expect(list(view, 'Notes')).toHaveLength(4)
+    // A new note from Home is for every space; from a space, for that space.
+    expect(JSON.stringify(view)).toContain('"label":"New note","variant":"primary","action":{"name":"new","value":"global"}')
   })
 
-  it('goes up to All: Global and every space as folders, with their counts, this space first', async () => {
-    const { app, panel } = await threeFolders()
-    const view = await panel(app, { name: 'place', value: 'all' })
-    expect(crumbs(view)).toEqual(['All'])
-    const folders = list(view, 'Folders')
-    expect(folders.map((f) => `${f.label}: ${f.detail?.split(' · ')[0]}`)).toEqual(['All spaces: 1 note', 'App: 1 note', 'Docs: 2 notes'])
-    expect(folders[1]).toMatchObject({ badges: [{ text: 'This space' }] })
-    expect(folders[2]).toMatchObject({ key: expect.any(String) })
+  it('names every space a note is shared with on its row', async () => {
+    const { app, docs, panel } = await threeSpaces()
+    await panel(app, { name: 'open', value: 'global:tone.md' })
+    await panel(app, { name: 'sharing', value: 'global:tone.md' })
+    await panel(app, { name: 'share', value: app })
+    const view = await panel(app, { name: 'shared' })
+    expect(list(view, 'Notes').find((i) => i.label === 'Tone')!.detail?.split(' · ').slice(0, 2)).toEqual(['App', 'Docs'])
+    expect(docs).toBeTruthy()
   })
 
-  it('sorts the folders at All by what’s picked, Global and this space on top, with no order to pick while searching', async () => {
-    const { app, panel } = await threeFolders()
-    let view = await panel(app, { name: 'place', value: 'all' })
-    const sort = () => JSON.stringify(view).match(/"type":"sort","value":"(\w+)","direction":"(\w+)"/)?.slice(1)
-    expect(sort()).toEqual(['activity', 'desc'])
-    view = await panel(app, { name: 'sort-folders', value: { by: 'count', direction: 'asc' } })
-    expect(sort()).toEqual(['count', 'asc'])
-    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['All spaces', 'App', 'Docs'])
-    view = await panel(app, { name: 'sort-folders', value: { by: 'name', direction: 'desc' } })
-    expect(list(view, 'Folders').map((f) => f.label)).toEqual(['All spaces', 'App', 'Docs'])
-    view = await panel(app, { name: 'search', value: 'words' })
-    expect(sort()).toBeUndefined()
+  it('sorts by name and by when a note was made or changed, and remembers the order picked', async () => {
+    const { garage, app, panel } = await threeSpaces()
+    let view = await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } })
+    expect(list(view, 'Notes').map((i) => i.label)).toEqual(['Deploys', 'Glossary', 'Style', 'Tone'])
+    // Sorted by name, the row says only where the note shows.
+    expect(list(view, 'Notes')[0]!.detail).toBe('App')
+    view = await panel(app, { name: 'sort-notes', value: { by: 'created', direction: 'asc' } })
+    expect(list(view, 'Notes').map((i) => i.label)).toEqual(['Deploys', 'Glossary', 'Tone', 'Style'])
+    expect(JSON.parse(readFileSync(join(garage, 'extensions', 'notes', '.list-sort.json'), 'utf8'))).toEqual({ notes: { by: 'created', direction: 'asc' } })
+    // Another chat sees the same order.
+    expect(sorted(await panel('main'))).toEqual(['created', 'asc'])
   })
 
-  it('opens another space’s folder to read and write, its links resolving there', async () => {
-    const { garage, app, docs, panel } = await threeFolders()
-    let view = await panel(app, { name: 'place', value: docs })
-    expect(crumbs(view)).toEqual(['All', 'Docs'])
-    expect(list(view, 'Docs').map((i) => i.label).sort()).toEqual(['Glossary', 'Tone'])
-    // A new note there goes into that space.
-    await panel(app, { name: 'create', value: { name: 'Voice', scope: 'space' } })
-    expect(readFileSync(join(garage, 'extensions', 'notes', 'voice.md'), 'utf8')).toContain(`spaces: [${docs}]`)
-    // A [[link]] in one of its notes opens its own note.
-    await panel(app, { name: 'open', value: `global:glossary.md` })
-    view = await panel(app, { name: 'link', value: 'Tone' })
+  it('narrows by #tag and in:space from the search, with words matching tags and spaces too', async () => {
+    const { app, docs, panel } = await threeSpaces()
+    // Glossary shows in App too, and Deploys in no space.
+    await panel(app, { name: 'open', value: 'global:glossary.md' })
+    await panel(app, { name: 'sharing', value: 'global:glossary.md' })
+    await panel(app, { name: 'share', value: app })
+    await panel(app, { name: 'open', value: 'global:deploys.md' })
+    await panel(app, { name: 'sharing', value: 'global:deploys.md' })
+    await panel(app, { name: 'share', value: app })
+    await panel(app, { name: 'shared' })
+    const labels = async (query: string) => list(await panel(app, { name: 'search', value: query }), 'Notes').map((i) => i.label).sort()
+    expect(await labels('#ops')).toEqual(['Deploys', 'Glossary'])
+    expect(await labels('#ops #writing')).toEqual(['Glossary'])
+    // in:<space> is what shows there: shared with it, or with every space.
+    expect(await labels('in:docs')).toEqual(['Glossary', 'Style', 'Tone'])
+    expect(await labels('in:app')).toEqual(['Glossary', 'Style'])
+    expect(await labels('in:all')).toEqual(['Style'])
+    expect(await labels('in:none')).toEqual(['Deploys'])
+    expect(await labels('in:app #writing')).toEqual(['Glossary', 'Style'])
+    expect(await labels('in:app in:docs')).toEqual(['Glossary', 'Style'])
+    // Plain words find a note by its tags and by the spaces it shows in, besides its name and text.
+    expect(await labels('writing')).toEqual(['Glossary', 'Style'])
+    expect(await labels('docs')).toEqual(['Glossary', 'Tone'])
+    expect(await labels('in:docs plain')).toEqual(['Tone'])
+    const view = await panel(app, { name: 'search', value: 'in:docs' })
+    // A filter alone keeps the order picked; nothing matching says so.
+    expect(sorted(view)).toEqual(['edited', 'desc'])
+    expect(JSON.stringify(await panel(app, { name: 'search', value: '#nothing' }))).toContain('"empty":"Nothing matches"')
+    expect(docs).toBeTruthy()
+  })
+
+  it('offers tags and places to filter by, with counts, and Enter opens the best match of a filtered search', async () => {
+    const { app, panel } = await threeSpaces()
+    const view = await panel(app)
+    const parsed = search(view).suggest!
+    // Tags, most used first; places with notes: All spaces, each space by name, Not shared (none here). Empty has none.
+    expect(parsed.find((s) => s.prefix === '#')!.options.map((o) => `${o.value} ${o.count}`)).toEqual(['ops 2', 'writing 2'])
+    expect(parsed.find((s) => s.prefix === 'in:')!.options.map((o) => `${o.value}:${o.label} ${o.count}`)).toEqual(['all:All spaces 1', 'app:App 2', 'docs:Docs 3'])
+    expect(JSON.stringify(view)).toContain('"placeholder":"Search, #tag, in:space"')
+    const opened = await panel(app, { name: 'go', value: 'in:docs #ops' })
+    expect(list(opened, 'Notes').find((i) => i.selected)?.label).toBe('Glossary')
+  })
+
+  it('reads an order saved as Tags or Spaces, which are gone, as Last changed', async () => {
+    const { garage, app, panel } = await threeSpaces()
+    writeFileSync(join(garage, 'extensions', 'notes', '.list-sort.json'), JSON.stringify({ notes: { by: 'tags', direction: 'asc' } }))
+    const view = await panel(app)
+    expect(sorted(view)).toEqual(['edited', 'desc'])
+    expect(groups(view)).toEqual([])
+    expect(list(view, 'Notes').map((i) => i.label)).toEqual(['Style', 'Tone', 'Glossary', 'Deploys'])
+  })
+
+  it('opens another space’s note to read and write, its links resolving where it shows', async () => {
+    const { garage, app, docs, panel } = await threeSpaces()
+    await panel(app, { name: 'open', value: 'global:glossary.md' })
+    const view = await panel(app, { name: 'link', value: 'Tone' })
     expect(JSON.stringify(view)).toContain('"text":"Plain words\\n"')
-    // Writing there saves to that space.
     await panel(app, { name: 'write', value: 'Plain, short words' })
-    expect(readFileSync(join(garage, 'extensions', 'notes', 'tone.md'), 'utf8')).toContain('Plain, short words')
+    const tone = readFileSync(join(garage, 'extensions', 'notes', 'tone.md'), 'utf8')
+    expect(tone).toContain('Plain, short words')
+    // It keeps the space it showed in.
+    expect(tone).toContain(`spaces: [${docs}]`)
+    // A new note from App goes into App.
+    await panel(app, { name: 'create', value: { name: 'Voice', scope: 'space' } })
+    expect(readFileSync(join(garage, 'extensions', 'notes', 'voice.md'), 'utf8')).toContain(`spaces: [${app}]`)
   })
 
-  it('searches this folder on a folder, and every folder at All, saying where each is', async () => {
-    const { app, panel } = await threeFolders()
-    let view = await panel(app, { name: 'search', value: 'words' })
-    expect(list(view, 'This space')).toEqual([])
-    await panel(app, { name: 'place', value: 'all' })
-    view = await panel(app, { name: 'search', value: 'words' })
-    expect(list(view, 'Every folder').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`).sort()).toEqual(['Style: All spaces', 'Tone: Docs'])
-    // Opening one goes to its folder.
-    const tone = list(view, 'Every folder').find((i) => i.label === 'Tone')!
-    view = await panel(app, { name: 'open', value: tone.key })
-    expect(crumbs(view)).toEqual(['All', 'Docs'])
-    expect(JSON.stringify(view)).toContain('"type":"editor"')
-  })
-
-  // The editor's note, and the row highlighted as open.
-  const editorOf = (view: ExtensionView): string | undefined => {
-    let label: string | undefined
-    const walk = (node: unknown) => {
-      if (!node || typeof node !== 'object') return
-      const n = node as { type?: string; label?: string }
-      if (n.type === 'editor') label = n.label
-      for (const child of Object.values(node)) walk(child)
-    }
-    walk(view)
-    return label
-  }
-  const selectedOf = (view: ExtensionView, label: string) => list(view, label).filter((i) => i.selected).map((i) => i.label)
-
-  it('opens a note of the folder picked when the open one isn’t in it, so the editor and the highlighted row agree', async () => {
-    const { app, docs, panel, tool } = await threeFolders()
-    // Style, a global note, is open; then All, then Docs (as in the Notes popup: Global › Style, All › Docs).
-    await panel(app, { name: 'place', value: 'global' })
-    let view = await panel(app, { name: 'open', value: 'global:style.md' })
-    expect(editorOf(view)).toBe('Style')
-    view = await panel(app, { name: 'place', value: 'all' })
-    expect(editorOf(view)).toBe('Style')
-    view = await panel(app, { name: 'place', value: docs })
-    expect(editorOf(view)).toBe('Tone')
-    expect(selectedOf(view, 'Docs')).toEqual(['Tone'])
-    // A note in the folder picked stays open.
-    await panel(app, { name: 'open', value: `global:glossary.md` })
-    view = await panel(app, { name: 'place', value: docs })
-    expect(editorOf(view)).toBe('Glossary')
-    expect(selectedOf(view, 'Docs')).toEqual(['Glossary'])
-    // At All another space's note is out of reach and closes; picking a folder then opens its last note.
-    view = await panel(app, { name: 'place', value: 'all' })
-    expect(editorOf(view)).toBeUndefined()
-    view = await panel(app, { name: 'place', value: docs })
-    expect(editorOf(view)).toBe('Tone')
-    // A folder with no notes closes it, for its empty state.
-    await tool(app, 'delete_note', { name: 'Deploys' })
-    view = await panel(app, { name: 'place', value: app })
-    expect(editorOf(view)).toBeUndefined()
-    expect(JSON.stringify(view)).toContain('"title":"No notes here yet"')
-  })
-
-  it('opens this space’s last note again on reopening when the open one was another folder’s', async () => {
-    const { app, docs, panel, handle, views } = await threeFolders()
-    await panel(app, { name: 'place', value: docs })
-    await panel(app, { name: 'open', value: `global:glossary.md` })
+  it('keeps pinned notes on top, and opens this space’s last note on each opening', async () => {
+    const { app, panel, handle, views } = await threeSpaces()
+    await panel(app, { name: 'pin', value: 'global:glossary.md' })
+    await panel(app, { name: 'open', value: 'global:tone.md' })
     const seen = views(app).length
     handle({ type: 'extension.panel.get', chatId: app, extension: 'notes', panel: 'notes', opened: true } as ClientMessage)
     await until(() => views(app).length > seen)
     const last = views(app).at(-1)
     const view = last?.type === 'extension.panel' ? last.view! : (undefined as never)
-    expect(crumbs(view)).toEqual(['All', 'App'])
-    expect(editorOf(view)).toBe('Deploys')
-    expect(selectedOf(view, 'This space')).toEqual(['Deploys'])
-  })
-
-  it('keeps pinned global notes on top in a space’s folder, and starts each opening on this space again', async () => {
-    const { app, docs, panel, handle, views } = await threeFolders()
-    await panel(app, { name: 'place', value: 'global' })
-    await panel(app, { name: 'pin', value: 'global:style.md' })
-    await panel(app, { name: 'place', value: docs })
-    const seen = views(app).length
-    handle({ type: 'extension.panel.get', chatId: app, extension: 'notes', panel: 'notes', opened: true } as ClientMessage)
-    await until(() => views(app).length > seen)
-    const last = views(app).at(-1)
-    const view = last?.type === 'extension.panel' ? last.view! : (undefined as never)
-    expect(crumbs(view)).toEqual(['All', 'App'])
-    expect(list(view, 'Pinned').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`)).toEqual(['Style: All spaces'])
-    expect(list(view, 'This space').map((i) => i.label)).toEqual(['Deploys'])
+    expect(list(view, 'Pinned').map((i) => `${i.label}: ${i.detail?.split(' · ')[0]}`)).toEqual(['Glossary: Docs'])
+    expect(list(view, 'Notes').map((i) => i.label)).not.toContain('Glossary')
+    // The open note stays open when the popup opens again.
+    expect(list(view, 'Notes').find((i) => i.selected)?.label).toBe('Tone')
   })
 })
 
