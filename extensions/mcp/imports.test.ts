@@ -134,12 +134,13 @@ describe('importing', () => {
     expect(p.view()).toContain('No MCP servers found in Claude Desktop, Claude Code or Cursor.')
   })
 
-  it('shows the offer as the first row of the Tools tab, until dismissed', async () => {
+  it('shows the offer in one line on Add your own server, whose pane opens on the import list, until dismissed', async () => {
     const { home, project } = fixtures()
     const p = page(home, [project])
     const context = { host: p.deps.host, values: {} } as ExtensionContext
     const section = marketSection(() => p.deps)
-    expect(section.items([], context).slice(0, 2).map((item) => item.name)).toEqual(['Import 5 servers from Claude Desktop, Claude Code?', 'Add your own server'])
+    expect(section.items([], context)[0]).toMatchObject({ name: 'Add your own server', badge: { text: '5 to import from Claude Desktop, Claude Code' } })
+    expect(JSON.stringify(await section.render('add-own', context))).toContain('Import 5 servers')
     expect(JSON.stringify(await section.render('import', context))).toContain('Import 5 servers')
     // Importing from this pane leaves the Add your own pane as it was, with the new servers' cards under it.
     await section.onAction!({ name: 'importRun' }, 'import', context)

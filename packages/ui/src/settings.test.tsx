@@ -136,19 +136,19 @@ function renderSettings(
   return sent
 }
 
-test('Settings → Workers: agents’ switch, the limit for every child, and the instructions as an editable prompt', () => {
+test('Settings → Subagents: agents’ switch, the limit for every child, and the instructions as an editable prompt', () => {
   const workers: WorkersSettings = {
     start: true,
     ownCheckouts: true,
     limit: 4,
-    instructions: { id: 'instructions', label: 'When to start workers', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
+    instructions: { id: 'instructions', label: 'When to start subagents', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
   }
   const sent = renderSettings(workFolder, [], { page: 'workers', workers })
   // Workers is a section of Agents now; the old page's links land on it.
   expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('Agents')
-  expect(dialog().querySelector('section[aria-label="Workers"]')).not.toBeNull()
+  expect(dialog().querySelector('section[aria-label="Subagents"]')).not.toBeNull()
   expect(dialog().querySelector('#prompt-workers-instructions')).not.toBeNull()
-  act(() => dialog().querySelector<HTMLButtonElement>('button[aria-label="Let agents start workers"]')!.click())
+  act(() => dialog().querySelector<HTMLButtonElement>('button[aria-label="Let agents start subagents"]')!.click())
   const limit = dialog().querySelector<HTMLInputElement>('input[aria-label="Max running per chat"]')!
   type(limit, '2')
   act(() => limit.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
@@ -536,7 +536,7 @@ test('Settings → Models lists each role once across engines, each model with i
   expect(dialog().textContent?.match(/Same as Chat/g)).toHaveLength(2)
   // Kothar's own lists first, then each extension's, and none for a role no extension that's on declares.
   const roleNames = [...dialog().querySelectorAll('button[aria-label^="Add a "]')].map((b) => b.getAttribute('aria-label'))
-  expect(roleNames).toEqual(['Add a Chat model', 'Add a Workers model', 'Add a Planning model', 'Add a Searching model'])
+  expect(roleNames).toEqual(['Add a Chat model', 'Add a Subagents model', 'Add a Planning model', 'Add a Searching model'])
   expect(dialog().textContent).toContain('From Plan')
   expect(select('Remove Opus · Claude Code')!.disabled).toBe(true)
 
@@ -575,9 +575,9 @@ test("Settings' scrolling nav and page keep their scrollbars inset, the page's b
 })
 
 test('a number setting with an empty value shows an empty box with its placeholder; clearing the box saves that value', () => {
-  const cap = { key: 'cap', label: 'Workers per research', type: 'number', default: 0, min: 1, max: 20, integer: true, empty: { value: 0, placeholder: 'Depth default' } } satisfies ExtensionSetting
+  const cap = { key: 'cap', label: 'Subagents per research', type: 'number', default: 0, min: 1, max: 20, integer: true, empty: { value: 0, placeholder: 'Depth default' } } satisfies ExtensionSetting
   const withValue = (value: number): ExtensionInfo => ({ id: 'capped', name: 'Capped', description: '', enabled: true, settings: [cap], values: { cap: value } })
-  const box = () => dialog().querySelector('input[aria-label="Workers per research"]') as HTMLInputElement
+  const box = () => dialog().querySelector('input[aria-label="Subagents per research"]') as HTMLInputElement
   const edit = (value: string) => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     act(() => {
@@ -662,7 +662,7 @@ test('an extension with docs links to them beside its kind on its page, never on
 })
 
 test('a setting that needs an extension that is off is greyed out and says which; so is an extension that requires one', () => {
-  const shown = { key: 'shown', label: 'Show as workers', type: 'boolean', default: false, requires: 'workers' } satisfies ExtensionSetting
+  const shown = { key: 'shown', label: 'Show as subagents', type: 'boolean', default: false, requires: 'workers' } satisfies ExtensionSetting
   const depth = { key: 'depth', label: 'Depth', type: 'number', default: 1 } satisfies ExtensionSetting
   const extension: ExtensionInfo = {
     id: 'research',
@@ -671,18 +671,18 @@ test('a setting that needs an extension that is off is greyed out and says which
     enabled: true,
     settings: [shown, depth],
     values: { shown: false, depth: 1 },
-    blockedSettings: { shown: 'Needs the Workers extension' },
+    blockedSettings: { shown: 'Needs the Subagents extension' },
   }
   renderExtensions([extension], 'extension:research')
-  const toggle = dialog().querySelector('[aria-label="Show as workers"]') as HTMLButtonElement
+  const toggle = dialog().querySelector('[aria-label="Show as subagents"]') as HTMLButtonElement
   expect(toggle.disabled).toBe(true)
-  expect([...dialog().querySelectorAll('[data-testid="extension-blocked"]')].map((e) => e.textContent)).toEqual(['Needs the Workers extension'])
+  expect([...dialog().querySelectorAll('[data-testid="extension-blocked"]')].map((e) => e.textContent)).toEqual(['Needs the Subagents extension'])
   expect((dialog().querySelector('input[aria-label="Depth"]') as HTMLInputElement).disabled).toBe(false)
 
-  renderExtensions([{ ...extension, enabled: false, blocked: 'Needs the Workers extension', blockedSettings: undefined }], 'extensions')
+  renderExtensions([{ ...extension, enabled: false, blocked: 'Needs the Subagents extension', blockedSettings: undefined }], 'extensions')
   const main = dialog().querySelector('[aria-label="Research"]') as HTMLButtonElement
   expect(main.disabled).toBe(true)
-  expect(dialog().textContent).toContain('Needs the Workers extension')
+  expect(dialog().textContent).toContain('Needs the Subagents extension')
 })
 
 test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {

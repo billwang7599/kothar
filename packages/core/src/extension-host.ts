@@ -250,7 +250,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         if (task !== undefined && (typeof task !== 'string' || !task.trim())) throw new Error('A worker’s task is text')
         const name = (given ?? (task === undefined ? '' : workerName(task))) as string
         if (parentId === undefined) {
-          if (task !== undefined) throw new Error('Only a worker (with parentId) takes a task')
+          if (task !== undefined) throw new Error('Only a subagent (with parentId) takes a task')
           if (role !== undefined) throw new Error('Only a child chat (with parentId) takes a role')
           if (quiet !== undefined) throw new Error('Only a child chat (with parentId) can be quiet')
           if (showReport !== undefined) throw new Error('Only a quiet child chat can show its report')

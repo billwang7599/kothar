@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { AnimatePresence, m } from 'motion/react'
-import { Dialog, DropdownMenu } from 'radix-ui'
+import { m } from 'motion/react'
+import { DropdownMenu } from 'radix-ui'
 import type { ExtensionMarketKind, ExtensionTone, ExtensionUse } from '@kothar/extension-api'
 import {
   changesUrl,
@@ -16,7 +16,9 @@ import {
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, useReturnFocus, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, type ConfirmRequest } from './controls.tsx'
+import { PopupFrame } from './extension-popups.tsx'
+import { PanelIcon } from './panel-icons.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
@@ -436,7 +438,7 @@ function InstallFromFolder({ market, connected, local, typing, close }: {
       {waiting && <span className="text-sm text-muted">Installing…</span>}
       {shown && 'error' in shown && <ErrorText>{shown.error}</ErrorText>}
       {shown && 'ids' in shown && (
-        <span className="text-sm text-green wrap-anywhere">
+        <span className="text-sm text-green wrap-break-word">
           Installed {names(shown.ids)} from {shown.path}.
         </span>
       )}
@@ -534,7 +536,7 @@ function CatalogFailed({ error, listed, connected, retry }: {
             <Chevron />
             Details
           </summary>
-          <p className="mt-4 wrap-anywhere">{error.replace(UNREACHABLE, '')}</p>
+          <p className="mt-4 wrap-break-word">{error.replace(UNREACHABLE, '')}</p>
         </details>
       )}
       <Button size="small" disabled={!connected} onClick={retry}>
@@ -557,7 +559,6 @@ type DialogProps = Props & {
 // The Marketplace: its own window over the app, like Obsidian's community plugin browser. A searchable list on the
 // left, the picked entry on the right. It always opens on All, wherever it's opened from.
 export function MarketplaceDialog({ open, close, market, connected, send, pickFolder, restart, running = 0, startKind = 'all' }: DialogProps) {
-  const focus = useReturnFocus()
   const { catalog } = market
   const { pending, start } = usePending(market)
   const applyOnceInstalled = useThenApply(market)
@@ -674,26 +675,33 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={(open) => open || close()}>
-      <AnimatePresence>
-        {open && (
-          <Dialog.Portal forceMount>
-            <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
-            </Dialog.Overlay>
-            <Dialog.Content
-              forceMount
-              asChild
-              aria-describedby={undefined}
-              onOpenAutoFocus={focus.remember}
-              onCloseAutoFocus={focus.restore}
-            >
-              <m.div
-                className="fixed inset-0 m-auto flex h-[min(680px,calc(100vh-32px))] w-[min(980px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-bg text-text shadow-overlay"
-                {...MOTION.pop}
-              >
-                <header className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-8 border-b py-10 pr-48 pl-16">
-                  <Dialog.Title className="display text-title leading-[1.2]">Marketplace</Dialog.Title>
+    // The same window as every other popup (PopupFrame): its size, title, maximise and close; the refresh and ⋯ sit in
+    // its header, the search and filters in the row under it.
+    <PopupFrame
+      id={open ? MARKET_POPUP : undefined}
+      title="Marketplace"
+      onClose={close}
+      actions={
+        (
+          <>
+                      <Hint text="Check the marketplace again">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Refresh"
+                          className="grid place-items-center"
+                          disabled={!connected || loading}
+                          onClick={list}
+                        >
+                          <PanelIcon icon="refresh" title="Refresh" />
+                        </Button>
+                      </Hint>
+                      <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
+                    </>
+        )
+      }
+    >
+                <div className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-6 border-b px-16 py-8">
                   <input
                     type="search"
                     className="h-control min-w-160 flex-1 rounded border bg-panel px-8"
@@ -726,20 +734,7 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     )}
                     onChange={(value) => setShow(value as ShowFilter)}
                   />
-                  <Hint text="Check the marketplace again">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Refresh"
-                      className="grid place-items-center"
-                      disabled={!connected || loading}
-                      onClick={list}
-                    >
-                      ↻
-                    </Button>
-                  </Hint>
-                  <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
-                </header>
+                </div>
                 <div className="flex shrink-0 overflow-x-auto border-b px-16 py-6">
                   <div className="flex shrink-0 rounded border bg-panel p-2" role="group" aria-label="Kind">
                     {KIND_FILTERS.map((f) => (
@@ -758,11 +753,6 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                 {folder && (
                   <InstallFromFolder market={market} connected={connected} local={local} typing={folder === 'type'} close={() => setFolder(null)} />
                 )}
-                <Dialog.Close asChild>
-                  <Button variant="ghost" size="icon" aria-label="Close" className="absolute top-12 right-12">
-                    ×
-                  </Button>
-                </Dialog.Close>
                 <div className="flex min-h-0 flex-1 max-[720px]:flex-col">
                   <div
                     className={`flex shrink-0 flex-col border-r bg-panel max-[720px]:max-h-[45%] max-[720px]:w-auto max-[720px]:border-r-0 max-[720px]:border-b ${view === 'grid' ? 'min-w-0 flex-1 max-[720px]:max-h-[60%]' : 'w-320'}`}
@@ -817,14 +807,12 @@ export function MarketplaceDialog({ open, close, market, connected, send, pickFo
                     ) : null}
                   </div>
                 </div>
-              </m.div>
-            </Dialog.Content>
-          </Dialog.Portal>
-        )}
-      </AnimatePresence>
-    </Dialog.Root>
+    </PopupFrame>
   )
 }
+
+/** The Marketplace's size is kept under this id, as each popup's is. */
+const MARKET_POPUP = 'marketplace'
 
 const optionId = (row: Row) => `market-${row.kind}-${row.id}`
 

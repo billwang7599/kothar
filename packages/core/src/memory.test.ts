@@ -38,12 +38,12 @@ describe('messagesOf', () => {
       { id: 5, kind: 'work', at: at(9), text: '[subagent "Tests" (ab12cd34)] All green' },
       { id: 6, kind: 'note', at: at(10), text: 'Turn ended early: Interrupted' },
       { id: 7, kind: 'note', at: at(12), text: 'Turn ended early: Claude Code exited with code 1' },
-      { id: 8, kind: 'work', at: at(13), text: 'Report from worker "Docs" (ef56ab78):\n\nFound it' },
+      { id: 8, kind: 'work', at: at(13), text: 'Report from subagent "Docs" (ef56ab78):\n\nFound it' },
       {
         id: 9,
         kind: 'work',
         at: at(14),
-        text: 'Report from worker "Lint" (ef56ab79):\n\n(No reply)\n\n(The turn ended early: Interrupted)',
+        text: 'Report from subagent "Lint" (ef56ab79):\n\n(No reply)\n\n(The turn ended early: Interrupted)',
       },
     ])
   })
@@ -54,9 +54,9 @@ describe('seededPrompt', () => {
     expect(seededPrompt('', 'hi')).toBe('hi')
   })
 
-  it("frames workers' reports as theirs, before any words from the user", () => {
+  it("frames subagents' reports as theirs, before any words from the user", () => {
     const report = { text: 'Found it', report: { chatId: 'ef56ab78', name: 'Docs' } }
-    const found = 'Report from worker "Docs" (ef56ab78):\n\nFound it'
+    const found = 'Report from subagent "Docs" (ef56ab78):\n\nFound it'
     expect(seededPrompt('', '', [report])).toBe(found)
     const prompt = seededPrompt(windowView(chat(2)), 'and the FAQ?', [report])
     expect(prompt.endsWith(`</message>\n\n${found}\n\nNew message from the user:\n\nand the FAQ?`)).toBe(true)
@@ -109,7 +109,7 @@ describe('windowView', () => {
 })
 
 describe('an extension’s report', () => {
-  it('reads as the extension’s, not a worker’s, in memory and in the prompt', () => {
+  it('reads as the extension’s, not a subagent’s, in memory and in the prompt', () => {
     const at = '2026-11-25T00:00:00.000Z'
     const entries: ChatEntry[] = [{ at, type: 'worker.report', chatId: 'deep-research', name: 'Deep research: X', text: 'Found it', from: 'deep-research' }]
     expect(messagesOf(entries)).toEqual([{ id: 0, kind: 'work', at, text: 'Report from the deep-research extension, "Deep research: X":\n\nFound it' }])

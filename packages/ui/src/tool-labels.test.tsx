@@ -49,7 +49,7 @@ describe('toolLabel', () => {
     })
     expect(toolLabel('mcp__kothar__start_process', { command: 'npm run dev' })?.label).toBe('Started process')
     expect(toolLabel('mcp__kothar__review_worker', { workerId: 'w1', action: 'squash' }, chatName)?.label).toBe(
-      'Squashed worker Fix the login bug',
+      'Squashed subagent Fix the login bug',
     )
   })
 

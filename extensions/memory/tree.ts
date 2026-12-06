@@ -28,7 +28,7 @@ export const MEMORY_INSTRUCTIONS =
   'Each message you get starts with your memory of this chat: the whole conversation, oldest first. Older ' +
   'messages appear as one-line summaries, id+n|text, each covering the n messages from id on. Recent lines ' +
   'cover one message each; the older the messages, the more a line covers. The latest messages follow in full. ' +
-  'Items are tagged by kind: user (the user\'s words), work (a report from a worker or a message from another ' +
+  'Items are tagged by kind: user (the user\'s words), work (a report from a subagent or a message from another ' +
   'chat), talk (your replies), tool (your tool calls), echo (their output) and note (a turn that ended early). ' +
   "The memory's latest word on a thing is the truth. Summaries keep little of tool output, so say in your reply " +
   'what you learned that will matter later.'
@@ -45,7 +45,7 @@ export const COMPACTOR_INSTRUCTIONS = `You write the memory of a long chat betwe
 either one message to summarize, or two adjacent summaries (key|text lines, oldest first) to merge into one. Write \
 one summary per item, as a single line of plain text.
 
-Message kinds: user (the user's words), work (a report from a worker or a message from another chat), talk (the \
+Message kinds: user (the user's words), work (a report from a subagent or a message from another chat), talk (the \
 agent's reply), tool (a tool call), echo (a tool's output), note (a turn that ended early).
 
 - Tag what you keep by kind, in order: "user: … talk: … tool: … echo: …".

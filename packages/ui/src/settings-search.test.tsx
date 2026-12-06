@@ -36,7 +36,7 @@ const workers: WorkersSettings = {
   start: true,
   ownCheckouts: true,
   limit: 4,
-  instructions: { id: 'instructions', label: 'When to start workers', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
+  instructions: { id: 'instructions', label: 'When to start subagents', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
 }
 const combine: PromptInfo = { id: 'combine', label: 'What you can use', where: 'instructions', default: 'Combine.', text: 'Combine.' }
 const browser: ExtensionInfo = {

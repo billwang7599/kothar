@@ -28,7 +28,7 @@ export type Io = {
 const HELP = `kothar: drive a running Kothar from the terminal.
 
 Usage:
-  kothar list [--all] [--json]              spaces and their workers, with status
+  kothar list [--all] [--json]              spaces and their subagents, with status
   kothar new <folder> [--name N] [--engine E] [--json]
                                             make a space on a folder; prints its id
   kothar send <chat> <message> [--wait] [--approve] [--timeout S] [--quiet]
@@ -302,7 +302,7 @@ function render(entry: ChatEntry, tools: boolean): string | undefined {
     case 'text.completed':
       return `agent: ${entry.text}`
     case 'worker.report':
-      return `worker "${entry.name}"${entry.error ? ` (${entry.error})` : ''}: ${entry.text}`
+      return `subagent "${entry.name}"${entry.error ? ` (${entry.error})` : ''}: ${entry.text}`
     case 'turn.completed':
     case 'session.ended':
       return entry.error ? `error: ${entry.error}` : undefined

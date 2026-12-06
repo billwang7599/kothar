@@ -116,7 +116,7 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
   const label = node.label ?? node.setting
   const row = (
     <label className="flex min-w-0 items-center justify-between gap-12">
-      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <span className="min-w-0 wrap-break-word">{label}</span>
       <Switch
         label={label}
         checked={node.value === true}
@@ -125,7 +125,7 @@ function SettingSwitch({ node }: { node: Extract<ExtensionView, { type: 'switch'
       />
     </label>
   )
-  return <Hinted hint={node.hint}>{row}</Hinted>
+  return <Hinted hint={fresh(node.hint, label)}>{row}</Hinted>
 }
 
 // A stack with maxHeight: it scrolls inside past that height, fading at the top and bottom where there's more.
@@ -152,7 +152,7 @@ function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker'
   const picked = options.find((o) => String(o.value) === String(node.value))
   return (
     <div className="flex min-w-0 items-center justify-between gap-12">
-      <span className="min-w-0 wrap-anywhere">{label}</span>
+      <span className="min-w-0 wrap-break-word">{label}</span>
       <Select
         label={label}
         hint={node.hint}
@@ -168,6 +168,12 @@ function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker'
     </div>
   )
 }
+
+// A hint that says only what's already on screen (a button's own label, a badge's own text) is no hint: hovering it
+// would repeat the label. Icon-only controls keep their name, as they show no label.
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const fresh = (hint: string | undefined, ...shown: (string | undefined)[]) =>
+  hint && !shown.some((text) => text !== undefined && same(hint, text)) ? hint : undefined
 
 function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   return hint ? (
@@ -214,7 +220,7 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
 
 function Badges({ badges }: { badges?: ExtensionListItem['badges'] }) {
   return badges?.map((badge, i) => (
-    <Hinted key={i} hint={badge.hint}>
+    <Hinted key={i} hint={fresh(badge.hint, badge.text)}>
       <span className={`${BADGE} ${TONES[badge.tone ?? 'muted']}`}>
         {badge.text}
       </span>
@@ -317,7 +323,7 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
           onClick={() => setOpen(!open)}
         >
           <Chevron />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{node.title}</span>
+          <span className="min-w-0 wrap-break-word">{node.title}</span>
         </button>
         <Badges badges={node.badges} />
       </div>
@@ -420,7 +426,8 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       {node.label}
     </Button>
   )
-  return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+  const own = fresh(node.hint, node.label)
+  return own ? <Hint text={own}>{button}</Hint> : button
 }
 
 // The arrows move along a list's rows; up from the first goes back to a search box above it.
@@ -483,7 +490,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   <PathLabel path={item.label} className="max-w-full" />
                 ) : (
                   <span
-                    className={`min-w-0 max-w-full ${item.wrap ? '[overflow-wrap:anywhere]' : 'truncate'} ${item.mono ? 'font-mono text-xs' : ''}`}
+                    className={`min-w-0 max-w-full ${item.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'}`}
                     data-row-label
                   >
                     <Marked text={item.label} marks={item.marks} />
@@ -506,7 +513,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 </span>
               )}
               {item.description && (
-                <span className="line-clamp-2 min-w-0 text-sm text-muted [overflow-wrap:anywhere]" data-description>
+                <span className="line-clamp-2 min-w-0 text-sm text-muted wrap-break-word" data-description>
                   {item.description}
                 </span>
               )}
@@ -531,7 +538,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           <li key={item.key} className="flex min-w-0 items-start gap-8">
             <div className="flex min-w-0 flex-1 flex-col">
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
-              <RowHint hint={item.hint}>
+              <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
                 {item.action ? (
                   <button
                     data-row
@@ -546,7 +553,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     {body}
                   </button>
                 ) : (
-                  <div className={item.hint ? `${row} cursor-help` : row}>{body}</div>
+                  <div className={fresh(item.hint, item.label, item.description, item.detail) ? `${row} cursor-help` : row}>{body}</div>
                 )}
               </RowHint>
             </div>
@@ -663,9 +670,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         const invalid = error ? 'border-red focus:border-red' : ''
         return (
           <label key={field.name} className="flex min-w-0 flex-col gap-4">
-            <Hinted hint={field.hint}>
-              <span className="text-sm text-muted">{field.label}</span>
-            </Hinted>
+            <span className="text-sm text-muted">{field.label}</span>
             {(field.rows ?? 1) > 1 ? (
               <textarea
                 className={`min-h-96 resize-y px-8 py-6 text-sm leading-[1.5] focus:border-accent ${mono} ${invalid}`}
@@ -674,6 +679,12 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
               />
             ) : (
               <input className={`min-w-0 text-sm ${mono} ${invalid}`} {...shared} />
+            )}
+            {/* A field's hint is what to type and what happens to it: on screen under the field, not on hover. */}
+            {field.hint && (
+              <span className="text-xs text-faint wrap-break-word" data-field-hint>
+                {field.hint}
+              </span>
             )}
             {error && (
               <span id={errorId} role="alert" className="text-sm text-red" data-field-error>
@@ -684,7 +695,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         )
       })}
       {node.error && (
-        <p role="alert" className="text-sm text-red [overflow-wrap:anywhere]" data-form-error>
+        <p role="alert" className="text-sm text-red wrap-break-word" data-form-error>
           {node.error}
         </p>
       )}
@@ -928,7 +939,7 @@ function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }
               'type' in item ? (
                 <DropdownMenu.Separator key={`divider:${i}`} className="my-4 border-t border-border" />
               ) : (
-                <Hinted key={`${i}:${item.label}`} hint={item.hint}>
+                <Hinted key={`${i}:${item.label}`} hint={fresh(item.hint, item.label)}>
                   <DropdownMenu.Item
                     disabled={item.disabled}
                     onSelect={() => void run(item)}
@@ -973,7 +984,8 @@ function CopyText({ node }: { node: Extract<ExtensionView, { type: 'copy' }> }) 
       {result ?? node.label}
     </Button>
   )
-  return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+  const own = fresh(node.hint, node.label)
+  return own ? <Hint text={own}>{button}</Hint> : button
 }
 
 // Saves text as a file through the browser's own download.
@@ -1027,7 +1039,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       const text = (
         <Hinted hint={node.hint}>
           <span
-            className={`min-w-0 wrap-anywhere ${TONES[node.tone ?? 'normal']} ${node.mono ? 'font-mono text-xs' : ''} ${node.small ? 'text-sm' : ''}`}
+            className={`min-w-0 ${TONES[node.tone ?? 'normal']} ${node.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'} ${node.small ? 'text-sm' : ''}`}
           >
             {node.text}
           </span>
@@ -1133,7 +1145,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           {node.label}
         </Button>
       )
-      return node.hint ? <Hint text={node.hint}>{button}</Hint> : button
+      const own = fresh(node.hint, node.label)
+      return own ? <Hint text={own}>{button}</Hint> : button
     }
     default:
       return null

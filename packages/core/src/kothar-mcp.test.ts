@@ -55,7 +55,7 @@ async function start(workers = { enabled: false, limit: 4 }) {
   // The roles extensions on for a chat declare, as core.ts passes them.
   const roles = [
     { id: 'planning', label: 'Planning' },
-    { id: 'searching', label: 'Searching', description: 'Research workers.' },
+    { id: 'searching', label: 'Searching', description: 'Research subagents.' },
   ]
   const host = {
     createChat: ({ name, folders, files, engine }) => created({ name: name ?? "", folders, files, engine }),
@@ -78,7 +78,7 @@ async function start(workers = { enabled: false, limit: 4 }) {
     },
     async reviewWorker(chatId, workerId, action) {
       calls.push(['reviewWorker', chatId, workerId, action])
-      return `Merged worker "${workerId}"`
+      return `Merged subagent "${workerId}"`
     },
     ask: async () => undefined,
     asksItself: () => true,
@@ -352,7 +352,7 @@ describe('Kothar MCP server', () => {
     it("passes review_worker to the core, which asks the user", async () => {
       const { calls, tool, grant } = await on()
       const token = grant('aaaa0001')
-      expect(await tool(token, 'review_worker', { workerId: 'w1', action: 'merge' })).toEqual({ isError: false, text: 'Merged worker "w1"' })
+      expect(await tool(token, 'review_worker', { workerId: 'w1', action: 'merge' })).toEqual({ isError: false, text: 'Merged subagent "w1"' })
       expect(calls).toEqual([['reviewWorker', 'aaaa0001', 'w1', 'merge']])
     })
 
@@ -393,7 +393,7 @@ describe('Kothar MCP server', () => {
         (await rpc(grant(chatId), 'tools/list')).body.result.tools.find((t: { name: string }) => t.name === 'spawn_worker').inputSchema
       const offered = await spawnSchema('aaaa0001')
       expect(offered.properties.role.enum).toEqual(['planning', 'searching'])
-      expect(offered.properties.role.description).toContain('searching: Searching (Research workers.)')
+      expect(offered.properties.role.description).toContain('searching: Searching (Research subagents.)')
       expect(mcp.toolsFor('aaaa0001').find((t) => t.name === 'spawn_worker')?.schema).toMatchObject({
         properties: { role: { enum: ['planning', 'searching'] } },
       })
@@ -404,7 +404,7 @@ describe('Kothar MCP server', () => {
       expect(calls[0]).toEqual(['createChat', { parentId: 'aaaa0001', name: 'Go', worker: true }])
     })
 
-    it("passes no setup on at the spawn: a worker uses its space's", async () => {
+    it("passes no setup on at the spawn: a subagent uses its space's", async () => {
       const { calls, json, grant } = await on()
       expect(await json(grant('aaaa0001'), 'spawn_worker', { task: 'Review', setup: 'Reviewer' })).toEqual({
         chatId: 'dddd0001',
@@ -412,7 +412,7 @@ describe('Kothar MCP server', () => {
       expect(calls[0]).toEqual(['createChat', { parentId: 'aaaa0001', name: 'Review', worker: true }])
     })
 
-    it('counts running, waiting and stopping workers against the limit, never idle ones', async () => {
+    it('counts running, waiting and stopping subagents against the limit, never idle ones', async () => {
       const limit = 3
       const { chats, calls, tool, grant } = await on(limit)
       const under = (status: ChatState['status'], parentId = 'aaaa0001') => ({ parentId, worker: true, status })
@@ -425,7 +425,7 @@ describe('Kothar MCP server', () => {
       )
       expect(await tool(grant('aaaa0001'), 'spawn_worker', { task: 'One more' })).toEqual({
         isError: true,
-        text: expect.stringContaining(`This chat already has ${limit} workers running (yours and any its extensions started); the limit is ${limit}.`),
+        text: expect.stringContaining(`This chat already has ${limit} subagents running (yours and any its extensions started); the limit is ${limit}.`),
       })
       expect(calls).toEqual([])
       chats.find((c) => c.id === 's3')!.status = 'idle'
@@ -438,7 +438,7 @@ describe('Kothar MCP server', () => {
       expect(await tool(grant('main'), 'spawn_worker', { task: 'Go' })).toMatchObject({ isError: false })
     })
 
-    it('shows a worker only to its own parent', async () => {
+    it('shows a subagent only to its own parent', async () => {
       const { chats, json, tool, grant } = await on()
       chats.push(
         chat('s1', { parentId: 'aaaa0001', worker: true }),

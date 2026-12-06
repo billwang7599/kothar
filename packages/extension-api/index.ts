@@ -888,7 +888,9 @@ export type ExtensionSetup = {
 
 // A panel's UI, as data: the extension's core side builds it and the UI draws it with Kothar's own controls, so a panel
 // looks like the rest of Kothar in every theme and runs no code in the window. Actions come back to the panel's
-// onAction. hint: an explanation, shown on hover.
+// onAction. hint: a few words shown on hover, after a pause: an icon-only control's name, a shortened name in full, or a
+// consequence that doesn't fit on screen. One that only repeats the control's own label or text isn't shown. A form
+// field's hint is the exception: it's a line under the field.
 export type ExtensionTone = 'normal' | 'muted' | 'faint' | 'accent' | 'success' | 'warning' | 'error'
 
 export type ExtensionAction = { name: string; value?: ExtensionJson }
@@ -897,9 +899,11 @@ export type ExtensionJson = string | number | boolean | null | ExtensionJson[] |
 
 export type ExtensionListItem = {
   key: string
-  // Cut to one line when the row is short of room, whole on hover; with wrap, it wraps instead.
+  // Never cut: it wraps between words when the row is short of room (a mono label may break anywhere, like a path).
+  // The detail and excerpt give way first.
   label: string
-  // The label wraps onto as many lines as it needs instead of being cut, for rows that are prose, such as a plan's steps.
+  // For rows that are prose, such as a plan's steps: in a narrow list (under about 360 px) the row's button and link go
+  // under the label instead of beside it.
   wrap?: boolean
   // A second, quieter column at the end of the row, for something short such as a count or a status. The label wins:
   // the detail takes at most about a third of the row, and in a narrow row (under about 360 px) it goes under the label

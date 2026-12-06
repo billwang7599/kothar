@@ -83,7 +83,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
   if (failure) {
     return (
       <span className={NOTE} role="note" data-image-failure={failure}>
-        <span className="min-w-0 wrap-anywhere">
+        <span className="min-w-0 wrap-break-word">
           {FAILURES[failure]}: {path}
         </span>
       </span>
@@ -104,7 +104,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
         onClick={() => setOpen(true)}
       >
         {/* Space kept while it loads, so the reply doesn't jump twice as the picture arrives. */}
-        {!loaded && <span className="block h-160 w-240 max-w-full motion-safe:animate-pulse rounded-lg border bg-raised" aria-hidden="true" />}
+        {!loaded && <span className="block h-160 w-240 max-w-full motion-safe:animate-blink rounded-lg border bg-raised" aria-hidden="true" />}
         <img
           src={url}
           alt={alt || path}

@@ -3,6 +3,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, SearchHit } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
+import { GLIDE_ROW } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { useBindings } from './shortcuts.ts'
@@ -311,7 +312,8 @@ function PaletteRow({ index, result, active, heading, hover, choose }: RowProps)
         data-palette-index={index}
         role="option"
         aria-selected={active}
-        className={`flex cursor-default flex-col gap-2 rounded px-8 py-6 ${active ? 'bg-raised' : ''}`}
+        {...GLIDE_ROW}
+        className="flex cursor-default flex-col gap-2 rounded px-8 py-6"
         onPointerMove={hover}
         onClick={choose}
       >

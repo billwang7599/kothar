@@ -72,12 +72,12 @@ export function statusLineOf(mode: MemoryMode, summarized: number, total: number
   if (mode === 'rolling') {
     return {
       text: `Rolling summary · ${summarized ? `${plural(summarized, 'older message')} summarized` : 'nothing summarized yet'}`,
-      hint: 'Agents see one summary of the older messages, then the latest ones in full.',
+      hint: 'One summary, then the latest in full',
     }
   }
   return {
     text: `Summary tree · ${summarized ? `${summarized} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
-    hint: 'Agents see older messages as summary lines they can zoom back into.',
+    hint: 'Summary lines agents can zoom into',
   }
 }
 
@@ -219,7 +219,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   const readable = (caller: ChatSummary, host: ExtensionHost, parent?: unknown) => {
     if (parent !== true) return { messages: host.messages(caller.id), summaries: treeOf(host, caller.id) }
     const detail = host.chat(caller.id)
-    if (!caller.worker || caller.parentId === undefined) throw new Error("Only a worker can read its parent chat's memory")
+    if (!caller.worker || caller.parentId === undefined) throw new Error("Only a subagent can read its parent chat's memory")
     const messages = host.messages(caller.parentId).slice(0, detail?.parentMessages ?? 0)
     return { messages, summaries: treeOf(host, caller.parentId) }
   }

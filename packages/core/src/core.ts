@@ -384,7 +384,7 @@ function assembleCore(options: {
   // subagents everywhere, since extensions start workers even where agents may not; then each extension that's on and
   // declares what it replaces.
   const providedFor = (chat?: Chat): Provided => {
-    const provided = new Map<ToolCapability, string>([['subagents', 'Workers']])
+    const provided = new Map<ToolCapability, string>([['subagents', 'Subagents']])
     for (const extension of extensions) {
       if (!extension.replaces?.length || !(chat ? isOnFor(extension, chat) : isOn(extension))) continue
       for (const capability of extension.replaces) if (!provided.has(capability)) provided.set(capability, extension.name)
@@ -721,7 +721,7 @@ function assembleCore(options: {
       for (const record of moved) addUsage(totals.carried, record)
       broadcast({ type: 'chat.usage', chatId: parent.info.id, usage: { ...totals.own }, workers: { ...totals.carried } })
     } catch (error) {
-      console.error('Kothar could not keep a worker’s usage:', error)
+      console.error('Kothar could not keep a subagent’s usage:', error)
     }
   }
   // What Kothar and its extensions do on their own, for extensions that watch (onActivity), such as the Inspector.
@@ -1191,8 +1191,8 @@ function assembleCore(options: {
   const reviewing = new Set<string>()
   const reviewWorker = async (space: Chat, workerId: string, action: ReviewAction) => {
     const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error('That worker has no changes waiting for review')
-    if (reviewing.has(workerId)) throw new Error(`Worker "${entry.name}"'s changes are already being reviewed`)
+    if (!entry) throw new Error('That subagent has no changes waiting for review')
+    if (reviewing.has(workerId)) throw new Error(`Subagent "${entry.name}"'s changes are already being reviewed`)
     reviewing.add(workerId)
     try {
       const into = entry.repos.map((r) => r.into)
@@ -1213,8 +1213,8 @@ function assembleCore(options: {
   const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
     const space = chainOf(caller)[0]!
     const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error(`No worker "${workerId}" has changes waiting for review in this space`)
-    if (entry.state === 'working') throw new Error(`Worker "${entry.name}" is still running`)
+    if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
+    if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
     if (action !== 'keep') {
       const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
       const { uncommitted } = totalsOf(entry.changes)
@@ -1223,7 +1223,7 @@ function assembleCore(options: {
       const { allow } = await requestPermission(
         caller,
         {
-          name: `${verb} worker "${entry.name}"'s changes`,
+          name: `${verb} subagent "${entry.name}"'s changes`,
           summary: lines.join('\n'),
           kind: 'other',
           input: { workerId, action },
@@ -1232,7 +1232,7 @@ function assembleCore(options: {
         true,
         { userOnly: true, requestId: `review-${randomBytes(6).toString('hex')}` },
       )
-      if (!allow) return `The user said no: worker "${entry.name}"'s changes stay as they are, waiting for review.`
+      if (!allow) return `The user said no: subagent "${entry.name}"'s changes stay as they are, waiting for review.`
     }
     return reviewWorker(space, workerId, action)
   }

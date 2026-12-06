@@ -24,7 +24,7 @@ export const WORKER_INSTRUCTIONS =
 
 export const DEFAULT_WORKER_LIMIT = 4
 // The id the Inspector and Settings use for the workers' instructions (Settings → Workers, #prompt-workers-instructions).
-export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start workers' } as const
+export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start subagents' } as const
 
 export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared'; instructions?: PromptEdit }
 
@@ -120,7 +120,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
     ownCheckouts,
     set(change: { start?: unknown; limit?: unknown; ownCheckouts?: unknown }) {
       if (change.ownCheckouts !== undefined && typeof change.ownCheckouts !== 'boolean') throw new Error('Own worktrees is on or off')
-      if (change.start !== undefined && typeof change.start !== 'boolean') throw new Error('Let agents start workers is on or off')
+      if (change.start !== undefined && typeof change.start !== 'boolean') throw new Error('Let agents start subagents is on or off')
       if (change.limit !== undefined) {
         const value = change.limit
         if (typeof value !== 'number' || !Number.isInteger(value) || (value !== -1 && value < 1)) {

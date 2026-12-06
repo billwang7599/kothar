@@ -11,7 +11,7 @@ import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, SidePanel, Toasts, TRANSITION, unsavedChanges } from './controls.tsx'
+import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
@@ -56,7 +56,7 @@ const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
-const HINT_DELAY_MS = 400
+const HINT_DELAY_MS = 600
 
 type Overlay = 'sidebar' | 'context' | null
 
@@ -392,7 +392,7 @@ function App() {
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
     <LazyMotion features={domAnimation} strict>
-      <MotionConfig reducedMotion="user" transition={reduceMotion ? { duration: 0 } : TRANSITION}>
+      <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
           style={{ minWidth: MIN_WINDOW_PX.width }}

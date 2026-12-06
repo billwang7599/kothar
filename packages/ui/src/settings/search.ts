@@ -68,7 +68,7 @@ export const engineToolAnchor = (engine: string, tool: string) => settingAnchor(
 // The settings every Kothar has, page by page. A function, as the modules it reads may still be loading when this one is.
 const fixedEntries = (): SettingEntry[] => [
   // General
-  { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and workers work folder path' },
+  { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and subagents work folder path' },
   { page: 'general', anchor: ANCHORS.editor, section: 'Work folder', label: 'Open files with', text: 'editor file links click vscode cursor command' },
   { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
   { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now download restart release' },
@@ -104,7 +104,7 @@ const fixedEntries = (): SettingEntry[] => [
     advanced: true,
   })),
   { page: 'agents', anchor: ANCHORS.prompts, section: 'Prompts', label: 'Prompts', text: 'Kothar’s own prompts instructions system prompt', advanced: true },
-  { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start workers', text: 'workers prompt instructions', advanced: true },
+  { page: 'agents', anchor: 'prompt-workers-instructions', section: 'Prompts', label: 'When to start subagents', text: 'subagents prompt instructions', advanced: true },
   // Permissions
   ...PERMISSION_SWITCHES.map((name) => ({
     page: 'permissions',

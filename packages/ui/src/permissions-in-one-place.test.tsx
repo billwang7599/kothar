@@ -250,7 +250,7 @@ test("a folded card keeps its source pill in the header, and its whole header ro
   expect(toggle.closest('.rounded-lg')!.className).not.toContain('shadow-raised')
 })
 
-test('a chat’s own card says This chat and is drawn raised', () => {
+test('a subagent’s own card says This subagent', () => {
   const space: ChatView = { ...base, id: 'space', name: 'Storefront' }
   panel([space], 'space', { tab: 'context', items: [folder('/code/web')] })
   const pill = host.querySelector('[data-source-pill]')!

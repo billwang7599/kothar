@@ -603,7 +603,7 @@ const workersOn = (core: ReturnType<typeof openCore>, limit?: number) =>
   handleOn(core)({ type: 'workers.set', start: true, ...(limit !== undefined && { limit }) })
 const chatIn = (core: ReturnType<typeof openCore>, id: string) => core.chats().find((c) => c.id === id)!
 
-it('lets every user chat spawn workers while agents may start them, up to the limit of running ones', async () => {
+it('lets every user chat spawn subagents while agents may start them, up to the limit of running ones', async () => {
   const { core, garage, sessions, post, tool, json, send } = await startHeld()
   const handle = handleOn(core)
   handle({ type: 'workers.set', start: false })
@@ -640,20 +640,20 @@ it('lets every user chat spawn workers while agents may start them, up to the li
 
   expect(await tool(lead, 'spawn_worker', { task: 'More' })).toEqual({
     isError: true,
-    text: expect.stringContaining('This chat already has 1 workers running (yours and any its extensions started); the limit is 1.'),
+    text: expect.stringContaining('This chat already has 1 subagents running (yours and any its extensions started); the limit is 1.'),
   })
   sessions.at(-1)!.end('Done')
   expect((await json(lead, 'spawn_worker', { task: 'More' })).chatId).not.toBe(chatId)
   expect((await json(workshop, 'list_chats')).map((c: { id: string }) => c.id)).toEqual([subchat.id])
 })
 
-it('tells a chat that can spawn workers the saved worker instructions, or the default when blank', async () => {
+it('tells a chat that can spawn subagents the saved subagent instructions, or the default when blank', async () => {
   const { core, sessions, send } = await startHeld()
   workersOn(core)
   const setInstructions = (text: string) => handleOn(core)({ type: 'workers.prompt.set', text })
-  setInstructions('Spawn one worker per failing test.')
+  setInstructions('Spawn one subagent per failing test.')
   const custom = send('main', 'hi').options.instructions
-  expect(custom).toContain('Spawn one worker per failing test.')
+  expect(custom).toContain('Spawn one subagent per failing test.')
   expect(custom).not.toContain(WORKER_INSTRUCTIONS)
   sessions.at(-1)!.end()
 
@@ -661,7 +661,7 @@ it('tells a chat that can spawn workers the saved worker instructions, or the de
   expect(send('main', 'again').options.instructions).toContain(WORKER_INSTRUCTIONS)
 })
 
-it("starts a worker on the Workers list, else the Chat list, or its role's list, not its parent's model", async () => {
+it("starts a subagent on the Subagents list, else the Chat list, or its role's list, not its parent's model", async () => {
   const plans: Extension = {
     id: 'planner',
     name: 'Planner',
@@ -703,7 +703,7 @@ it("starts a worker on the Workers list, else the Chat list, or its role's list,
   expect(JSON.parse(readFileSync(join(garage, 'chats', named, 'chat.json'), 'utf8'))).not.toHaveProperty('run')
 })
 
-it("wakes the parent with a worker's final reply, queued while the parent is busy, then removes the worker", async () => {
+it("wakes the parent with a subagent's final reply, queued while the parent is busy, then removes the subagent", async () => {
   const { core, garage, sessionOf, sessionsOf, json, tool, send } = await startHeld()
   workersOn(core, -1)
   const parent = send('main', 'Plan it')
@@ -721,7 +721,7 @@ it("wakes the parent with a worker's final reply, queued while the parent is bus
   core.handle({ type: 'chat.send', chatId: 'main', text: 'Also check the FAQ' }, () => {})
   parent.end('Waiting')
   const prompt = sessionOf('main').prompt!
-  expect(prompt).toContain(`Report from worker "Search the docs" (${chatId}):\n\nFound it`)
+  expect(prompt).toContain(`Report from subagent "Search the docs" (${chatId}):\n\nFound it`)
   expect(prompt.endsWith('New message from the user:\n\nAlso check the FAQ')).toBe(true)
   expect(chatIn(core, 'main').status).toBe('running')
   // The report is its own entry, apart from the user's words, so neither the UI nor memory takes it as theirs.
@@ -735,7 +735,7 @@ it("wakes the parent with a worker's final reply, queued while the parent is bus
   const stopped = (await json(lead.options.kotharMcp!.token, 'spawn_worker', { task: 'Look again' })).chatId
   lead.end('Thanks')
   sessionOf(stopped).end(undefined, 'Interrupted')
-  const failed = `Report from worker "Look again" (${stopped}):\n\n(No reply)\n\n(The turn ended early: Interrupted)`
+  const failed = `Report from subagent "Look again" (${stopped}):\n\n(No reply)\n\n(The turn ended early: Interrupted)`
   expect(sessionOf('main').prompt?.endsWith(failed)).toBe(true)
   expect(sessionOf('main').prompt).not.toContain('New message from the user')
   expect(chatIn(core, 'main').entries.at(-2)).toMatchObject({ type: 'worker.report', text: '', error: 'Interrupted' })
@@ -744,7 +744,7 @@ it("wakes the parent with a worker's final reply, queued while the parent is bus
   expect(existsSync(join(garage, 'chats', stopped))).toBe(false)
 })
 
-it("lets a lead stop its running worker as the Stop button does, and nothing outside its reach", async () => {
+it("lets a lead stop its running subagent as the Stop button does, and nothing outside its reach", async () => {
   const { core, garage, json, tool, send, sessionOf } = await startHeld()
   workersOn(core, -1)
   const handle = handleOn(core)
@@ -799,7 +799,7 @@ it('steers a message from send_message into a running turn whose engine can stee
   expect(chatIn(core, chatId).queue.at(-1)).not.toHaveProperty('steering')
 })
 
-it("sends a limited turn again whole, a lead's reports included, and keeps a worker sent again", async () => {
+it("sends a limited turn again whole, a lead's reports included, and keeps a subagent sent again", async () => {
   const retried: string[] = []
   const retrier: Extension = {
     id: 'retrier',
@@ -836,7 +836,7 @@ it("sends a limited turn again whole, a lead's reports included, and keeps a wor
   expect(retried).toEqual([chatId, 'main'])
   expect(sessionsOf('main')).toHaveLength(3)
   const again = sessionOf('main').prompt!
-  expect(again).toContain(`Report from worker "Search" (${chatId}):\n\nFound it`)
+  expect(again).toContain(`Report from subagent "Search" (${chatId}):\n\nFound it`)
   expect(again.endsWith('New message from the user:\n\nAlso the FAQ')).toBe(true)
   const inputs = chatIn(core, 'main').entries.filter((e) => e.type === 'user.message' || e.type === 'worker.report')
   expect(inputs.slice(-4).map((e) => e.type)).toEqual([
@@ -930,7 +930,7 @@ it("lets an extension start a child chat as spawn_worker does, with agents kept 
   const grandchild = JSON.parse((await tool(token, 'delegate', { task: 'Deeper', spec: { parentId: chatId, quiet: true } })).text).chatId
   expect(chatIn(core, grandchild)).toMatchObject({ parentId: chatId, worker: true })
   const deepest = await tool(token, 'delegate', { task: 'Deepest', spec: { parentId: grandchild } })
-  expect(deepest).toEqual({ isError: true, text: "A worker's worker cannot start chats" })
+  expect(deepest).toEqual({ isError: true, text: "A subagent's subagent cannot start chats" })
   sessionOf(grandchild).end('Deeper done')
   expect((await tool(token, 'delegate', { task: 'Odd', spec: { role: 'boss' } })).text).toBe('Unknown role "boss"')
 
@@ -992,7 +992,7 @@ it("tells an extension's tool who called it and what that caller may reach, by t
   expect((await json(homeToken, 'peek', { chatId: 'nope' })).reaches).toBe(false)
 })
 
-it("gives a worker its parent's latest messages frozen at launch when no memory extension is on", async () => {
+it("gives a subagent its parent's latest messages frozen at launch when no memory extension is on", async () => {
   const { core, garage, json, post, send, sessionOf } = await startHeld()
   workersOn(core, -1)
   const parent = send('main', 'Plan the release')
@@ -1145,7 +1145,7 @@ it('records a message steered into a running turn against that turn', async () =
   session.end('ok')
 })
 
-it("lets a lead review a worker's changes with review_worker, but merges only once the user says so on a card", async () => {
+it("lets a lead review a subagent's changes with review_worker, but merges only once the user says so on a card", async () => {
   const { core, garage, json, tool, send, sessionOf } = await startHeld()
   workersOn(core, -1)
   const repo = join(garage, 'repo')
@@ -1189,11 +1189,11 @@ it("lets a lead review a worker's changes with review_worker, but merges only on
   const merging = tool(token, 'review_worker', { workerId: chatId, action: 'merge' })
   await until(() => cards().length > asked)
   const card = chatIn(core, spaceId).entries.findLast((e) => e.type === 'permission.requested')!
-  expect(card).toMatchObject({ name: `Merge worker "Fix the bug"'s changes`, buttons: { allow: 'Merge', deny: 'Cancel' } })
+  expect(card).toMatchObject({ name: `Merge subagent "Fix the bug"'s changes`, buttons: { allow: 'Merge', deny: 'Cancel' } })
   expect(card.type === 'permission.requested' && card.buttons?.danger).toBeFalsy()
   if (card.type !== 'permission.requested') throw new Error('no card')
   core.handle({ type: 'permission.respond', chatId: spaceId, requestId: card.requestId, allow: true }, () => {})
-  expect((await merging).text).toMatch(/^Merged worker "Fix the bug"'s changes into kothar\/app/)
+  expect((await merging).text).toMatch(/^Merged subagent "Fix the bug"'s changes into kothar\/app/)
   const checkout = chatIn(core, spaceId).worktrees![repo]!.path
   expect(readFileSync(join(checkout, 'fix.txt'), 'utf8')).toBe('fixed\n')
   expect(chatIn(core, spaceId).workerBranches).toBeUndefined()
@@ -1271,12 +1271,12 @@ it("lets Allow all approve a lead's review_worker merge without a card to answer
   sessionOf(chatId).end('Fixed')
   await waitUntil(() => chatIn(core, spaceId).workerBranches?.[chatId]?.state === 'review')
 
-  expect((await tool(token, 'review_worker', { workerId: chatId, action: 'merge' })).text).toMatch(/^Merged worker "Fix the bug"'s changes/)
+  expect((await tool(token, 'review_worker', { workerId: chatId, action: 'merge' })).text).toMatch(/^Merged subagent "Fix the bug"'s changes/)
   const card = chatIn(core, spaceId).entries.findLast((e) => e.type === 'permission.requested')!
   if (card.type !== 'permission.requested') throw new Error('no card')
-  expect(card.name).toBe(`Merge worker "Fix the bug"'s changes`)
+  expect(card.name).toBe(`Merge subagent "Fix the bug"'s changes`)
   expect(chatIn(core, spaceId).entries.find((e) => e.type === 'permission.resolved' && e.requestId === card.requestId)).toMatchObject({ allow: true, auto: true })
-  expect(events.find((e) => e.kind === 'permission' && e.detail?.startsWith('Merge worker'))).toMatchObject({ decision: 'allowed', rule: 'Switch: Allow all' })
-  expect(chatIn(core, spaceId).entries.some((e) => e.type === 'extension.note' && e.text.startsWith('Merged worker'))).toBe(true)
+  expect(events.find((e) => e.kind === 'permission' && e.detail?.startsWith('Merge subagent'))).toMatchObject({ decision: 'allowed', rule: 'Switch: Allow all' })
+  expect(chatIn(core, spaceId).entries.some((e) => e.type === 'extension.note' && e.text.startsWith('Merged subagent'))).toBe(true)
   sessionOf(spaceId).end('Done')
 })

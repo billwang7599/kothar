@@ -15,7 +15,7 @@ export const PROCESSES_INSTRUCTIONS =
   'Start anything long-running (a dev server, a watcher, anything that doesn’t exit on its own) with the ' +
   'start_process tool, never in your shell’s background (`&`, nohup, run_in_background): your session ends ' +
   'with your turn and takes those with it. A process from start_process belongs to the space, keeps running ' +
-  'between messages, and the lead, its workers and the user all see it. Call list_processes before ' +
+  'between messages, and the lead, its subagents and the user all see it. Call list_processes before ' +
   'starting one and use what is already running instead of starting it twice. read_output shows what it ' +
   'printed (and its address, once it opens a port); stop_process stops it when it’s no longer needed.'
 
@@ -642,12 +642,12 @@ export function createProcessesExtension(
   const ended = (proc: Proc): { text: string; tone: ExtensionTone; hint: string } | undefined => {
     if (proc.status === 'running' && (proc.stopping || proc.restarting)) {
       const text = proc.restarting ? 'restarting' : 'stopping'
-      return { text, tone: 'faint', hint: 'Waiting for it and what it started to exit' }
+      return { text, tone: 'faint', hint: 'Waiting for it to exit' }
     }
     if (proc.status === 'running') return undefined
     const ran = duration((proc.endedAt ?? now()) - proc.startedAt)
     if (proc.status === 'stopped' && proc.quit) {
-      return { text: 'stopped when Kothar quit', tone: 'faint', hint: `Ran ${ran} before Kothar quit. Run again starts it.` }
+      return { text: 'stopped when Kothar quit', tone: 'faint', hint: `Ran ${ran}` }
     }
     if (proc.status === 'stopped') return { text: 'stopped', tone: 'faint', hint: `Stopped after ${ran}` }
     if (typeof proc.code !== 'number') return { text: 'killed', tone: 'faint', hint: `Killed after ${ran}` }
@@ -797,7 +797,6 @@ export function createProcessesExtension(
                 type: 'button',
                 label: 'Undo',
                 action: { name: 'undo-clear' },
-                hint: 'Put them back in the list, with their logs',
               },
             ],
           },
@@ -814,7 +813,7 @@ export function createProcessesExtension(
         label: 'Clear ended',
         variant: 'ghost',
         action: { name: 'clear' },
-        hint: 'Remove the processes that have ended, with their logs',
+        hint: 'Their logs go too',
       }
       children.push({ type: 'row', justify: 'end', children: [clearButton] })
     }

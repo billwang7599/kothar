@@ -10,7 +10,9 @@ import type { ServerConfig } from './store.ts'
 const OWN = 'server:'
 // The first row: the paste box for a server of the user's own.
 export const ADD_OWN = 'add-own'
-// The offer to import servers from other apps, above it while there's something new and it isn't dismissed.
+// The import list's own pane, kept for links to it. The Tools tab no longer lists it as a row: while other apps have
+// servers that are new and the offer isn't dismissed, Add your own server says how many in one line (its badge) and
+// opens with the import list open, so the first thing ⌘⇧X shows is never the import.
 export const IMPORT = 'import'
 const ADD_OWN_ITEM: ExtensionMarketItem = {
   id: ADD_OWN,
@@ -67,6 +69,9 @@ export function marketItems(catalog: CatalogEntry[], servers: ServerConfig[]): E
 export const serversOf = (item: string, servers: ServerConfig[]) =>
   item.startsWith(OWN) ? servers.filter((server) => server.id === item.slice(OWN.length)) : servers.filter((server) => server.catalogId === item)
 
+/** Servers in other apps that are new to Kothar, while the user hasn't said Don't ask again. */
+const offered = (page: PageDeps) => (page.imports && !page.imports.dismissed() ? newImports(page) : [])
+
 /** The Tools tab, over the page's own deps (store, clients, sign-ins), with a state of its own. */
 export function marketSection(deps: (listed: ExtensionMarketListing[], context: ExtensionContext) => PageDeps | undefined): ExtensionMarketSection {
   const state: PageState = { query: '' }
@@ -81,11 +86,11 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     items(given, context) {
       listed = given
       const page = ready(context)
-      const fresh = page.imports && !page.imports.dismissed() ? newImports(page) : []
-      const offer: ExtensionMarketItem[] = fresh.length
-        ? [{ id: IMPORT, name: `Import ${fresh.length} server${fresh.length === 1 ? '' : 's'} from ${appsOf(fresh)}?`, description: 'A one-time copy of servers you set up in other apps. Pick which ones.', author: 'You' }]
-        : []
-      return [...offer, ADD_OWN_ITEM, ...marketItems(page.catalog(), page.store.servers())]
+      const fresh = offered(page)
+      const own: ExtensionMarketItem = fresh.length
+        ? { ...ADD_OWN_ITEM, badge: { text: `${fresh.length} to import from ${appsOf(fresh)}`, tone: 'accent' } }
+        : ADD_OWN_ITEM
+      return [own, ...marketItems(page.catalog(), page.store.servers())]
     },
     render(item, context) {
       const page = ready(context)
@@ -96,10 +101,11 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
         return { type: 'stack', children: [...importList({ ...state, importing: state.importing ?? { picked: {} } }, page, false), ...added()] }
       }
       if (item === ADD_OWN) {
+        const importing = state.importing ?? (offered(page).length ? { picked: {} } : undefined)
         const imports: ExtensionView[] = !page.imports
           ? []
-          : state.importing
-            ? [{ type: 'card', title: 'Import from other apps', open: true, children: importList(state, page) }]
+          : importing
+            ? [{ type: 'card', title: 'Import from other apps', open: true, children: importList({ ...state, importing }, page) }]
             : [{ type: 'button', label: 'Import from other apps…', variant: 'ghost', action: { name: 'importOpen' } }]
         return { type: 'stack', children: [...pasteBox(state, page), ...imports, ...added()] }
       }
@@ -117,7 +123,7 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     async onAction(action, item, context) {
       const page = ready(context)
       if (action.name === 'pastePreview' || action.name === 'importOpen') state.justAdded = undefined
-      if (item === IMPORT && (action.name === 'importToggle' || action.name === 'importRun')) state.importing ??= { picked: {} }
+      if ((item === IMPORT || item === ADD_OWN) && (action.name === 'importToggle' || action.name === 'importRun')) state.importing ??= { picked: {} }
       if (action.name === 'pick' || action.name === 'add') {
         const entry = page.catalog().find((e) => e.id === item)
         if (entry && state.adding?.entry !== entry.id) state.adding = { entry: entry.id, auth: entry.auth.kinds[0]! }

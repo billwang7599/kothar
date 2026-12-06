@@ -71,7 +71,7 @@ export const PROMPTS: NonNullable<Extension['prompts']> = [
     where: 'instructions',
     description: 'Without Kothar’s tools, “ by calling submit_plan once” is left out.',
   },
-  { id: 'planning-worker', label: 'A worker while its lead plans', text: PLANNING_WORKER_INSTRUCTIONS, where: 'instructions' },
+  { id: 'planning-worker', label: 'A subagent while its space plans', text: PLANNING_WORKER_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'approved',
     label: 'Once a plan is approved',
@@ -81,7 +81,7 @@ export const PROMPTS: NonNullable<Extension['prompts']> = [
   },
   {
     id: 'approved-worker',
-    label: 'A worker while its lead carries out a plan',
+    label: 'A subagent while its space carries out a plan',
     text: APPROVED_WORKER_INSTRUCTIONS,
     where: 'instructions',
     description: 'The step tracking line and the plan follow it.',
@@ -487,12 +487,12 @@ export function createPlanExtension(): Extension {
               type: 'row',
               children: [
                 { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' }, hint: 'Start the work with this plan' },
-                { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'Change the plan. It keeps waiting until you approve it' },
+                { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'It waits until you approve it' },
                 {
                   type: 'button',
                   label: 'Choose steps',
                   action: { name: 'choose' },
-                  hint: 'Approve some steps and send the rest back with a note',
+                  hint: 'Send some back with a note',
                 },
               ],
             },
@@ -517,7 +517,7 @@ export function createPlanExtension(): Extension {
     replaces: ['plan-mode'],
     // Its own model list in Settings → Models, which turns run on while Plan first works out a plan (turnOptions).
     // The id predates declared roles: users' saved Planning lists are under it.
-    modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and workers started to plan.' }],
+    modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and subagents started to plan.' }],
     prompts: PROMPTS,
     settings: [
       {
@@ -539,8 +539,8 @@ export function createPlanExtension(): Extension {
       {
         id: TOGGLE,
         label: 'Plan first',
-        icon: 'book',
-        hint: 'The agent only reads and proposes a plan for you to approve',
+        icon: 'checklist',
+        hint: 'The agent reads, then proposes a plan',
         activeHint: 'Your next message: read only until you approve a plan',
         shown: (chat, { values }) => values.showToggle !== false && isUsersChat(chat),
       },
@@ -638,7 +638,7 @@ export function createPlanExtension(): Extension {
         name: 'read_plan',
         description:
           'The chat’s plan as it stands: goal, files, numbered steps with which are done or skipped, risks and tests. ' +
-          'For a worker, its lead’s plan.',
+          'For a subagent, its lead’s plan.',
         inputSchema: { type: 'object', properties: {} },
         offered: () => true,
         run(_input, { caller, host }) {

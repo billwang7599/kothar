@@ -8,7 +8,7 @@ import { formatBinding } from '../shortcuts.ts'
 import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { modelKey, type ChatView, type modelMenu } from '../state.ts'
-import { FILE_CHIP, PaperclipIcon, type Pending } from './attachments.tsx'
+import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
 import { attachmentNotes, isLarge } from './use-attachments.ts'
 import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
@@ -323,7 +323,7 @@ export function Composer(props: ComposerProps) {
                 <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
                   <Button
                     variant="danger"
-                    className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_ease-in-out_infinite]' : ''}`}
+                    className={`shrink-0 ${chat.status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}`}
                     disabled={!connected}
                     onClick={stop}
                   >
@@ -432,9 +432,9 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
               </Hint>
             ) : (
               <Hint text={p.name} whenCut>
-                <div className={`${FILE_CHIP} h-48 bg-bg pr-20 shadow-raised`}>
-                  <span className="flex min-w-0 flex-col leading-[1.35]">
-                    <span className="truncate text-ui">{p.name}</span>
+                <div className={`${FILE_CHIP} min-h-48 bg-bg py-4 pr-20 shadow-raised`}>
+                  <span className="flex min-w-0 flex-1 flex-col gap-2 leading-[1.35]">
+                    <FileName name={p.name} className="text-ui" />
                     <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
                       {sizeText(p)}
                     </span>
@@ -468,7 +468,7 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
         .filter((p) => p.lost)
         .map((p) => (
           <div key={p.id} className="flex min-w-0 items-center gap-8" role="status">
-            <p className="min-w-0 flex-1 text-sm text-red wrap-anywhere">{lostText(p.name)}</p>
+            <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{lostText(p.name)}</p>
             <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
               Remove
             </Button>

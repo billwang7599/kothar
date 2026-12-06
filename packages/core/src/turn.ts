@@ -1186,7 +1186,7 @@ export function openTurns(deps: TurnDeps) {
       const parentId = chat.info.parentId
       deps.activity?.emit(parentId, () => ({
         kind: 'worker',
-        title: `${chat.info.name} waits to start: this chat already runs as many workers as Settings → Agents → Workers allows`,
+        title: `${chat.info.name} waits to start: this chat already runs as many subagents as Settings → Agents → Subagents allows`,
       }))
     }
   }

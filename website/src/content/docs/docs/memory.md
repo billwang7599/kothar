@@ -34,7 +34,7 @@ Agents get two memory tools:
 - `zoom` opens a summary line back up, down to a whole message.
 - `date` gives the date and time of a message.
 
-A worker can also read its lead's memory, as it was when the worker started.
+A subagent can also read the memory of the chat that started it, as it was when the subagent started.
 
 ## Forget something
 

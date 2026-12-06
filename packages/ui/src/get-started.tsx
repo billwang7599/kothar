@@ -316,7 +316,7 @@ function EngineLine({ engine, state, canSignIn, connected, primary, signIn, turn
         )}
       </div>
       {install && <InstallCommand engine={engine} />}
-      {note && <span className="text-sm text-muted wrap-anywhere">{note}</span>}
+      {note && <span className="text-sm text-muted wrap-break-word">{note}</span>}
     </li>
   )
 }

@@ -54,7 +54,7 @@ const PAGES: Record<string, string> = {
 }
 
 const findingFor = (sub: number, url = 'https://a.test/', quote = 'Alpha is the first letter of the Greek alphabet') =>
-  ({ claim: `Claim for sub ${sub} from ${url}`, quote, url, title: 'Worker title' })
+  ({ claim: `Claim for sub ${sub} from ${url}`, quote, url, title: 'Subagent title' })
 
 type Options = {
   plan?: string[]
@@ -184,7 +184,7 @@ describe('a research run', () => {
     expect(t.asked).toEqual(['Sub B?'])
   })
 
-  it('fans out at most `parallel` workers at once', async () => {
+  it('fans out at most `parallel` subagents at once', async () => {
     const t = setup({ plan: ['Sub A?', 'Sub B?', 'Sub C?', 'Sub D?', 'Sub E?', 'Sub F?'], workerMs: 20, limits: { parallel: 2, rounds: 0 } })
     await t.begin().done
     expect(t.asked).toHaveLength(6)
@@ -254,12 +254,12 @@ describe('a research run', () => {
     expect(t.notes).toEqual([])
   })
 
-  it('stays within its worker budget, and says so', async () => {
+  it('stays within its subagent budget, and says so', async () => {
     const t = setup({ plan: ['Sub A?', 'Sub B?', 'Sub C?', 'Sub D?'], gaps: () => ['Sub E? more'], limits: { workers: 2, parallel: 3 } })
     const outcome = await t.begin().done
     expect(t.asked).toHaveLength(2)
     expect(outcome.status).toBe('partial')
-    expect(t.store.list('space')[0]!.partial).toBe('It reached its budget of 2 workers.')
+    expect(t.store.list('space')[0]!.partial).toBe('It reached its budget of 2 subagents.')
   })
 
   it('stays within its source budget', async () => {

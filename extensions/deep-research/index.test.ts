@@ -137,7 +137,7 @@ describe('the Deep research toggle', () => {
     const t = await core()
     const a = t.create('A')
     const b = t.create('B')
-    expect(t.toggles(a)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Deep research', icon: 'search', on: false })])
+    expect(t.toggles(a)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Research', icon: 'search', on: false })])
     await t.flip(a, true)
     expect(t.toggles(a)).toMatchObject([{ on: true }])
     expect(t.toggles(b)).toMatchObject([{ on: false }])
@@ -168,7 +168,7 @@ describe('the Deep research toggle', () => {
     const t = await core({ askFirst: false, depth: 'quick' }, [home])
     await until(() => t.chats().some((c) => c.extension === 'home'))
     const main = t.chats().find((c) => c.extension === 'home')!.id
-    expect(t.toggles(main)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Deep research', on: false })])
+    expect(t.toggles(main)).toEqual([expect.objectContaining({ extension: 'deep-research', id: 'research', label: 'Research', on: false })])
     const listed = t.messages.findLast((m) => m.type === 'chat.extensions' && m.chatId === main)
     expect(listed?.type === 'chat.extensions' && listed.panels.map((p) => p.id)).toEqual(expect.arrayContaining(['report', 'history']))
     expect(listed?.type === 'chat.extensions' && listed.noteViews).toEqual([{ extension: 'deep-research', id: 'run' }])

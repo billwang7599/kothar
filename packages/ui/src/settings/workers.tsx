@@ -12,11 +12,12 @@ import { ANCHORS, promptsOnly, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 export const WORKERS_INTRO = 'A subagent is a chat started below another for one task, which reports back when it ends.'
+const WORKERS_MORE = 'Agents start them, and extensions start them for their own work, such as Research’s searches.'
 
 const LIMIT = {
   key: 'limit',
   label: 'Max running per chat',
-  description: 'How many workers one chat runs at once, its agent’s and its extensions’ together. More wait for a slot. Leave empty for no limit.',
+  description: 'How many subagents one chat runs at once, its agent’s and its extensions’ together. More wait for a slot. Leave empty for no limit.',
   type: 'number',
   default: 4,
   min: 1,
@@ -31,14 +32,15 @@ type Props = { workers?: WorkersSettings; connected: boolean; send: (m: ClientMe
 function WorkersSection({ workers, connected, send }: Props) {
   if (!workers) return null
   return (
-    <Section id={ANCHORS.workers} title="Workers" hint={WORKERS_INTRO}>
+    <Section id={ANCHORS.workers} title="Subagents" hint={WORKERS_INTRO} more={WORKERS_MORE}>
       <SettingRow
         id={settingAnchor('workers', 'start')}
-        name="Let agents start workers"
-        hint="Off: chats get no spawn_worker tool and no instructions about it. Extensions can still start workers for their own work."
+        name="Let agents start subagents"
+        hint="Off: agents can’t start subagents and aren’t told about them."
+        more="Extensions can still start subagents for their own work."
       >
         <Switch
-          label="Let agents start workers"
+          label="Let agents start subagents"
           checked={workers.start}
           disabled={!connected}
           onChange={(start) => send({ type: 'workers.set', start })}
@@ -46,11 +48,12 @@ function WorkersSection({ workers, connected, send }: Props) {
       </SettingRow>
       <SettingRow
         id={settingAnchor('workers', 'worktree')}
-        name="Own worktree per worker"
-        hint="Each worker gets its own branch and worktree of each git folder, so workers never clash. Its changes wait in its report to be merged or discarded. Off: workers share the space’s checkout."
+        name="Own copy per subagent"
+        hint="Each subagent gets its own branch and copy of each git folder, so subagents never clash."
+        more="Its changes wait in its report to be merged or discarded. Off: subagents share the space’s checkout. Only for git folders agents edit on a separate branch (Settings → General → Where agents edit): in a folder edited in place, subagents share the folder."
       >
         <Switch
-          label="Own worktree per worker"
+          label="Own copy per subagent"
           checked={workers.ownCheckouts}
           disabled={!connected}
           onChange={(ownCheckouts) => send({ type: 'workers.set', ownCheckouts })}
@@ -87,7 +90,7 @@ function WorkerModels({ engines, modelLists, extensions, connected, send, openPa
   return (
     <Section
       id={ANCHORS.workerModels}
-      title="Worker models"
+      title="Subagent models"
       hint={WORKER_MODELS_HINT}
       more={WORKER_MODELS_MORE}
       plain
