@@ -1,10 +1,12 @@
 // Workers: a chat hands a task to a new chat below it, which reports back when it ends. They're part of the core, not
-// an extension: child chats are the core's own chat tree, spawn_worker is a Kothar MCP tool (kothar-mcp.ts), and
+// an extension: child chats are the core's own chat tree, spawn_subagent is a Kothar MCP tool (kothar-mcp.ts), and
 // extensions start workers through host.createChat({ parentId }), so every engine and extension can count on them.
 // Their settings live in settings.json under `workers` (Settings → Workers):
-// - start: whether agents may start workers with spawn_worker (default on). Off, chats get neither the tool nor the
+// - start: whether agents may start workers with spawn_subagent (default on). Off, chats get neither the tool nor the
 //   instructions; extensions can still start workers for their own work (Deep Research's searches).
-// - limit: how many workers one chat runs at once (-1: no limit), counting every child, spawn_worker's and extensions'.
+// - limit: how many workers one chat runs at once (-1: no limit), counting every child, spawn_subagent's and extensions'.
+//   New installs save NEW_INSTALL_WORKER_LIMIT; none saved means DEFAULT_WORKER_LIMIT, what older installs ran. A limit
+//   the user sets is always saved, even at either default.
 // - checkout: 'shared' when new workers work in the space's checkouts rather than worktrees of their own
 //   (worker-checkouts.ts); absent (the default), they get their own.
 // - instructions: the user's edit of WORKER_INSTRUCTIONS, saved against the default it replaced (a PromptEdit).
@@ -15,13 +17,15 @@ import { MAX_PROMPT_CHARS } from './prompts.ts'
 import type { CoreMessage, Setup, WorkersSettings } from './shared.ts'
 
 export const WORKER_INSTRUCTIONS =
-  'Delegate by default. Any task that needs more than a few tool calls (exploring code, making a change, running ' +
-  'tests, researching) goes to a worker you start with spawn_worker, not to you, so you stay free to keep ' +
-  'talking with the user while it runs. Split the work into as many workers as it needs, each with a whole task ' +
-  'it can finish on its own, independent of the others. Do the work yourself only for quick ' +
-  "answers and one-line changes. Each worker's final reply comes back to you as a message, so don't wait for it " +
-  'or poll it; tell the user what you started and carry on. To stop a worker you no longer need, use stop_chat.'
+  'Do the work yourself by default. Start a subagent with spawn_subagent only for a task that runs long or can run in ' +
+  'parallel with other work, or when the user asks for one. Give each subagent a whole task it can finish on its ' +
+  "own. Its final reply comes back to you as a message, so don't wait for it or poll it; tell the user what you " +
+  'started and carry on. To stop a subagent you no longer need, use stop_chat.'
 
+// New installs run at most 2 subagents per chat at once, since each may get its own copy of the repo and runs its own
+// session on the user's login: seedNewInstall saves it. A settings.json with no limit saved is from an install before
+// that, which ran 4, so it keeps 4.
+export const NEW_INSTALL_WORKER_LIMIT = 2
 export const DEFAULT_WORKER_LIMIT = 4
 // The id the Inspector and Settings use for the workers' instructions (Settings → Workers, #prompt-workers-instructions).
 export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start subagents' } as const
@@ -129,7 +133,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
       }
       write({
         ...(change.start !== undefined && { start: change.start === false ? false : undefined }),
-        ...(change.limit !== undefined && { limit: change.limit === DEFAULT_WORKER_LIMIT ? undefined : (change.limit as number) }),
+        ...(change.limit !== undefined && { limit: change.limit as number }),
         ...(change.ownCheckouts !== undefined && { checkout: change.ownCheckouts === false ? ('shared' as const) : undefined }),
       })
     },
@@ -145,7 +149,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
 
 export type Workers = ReturnType<typeof openWorkers>
 
-// Whether a chat may start workers itself (spawn_worker): agents may (Settings → Workers), it isn't a worker, and its
+// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Workers), it isn't a worker, and its
 // setup doesn't leave workers out.
 export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>, setup: Setup | undefined) =>
   !chat.info.worker && workers.start() && !setupStopsWorkers(setup)
@@ -154,7 +158,7 @@ export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>, 
 export const workerInstructionsFor = (chat: Chat, workers: Pick<Workers, 'start' | 'instructions'>, setup: Setup | undefined) =>
   agentStartsWorkers(chat, workers, setup) ? workers.instructions() : undefined
 
-// How many of a chat's children run now (any worker, quiet or not, spawn_worker's or an extension's): what the limit
+// How many of a chat's children run now (any worker, quiet or not, spawn_subagent's or an extension's): what the limit
 // counts.
 export const runningChildren = (parentId: string, chats: Iterable<{ info: { parentId?: string; worker?: boolean }; status: string }>) =>
   [...chats].filter((c) => c.info.parentId === parentId && c.info.worker && c.status !== 'idle').length

@@ -255,8 +255,8 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
     const dir = join(deps.garage, 'extensions', extension.id)
     const chatStorageOf = (chat: C) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles, { whileDirExists: true })
     const host: ExtensionHost = {
-      createChat({ name: given, folders, files, engine, parentId, role, quiet, showReport, task, checkout }) {
-        if (task !== undefined && (typeof task !== 'string' || !task.trim())) throw new Error('A worker’s task is text')
+      createChat({ name: given, folders, files, engine, parentId, role, quiet, showReport, task, checkout, avoidEngine }) {
+        if (task !== undefined && (typeof task !== 'string' || !task.trim())) throw new Error('A subagent’s task is text')
         const name = (given ?? (task === undefined ? '' : workerName(task))) as string
         if (parentId === undefined) {
           if (task !== undefined) throw new Error('Only a subagent (with parentId) takes a task')
@@ -264,9 +264,13 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           if (quiet !== undefined) throw new Error('Only a child chat (with parentId) can be quiet')
           if (showReport !== undefined) throw new Error('Only a quiet child chat can show its report')
           if (checkout !== undefined) throw new Error('Only a child chat (with parentId) takes a checkout')
+          if (avoidEngine !== undefined) throw new Error('Only a child chat (with parentId) takes avoidEngine')
           return deps.createChat({ name, folders, files, engine })
         }
         if (showReport === true && quiet !== true) throw new Error('Only a quiet child chat can show its report')
+        if (avoidEngine !== undefined && (typeof avoidEngine !== 'string' || engine !== undefined)) {
+          throw new Error('avoidEngine is an engine id, for a child chat with no engine of its own')
+        }
         const shows = quiet === true && showReport === true
         const info = deps.createChild(String(parentId), {
           name,
@@ -277,6 +281,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           ...(quiet === true && { quiet }),
           ...(shows && { showReport }),
           ...(checkout !== undefined && { checkout }),
+          ...(avoidEngine !== undefined && { avoidEngine }),
         })
         deps.activity.emit(String(parentId), () => ({
           kind: 'worker',
@@ -285,7 +290,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           ...(role !== undefined && { detail: `On the ${role} model list` }),
           ...(task !== undefined && { sections: [{ label: 'Its task', text: task }] }),
         }))
-        // Its task goes as its first message, as spawn_worker's does; over the limit it waits for a slot (turn.ts).
+        // Its task goes as its first message, as spawn_subagent's does; over the limit it waits for a slot (turn.ts).
         if (task !== undefined) deps.enqueue(chatFor(info.id), { text: task })
         return info
       },

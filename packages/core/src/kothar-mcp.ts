@@ -16,7 +16,7 @@ type Hub = {
   seesAll(chatId: string): boolean
   // A worker below parentId: the same call an extension's host.createChat makes with a parentId.
   createChild(parentId: string, spec: { name: string; role?: ModelRole; checkout?: 'own' | 'shared' }): ChatInfo
-  // The model roles extensions on for this chat declare (Extension.modelRoles): what its spawn_worker may name.
+  // The model roles extensions on for this chat declare (Extension.modelRoles): what its spawn_subagent may name.
   roles(chatId: string): ExtensionModelRole[]
   send(chatId: string, text: string): void
   // A message for a chat that may be mid-turn, as its composer sends one: steered in, queued or sent.
@@ -168,7 +168,7 @@ const TOOLS: Record<string, Tool> = {
       return hub.reviewWorker(caller.id, workerId, action)
     },
   },
-  spawn_worker: {
+  spawn_subagent: {
     for: 'workers',
     description:
       'Start a subagent: a new chat below this one that works on the task, in this folder, on the models the ' +
@@ -210,7 +210,11 @@ const TOOLS: Record<string, Tool> = {
   },
 }
 
-export const CORE_TOOL_NAMES = Object.keys(TOOLS)
+// Old names a tool still answers to, offered beside it so instructions written for the old name (a user's edited
+// prompt or AGENTS.md) still work: alias -> the tool's name today.
+export const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent' }
+
+export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIASES)]
 
 // A relayed tool's result (ExtensionTool.result 'mcp'), checked: content blocks pass as they are, anything else is
 // sent as text.
@@ -264,9 +268,8 @@ export function openKotharMcp(hub: Hub) {
         return { isError: true, content: [{ type: 'text' as const, text }] }
       }
     }
-    for (const [name, tool] of Object.entries(TOOLS)) {
-      if (!offers(caller, tool)) continue
-      server.registerTool(name, { description: tool.description, inputSchema: inputOf(tool, caller) }, (input: any) =>
+    const register = (name: string, tool: Tool, description: string) =>
+      server.registerTool(name, { description, inputSchema: inputOf(tool, caller) }, (input: any) =>
         answer((caller, chats) => {
           const reachable = (chatId: string) => {
             const chat = chats.find((c) => c.id === chatId)
@@ -276,8 +279,14 @@ export function openKotharMcp(hub: Hub) {
           return tool.run({ hub, caller, reachable }, input)
         }),
       )
+    for (const [name, tool] of Object.entries(TOOLS)) {
+      if (offers(caller, tool)) register(name, tool, tool.description)
     }
-    const taken = new Set(Object.keys(TOOLS))
+    for (const [alias, name] of Object.entries(TOOL_ALIASES)) {
+      const tool = TOOLS[name]
+      if (tool && offers(caller, tool)) register(alias, tool, `The old name of ${name}, which works the same. Use ${name}.`)
+    }
+    const taken = new Set(CORE_TOOL_NAMES)
     for (const { tool, values, host, extension } of extensionToolsFor(caller)) {
       // A name already offered, or a schema the SDK can't read, leaves the tool out rather than the whole server.
       if (taken.has(tool.name)) {
@@ -318,10 +327,18 @@ export function openKotharMcp(hub: Hub) {
     toolsFor(chatId: string, options: { listing?: boolean; aliases?: boolean } = {}) {
       const chat = hub.chats().find((c) => c.id === chatId)
       if (!chat) return []
+      const aliases = options.aliases
+        ? Object.entries(TOOL_ALIASES).flatMap(([alias, name]) => {
+            const tool = TOOLS[name]
+            if (!tool || !offers(chat, tool)) return []
+            return [{ name: alias, description: `The old name of ${name}, which works the same. Use ${name}.`, schema: z.toJSONSchema(inputOf(tool, chat)) }]
+          })
+        : []
       return [
         ...Object.entries(TOOLS)
           .filter(([, tool]) => offers(chat, tool))
           .map(([name, tool]) => ({ name, description: tool.description, schema: z.toJSONSchema(inputOf(tool, chat)) })),
+        ...aliases,
         ...extensionToolsFor(chat, options.listing === true).map(({ tool, extension }) => ({
           name: tool.name,
           description: tool.description,

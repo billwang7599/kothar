@@ -39,6 +39,8 @@ export type ChatSpec = NewChat & {
   setup?: string
   quiet?: boolean
   showReport?: boolean
+  // A worker without an engine of its own: runs on the first row of its list on another engine than this one, if any.
+  avoidEngine?: string
   // A worker's checkouts: its own worktrees or the space's. Absent: Settings → Workers for an agent's or a shown
   // worker, the space's for a quiet one (an extension's own work, such as research, rarely edits a repo).
   checkout?: WorkerCheckout
@@ -54,7 +56,7 @@ export type ChatLifecycleDeps = {
   broadcast: (message: CoreMessage) => void
   // The chats extensions declare (Home), loaded first and named as declared.
   extensionChats: readonly DeclaredChat[]
-  models: Pick<ReturnType<typeof openModels>, 'engineFor' | 'pinOn'>
+  models: Pick<ReturnType<typeof openModels>, 'engineFor' | 'pinOn' | 'engineOtherThan'>
   // Whether a child can be started on this role: Kothar's own, or one an extension that's on declares.
   liveRole: (role: unknown) => boolean
   checkEngine: (engine: string) => void
@@ -217,10 +219,13 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     const role = parent ? (spec.role ?? 'workers') : undefined
     // Named engine: the chat's own pick of that engine's first model in its list, else the engine's default model.
     // Otherwise it follows its list (a worker: its role's, else Workers', else Chat's).
-    const pin = spec.engine === undefined ? undefined : models.pinOn(spec.engine, role)
-    const engine = spec.engine ?? models.engineFor(role, setup)
+    // avoidEngine (a worker with no engine named): its list's first row on another engine, else its list as usual.
+    const other = parent && spec.engine === undefined && spec.avoidEngine !== undefined ? models.engineOtherThan(spec.avoidEngine, role) : undefined
+    const named = spec.engine ?? other
+    const pin = named === undefined ? undefined : models.pinOn(named, role)
+    const engine = named ?? models.engineFor(role, setup)
     if (parent) deps.checkActive(parent)
-    // An agent's worker can't start workers itself (spawn_worker isn't offered to it), but an extension it uses can,
+    // An agent's worker can't start workers itself (spawn_subagent isn't offered to it), but an extension it uses can,
     // one level down, so research it runs doesn't wait for the slot its own worker holds. No deeper.
     if (parent?.info.worker && deps.parentOf(parent)?.info.worker) throw new Error("A subagent's subagent cannot start chats")
     const folders = [...new Set((spec.folders ?? []).map((path) => checkPath(path, 'folders', deps.home)))]
@@ -258,8 +263,11 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     return chat.info
   }
 
-  // A chat below another, for one task: what spawn_worker and an extension's host.createChat with a parentId both make.
-  const createChild = (parentId: string, spec: NewChat & { role?: ModelRole; quiet?: boolean; showReport?: boolean; checkout?: WorkerCheckout }) => {
+  // A chat below another, for one task: what spawn_subagent and an extension's host.createChat with a parentId both make.
+  const createChild = (
+    parentId: string,
+    spec: NewChat & { role?: ModelRole; quiet?: boolean; showReport?: boolean; checkout?: WorkerCheckout; avoidEngine?: string },
+  ) => {
     if (spec.folders?.length || spec.files?.length) throw new Error('A child chat takes its folders from its space')
     if (spec.role !== undefined && !deps.liveRole(spec.role)) throw new Error(`Unknown role "${spec.role}"`)
     if (spec.checkout !== undefined && spec.checkout !== 'own' && spec.checkout !== 'shared') throw new Error('A checkout is "own" or "shared"')
@@ -273,6 +281,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       quiet,
       showReport: quiet && spec.showReport === true,
       ...(spec.checkout && { checkout: spec.checkout }),
+      ...(spec.avoidEngine !== undefined && { avoidEngine: spec.avoidEngine }),
     })
   }
 

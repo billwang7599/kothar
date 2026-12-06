@@ -19,13 +19,14 @@ const LIMIT = {
   label: 'Max running per chat',
   description: 'How many subagents one chat runs at once, its agent’s and its extensions’ together. More wait for a slot. Leave empty for no limit.',
   type: 'number',
-  default: 4,
+  default: 2,
   min: 1,
   integer: true,
   empty: { value: -1, placeholder: 'No limit' },
 } as const
 
 export const LIMIT_HINT = 'More at once uses more disk space and more of your usage limits. New installs start at 2.'
+const LIMIT_MORE = 'Each subagent may get its own copy of the repo on disk, and runs its own session on your login.'
 
 export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first.`
 const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
@@ -65,6 +66,8 @@ function WorkersSection({ workers, connected, send }: Props) {
       <ExtensionSettingRow
         id={settingAnchor('workers', 'limit')}
         setting={LIMIT}
+        hint={LIMIT_HINT}
+        more={LIMIT_MORE}
         value={workers.limit}
         disabled={!connected}
         save={(limit) => {

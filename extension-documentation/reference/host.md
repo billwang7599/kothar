@@ -116,7 +116,7 @@ Here the review turn only sends again if it edited files.
 
 ### Start a subagent
 
-`createChat` with `parentId` starts a worker below that chat, exactly as `spawn_worker` does. Workers are part of
+`createChat` with `parentId` starts a subagent below that chat, exactly as `spawn_subagent` does. Subagents are part of
 Kothar, so this needs no other extension:
 
 - Give it a `task`: that's its first message, sent at once (or as soon as a slot frees, see below), and its name in the
@@ -132,6 +132,10 @@ Kothar, so this needs no other extension:
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares
   ([`modelRoles`](extension.md#model-roles)), such as Research's `searching`. Any other role is refused. Use
   `role` only with `parentId`.
+- `avoidEngine: '<engine id>'` (with `parentId`, without `engine`) starts it on the first model in its role's list
+  that runs on another engine, such as a reviewer on a different provider from its parent's (`avoidEngine:
+  caller.engine`). When no model there runs on another engine, it runs on its list as usual; `chat(id).engine` says
+  which it got. Second opinion uses it.
 - Its final reply joins the parent's queue as a report and wakes the parent. Then the child is removed.
 - With `quiet: true`, its final reply goes to your extension instead: read it in
   [`onTurnCompleted`](events.md) (`turn.text`, with `turn.chat` the child). The parent gets no report and isn't woken.
@@ -144,11 +148,11 @@ Kothar, so this needs no other extension:
 - Its parent must not be archived. An extension may start a subagent below a subagent (one level, no deeper), so a subagent
   that runs your tool can hand parts of it out; the agent's own `spawn_subagent` is never offered to subagents.
 
-Every running child counts toward **Settings → Agents → Subagents → Max running per chat**, the same limit `spawn_worker` keeps,
+Every running child counts toward **Settings → Agents → Subagents → Max running per chat**, the same limit `spawn_subagent` keeps,
 whether it's quiet or not and whichever extension started it. A child started while its parent is at the limit isn't
 refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's subagents is done (the
 parent's Activity says so). So start as many as your work needs; don't keep your own count. The user's **Let agents
-start workers** switch only concerns `spawn_worker`; your extension can start workers either way.
+start subagents** switch only concerns `spawn_subagent`; your extension can start subagents either way.
 
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'

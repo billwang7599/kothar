@@ -1381,12 +1381,12 @@ function assembleCore(options: {
     const offered: { name: string; extension?: string }[] = mcp.toolsFor(chat.info.id, { listing })
     const own = offered.filter((tool) => !tool.extension).map((tool) => tool.name)
     const groups: ToolboxGroup[] = []
-    const starts = own.includes('spawn_worker')
+    const starts = own.includes('spawn_subagent')
     if (starts) {
       groups.push({
-        name: 'Workers',
+        name: 'Subagents',
         about: 'hand a whole task to a new chat below this one, which works while you talk and reports back.',
-        tools: ['spawn_worker', ...['review_worker', 'stop_chat'].filter((name) => own.includes(name))],
+        tools: ['spawn_subagent', ...['review_worker', 'stop_chat'].filter((name) => own.includes(name))],
       })
     }
     const reach = ['list_chats', 'read_chat', 'send_message', ...(starts ? [] : ['stop_chat'])].filter((name) => own.includes(name))

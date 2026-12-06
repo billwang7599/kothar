@@ -1,19 +1,19 @@
 # Working with other extensions
 
-Most of the time, your extension never needs to know about another one. **The agent combines them.** Every tool an
-extension offers reaches every chat it's on for, on every engine, through Kothar's MCP server. So with Deep Research,
-Notes and workers all on, an agent can hand a research run to a worker, then save the report as a note, with no code
+Most of the time, your extension never needs to know about another one. **The agent combines them** when a task calls
+for it. Every tool an extension offers reaches every chat it's on for, on every engine, through Kothar's MCP server. So with Research,
+Notes and subagents all on, an agent can hand a research run to a subagent, then save the report as a note, with no code
 linking the three.
 
 Kothar helps it along. Each session's instructions start with a short **What you can use** section, made from what the
 chat can use right now:
 
 ```text
-What you can use, from Kothar and from the extensions the user turned on, is listed below. They work together: when a
-task needs more than one, combine them on your own, without being asked. […]
+What you can use, from Kothar and from the extensions the user turned on, is listed below. Use them when they help with
+what the user asked, and do simple work yourself. […]
 
-- Workers (spawn_worker, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
-- Deep Research (deep_research): Long, multi-source research that ends in a cited report.
+- Workers (spawn_subagent, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
+- Research (deep_research): Long, multi-source research that ends in a cited report.
 - Notes (list_notes, read_note, write_note, search_notes): …
 - Your extension (your_tool): the first sentence of your description.
 ```

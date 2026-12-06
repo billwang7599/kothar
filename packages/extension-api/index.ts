@@ -375,14 +375,14 @@ export type CoreModelRole = 'chat' | 'workers'
 export type ModelRole = CoreModelRole | (string & {})
 
 // A model list an extension adds to Settings → Models while it's on, for the chats it starts (host.createChat's role)
-// or turns it runs (turnOptions' role), and for spawn_worker's role in chats it's on for.
+// or turns it runs (turnOptions' role), and for spawn_subagent's role in chats it's on for.
 export type ExtensionModelRole = {
   // Lowercase letters, digits and dashes, starting with a letter. Not 'chat' or 'workers', and not another
   // extension's: the first to declare one keeps it, and a later one's is left out with an error. It's also the key
   // the list is saved under (settings.json models.<id>), so changing it drops the user's list. A community extension
   // should start it with its own id ('<extension id>-…') so it can't clash.
   id: string
-  // Its name in Settings → Models and in spawn_worker's description: "Planning".
+  // Its name in Settings → Models and in spawn_subagent's description: "Planning".
   label: string
   // What runs on it, shown under its name: "Workers started to plan."
   description?: string
@@ -390,10 +390,10 @@ export type ExtensionModelRole = {
 
 export type NewChatSpec = {
   // The chat's name in the sidebar. A worker started with a task may leave it out: it's named after its task, as
-  // spawn_worker names one.
+  // spawn_subagent names one.
   name?: string
   // Only with parentId: the worker's first message, sent at once (or, over Settings → Workers' limit, as soon as a slot
-  // frees), just as spawn_worker sends its task. Without it, send one with host.send.
+  // frees), just as spawn_subagent sends its task. Without it, send one with host.send.
   task?: string
   folders?: string[]
   files?: string[]
@@ -415,6 +415,10 @@ export type NewChatSpec = {
   // folder, made from the space's checkout, whose changes wait in its report for review (merge or discard); 'shared'
   // has it work in the space's checkouts. Absent: Settings → Workers' default for a shown child, 'shared' for a quiet one.
   checkout?: 'own' | 'shared'
+  // Only with parentId and no engine: an engine id the child should not run on, such as its parent's, for a second
+  // opinion from another provider. It runs on the first model in its role's list (Settings → Models) on another engine
+  // that can run; when there's none, on its list as usual (host.chat(id).engine tells which it got).
+  avoidEngine?: string
 }
 
 // A result of an extension's background work, for ExtensionHost.report.
@@ -423,12 +427,12 @@ export type ExtensionReport = { name: string; text: string; error?: string }
 // Each extension gets a host of its own, so storage and notes know which extension they belong to.
 export type ExtensionHost = {
   // A new chat; send it its first message with send. Without parentId it's a space, with its own folders and files.
-  // With parentId it's a child of that chat, made exactly as spawn_worker makes a worker: listed under its parent and
+  // With parentId it's a child of that chat, made exactly as spawn_subagent makes a worker: listed under its parent and
   // view only (the user can watch and stop it, not write to it), working in its space's work folder and checkouts,
   // seeing its parent's memory as it was at launch, on the models of `role` (default 'workers'). Its final reply joins
   // the parent's queue as a report and wakes it, and it is removed once it has reported. A child takes its folders from
   // its space (so no folders or files), can't have children of its own, and its parent must not be archived. Every
-  // running child counts toward Settings → Workers' limit, spawn_worker's and extensions' alike; one started over it
+  // running child counts toward Settings → Workers' limit, spawn_subagent's and extensions' alike; one started over it
   // waits with its first message queued and starts when a slot frees. With quiet, its reply comes to the extension
   // instead (NewChatSpec.quiet).
   createChat(spec: NewChatSpec): { id: string }
