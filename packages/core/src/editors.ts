@@ -31,7 +31,7 @@ export const EDITORS: Editor[] = [
 const appFolders = (home: string) => ['/Applications', join(home, 'Applications')]
 
 // Where an editor's command-line tool is, if its app is installed.
-export const editorCli = (editor: Editor, home: string, exists: (path: string) => boolean = existsSync) =>
+const editorCli = (editor: Editor, home: string, exists: (path: string) => boolean = existsSync) =>
   appFolders(home)
     .map((folder) => join(folder, editor.app, editor.cli))
     .find((cli) => exists(cli))

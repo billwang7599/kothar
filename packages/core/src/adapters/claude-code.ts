@@ -70,7 +70,7 @@ const KINDS: Record<string, ToolKind> = {
 
 // Claude Code's built-in tools (2.1.319's list, plus older names), for Settings → Engines → Tools. Tools it reports that
 // aren't here show there as new.
-export const CLAUDE_TOOLS: EngineToolSpec[] = [
+const CLAUDE_TOOLS: EngineToolSpec[] = [
   { name: 'Bash', capability: 'shell', group: 'core' },
   { name: 'Edit', capability: 'edit', group: 'core' },
   { name: 'Write', capability: 'edit', group: 'core' },
@@ -185,7 +185,7 @@ const WINDOW_KINDS: Record<string, UsageWindow['kind']> = {
 }
 const WINDOW_STATUSES: Record<string, UsageWindow['status']> = { allowed: 'ok', allowed_warning: 'warning', rejected: 'reached' }
 /** The window a rate_limit_event is about, or undefined when it names none Kothar knows. */
-export function usageWindowOf(info: any): UsageWindow | undefined {
+function usageWindowOf(info: any): UsageWindow | undefined {
   const kind = WINDOW_KINDS[info?.rateLimitType]
   if (!kind) return undefined
   const status = WINDOW_STATUSES[info.status]
@@ -212,7 +212,7 @@ const accountEnv = (accountDir?: string, apiKey?: string): { env?: Record<string
 // Claude Code ignores TMPDIR, and needs its shell snapshots for Bash. A login refresh takes the refresh lock, then
 // the storage lock to save to the keychain; without the second, the new login is lost and the account signed out.
 // Claude Code's tools that write files, taken away in a read-only turn.
-export const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
+const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
 function jailed(user: UserEnv, sandbox: Sandbox, accountDir?: string) {
   const configDir = accountDir ?? user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude')

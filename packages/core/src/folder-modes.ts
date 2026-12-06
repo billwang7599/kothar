@@ -18,7 +18,7 @@ import {
 } from './shared.ts'
 import { within } from './util.ts'
 
-export const MODE_SETTING = "its mode in the space's folders panel (the folder button at the top of the chat)"
+const MODE_SETTING = "its mode in the space's folders panel (the folder button at the top of the chat)"
 
 /**
  * A folder of a turn as its session sees it: a mode, or a git folder's checkout. where: the checkout's or copy's path.

@@ -70,7 +70,7 @@ const CLEAN_ENV = {
 
 // OpenCode's built-in tools (1.17). Off by default, as before: its own subagents (Kothar's workers replace them), its
 // skills and its question tool, which ACP can't bring to Kothar.
-export const OPENCODE_TOOLS: EngineToolSpec[] = [
+const OPENCODE_TOOLS: EngineToolSpec[] = [
   { name: 'bash', capability: 'shell', group: 'core' },
   { name: 'edit', capability: 'edit', group: 'core' },
   { name: 'write', capability: 'edit', group: 'core' },
@@ -99,7 +99,7 @@ const EXPERIMENTAL = ['lsp', 'batch', 'todoread']
 
 // OpenCode's `tools` config for a session: false for each tool off, true for one OpenCode would leave out. With every
 // tool off, each built-in it has by name: never `*`, which would take the MCP servers' tools (kothar_*) as well.
-export function openCodeTools({ tools, noTools }: Pick<SessionOptions, 'tools' | 'noTools'>): Record<string, boolean> {
+function openCodeTools({ tools, noTools }: Pick<SessionOptions, 'tools' | 'noTools'>): Record<string, boolean> {
   if (noTools) return Object.fromEntries([...OPENCODE_TOOLS.map((tool) => tool.name), ...EXPERIMENTAL].map((name) => [name, false]))
   const startsOff = OPENCODE_TOOLS.filter((tool) => tool.on === false).map((tool) => tool.name)
   return Object.fromEntries([
@@ -147,7 +147,7 @@ if [ -n "$merge" ]; then opencode "$@" 2>&1; else opencode "$@"; fi`
 
 // Puts back what LAUNCH moved: each XDG folder as the user had it (unset if it was), and the user's shell.
 const XDG = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME']
-export const RESTORE = [
+const RESTORE = [
   ...XDG.map((name) => `if [ -n "\${KOTHAR_${name}+x}" ]; then export ${name}="$KOTHAR_${name}"; else unset ${name}; fi`),
   'export SHELL="$KOTHAR_SHELL"',
   `unset ${XDG.map((name) => `KOTHAR_${name}`).join(' ')} KOTHAR_SHELL`,
@@ -258,7 +258,7 @@ const login = (id: string, label: string): AccountMethod => ({ id, label, kind: 
 const key = (id: string): AccountMethod => ({ id, label: 'API key', kind: 'apiKey' })
 
 // The providers with sign-ins built into OpenCode (1.17), by the method labels `-m` takes.
-export const PROVIDER_METHODS: Record<string, AccountMethod[]> = {
+const PROVIDER_METHODS: Record<string, AccountMethod[]> = {
   openai: [
     login('ChatGPT Pro/Plus (browser)', 'ChatGPT Plus or Pro'),
     login('ChatGPT Pro/Plus (headless)', 'ChatGPT Plus or Pro, with a code'),

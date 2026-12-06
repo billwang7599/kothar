@@ -22,7 +22,7 @@ export const placeholder = (value: string) =>
   !value.trim() || /^<.*>$|^\{\{.*\}\}$|^your[_\s-]|[_-]here$|^x{3,}$|^\.\.\.$|^…$|^(?:Bearer\s+)?(?:<.*>|YOUR[_-].*|x{3,})$/i.test(value.trim())
 
 /** The shell variables a value takes its text from (${NAME}, $NAME, ${env:NAME}), which Kothar doesn't fill in. */
-export const shellVariables = (value: string) =>
+const shellVariables = (value: string) =>
   [...value.matchAll(/\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => (m[1] ?? m[2])!)
 
 /** Why a server may need the user once copied, from its config alone (no program check). */
