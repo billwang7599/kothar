@@ -44,6 +44,7 @@ export const ANCHORS = {
   theme: 'section-theme',
   display: 'section-display',
   icons: 'section-icons',
+  sidebarNav: 'section-sidebar-navigation',
   shortcuts: 'section-shortcuts',
   workerModels: 'section-worker-models',
   accountRotation: 'setting-account-rotation',

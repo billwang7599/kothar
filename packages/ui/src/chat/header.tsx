@@ -8,6 +8,7 @@ import { type ChatView, type State } from '../state.ts'
 import { showPanelTab, showPermission } from '../panel-tab.ts'
 import { AccountMenu } from './account-menu.tsx'
 import { HeaderPanelButton } from './header-panels.tsx'
+import { usePathsShown } from '../paths.ts'
 import { UsageTotal, type usageFor } from '../usage.tsx'
 
 const WARNING_CHIP =

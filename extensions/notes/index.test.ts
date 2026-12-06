@@ -655,17 +655,10 @@ it('pins notes on top, sorts by edited, made or title, and moves a note between 
   }
   // Last edited first out of the box.
   expect(labels(await panel(app), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'])
-  // The order picked in the ⋯ menu before the sort control still counts until another is picked.
-  mkdirSync(join(garage, 'extensions', 'notes'), { recursive: true })
-  writeFileSync(join(garage, 'extensions', 'notes', '.prefs.json'), '{"sort":"title"}')
-  expect(JSON.stringify(await panel(app))).toContain('"type":"sort","value":"title","direction":"asc"')
-  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } }), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'])
-  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'desc' } }), 'This space')).toEqual(['Note 10', 'Note 2', 'Alpha'])
-  expect(labels(await panel(app, { name: 'sort-notes', value: { by: 'edited', direction: 'asc' } }), 'This space')).toEqual(['Note 10', 'Note 2', 'Alpha'])
+  expect(labels(await panel(app, { name: 'sort', value: 'title' }), 'This space')).toEqual(['Alpha', 'Note 2', 'Note 10'].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))
   // The order is kept for every chat, in a hidden file that isn't a note.
-  expect(JSON.parse(readFileSync(join(garage, 'extensions', 'notes', '.list-sort.json'), 'utf8'))).toEqual({ notes: { by: 'edited', direction: 'asc' } })
-  await panel(app, { name: 'sort-notes', value: { by: 'title', direction: 'asc' } })
-  const pinned = await panel(app, { name: 'pin', value: `global:note-10.md` })
+  expect(readFileSync(join(garage, 'extensions', 'notes', '.prefs.json'), 'utf8')).toBe('{"sort":"title"}')
+  const pinned = await panel(app, { name: 'pin', value: `${app}:note-10.md` })
   expect(labels(pinned, 'Pinned')).toEqual(['Note 10'])
   expect(labels(pinned, 'This space')).toEqual(['Alpha', 'Note 2'])
   expect(readFileSync(join(garage, 'chats', app, 'notes', 'note-10.md'), 'utf8')).toContain('pinned: true')
@@ -934,11 +927,8 @@ it('keeps the popup quiet: New note and Today and a ⋯ menu for the rest, a not
   expect(sideViews.filter((v) => v.type === 'segmented')).toHaveLength(1)
   const menus = sideViews.filter((v) => v.type === 'menu')
   expect(menus).toHaveLength(1)
-  const labels = menus[0]!.type === 'actions' ? menus[0]!.items.map((i) => ('label' in i ? i.label : '—')) : []
-  expect(labels).toEqual(['New note for all spaces', '—', 'Import folder…', 'Import from path…', 'Show folder'])
-  // The order is the sort control's, beside the search box, as in every library popup.
-  const sort = sideViews.find((v) => v.type === 'sort')
-  expect(sort?.type === 'sort' && [sort.value, sort.direction, sort.options.map((o) => o.label)]).toEqual(['edited', 'desc', ['Last edited', 'Created', 'Title']])
+  const labels = menus[0]!.type === 'menu' ? menus[0]!.items.map((i) => ('label' in i ? i.label : '—')) : []
+  expect(labels).toEqual(['New global note', '—', 'Sort by edited', 'Sort by created', 'Sort by title', '—', 'Import folder…', 'Import from path…', 'Show folder'])
 
   const open = viewsIn((await panel(app, { name: 'open', value: `${app}:deploys.md` })) as ExtensionView)
   // No badges or always-on metadata: where it's kept, when edited and how long show on hovering the name.

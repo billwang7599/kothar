@@ -972,16 +972,33 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
 
+test('the right panel has two tabs, General with the permissions and Context, remembering the last one', () => {
+  localStorage.clear()
+  const tabs = () => [...container.querySelectorAll<HTMLButtonElement>('aside [role="tab"]')]
+  const tab = (name: string) => tabs().find((t) => t.getAttribute('aria-label') === name)!
+  const permission = () => container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)
+  render({}, () => {}, { contextOpen: true })
+  expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['General', 'Context'])
+  expect(tab('Context').getAttribute('aria-selected')).toBe('true')
+  expect(permission()).toBeNull()
+  expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).not.toBeNull()
+  act(() => tab('General').click())
+  expect(container.querySelector('aside section[aria-label="Permissions"] h3')!.textContent).toBe('Permissions')
+  expect(container.querySelector('aside section[aria-label="View"]')).not.toBeNull()
+  expect(permission()).not.toBeNull()
+  expect(container.querySelector('aside section[aria-label="AGENTS.md"]')).toBeNull()
+  act(() => root.render(<></>))
+  render({}, () => {}, { contextOpen: true })
+  expect(tab('General').getAttribute('aria-selected')).toBe('true')
+  localStorage.clear()
+})
 
-test('the right sidebar has no Context tab: with no extension panel it says so, and an old saved Context tab is ignored', () => {
-  for (const old of ['context', 'permissions', 'general']) {
-    localStorage.setItem('kothar.panelTab', old)
-    render({}, () => {}, { contextOpen: true })
-    const aside = container.querySelector('aside[aria-label="Right sidebar"]')!
-    expect(aside.textContent).toContain(NO_TABS)
-    expect(aside.querySelector('[data-instruction-card]')).toBeNull()
-    expect(container.querySelector('aside[aria-label="Context"]')).toBeNull()
-  }
+test('a panel saved on the old Permissions tab opens General, where the switches now are', () => {
+  localStorage.setItem('kothar.panelTab', 'permissions')
+  render({}, () => {}, { contextOpen: true })
+  const selected = container.querySelector('aside [role="tab"][aria-selected="true"]')!
+  expect(selected.getAttribute('aria-label')).toBe('General')
+  expect(container.querySelector(`aside button[aria-label="${PERMISSIONS.editAnywhere.label}"]`)).not.toBeNull()
   localStorage.clear()
 })
 

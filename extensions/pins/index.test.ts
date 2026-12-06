@@ -106,7 +106,7 @@ describe('the Pins extension', () => {
     t.handle({ type: 'context.get', chatId: id })
     const listed = t.messages.findLast((m) => m.type === 'chat.extensions' && m.chatId === id)
     expect(listed).toMatchObject({
-      panels: expect.arrayContaining([expect.objectContaining({ extension: 'pins', id: 'pinned', title: 'Pinned' })]),
+      panels: expect.arrayContaining([expect.objectContaining({ extension: 'pins', id: 'pinned', title: 'Pins' })]),
       messageActions: [{ extension: 'pins', id: 'pin', label: 'Pin', activeLabel: 'Unpin', icon: 'pin', kinds: ['user', 'work', 'talk'], marked: [] }],
     })
     await t.handle({ type: 'extension.panel.get', chatId: id, extension: 'pins', panel: 'pinned' })
