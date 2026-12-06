@@ -29,7 +29,6 @@ import type {
   MemorySettings,
   ModelLists,
   Run,
-  Setup,
   SpaceGroup,
   WorkersSettings,
   EngineToolsSettings,
@@ -156,7 +155,6 @@ export type State = {
   modelLists: ModelLists
   // Which model writes memory summaries (Settings → Engines → Models → Summaries); empty for the cheapest.
   memory: MemorySettings
-  setups: Setup[]
   // The sidebar's groups of spaces, top to bottom.
   groups: SpaceGroup[]
   // Settings → Workers; absent until the core's snapshot arrives.
@@ -183,8 +181,6 @@ export type State = {
   restart: RestartState
   // The core's answer to the last Install from folder, counted so the same answer twice still reads as new.
   localInstall?: { path: string; count: number } & ({ kind: MarketKind; ids: string[] } | { error: string })
-  // The core's answer to the last setup save, counted so the same answer twice still reads as new.
-  setupSave?: { count: number; id?: string; error?: string }
   // The core's latest answer to the search palette.
   search?: { id: number; query: string; hits: SearchHit[] }
   // The selected chat's context, and its extension panels and commands. Switching chats shows the next chat's from the
@@ -242,7 +238,6 @@ export const initialState: State = {
   extensions: [],
   modelLists: NO_LISTS,
   memory: {},
-  setups: [],
   groups: [],
   workFolder: { defaultPath: '', canSandbox: true },
   marketFailures: {},
@@ -761,7 +756,6 @@ function reduceAll(state: State, action: Action): State {
         extensions: action.extensions,
         modelLists: action.modelLists,
         memory: action.memory ?? {},
-        setups: action.setups ?? [],
         groups: action.groups ?? [],
         workers: action.workers,
         ...(action.engineTools && { engineTools: action.engineTools }),
@@ -942,15 +936,8 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, restart: action.restart }
     case 'models.updated':
       return { ...state, modelLists: action.lists }
-    case 'setups.updated':
-      return { ...state, setups: action.setups }
     case 'groups.updated':
       return { ...state, groups: action.groups }
-    case 'setup.saved':
-    case 'setup.refused': {
-      const answer = action.type === 'setup.saved' ? { id: action.setup.id } : { error: action.error }
-      return { ...state, setupSave: { ...answer, count: (state.setupSave?.count ?? 0) + 1 } }
-    }
     case 'memory.updated':
       return { ...state, memory: action.memory }
     case 'workers.updated':

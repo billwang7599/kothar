@@ -20,7 +20,6 @@ const partsWith = (extensions: Extension[]) => {
   const errors: [string, string][] = []
   const { instructionPartsOf } = openInstructionParts({
     contextItems: () => [],
-    setupOf: () => undefined,
     roleOf: () => undefined,
     workerInstructions: () => undefined,
     detailOf: () => ({ id: 'c1' }) as never,

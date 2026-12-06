@@ -27,7 +27,7 @@ listed. The user can change the intro in **Settings → Agents → Advanced → 
 
 A subagent (a chat an agent starts with `spawn_subagent`, or an extension with
 [`host.createChat({ parentId })`](reference/host.md#start-a-subagent)) gets the same extension tools as the chat that
-started it, under the same switches: its space's setup and per-chat settings apply. The only thing a subagent can't do
+started it, under the same switches: its per-chat settings apply. The only thing a subagent can't do
 is start subagents itself. So "run this in a subagent" works for any tool you write.
 
 Leave a tool out of subagents (`offered: (caller) => !caller.worker`) only when it makes no sense there, such as a tool

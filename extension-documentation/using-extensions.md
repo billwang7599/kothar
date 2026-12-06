@@ -153,7 +153,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   that message, in the chat itself; click again to fold it. It's drawn only when you open it, and a message older than
   the turns kept has no row.
 - **Sections, in the order they were sent,** each labelled by who it's from: **Kothar core** (where agents may write,
-  folder modes, checkouts), **Context** (your AGENTS.md files, files and the setup), each **extension** by name, the
+  folder modes, checkouts), **Context** (your AGENTS.md files and files), each **extension** by name, the
   conversation so far (from Memory, or Kothar's own window), **You** (your message, noted if an extension rewrote it),
   every **tool** Kothar offers with its description, and **how the turn ran** (engine, model, account, sandbox, read only
   and which extension set it). Each shows a rough token count (about 4 characters a token), with a total and **Copy

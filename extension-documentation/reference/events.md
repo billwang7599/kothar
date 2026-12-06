@@ -241,7 +241,7 @@ has this hook.
 
 - `sent.kind` is `turn` when a session opens, and `steer` when the user's message enters the running turn (its `turn`
   is the id of the turn it entered).
-- Each section has a `source`: `you`, `core` (Kothar's own rules), `context` (context items and the setup), `extension`
+- Each section has a `source`: `you`, `core` (Kothar's own rules), `context` (context items), `extension`
   (with `extension`, its id, and the `prompts` it carries with whether the user `edited` each), `tools`, `turn` (engine,
   model, account, sandbox, read only and who set it) or `engine`.
 - `part` says where it went. Joined with a blank line, the `instructions` sections are exactly the session's

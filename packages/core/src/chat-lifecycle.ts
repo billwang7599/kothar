@@ -14,7 +14,6 @@ import { PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { messagesOf } from './memory.ts'
 import type { openModels } from './models.ts'
 import { readQueue } from './queue-store.ts'
-import { WORKER_SETUP } from './setups.ts'
 import {
   bySpaceOrder,
   UNPIN_NEIGHBOURS,
@@ -28,7 +27,6 @@ import {
   type NewChat,
   type QueuedMessage,
   type WorkerCheckout,
-  type Setup,
 } from './shared.ts'
 
 // What createChat takes: a new space from the UI or an extension, or (parentId and worker) a worker below a chat.
@@ -36,7 +34,6 @@ export type ChatSpec = NewChat & {
   parentId?: string
   worker?: boolean
   role?: ModelRole
-  setup?: string
   quiet?: boolean
   showReport?: boolean
   // A worker without an engine of its own: runs on the first row of its list on another engine than this one, if any.
@@ -65,8 +62,6 @@ export type ChatLifecycleDeps = {
   parentOf: (chat: Chat) => Chat | undefined
   familyOf: (chat: Chat) => Chat[]
   checkActive: (chat: Chat) => void
-  setupOf: (chat: Chat) => Setup | undefined
-  setupNamed: (name: unknown) => Setup | undefined
   saveChat: (chat: Chat) => void
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
   append: (chat: Chat, entry: ChatEntry) => void
@@ -210,9 +205,6 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const createChat = (spec: ChatSpec) => {
     const name = checkName(spec.name)
     const parent = spec.worker ? deps.chatFor(spec.parentId ?? '') : undefined
-    if (parent && spec.setup !== undefined) throw new Error(WORKER_SETUP)
-    // Setups are dropped for now: one named for a new space is ignored, as setupOf ignores saved ones.
-    const setup = parent ? deps.setupOf(parent) : undefined
     if (spec.engine !== undefined) {
       deps.checkEngine(spec.engine)
       deps.checkEnabled(spec.engine)
@@ -224,7 +216,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     const other = parent && spec.engine === undefined && spec.avoidEngine !== undefined ? models.engineOtherThan(spec.avoidEngine, role) : undefined
     const named = spec.engine ?? other
     const pin = named === undefined ? undefined : models.pinOn(named, role)
-    const engine = named ?? models.engineFor(role, setup)
+    const engine = named ?? models.engineFor(role)
     if (parent) deps.checkActive(parent)
     // An agent's worker can't start workers itself (spawn_subagent isn't offered to it), but an extension it uses can,
     // one level down, so research it runs doesn't wait for the slot its own worker holds. No deeper.
@@ -252,7 +244,6 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       archived: false,
       createdAt: now().toISOString(),
       ...pin,
-      ...(!parent && setup && { setup: setup.id }),
       ...(!parent && deps.newSpacePermissions?.()),
     }
     const chat = loadChat(join(chatsDir, id), info)

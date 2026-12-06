@@ -251,10 +251,6 @@ describe('the right sidebar', () => {
     expect(button.className.split(' ')).toEqual(expect.arrayContaining(['size-24', 'shrink-0']))
   })
 
-  test('the sidebar has no Setup row: setups are picked from the model menu in the message box', () => {
-    panel('')
-    expect(container.querySelector('section[aria-label="Setup"]')).toBeNull()
-  })
 })
 
 describe('showPanelTab', () => {
