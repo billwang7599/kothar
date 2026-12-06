@@ -7,21 +7,27 @@ description: Your Markdown notes, shared with every space, some or none, with se
 
 ## Using them
 
-- Open Notes with ⌘⇧N or **Notes** in the left sidebar. It opens over the chat, on this space's notes.
+- Open Notes with ⌘⇧N or **Notes** in the left sidebar. It opens over the chat, on the note you last changed.
+- The list on the left is every note you have, with no folders. Each row says where the note shows: **All spaces**,
+  the names of the spaces it's shared with (such as **kothar · glory**), or **Not shared**.
+- **Sort by**, beside the search box, orders the list by **Name**, **Created** or **Last changed** (the default,
+  newest first). The arrow beside it flips the order. **Tags** puts the notes under a heading per tag, A to Z, with
+  **Untagged** last. **Spaces** puts them under a heading per space: **All spaces** first, then each space that has
+  notes, then **Not shared**. A note with several tags or spaces shows under each one, and inside a heading the note
+  changed last comes first. Notes remembers the order you pick.
+- Pinned notes stay on top, whatever the order. Search looks through every note; `tag:` and `path:` narrow it.
 - Notes are Markdown files. Each one shows in the spaces you share it with. The button beside a note's name says where
   it shows: **All spaces**, **This space**, a space's name, **Shared with 3 spaces** or **Not shared**. Click it for a
   list of switches, one for **All spaces** (new spaces too) and one per space. Switch them, then click **Done**. It's
   still one note, so an edit shows in every space it's shared with.
 - A new note made in a space starts in that space alone. One made in Home shows in all spaces.
-- **Home sees every note**, shared or not. Notes shared with no space are in the **Not shared** folder, at **All**.
+- **Home sees every note**, shared or not.
 - Deleting a space keeps its notes. A note that was shared only with that space ends up in **Not shared**.
-- Search, pin, tag and link notes with `[[links]]`. The editor previews as you type.
+- Pin, tag and link notes with `[[links]]`. A link points to a note that the spaces seeing it can see. The editor
+  previews as you type.
 - **Import folder…**, under the **⋯** menu, brings in a folder of Markdown notes.
 - **Text width** and **Text size**, in Notes' settings, set how a note reads: a Narrow, Medium (the default) or Full
   column of text, and Small, Default or Large text. A change shows at once in an open note.
-
-See [Other spaces' notes, artifacts and research](/docs/extensions/#other-spaces-notes-artifacts-and-research) for
-moving between spaces.
 
 ## Agents and notes
 

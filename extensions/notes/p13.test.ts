@@ -131,17 +131,16 @@ it('shows six tags and +N, the picked one always, and all of them on asking', as
     const s = viewsIn(view).find((v) => v.type === 'segmented')
     return s?.type === 'segmented' ? s.options.map((o) => o.label) : []
   }
-  // Global notes are their own folder now, one up from the space's.
-  const first = await panel({ action: { name: 'place', value: 'global' } })
+  // Every note's tags, in the one list.
+  const first = await panel()
   expect(tags(first)).toEqual(['All', '#eight', '#five', '#four', '#nine', '#seven', '#six'])
   expect(buttonsIn(first)).toContain('+3 more')
   expect(tags(await panel({ action: { name: 'tag', value: 'two' } }))).toContain('#two')
   const all = await panel({ action: { name: 'tags', value: true } })
   expect(tags(all)).toHaveLength(10)
   expect(buttonsIn(all)).toContain('Fewer tags')
-  // A fresh opening starts on the space again, its tags folded; back in Global, the tag picked there still shows.
+  // A fresh opening folds the tags again; a tag picked then still shows.
   await panel({ opened: true })
-  await panel({ action: { name: 'place', value: 'global' } })
   expect(buttonsIn(await panel({ action: { name: 'tag', value: 'two' } }))).toContain('+2 more')
 })
 
