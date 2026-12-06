@@ -14,10 +14,11 @@ description: Places in a chat to jump back to. Agents never see them.
 
 ## Jump back to one
 
-Click the bookmark in the chat's header, beside the Inbox, to see the chat's bookmarks in the order they're in the
-chat. Each shows the message's first words, who sent it and when. Click one to jump there: the message scrolls into
-view and lights up for a moment, even when it's far back and wasn't loaded yet. The filled bookmark at the end of a row
-removes it.
+Open the **Bookmarks** tab in the right sidebar, or press ⌘⇧B (Ctrl+Shift+B off macOS), to see the chat's bookmarks
+in the order they're in the chat. The tab stays beside the chat while you read. Each bookmark shows the message's first
+words, who sent it and when. Click one, or move to it with the arrow keys and press Enter, to jump there: the message
+scrolls into view and lights up for a moment, even when it's far back and wasn't loaded yet. The filled bookmark at the
+end of a row removes it. You can change the keys in Settings → Shortcuts.
 
 Each chat, and each subagent's chat, has its own bookmarks.
 
