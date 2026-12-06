@@ -1,11 +1,11 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard } from '@kothar/extension-api'
 import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
-import { Button, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION } from '../controls.tsx'
+import { Button, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
 import { splitByRefs } from '../file-refs.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
@@ -71,13 +71,15 @@ export type FailedTurnActions = {
   retry?: () => void
   switchAccount?: () => void
   useReset?: () => void
-  // The turn failed for its account's login, and that account is signed out: Sign in again comes before Try again.
+  // The turn failed for its account's login, and that account is signed out: Sign in again, in place of Try again.
   signIn?: ComponentProps<typeof SignInAgain>
+  // That account is signed in again: the note just says Signed in!, with no Try again.
+  signedIn?: true
 }
 
 /**
  * Try again (Send again after a Stop), and Switch account and Use a reset beside it for a usage limit. For an expired
- * login, Sign in again instead, until the account is signed in.
+ * login, Sign in again instead.
  */
 function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
   const { retry, switchAccount, useReset, signIn } = actions
@@ -114,7 +116,23 @@ function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedT
  */
 function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions }) {
   const [announce] = useState(live)
+  const reduced = useReducedMotionConfig()
   const { sentence, details } = errorWords(item.text, item.errorKind, failed?.resetsAt)
+  if (failed?.signedIn) {
+    // The expired login is back: a quiet line in its place, faded in over the error it replaces.
+    return (
+      <m.div
+        key="signed-in"
+        className="text-sm text-muted"
+        role="status"
+        initial={MOTION.rise.initial}
+        animate={MOTION.rise.animate}
+        transition={motionTransition(reduced)}
+      >
+        Signed in!
+      </m.div>
+    )
+  }
   if (sentence === INTERRUPTED) {
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-8 text-sm text-muted">

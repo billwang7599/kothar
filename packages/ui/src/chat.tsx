@@ -95,6 +95,8 @@ function useFailedTurn(
   const own = accounts?.engine === chat.engine ? accounts : undefined
   const active = own?.accounts.find((a) => a.id === own.active)
   const signedOut = why === 'signIn' && needsSignIn(own, active) ? active : undefined
+  // ...and once that login account is signed in again, the note just says so: the user writes again themselves.
+  const signedIn = why === 'signIn' && !!own && !own.keysOnly && active?.kind === 'login' && active.signedIn === true
   // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
   // By value: the turn is found again on every new entry, though it's the same turn.
   const resetsAt = turn?.resetsAt
@@ -107,12 +109,13 @@ function useFailedTurn(
     return {
       entry: end,
       ...(resetsAt && { resetsAt }),
-      ...(canRetry && sentFor !== end && { retry }),
+      ...(signedIn && { signedIn: true as const }),
+      ...(canRetry && sentFor !== end && !signedOut && !signedIn && { retry }),
       ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
       ...(limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
       ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, connected])
+  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
 }
 
 export const JUMP_BELOW_PX = 240

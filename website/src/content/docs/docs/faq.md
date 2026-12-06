@@ -70,9 +70,9 @@ walks you through both.
 
 ### A message failed because the sign-in expired
 
-Click **Sign in again** under the message, finish in the browser, then click **Try again**. The account keeps its name
-and history; there's no need to remove it and add it again. See [Engines → When a sign-in
-expires](/docs/engines/#when-a-sign-in-expires).
+Click **Sign in again** under the message and finish in the browser. Once it says **Signed in!**, send your message
+again. The account keeps its name and history; there's no need to remove it and add it again. See [Engines → When a
+sign-in expires](/docs/engines/#when-a-sign-in-expires).
 
 ### "Engine … is off. Turn it on in Settings."
 
