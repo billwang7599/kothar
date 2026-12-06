@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatEntry, ChatState, ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { Chat, HELD_ROWS, heldFrames } from './chat.tsx'
 import { KEEP_VIEWS } from './chat/transcript-window.ts'
-import { FLASH_MS, revealLater } from './search.tsx'
+import { revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
 import { foldSteps, initialState, reduce, type ChatView, type State } from './state.ts'
 

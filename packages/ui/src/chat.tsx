@@ -3,7 +3,7 @@
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
-import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
+import { draftOf, saveDraft } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -99,9 +99,8 @@ function useFailedTurn(
       ...(resetsAt && { resetsAt }),
       ...(canRetry && sentFor !== end && { retry }),
       ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
-      ...(limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
     }
-  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings])
+  }, [end, resetsAt, canRetry, sentFor, several, limited, chat.id, chat.engine, send, openSettings])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -901,7 +900,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
-  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
+  const failed = useFailedTurn(chat, accounts, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
   // The transcript's rows are memoized (transcript-items.tsx, sameRow), so what they're given stays the same object
   // until it changes: chat names and which chats exist (not every streamed chunk), and a panel opener that's always
   // this render's.

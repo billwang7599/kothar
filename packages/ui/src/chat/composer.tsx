@@ -1,5 +1,5 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
-import { memo, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { DropdownMenu } from 'radix-ui'
 import { AnimatePresence, m } from 'motion/react'
@@ -98,8 +98,7 @@ type ComposerProps = {
  * The message box. It keeps what's typed in its own state, so a keystroke re-renders only the box, never the
  * transcript above it, and the draft is written to localStorage once typing pauses.
  */
-// Memoized: its chat and handlers stay the same while a reply streams (quiet.ts), so a streamed word skips it.
-export const Composer = memo(function Composer(props: ComposerProps) {
+export function Composer(props: ComposerProps) {
   const { chat, connected, pending, unattach, attach, canSend, canQueue, canChange, steers, questionWaits, menu } = props
   const { setModel, stop } = props
   const [text, setTyped] = useState(() => draftOf(chat.id))

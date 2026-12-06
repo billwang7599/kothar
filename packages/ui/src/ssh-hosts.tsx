@@ -1,6 +1,6 @@
 // Allowed SSH hosts: the servers ssh, scp, sftp and rsync may reach without asking, each with the one key it may use.
 // The same list editor sits under Permissions in a chat's General tab and in Settings → Permissions.
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { SshHost } from '@kothar/core/shared'
 import { Button, showToast } from './controls.tsx'
 

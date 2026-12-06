@@ -63,13 +63,10 @@ const NO_PANELS: PanelTab[] = []
 // Dialogs that don't draw while they stay closed (quiet.ts): the window draws once a frame while a reply streams.
 const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
 const GetStarted = quietWhileClosed(GetStartedDialog, (p) => p.open)
-const Setup = quietWhileClosed(SetupScreen, (p) => p.open)
 const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
 const Search = quietWhileClosed(SearchPalette, (p) => p.open)
 const Commands = quietWhileClosed(CommandPalette, (p) => p.open)
 const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
-const ImportSetup = quietWhileClosed(ImportSetupDialog, (p) => p.open)
-const WorkFolder = quietWhileClosed(WorkFolderDialog, (p) => p.open)
 
 type SidebarProps = {
   hide?: () => void
@@ -382,7 +379,7 @@ function App() {
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
     if (getStarted) spaceMadeInGetStarted.current = true
-  }, [state.loaded, state.chats, state.selectedId, getStarted, select])
+  }, [state.loaded, listed, state.selectedId, getStarted, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).

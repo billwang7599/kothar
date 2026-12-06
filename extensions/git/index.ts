@@ -273,16 +273,6 @@ async function rareReads(run: Run, path: string, branch: string | undefined, cac
 }
 
 // whitespace: count changes as git diff -w does. rare: where the reads that rarely change are kept between reads.
-// Where committed changes are counted from: where base and HEAD meet, or, for a subagent's copy, where its own work
-// starts (countFrom), when that commit is still there. A copy moved on top of other work waiting for review then counts
-// only its own; a report from before countFrom, or a start since rewritten away, counts from base as before.
-async function forkPointOf(run: Run, path: string, base: string, countFrom?: string) {
-  if (countFrom) {
-    const own = await tryGit(run, path, ['merge-base', `${countFrom}^{commit}`, 'HEAD'])
-    if (own) return own
-  }
-  return tryGit(run, path, ['merge-base', base, 'HEAD'])
-}
 
 export async function repoState(
   run: Run,
