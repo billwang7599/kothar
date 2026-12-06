@@ -3,7 +3,7 @@ import type { ChatEntry, SearchHit } from './shared.ts'
 /** What search reads of a chat: its name and its log (as loaded from log.jsonl and appended to since). */
 export type Searchable = { id: string; name: string; entries: readonly ChatEntry[] }
 
-export const SEARCH_LIMIT = 50
+const SEARCH_LIMIT = 50
 const SNIPPET_BEFORE = 40
 const SNIPPET_LENGTH = 160
 const MAX_QUERY = 200

@@ -52,7 +52,7 @@ export class AgentsChanged extends Error {
  * Whether a chat works in copies of its own of the space's git folders: a subagent started with its own checkouts, in
  * a space (not an extension's chat). Edited in place or not, its work then waits for review.
  */
-export const ownsCopies = (chat: Pick<Chat, 'info'>, space?: Pick<Chat, 'info'>) =>
+const ownsCopies = (chat: Pick<Chat, 'info'>, space?: Pick<Chat, 'info'>) =>
   !!chat.info.worker && chat.info.checkout === 'own' && !space?.info.extension
 
 export function openContext(deps: ContextDeps) {

@@ -17,7 +17,7 @@ import {
   type PermissionSwitch,
 } from './shared.ts'
 
-export const MAX_PROFILES = 50
+const MAX_PROFILES = 50
 const MAX_NAME = 60
 
 type Chat = { info: ChatInfo }

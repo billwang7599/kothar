@@ -9,7 +9,7 @@ import { ICONS, type BuiltinIcon, type IconRef } from './shared.ts'
 export const MAX_ICON_BYTES = 16 * 1024
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-export const isBuiltinIcon = (icon: unknown): icon is BuiltinIcon => typeof icon === 'string' && (ICONS as readonly string[]).includes(icon)
+const isBuiltinIcon = (icon: unknown): icon is BuiltinIcon => typeof icon === 'string' && (ICONS as readonly string[]).includes(icon)
 
 /** An SVG as the data URL the UI draws. */
 export const svgDataUrl = (svg: string): IconRef => `data:image/svg+xml,${encodeURIComponent(svg.trim())}`

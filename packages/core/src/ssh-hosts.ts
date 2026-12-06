@@ -11,7 +11,7 @@ import { ASK_FIRST_COMMANDS, type SshHost } from './shared.ts'
 // Commands that publish or reach the network, wherever they appear in a command's text.
 export const ASKS_FIRST = new RegExp(`\\b(?:${ASK_FIRST_COMMANDS.map((c) => c.replaceAll(' ', '\\s+')).join('|')})\\b`)
 
-export const MAX_SSH_HOSTS = 50
+const MAX_SSH_HOSTS = 50
 const HOST_NAME = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/
 const USER_NAME = /^[A-Za-z0-9._-]+$/
 const HOST_PATTERN = /^(?:[A-Za-z0-9._-]+@)?(?:\*\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/

@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import type { Answers, Question } from './shared.ts'
 
-export const MAX_QUESTIONS = 4
-export const MAX_OPTIONS = 6
+const MAX_QUESTIONS = 4
+const MAX_OPTIONS = 6
 const MAX_TEXT = 500
 
 const option = z.object({

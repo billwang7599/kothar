@@ -13,9 +13,9 @@ import { within } from './util.ts'
 export const COPIES_FILE = 'folder-copies.json'
 // Folders left out of a copy wherever they are: dependencies anyone can reinstall, and other repos' history, which
 // copying back could corrupt. Symlinks are left out too, since one could point anywhere.
-export const COPY_SKIPPED = ['node_modules', '.git']
-export const MAX_COPY_FILES = 20_000
-export const MAX_COPY_BYTES = 1_000_000_000
+const COPY_SKIPPED = ['node_modules', '.git']
+const MAX_COPY_FILES = 20_000
+const MAX_COPY_BYTES = 1_000_000_000
 
 export type FolderCopy = { path: string; madeAt: string; files: Record<string, string> }
 type Copies = Record<string, FolderCopy>
