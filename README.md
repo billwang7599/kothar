@@ -57,8 +57,7 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
 - **Engine tools:** every built-in tool of Claude Code, pi and OpenCode has a switch in Settings.
 - **Usage:** tokens and cost per turn, as each engine reports them, totalled in the chat header.
 - **In the chat:** clickable file paths that open in your editor, inline images, and LaTeX math.
-- **Setups and themes:** saved engine, model and instruction choices for a kind of job; Default and Glass themes, with
-  more in the Marketplace.
+- **Themes:** Default and Glass, with more in the Marketplace.
 - **Command line:** `kothar` drives a running Kothar from a terminal or script. See [Command line](#command-line).
 - **Updates, when you say so:** the Mac app tells you when a new release is out and installs it only if you click
   Update. Not now hides it; Settings → General → Updates and Kothar → Check for Updates… still offer it.
@@ -89,8 +88,9 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Skills | Agent Skills (`SKILL.md` folders) on every engine | Yes |
 | Usage limits | At a usage limit, switches to your next saved account, then to the next model in your list on another engine | No |
 
-Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions). It has its own
-switch there and in Get started, on unless you turn it off; while it's off, it doesn't open and nothing installs from it.
+Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions → Community). It has its own
+switch there, on unless you turn it off; while it's off, ⌘⇧X opens your own and the built-in
+skills and tools as **Skills and tools**, and nothing installs from it.
 Each item lists what it uses through the API, Kothar shows that list before you install it, and every community
 extension stays off until you click **Turn on…** in the Marketplace and confirm.
 

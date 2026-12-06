@@ -1,12 +1,12 @@
 // Settings → Extensions → MCP servers: the user's servers (status, on/off, what each runs, who may call its tools
-// without asking, which spaces, its secrets, Test connection) and the catalog to add more from, or a paste box for
-// one of their own (an address, a config snippet or a command).
-// What the page is showing (a search, a picked entry, an open server) lives here between renders.
+// without asking, which spaces, its secrets, Test connection). Adding them (the catalog, a paste box, importing from
+// other apps) is the Tools tab's (market.ts), drawn with the cards and boxes here.
+// What a page is showing (a picked entry, an open server, a paste) lives here between renders.
 import type { ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
-import { searched, serverFromEntry, type CatalogEntry } from './catalog.ts'
+import { serverFromEntry, type CatalogEntry } from './catalog.ts'
 import type { Clients, State } from './clients.ts'
 import type { Detected } from './detect.ts'
-import { appsOf, type Found } from './imports.ts'
+import type { Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
 import { kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
@@ -16,7 +16,6 @@ import { hint, type Approval, type AuthKind, type CachedTool, type ServerConfig,
 export const MANY_TOOLS = 60
 
 export type PageState = {
-  query: string
   open?: string
   adding?: { entry: string; auth: AuthKind }
   // The paste box: what was pasted and the servers read from it, waiting for Add. key starts the box over after Add.
@@ -95,7 +94,9 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   children.push({ type: 'heading', text: 'Your servers' })
   children.push({
     type: 'list',
-    empty: 'None yet. Add one from the catalog below.',
+    empty: 'None yet. Add one in the Tools tab (Open Tools, above).',
+    // One row a server: its name, a line under it saying where it's on and what it has (or what it needs first), and
+    // one switch, On in every space. Clicking the row opens its options, where each space can be switched apart.
     items: servers.map((server): ExtensionListItem => {
       const status = clients.status(server.id)
       const need = needOf(server, deps)
@@ -116,31 +117,6 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   const open = servers.find((server) => server.id === state.open)
   if (open) children.push(serverCard(open, state, deps))
 
-  children.push({ type: 'divider' })
-  children.push({ type: 'heading', text: 'Add a server' })
-  children.push(...importOffer(state, deps))
-  children.push(...pasteBox(state, deps))
-  children.push({ type: 'search', key: 'catalog', value: state.query, placeholder: 'Search GitHub, Linear, Notion…', action: 'search', label: 'Search the catalog' })
-  const adding = state.adding && deps.catalog().find((entry) => entry.id === state.adding!.entry)
-  if (adding) children.push(addCard(adding, state.adding!.auth, state))
-  children.push({
-    type: 'list',
-    label: 'Catalog',
-    empty: 'Nothing matches.',
-    items: searched(deps.catalog(), state.query).map((entry) => ({
-      key: entry.id,
-      label: entry.name,
-      description: entry.description,
-      badges: [
-        { text: entry.publisher, tone: 'muted' },
-        { text: entry.transport === 'stdio' ? 'Runs on your Mac' : 'Remote', tone: 'faint' },
-        ...(entry.auth.kinds.includes('oauth') && !entry.auth.kinds.includes('token') ? [{ text: 'Sign-in', tone: 'faint' as const }] : []),
-      ],
-      selected: state.adding?.entry === entry.id,
-      button: { label: 'Add', action: act('pick', entry.id) },
-      ...(entry.docs && { link: { text: 'Docs', url: entry.docs } }),
-    })),
-  })
   return { type: 'stack', children }
 }
 
@@ -287,25 +263,6 @@ export function pasteBox(state: PageState, deps: Pick<PageDeps, 'store'>): Exten
 export const newImports = (deps: Pick<PageDeps, 'store' | 'imports'>) => {
   const servers = deps.store.servers()
   return (deps.imports?.find() ?? []).filter((one) => !servers.some((server) => sameServer(one.draft, server)))
-}
-
-// Above the paste box: once, "Import 4 servers from Claude Desktop, Cursor?" with Review and Don't ask again; after
-// that (or with nothing new) a quiet Import from other apps… button; while open, the list itself.
-export function importOffer(state: PageState, deps: Pick<PageDeps, 'store' | 'imports'>): ExtensionView[] {
-  if (!deps.imports) return []
-  if (state.importing) return [{ type: 'card', title: 'Import from other apps', open: true, children: importList(state, deps) }]
-  const fresh = newImports(deps)
-  if (!fresh.length || deps.imports.dismissed()) return [{ type: 'button', label: 'Import from other apps…', variant: 'ghost', action: act('importOpen') }]
-  return [
-    {
-      type: 'row',
-      children: [
-        { type: 'text', small: true, text: `Import ${fresh.length} server${fresh.length === 1 ? '' : 's'} from ${appsOf(fresh)}?` },
-        { type: 'button', label: 'Review…', action: act('importOpen') },
-        { type: 'button', label: 'Don’t ask again', variant: 'ghost', action: act('importDismiss') },
-      ],
-    },
-  ]
 }
 
 // The import list: each server found, ticked unless the user already has it, and Import, Cancel, Don't ask again.
@@ -707,9 +664,6 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
   }
 
   switch (action.name) {
-    case 'search':
-      state.query = typeof value === 'string' ? value : ''
-      return
     case 'open':
       state.open = id
       return
@@ -948,16 +902,6 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       const server = named(String(record.id ?? ''))
       const approval = record.value
       if (server && (approval === 'ask' || approval === 'reads' || approval === 'all')) store.put({ ...server, approval })
-      return
-    }
-    case 'scope': {
-      const server = named(String(record.id ?? ''))
-      const space = String(record.space ?? '')
-      if (!server) return
-      if (!space) return store.put({ ...server, spaces: 'all' })
-      const now = server.spaces === 'all' ? [] : server.spaces
-      const next = now.includes(space) ? now.filter((s) => s !== space) : [...now, space]
-      store.put({ ...server, spaces: next })
       return
     }
     case 'remove':

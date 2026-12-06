@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, SearchHit } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
-import { GLIDE_ROW } from './hover-glide.tsx'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
 import { Keys } from './shortcuts-page.tsx'
-import { useBindings } from './shortcuts.ts'
+import { marketplaceName, useBindings } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
 
 export const SEARCH_DEBOUNCE_MS = 150
@@ -52,7 +52,7 @@ export function ago(iso: string, now = Date.now()) {
 
 type Result = { key: string; chat: ChatView; hit?: SearchHit }
 
-const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store']
+const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store', 'skills', 'tools']
 const BUG_WORDS = ['report', 'bug', 'issue', 'problem', 'crash', 'broken', 'feedback', 'github']
 const FEATURE_WORDS = ['request', 'feature', 'idea', 'suggest', 'suggestion', 'wish', 'feedback', 'github']
 const FILLER = new Set(['a', 'an', 'the'])
@@ -109,19 +109,19 @@ type PaletteProps = {
   select: (chatId: string) => void
   /** Opens the Marketplace, for the row a query like "extensions" adds first. */
   openMarketplace?: () => void
+  /** The Marketplace's switch: off, its row is Skills and tools, the built-in ones. */
+  marketplaceOn?: boolean
   /** Opens Kothar's bug or feature form on GitHub, for the rows a query like "report bug" adds. */
   openIssue?: (kind: IssueKind) => void
 }
 
 /** Search across Home and every space: ⌘O by default. Arrows move, Enter opens, Esc closes. */
-export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select, openMarketplace, openIssue }: PaletteProps) {
+export function SearchPalette({ open, close, chats, selectedId, search, connected, send, select, openMarketplace, marketplaceOn = true, openIssue }: PaletteProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const requestId = useRef(0)
-  const input = useRef<HTMLInputElement>(null)
   // The latest request sent, so render can tell its answer from an older one.
   const [latest, setLatest] = useState(0)
-  const focus = useReturnFocus()
   const keys = useBindings()
 
   const [wasOpen, setWasOpen] = useState(open)
@@ -150,7 +150,15 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const results = paletteResults(chats, selectedId, query, hits)
   const commands: Command[] = [
     ...(openMarketplace && asksForMarketplace(query)
-      ? [{ id: 'marketplace', label: 'Marketplace', detail: 'Extensions, tools, themes and skills', keys: keys.marketplace ?? undefined, run: openMarketplace }]
+      ? [
+          {
+            id: 'marketplace',
+            label: marketplaceName(marketplaceOn),
+            detail: marketplaceOn ? 'Extensions, tools, themes and skills' : 'Your skills and tools, and the built-in ones',
+            keys: keys.marketplace ?? undefined,
+            run: openMarketplace,
+          },
+        ]
       : []),
     ...(openIssue && asksFor(BUG_WORDS, query)
       ? [{ id: 'reportBug', label: 'Report a bug…', detail: 'Opens a form on GitHub', keys: keys.reportBug ?? undefined, run: () => openIssue('bug') }]
@@ -207,6 +215,77 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
           : undefined
 
   return (
+    <PaletteShell
+      open={open}
+      close={close}
+      title="Search"
+      placeholder="Search spaces and messages"
+      query={query}
+      setQuery={(value) => {
+        setQuery(value)
+        setActive(0)
+      }}
+      onKeyDown={onKeyDown}
+      activeId={count ? `palette-${at}` : undefined}
+      binding={keys.search}
+    >
+      {!trimmed && results.length > 0 && <PaletteHeading>Recent</PaletteHeading>}
+      {opens > 0 && <PaletteHeading>Open</PaletteHeading>}
+      {commands.map((command, i) => (
+        <CommandRow
+          key={command.id}
+          id={`palette-${i}`}
+          index={i}
+          active={at === i}
+          label={command.label}
+          detail={command.detail}
+          keys={command.keys}
+          hover={() => setActive(i)}
+          run={() => runCommand(command)}
+        />
+      ))}
+      {results.map((result, i) => (
+        <PaletteRow
+          key={result.key}
+          index={i + opens}
+          result={result}
+          active={i + opens === at}
+          heading={i + opens === firstMessage ? 'Messages' : undefined}
+          hover={() => setActive(i + opens)}
+          choose={() => choose(result)}
+        />
+      ))}
+      {status && <li className="px-8 py-10 text-sm text-muted">{status}</li>}
+    </PaletteShell>
+  )
+}
+
+type ShellProps = {
+  open: boolean
+  close: () => void
+  /** The dialog's name, for screen readers, and the field's label. */
+  title: string
+  placeholder: string
+  query: string
+  setQuery: (query: string) => void
+  onKeyDown: (e: KeyboardEvent) => void
+  /** The id of the row arrows have reached, if any. */
+  activeId?: string
+  /** The keys that open it, shown at the end of the field. */
+  binding?: string | null
+  /** The listbox's id, which each row's id starts with. */
+  listId?: string
+  children: ReactNode
+}
+
+/**
+ * The popup both palettes share, ⌘O's search and ⌘P's commands: a field over a listbox, opened near the top of the
+ * window. The field keeps focus; arrows move the listbox's active row (aria-activedescendant).
+ */
+export function PaletteShell({ open, close, title, placeholder, query, setQuery, onKeyDown, activeId, binding, listId = 'palette-results', children }: ShellProps) {
+  const input = useRef<HTMLInputElement>(null)
+  const focus = useReturnFocus()
+  return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
       <AnimatePresence>
         {open && (
@@ -229,61 +308,27 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
                 className="fixed inset-x-0 top-[12vh] mx-auto flex max-h-[min(520px,76vh)] w-[min(620px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay"
                 {...MOTION.pop}
               >
-                <Dialog.Title className="sr-only">Search</Dialog.Title>
+                <Dialog.Title className="sr-only">{title}</Dialog.Title>
                 <div className="flex items-center gap-8 border-b px-14">
                   <input
                     ref={input}
-                    className="h-44 min-w-0 flex-1 border-0 bg-transparent px-0 text-body shadow-none outline-none focus:shadow-none"
-                    placeholder="Search spaces and messages"
-                    aria-label="Search"
+                    className="h-44 min-w-0 flex-1 border-0 bg-transparent px-0 text-lead shadow-none outline-none focus:shadow-none"
+                    placeholder={placeholder}
+                    aria-label={title}
                     role="combobox"
                     aria-expanded
-                    aria-controls="palette-results"
-                    aria-activedescendant={count ? `palette-${at}` : undefined}
+                    aria-controls={listId}
+                    aria-activedescendant={activeId}
                     value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value)
-                      setActive(0)
-                    }}
+                    onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={onKeyDown}
                   />
-                  {keys.search && <Keys binding={keys.search} />}
+                  {binding && <Keys binding={binding} />}
                 </div>
-                <ul id="palette-results" role="listbox" aria-label="Results" className="min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
-                  {!trimmed && results.length > 0 && <li className="px-8 pt-4 pb-2 text-xs text-faint">Recent</li>}
-                  {opens > 0 && <li className="px-8 pt-4 pb-2 text-xs text-faint">Open</li>}
-                  {commands.map((command, i) => (
-                    <li
-                      key={command.id}
-                      id={`palette-${i}`}
-                      data-palette-index={i}
-                      role="option"
-                      aria-selected={at === i}
-                      className={`flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6 ${at === i ? 'bg-raised' : ''}`}
-                      onPointerMove={() => setActive(i)}
-                      onClick={() => runCommand(command)}
-                    >
-                      <span className="shrink-0">{command.label}</span>
-                      <span className="truncate text-sm text-muted">{command.detail}</span>
-                      {command.keys && (
-                        <span className="ml-auto shrink-0">
-                          <Keys binding={command.keys} />
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                  {results.map((result, i) => (
-                    <PaletteRow
-                      key={result.key}
-                      index={i + opens}
-                      result={result}
-                      active={i + opens === at}
-                      heading={i + opens === firstMessage ? 'Messages' : undefined}
-                      hover={() => setActive(i + opens)}
-                      choose={() => choose(result)}
-                    />
-                  ))}
-                  {status && <li className="px-8 py-10 text-sm text-muted">{status}</li>}
+                <ul id={listId} role="listbox" aria-label="Results" className="relative isolate min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
+                  {/* The active row's highlight, which glides as arrows or the pointer move it. */}
+                  <HoverGlide follow='[aria-selected="true"]' className="bg-raised" />
+                  {children}
                 </ul>
               </m.div>
             </Dialog.Content>
@@ -291,6 +336,46 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
         )}
       </AnimatePresence>
     </Dialog.Root>
+  )
+}
+
+/** A group's name above its rows in a palette's list. */
+export function PaletteHeading({ children, first = true }: { children: ReactNode; first?: boolean }) {
+  return <li className={`px-8 ${first ? 'pt-4' : 'pt-8'} pb-2 text-xs text-faint`}>{children}</li>
+}
+
+type CommandRowProps = {
+  id: string
+  index: number
+  active: boolean
+  label: string
+  detail?: string
+  keys?: string | null
+  hover: () => void
+  run: () => void
+}
+
+/** A palette row that runs something: its name, a muted detail, and its keys at the end when it has some. */
+export function CommandRow({ id, index, active, label, detail, keys, hover, run }: CommandRowProps) {
+  return (
+    <li
+      id={id}
+      data-palette-index={index}
+      role="option"
+      aria-selected={active}
+      {...GLIDE_ROW}
+      className="flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6"
+      onPointerMove={hover}
+      onClick={run}
+    >
+      <span className="shrink-0">{label}</span>
+      {detail && <span className="truncate text-sm text-muted">{detail}</span>}
+      {keys && (
+        <span className="ml-auto shrink-0">
+          <Keys binding={keys} />
+        </span>
+      )}
+    </li>
   )
 }
 

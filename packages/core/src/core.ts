@@ -345,12 +345,9 @@ function assembleCore(options: {
       if (unknown !== undefined) throw new Error(`Unknown extension "${unknown}"`)
     },
   })
-  // A worker always uses its closest parent's setup, which is its space's: a worker can't pick one of its own, and one
-  // saved by an older Kothar is ignored. It follows the space live, from its next message.
-  const setupOf = (chat: Chat): Setup | undefined => {
-    const parent = parentOf(chat)
-    return parent ? setupOf(parent) : jobSetups.get(chat.info.setup)
-  }
+  // Setups are dropped for now (fewer things for a new user to learn): saved ones stay in <garage>/setups/ and a chat
+  // keeps the id it had, but nothing reads them, so every chat runs on its own model, thinking, profile and mode.
+  const setupOf = (_chat: Chat): Setup | undefined => undefined
   // What model choice needs about a chat: its own picks, its role and its setup's.
   const choosesOf = (chat: Chat) => ({ ...chat.info, setup: setupOf(chat) })
   // Whether an extension shapes this chat's sessions: on in Settings, and not left out by the chat's setup. An
@@ -486,7 +483,8 @@ function assembleCore(options: {
     promptsOf: prompts.infoOf,
     needs: neededBy,
     switchedOn,
-    marketListed: (kind) => marketplace.listedFor(kind),
+    // The Marketplace's catalog only while its switch is on; off, Skills and Tools list what's built in and installed.
+    marketListed: (kind) => (settings.marketplace === false ? [] : marketplace.listedFor(kind)),
   })
   const saveChat = ({ info, dir }: Chat) => saveChatFile(dir, info)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
@@ -1640,7 +1638,11 @@ function assembleCore(options: {
     marketListedChanged: () => extensions.filter((extension) => extension.marketplace).forEach(settingsViewChanged),
     setCommunityExtensions,
     marketplaceOn,
-    setMarketplace,
+    // Turning the switch on or off changes what Skills and Tools list (the catalog's entries or none), so they list again.
+    setMarketplace: (enabled) => {
+      setMarketplace(enabled)
+      for (const extension of extensions) if (extension.marketplace) settingsViewChanged(extension)
+    },
     marketplace,
     builtInIds,
     communityChanged,

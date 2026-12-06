@@ -101,7 +101,7 @@ describe('optionalDependencies', () => {
     expect(host!.extensionEnabled('workers')).toBe(false)
   })
 
-  it('checks a chat’s setup with chatId', async () => {
+  it('ignores a chat’s saved setup with chatId, since setups are dropped for now', async () => {
     let host: ExtensionHost | undefined
     const t = await start([base('helper'), base('main', { onStart: (context) => void (host = context.host) })])
     await until(() => host !== undefined)
@@ -114,7 +114,7 @@ describe('optionalDependencies', () => {
     const space = t.core.chats().findLast((c) => c.name === 'Space')!
     t.handle({ type: 'chat.setSetup', chatId: space.id, setup: saved })
     expect(host!.extensionEnabled('helper')).toBe(true)
-    expect(host!.extensionEnabled('helper', space.id)).toBe(false)
+    expect(host!.extensionEnabled('helper', space.id)).toBe(true)
   })
 })
 

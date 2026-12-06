@@ -98,8 +98,8 @@ export async function importAny(library: Library, fetch: Fetch, home: string, in
   throw new Error(`${path} isn't a folder, a .zip or a .skill file`)
 }
 
-// The skills folders of engines the user may have used outside Kothar. Kothar never loads these into its sessions
-// (engines start clean); importing copies them into its own library.
+// The skills folders of engines the user may have used outside Kothar. Kothar never reads these into its sessions
+// (engines start clean) unless the user links one in the Skills tab; then its skills are used where they are, live.
 export type EngineSource = { id: string; label: string; dir: string }
 
 export const engineSources = (home: string, env: Record<string, string | undefined>): EngineSource[] => [
@@ -108,7 +108,3 @@ export const engineSources = (home: string, env: Record<string, string | undefin
   { id: 'agents', label: 'Shared agents', dir: join(home, '.agents', 'skills') },
   { id: 'pi', label: 'pi', dir: join(env.PI_CODING_AGENT_DIR || join(home, '.pi', 'agent'), 'skills') },
 ]
-
-export function importEngine(library: Library, source: EngineSource): ImportResult {
-  return library.importDir(source.dir, source.label, { on: true, follow: true })
-}

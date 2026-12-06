@@ -12,7 +12,11 @@ import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
 import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
-import { SettingsDialog, type SettingsPage } from './settings.tsx'
+import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
+import { aboutYouOf } from './context-panel.tsx'
+import { searchSettings, settingsIndex } from './settings/search.ts'
+import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
+import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
@@ -37,8 +41,8 @@ import { useOpenDock } from './extension-dock.tsx'
 import type { PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
-import { panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
-import { setInstalledThemes, startAppearance } from './themes.tsx'
+import { nameMarketplaceAction, panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
+import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } from './themes.tsx'
 import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
@@ -71,6 +75,7 @@ const GetStarted = quietWhileClosed(GetStartedDialog, (p) => p.open)
 const Setup = quietWhileClosed(SetupScreen, (p) => p.open)
 const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
 const Search = quietWhileClosed(SearchPalette, (p) => p.open)
+const Commands = quietWhileClosed(CommandPalette, (p) => p.open)
 const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
 const ImportSetup = quietWhileClosed(ImportSetupDialog, (p) => p.open)
 const WorkFolder = quietWhileClosed(WorkFolderDialog, (p) => p.open)
@@ -135,7 +140,7 @@ declare global {
       /** The desktop menu's items run the same actions as their shortcuts. */
       onShortcut?(listener: (action: string) => void): () => void
       /** Shows the user's keys on the menu's items, as Electron accelerators by action id. */
-      setMenuShortcuts?(accelerators: Record<string, string | null>): void
+      setMenuShortcuts?(accelerators: Record<string, string | null>, labels?: Record<string, string>): void
       onQuitting(listener: () => void): () => void
       forceQuit(): Promise<void>
       vibrancy: boolean
@@ -349,26 +354,38 @@ function App() {
     if (picked) send({ type: 'chat.create', name: folderName(picked), folders: [picked] })
   }, [connected, send])
   const [searching, setSearching] = useState(false)
-  const [marketplaceAsked, setMarketplace] = useState(false)
-  // While the Marketplace's switch is off it doesn't open: its shortcut and Browse buttons show its switch in Settings.
-  const marketplace = marketplaceAsked && marketplaceOn
+  // The command palette (⌘P); only one of it and search is open at a time.
+  const [commanding, setCommanding] = useState(false)
+  // The Marketplace. Its Skills and Tools tabs (built-in extensions) open whatever its switch says; off, the window is
+  // Skills and tools, with what's built in and what the user added, and the rest (the catalog, extensions, themes) waits
+  // for the switch, which Settings' Browse buttons show instead.
+  const [marketplace, setMarketplace] = useState(false)
   // Opened from Settings, the Marketplace takes its place, and closing it hands focus to the message box.
   const fromSettings = useRef(false)
-  const openMarketplace = useCallback(async () => {
-    if (!marketplaceOn) return openSettings('community-extensions#section-marketplace')
-    const ask = settingsOpen && unsavedChanges()
-    if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
-    fromSettings.current = settingsOpen
-    setSettingsOpen(false)
-    setMarketplace(true)
-  }, [marketplaceOn, openSettings, settingsOpen])
   // The kind the Marketplace opens on: Skills from the / picker's Browse skills…, else All.
   const [marketKind, setMarketKind] = useState<MarketKindFilter>('all')
-  const browseSkills = useCallback(() => {
-    setMarketKind('skill')
-    void openMarketplace()
-  }, [openMarketplace])
+  const openMarketplace = useCallback(
+    async (kind?: 'tool' | 'skill') => {
+      if (!marketplaceOn && !kind) return openSettings('community-extensions#section-marketplace')
+      const ask = settingsOpen && unsavedChanges()
+      if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
+      setMarketKind(kind ?? 'all')
+      fromSettings.current = settingsOpen
+      setSettingsOpen(false)
+      setMarketplace(true)
+    },
+    [marketplaceOn, openSettings, settingsOpen],
+  )
+  const browseSkills = useCallback(() => void openMarketplace('skill'), [openMarketplace])
+  // ⌘⇧X, the menu, the palettes and Get started: the Marketplace, or with its switch off Skills and tools, named to match.
+  const openSkillsAndTools = useCallback(() => void openMarketplace(marketplaceOn ? undefined : 'skill'), [marketplaceOn, openMarketplace])
+  useEffect(() => nameMarketplaceAction(marketplaceOn), [marketplaceOn])
   useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
+  // From Settings: on an extension's tab (its page's Open Skills), else All.
+  const openMarketplaceOn = useCallback(
+    (kind?: unknown) => void openMarketplace(kind === 'tool' || kind === 'skill' ? kind : undefined),
+    [openMarketplace],
+  )
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
     setMarketKind('all')
@@ -457,8 +474,15 @@ function App() {
     newSpace: () => connected && newSpace(),
     settings: () => openSettings(),
     shortcuts: () => openSettings('shortcuts'),
-    search: () => setSearching((open) => !open),
-    marketplace: () => (marketplace ? closeMarketplace() : openMarketplace()),
+    search: () => {
+      setCommanding(false)
+      setSearching((open) => !open)
+    },
+    commandPalette: () => {
+      setSearching(false)
+      setCommanding((open) => !open)
+    },
+    marketplace: () => (marketplace ? closeMarketplace() : openSkillsAndTools()),
     getStarted: openGetStarted,
     reportBug: () => void openIssue('bug', selected, state.engines),
     requestFeature: () => void openIssue('feature', selected, state.engines),
@@ -480,6 +504,50 @@ function App() {
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
   const reduceMotion = useReducedMotion()
+  const { scheme } = useAppearance()
+  // Built only while the palette is open: it reads the open chat's panels and commands as they are then.
+  const paletteCommands = commanding
+    ? appCommands({
+        chatId: selected?.id,
+        panels,
+        commands: (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || [],
+        extensions: state.extensions,
+        connected,
+        send,
+        scheme,
+        setScheme: (to) => chooseAppearance({ scheme: to }),
+        settingsPages: SETTINGS_PAGES,
+        openSettings: (page) => openSettings(page as SettingsPage | undefined),
+        toggleSidebar,
+        toggleContext,
+        ...(connected && { newSpace, importProjects }),
+        ...(window.kothar && connected && { newSpaceFromFolder: () => void newChatFromFolder() }),
+        search: () => setSearching(true),
+        inbox: toggleInbox,
+        openMarketplace: openSkillsAndTools,
+        marketplaceOn,
+        openSkills: () => void openMarketplace('skill'),
+        openTools: () => void openMarketplace('tool'),
+        getStarted: openGetStarted,
+        reportBug: () => void openIssue('bug', selected, state.engines),
+        requestFeature: () => void openIssue('feature', selected, state.engines),
+      })
+    : []
+  // Settings found for what's typed in the palette, as Settings' own search finds them; each opens its page there.
+  const findSettings = (query: string): PaletteCommand[] => {
+    const { engines, extensions, corePrompts, workFolder, engineTools, accounts, chats } = state
+    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats) })
+    const titleOf = (page: string) =>
+      SETTINGS_PAGES.find((p) => p.id === page)?.title ??
+      (page.startsWith('extension:') ? (extensions.find((e) => `extension:${e.id}` === page)?.name ?? page) : page)
+    return searchSettings(index, query, titleOf).map((entry) => ({
+      id: `setting:${entry.anchor}`,
+      label: entry.label,
+      group: 'Settings',
+      detail: [titleOf(entry.page), entry.section].filter(Boolean).join(' › '),
+      run: () => openSettings(`${entry.page}#${entry.anchor}` as SettingsPage),
+    }))
+  }
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
@@ -584,8 +652,9 @@ function App() {
               accounts={state.accounts}
               extensions={state.extensions}
               modelLists={state.modelLists}
-              setups={state.setups}
-              setupSave={state.setupSave}
+              memory={state.memory}
+              aboutYou={state.aboutYou ?? aboutYouOf(state.context?.items) ?? Object.values(state.contexts).map(aboutYouOf).find(Boolean)}
+              linked={(state.context?.items ?? Object.values(state.contexts)[0] ?? []).filter((item) => item.linked)}
               workers={state.workers}
               engineTools={state.engineTools}
               corePrompts={state.corePrompts}
@@ -597,8 +666,8 @@ function App() {
               marketplace={marketplaceOn}
               restart={state.restart}
               running={running}
-              chats={state.chats}
-              openMarketplace={openMarketplace}
+              chats={listed}
+              openMarketplace={openMarketplaceOn}
               pickFolder={window.kothar?.pickFolder}
               connected={connected}
               send={send}
@@ -635,7 +704,6 @@ function App() {
                 detailViews={state.detailViews}
                 terminalErrors={state.terminalErrors}
                 modelLists={state.modelLists}
-                setups={state.setups}
                 select={select}
               />
             ) : (
@@ -705,6 +773,11 @@ function App() {
             pickFolder={window.kothar?.pickFolder}
             restart={state.restart}
             running={running}
+            catalogOn={marketplaceOn}
+            showSwitch={() => {
+              closeMarketplace()
+              openSettings('community-extensions#section-marketplace')
+            }}
           />
           {selected && (
             <ExtensionPopup
@@ -725,9 +798,11 @@ function App() {
             connected={connected}
             send={send}
             select={select}
-            openMarketplace={openMarketplace}
+            openMarketplace={openSkillsAndTools}
+            marketplaceOn={marketplaceOn}
             openIssue={(kind) => void openIssue(kind, selected, state.engines)}
           />
+          <Commands open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
           <Naming
             request={nameRequest}
             chats={listed}

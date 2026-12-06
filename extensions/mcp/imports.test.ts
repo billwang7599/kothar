@@ -88,27 +88,38 @@ function page(home: string, folders: string[]) {
   const choice = openImportChoice(() => dir)
   const imports = { find: () => findImports(home, folders), dismissed: choice.dismissed, dismiss: choice.dismiss }
   const deps: PageDeps = { store, clients, catalog: () => BUNDLED, host, imports, detect: async () => ({ kind: 'oauth' }) }
-  const state: PageState = { query: '' }
+  const state: PageState = {}
   const view = () => JSON.stringify(renderPage(state, deps))
   const act = (name: string, value?: unknown) => pageAction({ name, ...(value !== undefined && { value: value as never }) }, state, deps)
-  return { store, state, deps, view, act }
+  // The Tools tab, where servers are imported and added.
+  const tools = marketSection(() => deps)
+  const context = { host, values: {} } as ExtensionContext
+  const tab = {
+    items: () => tools.items([], context),
+    view: async (item: string) => JSON.stringify(await tools.render(item, context)),
+    act: (item: string, name: string, value?: unknown) => tools.onAction!({ name, ...(value !== undefined && { value: value as never }) }, item, context),
+  }
+  return { store, state, deps, view, act, tab }
 }
 
 describe('importing', () => {
-  it('offers new servers once, lists each ticked except ones already added, and copies the chosen ones', async () => {
+  it('offers new servers once in the Tools tab, lists each ticked except ones already added, and copies the chosen ones', async () => {
     const { home, project } = fixtures()
     const p = page(home, [project])
     p.store.put({ id: 'memory', name: 'Memory', enabled: false, transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'], approval: 'ask', spaces: 'all', addedAt: '' })
-    expect(p.view()).toContain('Import 4 servers from Claude Desktop, Claude Code?')
-    await p.act('importOpen')
-    const listed = p.view()
+    // Settings no longer offers it: adding servers is the Tools tab's.
+    expect(p.view()).not.toContain('Import')
+    // Not a row of its own: Add your own server says how many in its badge, first in the tab.
+    expect(p.tab.items()[0]).toMatchObject({ id: 'add-own', badge: { text: '4 to import from Claude Desktop, Claude Code' } })
+    expect(p.tab.items().some((item) => item.id === 'import')).toBe(false)
+    const listed = await p.tab.view('import')
     expect(listed).toContain('"text":"Already added"')
     expect(listed).toContain('Import 4 servers')
     expect(listed).toContain('copied too')
     const sentry = findImports(home, [project]).find((f) => f.draft.name === 'sentry')!
-    await p.act('importToggle', sentry.key)
-    expect(p.view()).toContain('Import 3 servers')
-    await p.act('importRun')
+    await p.tab.act('import', 'importToggle', sentry.key)
+    expect(await p.tab.view('import')).toContain('Import 3 servers')
+    await p.tab.act('import', 'importRun')
     expect(p.store.servers().map((s) => [s.id, s.publisher, s.enabled])).toEqual([
       ['memory', undefined, false],
       ['github', 'Claude Desktop', false],
@@ -119,19 +130,23 @@ describe('importing', () => {
     expect(p.store.secrets('github').env).toEqual({ GITHUB_TOKEN: 'ghp_secret123' })
     expect(p.store.server('github')).toMatchObject({ env: {}, secretEnv: ['GITHUB_TOKEN'] })
     expect(p.store.server('linear')!.auth).toBe('oauth')
-    expect(p.state.message?.text).toContain('Imported 3 servers.')
+    // The imported servers' cards show under the list, and Settings lists them.
+    expect(await p.tab.view('import')).toContain('"title":"linear"')
+    expect(p.view()).toContain('"label":"db"')
     // Sentry is still new, so the offer stays until Don't ask again; then only the quiet button is left.
-    expect(p.view()).toContain('Import 1 server from Claude Code?')
-    await p.act('importDismiss')
-    expect(p.view()).not.toContain('from Claude Code?')
-    expect(p.view()).toContain('Import from other apps…')
+    expect(p.tab.items()[0]!.badge?.text).toBe('1 to import from Claude Code')
+    await p.tab.act('import', 'importDismiss')
+    expect(p.tab.items()[0]!.id).toBe('add-own')
+    expect(p.tab.items()[0]!.badge).toBeUndefined()
+    expect(await p.tab.view('add-own')).toContain('Import from other apps…')
   })
 
   it('says so when no app has any server', async () => {
     const p = page(temp('kothar-mcp-empty-'), [])
-    expect(p.view()).toContain('Import from other apps…')
-    await p.act('importOpen')
-    expect(p.view()).toContain('No MCP servers found in Claude Desktop, Claude Code or Cursor.')
+    expect(p.tab.items()[0]!.id).toBe('add-own')
+    expect(await p.tab.view('add-own')).toContain('Import from other apps…')
+    await p.tab.act('add-own', 'importOpen')
+    expect(await p.tab.view('add-own')).toContain('No MCP servers found in Claude Desktop, Claude Code or Cursor.')
   })
 
   it('shows the offer in one line on Add your own server, whose pane opens on the import list, until dismissed', async () => {

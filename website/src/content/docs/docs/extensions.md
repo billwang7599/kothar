@@ -98,17 +98,54 @@ Community extensions and themes install from the Marketplace.
 4. Click **Restart**. Extensions load when Kothar starts.
 
 **Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
-extension's Settings page, key or sign-in included. **Skills** lists your own skills first, then a small catalog of
-well-known ones (PDF, Word, spreadsheets, slides, web app testing, debugging and others), each from its author's
-GitHub repo under an open licence. A skill from the catalog shows its `SKILL.md` and licence before you install it,
-and starts on once installed. Nothing is downloaded until you open one.
+extension's Settings page, key or sign-in included. Both tabs list what you have under **Installed**, then the rest
+under **Available**.
+
+### Skills
+
+The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** only counts them, shows
+their folder and any linked folders, and has an **Open Skills** button that takes you to the tab.
+
+- **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
+  `SKILL.md`, see where it came from and its folder (**Show in Finder**), and to **Edit**, **Turn off** or
+  **Delete** it. **Edit** changes its description and instructions in place; the rest of its `SKILL.md` stays as it
+  was. Skills are the same in every space. A skill agents can't use, such as one whose `SKILL.md` has no description,
+  is marked **Invalid** and says why in red; pick it to see its folder, then fix its `SKILL.md` or **Delete** it.
+- Each **linked folder** is listed under **Installed** as **Linked · ~/.claude/skills** (or wherever it is), followed by
+  its skills. Pick the folder for **Unlink** and **Show in Finder**; pick one of its skills to turn it on or off, or
+  **Make a Kothar copy** to edit it. Kothar never edits or deletes a linked skill's files. A folder that's gone or
+  can't be read says so in red, and its skills stop reaching agents until it's back.
+- **Available** is a small catalog of well-known skills (PDF, Word, spreadsheets, slides, web app testing, debugging
+  and others), each from its author's GitHub repo under an open licence. Picking one shows its `SKILL.md` and licence
+  before you click **Install**, and it starts on once installed. Nothing is downloaded until you open one.
+- **+ Add skill**, at the top of the list, opens a pane with every other way in:
+  - **Write a new skill**: a name, one line on when to use it, and the instructions in Markdown. It's saved as a
+    `SKILL.md` in the Agent Skills format, turned on, and picked in the list.
+  - **Link a folder**: Claude Code's, Codex's, `~/.agents/skills` or pi's skills folder with one click, or any other
+    folder (desktop app), or type one. Its skills are used where they are, read again for each message and each time
+    an agent reads one, so if something else keeps the folder up to date (by hand or with an automation), agents get
+    the latest with no import. Linked skills work on every engine, not only the one whose folder it is. Nothing from
+    an engine's folder reaches agents until you link it.
+  - **Import from your setup…** also links Cursor's `~/.cursor/skills` and copies Claude Code's slash commands as
+    skills, if you tick them: see
+    [Getting started](/docs/getting-started/#3-make-a-space-for-your-project).
+  - **Import a copy** from a folder or a `.zip` or `.skill` file (desktop app), or type a folder, a file or a GitHub
+    link. The copy is yours to edit, and doesn't follow the original. Skills from GitHub links start off, so you can
+    read them first.
+- When two skills share a name, your Kothar skill wins, then linked folders in the order you linked them. The ones not
+  used are listed as **Shadowed**, with which one is used instead.
+- The search box searches both your skills and the catalog.
+
+You can also ask an agent to make one ("make a skill for writing release notes"); it saves it with `create_skill`.
 
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
 The Marketplace has a switch of its own, in **Settings → Extensions → Community**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
-stays.
+stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
+menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Extensions → Skills** all open it, and each is named Skills and tools while the switch is off. You can
+still write, import, edit and delete skills and add MCP servers. Only the Marketplace's listings are hidden.
 
 An extension is code, so it lists what it uses (running programs, reading chats, answering permission requests and so
 on). Kothar shows that list before you install it, refuses to start an extension that does more than it listed, and
@@ -120,8 +157,9 @@ Want to build one? See [Writing an extension](/docs/writing-an-extension/).
 
 ## Your own MCP servers
 
-To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools** (it's also under
-**Add a server** in **Settings → Extensions → MCP servers**). Paste any of these and click **Check**:
+To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools**. **Settings →
+Extensions → MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
+any of these and click **Check**:
 
 - its address, such as `https://mcp.example.com/mcp` (one ending in `/sse` is added as an SSE server);
 - the JSON from its README: `{"mcpServers": {…}}`, a bare `"name": {…}`, or one server's `{"command": …}` or
@@ -186,8 +224,7 @@ each server, with what it runs and where it came from. All are ticked except one
 
 Importing is a one-time copy. Kothar never changes those apps' files and doesn't read them again: sessions still start
 clean. Environment values and headers are copied too, and ones that look like keys go in Kothar's secrets file.
-**Don't ask again** hides the offer. **Import from other apps…** stays under **Add your own server** and in
-Settings.
+**Don't ask again** hides the line. **Import from other apps…** stays under **Add your own server**.
 
 Kothar looks in `~/Library/Application Support/Claude/claude_desktop_config.json`, `~/.claude.json` (its own servers
 and each project's), `~/.cursor/mcp.json`, and the `.mcp.json` and `.cursor/mcp.json` in your spaces' folders.

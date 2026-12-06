@@ -1388,10 +1388,8 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   expect(container.querySelector('button[aria-label="Thinking"]')).toBeNull()
   expect(container.querySelector('button[aria-label="Engine"]')).toBeNull()
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual([
-    'Claude Code',
-    'pi',
-  ])
+  // Only engines' models: no Setup group (setups are dropped for now).
+  expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual(['Claude Code', 'pi'])
   // The thinking level is picked in the same menu, under the models.
   const levels = [...document.querySelectorAll<HTMLButtonElement>('[data-select-footer] [role="radio"]')]
   expect(levels.map((l) => [l.textContent, l.getAttribute('aria-checked')])).toEqual([
