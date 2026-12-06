@@ -315,7 +315,6 @@ function ExtensionPage({ extension, connected, send }: SetupProps) {
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
-    <ExtensionTools extension={extension} cost={cost} />
     {extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
       <Advanced page={`extension:${extension.id}`}>
         <PromptsSection extension={extension} connected={connected} send={send} />
@@ -535,7 +534,7 @@ export function firstSentence(text?: string): [string | undefined, string | unde
 }
 const HINT_SHORT = 90
 
-export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hint, more: moreRow, save, below: belowRow }: ExtensionSettingProps) {
+export function ExtensionSettingRow({ id, setting, value, disabled, blocked, save, below: belowRow }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
   if (value !== was) {

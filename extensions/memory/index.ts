@@ -69,10 +69,6 @@ export const PROMPTS = [
 ] as const satisfies Extension['prompts']
 const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) => prompt.id === id)!.text
 
-// The kinds of thing Notice rules looks for, as ticked in Settings.
-const noticeKinds = (values: ExtensionValues) => NOTICE_KIND_KEYS.filter((kind) => values[kind] !== false)
-// Whether the background pass notices rules at all: its switch on (off for new installs) and at least one kind ticked.
-const noticing = (values: ExtensionValues) => values.learnedNotice === true && noticeKinds(values).length > 0
 
 // Summary tree is the default; a saved 'rolling' keeps the rolling summary.
 const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
