@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage } from '../shared.ts'
+import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
@@ -174,6 +174,22 @@ const LIMIT_NAMES: Record<string, string> = {
   seven_day_opus: 'weekly Opus',
   seven_day_sonnet: 'weekly Sonnet',
 }
+// Claude Code's rate-limit windows and statuses as Kothar's UsageWindow. It says no percentage when headless.
+const WINDOW_KINDS: Record<string, UsageWindow['kind']> = {
+  five_hour: 'short',
+  seven_day: 'weekly',
+  seven_day_opus: 'weeklyOpus',
+  seven_day_sonnet: 'weeklySonnet',
+}
+const WINDOW_STATUSES: Record<string, UsageWindow['status']> = { allowed: 'ok', allowed_warning: 'warning', rejected: 'reached' }
+/** The window a rate_limit_event is about, or undefined when it names none Kothar knows. */
+export function usageWindowOf(info: any): UsageWindow | undefined {
+  const kind = WINDOW_KINDS[info?.rateLimitType]
+  if (!kind) return undefined
+  const status = WINDOW_STATUSES[info.status]
+  const resetsAt = isoOf(info.resetsAt)
+  return { kind, ...(status && { status }), ...(resetsAt && { resetsAt }) }
+}
 const OUTPUT_TAIL_CHARS = 2000
 // A Kothar tool call can run for minutes (deep_research) or wait on the user. Claude Code (2.1.319) ends an HTTP MCP
 // request after 60 s, and a call that sends nothing after 5 minutes, unless the server's `timeout` (ms) or
@@ -269,6 +285,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     imageInput: true,
     kotharMcp: true,
     steering: true,
+    limits: true,
+    limitResets: { url: 'https://claude.ai/settings/usage', name: 'Claude' },
     tools: CLAUDE_TOOLS,
 
     async detect(machine) {
@@ -450,6 +468,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
           }
           case 'rate_limit_event': {
             const info = msg.rate_limit_info ?? {}
+            const window = usageWindowOf(info)
+            if (window) emit({ type: 'usage.updated', windows: [window] })
             // Rejected but on overage (extra usage) means the turn goes on and is billed.
             if (info.status !== 'rejected' || info.isUsingOverage === true) return
             const name = LIMIT_NAMES[info.rateLimitType] ?? ''

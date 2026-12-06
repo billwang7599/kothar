@@ -1,4 +1,5 @@
 import type {
+  UsageWindow,
   ToolCapability,
   CoreModelRole as ApiCoreModelRole,
   ExtensionModelRole,
@@ -41,6 +42,7 @@ export type {
   Usage,
   UsageRecord,
   UsageTotals,
+  UsageWindow,
   ChatUsage,
   BuiltinIcon,
   PanelIcon,
@@ -175,6 +177,9 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   install?: string
   // The engine can make one-shot calls (Adapter.complete), so it can write memory summaries.
   completes?: boolean
+  // Its sessions report the account's usage limits (Adapter.limits).
+  limits?: true
+  limitResets?: { url: string; name: string }
 }
 
 export type SessionOptions = {
@@ -336,6 +341,11 @@ export interface Adapter {
   kotharMcp?: boolean
   // Its sessions have steer, so the UI can say Enter steers.
   steering?: boolean
+  // Its sessions say where the account's usage limits stand (usage.updated), so Settings → Usage lists it.
+  limits?: boolean
+  // Where the engine's maker lets the user spend a free limit reset, which no engine does headless: the page Kothar
+  // opens in the user's browser (asking first), and the maker's name ("Claude"). Kothar never acts on the page itself.
+  limitResets?: { url: string; name: string }
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
   // The engine's built-in tools it knows, which Kothar can switch on and off per session (SessionOptions.tools,
@@ -364,7 +374,12 @@ export type Account = {
   note?: string
   // The provider it's for, on engines that offer providers.
   provider?: string
+  // Where its usage limits stood when the engine last said (usage.updated), kept in usage.json in its folder.
+  limits?: AccountLimits
 }
+
+// An account's usage-limit windows, one per kind, and when the engine last reported on any of them (ISO).
+export type AccountLimits = { windows: UsageWindow[]; at: string }
 
 export type EngineAccounts = {
   engine: string

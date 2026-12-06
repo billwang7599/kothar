@@ -178,7 +178,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
     list, a composer mode that was on, or rewrote your message (before and after).
   - **Subagents and tools**: chats an extension started (such as Research's quiet subagents), messages it sent them,
     and tools it called.
-  - **Carrying on**: Reconnect and Account rotation carrying a turn on (with what was sent), account switches, and
+  - **Carrying on**: Reconnect and Usage limits carrying a turn on (with what was sent), account switches, and
     Browser launches and hand-offs.
 
   **This chat**, **Whole space** (with its subagents, labelled with where each happened) and **Not tied to a chat** (model

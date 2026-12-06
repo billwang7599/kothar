@@ -1,4 +1,4 @@
-// Which saved accounts Account rotation moves through, and in what order: per engine, kept in the extension's storage
+// Which saved accounts Usage limits moves through, and in what order: per engine, kept in the extension's storage
 // (rotation.json) and set on its Settings page. An engine with nothing saved rotates through every signed-in account,
 // in the order Settings → Engines → Accounts lists them.
 import type { ExtensionAccount, ExtensionAccounts, ExtensionHost, ExtensionView } from '@kothar/extension-api'
@@ -7,7 +7,14 @@ export const ROTATION_FILE = 'rotation.json'
 const ACCOUNTS_LINK = 'kothar:settings/engines#section-accounts'
 // Engines with saved accounts that ship with Kothar; any other comes from the chats that run on it.
 const STOCK_ENGINES = ['claude-code', 'codex', 'opencode', 'pi']
-const ENGINE_NAMES: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'OpenCode', pi: 'pi' }
+const ENGINE_NAMES: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  pi: 'pi',
+  antigravity: 'Antigravity',
+}
+export const engineName = (engine: string) => ENGINE_NAMES[engine] ?? engine
 
 // order: account ids, first tried first. off: ids left out of the rotation.
 export type EngineRotation = { order: string[]; off: string[] }
@@ -82,7 +89,7 @@ export function rotationView(host: ExtensionHost): ExtensionView {
   const saved = savedAccounts(host)
   // Only engines with something to switch between; the rest are named once.
   const all = saved.filter(({ accounts }) => accounts.length > 1)
-  const single = saved.filter(({ accounts }) => accounts.length === 1).map(({ engine }) => ENGINE_NAMES[engine] ?? engine)
+  const single = saved.filter(({ accounts }) => accounts.length === 1).map(({ engine }) => engineName(engine))
   const rotation = readRotation(host)
   const children: ExtensionView[] = [
     { type: 'heading', text: 'Accounts to rotate through' },
@@ -101,7 +108,7 @@ export function rotationView(host: ExtensionHost): ExtensionView {
   for (const { engine, active, accounts } of all) {
     const rows = ordered(accounts, rotation[engine])
     const inRing = rows.filter(({ account, on }) => on && account.signedIn !== false).length
-    children.push({ type: 'heading', text: ENGINE_NAMES[engine] ?? engine })
+    children.push({ type: 'heading', text: engineName(engine) })
     rows.forEach(({ account, on }, at) => {
       const signedOut = account.signedIn === false
       children.push({

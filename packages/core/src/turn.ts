@@ -57,6 +57,7 @@ import {
   type SessionOptions,
   type SshHost,
   type Usage,
+  type UsageWindow,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import { messageOf } from './util.ts'
@@ -148,6 +149,8 @@ export type TurnDeps = {
   toolsListed?: (engine: string, names: string[]) => void
   // The engine reported what the turn's model calls used (turn.usage): saved in the chat's usage file.
   usage?: (chat: Chat, usage: Usage, engine: string, turn?: string) => void
+  // The engine said where the usage limits of the account the turn runs on stand (usage.updated).
+  limits?: (engine: string, account: string | undefined, windows: UsageWindow[]) => void
   // The user's message took the chat's composer mode, which went back off: the picker redraws.
   modesTaken?: (chat: Chat) => void
 }
@@ -476,7 +479,7 @@ export function openTurns(deps: TurnDeps) {
     model: string | undefined,
     { message, resetsAt }: NonNullable<Chat['limit']>,
   ) => {
-    const { engine } = chat.info
+    const engine = chat.runEngine ?? chat.info.engine
     const limit = {
       chat: summaryOf(chat.info),
       engine,
@@ -781,10 +784,12 @@ export function openTurns(deps: TurnDeps) {
     checkActive(chat)
     const roleRun = role && models.lists()[role]?.length ? models.runOf({ engine: chat.info.engine, role }) : undefined
     const run = roleRun ?? models.runOf(choosesOf(chat))
-    if (run && !roleRun && run.engine !== chat.info.engine) updateChat(chat, { engine: run.engine })
+    // A chat that follows its list moves to the engine it picks; one whose own pick is on a skipped engine
+    // (host.skipEngine) runs this turn on its list and keeps its pick for later.
+    if (run && !roleRun && run.engine !== chat.info.engine && chat.info.model === undefined) updateChat(chat, { engine: run.engine })
     const cant = run ? undefined : models.whyNot(choosesOf(chat))
     if (cant) throw new Error(cant)
-    const adapter = adapterFor(roleRun?.engine ?? chat.info.engine)!
+    const adapter = adapterFor(run?.engine ?? chat.info.engine)!
     const editAnywhere = editsAnywhere(...switchesOf(chat))
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
       throw new Error(SANDBOX_REFUSAL)
@@ -877,6 +882,7 @@ export function openTurns(deps: TurnDeps) {
         ...deps.engineToolsFor?.(chat, adapter.id),
       }
       chat.account = accounts.activeOf(adapter.id)
+      chat.runEngine = adapter.id
       chat.runModel = model
       chat.sentTurn = randomBytes(6).toString('hex')
       const { sent } = plan
@@ -947,6 +953,8 @@ export function openTurns(deps: TurnDeps) {
       for (const extension of watchersOf('onEvent')) callExtension(extension, () => extension.onEvent!(detailOf(chat), event, contextOf(extension)))
       if (event.type === 'tools.listed') return deps.toolsListed?.(engine, event.names)
       if (event.type === 'turn.usage') return deps.usage?.(chat, event.usage, engine, chat.sentTurn)
+      // Where the account's limits stand is the account's, not the chat's: never in its log.
+      if (event.type === 'usage.updated') return deps.limits?.(engine, chat.account, event.windows)
       if (event.type === 'tool.started') {
         const { name, kind, summary, path } = event
         chat.turn?.tools.push({ name, kind, summary, ...(path !== undefined && { path }) })
@@ -1074,7 +1082,7 @@ export function openTurns(deps: TurnDeps) {
 
   const steer = (chat: Chat, message: Omit<QueuedMessage, 'id'>) => {
     const session = chat.session!
-    const adapter = adapterFor(chat.info.engine)!
+    const adapter = adapterFor(chat.runEngine ?? chat.info.engine)!
     const { text, attachments = [] } = message
     const id = randomBytes(4).toString('hex')
     // A mode sent with it is on for the rest of the turn it joins.

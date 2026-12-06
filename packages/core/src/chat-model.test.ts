@@ -65,9 +65,9 @@ describe("a chat's model, for extensions", () => {
     expect(t.limits[0]).toMatchObject({ engine: 'fake', model: 'fake-large', message: 'Out of usage' })
   })
 
-  // A chat busy with a turn stays on its engine until its next message starts, so a model on another engine would be
-  // reported next to the wrong engine. It's left out instead, and comes back once the chat has moved.
-  it('is absent while its model list has moved it to an engine it has not switched to yet', async () => {
+  // A chat busy with a turn stays on its engine until its next message starts, so a model on another engine comes with
+  // runEngine, the engine it's on, until the chat has moved.
+  it('names the engine it runs on while its model list has moved it to one it has not switched to yet', async () => {
     const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-chat-model-')))
     cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
     let host: ExtensionHost | undefined
@@ -102,12 +102,12 @@ describe("a chat's model, for extensions", () => {
     handle({ type: 'chat.send', chatId: id, text: 'Go' })
     await until(() => detail()?.status === 'waiting')
     handle({ type: 'models.setList', role: 'chat', models: [{ engine: 'beta', model: 'fake-large' }] })
-    expect(detail()?.engine).toBe('alpha')
-    expect(detail()).not.toHaveProperty('model')
+    expect(detail()).toMatchObject({ engine: 'alpha', runEngine: 'beta', model: 'fake-large' })
 
     handle({ type: 'chat.interrupt', chatId: id, force: true })
     await until(() => detail()?.status === 'idle')
     handle({ type: 'chat.send', chatId: id, text: 'Again' })
     expect(detail()).toMatchObject({ engine: 'beta', model: 'fake-large' })
+    expect(detail()).not.toHaveProperty('runEngine')
   })
 })

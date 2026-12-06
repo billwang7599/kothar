@@ -20,8 +20,8 @@ on its page in Settings; switches and settings apply from the next message.
 | `processes` | Processes | Dev servers, watchers and other long-running commands that keep going between messages | Yes |
 | `reconnect` | Reconnect | When a turn ends because the connection dropped or the service was down, waits and carries the turn on | Yes |
 | `skills` | Skills | Agent Skills (a folder with a `SKILL.md`) on every engine | Yes |
-| `account-rotation` | Account rotation | When an account hits its usage limit, switches to the next saved account and carries on | No |
-| `pins` | Pins | Pin messages and find them again in the Pinned tab | No |
+| `second-opinion` | Second opinion | A read-only reviewer on a different engine checks a finished change or answer and reports back as a subagent; its models are the Review list in Settings → Models | No |
+| `account-rotation` | Usage limits | At a usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on | No |
 
 Each extension's settings, prompts and tool descriptions are listed, and editable, on its Settings page.
 

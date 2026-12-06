@@ -71,6 +71,21 @@ export type Usage = {
   model?: string
 }
 
+// One usage-limit window of the account a session runs on, as the engine reports it:
+// - kind: short (a few hours, such as 5-hour), weekly, weeklyOpus and weeklySonnet (weekly caps on one model family),
+//   or spend (a cap on paid extra usage).
+// - usedFraction: how much of the window is used, 0 to 1, when the engine says (Codex does; Claude Code doesn't).
+// - status: ok, warning (close to the limit) or reached, when the engine says.
+// - resetsAt (ISO): when the window starts over.
+// - label: the engine's own name for it, when the kind alone doesn't say.
+export type UsageWindow = {
+  kind: 'short' | 'weekly' | 'weeklyOpus' | 'weeklySonnet' | 'spend'
+  usedFraction?: number
+  status?: 'ok' | 'warning' | 'reached'
+  resetsAt?: string
+  label?: string
+}
+
 export type EngineEvent =
   | { type: 'turn.started' }
   | { type: 'text.delta'; text: string }
@@ -106,6 +121,9 @@ export type EngineEvent =
   | { type: 'question.asked'; requestId: string; toolId?: string; questions: Question[] }
   // The account ran into a usage or rate limit; resetsAt (ISO) is when it lifts, if the engine says.
   | { type: 'limit.reached'; message: string; resetsAt?: string }
+  // Where the account's usage limits stand: the windows the engine just reported on, each replacing the one of its kind
+  // seen before. Not kept in the chat's log; the core keeps the latest per account.
+  | { type: 'usage.updated'; windows: UsageWindow[] }
   // A message the core passed to Session.steer entered the running turn here, or is handed back unsent.
   | { type: 'steer.landed'; id: string }
   | { type: 'steer.returned'; id: string }
@@ -126,9 +144,11 @@ export type ChatSummary = { id: string; name: string; engine: string; parentId?:
 
 // What an extension can know about any chat. A space is a top-level chat; extension is set on an extension's own chat
 // (Home). model: the model its next message runs on, as Kothar picks it (the chat's own pick, its setup's, or its model
-// list's), in the engine's own id; absent when nothing can run on its engine.
+// list's), in the engine's own id; absent when nothing can run. runEngine: the engine that model is on, when it isn't
+// engine (a busy chat whose list moved, or one whose own pick is on an engine skipped for now, host.skipEngine).
 export type ChatDetail = ChatSummary & {
   model?: string
+  runEngine?: string
   status: ChatStatus
   archived: boolean
   // The extension whose own chat this is (Home's is 'home'). It says who owns the chat, not what the chat can do:
@@ -193,6 +213,8 @@ export type ChatEntry = { at: string } & (
       card?: ExtensionNoteCard
       // A live card the extension draws (ExtensionNoteView); extension is set with it.
       view?: ExtensionNoteViewRef
+      // Shown in place of the error the turn before it ended with (ExtensionNoteOptions.replacesError).
+      replacesError?: true
     }
   // What's left of an entry the user deleted (a message, or a reply with its tool calls and thinking): only when it was
   // logged, so every later entry keeps its index and no index is used twice. Memory and the transcript skip it.
@@ -204,8 +226,8 @@ export type ChatEntry = { at: string } & (
   | (Extract<EngineEvent, { type: 'tool.completed' }> & { frame?: ToolFrameRef })
   | Exclude<
       EngineEvent,
-      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log.
-      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'permission.requested' | 'tool.completed' }
+      // Usage goes in the chat's usage.jsonl (UsageRecord), not its log; an account's limits in its usage.json.
+      { type: 'text.delta' | 'thinking.delta' | 'steer.landed' | 'steer.returned' | 'tools.listed' | 'turn.usage' | 'usage.updated' | 'permission.requested' | 'tool.completed' }
     >
 )
 
@@ -448,6 +470,12 @@ export type ExtensionHost = {
   accounts(engine: string): ExtensionAccounts | undefined
   // Makes the account the engine's active one, for every chat. Turns already running keep theirs.
   useAccount(engine: string, accountId: string): void
+  // Passes over the engine in model choice until `until` (ISO), for every chat, such as one whose every account hit its
+  // usage limit: a chat runs on the first row of its model list (Settings → Models) on another engine that can run, and
+  // its own pick on this engine waits until then. Idle chats move at once and come back when it's over; turns already
+  // running keep theirs. A chat with nothing else that can run stays on the engine. A time already past ends the skip.
+  // Optional: hosts before it don't have it.
+  skipEngine?(engine: string, until: string): void
   // Sends the chat's last message again, ahead of anything queued.
   retry(chatId: string): void
   // Carries on the chat's last turn with a prompt from Kothar, as a turn of its own: the agent sees the turn so far
@@ -457,7 +485,9 @@ export type ExtensionHost = {
   // A short line in the chat's transcript, for the user. Agents don't see it. With panel, clicking it opens that
   // panel of this extension's, and with action too, then sends the panel that action (as if clicked in it), such as
   // which item to show. With card, it's drawn as a card instead (see ExtensionNoteCard), which stays in view when the
-  // turn's steps fold away: for something the user will come back to, such as an artifact an agent made.
+  // turn's steps fold away: for something the user will come back to, such as an artifact an agent made. With
+  // replacesError, it shows in place of the error the chat's last turn ended with, which it got past (such as a usage
+  // limit it switched around), and stays in view when the steps fold.
   note(chatId: string, text: string, options?: ExtensionNoteOptions): void
   // An error for the user, shown as one from a hook that throws is: after the extension's name. For background work.
   error(text: string): void
@@ -649,7 +679,16 @@ export type ActivityInput = { kind: ActivityKind; title: string; chatId?: string
 export type ExtensionNoteCard = { title: string; badge?: string; detail?: string }
 // view: the note is a live card the extension draws, one of its noteViews by id, for key (what it shows, such as a
 // run's id). text is what shows when the extension can't draw it (it's off, or left out of the chat).
-export type ExtensionNoteOptions = { panel?: string; action?: ExtensionAction; card?: ExtensionNoteCard; view?: ExtensionNoteViewRef }
+// replacesError: the note says how the chat got past the error its last turn ended with, such as a usage limit it
+// switched around (onLimitReached). That error's red line no longer shows, and the note stays in view, in its place,
+// when the turn's steps fold. A note with nothing to replace shows as any other.
+export type ExtensionNoteOptions = {
+  panel?: string
+  action?: ExtensionAction
+  card?: ExtensionNoteCard
+  view?: ExtensionNoteViewRef
+  replacesError?: boolean
+}
 export type ExtensionNoteViewRef = { id: string; key: string }
 
 // A live card in the transcript, drawn by the extension as a panel is, such as a research run's progress: host.note
@@ -1771,7 +1810,7 @@ export type ExtensionUse =
   | 'readChats'
   // send, report, createChat, retry, continue, interrupt, addContextFile; and modelRoles
   | 'sendMessages'
-  // accounts, useAccount
+  // accounts, useAccount, skipEngine
   | 'accounts'
   // run, spawn, openTerminal, reveal, openInEditor; and Node's child_process, worker_threads and cluster
   | 'run'

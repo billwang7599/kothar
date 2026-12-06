@@ -76,6 +76,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     commandPlaceOf: unused,
     addContextFile: unused,
     accounts: { list: () => [], use: unused },
+    skipEngine: unused,
     run: () => unused,
     complete: unused,
     promptText: unused,

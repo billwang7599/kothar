@@ -66,7 +66,7 @@ const git: ExtensionInfo = {
 const plain: ExtensionInfo = { id: 'pins', name: 'Pins', description: 'Pins messages.', enabled: true, settings: [], values: {} }
 const rotation: ExtensionInfo = {
   id: 'account-rotation',
-  name: 'Account rotation',
+  name: 'Usage limits',
   description: 'Switches accounts at a usage limit.',
   enabled: false,
   settings: [{ key: 'order', label: 'Accounts to rotate through', type: 'text', default: '' }],
@@ -109,9 +109,9 @@ const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"
 const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
-test('the nav has the five pages and one Extensions entry, and no entry per extension', () => {
+test('the nav has the eight pages and one Extensions entry, and no entry per extension', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
   for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -182,7 +182,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
+const tabsWide = ['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
@@ -252,12 +252,12 @@ test('subagent models show in Agents', () => {
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 
-test('Engines › Accounts says whether Account rotation is on, and its row opens its page', () => {
+test('Engines › Accounts says whether Usage limits is on, and its row opens its page', () => {
   render('engines')
   const row = document.getElementById('setting-account-rotation')!
   expect(row.textContent).toContain('Off.')
   click(row.querySelector('[data-row-chevron]'))
-  expect(heading()).toBe('Account rotation')
+  expect(heading()).toBe('Usage limits')
 })
 
 test('the Get started row shows only until first run is done', () => {

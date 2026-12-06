@@ -54,3 +54,12 @@ function subscribe(listener: () => void) {
 export function useElapsed(since: number) {
   return useSyncExternalStore(subscribe, () => elapsed(now - since))
 }
+
+// While the clock is stopped (nothing subscribed yet, or the window hidden), the time to the second, so the first
+// render isn't from a stale tick and two reads in one render agree.
+const nowSnapshot = () => (timer === undefined ? Math.floor(Date.now() / TICK_MS) * TICK_MS : now)
+
+/** The current time in ms, from the same clock: for words that age, such as "Updated 5 min ago" or "resets in 2 hr". */
+export function useNow() {
+  return useSyncExternalStore(subscribe, nowSnapshot, nowSnapshot)
+}

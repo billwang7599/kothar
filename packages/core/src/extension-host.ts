@@ -148,6 +148,8 @@ export type HostDeps<C extends HostChat> = {
 
   // The rest of Kothar
   accounts: Pick<Accounts, 'list' | 'use'>
+  /** Passes over an engine in model choice until a time, in ms (host.skipEngine). */
+  skipEngine: (engine: string, until: number) => void
   run: () => ExtensionRun
   /** A model call for an extension (host.complete); from: the extension, for the Activity record. */
   complete: (request: CompletionRequest, from: Extension) => Promise<string>
@@ -353,6 +355,18 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         deps.accounts.use(engine, accountId, true)
         deps.activity.emit(undefined, () => ({ kind: 'account', by: extension, title: `Switched ${engine} to the account ${accountId}` }))
       },
+      skipEngine(engine, until) {
+        const at = Date.parse(String(until))
+        if (typeof engine !== 'string' || !engine) throw new Error('skipEngine needs an engine id')
+        if (!Number.isFinite(at)) throw new Error(`skipEngine needs an ISO time, not "${String(until)}"`)
+        deps.skipEngine(engine, at)
+        const over = at <= deps.now().getTime()
+        deps.activity.emit(undefined, () => ({
+          kind: 'account',
+          by: extension,
+          title: over ? `Stopped skipping ${engine}` : `Skipped ${engine} in model choice until ${new Date(at).toISOString()}`,
+        }))
+      },
       retry(chatId) {
         const chat = chatFor(chatId)
         deps.retry(chat)
@@ -388,6 +402,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           // A card is the extension's even without a panel, so the transcript can say whose it is.
           ...(card && panel === undefined && { extension: extension.id }),
           ...(view && { extension: extension.id, view }),
+          ...(options?.replacesError === true && { replacesError: true }),
         })
       },
       error: (text) => extensionError(extension, String(text)),
