@@ -1715,24 +1715,23 @@ export function createGitExtension(options: { now?: () => number } = {}): Extens
           // Send (primary, the next thing to do once there are comments) sits at the tab's foot, after the cards the
           // comments are on. Run checks is about the whole tab, so it's on the title line beside Refresh.
           const foot: ExtensionView[] = sendButton(comments.length)
-          // One card a checkout, each its own section with a loose gap between, so the space's and each subagent's read
-          // apart. A card opens the pop-out, where the files, diffs, checks and Read ticks are. The space's own folders
-          // first, then their branches as stacks, newest on top, then the subagents' worktrees.
+          // Three named groups, set apart by space alone (no lines): the space's own folders, their branches as
+          // stacks, newest on top, then the subagents' worktrees. Each card is a soft card of its own that opens the
+          // pop-out, where the files, diffs, checks and Read ticks are.
           const card = (s: RepoState) => checkoutSection(s, { comments, checks: checks.get(s.target.path) })
           const mine = states.filter((s) => !s.target.stands)
           const theirs = states.filter((s) => s.target.stands)
           const branches = mine.length ? await branchesFor(host, chat.id, states) : []
-          const copies: ExtensionView[] = theirs.length && mine.length ? [{ type: 'heading', text: 'Subagent worktrees' }] : []
+          const group = (name: string, cards: RepoState[]): ExtensionView[] => (cards.length ? [{ type: 'stack', group: name, children: cards.map(card) }] : [])
           return {
             type: 'stack',
             gap: 'loose',
             // Run checks (Stop checks while they run) and Refresh are about the whole tab: on its title line.
             header: [...(changed || running ? [checksButton(running)] : []), refreshButton],
             children: [
-              ...mine.map(card),
+              ...group(mine.length > 1 ? 'Folders' : 'Folder', mine),
               ...branches,
-              ...copies,
-              ...theirs.map(card),
+              ...group('Subagent worktrees', theirs),
               ...(foot.length ? [{ type: 'row' as const, justify: 'end' as const, children: foot }] : []),
             ],
           }

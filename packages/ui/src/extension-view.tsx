@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -92,6 +92,10 @@ function Link({ text, url, small = false }: { text: string; url: string; small?:
 }
 // The extension whose view this is, so its pictures can be read from its own folders (an editor's files).
 const ExtensionIdContext = createContext<string | undefined>(undefined)
+// Inside a stack with a group name: its sections draw as soft filled cards, set apart by space, not by a line above.
+const InGroupContext = createContext(false)
+// A grouped section's card: a faint fill that deepens under the pointer, rounded, with no line of its own.
+const GROUPED_CARD = 'rounded-lg bg-raised/40 hover:bg-raised/80'
 // Scrolls the panel's chat to the message at an entry of its log, for a quoted message.
 type ShowMessage = (entry: number) => void
 const ShowMessageContext = createContext<ShowMessage | undefined>(undefined)
@@ -395,12 +399,13 @@ const unhinted = (child: ExtensionView): ExtensionView =>
 // being cut, and a › at the end of the title line says it opens something.
 function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { type: 'section' }>; action: ExtensionAction; act: Act }) {
   const extension = useContext(ExtensionIdContext)
+  const grouped = useContext(InGroupContext)
   const button = (
     <button
       type="button"
       data-section-card
       aria-haspopup={node.popup ? 'dialog' : undefined}
-      className="flex w-full min-w-0 flex-col gap-4 rounded px-6 py-4 text-left hover:bg-raised/50"
+      className={`flex w-full min-w-0 flex-col gap-4 text-left ${grouped ? `${GROUPED_CARD} px-8 py-8` : 'rounded px-6 py-4 hover:bg-raised/50'}`}
       onClick={() => {
         act(action)
         if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
@@ -429,7 +434,7 @@ function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { typ
     </button>
   )
   return (
-    <section className="flex min-w-0 flex-col border-t pt-4" aria-label={node.title} data-section>
+    <section className={`flex min-w-0 flex-col ${grouped ? '' : 'border-t pt-4'}`} aria-label={node.title} data-section>
       {button}
     </section>
   )
@@ -453,6 +458,26 @@ function SectionTitle({ title, hint }: { title: string; hint?: string }) {
   )
 }
 
+// A named group of a tab: a quiet label close above its children, which sit 8 apart (gap, when given), each section a
+// soft card. Space, not lines, sets one group apart from the next (the stack around it is loose).
+function GroupStack({ node, act }: { node: Extract<ExtensionView, { type: 'stack' }>; act: Act }) {
+  const id = useId()
+  return (
+    <section className="flex min-w-0 flex-col gap-8" aria-labelledby={id} data-group>
+      <h3 id={id} className={`${SECTION_LABEL} min-w-0 px-8 wrap-break-word`}>
+        {node.group}
+      </h3>
+      <InGroupContext.Provider value={true}>
+        <div className={`flex min-w-0 flex-col ${gapOf(node.gap)}`}>
+          {node.children.map((child, i) => (
+            <Node key={i} node={child} act={act} />
+          ))}
+        </div>
+      </InGroupContext.Provider>
+    </section>
+  )
+}
+
 // A section's goTo: a ref that scrolls its header into view once per new value. A ref callback runs when the node
 // mounts and again whenever it's a new function, which here is when goTo changes, so no effect is needed.
 function useGoTo(goTo: string | undefined) {
@@ -470,6 +495,7 @@ function useGoTo(goTo: string | undefined) {
 
 function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
   const goTo = useGoTo(node.goTo)
+  const grouped = useContext(InGroupContext)
   const [open, setOpen] = useState(node.open ?? true)
   // A redraw that changes open (a Collapse all) sets it, as the user's own folds do; one that doesn't leaves theirs.
   const [given, setGiven] = useState(node.open)
@@ -497,7 +523,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
   return (
     <section
       ref={goTo}
-      className={`flex min-w-0 scroll-mt-8 flex-col gap-4 border-t pt-8 ${fills(node) ? 'min-h-0 flex-1' : ''}`}
+      className={`flex min-w-0 scroll-mt-8 flex-col gap-4 ${grouped ? 'rounded-lg bg-raised/40 px-8 py-8' : 'border-t pt-8'} ${fills(node) ? 'min-h-0 flex-1' : ''}`}
       aria-label={node.title}
       data-section
     >
@@ -526,9 +552,12 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
       </div>
       {open && (
         <div className={`flex min-w-0 flex-col gap-6 pt-4 ${fills(node) ? 'min-h-0 flex-1' : ''}`}>
-          {node.children.map((child, i) => (
-            <Node key={i} node={child} act={act} />
-          ))}
+          {/* A section inside this one is drawn as usual, not as another card of the group. */}
+          <InGroupContext.Provider value={false}>
+            {node.children.map((child, i) => (
+              <Node key={i} node={child} act={act} />
+            ))}
+          </InGroupContext.Provider>
         </div>
       )}
     </section>
@@ -1166,6 +1195,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
   switch (node.type) {
     case 'stack':
       if (node.maxHeight) return <ScrollStack node={node} act={act} />
+      if (node.group) return <GroupStack node={node} act={act} />
       return (
         <div className={`flex min-w-0 flex-col ${gapOf(node.gap)} ${fills(node) ? 'flex-1' : ''}`}>
           {node.children.map((child, i) => (
