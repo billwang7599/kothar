@@ -45,13 +45,6 @@ const alive = (pid: number) => {
 const live = (file: string, holder: Holder | undefined): holder is Holder =>
   !!holder && (holder.pid === process.pid ? held.get(file)?.token === holder.token : alive(holder.pid))
 
-/** The pid of the live core that holds this garage, if one does. Reads only. */
-export function garageHolder(garage: string): number | undefined {
-  const file = lockFileOf(garage)
-  const holder = readHolder(file)
-  return live(file, holder) ? holder.pid : undefined
-}
-
 /**
  * Takes the garage for this core, or throws if a live core holds it, changing nothing. Returns the release, which
  * removes the lock only while it's still this core's.

@@ -42,8 +42,6 @@ export const installedEditors = (platform: NodeJS.Platform, home: string, exists
     ? EDITORS.filter((editor) => editorCli(editor, home, exists)).map(({ id, name }) => ({ id, name }))
     : []
 
-export const editorName = (id: string | undefined) => EDITORS.find((e) => e.id === id)?.name
-
 // A command line split into words the way a shell would for plain words and quotes, without running a shell: no
 // variables, globs or pipes.
 export function splitCommand(line: string): string[] {
