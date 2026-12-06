@@ -509,8 +509,6 @@ export function openWorkerCheckouts<S extends Space>(deps: {
   }
 }
 
-export type WorkerCheckouts = ReturnType<typeof openWorkerCheckouts>
-
 const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept', done: 'Done' }
 
 /** What a review did, as the space's note and the lead's tool result say it. */

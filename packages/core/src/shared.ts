@@ -903,9 +903,7 @@ export function summaryPick(engines: readonly EngineInfo[], saved: MemorySetting
   return { ...cheapest, cheapest, unavailable: true }
 }
 
-export const CONTEXT_SECTIONS = ['agents', 'folders', 'files'] as const
-
-export type ContextSection = (typeof CONTEXT_SECTIONS)[number]
+export type ContextSection = 'agents' | 'folders' | 'files'
 
 export const GLOBAL_CONTEXT = 'global'
 
@@ -1426,8 +1424,6 @@ export type ClientMessage =
   | { type: 'account.remove'; engine: string; accountId: string }
   // Replies with marketplace.catalog.
   | { type: 'marketplace.list' }
-  // Replies with themes.updated.
-  | { type: 'themes.get' }
   // Installs the catalog entry from its repo's latest release, or updates it, then sends everyone market.installed (and
   // themes.updated for a theme); replies market.installFailed if it can't.
   | { type: 'market.install'; kind: MarketKind; id: string }
