@@ -177,7 +177,7 @@ describe('the Git tab', () => {
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
     // A card: its name and one status line, no file rows; the card opens its files in the pop-out.
-    expect(textOf(view)).toEqual([basename(dir), '1 file changed · +0 −1'])
+    expect(textOf(view)).toEqual(['Folder', basename(dir), '1 file changed · +0 −1'])
     // Run checks, quiet, then Refresh as an icon, sit on the tab's title line (the stack's header), not at its foot.
     expect((view as Extract<ExtensionView, { type: 'stack' }>).header).toEqual([
       expect.objectContaining({ label: 'Run checks', variant: 'ghost', action: { name: 'checks' } }),
@@ -209,7 +209,7 @@ describe('the Git tab', () => {
     const view = await t.panel(id)
     // The tab is a card a checkout: its name and one plain status line, the whole card opening it in the pop-out.
     // New files have no line counts yet, so new.txt adds to the files, not the lines. No file rows: they're in the pop-out.
-    expect(textOf(view)).toEqual([basename(dir), '3 files changed · +2 −1'])
+    expect(textOf(view)).toEqual(['Folder', basename(dir), '3 files changed · +2 −1'])
     expect(checkoutsIn(view)).toEqual([])
     const [section] = sectionsIn(view)
     expect(section!.hint).toBeUndefined()
@@ -291,7 +291,7 @@ describe('the Git tab', () => {
     const t = await start()
     const id = t.create('Repo', [repo()])
     const view = await t.panel(id)
-    expect(textOf(view)).toEqual([expect.any(String), 'No changes'])
+    expect(textOf(view)).toEqual(['Folder', expect.any(String), 'No changes'])
     // A clean checkout is a card like any other; the pop-out says nothing has changed.
     const clean = sectionsIn(view)[0]!
     expect(reviewIn(clean)).toMatchObject({ popup: REVIEW, action: { name: 'popout' } })
