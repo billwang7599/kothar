@@ -56,6 +56,7 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(settings.permissionProfiles?.length && { profiles: settings.permissionProfiles }),
     ...(settings.defaultProfile && { defaultProfile: settings.defaultProfile }),
     gitMode: settings.gitMode ?? EARLIER_GIT_MODE,
+    ...(settings.gitModeNotice && { gitModeNotice: settings.gitModeNotice }),
     ...(settings.showTokens === true && { showTokens: true as const }),
   })
   const setEngineEnabled = (engine: string, enabled: boolean) => {
@@ -131,6 +132,14 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
+  // The notice that an older install moved to In the folder: gone for good once dismissed, in every window.
+  const dismissGitModeNotice = () => {
+    if (!settings.gitModeNotice) return
+    delete settings.gitModeNotice
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+  }
+
   // The editor file links open with; a custom command is kept even while another is picked, to switch back to.
   const setEditor = (rawEditor: unknown, rawCommand?: unknown) => {
     const editor = String(rawEditor ?? '')
@@ -181,6 +190,7 @@ export function openAppSettings(deps: SettingsDeps) {
     setSshHostsDefault,
     setTerminal,
     setGitMode,
+    dismissGitModeNotice,
     setEditor,
     setAttachmentLimit,
   }

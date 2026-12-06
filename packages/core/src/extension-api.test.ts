@@ -1198,7 +1198,10 @@ describe('settings migration', () => {
       },
     })
     expect(core.extensions().find((m) => m.id === 'test')!.loadError).toBe("Its saved settings couldn't be updated: Unknown colour")
-    expect(read(garage, 'settings.json')).toEqual({ extensions: { test: { colour: 'red' } } })
+    // Nothing of the extension's (the core's own move to In the folder saves, git-mode-migration.ts).
+    const saved = read(garage, 'settings.json')
+    expect(saved.extensions).toEqual({ test: { colour: 'red' } })
+    expect(saved).not.toHaveProperty('extensionVersions')
     expect(read(garage, 'chats', 'aaaa0001', 'chat.json').extensionValues).toEqual({ test: { size: 'big' } })
   })
 })

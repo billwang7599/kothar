@@ -696,6 +696,9 @@ export type WorkFolder = PermissionSwitches & {
   // Settings → General → Where agents edit: the default for every git folder (GitMode). Absent from an older core,
   // which always checks git folders out.
   gitMode?: GitMode
+  // The one-time notice that an older install moved to In the folder, until dismissed (gitMode.dismissNotice): kept is
+  // how many spaces stayed on their copy, since it held work.
+  gitModeNotice?: { kept: number }
   // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
   showTokens?: true
 }
@@ -1441,6 +1444,7 @@ export type ClientMessage =
   // 'auto' for the system's default terminal, or one of WorkFolder.terminals by id.
   | { type: 'terminal.set'; terminal: string }
   | { type: 'gitMode.set'; mode: GitMode }
+  | { type: 'gitMode.dismissNotice' }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as

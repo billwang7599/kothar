@@ -112,6 +112,7 @@ export type ProtocolDeps = {
   }
   setTerminal: (terminal: unknown) => void
   setGitMode: (mode: unknown) => void
+  dismissGitModeNotice: () => void
   setMemory: (engine?: string, model?: string) => void
   workers: Pick<Workers, 'set' | 'setInstructions'>
   engineTools: Pick<EngineTools, 'setEnabled' | 'setTool' | 'reset'>
@@ -445,6 +446,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'profiles.setDefault': (message) => deps.profiles.setDefault(message.profile),
     'terminal.set': (message) => deps.setTerminal(message.terminal),
     'gitMode.set': (message) => deps.setGitMode(message.mode),
+    'gitMode.dismissNotice': () => deps.dismissGitModeNotice(),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
