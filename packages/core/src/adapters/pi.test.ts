@@ -182,7 +182,8 @@ describe('pi adapter', () => {
         error:
           '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},' +
           '"request_id":"req_011Cgnpak7k1PTbanzGJJQ4d"}',
-        errorKind: 'other',
+        // A refused key: the account reads as signed out, so the chat offers Sign in again.
+        errorKind: 'auth',
       },
     ])
   })

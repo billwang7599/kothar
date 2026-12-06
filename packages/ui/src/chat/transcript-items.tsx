@@ -1,6 +1,6 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard } from '@kothar/extension-api'
-import { Fragment, memo, useContext, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
@@ -28,6 +28,7 @@ import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS
 import { QuestionCard } from './question.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
 import { errorWords } from './error-words.ts'
+import { SignInAgain } from '../sign-in-again.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, sameInfo, sameStanding } from './row-facts.ts'
 
 const INTERRUPTED = 'Interrupted'
@@ -64,11 +65,29 @@ const thinkingNow = (chat: ChatView, item: Item) => liveFacts(chat).last === ite
  * switchAccount: opens Settings at the engine's accounts, for a usage limit. useReset: opens the engine maker's usage
  * page, after asking, to spend a free limit reset there.
  */
-export type FailedTurnActions = { entry: number; resetsAt?: string; retry?: () => void; switchAccount?: () => void; useReset?: () => void }
+export type FailedTurnActions = {
+  entry: number
+  resetsAt?: string
+  retry?: () => void
+  switchAccount?: () => void
+  useReset?: () => void
+  // The turn failed for its account's login, and that account is signed out: Sign in again comes before Try again.
+  signIn?: ComponentProps<typeof SignInAgain>
+}
 
-/** Try again (Send again after a Stop), and Switch account and Use a reset beside it for a usage limit. */
+/**
+ * Try again (Send again after a Stop), and Switch account and Use a reset beside it for a usage limit. For an expired
+ * login, Sign in again instead, until the account is signed in.
+ */
 function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
-  const { retry, switchAccount, useReset } = actions
+  const { retry, switchAccount, useReset, signIn } = actions
+  if (signIn) {
+    return (
+      <div className="flex flex-wrap items-center gap-6" data-sign-in-again>
+        <SignInAgain {...signIn} />
+      </div>
+    )
+  }
   if (!retry) return null
   return (
     <div className="flex flex-wrap items-center gap-6" data-retry>
@@ -107,7 +126,7 @@ function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error'
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
       <ErrorText>{sentence}</ErrorText>
-      {failed?.retry && (
+      {(failed?.retry || failed?.signIn) && (
         <div className="ml-15">
           <RetryButtons stopped={false} actions={failed} />
         </div>

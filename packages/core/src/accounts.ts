@@ -333,8 +333,8 @@ export function openAccounts(options: {
               engine.state.accounts.map(async (account) => {
                 const dir = account.id === DEFAULT_ID ? undefined : dirOf(engine.state.engine, account.id)
                 if (account.kind === 'apiKey' && !keepsKeys(engine))
-                  return [account.id, { signedIn: existsSync(keyFile(dir!)) }] as const
-                const status = await engine.adapter.accounts.status(machine, dir).catch(() => ({ signedIn: false }))
+                  return [account.id, { signedIn: existsSync(keyFile(dir!)) } as AccountStatus] as const
+                const status: AccountStatus = await engine.adapter.accounts.status(machine, dir).catch(() => ({ signedIn: false }))
                 return [account.id, status] as const
               }),
             ),

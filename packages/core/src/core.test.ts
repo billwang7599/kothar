@@ -3800,11 +3800,11 @@ describe('accounts', () => {
           },
         ],
         login(machine, dir, emit, choice) {
-          logins.push({ dir, ...(choice && { choice }) })
+          logins.push({ dir: dir!, ...(choice && { choice }) })
           setTimeout(() => emit({ type: 'url', url: 'https://example.com/device', instructions: 'Enter code: AB-12' }), 0)
           return {
             submitCode: () => {
-              writeFileSync(saved(dir), `${choice?.provider} sign-in`)
+              writeFileSync(saved(dir!), `${choice?.provider} sign-in`)
               emit({ type: 'done' })
             },
             cancel: () => {},
